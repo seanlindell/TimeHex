@@ -53,3 +53,12 @@ Check out the [deployment documentation](https://nuxt.com/docs/getting-started/d
 Follow the MKCert guide for localhost here:
 https://www.storyblok.com/faq/setting-up-https-on-localhost-in-nuxt-3
 
+## Update local DB
+
+```bash
+
+npx drizzle-kit push;           
+
+```
+
+We will eventually use migrations, TODO: Update this documentation once we do.

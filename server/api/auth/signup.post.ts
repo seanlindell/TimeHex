@@ -4,7 +4,6 @@ import { users } from '~/src/db/schema';
 export default defineEventHandler(async (event) => {
 
   const { name, email, password } = await readBody(event);
-  //console.log(email, password);
 
   await db.insert(users).values({
     name: name,
