@@ -3,12 +3,13 @@ import { db } from '~/src/index';
 
 export default defineEventHandler(async (event) => {
     const { user } = await requireUserSession(event);
+    const { name, code, color } = await readBody(event);
 
     await db.insert(timeBuckets).values({
       user_id: user.id,
-      name: 'Test Bucket',
-      code: 'test',
-      color: '#000000',
+      name: name,
+      code: code,
+      color: color
     });
 
     return {
