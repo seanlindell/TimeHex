@@ -21,7 +21,7 @@ export const users = pgTable("users", {
   password: varchar(),
 });
 
-export const timeFlow = pgTable("time_flow", {
+export const timeFlows = pgTable("time_flows", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   user_id: integer().references(() => users.id).notNull(),
   time_bucket_id: integer().references(() => timeBuckets.id).notNull(),
