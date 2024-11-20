@@ -1,4 +1,3 @@
-import { desc } from "drizzle-orm";
 import { bigint, boolean, integer, pgEnum, pgTable, varchar } from "drizzle-orm/pg-core";
 
 export const goalTimeTypeEnum = pgEnum("goal_time_type", [
