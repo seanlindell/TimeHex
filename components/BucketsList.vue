@@ -1,7 +1,7 @@
 <template>
     <div>
         <div v-for="bucket in buckets">
-            {{ bucket.name }} - <span :style="{ color: bucket.color }"> {{ bucket.code }} </span>
+            {{ bucket.name }} - <span :style="{ color: bucket.color }"> {{ bucket.code }} - <NuxtLink :to="{ name: 'bucket-id', params: { id: bucket.id } }">Edit Bucket</NuxtLink></span> 
         </div>
     </div>
 </template>

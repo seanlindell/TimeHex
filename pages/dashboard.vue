@@ -12,6 +12,7 @@
             <hr />
 
             <h2>Your Buckets</h2>
+            <NuxtLink :to="{ name: 'bucket-id', params: { id: null } }">New Bucket</NuxtLink>
             <BucketsList />
             
 
