@@ -14,6 +14,6 @@ export default defineEventHandler(async (event) => {
 
     return {
       statusCode: 200,
-      body: JSON.stringify({ message: 'Login successful' }),
+      body: JSON.stringify({ message: 'Bucket created' }),
     };
   });
