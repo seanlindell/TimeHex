@@ -21,18 +21,18 @@ const password = ref("")
 
 async function login() {
     try {
-        await $fetch('/api/auth/login', {
+        const response = await $fetch('/api/auth/login', {
             method: 'POST',
             body: {
                 email: email.value,
                 password: password.value
             }
-            }).then(() => {
-                const user = useUserSession().user.value;
-                if (user) {
-                    navigateTo('/dashboard');
-            }
-        })
+        });
+
+        if (response.statusCode === 200) {
+            navigateTo('/dashboard');
+        }
+        
 
     } catch (error) {
         console.error('Login failed:', error);
