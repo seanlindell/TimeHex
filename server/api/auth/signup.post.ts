@@ -7,7 +7,6 @@ export default defineEventHandler(async (event) => {
 
   await db.insert(users).values({
     name: name,
-    age: 25,
     email: email,
     password: await hashPassword(password),
   });
