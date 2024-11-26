@@ -12,6 +12,10 @@
 <script lang="ts" setup>
 import { useTimestamp } from '@vueuse/core';
 
+function formatTwoDigits(number: number) {
+  return number.toString().padStart(2, '0');
+}
+
 const timeStamp = useTimestamp();
 
 const flow = ref({
@@ -40,7 +44,7 @@ const displayTime = computed(() => {
   const minutes = Math.floor(minutesDuration % 60);
   const seconds = Math.floor(secondsDuration % 60);
 
-  return `${hours}:${minutes}:${seconds}`;
+  return `${hours}:${formatTwoDigits(minutes)}:${formatTwoDigits(seconds)}`;
 })
 
 onMounted(async () => {

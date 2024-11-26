@@ -6,13 +6,7 @@ export default defineEventHandler(async (event) => {
     const { user } = await requireUserSession(event);
 
     // First second of the current day
-    const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startTimeStamp = startOfDay.getTime() / 1000;
-
-    // Last second of the current day
-    const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, -1);
-    const endTimeStamp = endOfDay.getTime() / 1000;
+    const startTimeStamp = Math.floor((Date.now() / 1000) - 24 * 60 * 60); 
 
     const entries = await db.select()
     .from(timeEntries)
@@ -20,8 +14,7 @@ export default defineEventHandler(async (event) => {
     .where(
         and(
             eq(timeEntries.user_id, user.id), 
-            gt(timeEntries.start_time, startTimeStamp),
-            lt(timeEntries.end_time, endTimeStamp)
+            gt(timeEntries.start_time, startTimeStamp)
         )
     );
 
