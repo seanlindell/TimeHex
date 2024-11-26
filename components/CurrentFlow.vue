@@ -1,7 +1,7 @@
 <template>
 	<div>
-		<div v-if="data.time_flows.id">
-			{{ data.time_buckets.code }} - {{ displayTime }}
+		<div v-if="data?.time_flows.id">
+			{{ data?.time_buckets?.code }} - {{ displayTime }}
 		</div>
 		<div v-else>
 			<h1>No Current Flow</h1>
@@ -23,7 +23,8 @@ const { data } = await useFetch("/api/flow/current");
 const displayTime = computed(() => {
 	if (!data.value) return "";
 
-	const secondsDuration = timeStamp.value / 1000 - data.value.time_flows.start_time;
+	const secondsDuration =
+		timeStamp.value / 1000 - data.value.time_flows.start_time;
 	const hoursDuration = secondsDuration / 3600;
 	const minutesDuration = secondsDuration / 60;
 	const hours = Math.floor(hoursDuration);

@@ -1,32 +1,32 @@
 <template>
-    <div>
-        <button @click.prevent="clear" v-if="loggedIn">Logout</button>
-        <button v-else>
-            <NuxtLink to="/login">Login</NuxtLink>
-        </button>
+	<div>
+		<button @click.prevent="clear" v-if="loggedIn">Logout</button>
+		<button v-else>
+			<NuxtLink to="/login">Login</NuxtLink>
+		</button>
 
-        <div v-if="loggedIn">
-            Hello {{ user.name }}!
+		<div v-if="loggedIn">
+			Hello {{ user.name }}!
 
-            <hr />
+			<hr />
 
-            <h2>Current Timer</h2>
-            <CurrentFlow />
+			<h2>Current Timer</h2>
+			<CurrentFlow />
 
-            <hr />
+			<hr />
 
-            <h2>Time Activity Today</h2>
-            <EntryList />
+			<h2>Time Activity Today</h2>
+			<EntryList />
 
-            <hr />
+			<hr />
 
-            <h2>Your Buckets</h2>
-            <NuxtLink :to="{ name: 'bucket-id', params: { id: null } }">
-                New Bucket
-            </NuxtLink>
-            <BucketsList />
-        </div>
-    </div>
+			<h2>Your Buckets</h2>
+			<NuxtLink :to="{ name: 'bucket-id', params: { id: null } }">
+				New Bucket
+			</NuxtLink>
+			<BucketsList />
+		</div>
+	</div>
 </template>
 
 <script setup>

@@ -10,15 +10,27 @@
 		<div>
 			<div>
 				Name:
-				<input type="text" v-model="bucket.name" placeholder="Bucket Name" />
+				<input
+					type="text"
+					v-model="bucket.name"
+					placeholder="Bucket Name"
+				/>
 			</div>
 			<div>
 				Code:
-				<input type="text" v-model="bucket.code" placeholder="Bucket Code" />
+				<input
+					type="text"
+					v-model="bucket.code"
+					placeholder="Bucket Code"
+				/>
 			</div>
 			<div>
 				Color:
-				<input type="color" v-model="bucket.color" placeholder="Bucket Color" />
+				<input
+					type="color"
+					v-model="bucket.color"
+					placeholder="Bucket Color"
+				/>
 			</div>
 
 			<button @click="cancel">Cancel</button>
@@ -59,8 +71,8 @@ async function save() {
 				user_id: bucket.value.user_id,
 			},
 		});
-	}
-	else {
+	} 
+	if (bucket.value.id) {
 		response = await $fetch("/api/bucket/edit", {
 			method: "POST",
 			body: {
@@ -73,7 +85,7 @@ async function save() {
 		});
 	}
 
-	if (response.statusCode === 200) {
+	if (response?.statusCode === 200) {
 		navigateTo("/dashboard");
 	}
 }
