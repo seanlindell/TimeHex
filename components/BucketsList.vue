@@ -23,5 +23,7 @@ async function startTimer(bucketId: number) {
             timeBucketId: bucketId,
         },
     });
+
+    await refreshNuxtData();
 }
 </script>
