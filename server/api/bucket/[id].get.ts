@@ -1,30 +1,38 @@
-import { db } from '~/src/index';
+import { db } from "~/src/index";
 import { timeBuckets } from "~/src/db/schema";
-import { eq, and } from 'drizzle-orm';
+import { eq, and } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  const { user } = await requireUserSession(event);
-  const params  = event.context.params;
-  
-  // Validate the ID as an integer
-  if (params != undefined && params["id"] !== undefined && !Number.isInteger(Number(params.id))) {
-    throw createError({ statusCode: 400, message: "Invalid user ID" });
-  }
+	const { user } = await requireUserSession(event);
+	const params = event.context.params;
 
-  const bucket = await db.select()
-  .from(timeBuckets)
-  .where(
-    and(
-      eq(timeBuckets.id, Number(params?.id)),
-      eq(timeBuckets.user_id, user.id)
-    ));
+	// Validate the ID as an integer
+	if (
+		params != undefined &&
+		params["id"] !== undefined &&
+		!Number.isInteger(Number(params.id))
+	) {
+		throw createError({ statusCode: 400, message: "Invalid user ID" });
+	}
 
-  if (bucket.length < 1) {
-    return {
-      statusCode: 401,
-      body: JSON.stringify({ message: 'You are not authorized to edit this bucket' }),
-    };
-  }
+	const bucket = await db
+		.select()
+		.from(timeBuckets)
+		.where(
+			and(
+				eq(timeBuckets.id, Number(params?.id)),
+				eq(timeBuckets.user_id, user.id),
+			),
+		);
 
-  return bucket[0]
-})
+	if (bucket.length < 1) {
+		return {
+			statusCode: 401,
+			body: JSON.stringify({
+				message: "You are not authorized to edit this bucket",
+			}),
+		};
+	}
+
+	return bucket[0];
+});

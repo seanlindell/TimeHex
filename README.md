@@ -47,7 +47,6 @@ pnpm preview
 
 Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
 
-
 ## Setting up local SSL
 
 Follow the MKCert guide for localhost here:
@@ -57,7 +56,7 @@ https://www.storyblok.com/faq/setting-up-https-on-localhost-in-nuxt-3
 
 ```bash
 
-npx drizzle-kit push;           
+npx drizzle-kit push;
 
 ```
 

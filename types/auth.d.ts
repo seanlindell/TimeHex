@@ -1,8 +1,8 @@
-declare module '#auth-utils' {
-    interface User {
-        id: number
-        username: string
-        name: string
-    }
+declare module "#auth-utils" {
+	interface User {
+		id: number;
+		username: string;
+		name: string;
+	}
 }
-export {}
+export {};

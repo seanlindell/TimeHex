@@ -1,69 +1,86 @@
 <template>
-  <div v-show="!loading">
-    
-    <div v-if="bucket.id">
-      <h1>Edit Bucket - {{ bucket.name }}</h1>
-    </div>
-    <div v-else>
-      <h1>Create Bucket</h1>
-    </div>
+	<div v-show="!loading">
+		<div v-if="bucket.id">
+			<h1>Edit Bucket - {{ bucket.name }}</h1>
+		</div>
+		<div v-else>
+			<h1>Create Bucket</h1>
+		</div>
 
-    <div>
-      <div>Name: <input type="text" v-model="bucket.name" placeholder="Bucket Name" /></div>
-      <div>Code: <input type="text" v-model="bucket.code" placeholder="Bucket Code" /></div>
-      <div>Color: <input type="color" v-model="bucket.color" placeholder="Bucket Color" /></div>
+		<div>
+			<div>
+				Name:
+				<input type="text" v-model="bucket.name" placeholder="Bucket Name" />
+			</div>
+			<div>
+				Code:
+				<input type="text" v-model="bucket.code" placeholder="Bucket Code" />
+			</div>
+			<div>
+				Color:
+				<input type="color" v-model="bucket.color" placeholder="Bucket Color" />
+			</div>
 
-      <button @click="cancel">Cancel</button>
-      <button @click="save">Save</button>
-
-    </div>
-
-  </div>
+			<button @click="cancel">Cancel</button>
+			<button @click="save">Save</button>
+		</div>
+	</div>
 </template>
 
 <script lang="ts" setup>
-const loading = ref(true)
-const route = useRoute()
+const loading = ref(true);
+const route = useRoute();
 const bucket = ref({
-  name: '',
-  code: '',
-  color: '#FFFFFF',
-  id: null,
-  user_id: null,
-})
+	name: "",
+	code: "",
+	color: "#FFFFFF",
+	id: null,
+	user_id: null,
+});
 
 onMounted(async () => {
-  if (!route.params.id) {
-    loading.value = false
-    return
-  }
-  bucket.value = await $fetch(`/api/bucket/${route.params.id}`);
-  loading.value = false
-})
+	if (!route.params.id) {
+		loading.value = false;
+		return;
+	}
+	bucket.value = await $fetch(`/api/bucket/${route.params.id}`);
+	loading.value = false;
+});
 
 async function save() {
-  const response = await $fetch('/api/bucket/edit', {
-    method: 'POST',
-    body: {
-      id: bucket.value.id,
-      name: bucket.value.name,
-      code: bucket.value.code,
-      color: bucket.value.color,
-      user_id: bucket.value.user_id,
-    },
-  });
+	let response;
+	if (!bucket.value.id) {
+		response = await $fetch("/api/bucket/create", {
+			method: "POST",
+			body: {
+				name: bucket.value.name,
+				code: bucket.value.code,
+				color: bucket.value.color,
+				user_id: bucket.value.user_id,
+			},
+		});
+	}
+	else {
+		response = await $fetch("/api/bucket/edit", {
+			method: "POST",
+			body: {
+				id: bucket.value.id,
+				name: bucket.value.name,
+				code: bucket.value.code,
+				color: bucket.value.color,
+				user_id: bucket.value.user_id,
+			},
+		});
+	}
 
-  if (response.statusCode === 200) {
-    navigateTo('/dashboard');
-  }
+	if (response.statusCode === 200) {
+		navigateTo("/dashboard");
+	}
 }
 
 function cancel() {
-  navigateTo('/dashboard')
+	navigateTo("/dashboard");
 }
-
 </script>
 
-<style>
-
-</style>
+<style></style>
