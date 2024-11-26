@@ -26,6 +26,5 @@ export default defineEventHandler(async (event) => {
     };
   }
 
-
   return bucket[0]
 })

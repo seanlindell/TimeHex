@@ -7,5 +7,9 @@ export default defineNuxtConfig({
       enabled: true
     }
   },
-  modules: ['nuxt-auth-utils', 'nuxt-authorization'],
+  modules: [
+    'nuxt-auth-utils',
+    'nuxt-authorization',
+    '@vueuse/nuxt',
+  ],
 })

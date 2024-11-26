@@ -9,6 +9,11 @@
 
             <hr />
 
+            <h2>Current Timer</h2>
+            <CurrentFlow />
+
+            <hr />
+
             <h2>Time Activity Today</h2>
             <EntryList />
 
