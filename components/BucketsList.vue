@@ -20,7 +20,7 @@ async function startTimer(bucketId: number) {
     const response = await $fetch("/api/flow/new", {
         method: "POST",
         body: {
-            bucket_id: bucketId,
+            timeBucketId: bucketId,
         },
     });
 }
