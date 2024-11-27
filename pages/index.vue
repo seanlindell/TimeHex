@@ -6,3 +6,10 @@
 		<NuxtLink to="/dashboard">Dashboard</NuxtLink>
 	</div>
 </template>
+
+<script setup lang="ts">
+definePageMeta({
+	middleware: "block-guest-route",
+});
+
+</script>
