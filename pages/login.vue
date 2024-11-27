@@ -14,6 +14,11 @@
 </template>
 
 <script lang="ts" setup>
+definePageMeta({
+	middleware: "block-guest-route",
+});
+
+
 const email = ref("");
 const password = ref("");
 
@@ -28,7 +33,7 @@ async function login() {
 		});
 
 		if (response.statusCode === 200) {
-			navigateTo("/dashboard");
+			window.location.href = "/dashboard";
 		}
 	} catch (error) {
 		console.error("Login failed:", error);
