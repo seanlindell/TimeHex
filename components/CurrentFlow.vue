@@ -2,9 +2,13 @@
 	<div>
 		<div v-if="data?.time_flows.id">
 			<span :style="{ color: data?.time_buckets?.color }">{{ data?.time_buckets?.code }}</span> - {{ displayTime }}
+
+			<br />
+
+			<button @click="stopFlow">Stop Timer</button>
 		</div>
 		<div v-else>
-			<h1>No Current Flow</h1>
+			<h3>No Current Timer</h3>
 		</div>
 	</div>
 </template>
@@ -33,6 +37,15 @@ const displayTime = computed(() => {
 
 	return `${hours}:${formatTwoDigits(minutes)}:${formatTwoDigits(seconds)}`;
 });
+
+async function stopFlow() {
+	const response = await $fetch("/api/flow/stop", {
+		method: "POST",
+	});
+
+	await refreshNuxtData();
+}
+
 </script>
 
 <style></style>
