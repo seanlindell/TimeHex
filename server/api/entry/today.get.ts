@@ -17,7 +17,8 @@ export default defineEventHandler(async (event) => {
 				eq(timeEntries.user_id, user.id),
 				gt(timeEntries.start_time, startTimeStamp),
 			),
-		);
+		)
+		.orderBy(timeEntries.start_time);
 
 	return entries;
 });

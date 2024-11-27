@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
 		await db
 			.update(timeFlows)
 			.set({
-				description: description,
+				description: description ?? "",
 				start_time: startTime ?? Math.floor(Date.now() / 1000),
 				time_bucket_id: timeBucketId,
 			})
