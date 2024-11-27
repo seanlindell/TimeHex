@@ -1,6 +1,6 @@
 import { db } from "~/src/index";
 import { timeEntries, timeBuckets } from "~/src/db/schema";
-import { eq, lt, gt, and } from "drizzle-orm";
+import { eq, gt, and, desc } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
 	const { user } = await requireUserSession(event);
@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
 				gt(timeEntries.start_time, startTimeStamp),
 			),
 		)
-		.orderBy(timeEntries.start_time);
+		.orderBy(desc(timeEntries.start_time));
 
 	return entries;
 });
