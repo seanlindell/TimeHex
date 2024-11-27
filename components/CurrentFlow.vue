@@ -1,7 +1,7 @@
 <template>
 	<div>
 		<div v-if="data?.time_flows.id">
-			{{ data?.time_buckets?.code }} - {{ displayTime }}
+			<span :style="{ color: data?.time_buckets?.color }">{{ data?.time_buckets?.code }}</span> - {{ displayTime }}
 		</div>
 		<div v-else>
 			<h1>No Current Flow</h1>
