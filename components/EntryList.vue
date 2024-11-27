@@ -3,8 +3,7 @@
 		<div v-for="entry in entries">
 			<span :style="{ color: entry.time_buckets?.color }">{{ entry.time_buckets?.code }}</span> -
 			Duration: {{ formatDuration(entry.time_entries.end_time - entry.time_entries.start_time) }} -
-			Start: {{ new Date(entry.time_entries.start_time * 1000).toLocaleString() }} -
-			Description: {{ entry.time_entries.description }}
+			Start: {{ new Date(entry.time_entries.start_time * 1000).toLocaleString() }}
 		</div>
 	</div>
 </template>
