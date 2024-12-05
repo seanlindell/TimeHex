@@ -25,6 +25,15 @@ pnpm dev
 
 ```
 
+Start the development server with ssl on `https://localhost:3000` (so cookies will work on Safari):
+
+```bash
+
+# pnpm
+pnpm dev-ssl
+
+```
+
 ## Production
 
 Build the application for production:
