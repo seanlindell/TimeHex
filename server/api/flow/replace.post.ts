@@ -1,5 +1,5 @@
-import { timeFlows } from "~/src/db/schema";
-import { db } from "~/src/index";
+import { timeFlows } from "~/db/schema";
+import { db } from "~/db/index";
 import { eq } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {

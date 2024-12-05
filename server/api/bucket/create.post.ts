@@ -1,5 +1,5 @@
-import { timeBuckets } from "~/src/db/schema";
-import { db } from "~/src/index";
+import { timeBuckets } from "~/db/schema";
+import { db } from "~/db/index";
 
 export default defineEventHandler(async (event) => {
 	const { user } = await requireUserSession(event);

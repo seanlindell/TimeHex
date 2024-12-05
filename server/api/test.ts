@@ -1,5 +1,5 @@
-import { db } from "~/src/index";
-import { users } from "~/src/db/schema";
+import { db } from "~/db/index";
+import { users } from "~/db/schema";
 
 export default defineEventHandler(async (event) => {
 	console.log("Hello World!");

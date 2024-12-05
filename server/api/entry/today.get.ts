@@ -1,5 +1,5 @@
-import { db } from "~/src/index";
-import { timeEntries, timeBuckets } from "~/src/db/schema";
+import { db } from "~/db/index";
+import { timeEntries, timeBuckets } from "~/db/schema";
 import { eq, gt, and, desc } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
