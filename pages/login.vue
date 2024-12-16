@@ -2,12 +2,12 @@
 	<div>
 		<div>
 			<div>
-				<input type="email" placeholder="email" v-model="email" />
-				<input type="password" v-model="password" />
+				<UInput type="email" placeholder="email" v-model="email" />
+				<UInput type="password" placeholder="password" v-model="password" />
 			</div>
 			<div>
-				<button @click="login">Login</button> or
-				<NuxtLink to="/signup">Sign Up</NuxtLink>
+				<UButton @click="login">Login</UButton> or
+				<UButton to="/signup">Sign Up</UButton>
 			</div>
 		</div>
 	</div>

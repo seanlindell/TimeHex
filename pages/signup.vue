@@ -1,9 +1,9 @@
 <template>
 	<div>
 		<div>
-			<input type="text" placeholder="name" v-model="name" />
-			<input type="email" placeholder="email" v-model="email" />
-			<input type="password" v-model="password" />
+			<UInput type="text" placeholder="name" v-model="name" />
+			<UInput type="email" placeholder="email" v-model="email" />
+			<UInput type="password" v-model="password" />
 		</div>
 		<div>
 			<button @click.prevent="onSubmit">Create</button> or

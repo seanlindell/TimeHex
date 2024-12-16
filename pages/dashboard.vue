@@ -1,9 +1,8 @@
 <template>
 	<div>
-		<button @click.prevent="clear" v-if="loggedIn">Logout</button>
-		<button v-else>
-			<NuxtLink to="/login">Login</NuxtLink>
-		</button>
+		<UButton @click.prevent="clear" v-if="loggedIn">Logout</UButton>
+		<UButton v-else to="/login">Login</UButton>
+
 
 		<div v-if="loggedIn">
 			Hello {{ user.name }}!
@@ -21,9 +20,9 @@
 			<hr />
 
 			<h2>Your Buckets</h2>
-			<NuxtLink :to="{ name: 'bucket-id', params: { id: null } }">
+			<UButton :to="{ name: 'bucket-id', params: { id: null } }">
 				New Bucket
-			</NuxtLink>
+			</UButton>
 			<BucketsList />
 		</div>
 	</div>
