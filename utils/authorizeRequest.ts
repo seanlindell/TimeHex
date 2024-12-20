@@ -15,7 +15,7 @@ export default async function (event: H3Event): Promise<User> {
 			.from(users)
 			.where(eq(users.api_key, apiKey));
 
-		if (user !== null) {
+		if (user.length > 0) {
 			let returnUser: User = {
 				id: user[0].id,
 				username: user[0].name,
