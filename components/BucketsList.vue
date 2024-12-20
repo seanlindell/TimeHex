@@ -1,17 +1,23 @@
 <template>
 	<div class="flex flex-col gap-2">
 		<div v-for="bucket in buckets" :key="bucket.id">
-			<div class="flex items-space-between gap-x-2" :style="{ color: bucket.color }">
+			<div
+				class="flex items-space-between gap-x-2"
+				:style="{ color: bucket.color }"
+			>
+				<div>{{ bucket.name }} - {{ bucket.code }} -</div>
 				<div>
-					{{ bucket.name }} - {{ bucket.code }} -
-				</div>
-				<div>
-					<UButton class="" :to="{ name: 'bucket-id', params: { id: bucket.id } }">
+					<UButton
+						class=""
+						:to="{ name: 'bucket-id', params: { id: bucket.id } }"
+					>
 						Edit Bucket
 					</UButton>
 				</div>
 				<div>
-					<UButton class="" @click="startTimer(bucket.id)">Start Timer</UButton>
+					<UButton class="" @click="startTimer(bucket.id)"
+						>Start Timer</UButton
+					>
 				</div>
 			</div>
 		</div>
@@ -19,7 +25,6 @@
 </template>
 
 <script setup lang="ts">
-
 const { data: buckets, refresh } = useFetch("/api/bucket/all");
 
 async function startTimer(bucketId: number) {

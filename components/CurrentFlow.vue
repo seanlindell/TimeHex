@@ -1,7 +1,10 @@
 <template>
 	<div>
 		<div v-if="data?.time_flows.id">
-			<span :style="{ color: data?.time_buckets?.color }">{{ data?.time_buckets?.code }}</span> - {{ displayTime }}
+			<span :style="{ color: data?.time_buckets?.color }">{{
+				data?.time_buckets?.code
+			}}</span>
+			- {{ displayTime }}
 
 			<br />
 
@@ -45,7 +48,6 @@ async function stopFlow() {
 
 	await refreshNuxtData();
 }
-
 </script>
 
 <style></style>

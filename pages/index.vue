@@ -11,5 +11,4 @@
 definePageMeta({
 	middleware: "block-guest-route",
 });
-
 </script>

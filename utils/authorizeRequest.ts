@@ -1,0 +1,32 @@
+import type { User } from "#auth-utils";
+import { H3Event } from "h3";
+import { db } from "~/db/index";
+import { users } from "~/db/schema";
+import { eq } from "drizzle-orm";
+
+export default async function (event: H3Event): Promise<User> {
+	const apiKey = event.headers.get("Authorization");
+	if (apiKey !== null) {
+		const user = await db
+			.select({
+				id: users.id,
+				name: users.name,
+			})
+			.from(users)
+			.where(eq(users.api_key, apiKey));
+
+		if (user !== null) {
+			let returnUser: User = {
+				id: user[0].id,
+				username: user[0].name,
+				name: user[0].name,
+			};
+
+			return returnUser;
+		}
+	}
+
+	const { user } = await requireUserSession(event);
+
+	return user;
+}

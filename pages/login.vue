@@ -3,7 +3,11 @@
 		<div>
 			<div>
 				<UInput type="email" placeholder="email" v-model="email" />
-				<UInput type="password" placeholder="password" v-model="password" />
+				<UInput
+					type="password"
+					placeholder="password"
+					v-model="password"
+				/>
 			</div>
 			<div>
 				<UButton @click="login">Login</UButton> or
@@ -17,7 +21,6 @@
 definePageMeta({
 	middleware: "block-guest-route",
 });
-
 
 const email = ref("");
 const password = ref("");

@@ -1,5 +1,5 @@
 // This shouldn't be needed, but TypeScript is complaining without it.
-import { defineNuxtConfig } from 'nuxt/config'
+import { defineNuxtConfig } from "nuxt/config";
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({

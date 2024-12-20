@@ -3,7 +3,6 @@
 		<UButton @click.prevent="clear" v-if="loggedIn">Logout</UButton>
 		<UButton v-else to="/login">Login</UButton>
 
-
 		<div v-if="loggedIn">
 			Hello {{ user.name }}!
 

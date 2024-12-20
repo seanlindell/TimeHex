@@ -25,6 +25,7 @@ export const users = pgTable("users", {
 	name: varchar({ length: 255 }).notNull(),
 	email: varchar({ length: 255 }).notNull().unique(),
 	password: varchar(),
+	api_key: varchar().unique(),
 });
 
 export const timeFlows = pgTable("time_flows", {

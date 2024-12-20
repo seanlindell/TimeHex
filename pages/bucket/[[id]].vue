@@ -71,7 +71,7 @@ async function save() {
 				user_id: bucket.value.user_id,
 			},
 		});
-	} 
+	}
 	if (bucket.value.id) {
 		response = await $fetch("/api/bucket/edit", {
 			method: "POST",

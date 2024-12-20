@@ -1,7 +1,7 @@
 export default defineNuxtRouteMiddleware((to, from) => {
-    const { user } = useUserSession();
+	const { user } = useUserSession();
 
-    if (user.value) {
-        return navigateTo("/dashboard");
-    }
-})
+	if (user.value) {
+		return navigateTo("/dashboard");
+	}
+});
