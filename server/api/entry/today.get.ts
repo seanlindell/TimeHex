@@ -1,9 +1,10 @@
 import { db } from "~/db/index";
 import { timeEntries, timeBuckets } from "~/db/schema";
 import { eq, gt, and, desc } from "drizzle-orm";
+import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
-	const { user } = await requireUserSession(event);
+	const user = await authorizeRequest(event);
 
 	// First second of the current day
 	const startTimeStamp = Math.floor(Date.now() / 1000 - 24 * 60 * 60);

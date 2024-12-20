@@ -1,9 +1,10 @@
 import { timeBuckets } from "~/db/schema";
 import { db } from "~/db/index";
 import { eq } from "drizzle-orm";
+import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
-	const { user } = await requireUserSession(event);
+	const user = await authorizeRequest(event);
 	const { id, name, code, color } = await readBody(event);
 
 	const bucket = await db
