@@ -83,3 +83,8 @@ export const timeGoalRanges = pgTable("time_goal_ranges", {
 	maximum: bigint({ mode: "number" }),
 	time_type: goalTimeTypeEnum().notNull(),
 });
+
+export const timeZones = pgTable("time_zones", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	name: varchar({ length: 255 }).notNull(),
+});
