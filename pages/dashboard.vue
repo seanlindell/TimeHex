@@ -4,7 +4,7 @@
 		<UButton v-else to="/login">Login</UButton>
 
 		<div v-if="loggedIn">
-			Hello {{ user.username }}!
+			Hello <ULink to="/settings">{{ user.username }}</ULink>!
 
 			<hr />
 

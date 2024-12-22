@@ -88,3 +88,13 @@ export const timeZones = pgTable("time_zones", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	name: varchar({ length: 255 }).notNull(),
 });
+
+export const settings = pgTable("settings", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
+	timezone_id: integer()
+		.references(() => timeZones.id)
+		.notNull(),
+});

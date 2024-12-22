@@ -70,3 +70,11 @@ npx drizzle-kit push;
 ```
 
 We will eventually use migrations, TODO: Update this documentation once we do.
+
+## Run prettier on all files
+
+```bash
+
+pnpm prettier . --write
+
+```
