@@ -1,17 +1,42 @@
 import { db } from "~/db/index";
-import { users } from "~/db/schema";
+import { users, settings, timeZones } from "~/db/schema";
+import { eq } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-	const { username, email, password } = await readBody(event);
+	const { username, email, password, timezone } = await readBody(event);
 
-	await db.insert(users).values({
+	const user = await db.insert(users).values({
 		username: username,
 		email: email,
 		password: await hashPassword(password),
+	}).returning({ id: users.id });
+
+	const matchingTimezone = await db.select().from(timeZones).where(eq(timeZones.name, timezone));
+	const userTimezoneId = matchingTimezone.length > 0 ? matchingTimezone[0].id : 155;
+
+	await db.insert(settings).values({
+		user_id: user[0].id,
+		timezone_id: userTimezoneId,
+	});
+
+	await setUserSession(event, {
+		// User data
+		user: {
+			id: user[0].id,
+			username: username,
+			email: email,
+		},
+		// Private data accessible only on server/ routes
+		secure: {
+			userId: user[0].id,
+		},
+		// Any extra fields for the session data
+		loggedInAt: new Date(),
+		loggedIn: true,
 	});
 
 	return {
 		statusCode: 200,
-		body: JSON.stringify({ message: "Login successful" }),
+		body: JSON.stringify({ message: "Signup successful" }),
 	};
 });

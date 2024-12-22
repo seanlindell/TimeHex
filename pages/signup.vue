@@ -25,6 +25,7 @@ async function onSubmit() {
 				username: username.value,
 				email: email.value,
 				password: password.value,
+				timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 			},
 		});
 
