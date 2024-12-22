@@ -17,5 +17,6 @@ export default defineNuxtConfig({
 		"@nuxt/ui",
 		"@nuxtjs/tailwindcss",
 		"@nuxt/icon",
+		"dayjs-nuxt",
 	],
 });
