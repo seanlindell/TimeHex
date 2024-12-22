@@ -10,6 +10,12 @@ export default defineNuxtConfig({
 			enabled: true,
 		},
 	},
+	dayjs: {
+		locales: ["en"],
+		plugins: ["relativeTime", "utc", "timezone"],
+		defaultLocale: "en",
+		defaultTimezone: "America/New_York",
+	},
 	modules: [
 		"nuxt-auth-utils",
 		"nuxt-authorization",
