@@ -8,7 +8,8 @@ export default defineEventHandler(async (event) => {
 	const user = await db
 		.select({
 			id: users.id,
-			name: users.name,
+			username: users.username,
+			email: users.email,
 			password: users.password,
 		})
 		.from(users)
@@ -33,9 +34,9 @@ export default defineEventHandler(async (event) => {
 	await setUserSession(event, {
 		// User data
 		user: {
-			name: user[0].name,
 			id: user[0].id,
-			username: user[0].name,
+			username: user[0].username,
+			email: user[0].email,
 		},
 		// Private data accessible only on server/ routes
 		secure: {

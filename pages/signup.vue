@@ -1,7 +1,7 @@
 <template>
 	<div>
 		<div>
-			<UInput type="text" placeholder="name" v-model="name" />
+			<UInput type="text" placeholder="name" v-model="username" />
 			<UInput type="email" placeholder="email" v-model="email" />
 			<UInput type="password" v-model="password" />
 		</div>
@@ -13,7 +13,7 @@
 </template>
 
 <script setup lang="ts">
-const name = ref("");
+const username = ref("");
 const email = ref("");
 const password = ref("");
 
@@ -22,7 +22,7 @@ async function onSubmit() {
 		await $fetch("/api/auth/signup", {
 			method: "POST",
 			body: {
-				name: name.value,
+				username: username.value,
 				email: email.value,
 				password: password.value,
 			},

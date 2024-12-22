@@ -2,10 +2,10 @@ import { db } from "~/db/index";
 import { users } from "~/db/schema";
 
 export default defineEventHandler(async (event) => {
-	const { name, email, password } = await readBody(event);
+	const { username, email, password } = await readBody(event);
 
 	await db.insert(users).values({
-		name: name,
+		username: username,
 		email: email,
 		password: await hashPassword(password),
 	});

@@ -22,7 +22,7 @@ export const goalTimeTypeEnum = pgEnum("goal_time_type", [
 
 export const users = pgTable("users", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
-	name: varchar({ length: 255 }).notNull(),
+	username: varchar({ length: 255 }).notNull(),
 	email: varchar({ length: 255 }).notNull().unique(),
 	password: varchar(),
 	api_key: varchar().unique(),
