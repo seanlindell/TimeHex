@@ -10,7 +10,8 @@ export default async function (event: H3Event): Promise<User> {
 		const user = await db
 			.select({
 				id: users.id,
-				name: users.name,
+				name: users.username,
+				email: users.email,
 			})
 			.from(users)
 			.where(eq(users.api_key, apiKey));
@@ -19,7 +20,7 @@ export default async function (event: H3Event): Promise<User> {
 			let returnUser: User = {
 				id: user[0].id,
 				username: user[0].name,
-				name: user[0].name,
+				email: user[0].email,
 			};
 
 			return returnUser;

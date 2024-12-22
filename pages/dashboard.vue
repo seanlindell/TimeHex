@@ -4,7 +4,7 @@
 		<UButton v-else to="/login">Login</UButton>
 
 		<div v-if="loggedIn">
-			Hello {{ user.name }}!
+			Hello {{ user.username }}!
 
 			<hr />
 

@@ -3,7 +3,7 @@
 		<div>
 			<UInput type="text" placeholder="name" v-model="username" />
 			<UInput type="email" placeholder="email" v-model="email" />
-			<UInput type="password" v-model="password" />
+			<UInput type="password" placeholder="password" v-model="password" />
 		</div>
 		<div>
 			<button @click.prevent="onSubmit">Create</button> or
