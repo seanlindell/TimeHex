@@ -19,7 +19,8 @@
 </template>
 
 <script setup lang="ts">
-// TODO: Move all tiem formatting to a util file. This is currently also used in the flow page
+// TODO: Move all item formatting to a util file. This is currently also used in the flow page
+// TODO: Adjust .toLocaleString() use because it is causing hydration errors
 
 function formatTwoDigits(number: number) {
 	return number.toString().padStart(2, "0");
