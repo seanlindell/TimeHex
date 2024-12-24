@@ -28,7 +28,7 @@ const { loggedIn, user, session, fetch, clear } = useUserSession();
 
 onMounted(async () => {
   userSettings.value = await $fetch(`/api/user/settings`);
-  timeZoneOptions.value = await $fetch(`/api/utils/timezones`);
+  timeZoneOptions.value = await $fetch(`/api/utilities/timezones`);
 
   console.log(userSettings.value);
 
