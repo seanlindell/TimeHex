@@ -1,13 +1,12 @@
-
+import { DateTime } from 'luxon';
 
 export default function (date: Date, timezone: string) {
-  // const dayjs = useDayjs();
+  const dt = DateTime.fromJSDate(date, { zone: timezone });
+  const start = dt.startOf('day').toSeconds();
+  const end = dt.endOf('day').toSeconds();
 
-  // const dayStart = dayjs(date).tz(timezone).startOf('day');
-  // const dayEnd = dayjs(date).tz(timezone).endOf('day');
-
-  // return {
-  //   dayStart: dayStart.unix(),
-  //   dayEnd: dayEnd.unix(),
-  // };
+  return {
+    dayStart: start,
+    dayEnd: end,
+  };
 }

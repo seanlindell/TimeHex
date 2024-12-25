@@ -16,9 +16,9 @@
 		"@nuxtjs/tailwindcss": "6.12.2",
 		"@vueuse/core": "^11.3.0",
 		"@vueuse/nuxt": "^11.3.0",
-		"dayjs-nuxt": "2.1.11",
 		"dotenv": "^16.4.5",
 		"drizzle-orm": "^0.35.3",
+		"luxon": "^3.5.0",
 		"nuxt": "^3.13.2",
 		"nuxt-auth-utils": "^0.5.1",
 		"nuxt-authorization": "^0.3.0",
@@ -27,6 +27,7 @@
 		"vue-router": "latest"
 	},
 	"devDependencies": {
+		"@types/luxon": "^3.4.2",
 		"@types/pg": "^8.11.10",
 		"drizzle-kit": "^0.26.2",
 		"prettier": "3.4.0",
