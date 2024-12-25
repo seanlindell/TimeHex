@@ -1,19 +1,21 @@
 <template>
-	<div>
-		<div v-if="data?.time_flows.id">
-			<span :style="{ color: data?.time_buckets?.color }">{{
-				data?.time_buckets?.code
-			}}</span>
-			- {{ displayTime }}
+	<ClientOnly>
+		<div>
+			<div v-if="data?.time_flows.id">
+				<span :style="{ color: data?.time_buckets?.color }">{{
+					data?.time_buckets?.code
+				}}</span>
+				- {{ displayTime }}
 
-			<br />
+				<br />
 
-			<button @click="stopFlow">Stop Timer</button>
+				<button @click="stopFlow">Stop Timer</button>
+			</div>
+			<div v-else>
+				<h3>No Current Timer</h3>
+			</div>
 		</div>
-		<div v-else>
-			<h3>No Current Timer</h3>
-		</div>
-	</div>
+	</ClientOnly>
 </template>
 
 <script lang="ts" setup>
