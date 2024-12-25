@@ -1,6 +1,7 @@
 import { db } from "~/db/index";
 import { timeEntries, timeBuckets, settings, timeZones } from "~/db/schema";
 import { eq, gt, and, desc } from "drizzle-orm";
+import { DateTime } from 'luxon';
 import authorizeRequest from "~/utils/authorizeRequest";
 import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
 
@@ -16,9 +17,10 @@ export default defineEventHandler(async (event) => {
 		.where(eq(settings.user_id, user.id));
 
 	// First second of the current day
+	const finalTimeZone = userTimezone[0].timezoneName ?? "America/New_York"
 	const { dayStart } = singleDayTimeStamps(
-		new Date(),
-		userTimezone[0].timezoneName ?? "America/New_York",
+		DateTime.now().setZone(finalTimeZone),
+		finalTimeZone,
 	);
 
 	const entries = await db
