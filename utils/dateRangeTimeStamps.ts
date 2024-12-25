@@ -1,13 +1,15 @@
-
+import { DateTime } from 'luxon';
 
 export default function (startDate: Date, endDate: Date, timezone: string) {
-  // const dayjs = useDayjs();
 
-  // const rangeStart = dayjs(startDate).tz(timezone).startOf('day');
-  // const rangeEnd = dayjs(endDate).tz(timezone).endOf('day');
+  const startDateTime = DateTime.fromJSDate(startDate, { zone: timezone });
+  const endDateTime = DateTime.fromJSDate(endDate, { zone: timezone });
 
-  // return {
-  //   rangeStart: rangeStart.unix(),
-  //   rangeEnd: rangeEnd.unix(),
-  // };
+  const start = startDateTime.startOf('day').toSeconds();
+  const end = endDateTime.endOf('day').toSeconds();
+
+  return {
+    rangeStart: start,
+    rangeEnd: end,
+  };
 }
