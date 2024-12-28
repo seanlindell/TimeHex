@@ -5,7 +5,7 @@ import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { id, description, time_bucket_id, startTime, endTime } =
+	const { id, description, timeBucketId, startTime, endTime } =
 		await readBody(event);
 
 	const entry = await db
@@ -32,10 +32,10 @@ export default defineEventHandler(async (event) => {
 	await db
 		.update(timeEntries)
 		.set({
-			description: description,
-			start_time: startTime ?? Math.floor(Date.now() / 1000),
-			end_time: endTime ?? Math.floor(Date.now() / 1000),
-			time_bucket_id: time_bucket_id,
+			description: description ?? entry[0].description,
+			start_time: startTime ?? entry[0].start_time,
+			end_time: endTime ?? entry[0].end_time,
+			time_bucket_id: timeBucketId ?? entry[0].time_bucket_id,
 		})
 		.where(eq(timeEntries.id, id));
 
