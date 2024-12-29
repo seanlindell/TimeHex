@@ -29,7 +29,7 @@
 
 <script setup>
 import BucketsList from "~/components/BucketsList.vue";
-import EntryList from "~/components/EntryList.vue";
+import EntryList from "~/components/TimeEntryList.vue";
 import CurrentFlow from "~/components/CurrentFlow.vue";
 
 const { loggedIn, user, session, fetch, clear } = useUserSession();
