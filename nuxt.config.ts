@@ -14,8 +14,8 @@ export default defineNuxtConfig({
 		"nuxt-auth-utils",
 		"nuxt-authorization",
 		"@vueuse/nuxt",
-		"@nuxt/ui",
-		"@nuxtjs/tailwindcss",
 		"@nuxt/icon",
+		'@nuxt/ui'
 	],
+	css: ['~/assets/css/main.css']
 });
