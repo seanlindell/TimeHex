@@ -1,0 +1,15 @@
+name: Deploy to Droplet
+
+on:
+  workflow_dispatch: # Manual trigger via button
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Deploy Built Application
+      run: |
+        tar -czvf nuxt-output.tar.gz .output
+        scp nuxt-output.tar.gz ${{ secrets.DROPLET_USER }}@${{ secrets.DROPLET_IP }}:/tmp/
+        ssh ${{ secrets.DROPLET_USER }}@${{ secrets.DROPLET_IP }} "cd /path/to/app && tar -xzvf /tmp/nuxt-output.tar.gz && pnpm dlx pm2 reload all"
