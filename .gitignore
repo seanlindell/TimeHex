@@ -28,3 +28,4 @@ logs
 docker-compose.yml
 DockerFile
 .dockerignore
+keys

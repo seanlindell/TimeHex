@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
-  console.log("POST");
+
 	const user = await authorizeRequest(event);
 
 	const { timeZoneId } = await readBody(event);
