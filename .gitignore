@@ -29,3 +29,7 @@ docker-compose.yml
 DockerFile
 .dockerignore
 keys
+
+# Deploy Scripts
+*.sh
+*.tar.gz
