@@ -11,6 +11,11 @@
 				</select>
 			</div>
       <div>
+        <h2>API Key</h2>
+        <UButton @click="newApiKey">Generate New API Key</UButton>
+        {{ apiKeyResponse }}
+      </div>
+      <div>
         <UButton @click="save">Save</UButton>
         <UButton to="/dashboard">Cancel</UButton>
       </div>
@@ -25,6 +30,7 @@ const userSettings = ref({
 });
 const timeZoneOptions = ref([ { id: 0, name: "Select a Timezone" } ]);
 const { loggedIn, user, session, fetch, clear } = useUserSession();
+const apiKeyResponse = ref("");
 
 onMounted(async () => {
   userSettings.value = await $fetch(`/api/user/settings`);
@@ -45,6 +51,15 @@ async function save() {
 
   navigateTo("/dashboard");
 }
+
+async function newApiKey() {
+  const response = await $fetch(`/api/user/newApiKey`, {
+    method: "POST",
+  });
+
+  apiKeyResponse.value = "New API Key: " + response;
+}
+
 </script>
 
 <style></style>
