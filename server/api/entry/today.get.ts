@@ -4,6 +4,7 @@ import { eq, gt, and, desc } from "drizzle-orm";
 import { DateTime } from 'luxon';
 import authorizeRequest from "~/utils/authorizeRequest";
 import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
+import { time } from "drizzle-orm/mysql-core";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
@@ -24,7 +25,16 @@ export default defineEventHandler(async (event) => {
 	);
 
 	const entries = await db
-		.select()
+		.select({
+			id: timeEntries.id,
+			start_time: timeEntries.start_time,
+			end_time: timeEntries.end_time,
+			description: timeEntries.description,
+			time_bucket_id: timeBuckets.id,
+			time_bucket_name: timeBuckets.name,
+			time_bucket_code: timeBuckets.code,
+			time_bucket_color: timeBuckets.color,
+		})
 		.from(timeEntries)
 		.leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
 		.where(
