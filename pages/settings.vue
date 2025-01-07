@@ -13,6 +13,7 @@
       <div>
         <h2>API Key</h2>
         <UButton @click="newApiKey">Generate New API Key</UButton>
+        <UButton color="warning" @click="clearApiKey">Clear API Key</UButton>
         {{ apiKeyResponse }}
       </div>
       <div>
@@ -58,6 +59,18 @@ async function newApiKey() {
   });
 
   apiKeyResponse.value = "New API Key: " + response;
+}
+
+async function clearApiKey() {
+  const response = await $fetch(`/api/user/clearApiKey`, {
+    method: "POST",
+  });
+  if (response.statusCode === 200) {
+    apiKeyResponse.value = "API Key cleared";
+  }
+  else {
+    apiKeyResponse.value = "There was a problem, API Key not cleared";
+  }
 }
 
 </script>
