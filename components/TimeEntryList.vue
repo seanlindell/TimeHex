@@ -26,7 +26,6 @@
 </template>
 
 <script setup lang="ts">
-// TODO: Move all item formatting to a util file. This is currently also used in the flow page
 // TODO: Adjust .toLocaleString() use because it is causing hydration errors
 
 import { DateTime } from 'luxon';
