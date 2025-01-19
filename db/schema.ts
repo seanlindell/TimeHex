@@ -65,13 +65,20 @@ export const timeEntries = pgTable("time_entries", {
 
 export const timeGoals = pgTable("time_goals", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
-	time_bucket_id: integer()
-		.references(() => timeBuckets.id)
-		.notNull(),
 	user_id: integer()
 		.references(() => users.id)
 		.notNull(),
 	favorite: boolean().notNull(),
+});
+
+export const timeGoalBuckets = pgTable("time_goal_buckets", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	time_goal_id: integer()
+		.references(() => timeGoals.id)
+		.notNull(),
+	project_id: integer()
+		.references(() => timeBuckets.id)
+		.notNull(),
 });
 
 export const timeGoalRanges = pgTable("time_goal_ranges", {
