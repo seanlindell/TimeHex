@@ -65,6 +65,9 @@ export const timeEntries = pgTable("time_entries", {
 
 export const timeGoals = pgTable("time_goals", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	name: varchar({ length: 255 }).notNull(),
+	code: varchar({ length: 255 }).notNull(),
+	color: varchar({ length: 16 }).notNull(),
 	user_id: integer()
 		.references(() => users.id)
 		.notNull(),

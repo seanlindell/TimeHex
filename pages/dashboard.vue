@@ -23,6 +23,14 @@
 				New Bucket
 			</UButton>
 			<BucketsList />
+
+			<hr />
+
+			<h2>Your Goals</h2>
+			<UButton :to="{ name: 'goal-id', params: { id: null } }">
+				New Goal
+			</UButton>
+			<GoalsList />
 		</div>
 	</div>
 </template>
