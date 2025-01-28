@@ -79,7 +79,7 @@ export const timeGoalBuckets = pgTable("time_goal_buckets", {
 	time_goal_id: integer()
 		.references(() => timeGoals.id)
 		.notNull(),
-	project_id: integer()
+	time_bucket_id: integer()
 		.references(() => timeBuckets.id)
 		.notNull(),
 });

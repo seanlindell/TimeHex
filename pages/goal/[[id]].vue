@@ -36,6 +36,9 @@
 				Favorite:
 				<UCheckbox v-model="goal.favorite" />
 			</div>
+			<div>
+				<h2>Goal Buckets</h2>
+			</div>
 
 			<button @click="cancel">Cancel</button>
 			<button @click="save">Save</button>
@@ -53,7 +56,9 @@ const goal = ref({
 	id: null,
 	user_id: null,
     favorite: false,
+	buckets: [],
 });
+const userBuckets = ref([]);
 
 onMounted(async () => {
 	if (!route.params.id) {
@@ -61,6 +66,8 @@ onMounted(async () => {
 		return;
 	}
 	goal.value = await $fetch(`/api/goal/${route.params.id}`);
+	userBuckets.value = await $fetch("/api/bucket/all");
+	userBuckets.value = userBuckets.value.filter((bucket) => !goal.value.buckets.includes(bucket));
 	loading.value = false;
 });
 
