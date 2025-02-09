@@ -38,8 +38,20 @@
 			</div>
 			<div>
 				<h2>Goal Buckets</h2>
+				<div v-for="bucket in goal.buckets" :key="bucket.id"> 
+					<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" @click="removeBucket(bucket)">
+						{{ getBucketValue(bucket)?.code ?? "" }}
+					</div>
+				</div>
 			</div>
-
+			<div>
+				<h2>Add Buckets</h2>
+				<div v-for="bucket in excludedBucketIds" :key="bucket.id"> 
+					<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" @click="addBucket(bucket)">
+						{{ getBucketValue(bucket)?.code ?? "" }}
+					</div>
+				</div>
+			</div>
 			<button @click="cancel">Cancel</button>
 			<button @click="save">Save</button>
 		</div>
@@ -56,9 +68,10 @@ const goal = ref({
 	id: null,
 	user_id: null,
     favorite: false,
-	buckets: [],
+	buckets: [0]
 });
-const userBuckets = ref([]);
+const excludedBucketIds = ref([]);
+const allBuckets = ref([]);
 
 onMounted(async () => {
 	if (!route.params.id) {
@@ -66,10 +79,30 @@ onMounted(async () => {
 		return;
 	}
 	goal.value = await $fetch(`/api/goal/${route.params.id}`);
-	userBuckets.value = await $fetch("/api/bucket/all");
-	userBuckets.value = userBuckets.value.filter((bucket) => !goal.value.buckets.includes(bucket));
+	allBuckets.value = await $fetch("/api/bucket/all");
+
+	allBuckets.value.forEach(bucket => {
+		if (!goal.value.buckets.includes(bucket.id)) {
+			excludedBucketIds.value.push(bucket.id);
+		}
+	});
+
 	loading.value = false;
 });
+
+function getBucketValue(bucketId) {
+	return allBuckets.value.find(bucket => bucket.id === bucketId);
+}
+
+function removeBucket(bucketId) {
+	goal.value.buckets.splice(goal.value.buckets.indexOf(bucketId), 1);
+	excludedBucketIds.value.push(bucketId);
+}
+
+function addBucket(bucketId) {
+	goal.value.buckets.push(bucketId);
+	excludedBucketIds.value.splice(excludedBucketIds.value.indexOf(bucketId), 1);
+}
 
 async function save() {
 	let response;
