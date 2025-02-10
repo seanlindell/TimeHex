@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
 		name: name,
 		code: code,
 		color: color,
-    favorite: favorite,
+    	favorite: favorite,
 	});
 
 	return {

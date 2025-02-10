@@ -52,8 +52,8 @@
 					</div>
 				</div>
 			</div>
-			<button @click="cancel">Cancel</button>
-			<button @click="save">Save</button>
+			<UButton @click="cancel">Cancel</UButton>
+			<UButton @click="save">Save</UButton>
 		</div>
 	</div>
 </template>
@@ -68,18 +68,22 @@ const goal = ref({
 	id: null,
 	user_id: null,
     favorite: false,
-	buckets: [0]
+	buckets: []
 });
 const excludedBucketIds = ref([]);
 const allBuckets = ref([]);
 
 onMounted(async () => {
+	allBuckets.value = await $fetch("/api/bucket/all");
+	
 	if (!route.params.id) {
+		excludedBucketIds.value = allBuckets.value.map(bucket => bucket.id);
+
 		loading.value = false;
 		return;
 	}
+
 	goal.value = await $fetch(`/api/goal/${route.params.id}`);
-	allBuckets.value = await $fetch("/api/bucket/all");
 
 	allBuckets.value.forEach(bucket => {
 		if (!goal.value.buckets.includes(bucket.id)) {
