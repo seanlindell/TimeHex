@@ -48,8 +48,6 @@ export default defineEventHandler(async (event) => {
 		};
 	});
 
-	console.log(buckets);
-	console.log(goalBucketObjects);
 	if (goalBucketObjects.length > 0) {
 		await db.insert(timeGoalBuckets).values(goalBucketObjects);
 	}	
