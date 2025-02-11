@@ -119,6 +119,7 @@ async function save() {
 				color: goal.value.color,
 				user_id: goal.value.user_id,
 				favorite: goal.value.favorite,
+				buckets: goal.value.buckets
 			},
 		});
 	}
@@ -132,6 +133,7 @@ async function save() {
 				color: goal.value.color,
 				user_id: goal.value.user_id,
 				favorite: goal.value.favorite,
+				buckets: goal.value.buckets
 			},
 		});
 	}
