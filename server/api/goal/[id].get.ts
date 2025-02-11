@@ -43,7 +43,9 @@ export default defineEventHandler(async (event) => {
 	let buckets = [];
 
 	for (let i = 0; i < rows.length; i++) {
-		buckets.push(rows[i].buckets?.id ?? 0);
+		if (rows[i].buckets?.id != null) {
+			buckets.push(rows[i].buckets?.id);
+		}
 	}
 
 	let goal = {

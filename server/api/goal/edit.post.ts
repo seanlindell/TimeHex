@@ -1,11 +1,11 @@
-import { timeBuckets, timeGoals } from "~/db/schema";
+import { timeGoals, timeGoalBuckets } from "~/db/schema";
 import { db } from "~/db/index";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { id, name, code, color, favorite } = await readBody(event);
+	const { id, name, code, color, favorite, buckets } = await readBody(event);
 
 	const goal = await db
 		.select()
@@ -34,10 +34,26 @@ export default defineEventHandler(async (event) => {
 			name: name,
 			code: code,
 			color: color,
-      favorite: favorite,
+      		favorite: favorite,
 		})
 		.where(eq(timeGoals.id, id));
 
+	
+	await db.delete(timeGoalBuckets).where(eq(timeGoalBuckets.time_goal_id, id));
+
+	let goalBucketObjects = buckets.map((bucket: number) => {
+		return {
+			time_goal_id: id,
+			time_bucket_id: bucket
+		};
+	});
+
+	console.log(buckets);
+	console.log(goalBucketObjects);
+	if (goalBucketObjects.length > 0) {
+		await db.insert(timeGoalBuckets).values(goalBucketObjects);
+	}	
+	
 	return {
 		statusCode: 200,
 		body: JSON.stringify({ message: "Bucket updated" }),
