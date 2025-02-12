@@ -37,8 +37,15 @@
 				<UCheckbox v-model="goal.favorite" />
 			</div>
 			<div>
+				Goal Type:
+				<URadioGroup v-model="goalType" :items="goalTypeOptions" />
+			</div>
+			<div>
+				Goal Duration Limits:
+			</div>
+			<div>
 				<h2>Goal Buckets</h2>
-				<div v-for="bucket in goal.buckets" :key="bucket.id"> 
+				<div v-for="bucket in goal.buckets" :key="bucket"> 
 					<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" @click="removeBucket(bucket)">
 						{{ getBucketValue(bucket)?.code ?? "" }}
 					</div>
@@ -46,7 +53,7 @@
 			</div>
 			<div>
 				<h2>Add Buckets</h2>
-				<div v-for="bucket in excludedBucketIds" :key="bucket.id"> 
+				<div v-for="bucket in excludedBucketIds" :key="bucket"> 
 					<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" @click="addBucket(bucket)">
 						{{ getBucketValue(bucket)?.code ?? "" }}
 					</div>
@@ -59,6 +66,8 @@
 </template>
 
 <script setup lang="ts">
+import { timeBuckets, timeGoalRanges } from '~/db/schema';
+
 const loading = ref(true);
 const route = useRoute();
 const goal = ref({
@@ -68,10 +77,17 @@ const goal = ref({
 	id: null,
 	user_id: null,
     favorite: false,
-	buckets: []
+	buckets: new Array<number>()
 });
-const excludedBucketIds = ref([]);
-const allBuckets = ref([]);
+const excludedBucketIds = ref(new Array<number>());
+const allBuckets = ref(new Array<typeof timeBuckets.$inferSelect>());
+const goalRanges = ref(new Array<typeof timeGoalRanges.$inferSelect>());
+const goalType = ref("all_days");
+const goalTypeOptions = ref([
+	{ value: "alldays", label: "Goal for all days" },
+	{ value: "weekend", label: "Seperate weekend/weekday goals" },
+	{ value: "seperate", label: "Seperate daily goals" },
+]);
 
 onMounted(async () => {
 	allBuckets.value = await $fetch("/api/bucket/all");
@@ -94,19 +110,21 @@ onMounted(async () => {
 	loading.value = false;
 });
 
-function getBucketValue(bucketId) {
+function getBucketValue(bucketId: number) {
 	return allBuckets.value.find(bucket => bucket.id === bucketId);
 }
 
-function removeBucket(bucketId) {
+function removeBucket(bucketId: number) {
 	goal.value.buckets.splice(goal.value.buckets.indexOf(bucketId), 1);
 	excludedBucketIds.value.push(bucketId);
 }
 
-function addBucket(bucketId) {
+function addBucket(bucketId: number) {
 	goal.value.buckets.push(bucketId);
 	excludedBucketIds.value.splice(excludedBucketIds.value.indexOf(bucketId), 1);
 }
+
+
 
 async function save() {
 	let response;
