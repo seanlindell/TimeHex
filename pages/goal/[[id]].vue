@@ -41,6 +41,23 @@
 				<URadioGroup v-model="goalType" :items="goalTypeOptions" />
 			</div>
 			<div>
+				Goal Duration Limits (in minutes):
+				<div v-for="range in goalRanges" :key="range.id">
+					<div>
+						<h2>{{ goalTypeLabels[range.time_type] }}</h2>
+						<div>
+							Minimum:
+							<input type="number" v-model="range.minimum" />
+						</div>
+						<div>
+							Maximum:
+							<input type="number" v-model="range.maximum" />
+						</div>
+					</div>
+
+				</div>
+			</div>
+			<div>
 				Goal Duration Limits:
 			</div>
 			<div>
@@ -66,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { timeBuckets, timeGoalRanges } from '~/db/schema';
+import { timeBuckets, timeGoalRanges, goalTimeTypeEnum } from '~/db/schema';
 
 const loading = ref(true);
 const route = useRoute();
@@ -82,12 +99,88 @@ const goal = ref({
 const excludedBucketIds = ref(new Array<number>());
 const allBuckets = ref(new Array<typeof timeBuckets.$inferSelect>());
 const goalRanges = ref(new Array<typeof timeGoalRanges.$inferSelect>());
-const goalType = ref("all_days");
+goalRanges.value.push({
+	id: 0,
+	time_goal_id: 0,
+	minimum: 0,
+	maximum: 0,
+	time_type: "all_days",
+});
+const goalType = ref("alldays");
 const goalTypeOptions = ref([
 	{ value: "alldays", label: "Goal for all days" },
 	{ value: "weekend", label: "Seperate weekend/weekday goals" },
 	{ value: "seperate", label: "Seperate daily goals" },
 ]);
+
+const goalTypeLabels = {
+	all_days: "Goal",
+	weekdays: "Weekday Goal",
+	weekends: "Weekend Goal",
+	monday: "Monday",
+	tuesday: "Tuesday",
+	wednesday: "Wednesday",
+	thursday: "Thursday",
+	friday: "Friday",
+	saturday: "Saturday",
+	sunday: "Sunday",
+}
+
+const daysOfWeek: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday")[] = [
+	"monday",
+	"tuesday",
+	"wednesday",
+	"thursday",
+	"friday",
+	"saturday",
+	"sunday",
+];
+
+watch(goalType, async (newGoalType, oldGoalType) => {
+	switch (newGoalType) {
+		case "alldays":
+			goalRanges.value = [
+				{
+					id: 0,
+					time_goal_id: 0,
+					minimum: 0,
+					maximum: 0,
+					time_type: "all_days",
+				}
+			];
+			break;
+		case "weekend":
+			goalRanges.value = [
+				{
+					id: 0,
+					time_goal_id: 0,
+					minimum: 0,
+					maximum: 0,
+					time_type: "weekdays",
+				},
+				{
+					id: 0,
+					time_goal_id: 0,
+					minimum: 0,
+					maximum: 0,
+					time_type: "weekends",
+				}
+			];
+			break;
+		case "seperate":
+			goalRanges.value = [];
+			for (let i = 0; i < daysOfWeek.length; i++) {
+				goalRanges.value.push({
+					id: 0,
+					time_goal_id: 0,
+					minimum: 0,
+					maximum: 0,
+					time_type: daysOfWeek[i],
+				});
+			}
+			break;
+	}
+});
 
 onMounted(async () => {
 	allBuckets.value = await $fetch("/api/bucket/all");
@@ -123,8 +216,6 @@ function addBucket(bucketId: number) {
 	goal.value.buckets.push(bucketId);
 	excludedBucketIds.value.splice(excludedBucketIds.value.indexOf(bucketId), 1);
 }
-
-
 
 async function save() {
 	let response;
