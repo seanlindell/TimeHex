@@ -193,7 +193,6 @@ onMounted(async () => {
 	}
 
 	goal.value = await $fetch(`/api/goal/${route.params.id}`);
-
 	allBuckets.value.forEach(bucket => {
 		if (!goal.value.buckets.includes(bucket.id)) {
 			excludedBucketIds.value.push(bucket.id);
@@ -228,7 +227,8 @@ async function save() {
 				color: goal.value.color,
 				user_id: goal.value.user_id,
 				favorite: goal.value.favorite,
-				buckets: goal.value.buckets
+				buckets: goal.value.buckets,
+				goalRanges: goalRanges.value
 			},
 		});
 	}
@@ -242,7 +242,8 @@ async function save() {
 				color: goal.value.color,
 				user_id: goal.value.user_id,
 				favorite: goal.value.favorite,
-				buckets: goal.value.buckets
+				buckets: goal.value.buckets,
+				goalRanges: goalRanges
 			},
 		});
 	}
