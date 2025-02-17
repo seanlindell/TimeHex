@@ -106,7 +106,7 @@ goalRanges.value.push({
 	maximum: 0,
 	time_type: "all_days",
 });
-const goalType = ref("alldays");
+const goalType = ref("default");
 const goalTypeOptions = ref([
 	{ value: "alldays", label: "Goal for all days" },
 	{ value: "weekend", label: "Seperate weekend/weekday goals" },
@@ -137,6 +137,7 @@ const daysOfWeek: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | 
 ];
 
 watch(goalType, async (newGoalType, oldGoalType) => {
+	if (oldGoalType === "default") return;
 	switch (newGoalType) {
 		case "alldays":
 			goalRanges.value = [
@@ -189,6 +190,7 @@ onMounted(async () => {
 		excludedBucketIds.value = allBuckets.value.map(bucket => bucket.id);
 
 		loading.value = false;
+		goalType.value = "alldays";
 		return;
 	}
 
@@ -198,6 +200,23 @@ onMounted(async () => {
 			excludedBucketIds.value.push(bucket.id);
 		}
 	});
+
+	goalRanges.value = await $fetch(`/api/goal/ranges/${route.params.id}`);
+	if (goalRanges.value.length > 0) {
+		if (goalRanges.value[0].time_type === "all_days") goalType.value = "alldays";
+		else if (goalRanges.value[0].time_type === "weekdays" || goalRanges.value[0].time_type === "weekends") goalType.value = "weekend";
+		else goalType.value = "seperate";
+	}
+
+	if (goalRanges.value.length === 0) {
+		goalRanges.value.push({
+			id: 0,
+			time_goal_id: 0,
+			minimum: 0,
+			maximum: 0,
+			time_type: "all_days",
+		});
+	}
 
 	loading.value = false;
 });
@@ -243,7 +262,7 @@ async function save() {
 				user_id: goal.value.user_id,
 				favorite: goal.value.favorite,
 				buckets: goal.value.buckets,
-				goalRanges: goalRanges
+				goalRanges: goalRanges.value
 			},
 		});
 	}

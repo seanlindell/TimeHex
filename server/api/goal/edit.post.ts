@@ -1,11 +1,11 @@
-import { timeGoals, timeGoalBuckets } from "~/db/schema";
+import { timeGoals, timeGoalBuckets, timeGoalRanges } from "~/db/schema";
 import { db } from "~/db/index";
 import { eq, and } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { id, name, code, color, favorite, buckets } = await readBody(event);
+	const { id, name, code, color, favorite, buckets, goalRanges } = await readBody(event);
 
 	const goal = await db
 		.select()
@@ -50,8 +50,23 @@ export default defineEventHandler(async (event) => {
 
 	if (goalBucketObjects.length > 0) {
 		await db.insert(timeGoalBuckets).values(goalBucketObjects);
-	}	
-	
+	}
+
+	await db.delete(timeGoalRanges).where(eq(timeGoalRanges.time_goal_id, id));
+
+	let goalRangeObjects = goalRanges.map((range: typeof timeGoalRanges.$inferSelect) => {
+		return {
+			time_goal_id: id,
+			minimum: range.minimum,
+			maximum: range.maximum,
+			time_type: range.time_type
+		};
+	});
+
+	if (goalRangeObjects.length > 0) {
+		await db.insert(timeGoalRanges).values(goalRangeObjects);
+	}
+
 	return {
 		statusCode: 200,
 		body: JSON.stringify({ message: "Bucket updated" }),
