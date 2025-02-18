@@ -33,8 +33,8 @@
 				/>
 			</div>
 
-			<button @click="cancel">Cancel</button>
-			<button @click="save">Save</button>
+			<UButton @click="cancel">Cancel</UButton>
+			<UButton @click="save">Save</UButton>
 		</div>
 	</div>
 </template>

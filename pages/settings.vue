@@ -17,8 +17,8 @@
         {{ apiKeyResponse }}
       </div>
       <div>
-        <UButton @click="save">Save</UButton>
         <UButton to="/dashboard">Cancel</UButton>
+        <UButton @click="save">Save</UButton>
       </div>
 		</div>
 </template>
