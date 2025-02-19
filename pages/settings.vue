@@ -12,13 +12,13 @@
 			</div>
       <div class="flex items-space-between gap-x-2">
         <h2>API Key</h2>
-        <UButton @click="newApiKey">Generate New API Key</UButton>
-        <UButton color="warning" @click="clearApiKey">Clear API Key</UButton>
+        <UButton class="cursor-pointer" @click="newApiKey">Generate New API Key</UButton>
+        <UButton class="cursor-pointer" color="warning" @click="clearApiKey">Clear API Key</UButton>
         {{ apiKeyResponse }}
       </div>
       <div class="flex items-space-between gap-x-2">
         <UButton to="/dashboard">Cancel</UButton>
-        <UButton @click="save">Save</UButton>
+        <UButton class="cursor-pointer" @click="save">Save</UButton>
       </div>
 		</div>
 </template>
@@ -36,8 +36,6 @@ const apiKeyResponse = ref("");
 onMounted(async () => {
   userSettings.value = await $fetch(`/api/user/settings`);
   timeZoneOptions.value = await $fetch(`/api/utilities/timezones`);
-
-  console.log(userSettings.value);
 
 	loading.value = false;
 });

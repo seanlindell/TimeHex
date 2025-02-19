@@ -10,7 +10,7 @@
 				/>
 			</div>
 			<div>
-				<UButton @click="login">Login</UButton> or
+				<UButton class="cursor-pointer" @click="login">Login</UButton> or
 				<UButton to="/signup">Sign Up</UButton>
 			</div>
 		</div>

@@ -77,8 +77,8 @@
 				</div>
 			</div>
 			<div class="flex items-space-between gap-x-2">
-				<UButton @click="cancel">Cancel</UButton>
-				<UButton @click="save">Save</UButton>
+				<UButton class="cursor-pointer" @click="cancel">Cancel</UButton>
+				<UButton class="cursor-pointer" @click="save">Save</UButton>
 			</div>
 		</div>
 	</div>

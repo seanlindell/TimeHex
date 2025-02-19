@@ -15,7 +15,7 @@
 					</UButton>
 				</div>
 				<div>
-					<UButton class="" @click="startTimer(bucket.id)"
+					<UButton class="cursor-pointer" @click="startTimer(bucket.id)"
 						>Start Timer</UButton
 					>
 				</div>

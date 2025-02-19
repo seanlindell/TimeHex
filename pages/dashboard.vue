@@ -1,7 +1,7 @@
 <template>
 	<div>
-		<UButton @click.prevent="clear" v-if="loggedIn">Logout</UButton>
-		<UButton v-else to="/login">Login</UButton>
+		<UButton class="cursor-pointer" @click.prevent="clear" v-if="loggedIn">Logout</UButton>
+		<UButton class="cursor-pointer" v-else to="/login">Login</UButton>
 
 		<div v-if="loggedIn">
 			Hello <ULink to="/settings">{{ user.username }}</ULink>!
