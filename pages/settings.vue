@@ -10,13 +10,13 @@
 					</option>
 				</select>
 			</div>
-      <div>
+      <div class="flex items-space-between gap-x-2">
         <h2>API Key</h2>
         <UButton @click="newApiKey">Generate New API Key</UButton>
         <UButton color="warning" @click="clearApiKey">Clear API Key</UButton>
         {{ apiKeyResponse }}
       </div>
-      <div>
+      <div class="flex items-space-between gap-x-2">
         <UButton to="/dashboard">Cancel</UButton>
         <UButton @click="save">Save</UButton>
       </div>
