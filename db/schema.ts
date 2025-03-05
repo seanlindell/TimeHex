@@ -20,6 +20,8 @@ export const goalTimeTypeEnum = pgEnum("goal_time_type", [
 	"weekends",
 ]);
 
+import { relations } from "drizzle-orm/relations";
+
 export const users = pgTable("users", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	username: varchar({ length: 255 }).notNull(),
@@ -108,3 +110,90 @@ export const settings = pgTable("settings", {
 		.references(() => timeZones.id)
 		.notNull(),
 });
+
+// Relations (Copy Pasted from drizzle/relations)
+
+export const timeFlowsRelations = relations(timeFlows, ({ one }) => ({
+	user: one(users, {
+		fields: [timeFlows.user_id],
+		references: [users.id],
+	}),
+	timeBucket: one(timeBuckets, {
+		fields: [timeFlows.time_bucket_id],
+		references: [timeBuckets.id],
+	}),
+}));
+
+export const usersRelations = relations(users, ({ many }) => ({
+	timeFlows: many(timeFlows),
+	timeBuckets: many(timeBuckets),
+	timeEntries: many(timeEntries),
+	settings: many(settings),
+	timeGoals: many(timeGoals),
+}));
+
+export const timeBucketsRelations = relations(timeBuckets, ({ one, many }) => ({
+	timeFlows: many(timeFlows),
+	user: one(users, {
+		fields: [timeBuckets.user_id],
+		references: [users.id],
+	}),
+	timeEntries: many(timeEntries),
+	timeGoalBuckets: many(timeGoalBuckets),
+}));
+
+export const timeGoalRangesRelations = relations(timeGoalRanges, ({ one }) => ({
+	timeGoal: one(timeGoals, {
+		fields: [timeGoalRanges.time_goal_id],
+		references: [timeGoals.id],
+	}),
+}));
+
+export const timeGoalsRelations = relations(timeGoals, ({ one, many }) => ({
+	timeGoalRanges: many(timeGoalRanges),
+	user: one(users, {
+		fields: [timeGoals.user_id],
+		references: [users.id],
+	}),
+	timeGoalBuckets: many(timeGoalBuckets),
+}));
+
+export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
+	timeBucket: one(timeBuckets, {
+		fields: [timeEntries.time_bucket_id],
+		references: [timeBuckets.id],
+	}),
+	user: one(users, {
+		fields: [timeEntries.user_id],
+		references: [users.id],
+	}),
+}));
+
+export const settingsRelations = relations(settings, ({ one }) => ({
+	user: one(users, {
+		fields: [settings.user_id],
+		references: [users.id],
+	}),
+	timeZone: one(timeZones, {
+		fields: [settings.timezone_id],
+		references: [timeZones.id],
+	}),
+}));
+
+export const timeZonesRelations = relations(timeZones, ({ many }) => ({
+	settings: many(settings),
+}));
+
+export const timeGoalBucketsRelations = relations(
+	timeGoalBuckets,
+	({ one }) => ({
+		timeGoal: one(timeGoals, {
+			fields: [timeGoalBuckets.time_goal_id],
+			references: [timeGoals.id],
+		}),
+		timeBucket: one(timeBuckets, {
+			fields: [timeGoalBuckets.time_bucket_id],
+			references: [timeBuckets.id],
+		}),
+	}),
+);
