@@ -1,5 +1,4 @@
 import authorizeRequest from "~/utils/authorizeRequest";
-import nestChildrenInParent from "~/utils/nestChildrenInParent";
 import formatDuration from "~/utils/formatDuration";
 import { db } from "~/db/index";
 import {
@@ -11,9 +10,8 @@ import {
 	settings,
 	timeZones,
 } from "~/db/schema";
-import { gt, lt, eq, and, max } from "drizzle-orm";
+import { gt, lt, eq, and, max, is } from "drizzle-orm";
 import { DateTime } from "luxon";
-import { time } from "drizzle-orm/mysql-core";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
@@ -28,35 +26,8 @@ export default defineEventHandler(async (event) => {
 			.where(eq(settings.user_id, user.id))
 	)[0].timezone;
 
-	const rawUserTimeGoals = await db
-		.select()
-		.from(timeGoals)
-		.leftJoin(
-			timeGoalBuckets,
-			eq(timeGoals.id, timeGoalBuckets.time_goal_id),
-		)
-		.leftJoin(
-			timeBuckets,
-			eq(timeGoalBuckets.time_bucket_id, timeBuckets.id),
-		)
-		.leftJoin(
-			timeGoalRanges,
-			eq(timeGoals.id, timeGoalRanges.time_goal_id),
-		)
-		.where(eq(timeGoals.user_id, user.id));
-
-	const userTimeGoals = nestChildrenInParent<typeof timeGoals.$inferSelect, typeof timeBuckets.$inferSelect>({
-		data: rawUserTimeGoals,
-		parentAccessor: (row) => row.time_goals,
-		childAccessor: (row) => row.time_buckets,
-		parentKeyField: "id",
-		childKeyField: "id",
-		linkAccessor: (row) => row.time_goal_buckets,
-	});
-
 	const dt = DateTime.now().setZone(userTimeZone ?? "America/New_York");
 	const dtStart = dt.startOf("day").toSeconds();
-	const dtEnd = dt.endOf("day").toSeconds();
 
 	const userTimeEntries = await db
 		.select()
@@ -68,44 +39,10 @@ export default defineEventHandler(async (event) => {
 			),
 		);
 
-	let goalStatuses = [];
+	const dayOfWeek = dt.weekday;
+	const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
 
-	for (let i = 0; i < userTimeGoals.length; i++) {
-		
-		let goalSummary = {
-			id: userTimeGoals[i].id,
-			name: userTimeGoals[i].name,
-			code: userTimeGoals[i].code,
-			status: "incomplete",
-			duration: 0,
-			duration_string: "0m",
-			//minimum_duration: userTimeGoals[i].minimum_duration,
-			//maximum_duration: userTimeGoals[i].maximum_duration,
-			//children: userTimeGoals[i].children,
-		};
-
-		// for (let j = 0; j < userTimeGoals[i].children.length; j++) {
-		// 	for (let k = 0; k < userTimeEntries.length; k++) {
-		// 		if (userTimeEntries[k].time_bucket_id === userTimeGoals[i].children[j].id) {
-		// 			goalSummary.duration += userTimeEntries[k].end_time - userTimeEntries[k].start_time;
-		// 		}
-		// 	}
-		// }
-
-		// goalSummary.duration_string = formatDuration(goalSummary.duration);
-
-		// if (goalSummary.duration >= goalSummary.minimum_duration) {
-		// 	goalSummary.status = "complete";
-		// }
-
-		// if (goalSummary.duration >= goalSummary.maximum_duration) {
-		// 	goalSummary.status = "overdue";
-		// }
-
-		goalStatuses.push(goalSummary);
-	}
-
-	const test = await db.query.timeGoals.findMany({
+	const timeGoalData = await db.query.timeGoals.findMany({
 		where: eq(timeGoals.user_id, user.id),
 		with: {
 			timeGoalRanges: true,
@@ -118,5 +55,71 @@ export default defineEventHandler(async (event) => {
 		},
 	});
 
-	return test;
+	let goalStatuses = [];
+
+	for (const timeGoal of timeGoalData) {
+
+		let sum = 0;
+
+		for (const timeGoalBuckets of timeGoal.timeGoalBuckets) {
+		
+			for (const timeEntry of userTimeEntries) {
+				
+				if (timeEntry.time_bucket_id === timeGoalBuckets.timeBucket.id) {
+					sum += timeEntry.end_time - timeEntry.start_time;
+				}
+				
+
+			}
+		
+		}
+
+		let timeGoalMinRange : number | null = null;
+		let timeGoalMaxRange : number | null = null;
+
+		switch (timeGoal.timeGoalRanges[0]?.time_type) {
+			case "all_days":
+				timeGoalMinRange = timeGoal.timeGoalRanges[0].minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[0].maximum;
+				break;
+			case "weekdays":
+			case "weekends":
+				timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0].minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0].maximum;
+				break;
+			case "monday":
+			case "tuesday":
+			case "wednesday":
+			case "thursday":
+			case "friday":
+			case "saturday":
+			case "sunday":
+				timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1].minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1].maximum;
+				break;
+		}
+
+		let goalStatus = "incomplete";
+		if ((timeGoalMaxRange == null || sum <= timeGoalMaxRange) && (timeGoalMinRange == null || sum >= timeGoalMinRange)) {
+			goalStatus = "complete";
+		}
+		else if (timeGoalMaxRange != null && sum > timeGoalMaxRange) {
+			goalStatus = "over";
+		}
+
+
+		goalStatuses.push({
+			name: timeGoal.name,
+			code: timeGoal.code,
+			color: timeGoal.color,
+			min: timeGoalMinRange,
+			max: timeGoalMaxRange,
+			status: goalStatus,
+			duration: sum,
+			formattedDuration: formatDuration(sum),
+		});
+
+	}
+
+	return goalStatuses;
 });
