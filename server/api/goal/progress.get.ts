@@ -4,13 +4,10 @@ import { db } from "~/db/index";
 import {
 	timeEntries,
 	timeGoals,
-	timeGoalBuckets,
-	timeGoalRanges,
-	timeBuckets,
 	settings,
 	timeZones,
 } from "~/db/schema";
-import { gt, lt, eq, and, max, is } from "drizzle-orm";
+import { gt, lt, eq, and } from "drizzle-orm";
 import { DateTime } from "luxon";
 
 export default defineEventHandler(async (event) => {
