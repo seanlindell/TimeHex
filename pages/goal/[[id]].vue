@@ -47,11 +47,15 @@
 						<h2>{{ goalTypeLabels[range.time_type] }}</h2>
 						<div>
 							Minimum:
-							<input type="number" v-model="range.minimum" />
+							<UInput v-if="range.minimum !== null" type="number" v-model="range.minimum" />
+							<UButton v-if="range.minimum === null" @click="range.minimum = 0">Set</UButton>
+							<UButton v-if="range.minimum !== null" @click="range.minimum = null" color="error">Remove</UButton>
 						</div>
 						<div>
 							Maximum:
-							<input type="number" v-model="range.maximum" />
+							<UInput v-if="range.maximum !== null" type="number" v-model="range.maximum" />
+							<UButton v-if="range.maximum === null" @click="range.maximum = 0">Set</UButton>
+							<UButton v-if="range.maximum !== null" @click="range.maximum = null" color="error">Remove</UButton>
 						</div>
 					</div>
 
