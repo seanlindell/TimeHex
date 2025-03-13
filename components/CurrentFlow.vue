@@ -1,9 +1,9 @@
 <template>
 	<ClientOnly>
 		<div>
-			<div v-if="data?.time_flows.id">
-				<span :style="{ color: data?.time_buckets?.color }">{{
-					data?.time_buckets?.code
+			<div v-if="data?.id">
+				<span :style="{ color: data?.time_bucket_color }">{{
+					data?.code
 				}}</span>
 				- {{ displayTime }}
 
@@ -33,7 +33,7 @@ const displayTime = computed(() => {
 	if (!data.value) return "";
 
 	const secondsDuration =
-		timeStamp.value / 1000 - data.value.time_flows.start_time;
+		timeStamp.value / 1000 - data.value.start_time;
 	const hoursDuration = secondsDuration / 3600;
 	const minutesDuration = secondsDuration / 60;
 	const hours = Math.floor(hoursDuration);

@@ -2,6 +2,8 @@ import { db } from "~/db/index";
 import { timeBuckets, timeFlows } from "~/db/schema";
 import { eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
+import { DateTime } from "luxon";
+import formatDuration from "~/utils/formatDuration";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
@@ -17,5 +19,20 @@ export default defineEventHandler(async (event) => {
 		return null;
 	}
 
-	return flow[0];
+	const flowFormatted = flow.map(flow => {
+		return {
+			id: flow.time_flows.id,
+			start_time: flow.time_flows.start_time,
+			duration: DateTime.now().toSeconds() - flow.time_flows.start_time,
+			description: flow.time_flows.description,
+			time_bucket_id: flow.time_buckets?.id,
+			time_bucket_name: flow.time_buckets?.name,
+			time_bucket_code: flow.time_buckets?.code,
+			time_bucket_color: flow.time_buckets?.color,
+			code: flow.time_buckets?.code,
+			text_version: flow.time_buckets?.code + ": " + formatDuration(DateTime.now().toSeconds() - flow.time_flows.start_time)
+		}
+	});
+
+	return flowFormatted[0];
 });

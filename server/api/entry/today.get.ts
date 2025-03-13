@@ -4,7 +4,7 @@ import { eq, gt, and, desc } from "drizzle-orm";
 import { DateTime } from 'luxon';
 import authorizeRequest from "~/utils/authorizeRequest";
 import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
-import { time } from "drizzle-orm/mysql-core";
+import formatDuration from "~/utils/formatDuration";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
 			time_bucket_name: timeBuckets.name,
 			time_bucket_code: timeBuckets.code,
 			time_bucket_color: timeBuckets.color,
+			formatted_duration: timeEntries.description
 		})
 		.from(timeEntries)
 		.leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
@@ -45,5 +46,21 @@ export default defineEventHandler(async (event) => {
 		)
 		.orderBy(desc(timeEntries.start_time));
 
-	return entries;
+	let entriesFormatted = entries.map(entry => {
+		return {
+			id: entry.id,
+			start_time: entry.start_time,
+			end_time: entry.end_time,
+			description: entry.description,
+			time_bucket_id: entry.time_bucket_id,
+			time_bucket_name: entry.time_bucket_name,
+			time_bucket_code: entry.time_bucket_code,
+			time_bucket_color: entry.time_bucket_color,
+			code: entry.time_bucket_code,
+			formatted_duration: formatDuration(entry.end_time - entry.start_time),
+		}
+	});
+
+
+	return entriesFormatted;
 });
