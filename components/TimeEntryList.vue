@@ -33,7 +33,7 @@ import formatDuration from "~/utils/formatDuration";
 const { data: entries, refresh } = useFetch("/api/entry/today");
 
 function editEntry(entry: any) {
-	navigateTo(`/entry/${entry.time_entries.id}`);
+	navigateTo(`/entry/${entry.id}`);
 }
 
 </script>
