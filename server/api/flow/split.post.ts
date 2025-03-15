@@ -9,13 +9,6 @@ export default defineEventHandler(async (event) => {
 
 	// TODO: Validate all user inputs
 	// TODO: Check if the timeBucketId belongs to the user
-
-	if (timeBucketId == null && code == null) {
-		return {
-			statusCode: 400,
-			body: JSON.stringify({ message: "Invalid time bucket ID" }),
-		};
-	}
 	
 	if (timeBucketId == null) {
 		const bucket = await db
@@ -64,7 +57,7 @@ export default defineEventHandler(async (event) => {
 			.set({
 				description: description,
 				start_time: splitPoint,
-				time_bucket_id: timeBucketId,
+				time_bucket_id: timeBucketId ?? currentFlow[0].time_bucket_id,
 			})
 			.where(eq(timeFlows.id, currentFlow[0].id));
 	}
