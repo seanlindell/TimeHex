@@ -1,6 +1,6 @@
 import { db } from "~/db/index";
-import { timeEntries, timeBuckets, settings, timeZones } from "~/db/schema";
-import { eq, gt, and, desc } from "drizzle-orm";
+import { timeEntries, timeBuckets, settings, timeZones, timeFlows } from "~/db/schema";
+import { eq, gt, and, asc } from "drizzle-orm";
 import { DateTime } from 'luxon';
 import authorizeRequest from "~/utils/authorizeRequest";
 import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
 		finalTimeZone,
 	);
 
-	const entries = await db
+	let entries = await db
 		.select({
 			id: timeEntries.id,
 			start_time: timeEntries.start_time,
@@ -44,7 +44,26 @@ export default defineEventHandler(async (event) => {
 				gt(timeEntries.end_time, dayStart),
 			),
 		)
-		.orderBy(desc(timeEntries.start_time));
+		.orderBy(asc(timeEntries.start_time));
+
+	let timeFlow = await db
+		.select({
+			id: timeFlows.id,
+			start_time: timeFlows.start_time,
+			end_time: timeFlows.start_time,
+			description: timeFlows.description,
+			time_bucket_id: timeBuckets.id,
+			time_bucket_name: timeBuckets.name,
+			time_bucket_code: timeBuckets.code,
+			time_bucket_color: timeBuckets.color,
+			formatted_duration: timeFlows.description
+		})
+		.from(timeFlows)
+		.where(eq(timeFlows.user_id, user.id))
+		.leftJoin(timeBuckets, eq(timeFlows.time_bucket_id, timeBuckets.id));
+
+	timeFlow[0].end_time = DateTime.now().toSeconds();
+	entries.push(timeFlow[0]);
 
 	let entriesFormatted = entries.map(entry => {
 		return {
