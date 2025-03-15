@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
 			time_bucket_code: flow.time_buckets?.code,
 			time_bucket_color: flow.time_buckets?.color,
 			code: flow.time_buckets?.code,
-			text_version: flow.time_buckets?.code + ": " + formatDuration(DateTime.now().toSeconds() - flow.time_flows.start_time)
+			text_version: flow.time_buckets?.name + ": " + formatDuration(DateTime.now().toSeconds() - flow.time_flows.start_time)
 		}
 	});
 
