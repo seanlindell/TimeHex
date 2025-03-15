@@ -1,15 +1,41 @@
-import { timeEntries, timeFlows } from "~/db/schema";
+import { timeEntries, timeFlows, timeBuckets } from "~/db/schema";
 import { db } from "~/db/index";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const { timeBucketId, description, startTime } = await readBody(event);
+	let { timeBucketId, description, startTime, code } = await readBody(event);
 
 	// TODO: Validate all user inputs
 	// TODO: Check if the timeBucketId belongs to the user
+
+	if (timeBucketId == null && code == null) {
+		return {
+			statusCode: 400,
+			body: JSON.stringify({ message: "Invalid time bucket ID" }),
+		};
+	}
+
+	if (timeBucketId == null) {
+		const bucket = await db
+			.select({
+				id: timeBuckets.id,
+				code: timeBuckets.code,
+			})
+			.from(timeBuckets)
+			.where(and(eq(timeBuckets.user_id, user.id), eq(timeBuckets.code, code)));
+
+		if (bucket.length < 1) {
+			return {
+				statusCode: 404,
+				body: JSON.stringify({ message: "Bucket not found" }),
+			};
+		}
+
+		timeBucketId = bucket[0].id;
+	}
 
 	const currentFlow = await db
 		.select({
