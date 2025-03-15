@@ -6,6 +6,7 @@ import {
 	timeGoals,
 	settings,
 	timeZones,
+	timeFlows,
 } from "~/db/schema";
 import { gt, lt, eq, and } from "drizzle-orm";
 import { DateTime } from "luxon";
@@ -26,7 +27,7 @@ export default defineEventHandler(async (event) => {
 	const dt = DateTime.now().setZone(userTimeZone ?? "America/New_York");
 	const dtStart = dt.startOf("day").toSeconds();
 
-	const userTimeEntries = await db
+	let userTimeEntries = await db
 		.select()
 		.from(timeEntries)
 		.where(
@@ -35,6 +36,20 @@ export default defineEventHandler(async (event) => {
 				gt(timeEntries.end_time, dtStart),
 			),
 		);
+
+	const timeFlow = await db
+		.select()
+		.from(timeFlows)
+		.where(eq(timeFlows.user_id, user.id));
+
+	userTimeEntries.push({
+		id: 0,
+		start_time: timeFlow[0].start_time,
+		end_time: DateTime.now().toSeconds(),
+		time_bucket_id: timeFlow[0].time_bucket_id,
+		description: timeFlow[0].description,
+		user_id: user.id,
+	});
 
 	const dayOfWeek = dt.weekday;
 	const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
