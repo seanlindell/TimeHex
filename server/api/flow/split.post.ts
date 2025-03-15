@@ -19,14 +19,10 @@ export default defineEventHandler(async (event) => {
 			.from(timeBuckets)
 			.where(and(eq(timeBuckets.user_id, user.id), eq(timeBuckets.code, code)));
 
-		if (bucket.length < 1) {
-			return {
-				statusCode: 404,
-				body: JSON.stringify({ message: "Bucket not found" }),
-			};
+		if (bucket.length > 0) {
+			timeBucketId = bucket[0].id;
 		}
 
-		timeBucketId = bucket[0].id;
 	}
 
 	const splitPoint =
