@@ -15,7 +15,12 @@ import formatDuration from "~/utils/formatDuration";
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	let { startTime, endTime, minimumDuration } = await readBody(event);
+  	let query = getQuery(event);
+
+	let startTime = query.startTime?.valueOf() as number;
+	let endTime = query.endTime?.valueOf() as number;
+	let minimumDuration = query.minimumDuration?.valueOf() as number;
+
 
 	if (startTime == null) {
 		const userTimezone = await db
