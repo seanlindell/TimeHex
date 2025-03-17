@@ -46,25 +46,6 @@ export default defineEventHandler(async (event) => {
 		)
 		.orderBy(asc(timeEntries.start_time));
 
-	let timeFlow = await db
-		.select({
-			id: timeFlows.id,
-			start_time: timeFlows.start_time,
-			end_time: timeFlows.start_time,
-			description: timeFlows.description,
-			time_bucket_id: timeBuckets.id,
-			time_bucket_name: timeBuckets.name,
-			time_bucket_code: timeBuckets.code,
-			time_bucket_color: timeBuckets.color,
-			formatted_duration: timeFlows.description
-		})
-		.from(timeFlows)
-		.where(eq(timeFlows.user_id, user.id))
-		.leftJoin(timeBuckets, eq(timeFlows.time_bucket_id, timeBuckets.id));
-
-	timeFlow[0].end_time = DateTime.now().toSeconds();
-	entries.push(timeFlow[0]);
-
 	let entriesFormatted = entries.map(entry => {
 		return {
 			id: entry.id,
