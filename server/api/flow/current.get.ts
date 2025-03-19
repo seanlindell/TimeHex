@@ -16,7 +16,19 @@ export default defineEventHandler(async (event) => {
 		.limit(1);
 
 	if (flow.length < 1) {
-		return null;
+		return {
+			id: null,
+			start_time: null,
+			duration: null,
+			description: null,
+			time_bucket_id: null,
+			time_bucket_name: null,
+			time_bucket_code: null,
+			time_bucket_color: null,
+			code: null,
+			text_version: null,
+			is_running: false
+		};
 	}
 
 	const flowFormatted = flow.map(flow => {
@@ -30,7 +42,8 @@ export default defineEventHandler(async (event) => {
 			time_bucket_code: flow.time_buckets?.code,
 			time_bucket_color: flow.time_buckets?.color,
 			code: flow.time_buckets?.code,
-			text_version: flow.time_buckets?.name + ": " + formatDuration(DateTime.now().toSeconds() - flow.time_flows.start_time)
+			text_version: flow.time_buckets?.name + ": " + formatDuration(DateTime.now().toSeconds() - flow.time_flows.start_time),
+			is_running: true
 		}
 	});
 
