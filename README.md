@@ -30,7 +30,7 @@ Start the development server with ssl on `https://localhost:3000` (so cookies wi
 ```bash
 
 # pnpm
-pnpm dev-ssl
+pnpm ssl-dev
 
 ```
 

@@ -4,7 +4,8 @@
 		<UButton class="cursor-pointer" v-else to="/login">Login</UButton>
 
 		<div v-if="loggedIn">
-			Hello <ULink to="/settings">{{ user.username }}</ULink>!
+			<!-- TODO: Change to use user's timezone -->
+			Hello <ULink to="/settings">{{ user.username }}</ULink>! - <UButton :to=daySummaryLink>Day Summary</UButton>
 
 			<hr />
 
@@ -39,8 +40,14 @@
 import BucketsList from "~/components/BucketsList.vue";
 import EntryList from "~/components/TimeEntryList.vue";
 import CurrentFlow from "~/components/CurrentFlow.vue";
+import { DateTime } from "luxon";
 
 const { loggedIn, user, session, fetch, clear } = useUserSession();
+
+const date = DateTime.now();
+const currentDate = ref(date.toFormat("yyyy-MM-dd"));
+const daySummaryLink = ref(`/day/${currentDate.value}`);
+
 </script>
 
 <style lang="scss" scoped></style>
