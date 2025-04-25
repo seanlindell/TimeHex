@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
 
   const finalTimeZone = userTimezone[0].timezoneName ?? "America/New_York"
   const [year, month, day] = date.split('-').map(Number);
-  const dt = DateTime.fromObject({year, month, day}).setZone(finalTimeZone);
+  const dt = DateTime.fromObject({year, month, day}, {zone: finalTimeZone});
 
   let { dayStart, dayEnd } = singleDayTimeStamps(
     dt,
@@ -155,7 +155,7 @@ export default defineEventHandler(async (event) => {
       else if (timeGoalMaxRange != null && sum > timeGoalMaxRange) {
         goalStatus = "over";
       }
-      if (goalStatus === "incomplete" && DateTime.now().setZone(finalTimeZone).startOf("day").toSeconds() !== dt.startOf("day").toSeconds()) {
+      if (goalStatus === "incomplete" && DateTime.now().setZone(finalTimeZone).startOf("day").toSeconds() >= dt.startOf("day").toSeconds()) {
         goalStatus = "fail";
       }
   
