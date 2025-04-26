@@ -155,7 +155,7 @@ export default defineEventHandler(async (event) => {
       else if (timeGoalMaxRange != null && sum > timeGoalMaxRange) {
         goalStatus = "over";
       }
-      if (goalStatus === "incomplete" && DateTime.now().setZone(finalTimeZone).startOf("day").toSeconds() >= dt.startOf("day").toSeconds()) {
+      if (goalStatus === "incomplete" && DateTime.now().setZone(finalTimeZone).startOf("day").toSeconds() > dt.startOf("day").toSeconds()) {
         goalStatus = "fail";
       }
   

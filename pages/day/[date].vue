@@ -85,7 +85,17 @@ const goalPercentage = computed(() => {
   if (data.value == null || data.value.goalStatuses.length === 0) return 0;
   let completedGoals = 0;
   for (const goal of data.value.goalStatuses) {
-    if (goal.complete) completedGoals++;
+    if (goal.complete) { 
+      completedGoals++;
+    }
+    else {
+      if (goal.max != null && goal.duration > goal.max && goal.max > 0) {
+        completedGoals -= (goal.duration - goal.max) / goal.max;
+      }
+      else if (goal.min != null && goal.duration < goal.min && goal.min > 0) {
+        completedGoals += goal.duration / goal.min;
+      }
+    }
   }
   return (completedGoals / data.value.goalStatuses.length) * 100;
 })
@@ -116,7 +126,7 @@ const chartData = computed(() => {
 
   for (const entry of data.value.entries) {
     let currentValue = aggregatedMap.get(entry.time_bucket_code) || { value: 0, color: entry.time_bucket_color };
-    currentValue.value += entry.end_time - entry.start_time;
+    currentValue.value += entry.duration;
     aggregatedMap.set(entry.time_bucket_code, currentValue);
   }
 
