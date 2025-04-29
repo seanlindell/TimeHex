@@ -126,7 +126,7 @@ const chartData = computed(() => {
 
   for (const entry of data.value.entries) {
     let currentValue = aggregatedMap.get(entry.time_bucket_code) || { value: 0, color: entry.time_bucket_color };
-    currentValue.value += entry.duration;
+    currentValue.value += entry.end_time - entry.start_time;
     aggregatedMap.set(entry.time_bucket_code, currentValue);
   }
 
