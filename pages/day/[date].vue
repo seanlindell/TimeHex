@@ -5,6 +5,7 @@
 
     <template v-slot:content>
       <UCard class="w-80">
+        <!-- @vue-ignore -->
         <UCalendar v-model="calendar" />
       </UCard>
     </template>
@@ -17,15 +18,15 @@
     </template>
     <div v-if="status === 'success'">
       <div style="display: flex; justify-content: space-around; align-items: center;" >
-        <div>
+        <span style="text-align: center;">
           Goal Progress: {{ goalPercentage.toFixed(2) }}%
-        </div>
-        <div>
+        </span>
+        <span style="text-align: center;">
           Time Tracked: {{ timeTracked }}
-        </div>
+        </span>
       </div>
-      <div style="display: flex; justify-content: space-around; align-items: center;" >
-        <div v-for="goal in data.goalStatuses" :key="goal.name" style="display: flex; flex-direction: column; align-items: center;">
+      <div style="display: flex; justify-content: space-around; align-items: center; flex-wrap: wrap;" >
+        <div v-for="goal in data.goalStatuses" :key="goal.name" style="display: flex; flex-direction: column; align-items: center; flex-wrap: wrap;">
           <div :style="{ color: goal.color }" class="m-2">
             {{ goal.name }}
           </div>
