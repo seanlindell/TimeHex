@@ -1,76 +1,82 @@
 <template>
 	<div v-if="!loading">
-			<h1>Settings</h1>
-			<div>
-				<h2>Timezone</h2>
-				<select v-model="userSettings.timezone_id">
-          <option disabled>Select a Timezone</option>
-					<option v-for="option in timeZoneOptions" :value="option.id" :key="option.id">
-						{{ option.name }}
-					</option>
-				</select>
-			</div>
-      <div class="flex items-space-between gap-x-2">
-        <h2>API Key</h2>
-        <UButton class="cursor-pointer" @click="newApiKey">Generate New API Key</UButton>
-        <UButton class="cursor-pointer" color="warning" @click="clearApiKey">Clear API Key</UButton>
-        {{ apiKeyResponse }}
-      </div>
-      <div class="flex items-space-between gap-x-2">
-        <UButton to="/dashboard">Cancel</UButton>
-        <UButton class="cursor-pointer" @click="save">Save</UButton>
-      </div>
+		<h1>Settings</h1>
+		<div>
+			<h2>Timezone</h2>
+			<select v-model="userSettings.timezone_id">
+				<option disabled>Select a Timezone</option>
+				<option
+					v-for="option in timeZoneOptions"
+					:value="option.id"
+					:key="option.id"
+				>
+					{{ option.name }}
+				</option>
+			</select>
 		</div>
+		<div class="flex items-space-between gap-x-2">
+			<h2>API Key</h2>
+			<UButton class="cursor-pointer" @click="newApiKey"
+				>Generate New API Key</UButton
+			>
+			<UButton class="cursor-pointer" color="warning" @click="clearApiKey"
+				>Clear API Key</UButton
+			>
+			{{ apiKeyResponse }}
+		</div>
+		<div class="flex items-space-between gap-x-2">
+			<UButton to="/dashboard">Cancel</UButton>
+			<UButton class="cursor-pointer" @click="save">Save</UButton>
+		</div>
+	</div>
 </template>
 
 <script lang="ts" setup>
 const loading = ref(true);
 const userSettings = ref({
-  user_id: 0,
-  timezone_id: 0,
+	user_id: 0,
+	timezone_id: 0,
 });
-const timeZoneOptions = ref([ { id: 0, name: "Select a Timezone" } ]);
+const timeZoneOptions = ref([{ id: 0, name: "Select a Timezone" }]);
 const { loggedIn, user, session, fetch, clear } = useUserSession();
 const apiKeyResponse = ref("");
 
 onMounted(async () => {
-  userSettings.value = await $fetch(`/api/user/settings`);
-  timeZoneOptions.value = await $fetch(`/api/utilities/timezones`);
+	userSettings.value = await $fetch(`/api/user/settings`);
+	timeZoneOptions.value = await $fetch(`/api/utilities/timezones`);
 
 	loading.value = false;
 });
 
 async function save() {
-  await $fetch(`/api/user/settings`, {
-    method: "POST",
-    body: {
-      timeZoneId: userSettings.value.timezone_id,
-    },
-  });
+	await $fetch(`/api/user/settings`, {
+		method: "POST",
+		body: {
+			timeZoneId: userSettings.value.timezone_id,
+		},
+	});
 
-  navigateTo("/dashboard");
+	navigateTo("/dashboard");
 }
 
 async function newApiKey() {
-  const response = await $fetch(`/api/user/newApiKey`, {
-    method: "POST",
-  });
+	const response = await $fetch(`/api/user/newApiKey`, {
+		method: "POST",
+	});
 
-  apiKeyResponse.value = "New API Key: " + response;
+	apiKeyResponse.value = "New API Key: " + response;
 }
 
 async function clearApiKey() {
-  const response = await $fetch(`/api/user/clearApiKey`, {
-    method: "POST",
-  });
-  if (response.statusCode === 200) {
-    apiKeyResponse.value = "API Key cleared";
-  }
-  else {
-    apiKeyResponse.value = "There was a problem, API Key not cleared";
-  }
+	const response = await $fetch(`/api/user/clearApiKey`, {
+		method: "POST",
+	});
+	if (response.statusCode === 200) {
+		apiKeyResponse.value = "API Key cleared";
+	} else {
+		apiKeyResponse.value = "There was a problem, API Key not cleared";
+	}
 }
-
 </script>
 
 <style></style>

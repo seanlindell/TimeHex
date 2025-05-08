@@ -30,10 +30,9 @@ const timeStamp = useTimestamp();
 const { data } = await useFetch("/api/flow/current");
 
 const displayTime = computed(() => {
-	if (!data.value) return "";
+	if (!data.value || data.value.start_time == null) return "";
 
-	const secondsDuration =
-		timeStamp.value / 1000 - data.value.start_time;
+	const secondsDuration = timeStamp.value / 1000 - data.value.start_time;
 	const hoursDuration = secondsDuration / 3600;
 	const minutesDuration = secondsDuration / 60;
 	const hours = Math.floor(hoursDuration);

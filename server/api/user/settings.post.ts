@@ -4,12 +4,12 @@ import { eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
-
 	const user = await authorizeRequest(event);
 
 	const { timeZoneId } = await readBody(event);
 
-	await db.update(settings)
+	await db
+		.update(settings)
 		.set({
 			timezone_id: timeZoneId,
 		})

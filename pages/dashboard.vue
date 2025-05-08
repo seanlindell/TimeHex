@@ -1,11 +1,14 @@
 <template>
 	<div>
-		<UButton class="cursor-pointer" @click.prevent="clear" v-if="loggedIn">Logout</UButton>
+		<UButton class="cursor-pointer" @click.prevent="clear" v-if="loggedIn"
+			>Logout</UButton
+		>
 		<UButton class="cursor-pointer" v-else to="/login">Login</UButton>
 
 		<div v-if="loggedIn">
 			<!-- TODO: Change to use user's timezone -->
-			Hello <ULink to="/settings">{{ user.username }}</ULink>! - <UButton :to=daySummaryLink>Day Summary</UButton>
+			Hello <ULink to="/settings">{{ user.username }}</ULink
+			>! - <UButton :to="daySummaryLink">Day Summary</UButton>
 
 			<hr />
 
@@ -47,7 +50,6 @@ const { loggedIn, user, session, fetch, clear } = useUserSession();
 const date = DateTime.now();
 const currentDate = ref(date.toFormat("yyyy-MM-dd"));
 const daySummaryLink = ref(`/day/${currentDate.value}`);
-
 </script>
 
 <style lang="scss" scoped></style>

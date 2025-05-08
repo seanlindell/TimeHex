@@ -3,9 +3,12 @@ import { settings } from "~/db/schema";
 import { eq } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  const { user } = await requireUserSession(event);
+	const { user } = await requireUserSession(event);
 
-  const userSettings = await db.select().from(settings).where(eq(settings.user_id, user.id));
+	const userSettings = await db
+		.select()
+		.from(settings)
+		.where(eq(settings.user_id, user.id));
 
-  return userSettings[0];
+	return userSettings[0];
 });

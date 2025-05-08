@@ -3,22 +3,26 @@ import { db } from "~/db/index";
 import { timeEntries } from "~/db/schema";
 import { eq, and } from "drizzle-orm";
 
-
 export default defineEventHandler(async (event) => {
-  const user = await authorizeRequest(event);
-  const params = event.context?.params;
+	const user = await authorizeRequest(event);
+	const params = event.context?.params;
 
-  if (params == undefined || params["id"] == undefined) {
-    return {
-      statusCode: 400,
-      body: JSON.stringify({ message: "Invalid entry ID" }),
-    };
-  }
+	if (params == undefined || params["id"] == undefined) {
+		return {
+			statusCode: 400,
+			body: JSON.stringify({ message: "Invalid entry ID" }),
+		};
+	}
 
-  const entry = await db
-    .select()
-    .from(timeEntries)
-    .where(and(eq(timeEntries.id, Number(params.id)), eq(timeEntries.user_id, user.id)));
+	const entry = await db
+		.select()
+		.from(timeEntries)
+		.where(
+			and(
+				eq(timeEntries.id, Number(params.id)),
+				eq(timeEntries.user_id, user.id),
+			),
+		);
 
-  return entry[0];
-})
+	return entry[0];
+});

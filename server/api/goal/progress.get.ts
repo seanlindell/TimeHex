@@ -31,10 +31,7 @@ export default defineEventHandler(async (event) => {
 		.select()
 		.from(timeEntries)
 		.where(
-			and(
-				eq(timeEntries.user_id, user.id),
-				gt(timeEntries.end_time, dtStart),
-			),
+			and(eq(timeEntries.user_id, user.id), gt(timeEntries.end_time, dtStart)),
 		);
 
 	const timeFlow = await db
@@ -63,31 +60,24 @@ export default defineEventHandler(async (event) => {
 					timeBucket: true,
 				},
 			},
-			
 		},
 	});
 
 	let goalStatuses = [];
 
 	for (const timeGoal of timeGoalData) {
-
 		let sum = 0;
 
 		for (const timeGoalBuckets of timeGoal.timeGoalBuckets) {
-		
 			for (const timeEntry of userTimeEntries) {
-				
 				if (timeEntry.time_bucket_id === timeGoalBuckets.timeBucket.id) {
 					sum += timeEntry.end_time - timeEntry.start_time;
 				}
-				
-
 			}
-		
 		}
 
-		let timeGoalMinRange : number | null = null;
-		let timeGoalMaxRange : number | null = null;
+		let timeGoalMinRange: number | null = null;
+		let timeGoalMaxRange: number | null = null;
 
 		switch (timeGoal.timeGoalRanges[0]?.time_type) {
 			case "all_days":
@@ -112,13 +102,14 @@ export default defineEventHandler(async (event) => {
 		}
 
 		let goalStatus = "incomplete";
-		if ((timeGoalMaxRange == null || sum <= timeGoalMaxRange) && (timeGoalMinRange == null || sum >= timeGoalMinRange)) {
+		if (
+			(timeGoalMaxRange == null || sum <= timeGoalMaxRange) &&
+			(timeGoalMinRange == null || sum >= timeGoalMinRange)
+		) {
 			goalStatus = "complete";
-		}
-		else if (timeGoalMaxRange != null && sum > timeGoalMaxRange) {
+		} else if (timeGoalMaxRange != null && sum > timeGoalMaxRange) {
 			goalStatus = "over";
 		}
-
 
 		goalStatuses.push({
 			name: timeGoal.name,
@@ -130,7 +121,6 @@ export default defineEventHandler(async (event) => {
 			duration: sum,
 			formattedDuration: formatDuration(sum),
 		});
-
 	}
 
 	return goalStatuses;

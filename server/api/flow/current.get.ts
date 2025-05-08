@@ -27,11 +27,11 @@ export default defineEventHandler(async (event) => {
 			time_bucket_color: null,
 			code: null,
 			text_version: null,
-			is_running: false
+			is_running: false,
 		};
 	}
 
-	const flowFormatted = flow.map(flow => {
+	const flowFormatted = flow.map((flow) => {
 		return {
 			id: flow.time_flows.id,
 			start_time: flow.time_flows.start_time,
@@ -42,9 +42,12 @@ export default defineEventHandler(async (event) => {
 			time_bucket_code: flow.time_buckets?.code,
 			time_bucket_color: flow.time_buckets?.color,
 			code: flow.time_buckets?.code,
-			text_version: flow.time_buckets?.name + ": " + formatDuration(DateTime.now().toSeconds() - flow.time_flows.start_time),
-			is_running: true
-		}
+			text_version:
+				flow.time_buckets?.name +
+				": " +
+				formatDuration(DateTime.now().toSeconds() - flow.time_flows.start_time),
+			is_running: true,
+		};
 	});
 
 	return flowFormatted[0];

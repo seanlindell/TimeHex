@@ -15,12 +15,11 @@ import formatDuration from "~/utils/formatDuration";
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-  	let query = getQuery(event);
+	let query = getQuery(event);
 
 	let startTime = query.startTime?.valueOf() as number;
 	let endTime = query.endTime?.valueOf() as number;
 	let minimumDuration = query.minimumDuration?.valueOf() as number;
-
 
 	if (startTime == null) {
 		const userTimezone = await db
@@ -33,17 +32,16 @@ export default defineEventHandler(async (event) => {
 			.where(eq(settings.user_id, user.id));
 
 		// First second of the current day
-		const finalTimeZone =
-			userTimezone[0].timezoneName ?? "America/New_York";
+		const finalTimeZone = userTimezone[0].timezoneName ?? "America/New_York";
 		startTime = singleDayTimeStamps(
 			DateTime.now().setZone(finalTimeZone),
 			finalTimeZone,
 		).dayStart;
 	}
 
-  if (startTime == null) {
-    startTime = Math.floor(DateTime.now().toSeconds());
-  }
+	if (startTime == null) {
+		startTime = Math.floor(DateTime.now().toSeconds());
+	}
 
 	if (endTime == null) {
 		endTime = Math.floor(DateTime.now().toSeconds());
@@ -68,7 +66,10 @@ export default defineEventHandler(async (event) => {
 				eq(timeEntries.user_id, user.id),
 				gt(timeEntries.end_time, startTime),
 				lt(timeEntries.start_time, endTime),
-        gt(sql`${timeEntries.end_time} - ${timeEntries.start_time}`, minimumDuration ?? 0),
+				gt(
+					sql`${timeEntries.end_time} - ${timeEntries.start_time}`,
+					minimumDuration ?? 0,
+				),
 			),
 		)
 		.orderBy(asc(timeEntries.start_time));
@@ -105,9 +106,7 @@ export default defineEventHandler(async (event) => {
 			time_bucket_code: entry.time_bucket_code,
 			time_bucket_color: entry.time_bucket_color,
 			code: entry.time_bucket_code,
-			formatted_duration: formatDuration(
-				entry.end_time - entry.start_time,
-			),
+			formatted_duration: formatDuration(entry.end_time - entry.start_time),
 		};
 	});
 

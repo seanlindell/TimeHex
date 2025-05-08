@@ -10,27 +10,15 @@
 		<div>
 			<div>
 				Name:
-				<input
-					type="text"
-					v-model="bucket.name"
-					placeholder="Bucket Name"
-				/>
+				<input type="text" v-model="bucket.name" placeholder="Bucket Name" />
 			</div>
 			<div>
 				Code:
-				<input
-					type="text"
-					v-model="bucket.code"
-					placeholder="Bucket Code"
-				/>
+				<input type="text" v-model="bucket.code" placeholder="Bucket Code" />
 			</div>
 			<div>
 				Color:
-				<input
-					type="color"
-					v-model="bucket.color"
-					placeholder="Bucket Color"
-				/>
+				<input type="color" v-model="bucket.color" placeholder="Bucket Color" />
 			</div>
 
 			<div class="flex items-space-between gap-x-2">

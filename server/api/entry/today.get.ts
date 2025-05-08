@@ -1,7 +1,13 @@
 import { db } from "~/db/index";
-import { timeEntries, timeBuckets, settings, timeZones, timeFlows } from "~/db/schema";
+import {
+	timeEntries,
+	timeBuckets,
+	settings,
+	timeZones,
+	timeFlows,
+} from "~/db/schema";
 import { eq, gt, and, asc } from "drizzle-orm";
-import { DateTime } from 'luxon';
+import { DateTime } from "luxon";
 import authorizeRequest from "~/utils/authorizeRequest";
 import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
 import formatDuration from "~/utils/formatDuration";
@@ -18,7 +24,7 @@ export default defineEventHandler(async (event) => {
 		.where(eq(settings.user_id, user.id));
 
 	// First second of the current day
-	const finalTimeZone = userTimezone[0].timezoneName ?? "America/New_York"
+	const finalTimeZone = userTimezone[0].timezoneName ?? "America/New_York";
 	const { dayStart } = singleDayTimeStamps(
 		DateTime.now().setZone(finalTimeZone),
 		finalTimeZone,
@@ -34,19 +40,16 @@ export default defineEventHandler(async (event) => {
 			time_bucket_name: timeBuckets.name,
 			time_bucket_code: timeBuckets.code,
 			time_bucket_color: timeBuckets.color,
-			formatted_duration: timeEntries.description
+			formatted_duration: timeEntries.description,
 		})
 		.from(timeEntries)
 		.leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
 		.where(
-			and(
-				eq(timeEntries.user_id, user.id),
-				gt(timeEntries.end_time, dayStart),
-			),
+			and(eq(timeEntries.user_id, user.id), gt(timeEntries.end_time, dayStart)),
 		)
 		.orderBy(asc(timeEntries.start_time));
 
-	let entriesFormatted = entries.map(entry => {
+	let entriesFormatted = entries.map((entry) => {
 		return {
 			id: entry.id,
 			start_time: entry.start_time,
@@ -58,9 +61,8 @@ export default defineEventHandler(async (event) => {
 			time_bucket_color: entry.time_bucket_color,
 			code: entry.time_bucket_code,
 			formatted_duration: formatDuration(entry.end_time - entry.start_time),
-		}
+		};
 	});
-
 
 	return entriesFormatted;
 });

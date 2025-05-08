@@ -5,12 +5,11 @@
 				class="flex items-space-between gap-x-2"
 				:style="{ color: goal.color }"
 			>
-				<div>{{ goal.name }} - {{ goal.code }} - {{ goal.favorite ? "☆" : "" }}</div>
 				<div>
-					<UButton
-						class=""
-						:to="{ name: 'goal-id', params: { id: goal.id } }"
-					>
+					{{ goal.name }} - {{ goal.code }} - {{ goal.favorite ? "☆" : "" }}
+				</div>
+				<div>
+					<UButton class="" :to="{ name: 'goal-id', params: { id: goal.id } }">
 						Edit Goal
 					</UButton>
 				</div>
@@ -21,5 +20,4 @@
 
 <script setup lang="ts">
 const { data: goals, refresh } = useFetch("/api/goal/all");
-
 </script>

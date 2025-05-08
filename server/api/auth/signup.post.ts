@@ -5,14 +5,21 @@ import { eq } from "drizzle-orm";
 export default defineEventHandler(async (event) => {
 	const { username, email, password, timezone } = await readBody(event);
 
-	const user = await db.insert(users).values({
-		username: username,
-		email: email,
-		password: await hashPassword(password),
-	}).returning({ id: users.id });
+	const user = await db
+		.insert(users)
+		.values({
+			username: username,
+			email: email,
+			password: await hashPassword(password),
+		})
+		.returning({ id: users.id });
 
-	const matchingTimezone = await db.select().from(timeZones).where(eq(timeZones.name, timezone));
-	const userTimezoneId = matchingTimezone.length > 0 ? matchingTimezone[0].id : 155;
+	const matchingTimezone = await db
+		.select()
+		.from(timeZones)
+		.where(eq(timeZones.name, timezone));
+	const userTimezoneId =
+		matchingTimezone.length > 0 ? matchingTimezone[0].id : 155;
 
 	await db.insert(settings).values({
 		user_id: user[0].id,

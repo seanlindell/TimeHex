@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
 			body: JSON.stringify({ message: "Invalid time bucket ID" }),
 		};
 	}
-	
+
 	if (timeBucketId == null) {
 		const bucket = await db
 			.select({
@@ -39,12 +39,12 @@ export default defineEventHandler(async (event) => {
 
 	if (startTime == null) {
 		await db
-		.update(timeFlows)
-		.set({
-			description: description,
-			time_bucket_id: timeBucketId,
-		})
-		.where(eq(timeFlows.user_id, user.id));
+			.update(timeFlows)
+			.set({
+				description: description,
+				time_bucket_id: timeBucketId,
+			})
+			.where(eq(timeFlows.user_id, user.id));
 
 		return {
 			statusCode: 200,

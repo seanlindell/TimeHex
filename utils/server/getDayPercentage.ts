@@ -104,9 +104,7 @@ export default async function (
 
 		for (const timeGoalBuckets of timeGoal.timeGoalBuckets) {
 			for (const timeEntry of entries) {
-				if (
-					timeEntry.time_bucket_id === timeGoalBuckets.timeBucket.id
-				) {
+				if (timeEntry.time_bucket_id === timeGoalBuckets.timeBucket.id) {
 					sum += timeEntry.end_time - timeEntry.start_time;
 				}
 			}
@@ -122,10 +120,8 @@ export default async function (
 				break;
 			case "weekdays":
 			case "weekends":
-				timeGoalMinRange =
-					timeGoal.timeGoalRanges[isWeekend ? 1 : 0].minimum;
-				timeGoalMaxRange =
-					timeGoal.timeGoalRanges[isWeekend ? 1 : 0].maximum;
+				timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0].minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0].maximum;
 				break;
 			case "monday":
 			case "tuesday":
@@ -134,10 +130,8 @@ export default async function (
 			case "friday":
 			case "saturday":
 			case "sunday":
-				timeGoalMinRange =
-					timeGoal.timeGoalRanges[dayOfWeek - 1].minimum;
-				timeGoalMaxRange =
-					timeGoal.timeGoalRanges[dayOfWeek - 1].maximum;
+				timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1].minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1].maximum;
 				break;
 		}
 
@@ -181,11 +175,7 @@ export default async function (
 		} else {
 			if (goal.max != null && goal.duration > goal.max && goal.max > 0) {
 				completedGoals -= (goal.duration - goal.max) / goal.max;
-			} else if (
-				goal.min != null &&
-				goal.duration < goal.min &&
-				goal.min > 0
-			) {
+			} else if (goal.min != null && goal.duration < goal.min && goal.min > 0) {
 				completedGoals += goal.duration / goal.min;
 			}
 		}

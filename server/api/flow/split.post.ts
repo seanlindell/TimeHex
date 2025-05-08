@@ -5,11 +5,12 @@ import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	let { splitTimestamp, splitTimeAgo, description, timeBucketId, code } = await readBody(event);
+	let { splitTimestamp, splitTimeAgo, description, timeBucketId, code } =
+		await readBody(event);
 
 	// TODO: Validate all user inputs
 	// TODO: Check if the timeBucketId belongs to the user
-	
+
 	if (timeBucketId == null) {
 		const bucket = await db
 			.select({
@@ -22,7 +23,6 @@ export default defineEventHandler(async (event) => {
 		if (bucket.length > 0) {
 			timeBucketId = bucket[0].id;
 		}
-
 	}
 
 	const splitPoint =

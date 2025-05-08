@@ -3,11 +3,7 @@
 		<div>
 			<div>
 				<UInput type="email" placeholder="email" v-model="email" />
-				<UInput
-					type="password"
-					placeholder="password"
-					v-model="password"
-				/>
+				<UInput type="password" placeholder="password" v-model="password" />
 			</div>
 			<div>
 				<UButton class="cursor-pointer" @click="login">Login</UButton> or

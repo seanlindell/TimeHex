@@ -1,5 +1,5 @@
 <template>
-    <div v-show="!loading">
+	<div v-show="!loading">
 		<div v-if="goal.id">
 			<h1>Edit Goal - {{ goal.name }}</h1>
 		</div>
@@ -10,29 +10,17 @@
 		<div>
 			<div>
 				Name:
-				<input
-					type="text"
-					v-model="goal.name"
-					placeholder="Goal Name"
-				/>
+				<input type="text" v-model="goal.name" placeholder="Goal Name" />
 			</div>
 			<div>
 				Code:
-				<input
-					type="text"
-					v-model="goal.code"
-					placeholder="Goal Code"
-				/>
+				<input type="text" v-model="goal.code" placeholder="Goal Code" />
 			</div>
 			<div>
 				Color:
-				<input
-					type="color"
-					v-model="goal.color"
-					placeholder="Goal Color"
-				/>
+				<input type="color" v-model="goal.color" placeholder="Goal Color" />
 			</div>
-            <div>
+			<div>
 				Favorite:
 				<UCheckbox v-model="goal.favorite" />
 			</div>
@@ -47,35 +35,64 @@
 						<h2>{{ goalTypeLabels[range.time_type] }}</h2>
 						<div>
 							Minimum:
-							<UInput v-if="range.minimum !== null" type="number" v-model="range.minimum" />
-							<UButton v-if="range.minimum === null" @click="range.minimum = 0">Set</UButton>
-							<UButton v-if="range.minimum !== null" @click="range.minimum = null" color="error">Remove</UButton>
+							<UInput
+								v-if="range.minimum !== null"
+								type="number"
+								v-model="range.minimum"
+							/>
+							<UButton
+								v-if="range.minimum === null"
+								@click="(range.minimum = 0)"
+								>Set</UButton
+							>
+							<UButton
+								v-if="range.minimum !== null"
+								@click="(range.minimum = null)"
+								color="error"
+								>Remove</UButton
+							>
 						</div>
 						<div>
 							Maximum:
-							<UInput v-if="range.maximum !== null" type="number" v-model="range.maximum" />
-							<UButton v-if="range.maximum === null" @click="range.maximum = 0">Set</UButton>
-							<UButton v-if="range.maximum !== null" @click="range.maximum = null" color="error">Remove</UButton>
+							<UInput
+								v-if="range.maximum !== null"
+								type="number"
+								v-model="range.maximum"
+							/>
+							<UButton
+								v-if="range.maximum === null"
+								@click="(range.maximum = 0)"
+								>Set</UButton
+							>
+							<UButton
+								v-if="range.maximum !== null"
+								@click="(range.maximum = null)"
+								color="error"
+								>Remove</UButton
+							>
 						</div>
 					</div>
-
 				</div>
 			</div>
-			<div>
-				Goal Duration Limits:
-			</div>
+			<div>Goal Duration Limits:</div>
 			<div>
 				<h2>Goal Buckets</h2>
-				<div v-for="bucket in goal.buckets" :key="bucket"> 
-					<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" @click="removeBucket(bucket)">
+				<div v-for="bucket in goal.buckets" :key="bucket">
+					<div
+						:style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }"
+						@click="removeBucket(bucket)"
+					>
 						{{ getBucketValue(bucket)?.code ?? "" }}
 					</div>
 				</div>
 			</div>
 			<div>
 				<h2>Add Buckets</h2>
-				<div v-for="bucket in excludedBucketIds" :key="bucket"> 
-					<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" @click="addBucket(bucket)">
+				<div v-for="bucket in excludedBucketIds" :key="bucket">
+					<div
+						:style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }"
+						@click="addBucket(bucket)"
+					>
 						{{ getBucketValue(bucket)?.code ?? "" }}
 					</div>
 				</div>
@@ -89,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import { timeBuckets, timeGoalRanges, goalTimeTypeEnum } from '~/db/schema';
+import { timeBuckets, timeGoalRanges, goalTimeTypeEnum } from "~/db/schema";
 
 const loading = ref(true);
 const route = useRoute();
@@ -99,8 +116,8 @@ const goal = ref({
 	color: "#FFFFFF",
 	id: null,
 	user_id: null,
-    favorite: false,
-	buckets: new Array<number>()
+	favorite: false,
+	buckets: new Array<number>(),
 });
 const excludedBucketIds = ref(new Array<number>());
 const allBuckets = ref(new Array<typeof timeBuckets.$inferSelect>());
@@ -130,9 +147,17 @@ const goalTypeLabels = {
 	friday: "Friday",
 	saturday: "Saturday",
 	sunday: "Sunday",
-}
+};
 
-const daysOfWeek: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday")[] = [
+const daysOfWeek: (
+	| "monday"
+	| "tuesday"
+	| "wednesday"
+	| "thursday"
+	| "friday"
+	| "saturday"
+	| "sunday"
+)[] = [
 	"monday",
 	"tuesday",
 	"wednesday",
@@ -153,7 +178,7 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 					minimum: 0,
 					maximum: 0,
 					time_type: "all_days",
-				}
+				},
 			];
 			break;
 		case "weekend":
@@ -171,7 +196,7 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 					minimum: 0,
 					maximum: 0,
 					time_type: "weekends",
-				}
+				},
 			];
 			break;
 		case "seperate":
@@ -191,9 +216,9 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 
 onMounted(async () => {
 	allBuckets.value = await $fetch("/api/bucket/all");
-	
+
 	if (!route.params.id) {
-		excludedBucketIds.value = allBuckets.value.map(bucket => bucket.id);
+		excludedBucketIds.value = allBuckets.value.map((bucket) => bucket.id);
 
 		loading.value = false;
 		goalType.value = "alldays";
@@ -201,7 +226,7 @@ onMounted(async () => {
 	}
 
 	goal.value = await $fetch(`/api/goal/${route.params.id}`);
-	allBuckets.value.forEach(bucket => {
+	allBuckets.value.forEach((bucket) => {
 		if (!goal.value.buckets.includes(bucket.id)) {
 			excludedBucketIds.value.push(bucket.id);
 		}
@@ -209,8 +234,13 @@ onMounted(async () => {
 
 	goalRanges.value = await $fetch(`/api/goal/ranges/${route.params.id}`);
 	if (goalRanges.value.length > 0) {
-		if (goalRanges.value[0].time_type === "all_days") goalType.value = "alldays";
-		else if (goalRanges.value[0].time_type === "weekdays" || goalRanges.value[0].time_type === "weekends") goalType.value = "weekend";
+		if (goalRanges.value[0].time_type === "all_days")
+			goalType.value = "alldays";
+		else if (
+			goalRanges.value[0].time_type === "weekdays" ||
+			goalRanges.value[0].time_type === "weekends"
+		)
+			goalType.value = "weekend";
 		else goalType.value = "seperate";
 	}
 
@@ -228,7 +258,7 @@ onMounted(async () => {
 });
 
 function getBucketValue(bucketId: number) {
-	return allBuckets.value.find(bucket => bucket.id === bucketId);
+	return allBuckets.value.find((bucket) => bucket.id === bucketId);
 }
 
 function removeBucket(bucketId: number) {
@@ -253,7 +283,7 @@ async function save() {
 				user_id: goal.value.user_id,
 				favorite: goal.value.favorite,
 				buckets: goal.value.buckets,
-				goalRanges: goalRanges.value
+				goalRanges: goalRanges.value,
 			},
 		});
 	}
@@ -268,7 +298,7 @@ async function save() {
 				user_id: goal.value.user_id,
 				favorite: goal.value.favorite,
 				buckets: goal.value.buckets,
-				goalRanges: goalRanges.value
+				goalRanges: goalRanges.value,
 			},
 		});
 	}
@@ -283,6 +313,4 @@ function cancel() {
 }
 </script>
 
-<style scoped>
-
-</style>
+<style scoped></style>

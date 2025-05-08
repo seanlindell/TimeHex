@@ -15,18 +15,15 @@ export default defineEventHandler(async (event) => {
 	) {
 		throw createError({ statusCode: 400, message: "Invalid user ID" });
 	}
-		
+
 	const rows = await db
 		.select({
 			goal: timeGoals,
-			buckets: timeBuckets
+			buckets: timeBuckets,
 		})
 		.from(timeGoals)
 		.where(
-			and(
-				eq(timeGoals.id, Number(params?.id)),
-				eq(timeGoals.user_id, user.id),
-			),
+			and(eq(timeGoals.id, Number(params?.id)), eq(timeGoals.user_id, user.id)),
 		)
 		.leftJoin(timeGoalBuckets, eq(timeGoals.id, timeGoalBuckets.time_goal_id))
 		.leftJoin(timeBuckets, eq(timeGoalBuckets.time_bucket_id, timeBuckets.id));
@@ -55,9 +52,8 @@ export default defineEventHandler(async (event) => {
 		color: rows[0].goal.color,
 		user_id: rows[0].goal.user_id,
 		favorite: rows[0].goal.favorite,
-		buckets: buckets
-
+		buckets: buckets,
 	};
-	
+
 	return goal;
 });
