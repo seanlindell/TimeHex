@@ -5,7 +5,7 @@
 <script lang="ts" setup>
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
 import { Doughnut } from 'vue-chartjs';
-import type { chartdata } from '~/types/chartdata';
+import type { chartdata } from '~/types/chartdata.interface';
 
 const { data } = defineProps<{ data: chartdata }>()
 
