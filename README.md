@@ -78,3 +78,21 @@ We will eventually use migrations, TODO: Update this documentation once we do.
 pnpm prettier . --write
 
 ```
+## How to access the database
+ssh onto the server then:
+
+- Add your ip to the ufw whitelist
+
+```bash
+
+sudo ufw allow from <your-local-ip> to any port 5432
+
+```
+
+- Add your ip to the pg_hba.conf file
+
+```bash
+
+sudo nano /etc/postgresql/16/main/pg_hba.conf
+
+```
