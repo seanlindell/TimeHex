@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
 	await db.insert(settings).values({
 		user_id: user[0].id,
 		timezone_id: userTimezoneId,
+		entry_fill_type: "end_time",
 	});
 
 	await setUserSession(event, {

@@ -2,6 +2,7 @@ import {
 	bigint,
 	boolean,
 	integer,
+	date,
 	pgEnum,
 	pgTable,
 	varchar,
@@ -18,6 +19,12 @@ export const goalTimeTypeEnum = pgEnum("goal_time_type", [
 	"sunday",
 	"weekdays",
 	"weekends",
+]);
+
+export const entryFillTypeEnum = pgEnum("entry_split_type", [
+	"end_time",
+	"start_time",
+	"split_time",
 ]);
 
 import { relations } from "drizzle-orm/relations";
@@ -109,6 +116,32 @@ export const settings = pgTable("settings", {
 	timezone_id: integer()
 		.references(() => timeZones.id)
 		.notNull(),
+	entry_fill_type: entryFillTypeEnum().notNull().default("end_time"),
+});
+
+export const dayRecords = pgTable("day_records", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
+	date: date().notNull(),
+	start_timezone_id: integer().notNull(),
+	end_timezone_id: integer().notNull(),
+	chached_percentage: integer().notNull(),
+	last_updated: date().notNull(),
+});
+
+export const dayRecordGoalInstance = pgTable("day_record_goal_instances", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	day_record_id: integer()
+		.references(() => dayRecords.id)
+		.notNull(),
+	time_goal_id: integer()
+		.references(() => timeGoals.id)
+		.notNull(),
+	cached_percentage: integer().notNull(),
+	time_goal_exception: boolean().notNull(),
+	last_updated: date().notNull(),
 });
 
 // Relations (Copy Pasted from drizzle/relations)
@@ -195,5 +228,37 @@ export const timeGoalBucketsRelations = relations(
 			fields: [timeGoalBuckets.time_bucket_id],
 			references: [timeBuckets.id],
 		}),
+	}),
+);
+
+export const dayRecordsRelations = relations(
+	dayRecords, 
+	({ one }) => ({
+		user: one(users, {
+			fields: [dayRecords.user_id],
+			references: [users.id],
+		}),
+		startTimezone: one(timeZones, {
+			fields: [dayRecords.start_timezone_id],
+			references: [timeZones.id],
+		}),
+		endTimezone: one(timeZones, {
+			fields: [dayRecords.end_timezone_id],
+			references: [timeZones.id],
+		})
+	})
+);
+
+export const dayRecordGoalInstanceRelations = relations(
+	dayRecordGoalInstance,
+	({ one }) => ({
+		dayRecord: one(dayRecords, {
+			fields: [dayRecordGoalInstance.day_record_id],
+			references: [dayRecords.id],
+		}),
+		timeGoal: one(timeGoals, {
+			fields: [dayRecordGoalInstance.time_goal_id],
+			references: [timeGoals.id],
+		})
 	}),
 );
