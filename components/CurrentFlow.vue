@@ -1,24 +1,26 @@
 <template>
 	<ClientOnly>
-		<div>
-			<div v-if="data?.id">
-				<span :style="{ color: data?.time_bucket_color }">{{
-					data?.code
-				}}</span>
-				- {{ displayTime }}
-
-				<br />
-
-				<button @click="stopFlow">Stop Timer</button>
+		<div v-if="data?.id" class="flex justify-between align-center">
+			<div>
+				<Text :style="{ color: data?.time_bucket_color }">
+					{{data?.code}}
+				</Text>
+				<Text>
+					- {{ displayTime }}
+				</Text>
 			</div>
-			<div v-else>
-				<h3>No Current Timer</h3>
+			<div>
+				<Button @click="stopFlow">Stop Timer</Button>
 			</div>
+		</div>
+		<div v-else>
+			<h3>No Current Timer</h3>
 		</div>
 	</ClientOnly>
 </template>
 
 <script lang="ts" setup>
+import Button from "@nuxt/ui/runtime/components/Button.vue";
 import { useTimestamp } from "@vueuse/core";
 
 function formatTwoDigits(number: number) {

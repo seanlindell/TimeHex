@@ -13,6 +13,10 @@
 </template>
 
 <script setup lang="ts">
+definePageMeta({
+	layout: "auth"
+});
+
 const username = ref("");
 const email = ref("");
 const password = ref("");

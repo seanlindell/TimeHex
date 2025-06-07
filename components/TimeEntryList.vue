@@ -34,7 +34,7 @@
 
 import { DateTime } from "luxon";
 import formatDuration from "~/utils/formatDuration";
-const { data: entries, refresh } = useFetch("/api/entry/today");
+const { data: entries, status, refresh } = useFetch("/api/entry/today");
 
 function editEntry(entry: any) {
 	navigateTo(`/entry/${entry.id}`);

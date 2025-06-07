@@ -16,6 +16,7 @@
 <script lang="ts" setup>
 definePageMeta({
 	middleware: "block-guest-route",
+	layout: "auth"
 });
 
 const email = ref("");
