@@ -23,6 +23,13 @@ export default defineEventHandler(async (event) => {
 		.leftJoin(timeZones, eq(settings.timezone_id, timeZones.id))
 		.where(eq(settings.user_id, user.id));
 
+	const userSettings = await db
+		.select({
+			entryFillType: settings.entry_fill_type,
+		})
+		.from(settings)
+		.where(eq(settings.user_id, user.id));
+
 	// First second of the current day
 	const finalTimeZone = userTimezone[0].timezoneName ?? "America/New_York";
 	const { dayStart } = singleDayTimeStamps(
@@ -45,9 +52,16 @@ export default defineEventHandler(async (event) => {
 		.from(timeEntries)
 		.leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
 		.where(
-			and(eq(timeEntries.user_id, user.id), gt(timeEntries.end_time, dayStart)),
+			and(
+				eq(timeEntries.user_id, user.id), 
+				userSettings[0].entryFillType === "start_time" ? gt(timeEntries.start_time, dayStart) : gt(timeEntries.end_time, dayStart)
+			),
 		)
 		.orderBy(asc(timeEntries.start_time));
+
+	if (userSettings[0].entryFillType === "split_time" && entries.length > 0 && entries[0].start_time < dayStart) {
+		entries[0].start_time = dayStart;
+	}
 
 	let entriesFormatted = entries.map((entry) => {
 		return {

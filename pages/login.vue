@@ -1,14 +1,19 @@
 <template>
-	<div>
-		<div>
-			<div>
-				<UInput type="email" placeholder="email" v-model="email" />
-				<UInput type="password" placeholder="password" v-model="password" />
-			</div>
-			<div>
-				<UButton class="cursor-pointer" @click="login">Login</UButton> or
-				<UButton to="/signup">Sign Up</UButton>
-			</div>
+	<div class="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
+		<div class="sm:mx-auto sm:w-full sm:max-w-md">
+			<h2 class="mt-10 text-center text-2xl font-bold leading-9 tracking-tight">
+				Sign in to your TimeHex account
+			</h2>
+    	</div>
+		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
+			<UCard>
+				<div class="flex flex-col gap-2">
+					<UInput class="block" type="email" placeholder="email" v-model="email" />
+					<UInput class="block" type="password" placeholder="password" v-model="password" />
+					<UButton block class="cursor-pointer" @click="login">Login</UButton>
+					<UButton block to="/signup">Sign Up</UButton>
+				</div>
+			</UCard>
 		</div>
 	</div>
 </template>

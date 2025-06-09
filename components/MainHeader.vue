@@ -10,9 +10,15 @@
 
         <template #content>
           <div class="flex flex-col gap-2 p-5">
-            <UButton class="cursor-pointer" :to="daySummaryLink">Day Summary</UButton>
-            <UButton class="cursor-pointer" to="/settings" >Settings</UButton>
-            <UButton class="cursor-pointer" @click.prevent="logout" >Logout</UButton>
+            <UButton block class="cursor-pointer" :to="daySummaryLink">Day Summary</UButton>
+            <UButton block class="cursor-pointer" to="/settings">Settings</UButton>
+            <UButton block class="cursor-pointer" @click.prevent="logout" >Logout</UButton>
+            <div class="md:hidden flex flex-col gap-2">
+              <hr>
+              <UButton block class="cursor-pointer" to="/dashboard">Settings</UButton>
+              <UButton block class="cursor-pointer" to="/buckets">Buckets</UButton>
+              <UButton block class="cursor-pointer" to="/goals">Goals</UButton>
+            </div>
           </div>
         </template>
       </UPopover>

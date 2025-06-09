@@ -14,6 +14,10 @@
 				</option>
 			</select>
 		</div>
+		<div>
+			<h2>What day should entires belong to?</h2>
+			<URadioGroup v-model="userSettings.entry_fill_type" :items="entryBelongingOptions" />
+		</div>
 		<div class="flex items-space-between gap-x-2">
 			<h2>API Key</h2>
 			<UButton class="cursor-pointer" @click="newApiKey"
@@ -36,10 +40,18 @@ const loading = ref(true);
 const userSettings = ref({
 	user_id: 0,
 	timezone_id: 0,
+	entry_fill_type: "end_time",
 });
 const timeZoneOptions = ref([{ id: 0, name: "Select a Timezone" }]);
 const { loggedIn, user, session, fetch, clear } = useUserSession();
 const apiKeyResponse = ref("");
+
+const entryBelongingOptions = 
+[
+	{ label: "The day the entry ends during", value: "end_time" },
+	{ label: "The day the entry starts during", value: "start_time" },
+	{ label: "Split the entry across the days", value: "split_time" }
+]
 
 onMounted(async () => {
 	userSettings.value = await $fetch(`/api/user/settings`);
@@ -53,6 +65,7 @@ async function save() {
 		method: "POST",
 		body: {
 			timeZoneId: userSettings.value.timezone_id,
+			entryFillType: userSettings.value.entry_fill_type
 		},
 	});
 
