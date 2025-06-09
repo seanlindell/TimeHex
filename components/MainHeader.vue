@@ -15,7 +15,7 @@
             <UButton block class="cursor-pointer" @click.prevent="logout" >Logout</UButton>
             <div class="md:hidden flex flex-col gap-2">
               <hr>
-              <UButton block class="cursor-pointer" to="/dashboard">Settings</UButton>
+              <UButton block class="cursor-pointer" to="/dashboard">Dashboard</UButton>
               <UButton block class="cursor-pointer" to="/buckets">Buckets</UButton>
               <UButton block class="cursor-pointer" to="/goals">Goals</UButton>
             </div>

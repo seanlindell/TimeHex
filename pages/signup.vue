@@ -22,6 +22,7 @@
 
 <script setup lang="ts">
 definePageMeta({
+	middleware: "block-guest-route",
 	layout: "auth"
 });
 
