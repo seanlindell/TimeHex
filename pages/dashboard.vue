@@ -1,9 +1,10 @@
 <template>
 	<div>
-		<div v-if="loggedIn">
-			<h2>Time Activity Today</h2>
-			<EntryList />
-		</div>
+		
+		<h2 class="text-2xl font-h2ld">Time Activity Today</h2>
+		<EntryList />
+
+
 	</div>
 </template>
 

@@ -2,12 +2,12 @@
 	<ClientOnly>
 		<div v-if="data?.id" class="flex justify-between align-center">
 			<div>
-				<Text :style="{ color: data?.time_bucket_color }">
+				<span :style="{ color: data?.time_bucket_color }">
 					{{data?.code}}
-				</Text>
-				<Text>
+				</span>
+				<span>
 					- {{ displayTime }}
-				</Text>
+				</span>
 			</div>
 			<div>
 				<Button @click="stopFlow">Stop Timer</Button>
