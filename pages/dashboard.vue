@@ -1,10 +1,6 @@
 <template>
-	<div>
-		
-		<h2 class="text-2xl font-h2ld">Time Activity Today</h2>
+	<div>		
 		<EntryList />
-
-
 	</div>
 </template>
 

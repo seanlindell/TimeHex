@@ -1,8 +1,15 @@
 <template>
 	<ClientOnly>
 		<div>
+			<h2 class="text-2xl font-h2ld text-center">Time Activity Today</h2>
+			<div class="flex justify-center">
+				<UInputNumber v-model="minimumMiniutes" class="mt-2 " placeholder="Minimum Minutes" />
+			</div>
+			<div class="text-sm text-center">Minimum Duration to Show</div>
+
 			<div v-for="entry in entries" :key="entry.id">
 				<EntryBlock
+					v-if="isNaN(minimumMiniutes) || entry.end_time - entry.start_time >= minimumMiniutes * 60"
 					:entryBlock="{
 						id: entry.id,
 						code: entry.time_bucket_code ?? '',
@@ -28,4 +35,7 @@
 import { DateTime } from "luxon";
 import formatDuration from "~/utils/formatDuration";
 const { data: entries, status, refresh } = useFetch("/api/entry/today");
+
+const minimumMiniutes = ref(5);
+
 </script>
