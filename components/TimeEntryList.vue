@@ -3,7 +3,7 @@
 		<div>
 			<h2 class="text-2xl font-h2ld text-center">Time Activity Today</h2>
 			<div class="flex justify-center">
-				<UInputNumber v-model="minimumMiniutes" class="mt-2 " placeholder="Minimum Minutes" />
+				<UInputNumber style="font-size: 16px;" v-model="minimumMiniutes" class="mt-2" placeholder="Minimum Minutes" />
 			</div>
 			<div class="text-sm text-center">Minimum Duration to Show</div>
 
@@ -36,6 +36,10 @@ import { DateTime } from "luxon";
 import formatDuration from "~/utils/formatDuration";
 const { data: entries, status, refresh } = useFetch("/api/entry/today");
 
-const minimumMiniutes = ref(5);
+const minimumMiniutes = ref(localStorage.getItem("minimumMiniutes") != null ? Number(localStorage.getItem("minimumMiniutes")) : 5);
+
+watch(minimumMiniutes, (newValue) => {
+	localStorage.setItem("minimumMiniutes", newValue.toString());
+});
 
 </script>

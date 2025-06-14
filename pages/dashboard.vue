@@ -1,6 +1,8 @@
 <template>
 	<div>		
-		<EntryList />
+		<ClientOnly>
+			<EntryList />
+		</ClientOnly>
 	</div>
 </template>
 
