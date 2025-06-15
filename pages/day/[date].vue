@@ -89,6 +89,9 @@
 			>
 				<DayDoughnutChart :data="chartData" />
 			</div>
+			<ClientOnly>
+				<TimeEntryList :date="dateString" />
+			</ClientOnly>
 		</div>
 
 		<div v-else>

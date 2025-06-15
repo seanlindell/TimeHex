@@ -6,7 +6,7 @@ import {
 	timeZones,
 	timeFlows,
 } from "~/db/schema";
-import { eq, gt, lt, and, asc, sql } from "drizzle-orm";
+import { eq, gt, lt, and, asc, sql, ne } from "drizzle-orm";
 import { DateTime } from "luxon";
 import authorizeRequest from "~/utils/authorizeRequest";
 import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
@@ -20,23 +20,35 @@ export default defineEventHandler(async (event) => {
 	let startTime = query.startTime?.valueOf() as number;
 	let endTime = query.endTime?.valueOf() as number;
 	let minimumDuration = query.minimumDuration?.valueOf() as number;
+	let date = query.date?.valueOf() as string;
+
+	const userTimezone = await db
+		.select({
+			timezoneId: settings.timezone_id,
+			timezoneName: timeZones.name,
+		})
+		.from(settings)
+		.leftJoin(timeZones, eq(settings.timezone_id, timeZones.id))
+		.where(eq(settings.user_id, user.id));
+
+	// First second of the current day
+	const finalTimeZone = userTimezone[0].timezoneName ?? "America/New_York";
+
+	let baseDate = null;
+	if (date !== undefined) {
+		const [year, month, day] = date.split("-").map(Number);
+		baseDate =DateTime.fromObject({ year, month, day });
+	}
+	baseDate = baseDate ?? DateTime.now();
 
 	if (startTime == null) {
-		const userTimezone = await db
-			.select({
-				timezoneId: settings.timezone_id,
-				timezoneName: timeZones.name,
-			})
-			.from(settings)
-			.leftJoin(timeZones, eq(settings.timezone_id, timeZones.id))
-			.where(eq(settings.user_id, user.id));
-
-		// First second of the current day
-		const finalTimeZone = userTimezone[0].timezoneName ?? "America/New_York";
-		startTime = singleDayTimeStamps(
-			DateTime.now().setZone(finalTimeZone),
+		const dayBoundaries = singleDayTimeStamps(
+			baseDate.isValid ? baseDate.setZone(finalTimeZone) : DateTime.now().setZone(finalTimeZone),
 			finalTimeZone,
-		).dayStart;
+		);
+
+		startTime = Math.floor(dayBoundaries.dayStart);
+		endTime = Math.floor(dayBoundaries.dayEnd);
 	}
 
 	if (startTime == null) {
@@ -93,7 +105,9 @@ export default defineEventHandler(async (event) => {
 		.leftJoin(timeBuckets, eq(timeFlows.time_bucket_id, timeBuckets.id));
 
 	timeFlow[0].end_time = DateTime.now().toSeconds();
-	entries.push(timeFlow[0]);
+	if (baseDate.toFormat("yyyy-MM-dd") == DateTime.now().setZone(finalTimeZone).toFormat("yyyy-MM-dd")) {
+		entries.push(timeFlow[0]);
+	}
 
 	let entriesFormatted = entries.map((entry) => {
 		return {

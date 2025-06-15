@@ -31,10 +31,14 @@
 
 <script setup lang="ts">
 // TODO: Adjust .toLocaleString() use because it is causing hydration errors
+const { date } = defineProps<{ date: string }>();
+
+const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";
 
 import { DateTime } from "luxon";
+import type { timeEntryType } from "~/types/timeEntry.interface";
 import formatDuration from "~/utils/formatDuration";
-const { data: entries, status, refresh } = useFetch("/api/entry/today");
+const { data: entries, status, refresh } = useFetch<timeEntryType[]>(apiUrl);
 
 const minimumMiniutes = ref(localStorage.getItem("minimumMiniutes") != null ? Number(localStorage.getItem("minimumMiniutes")) : 5);
 
