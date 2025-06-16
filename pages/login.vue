@@ -10,6 +10,7 @@
 				<div class="flex flex-col gap-2">
 					<UInput class="block" type="email" placeholder="email" v-model="email" />
 					<UInput class="block" type="password" placeholder="password" v-model="password" />
+					<UCheckbox class="self-center" type="checkbox" label="Remember me" v-model="rememberMe" />
 					<UButton block class="cursor-pointer" @click="login">Login</UButton>
 					<UButton block to="/signup">Sign Up</UButton>
 				</div>
@@ -26,6 +27,7 @@ definePageMeta({
 
 const email = ref("");
 const password = ref("");
+const rememberMe = ref(false);
 
 async function login() {
 	try {
@@ -34,6 +36,7 @@ async function login() {
 			body: {
 				email: email.value,
 				password: password.value,
+				rememberMe: rememberMe.value
 			},
 		});
 
