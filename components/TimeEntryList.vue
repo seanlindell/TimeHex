@@ -42,7 +42,7 @@ const { data: entries, status, refresh } = useFetch<timeEntryType[]>(apiUrl);
 
 const minimumMiniutes = ref(localStorage.getItem("minimumMiniutes") != null ? Number(localStorage.getItem("minimumMiniutes")) : 5);
 
-watch(minimumMiniutes, (newValue) => {
+watch(minimumMiniutes, (newValue: number) => {
 	localStorage.setItem("minimumMiniutes", newValue.toString());
 });
 

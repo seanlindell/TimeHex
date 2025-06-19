@@ -22,7 +22,7 @@
 		"dotenv": "^16.4.5",
 		"drizzle-orm": "^0.35.3",
 		"luxon": "^3.5.0",
-		"nuxt": "^3.13.2",
+		"nuxt": "^3.17.5",
 		"nuxt-auth-utils": "^0.5.1",
 		"nuxt-authorization": "^0.3.0",
 		"pg": "^8.13.0",
