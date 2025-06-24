@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 export default defineEventHandler(async (event) => {
 	const { username, email, password, timezone, invitationCode } = await readBody(event);
 
-	if (invitationCode != '378fba60e3e341a69f17588cb78dda56') {
+	if (invitationCode != '378fba60e3e341a69f17588cb78dda5e') {
 		return {
 			statusCode: 403,
 			body: JSON.stringify({ message: "Incorrect invitation code" }),

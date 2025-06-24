@@ -1,5 +1,9 @@
 <template>
 	<ClientOnly>
+		<div class="grid p-2" v-if="status == 'pending'">
+			<div>loading...</div>
+			<USkeleton class="h-20" />
+		</div>
 		<div :style="borderStyle" class="p-1 rounded-xl border-3 m-0.1 min-w-70" v-if="data?.id">
 			<div class="flex justify-between gap-1.5 items-center">
 				<div class="flex gap-3 items-center">
@@ -17,19 +21,6 @@
 				</div>
 			</div>
 		</div>
-		<!-- <div v-if="data?.id" class="flex justify-between align-center">
-			<div>
-				<span :style="{ color: data?.time_bucket_color }">
-					{{data?.code}}
-				</span>
-				<span>
-					- {{ displayTime }}
-				</span>
-			</div>
-			<div>
-				<Button @click="stopFlow">Stop Timer</Button>
-			</div>
-		</div> -->
 		<div v-else>
 			<h3>No Current Timer</h3>
 		</div>
@@ -37,7 +28,6 @@
 </template>
 
 <script lang="ts" setup>
-import Button from "@nuxt/ui/runtime/components/Button.vue";
 import { useTimestamp } from "@vueuse/core";
 
 function formatTwoDigits(number: number) {
@@ -46,7 +36,7 @@ function formatTwoDigits(number: number) {
 
 const timeStamp = useTimestamp();
 
-const { data } = await useFetch("/api/flow/current");
+const { data, status } = await useFetch("/api/flow/current");
 
 const displayTime = computed(() => {
 	if (!data.value || data.value.start_time == null) return "";

@@ -7,6 +7,15 @@
 			</div>
 			<div class="text-sm text-center">Minimum Duration to Show</div>
 
+			<div class="grid gap-4 p-2" v-if="status == 'pending'">
+				<USkeleton class="h-16" />
+				<USkeleton class="h-16" />
+				<USkeleton class="h-16" />
+				<USkeleton class="h-16" />
+				<USkeleton class="h-16" />
+				<USkeleton class="h-16" />
+			</div>
+
 			<div v-for="entry in entries" :key="entry.id">
 				<EntryBlock
 					v-if="isNaN(minimumMiniutes) || entry.end_time - entry.start_time >= minimumMiniutes * 60"
