@@ -3,7 +3,7 @@ import { users } from "~/db/schema";
 import { eq } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-	const { email, password } = await readBody(event);
+	const { email, password, rememberMe } = await readBody(event);
 
 	const user = await db
 		.select({
@@ -45,6 +45,9 @@ export default defineEventHandler(async (event) => {
 		// Any extra fields for the session data
 		loggedInAt: new Date(),
 		loggedIn: true,
+	},
+	{
+		maxAge: rememberMe ? 60 * 60 * 24 * 365 : undefined, // 30 days
 	});
 
 	return {

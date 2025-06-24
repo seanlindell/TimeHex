@@ -37,26 +37,17 @@ export default defineEventHandler(async (event) => {
 	let baseDate = null;
 	if (date !== undefined) {
 		const [year, month, day] = date.split("-").map(Number);
-		baseDate =DateTime.fromObject({ year, month, day });
+		baseDate = DateTime.fromObject({ year, month, day }, { zone: finalTimeZone });
 	}
-	baseDate = baseDate ?? DateTime.now();
+	baseDate = baseDate ?? DateTime.now().setZone(finalTimeZone);
 
 	if (startTime == null) {
 		const dayBoundaries = singleDayTimeStamps(
 			baseDate.isValid ? baseDate.setZone(finalTimeZone) : DateTime.now().setZone(finalTimeZone),
-			finalTimeZone,
+			finalTimeZone
 		);
-
 		startTime = Math.floor(dayBoundaries.dayStart);
 		endTime = Math.floor(dayBoundaries.dayEnd);
-	}
-
-	if (startTime == null) {
-		startTime = Math.floor(DateTime.now().toSeconds());
-	}
-
-	if (endTime == null) {
-		endTime = Math.floor(DateTime.now().toSeconds());
 	}
 
 	let entries = await db

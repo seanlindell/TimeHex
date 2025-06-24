@@ -7,7 +7,7 @@
 </template>
 
 <script setup>
-import EntryList from "~/components/TimeEntryList.vue";
+import EntryList from "~/components/EntryList.vue";
 
 const { loggedIn, user, session, fetch, clear } = useUserSession();
 
