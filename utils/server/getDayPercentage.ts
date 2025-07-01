@@ -167,18 +167,52 @@ export default async function (
 		});
 	}
 
-	if (goalStatuses.length === 0) return 0;
-	let completedGoals = 0;
-	for (const goal of goalStatuses) {
-		if (goal.complete) {
-			completedGoals++;
-		} else {
-			if (goal.max != null && goal.duration > goal.max && goal.max > 0) {
-				completedGoals -= (goal.duration - goal.max) / goal.max;
-			} else if (goal.min != null && goal.duration < goal.min && goal.min > 0) {
-				completedGoals += goal.duration / goal.min;
+	const dayPercentageCalculationType = await db
+		.select(
+			{ 
+				goal_percentage_calculation_type: settings.goal_percentage_calculation_type 
+			})
+		.from(settings)
+		.where(eq(settings.user_id, user.id));
+
+
+	if (dayPercentageCalculationType[0].goal_percentage_calculation_type === "weight_per_goal") {
+		if (goalStatuses.length === 0) return 0;
+		let completedGoals = 0;
+		for (const goal of goalStatuses) {
+			if (goal.complete) {
+				completedGoals++;
+			} else {
+				if (goal.max != null && goal.duration > goal.max && goal.max > 0) {
+					completedGoals -= (goal.duration - goal.max) / goal.max;
+				} else if (goal.min != null && goal.duration < goal.min && goal.min > 0) {
+					completedGoals += goal.duration / goal.min;
+				}
 			}
 		}
+		return (completedGoals / goalStatuses.length) * 100;
 	}
-	return (completedGoals / goalStatuses.length) * 100;
+
+	if (dayPercentageCalculationType[0].goal_percentage_calculation_type === "weight_per_minute") {
+		if (goalStatuses.length === 0) return 0;
+		let minimumGoalTime = 0;
+		let actualGoalTime = 0;
+		for (const goal of goalStatuses) {
+			minimumGoalTime += goal.min ?? 0;
+			if (goal.status === "complete") {
+				actualGoalTime += goal.min ?? 0;
+			}
+			else if (goal.status === "over") {
+				actualGoalTime -= goal.duration - (goal.max ?? 0); 
+			}
+			else {
+				actualGoalTime += goal.duration;
+			}
+
+		}
+		return (actualGoalTime / minimumGoalTime) * 100;
+	}
+
+	return 0;
+	
 }
