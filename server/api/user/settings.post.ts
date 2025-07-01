@@ -6,13 +6,14 @@ import authorizeRequest from "~/utils/authorizeRequest";
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const { timeZoneId, entryFillType } = await readBody(event);
+	const { timeZoneId, entryFillType, percentage_calculation_type } = await readBody(event);
 
 	await db
 		.update(settings)
 		.set({
 			timezone_id: timeZoneId,
-			entry_fill_type: entryFillType
+			entry_fill_type: entryFillType,
+			goal_percentage_calculation_type: percentage_calculation_type
 		})
 		.where(eq(settings.user_id, user.id));
 

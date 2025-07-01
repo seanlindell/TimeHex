@@ -18,6 +18,10 @@
 			<h2>What day should entires belong to?</h2>
 			<URadioGroup v-model="userSettings.entry_fill_type" :items="entryBelongingOptions" />
 		</div>
+		<div>
+			<h2>How should goal percentages be calculated?</h2>
+			<URadioGroup v-model="userSettings.goal_percentage_calculation_type" :items="goalPercentageOptions" />
+		</div>
 		<div class="flex items-space-between gap-x-2">
 			<h2>API Key</h2>
 			<UButton class="cursor-pointer" @click="newApiKey"
@@ -41,6 +45,7 @@ const userSettings = ref({
 	user_id: 0,
 	timezone_id: 0,
 	entry_fill_type: "end_time",
+	goal_percentage_calculation_type: "weight_per_goal"
 });
 const timeZoneOptions = ref([{ id: 0, name: "Select a Timezone" }]);
 const { loggedIn, user, session, fetch, clear } = useUserSession();
@@ -51,6 +56,12 @@ const entryBelongingOptions =
 	{ label: "The day the entry ends during", value: "end_time" },
 	{ label: "The day the entry starts during", value: "start_time" },
 	{ label: "Split the entry across the days", value: "split_time" }
+]
+
+const goalPercentageOptions = 
+[
+	{ label: "Give each goal equal weight by default", value: "weight_per_goal" },
+	{ label: "Give each goal a weight based on minimum goal amount by default", value: "weight_per_minute" }
 ]
 
 onMounted(async () => {
@@ -65,7 +76,8 @@ async function save() {
 		method: "POST",
 		body: {
 			timeZoneId: userSettings.value.timezone_id,
-			entryFillType: userSettings.value.entry_fill_type
+			entryFillType: userSettings.value.entry_fill_type,
+			percentage_calculation_type: userSettings.value.goal_percentage_calculation_type
 		},
 	});
 

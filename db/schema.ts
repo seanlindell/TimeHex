@@ -27,6 +27,11 @@ export const entryFillTypeEnum = pgEnum("entry_split_type", [
 	"split_time",
 ]);
 
+export const goalPercentageCalculationTypeEnum = pgEnum("percentage_calculation_type", [
+	"weight_per_goal",
+	"weight_per_minute"
+]);
+
 import { relations } from "drizzle-orm/relations";
 
 export const users = pgTable("users", {
@@ -117,6 +122,7 @@ export const settings = pgTable("settings", {
 		.references(() => timeZones.id)
 		.notNull(),
 	entry_fill_type: entryFillTypeEnum().notNull().default("end_time"),
+	goal_percentage_calculation_type: goalPercentageCalculationTypeEnum().notNull().default("weight_per_goal"),
 });
 
 export const dayRecords = pgTable("day_records", {
