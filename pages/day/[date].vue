@@ -24,7 +24,7 @@
 				"
 			>
 				<span style="text-align: center">
-					Goal Progress: {{ goalPercentage.toFixed(2) }}%
+					Goal Progress: {{ data.dayPercentage.toFixed(2) }}%
 				</span>
 				<span style="text-align: center">
 					Time Tracked: {{ timeTracked }}
@@ -131,22 +131,22 @@ const {
 	},
 });
 
-const goalPercentage = computed(() => {
-	if (data.value == null || data.value.goalStatuses.length === 0) return 0;
-	let completedGoals = 0;
-	for (const goal of data.value.goalStatuses) {
-		if (goal.complete) {
-			completedGoals++;
-		} else {
-			if (goal.max != null && goal.duration > goal.max && goal.max > 0) {
-				completedGoals -= (goal.duration - goal.max) / goal.max;
-			} else if (goal.min != null && goal.duration < goal.min && goal.min > 0) {
-				completedGoals += goal.duration / goal.min;
-			}
-		}
-	}
-	return (completedGoals / data.value.goalStatuses.length) * 100;
-});
+// const goalPercentage = computed(() => {
+// 	if (data.value == null || data.value.goalStatuses.length === 0) return 0;
+// 	let completedGoals = 0;
+// 	for (const goal of data.value.goalStatuses) {
+// 		if (goal.complete) {
+// 			completedGoals++;
+// 		} else {
+// 			if (goal.max != null && goal.duration > goal.max && goal.max > 0) {
+// 				completedGoals -= (goal.duration - goal.max) / goal.max;
+// 			} else if (goal.min != null && goal.duration < goal.min && goal.min > 0) {
+// 				completedGoals += goal.duration / goal.min;
+// 			}
+// 		}
+// 	}
+// 	return (completedGoals / data.value.goalStatuses.length) * 100;
+// });
 
 const timeTracked = computed(() => {
 	if (data.value == null) return 0;

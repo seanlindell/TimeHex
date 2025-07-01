@@ -12,6 +12,7 @@ import { DateTime } from "luxon";
 import { eq, gt, lt, and, asc, sql } from "drizzle-orm";
 import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
 import formatDuration from "~/utils/formatDuration";
+import getDayPercentage from "~/utils/server/getDayPercentage";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
@@ -174,8 +175,11 @@ export default defineEventHandler(async (event) => {
 		});
 	}
 
+	const dayPercentage = await getDayPercentage(event, dt);
+
 	return {
 		entries: entries,
 		goalStatuses: goalStatuses,
+		dayPercentage: dayPercentage,
 	};
 });
