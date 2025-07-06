@@ -160,6 +160,7 @@ export default async function (
 			name: timeGoal.name,
 			code: timeGoal.code,
 			color: timeGoal.color,
+			weight: Number(timeGoal.weight),
 			min: timeGoalMinRange,
 			max: timeGoalMaxRange,
 			status: goalStatus,
@@ -181,18 +182,20 @@ export default async function (
 	if (dayPercentageCalculationType[0].goal_percentage_calculation_type === "weight_per_goal") {
 		if (goalStatuses.length === 0) return 0;
 		let completedGoals = 0;
+		let goalWeightDenominator = 0;
 		for (const goal of goalStatuses) {
+			goalWeightDenominator += goal.weight;
 			if (goal.complete) {
-				completedGoals++;
+				completedGoals += goal.weight;
 			} else {
 				if (goal.max != null && goal.duration > goal.max && goal.max > 0) {
-					completedGoals -= (goal.duration - goal.max) / goal.max;
+					completedGoals -= goal.weight * (goal.duration - goal.max) / goal.max;
 				} else if (goal.min != null && goal.duration < goal.min && goal.min > 0) {
-					completedGoals += goal.duration / goal.min;
+					completedGoals += goal.weight * goal.duration / goal.min;
 				}
 			}
 		}
-		return (completedGoals / goalStatuses.length) * 100;
+		return (completedGoals / goalWeightDenominator) * 100;
 	}
 
 	if (dayPercentageCalculationType[0].goal_percentage_calculation_type === "weight_per_minute") {
@@ -200,15 +203,15 @@ export default async function (
 		let minimumGoalTime = 0;
 		let actualGoalTime = 0;
 		for (const goal of goalStatuses) {
-			minimumGoalTime += goal.min ?? 0;
+			minimumGoalTime += (goal.min ?? 0) * goal.weight;
 			if (goal.status === "complete") {
-				actualGoalTime += goal.min ?? 0;
+				actualGoalTime += (goal.min ?? 0) * goal.weight;
 			}
 			else if (goal.status === "over") {
-				actualGoalTime -= goal.duration - (goal.max ?? 0); 
+				actualGoalTime -= (goal.duration - (goal.max ?? 0)) * goal.weight;  
 			}
 			else {
-				actualGoalTime += goal.duration;
+				actualGoalTime += goal.duration * goal.weight;
 			}
 
 		}
