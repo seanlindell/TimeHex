@@ -95,9 +95,11 @@ export default defineEventHandler(async (event) => {
 		.where(eq(timeFlows.user_id, user.id))
 		.leftJoin(timeBuckets, eq(timeFlows.time_bucket_id, timeBuckets.id));
 
-	timeFlow[0].end_time = DateTime.now().toSeconds();
-	if (baseDate.toFormat("yyyy-MM-dd") == DateTime.now().setZone(finalTimeZone).toFormat("yyyy-MM-dd")) {
-		entries.push(timeFlow[0]);
+	if (timeFlow.length > 0) {
+		timeFlow[0].end_time = DateTime.now().toSeconds();
+		if (baseDate.toFormat("yyyy-MM-dd") == DateTime.now().setZone(finalTimeZone).toFormat("yyyy-MM-dd")) {
+			entries.push(timeFlow[0]);
+		}
 	}
 
 	let entriesFormatted = entries.map((entry) => {

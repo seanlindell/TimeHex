@@ -85,8 +85,10 @@ export default defineEventHandler(async (event) => {
 		.from(timeFlows)
 		.where(eq(timeFlows.user_id, user.id))
 		.leftJoin(timeBuckets, eq(timeFlows.time_bucket_id, timeBuckets.id));
-
-	timeFlow[0].end_time = DateTime.now().toSeconds();
+	
+	if (timeFlow.length > 0) {
+		timeFlow[0].end_time = DateTime.now().toSeconds();
+	}
 	// TODO: Only add this if it's the curent day
 	// entries.push(timeFlow[0]);
 
