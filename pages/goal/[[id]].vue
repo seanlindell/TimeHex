@@ -21,6 +21,15 @@
 				<input type="color" v-model="goal.color" placeholder="Goal Color" />
 			</div>
 			<div>
+				Weight:
+				<UInputNumber 
+					v-model="goal.weight" 
+					:step="0.01"
+					:format-options="{
+						style: 'percent'
+					}"/>
+			</div>
+			<div>
 				Favorite:
 				<UCheckbox v-model="goal.favorite" />
 			</div>
@@ -114,6 +123,7 @@ const goal = ref({
 	name: "",
 	code: "",
 	color: "#FFFFFF",
+	weight: 1,
 	id: null,
 	user_id: null,
 	favorite: false,
@@ -280,6 +290,7 @@ async function save() {
 				name: goal.value.name,
 				code: goal.value.code,
 				color: goal.value.color,
+				weight: goal.value.weight,
 				user_id: goal.value.user_id,
 				favorite: goal.value.favorite,
 				buckets: goal.value.buckets,
@@ -295,6 +306,7 @@ async function save() {
 				name: goal.value.name,
 				code: goal.value.code,
 				color: goal.value.color,
+				weight: goal.value.weight,
 				user_id: goal.value.user_id,
 				favorite: goal.value.favorite,
 				buckets: goal.value.buckets,

@@ -49,6 +49,7 @@ export default defineEventHandler(async (event) => {
 		id: rows[0].goal.id,
 		name: rows[0].goal.name,
 		code: rows[0].goal.code,
+		weight: rows[0].goal.weight,
 		color: rows[0].goal.color,
 		user_id: rows[0].goal.user_id,
 		favorite: rows[0].goal.favorite,

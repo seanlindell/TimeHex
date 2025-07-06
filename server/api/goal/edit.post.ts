@@ -5,7 +5,7 @@ import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { id, name, code, color, favorite, buckets, goalRanges } =
+	const { id, name, code, color, weight, favorite, buckets, goalRanges } =
 		await readBody(event);
 
 	const goal = await db.select().from(timeGoals).where(eq(timeGoals.id, id));
@@ -32,6 +32,7 @@ export default defineEventHandler(async (event) => {
 			name: name,
 			code: code,
 			color: color,
+			weight: weight,
 			favorite: favorite,
 		})
 		.where(eq(timeGoals.id, id));

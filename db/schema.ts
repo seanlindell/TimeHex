@@ -6,6 +6,7 @@ import {
 	pgEnum,
 	pgTable,
 	varchar,
+	decimal,
 } from "drizzle-orm/pg-core";
 
 export const goalTimeTypeEnum = pgEnum("goal_time_type", [
@@ -86,6 +87,7 @@ export const timeGoals = pgTable("time_goals", {
 		.references(() => users.id)
 		.notNull(),
 	favorite: boolean().notNull(),
+	weight: decimal().notNull().default("1"),
 });
 
 export const timeGoalBuckets = pgTable("time_goal_buckets", {

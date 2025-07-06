@@ -4,7 +4,7 @@ import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { name, code, color, favorite, buckets, goalRanges } =
+	const { name, code, color, weight, favorite, buckets, goalRanges } =
 		await readBody(event);
 
 	const results = await db
@@ -14,6 +14,7 @@ export default defineEventHandler(async (event) => {
 			name: name,
 			code: code,
 			color: color,
+			weight: weight,
 			favorite: favorite,
 		})
 		.returning({ id: timeGoals.id });
