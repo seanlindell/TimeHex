@@ -1,7 +1,6 @@
 <template>
 	<ClientOnly>
 		<div>
-			<h2 class="text-2xl font-h2ld text-center">Time Activity Today</h2>
 			<div class="flex justify-center">
 				<UInputNumber style="font-size: 16px;" v-model="minimumMiniutes" class="mt-2" placeholder="Minimum Minutes" />
 			</div>
