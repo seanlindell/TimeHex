@@ -1,15 +1,23 @@
 import { db } from "~/db/index";
-import { timeBuckets, timeGoals } from "~/db/schema";
-import { eq } from "drizzle-orm";
+import { timeGoalPeriods, timeGoals } from "~/db/schema";
+import { eq, and, isNull } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
 	const goals = await db
-		.select()
+		.select({
+			id: timeGoals.id,
+			name: timeGoals.name,
+			code: timeGoals.code,
+			color: timeGoals.color,
+			weight: timeGoals.weight,
+			favorite: timeGoals.favorite
+		})
 		.from(timeGoals)
-		.where(eq(timeGoals.user_id, user.id));
+		.where(and(eq(timeGoals.user_id, user.id), isNull(timeGoalPeriods.end_time)))
+		.leftJoin(timeGoalPeriods, eq(timeGoals.id, timeGoalPeriods.time_goal_id));
 
 	return goals;
 });

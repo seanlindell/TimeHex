@@ -2,6 +2,8 @@ import { timeEntries } from "~/db/schema";
 import { db } from "~/db/index";
 import { eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
+import getDaysAcrossTimezones from "~/utils/getPotentiallyEffectedDays";
+import getDayRecords from "~/utils/server/getDayRecords";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
@@ -38,6 +40,14 @@ export default defineEventHandler(async (event) => {
 			time_bucket_id: timeBucketId ?? entry[0].time_bucket_id,
 		})
 		.where(eq(timeEntries.id, id));
+
+	const effectedDays = getDaysAcrossTimezones(entry[0].start_time, entry[0].end_time);
+	console.log(effectedDays);
+
+	for (const day of effectedDays) {
+		console.log(day);
+		await getDayRecords(event, day, true);
+	}
 
 	return {
 		statusCode: 200,

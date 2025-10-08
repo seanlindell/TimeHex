@@ -1,4 +1,4 @@
-import { timeGoals, timeGoalBuckets, timeGoalRanges } from "~/db/schema";
+import { timeGoals, timeGoalBuckets, timeGoalRanges, timeGoalPeriods } from "~/db/schema";
 import { db } from "~/db/index";
 import { eq, and } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
@@ -8,9 +8,9 @@ export default defineEventHandler(async (event) => {
 	const { id, name, code, color, weight, favorite, buckets, goalRanges } =
 		await readBody(event);
 
-	const goal = await db.select().from(timeGoals).where(eq(timeGoals.id, id));
+	const existingGoal = await db.select().from(timeGoals).where(eq(timeGoals.id, id));
 
-	if (goal.length > 0 && goal[0].user_id !== user.id) {
+	if (existingGoal.length > 0 && existingGoal[0].user_id !== user.id) {
 		return {
 			statusCode: 401,
 			body: JSON.stringify({
@@ -19,29 +19,31 @@ export default defineEventHandler(async (event) => {
 		};
 	}
 
-	if (!goal) {
+	if (!existingGoal) {
 		return {
 			statusCode: 404,
-			body: JSON.stringify({ message: "Bucket not found" }),
+			body: JSON.stringify({ message: "Goal not found" }),
 		};
 	}
 
 	await db
-		.update(timeGoals)
-		.set({
-			name: name,
-			code: code,
-			color: color,
-			weight: weight,
-			favorite: favorite,
-		})
-		.where(eq(timeGoals.id, id));
+		.update(timeGoalPeriods)
+		.set({end_time: Math.floor(Date.now() / 1000)})
+		.where(eq(timeGoalPeriods.time_goal_id, existingGoal[0].id));
 
-	await db.delete(timeGoalBuckets).where(eq(timeGoalBuckets.time_goal_id, id));
+
+	const newGoal = await db.insert(timeGoals).values({
+		user_id: user.id,
+		name: name,
+		code: code,
+		color: color,
+		weight: weight,
+		favorite: favorite,
+	}).returning();
 
 	let goalBucketObjects = buckets.map((bucket: number) => {
 		return {
-			time_goal_id: id,
+			time_goal_id: newGoal[0].id,
 			time_bucket_id: bucket,
 		};
 	});
@@ -50,12 +52,10 @@ export default defineEventHandler(async (event) => {
 		await db.insert(timeGoalBuckets).values(goalBucketObjects);
 	}
 
-	await db.delete(timeGoalRanges).where(eq(timeGoalRanges.time_goal_id, id));
-
 	let goalRangeObjects = goalRanges.map(
 		(range: typeof timeGoalRanges.$inferSelect) => {
 			return {
-				time_goal_id: id,
+				time_goal_id: newGoal[0].id,
 				minimum: range.minimum,
 				maximum: range.maximum,
 				time_type: range.time_type,
@@ -67,8 +67,17 @@ export default defineEventHandler(async (event) => {
 		await db.insert(timeGoalRanges).values(goalRangeObjects);
 	}
 
+	await db
+		.insert(timeGoalPeriods)
+		.values({
+			time_goal_id: newGoal[0].id,
+			user_id: user.id,
+			start_time: Math.floor(Date.now() / 1000),
+			end_time: null,
+		});
+
 	return {
 		statusCode: 200,
-		body: JSON.stringify({ message: "Bucket updated" }),
+		body: JSON.stringify({ message: "Goal updated" }),
 	};
 });

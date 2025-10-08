@@ -1,4 +1,4 @@
-import { timeGoals, timeGoalBuckets, timeGoalRanges } from "~/db/schema";
+import { timeGoals, timeGoalBuckets, timeGoalRanges, timeGoalPeriods } from "~/db/schema";
 import { db } from "~/db/index";
 import authorizeRequest from "~/utils/authorizeRequest";
 
@@ -40,6 +40,15 @@ export default defineEventHandler(async (event) => {
 	);
 
 	await db.insert(timeGoalRanges).values(goalRangeObjects);
+
+	await db
+			.insert(timeGoalPeriods)
+			.values({
+				time_goal_id: results[0].id,
+				user_id: user.id,
+				start_time: Math.floor(Date.now() / 1000),
+				end_time: null,
+			});
 
 	return {
 		statusCode: 200,

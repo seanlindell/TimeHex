@@ -106,9 +106,14 @@
 					</div>
 				</div>
 			</div>
-			<div class="flex items-space-between gap-x-2">
-				<UButton class="cursor-pointer" @click="cancel">Cancel</UButton>
-				<UButton class="cursor-pointer" @click="save">Save</UButton>
+			<div class="flex justify-between gap-x-2">
+				<div class="flex gap-x-2">
+					<UButton class="cursor-pointer" @click="cancel">Cancel</UButton>
+					<UButton class="cursor-pointer" @click="save">Save</UButton>
+				</div>
+				<div v-if="goal.id">
+					<UButton color="error" icon="i-heroicons:trash" class="cursor-pointer" @click="deleteGoal">Delete</UButton>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -314,6 +319,19 @@ async function save() {
 			},
 		});
 	}
+
+	if (response?.statusCode === 200) {
+		navigateTo("/dashboard");
+	}
+}
+
+async function deleteGoal() {
+	const response = await $fetch(`/api/goal/delete`, {
+		method: "POST",
+		body: {
+			id: goal.value.id,
+		},
+	});
 
 	if (response?.statusCode === 200) {
 		navigateTo("/dashboard");

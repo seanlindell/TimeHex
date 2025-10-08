@@ -32,6 +32,15 @@
           <UIcon name="heroicons:chart-bar-solid" class="size-10"/>
           <span>Goals</span>
         </ULink>
+        <ULink 
+          raw
+          active-class="bg-emerald-500 text-white"
+          to="/monthreport" 
+          class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-emerald-500 rounded-md hover:text-white transition-all"
+        >
+          <UIcon name="heroicons:calendar-days-solid" class="size-10"/>
+          <span>Month Report</span>
+        </ULink>
       </div>
     </div>
   </div>

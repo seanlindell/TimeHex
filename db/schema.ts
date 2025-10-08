@@ -7,7 +7,9 @@ import {
 	pgTable,
 	varchar,
 	decimal,
+	text,
 } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm/relations";
 
 export const goalTimeTypeEnum = pgEnum("goal_time_type", [
 	"all_days",
@@ -32,8 +34,6 @@ export const goalPercentageCalculationTypeEnum = pgEnum("percentage_calculation_
 	"weight_per_goal",
 	"weight_per_minute"
 ]);
-
-import { relations } from "drizzle-orm/relations";
 
 export const users = pgTable("users", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -88,6 +88,7 @@ export const timeGoals = pgTable("time_goals", {
 		.notNull(),
 	favorite: boolean().notNull(),
 	weight: decimal().notNull().default("1"),
+	hash: text()
 });
 
 export const timeGoalBuckets = pgTable("time_goal_buckets", {
@@ -110,6 +111,18 @@ export const timeGoalRanges = pgTable("time_goal_ranges", {
 	time_type: goalTimeTypeEnum().notNull(),
 });
 
+export const timeGoalPeriods = pgTable("time_goal_periods", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	time_goal_id: integer()
+		.references(() => timeGoals.id)
+		.notNull(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
+	start_time: bigint({ mode: "number" }).notNull(),
+	end_time: bigint({ mode: "number" }) // null if the goal is currently active
+});
+
 export const timeZones = pgTable("time_zones", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	name: varchar({ length: 255 }).notNull(),
@@ -127,19 +140,29 @@ export const settings = pgTable("settings", {
 	goal_percentage_calculation_type: goalPercentageCalculationTypeEnum().notNull().default("weight_per_goal"),
 });
 
+export const userTimezoneHistory = pgTable("user_timezone_history", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
+	timezone_id: integer()
+		.references(() => timeZones.id)
+		.notNull(),
+	changed_at: bigint({ mode: "number" }).notNull(),
+	changed_by: varchar({ length: 255 }).notNull(),
+});
+
 export const dayRecords = pgTable("day_records", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	user_id: integer()
 		.references(() => users.id)
 		.notNull(),
 	date: date().notNull(),
-	start_timezone_id: integer().notNull(),
-	end_timezone_id: integer().notNull(),
-	chached_percentage: integer().notNull(),
+	cached_percentage: decimal().notNull(),
 	last_updated: date().notNull(),
 });
 
-export const dayRecordGoalInstance = pgTable("day_record_goal_instances", {
+export const dayRecordGoalInstances = pgTable("day_record_goal_instances", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	day_record_id: integer()
 		.references(() => dayRecords.id)
@@ -147,126 +170,140 @@ export const dayRecordGoalInstance = pgTable("day_record_goal_instances", {
 	time_goal_id: integer()
 		.references(() => timeGoals.id)
 		.notNull(),
-	cached_percentage: integer().notNull(),
 	time_goal_exception: boolean().notNull(),
 	last_updated: date().notNull(),
+	duration: bigint({ mode: "number" }).notNull(),
+	cached_time_minimum: bigint({ mode: "number" }),
+	cached_time_maximum: bigint({ mode: "number" }),
 });
 
 // Relations (Copy Pasted from drizzle/relations)
 
-export const timeFlowsRelations = relations(timeFlows, ({ one }) => ({
-	user: one(users, {
-		fields: [timeFlows.user_id],
-		references: [users.id],
-	}),
-	timeBucket: one(timeBuckets, {
-		fields: [timeFlows.time_bucket_id],
-		references: [timeBuckets.id],
-	}),
-}));
-
-export const usersRelations = relations(users, ({ many }) => ({
-	timeFlows: many(timeFlows),
-	timeBuckets: many(timeBuckets),
-	timeEntries: many(timeEntries),
-	settings: many(settings),
-	timeGoals: many(timeGoals),
-}));
-
-export const timeBucketsRelations = relations(timeBuckets, ({ one, many }) => ({
-	timeFlows: many(timeFlows),
-	user: one(users, {
-		fields: [timeBuckets.user_id],
-		references: [users.id],
-	}),
-	timeEntries: many(timeEntries),
-	timeGoalBuckets: many(timeGoalBuckets),
-}));
-
-export const timeGoalRangesRelations = relations(timeGoalRanges, ({ one }) => ({
+export const timeGoalRangesRelations = relations(timeGoalRanges, ({one}) => ({
 	timeGoal: one(timeGoals, {
 		fields: [timeGoalRanges.time_goal_id],
-		references: [timeGoals.id],
+		references: [timeGoals.id]
 	}),
 }));
 
-export const timeGoalsRelations = relations(timeGoals, ({ one, many }) => ({
+export const timeGoalsRelations = relations(timeGoals, ({one, many}) => ({
 	timeGoalRanges: many(timeGoalRanges),
 	user: one(users, {
 		fields: [timeGoals.user_id],
-		references: [users.id],
+		references: [users.id]
+	}),
+	timeGoalBuckets: many(timeGoalBuckets),
+	dayRecordGoalInstances: many(dayRecordGoalInstances),
+	timeGoalPeriods: many(timeGoalPeriods),
+}));
+
+export const dayRecordsRelations = relations(dayRecords, ({one, many}) => ({
+	user: one(users, {
+		fields: [dayRecords.user_id],
+		references: [users.id]
+	}),
+	dayRecordGoalInstances: many(dayRecordGoalInstances),
+}));
+
+export const usersRelations = relations(users, ({many}) => ({
+	dayRecords: many(dayRecords),
+	timeGoals: many(timeGoals),
+	timeEntries: many(timeEntries),
+	timeFlows: many(timeFlows),
+	timeBuckets: many(timeBuckets),
+	settings: many(settings),
+	timeGoalPeriods: many(timeGoalPeriods),
+	userTimezoneHistories: many(userTimezoneHistory),
+}));
+
+export const timeEntriesRelations = relations(timeEntries, ({one}) => ({
+	timeBucket: one(timeBuckets, {
+		fields: [timeEntries.time_bucket_id],
+		references: [timeBuckets.id]
+	}),
+	user: one(users, {
+		fields: [timeEntries.user_id],
+		references: [users.id]
+	}),
+}));
+
+export const timeBucketsRelations = relations(timeBuckets, ({one, many}) => ({
+	timeEntries: many(timeEntries),
+	timeFlows: many(timeFlows),
+	user: one(users, {
+		fields: [timeBuckets.user_id],
+		references: [users.id]
 	}),
 	timeGoalBuckets: many(timeGoalBuckets),
 }));
 
-export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
-	timeBucket: one(timeBuckets, {
-		fields: [timeEntries.time_bucket_id],
-		references: [timeBuckets.id],
-	}),
+export const timeFlowsRelations = relations(timeFlows, ({one}) => ({
 	user: one(users, {
-		fields: [timeEntries.user_id],
-		references: [users.id],
+		fields: [timeFlows.user_id],
+		references: [users.id]
+	}),
+	timeBucket: one(timeBuckets, {
+		fields: [timeFlows.time_bucket_id],
+		references: [timeBuckets.id]
 	}),
 }));
 
-export const settingsRelations = relations(settings, ({ one }) => ({
+export const timeGoalBucketsRelations = relations(timeGoalBuckets, ({one}) => ({
+	timeGoal: one(timeGoals, {
+		fields: [timeGoalBuckets.time_goal_id],
+		references: [timeGoals.id]
+	}),
+	timeBucket: one(timeBuckets, {
+		fields: [timeGoalBuckets.time_bucket_id],
+		references: [timeBuckets.id]
+	}),
+}));
+
+export const settingsRelations = relations(settings, ({one}) => ({
 	user: one(users, {
 		fields: [settings.user_id],
-		references: [users.id],
+		references: [users.id]
 	}),
 	timeZone: one(timeZones, {
 		fields: [settings.timezone_id],
-		references: [timeZones.id],
+		references: [timeZones.id]
 	}),
 }));
 
-export const timeZonesRelations = relations(timeZones, ({ many }) => ({
+export const timeZonesRelations = relations(timeZones, ({many}) => ({
 	settings: many(settings),
+	userTimezoneHistories: many(userTimezoneHistory),
 }));
 
-export const timeGoalBucketsRelations = relations(
-	timeGoalBuckets,
-	({ one }) => ({
-		timeGoal: one(timeGoals, {
-			fields: [timeGoalBuckets.time_goal_id],
-			references: [timeGoals.id],
-		}),
-		timeBucket: one(timeBuckets, {
-			fields: [timeGoalBuckets.time_bucket_id],
-			references: [timeBuckets.id],
-		}),
+export const dayRecordGoalInstancesRelations = relations(dayRecordGoalInstances, ({one}) => ({
+	dayRecord: one(dayRecords, {
+		fields: [dayRecordGoalInstances.day_record_id],
+		references: [dayRecords.id]
 	}),
-);
-
-export const dayRecordsRelations = relations(
-	dayRecords, 
-	({ one }) => ({
-		user: one(users, {
-			fields: [dayRecords.user_id],
-			references: [users.id],
-		}),
-		startTimezone: one(timeZones, {
-			fields: [dayRecords.start_timezone_id],
-			references: [timeZones.id],
-		}),
-		endTimezone: one(timeZones, {
-			fields: [dayRecords.end_timezone_id],
-			references: [timeZones.id],
-		})
-	})
-);
-
-export const dayRecordGoalInstanceRelations = relations(
-	dayRecordGoalInstance,
-	({ one }) => ({
-		dayRecord: one(dayRecords, {
-			fields: [dayRecordGoalInstance.day_record_id],
-			references: [dayRecords.id],
-		}),
-		timeGoal: one(timeGoals, {
-			fields: [dayRecordGoalInstance.time_goal_id],
-			references: [timeGoals.id],
-		})
+	timeGoal: one(timeGoals, {
+		fields: [dayRecordGoalInstances.time_goal_id],
+		references: [timeGoals.id]
 	}),
-);
+}));
+
+export const timeGoalPeriodsRelations = relations(timeGoalPeriods, ({one}) => ({
+	timeGoal: one(timeGoals, {
+		fields: [timeGoalPeriods.time_goal_id],
+		references: [timeGoals.id]
+	}),
+	user: one(users, {
+		fields: [timeGoalPeriods.user_id],
+		references: [users.id]
+	}),
+}));
+
+export const userTimezoneHistoryRelations = relations(userTimezoneHistory, ({one}) => ({
+	user: one(users, {
+		fields: [userTimezoneHistory.user_id],
+		references: [users.id]
+	}),
+	timeZone: one(timeZones, {
+		fields: [userTimezoneHistory.timezone_id],
+		references: [timeZones.id]
+	}),
+}));

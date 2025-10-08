@@ -95,8 +95,9 @@ export default defineEventHandler(async (event) => {
 	const dayOfWeek = dt.weekday;
 	const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
 
+	// TODO: Only get the active goals, use a servers util
 	const timeGoalData = await db.query.timeGoals.findMany({
-		where: eq(timeGoals.user_id, user.id),
+		where: and(eq(timeGoals.user_id, user.id)),
 		with: {
 			timeGoalRanges: true,
 			timeGoalBuckets: {
