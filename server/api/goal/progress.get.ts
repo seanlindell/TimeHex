@@ -10,6 +10,7 @@ import {
 } from "~/db/schema";
 import { gt, lt, eq, and } from "drizzle-orm";
 import { DateTime } from "luxon";
+import getActiveGoals from "~/utils/server/getActiveGoals";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
@@ -51,17 +52,7 @@ export default defineEventHandler(async (event) => {
 	const dayOfWeek = dt.weekday;
 	const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
 
-	const timeGoalData = await db.query.timeGoals.findMany({
-		where: eq(timeGoals.user_id, user.id),
-		with: {
-			timeGoalRanges: true,
-			timeGoalBuckets: {
-				with: {
-					timeBucket: true,
-				},
-			},
-		},
-	});
+	const timeGoalData = await getActiveGoals(event);
 
 	let goalStatuses = [];
 
