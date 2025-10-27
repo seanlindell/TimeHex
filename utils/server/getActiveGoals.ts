@@ -36,10 +36,10 @@ export default async function (
     .where(
       and(
         eq(timeGoals.user_id, user.id),
-        or(
-          isNull(timeGoalPeriods.end_time),
-          and(
-            lte(timeGoalPeriods.start_time, timestamp),
+        and(
+          lte(timeGoalPeriods.start_time, timestamp),
+          or(
+            isNull(timeGoalPeriods.end_time),
             gt(timeGoalPeriods.end_time, timestamp)
           )
         )

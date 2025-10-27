@@ -107,6 +107,7 @@ async function getCachedDayRecord(user: User, event: H3Event, date: DateTime) {
 async function createOrUpdateDayRecord(user: User, event: H3Event, date: DateTime) {
 
   const validIsoDate = date.toISODate();
+
   if (validIsoDate == null)
     throw new Error("Invalid date");
 

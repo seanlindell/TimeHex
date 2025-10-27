@@ -7,6 +7,7 @@ import authorizeRequest from "~/utils/authorizeRequest";
 import getDayRecords from "~/utils/server/getDayRecords";
 import { DateTime } from "luxon";
 import calculateDayRecord from "~/utils/server/calculateDayRecord";
+import getMultiTimezoneDayTimeStamps from "~/utils/getMultiTimezoneDayTimeStamps";
 
 export default defineEventHandler(async (event) => {
 
@@ -21,7 +22,9 @@ export default defineEventHandler(async (event) => {
 
   // let timeGoalData = await getActiveGoals(event, 1758418419);
 
-  let dayRecord = await getDayRecords(event, DateTime.fromISO("2025-10-01"));
+  //let data = getMultiTimezoneDayTimeStamps(DateTime.fromISO("2025-10-19"), 'America/New_York', 'America/New_York');
 
-  return dayRecord;
+  //let data = await getDayRecords(event, DateTime.fromISO("2025-10-18"), true);
+
+  //return data;
 })

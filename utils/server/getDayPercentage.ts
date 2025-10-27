@@ -13,6 +13,7 @@ import {
 import authorizeRequest from "../authorizeRequest";
 import singleDayTimeStamps from "../singleDayTimeStamps";
 import formatDuration from "../formatDuration";
+import getActiveGoals from "./getActiveGoals";
 
 export default async function (
 	event: H3Event,
@@ -87,17 +88,7 @@ export default async function (
 	const dayOfWeek = date.weekday;
 	const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
 
-	const timeGoalData = await db.query.timeGoals.findMany({
-		where: eq(timeGoals.user_id, user.id),
-		with: {
-			timeGoalRanges: true,
-			timeGoalBuckets: {
-				with: {
-					timeBucket: true,
-				},
-			},
-		},
-	});
+	const timeGoalData = await getActiveGoals(event, Math.floor(date.endOf("day").toSeconds()));
 
 	let goalStatuses = [];
 

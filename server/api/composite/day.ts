@@ -13,6 +13,7 @@ import { eq, gt, lt, and, asc, sql } from "drizzle-orm";
 import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
 import formatDuration from "~/utils/formatDuration";
 import getDayPercentage from "~/utils/server/getDayPercentage";
+import getActiveGoals from "~/utils/server/getActiveGoals";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
@@ -95,18 +96,7 @@ export default defineEventHandler(async (event) => {
 	const dayOfWeek = dt.weekday;
 	const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
 
-	// TODO: Only get the active goals, use a servers util
-	const timeGoalData = await db.query.timeGoals.findMany({
-		where: and(eq(timeGoals.user_id, user.id)),
-		with: {
-			timeGoalRanges: true,
-			timeGoalBuckets: {
-				with: {
-					timeBucket: true,
-				},
-			},
-		},
-	});
+	const timeGoalData = await getActiveGoals(event, Math.floor(dt.endOf("day").toSeconds()));
 
 	let goalStatuses = [];
 
