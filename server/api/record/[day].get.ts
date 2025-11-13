@@ -4,7 +4,7 @@ import getDayRecords from "~/utils/server/getDayRecords";
 
 export default defineEventHandler(async (event) => {
 
-  const user = await authorizeRequest(event);
+  await authorizeRequest(event);
   const params = event.context?.params;
 
   if (params == undefined || params["day"] == undefined) {

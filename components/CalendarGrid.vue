@@ -11,9 +11,12 @@
         </svg>
       </button>
       
-      <h2 class="text-xl font-semibold">
-        {{ monthNames[currentMonth] }} {{ currentYear }}
-      </h2>
+      <div class="text-xl font-semibold flex items-center flex-col">
+        {{ monthNames[currentMonth] }} {{ currentYear }} 
+        <div class="text-sm" v-if="averagePercentage != null">
+          Average: {{ averagePercentage.toFixed(2) }}%
+        </div>
+      </div>
       
       <button 
         @click="nextMonth"
@@ -50,40 +53,47 @@
           }
         ]"
       >
+            <div class="text-lg font-medium mb-1">
+              {{ date.day }}
+            </div>
+            
+            <!-- Content area for your data -->
+            <div class="text-xs space-y-1">
+              <slot 
+                :date="date" 
+                :dateString="formatDateString(date)"
+                >
+                  <div v-if="!loading">
+
+                    <ClientOnly>
+                      <CalendarGridCell :date="formatDateString(date)" :day-record="date.dayRecord" />
+                    </ClientOnly>
+                  </div>
+                  <div v-else>
+                    <USkeleton class="h-20" />
+                  </div>
+              </slot>
+            </div>
         <!-- Date number -->
-        <div class="text-lg font-medium mb-1">
-          {{ date.day }}
-        </div>
-        
-        <!-- Content area for your data -->
-        <div class="text-xs space-y-1">
-          <slot 
-            :date="date" 
-            :dateString="formatDateString(date)"
-            :userData="getUserDataForDate(date)"
-          >
-            <!-- Default content - you can override this with your own -->
-            <!-- <div v-if="getUserDataForDate(date)" class="space-y-1">
-              <div 
-                v-for="item in getUserDataForDate(date)" 
-                :key="item.id"
-                class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs truncate"
-              >
-                {{ item.title }}
-              </div>
-            </div> -->
-            <ClientOnly>
-              <CalendarGridCell :date="formatDateString(date)" />
-            </ClientOnly>
-          </slot>
-        </div>
       </div>
     </div>
   </div>
 </template>
 
-<script setup>
+<script lang="ts" setup>
 import { ref, computed } from 'vue'
+import type { dayRecordType } from '~/types/dayRecord.interface';
+import { computedAsync } from '@vueuse/core';
+
+type dayDataType = {
+  date: Date;
+  day: number;
+  month: number;
+  year: number;
+  isCurrentMonth: boolean;
+  isToday: boolean;
+  dayRecord?: dayRecordType;
+}
 
 // Props
 const props = defineProps({
@@ -105,87 +115,143 @@ const props = defineProps({
 const emit = defineEmits(['monthChange'])
 
 // Reactive state
-const today = new Date()
-const currentMonth = ref(props.initialMonth)
-const currentYear = ref(props.initialYear)
+const today = new Date();
+const currentMonth = ref(props.initialMonth);
+const currentYear = ref(props.initialYear);
+const loading = ref(false);
+
+const startDate = computed(() => {
+  // Create a date for the first day of the month
+  const firstDayOfMonth = new Date(currentYear.value, currentMonth.value, 1);
+  
+  // Get the day of the week (0 = Sunday, 6 = Saturday)
+  const dayOfWeek = firstDayOfMonth.getDay();
+  
+  // Calculate the Sunday before (or on) the first day
+  const daysToSubtract = dayOfWeek;
+  const sunday = new Date(firstDayOfMonth);
+  sunday.setDate(firstDayOfMonth.getDate() - daysToSubtract);
+  
+  return sunday;
+});
+
+const endDate = computed(() => {
+  // Get the start date and add 42 days
+  const end = new Date(startDate.value);
+  end.setDate(end.getDate() + 42);
+  
+  return end;
+});
 
 // Constants
 const monthNames = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
-]
+];
 
-const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const formatDateString = (dateObj: dayDataType) => {
+  return `${dateObj.year}-${String(dateObj.month + 1).padStart(2, '0')}-${String(dateObj.day).padStart(2, '0')}`;
+}
+
+const formatDateObjectString = (dateObj: Date) => {
+  return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+}
+
+//const { data } = await useFetch<dayRecordType[]>("/api/record/days?startDate=" + formatDateObjectString(startDate.value) + "&endDate=" + formatDateObjectString(endDate.value));
+
+const dayRecords = computedAsync(async () => {
+  const start = formatDateObjectString(startDate.value);
+  const end = formatDateObjectString(endDate.value);
+
+  const results = await $fetch<dayRecordType[]>("/api/record/days?startDate=" + start + "&endDate=" + end);
+
+  return results;
+},
+new Array<dayRecordType>(42),
+loading);
 
 // Computed properties
 const calendarDays = computed(() => {
-  const year = currentYear.value
-  const month = currentMonth.value
+  const year = currentYear.value;
+  const month = currentMonth.value;
   
   // First day of the month
-  const firstDay = new Date(year, month, 1)
+  // const firstDay = new Date(year, month, 1);
   
-  // Start from the Sunday before the first day of the month
-  const startDate = new Date(firstDay)
-  startDate.setDate(startDate.getDate() - firstDay.getDay())
+  // // Start from the Sunday before the first day of the month
+  // const startDate = new Date(firstDay);
+  // startDate.setDate(startDate.getDate() - firstDay.getDay());
   
   // Generate 42 days (6 weeks)
-  const days = []
-  const currentDate = new Date(startDate)
+  const days = new Array<dayDataType>()
+  const currentDate = new Date(startDate.value);
+
+  const currentDayRecords = dayRecords.value;
   
   for (let i = 0; i < 42; i++) {
-    const isCurrentMonth = currentDate.getMonth() === month
-    const isToday = isSameDay(currentDate, today)
+    const isCurrentMonth = currentDate.getMonth() === month && currentDate.getFullYear() === year;
+    const isToday = isSameDay(currentDate, today);
     
+    const dayRecord = currentDayRecords != null && ((currentDayRecords.length ?? -1) >= i) ? currentDayRecords[i] : undefined
+
     days.push({
       date: new Date(currentDate),
       day: currentDate.getDate(),
       month: currentDate.getMonth(),
       year: currentDate.getFullYear(),
+      dayRecord: dayRecord,
       isCurrentMonth,
-      isToday
-    })
+      isToday,
+    });
     
-    currentDate.setDate(currentDate.getDate() + 1)
+    currentDate.setDate(currentDate.getDate() + 1);
   }
   
   return days
 })
 
+const averagePercentage = computed(() => {
+  if (calendarDays.value.length === 0 || loading.value) return null;
+  let totalPercentage = 0;
+  let totalDays = 0;
+  for (const day of calendarDays.value) {
+    if (day.dayRecord?.totalPercentage != null && day.month === currentMonth.value) {
+      totalPercentage += day.dayRecord.totalPercentage;
+      totalDays++;
+    }
+  }
+  if (totalDays === 0) return null;
+  return totalPercentage / totalDays;
+})
+
 // Helper functions
-const isSameDay = (date1, date2) => {
+const isSameDay = (date1: Date, date2: Date) => {
   return date1.getDate() === date2.getDate() &&
          date1.getMonth() === date2.getMonth() &&
-         date1.getFullYear() === date2.getFullYear()
+         date1.getFullYear() === date2.getFullYear();
 }
 
-const formatDateString = (dateObj) => {
-  return `${dateObj.year}-${String(dateObj.month + 1).padStart(2, '0')}-${String(dateObj.day).padStart(2, '0')}`
-}
-
-const getUserDataForDate = (dateObj) => {
-  const dateString = formatDateString(dateObj)
-  return props.userData[dateString] || null
-}
 
 // Event handlers
 const previousMonth = () => {
   if (currentMonth.value === 0) {
-    currentMonth.value = 11
-    currentYear.value--
+    currentMonth.value = 11;
+    currentYear.value--;
   } else {
-    currentMonth.value--
+    currentMonth.value--;
   }
-  emit('monthChange', { month: currentMonth.value, year: currentYear.value })
+  emit('monthChange', { month: currentMonth.value, year: currentYear.value });
 }
 
 const nextMonth = () => {
   if (currentMonth.value === 11) {
-    currentMonth.value = 0
-    currentYear.value++
+    currentMonth.value = 0;
+    currentYear.value++;
   } else {
-    currentMonth.value++
+    currentMonth.value++;
   }
-  emit('monthChange', { month: currentMonth.value, year: currentYear.value })
+  emit('monthChange', { month: currentMonth.value, year: currentYear.value });
 }
 </script>
