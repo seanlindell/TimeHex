@@ -35,6 +35,15 @@
         <ULink 
           raw
           active-class="bg-emerald-500 text-white"
+          :to="daySummaryLink" 
+          class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-emerald-500 rounded-md hover:text-white transition-all"
+        >
+          <UIcon name="heroicons:sun-solid" class="size-10"/>
+          <span>Day Summary</span>
+        </ULink>
+        <ULink 
+          raw
+          active-class="bg-emerald-500 text-white"
           to="/monthreport" 
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-emerald-500 rounded-md hover:text-white transition-all"
         >
@@ -47,7 +56,12 @@
 </template>
 
 <script lang="ts" setup>
+import { DateTime } from 'luxon';
 
+
+const date = DateTime.now();
+const currentDate = ref(date.toFormat("yyyy-MM-dd"));
+const daySummaryLink = ref(`/day/${currentDate.value}`);
 
 </script>
 

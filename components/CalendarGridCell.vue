@@ -18,9 +18,7 @@ import { type dayRecordType } from '~/types/dayRecord.interface';
 const props = defineProps<{
   dayRecord: dayRecordType | undefined,
   date: string,
-}>()
-
-//const { data: dayRecord } = await useFetch<dayRecordType>(`/api/record/${props.date}`);
+}>();
 
 function getGoalStatus(goal: { 
     name: string | null, 

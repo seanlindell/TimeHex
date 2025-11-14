@@ -13,12 +13,12 @@
         <template #content>
           <div class="flex flex-col gap-2 p-5">
             <div class="text-lg text-center">{{ user?.username }}</div>
-            <UButton block class="cursor-pointer" :to="daySummaryLink">Day Summary</UButton>
             <UButton block class="cursor-pointer" to="/settings">Settings</UButton>
             <UButton block class="cursor-pointer" @click.prevent="logout" >Logout</UButton>
             <div class="md:hidden flex flex-col gap-2">
               <hr>
               <UButton block class="cursor-pointer" to="/dashboard">Dashboard</UButton>
+              <UButton block class="cursor-pointer" :to="daySummaryLink">Day Summary</UButton>
               <UButton block class="cursor-pointer" to="/buckets">Buckets</UButton>
               <UButton block class="cursor-pointer" to="/goals">Goals</UButton>
             </div>

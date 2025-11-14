@@ -4,7 +4,7 @@
     <div class="flex items-center justify-between mb-6">
       <button 
         @click="previousMonth"
-        class="p-2 hover:bg-gray-600 rounded-full transition-colors"
+        class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
       >
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
@@ -20,7 +20,7 @@
       
       <button 
         @click="nextMonth"
-        class="p-2 hover:bg-gray-600 rounded-full transition-colors"
+        class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
       >
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -54,7 +54,7 @@
         ]"
       >
             <div class="text-lg font-medium mb-1">
-              {{ date.day }}
+              <ULink :to="`/day/${formatDateString(date)}`">{{ date.day }}</ULink>
             </div>
             
             <!-- Content area for your data -->
