@@ -1,9 +1,5 @@
 <template>
 	<ClientOnly>
-		<div class="grid p-2" v-if="status == 'pending'">
-			<div>loading...</div>
-			<USkeleton class="h-20" />
-		</div>
 		<div :style="borderStyle" class="p-1 rounded-xl border-3 m-0.1 min-w-70" v-if="data?.id">
 			<div class="flex justify-between gap-1.5 items-center">
 				<div class="flex gap-3 items-center">
@@ -28,7 +24,7 @@
 </template>
 
 <script lang="ts" setup>
-import { useTimestamp } from "@vueuse/core";
+import { useTimestamp, useIntervalFn } from "@vueuse/core";
 
 function formatTwoDigits(number: number) {
 	return number.toString().padStart(2, "0");
@@ -36,7 +32,9 @@ function formatTwoDigits(number: number) {
 
 const timeStamp = useTimestamp();
 
-const { data, status } = await useFetch("/api/flow/current");
+const { data, refresh } = await useFetch("/api/flow/current");
+
+useIntervalFn(refresh, 30000);
 
 const displayTime = computed(() => {
 	if (!data.value || data.value.start_time == null) return "";
