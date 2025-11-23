@@ -22,8 +22,6 @@ export default async function (
 ): Promise<{ totalPercentage: number, goalStatuses: { goalId: number, name: string, code: string, color: string, min: number | null, max: number | null, duration: number, weight: number }[] }> {
 	const user = await authorizeRequest(event);
 
-	// TODO: Check for day records - create if not found
-
 	const isoDate = date.toISODate();
 	if (isoDate == null)
 		throw new Error("Invalid date");
@@ -31,7 +29,7 @@ export default async function (
 	const timezones = await getTimezonesForDay(event, isoDate);
 
 	let { dayStart, dayEnd } = getMultiTimezoneDayTimeStamps(date, timezones.startTimeZoneName, timezones.endTimeZoneName);
-
+	
 	dayStart = Math.floor(dayStart);
 	dayEnd = Math.floor(dayEnd);
 

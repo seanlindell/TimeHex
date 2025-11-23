@@ -55,7 +55,7 @@ export default async function (
 }
 
 async function calculateLiveDayRecord(event: H3Event, date: DateTime) {
-  return await calculateDayRecord(event, date)
+  return await calculateDayRecord(event, date);
 }
 
 async function getCachedDayRecord(user: User, event: H3Event, date: DateTime) {

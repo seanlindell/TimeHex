@@ -8,8 +8,13 @@ import getDayRecords from "~/utils/server/getDayRecords";
 import { DateTime } from "luxon";
 import calculateDayRecord from "~/utils/server/calculateDayRecord";
 import getMultiTimezoneDayTimeStamps from "~/utils/getMultiTimezoneDayTimeStamps";
+import { get } from "@nuxt/ui/runtime/utils/index.js";
 
 export default defineEventHandler(async (event) => {
+
+  const query = getQuery(event);
+
+  const date = query.date;
 
   // let goalsAtTimestamp = await getActiveGoals(event, 1758418477);
 
@@ -24,7 +29,23 @@ export default defineEventHandler(async (event) => {
 
   //let data = getMultiTimezoneDayTimeStamps(DateTime.fromISO("2025-10-19"), 'America/New_York', 'America/New_York');
 
-  //let data = await getDayRecords(event, DateTime.fromISO("2025-10-18"), true);
+  const dateTime = DateTime.fromISO(date?.toString() ?? "2025-11-14")
 
-  //return data;
+  let data = await calculateDayRecord(event, dateTime);
+
+  const isoDate = dateTime.toISODate();
+  if (isoDate == null)
+    throw new Error("Invalid date");
+  
+  const timezones = await getTimezonesForDay(event, isoDate);
+
+  let { dayStart, dayEnd } = getMultiTimezoneDayTimeStamps(dateTime, timezones.startTimeZoneName, timezones.endTimeZoneName);
+
+  
+  dayStart = Math.floor(dayStart);
+  dayEnd = Math.floor(dayEnd);
+
+  // let data = await getDayRecords(event, DateTime.fromISO("2025-11-15"), false);
+
+  return { data, dayStart, dayEnd, timezones };
 })

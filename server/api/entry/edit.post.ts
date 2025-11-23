@@ -42,10 +42,8 @@ export default defineEventHandler(async (event) => {
 		.where(eq(timeEntries.id, id));
 
 	const effectedDays = getDaysAcrossTimezones(entry[0].start_time, entry[0].end_time);
-	console.log(effectedDays);
 
 	for (const day of effectedDays) {
-		console.log(day);
 		await getDayRecords(event, day, true);
 	}
 

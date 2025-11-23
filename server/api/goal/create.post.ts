@@ -26,7 +26,10 @@ export default defineEventHandler(async (event) => {
 		};
 	});
 
-	await db.insert(timeGoalBuckets).values(goalBucketObjects);
+	if (goalBucketObjects.length > 0) {
+		await db.insert(timeGoalBuckets).values(goalBucketObjects);
+	}
+
 
 	let goalRangeObjects = goalRanges.map(
 		(range: typeof timeGoalRanges.$inferSelect) => {
@@ -39,16 +42,18 @@ export default defineEventHandler(async (event) => {
 		},
 	);
 
-	await db.insert(timeGoalRanges).values(goalRangeObjects);
+	if (goalRangeObjects.length > 0) {
+		await db.insert(timeGoalRanges).values(goalRangeObjects);
+	}
 
 	await db
-			.insert(timeGoalPeriods)
-			.values({
-				time_goal_id: results[0].id,
-				user_id: user.id,
-				start_time: Math.floor(Date.now() / 1000),
-				end_time: null,
-			});
+		.insert(timeGoalPeriods)
+		.values({
+			time_goal_id: results[0].id,
+			user_id: user.id,
+			start_time: Math.floor(Date.now() / 1000),
+			end_time: null,
+		});
 
 	return {
 		statusCode: 200,

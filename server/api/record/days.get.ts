@@ -25,7 +25,6 @@ export default defineEventHandler(async (event) => {
   let current = start;
   while (current <= end) {
     dayRecords.push(await getDayRecords(event, current));
-    console.log("Record for " + current.toISODate());
     current = current.plus({ days: 1 });
   }
 

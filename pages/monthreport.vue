@@ -4,13 +4,15 @@
       Month Report
     </div>
 
-    <CalendarGrid :user-data="calendarData" />
+    <ClientOnly>
+      <CalendarGrid  />
+    </ClientOnly>
   </div>
 </template>
 
 <script lang="ts" setup>
-const calendarData = {
-}
+// const calendarData = {
+// }
 </script>
 
 <style>

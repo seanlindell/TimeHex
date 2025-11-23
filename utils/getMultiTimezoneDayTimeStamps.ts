@@ -1,9 +1,9 @@
 import { DateTime } from "luxon";
 
 export default function (date: DateTime, firstTimezone: string, secondTimezone: string) {
-  const startDt = date.setZone(firstTimezone);
+  const startDt = date.setZone(firstTimezone, { keepLocalTime: true });
   const start = startDt.startOf("day").toSeconds();
-  const endDt = date.setZone(secondTimezone);
+  const endDt = date.setZone(secondTimezone, { keepLocalTime: true });
   const end = endDt.endOf("day").toSeconds();
 
   return {

@@ -53,28 +53,20 @@
           }
         ]"
       >
-            <div class="text-lg font-medium mb-1">
-              <ULink :to="`/day/${formatDateString(date)}`">{{ date.day }}</ULink>
-            </div>
-            
-            <!-- Content area for your data -->
-            <div class="text-xs space-y-1">
-              <slot 
-                :date="date" 
-                :dateString="formatDateString(date)"
-                >
-                  <div v-if="!loading">
-
-                    <ClientOnly>
-                      <CalendarGridCell :date="formatDateString(date)" :day-record="date.dayRecord" />
-                    </ClientOnly>
-                  </div>
-                  <div v-else>
-                    <USkeleton class="h-20" />
-                  </div>
-              </slot>
-            </div>
-        <!-- Date number -->
+        <div class="text-lg font-medium mb-1">
+          <ULink :to="`/day/${formatDateString(date)}`">{{ date.day }}</ULink>
+        </div>
+        
+        <div class="text-xs space-y-1">
+          <div v-if="!loading">
+            <ClientOnly>
+              <CalendarGridCell :date="formatDateString(date)" :day-record="date.dayRecord" />
+            </ClientOnly>
+          </div>
+          <div v-else>
+            <USkeleton class="h-20" />
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -84,9 +76,10 @@
 import { ref, computed } from 'vue'
 import type { dayRecordType } from '~/types/dayRecord.interface';
 import { computedAsync } from '@vueuse/core';
+import { DateTime } from 'luxon';
 
 type dayDataType = {
-  date: Date;
+  date: DateTime;
   day: number;
   month: number;
   year: number;
@@ -95,52 +88,25 @@ type dayDataType = {
   dayRecord?: dayRecordType;
 }
 
-// Props
-const props = defineProps({
-  userData: {
-    type: Object,
-    default: () => ({})
-  },
-  initialMonth: {
-    type: Number,
-    default: () => new Date().getMonth()
-  },
-  initialYear: {
-    type: Number,
-    default: () => new Date().getFullYear()
-  }
-})
-
-// Emits
-const emit = defineEmits(['monthChange'])
-
 // Reactive state
-const today = new Date();
-const currentMonth = ref(props.initialMonth);
-const currentYear = ref(props.initialYear);
+const today = DateTime.now(); // TODO: This should be in the user's saved timezone
+const currentMonth = ref(today.get('month') - 1);
+const currentYear = ref(today.get('year'));
 const loading = ref(false);
 
 const startDate = computed(() => {
-  // Create a date for the first day of the month
-  const firstDayOfMonth = new Date(currentYear.value, currentMonth.value, 1);
+  const firstOfMonth = DateTime.fromObject({ year: currentYear.value, month: currentMonth.value + 1, day: 1 });
+  const dayOfWeek = firstOfMonth.weekday;
   
-  // Get the day of the week (0 = Sunday, 6 = Saturday)
-  const dayOfWeek = firstDayOfMonth.getDay();
-  
-  // Calculate the Sunday before (or on) the first day
-  const daysToSubtract = dayOfWeek;
-  const sunday = new Date(firstDayOfMonth);
-  sunday.setDate(firstDayOfMonth.getDate() - daysToSubtract);
-  
-  return sunday;
+  // Calculate days to subtract to get to the previous Sunday
+  // If first day is Sunday (7), we want the Sunday before that (subtract 7)
+  // Otherwise, subtract the weekday number to get to previous Sunday
+  const daysToSubtract = dayOfWeek === 7 ? 7 : dayOfWeek;
+  return firstOfMonth.minus({ days: daysToSubtract });
 });
 
-const endDate = computed(() => {
-  // Get the start date and add 42 days
-  const end = new Date(startDate.value);
-  end.setDate(end.getDate() + 42);
-  
-  return end;
+const endDate = computed(() => {  
+  return startDate.value.plus({ days: 42 });
 });
 
 // Constants
@@ -152,18 +118,14 @@ const monthNames = [
 const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const formatDateString = (dateObj: dayDataType) => {
-  return `${dateObj.year}-${String(dateObj.month + 1).padStart(2, '0')}-${String(dateObj.day).padStart(2, '0')}`;
-}
-
-const formatDateObjectString = (dateObj: Date) => {
-  return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+  return `${dateObj.year}-${String(dateObj.month).padStart(2, '0')}-${String(dateObj.day).padStart(2, '0')}`;
 }
 
 //const { data } = await useFetch<dayRecordType[]>("/api/record/days?startDate=" + formatDateObjectString(startDate.value) + "&endDate=" + formatDateObjectString(endDate.value));
 
 const dayRecords = computedAsync(async () => {
-  const start = formatDateObjectString(startDate.value);
-  const end = formatDateObjectString(endDate.value);
+  const start = startDate.value.toISODate();
+  const end = endDate.value.toISODate();
 
   const results = await $fetch<dayRecordType[]>("/api/record/days?startDate=" + start + "&endDate=" + end);
 
@@ -186,27 +148,27 @@ const calendarDays = computed(() => {
   
   // Generate 42 days (6 weeks)
   const days = new Array<dayDataType>()
-  const currentDate = new Date(startDate.value);
+  var currentDate = startDate.value;
 
   const currentDayRecords = dayRecords.value;
   
   for (let i = 0; i < 42; i++) {
-    const isCurrentMonth = currentDate.getMonth() === month && currentDate.getFullYear() === year;
+    const isCurrentMonth = currentDate.get('month') === month && currentDate.get('year') === year;
     const isToday = isSameDay(currentDate, today);
     
     const dayRecord = currentDayRecords != null && ((currentDayRecords.length ?? -1) >= i) ? currentDayRecords[i] : undefined
 
     days.push({
-      date: new Date(currentDate),
-      day: currentDate.getDate(),
-      month: currentDate.getMonth(),
-      year: currentDate.getFullYear(),
+      date: DateTime.fromObject({ year: currentDate.get('year'), month: currentDate.get('month'), day: currentDate.get('day') }),
+      day: currentDate.get('day'),
+      month: currentDate.get('month'),
+      year: currentDate.get('year'),
       dayRecord: dayRecord,
       isCurrentMonth,
       isToday,
     });
     
-    currentDate.setDate(currentDate.getDate() + 1);
+    currentDate = currentDate.plus({ days: 1 });
   }
   
   return days
@@ -217,7 +179,7 @@ const averagePercentage = computed(() => {
   let totalPercentage = 0;
   let totalDays = 0;
   for (const day of calendarDays.value) {
-    if (day.dayRecord?.totalPercentage != null && day.month === currentMonth.value) {
+    if (day.dayRecord?.totalPercentage != null && day.month === (currentMonth.value + 1) % 12) {
       totalPercentage += day.dayRecord.totalPercentage;
       totalDays++;
     }
@@ -227,10 +189,10 @@ const averagePercentage = computed(() => {
 })
 
 // Helper functions
-const isSameDay = (date1: Date, date2: Date) => {
-  return date1.getDate() === date2.getDate() &&
-         date1.getMonth() === date2.getMonth() &&
-         date1.getFullYear() === date2.getFullYear();
+const isSameDay = (date1: DateTime, date2: DateTime) => {
+  return date1.get('day') === date2.get('day') &&
+         date1.get('month') === date2.get('month') &&
+         date1.get('year') === date2.get('year');
 }
 
 
@@ -242,7 +204,6 @@ const previousMonth = () => {
   } else {
     currentMonth.value--;
   }
-  emit('monthChange', { month: currentMonth.value, year: currentYear.value });
 }
 
 const nextMonth = () => {
@@ -252,6 +213,5 @@ const nextMonth = () => {
   } else {
     currentMonth.value++;
   }
-  emit('monthChange', { month: currentMonth.value, year: currentYear.value });
 }
 </script>
