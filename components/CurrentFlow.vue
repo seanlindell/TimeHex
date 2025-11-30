@@ -15,7 +15,7 @@
 					<UPopover v-model:open="open">
 						<Icon class="cursor-pointer" name="i-heroicons:pencil-square" :size="38" />
 						<template #content>
-							<div class="w-120">
+							<div class="md:w-120 w-90">
 								<UTabs :items="tabItems" class="p-2"> 
 									<template #new >
 										<div>
