@@ -12,18 +12,49 @@
 					
 				</div>
 				<div class="flex gap-1 justify-end items-center">
-					<Icon class="cursor-pointer" name="i-heroicons:pencil-square" :size="38" @click="" />
+					<UPopover v-model:open="open">
+						<Icon class="cursor-pointer" name="i-heroicons:pencil-square" :size="38" />
+						<template #content>
+							<div class="w-120">
+								<UTabs :items="tabItems" class="p-2"> 
+									<template #new >
+										<div>
+											<BucketSelector @bucketSelected="(bucketId: number) => startNewTimer(bucketId)" />
+										</div>
+									</template>
+
+									<template #adjust >
+										<div>
+											<BucketSelector @bucketSelected="(bucketId: number) => replaceTimerBucket(bucketId)" />
+										</div>
+									</template>
+								</UTabs>
+							</div>
+						</template>
+					</UPopover>
+
 					<Icon class="cursor-pointer" name="i-heroicons:stop-circle" :size="38" @click="stopFlow" />
 				</div>
 			</div>
 		</div>
-		<div v-else>
+		<div class="flex gap-3 items-center" v-else>
 			<h3>No Current Timer</h3>
+			<UPopover>
+				<Icon class="cursor-pointer" name="i-heroicons:plus-circle" :size="38" />
+				<template #content>
+					<div class="w-120">
+						<div>
+							<BucketSelector @bucketSelected="(bucketId: number) => startNewTimer(bucketId)" />
+						</div>
+					</div>
+				</template>
+			</UPopover>
 		</div>
 	</ClientOnly>
 </template>
 
 <script lang="ts" setup>
+import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 
 function formatTwoDigits(number: number) {
@@ -33,6 +64,25 @@ function formatTwoDigits(number: number) {
 const timeStamp = useTimestamp();
 
 const { data, refresh } = await useFetch("/api/flow/current");
+
+const tabItems = ref<TabsItem[]>([
+  {
+    label: 'New Entry',
+    icon: 'i-heroicons:plus',
+    slot: 'new'
+  },
+  {
+    label: 'Adjust Entry',
+    icon: 'i-heroicons:pencil-square',
+    slot: 'adjust'
+  }
+]);
+
+const open = ref(false);
+
+defineShortcuts({
+  o: () => open.value = !open.value
+});
 
 useIntervalFn(refresh, 30000);
 
@@ -48,6 +98,32 @@ const displayTime = computed(() => {
 
 	return `${hours}:${formatTwoDigits(minutes)}:${formatTwoDigits(seconds)}`;
 });
+
+async function startNewTimer(bucketId: number) {
+	const response = await $fetch("/api/flow/new", {
+		method: "POST",
+		body: {
+			timeBucketId: bucketId,
+		},
+	});
+
+	open.value = false;
+
+	await refreshNuxtData();
+}
+
+async function replaceTimerBucket(bucketId: number) {
+	const response = await $fetch("/api/flow/replace", {
+		method: "POST",
+		body: {
+			timeBucketId: bucketId,
+		},
+	});
+
+	open.value = false;
+
+	await refreshNuxtData();
+}
 
 async function stopFlow() {
 	const response = await $fetch("/api/flow/stop", {

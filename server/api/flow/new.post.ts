@@ -75,7 +75,7 @@ export default defineEventHandler(async (event) => {
 	await db.insert(timeFlows).values({
 		user_id: user.id,
 		time_bucket_id: timeBucketId,
-		description: description,
+		description: description ?? "",
 		start_time: startTime ?? Math.floor(Date.now() / 1000),
 	});
 

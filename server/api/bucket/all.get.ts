@@ -9,7 +9,8 @@ export default defineEventHandler(async (event) => {
 	const buckets = await db
 		.select()
 		.from(timeBuckets)
-		.where(eq(timeBuckets.user_id, user.id));
+		.where(eq(timeBuckets.user_id, user.id))
+		.orderBy(timeBuckets.code);
 
 	return buckets;
 });
