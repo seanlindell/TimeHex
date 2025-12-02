@@ -1,5 +1,5 @@
 <template>
-	<div class="flex gap-2 flex-wrap">
+	<div class="flex gap-2 flex-wrap justify-center">
 		<div v-for="bucket in buckets" :key="bucket.id">
 			<BucketBlock :bucketBlock="bucket" />
 		</div>
