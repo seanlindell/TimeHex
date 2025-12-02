@@ -1,16 +1,11 @@
 <template>
-  <div :style="borderStyle" class="p-2 rounded-xl border-4 m-4">
+  <div :style="borderStyle" class="p-2 rounded-xl border-4 m-4 cursor-pointer hover:bg-gray-800" @click="editBucket(props.bucketBlock.id)">
     <div class="flex items-center justify-between gap-3">
-      <div class="flex flex-col gap-4">
-        <div class="md:text-5xl text-2xl font-bold" :style="'color: ' + props.bucketBlock.color">{{ props.bucketBlock.code }}</div>
-        <div class="lg:text-2xl md:text-xl text-sm font-bold">{{ props.bucketBlock.name }}</div>
+      <div class="flex flex-col gap-4 p-3 min-w-40">
+        <div class="md:text-5xl text-2xl font-bold text-center" :style="'color: ' + props.bucketBlock.color">{{ props.bucketBlock.code }}</div>
+        <div class="lg:text-2xl md:text-xl text-sm font-bold text-center">{{ props.bucketBlock.name }}</div>
       </div>
       
-      <div class="flex gap-4 justify-end items-center">
-        <Icon class="cursor-pointer" name="i-heroicons:pencil-square" :size="iconSize" @click="editBucket(props.bucketBlock.id)" />
-        <!-- <Icon name="i-heroicons:trash" :size="iconSize" /> -->
-      </div>
-
     </div>
   </div>
 </template>
