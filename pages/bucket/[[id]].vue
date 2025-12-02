@@ -30,14 +30,16 @@
 </template>
 
 <script lang="ts" setup>
+import type { timeBucketType } from '~/types/timeBucket.interface';
+
 const loading = ref(true);
 const route = useRoute();
-const bucket = ref({
+const bucket = ref<timeBucketType>({
 	name: "",
 	code: "",
 	color: "#FFFFFF",
 	id: null,
-	user_id: null,
+	user_id: null
 });
 
 onMounted(async () => {
@@ -45,7 +47,7 @@ onMounted(async () => {
 		loading.value = false;
 		return;
 	}
-	bucket.value = await $fetch(`/api/bucket/${route.params.id}`);
+	bucket.value = await $fetch<timeBucketType>(`/api/bucket/${route.params.id}`);
 	loading.value = false;
 });
 
