@@ -76,12 +76,12 @@ async function save() {
 	}
 
 	if (response?.statusCode === 200) {
-		navigateTo("/dashboard");
+		navigateTo("/buckets");
 	}
 }
 
 function cancel() {
-	navigateTo("/dashboard");
+	navigateTo("/buckets");
 }
 </script>
 

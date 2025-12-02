@@ -321,7 +321,7 @@ async function save() {
 	}
 
 	if (response?.statusCode === 200) {
-		navigateTo("/dashboard");
+		navigateTo("/goals");
 	}
 }
 
@@ -334,12 +334,12 @@ async function deleteGoal() {
 	});
 
 	if (response?.statusCode === 200) {
-		navigateTo("/dashboard");
+		navigateTo("/goals");
 	}
 }
 
 function cancel() {
-	navigateTo("/dashboard");
+	navigateTo("/goals");
 }
 </script>
 
