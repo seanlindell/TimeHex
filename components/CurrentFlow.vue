@@ -67,12 +67,12 @@ const { data, refresh } = await useFetch("/api/flow/current");
 
 const tabItems = ref<TabsItem[]>([
   {
-    label: 'New Entry',
+    label: 'New Timer',
     icon: 'i-heroicons:plus',
     slot: 'new'
   },
   {
-    label: 'Adjust Entry',
+    label: 'Adjust Timer',
     icon: 'i-heroicons:pencil-square',
     slot: 'adjust'
   }
