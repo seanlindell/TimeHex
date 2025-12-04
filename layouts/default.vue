@@ -8,7 +8,15 @@
 	</main>
 </template>
 
-<script lang="ts" setup></script>
+<script lang="ts" setup>
+
+defineShortcuts({
+  'meta_d': () => navigateTo('/dashboard'),
+  'meta_b': () => navigateTo('/buckets'),
+  'meta_g': () => navigateTo('/goals'),
+})
+
+</script>
 
 <style>
 
