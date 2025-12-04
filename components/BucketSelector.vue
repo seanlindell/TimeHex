@@ -10,13 +10,21 @@
 </template>
 
 <script lang="ts" setup>
-const { data: buckets, refresh } = useFetch("/api/bucket/all");
+const props = defineProps<{
+  buckets: {
+      id: number;
+      name: string;
+      user_id: number;
+      code: string;
+      color: string;
+    }[] | null,
+}>();
 
 defineEmits(['bucketSelected']);
 
 const bucketSearchList = computed(() => {
-	if (buckets.value == null) return [];
-	return buckets.value.filter((bucket) => {
+	if (props.buckets == null) return [];
+	return props.buckets.filter((bucket) => {
 		return bucket.name.toLowerCase().includes(searchInput.value.toLowerCase())
       || bucket.code.toLowerCase().includes(searchInput.value.toLowerCase());
 	});

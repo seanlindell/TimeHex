@@ -19,13 +19,13 @@
 								<UTabs :items="tabItems" class="p-2"> 
 									<template #new >
 										<div>
-											<BucketSelector @bucketSelected="(bucketId: number) => startNewTimer(bucketId)" />
+											<BucketSelector @bucketSelected="(bucketId: number) => startNewTimer(bucketId)" :buckets="buckets" />
 										</div>
 									</template>
 
 									<template #adjust >
 										<div>
-											<BucketSelector @bucketSelected="(bucketId: number) => replaceTimerBucket(bucketId)" />
+											<BucketSelector @bucketSelected="(bucketId: number) => replaceTimerBucket(bucketId)" :buckets="buckets" />
 										</div>
 									</template>
 								</UTabs>
@@ -44,7 +44,7 @@
 				<template #content>
 					<div class="w-120">
 						<div>
-							<BucketSelector @bucketSelected="(bucketId: number) => startNewTimer(bucketId)" />
+							<BucketSelector @bucketSelected="(bucketId: number) => startNewTimer(bucketId)" :buckets="buckets" />
 						</div>
 					</div>
 				</template>
@@ -56,6 +56,8 @@
 <script lang="ts" setup>
 import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
+
+const { data: buckets, refresh: refreshBuckets } = useFetch("/api/bucket/all");
 
 function formatTwoDigits(number: number) {
 	return number.toString().padStart(2, "0");
@@ -81,7 +83,7 @@ const tabItems = ref<TabsItem[]>([
 const open = ref(false);
 
 defineShortcuts({
-  o: () => open.value = !open.value
+  meta_s: () => open.value = true,
 });
 
 useIntervalFn(refresh, 30000);
