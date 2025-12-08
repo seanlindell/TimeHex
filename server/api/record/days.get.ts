@@ -2,28 +2,34 @@ import { DateTime } from "luxon";
 import { dayRecordType } from "~/types/dayRecord.interface";
 import authorizeRequest from "~/utils/authorizeRequest";
 import getDayRecords from "~/utils/server/getDayRecords";
+import getTimezonesForDay from "~/utils/server/getTimezonesForDay";
 
 export default defineEventHandler(async (event) => {
 
   await authorizeRequest(event);
   const query = getQuery(event);
 
-  const startDate = query.startDate;
-  const endDate = query.endDate;
+  const start = query.startDate?.toString();
+  const end = query.endDate?.toString();
 
-  if (startDate == undefined || endDate == undefined) {
+  if (start == undefined || end == undefined) {
     return {
       statusCode: 400,
-      body: JSON.stringify({ message: "Invalid date" }),
+      body: JSON.stringify({ message: "Invalid timestamp" }),
     };
   }
 
-  const start = DateTime.fromISO(startDate.toString());
-  const end = DateTime.fromISO(endDate.toString());
+  const startTimezones = await getTimezonesForDay(event, start);
+  const endTimezones = await getTimezonesForDay(event, end);
+
+  const startTime = DateTime.fromISO(start, { zone: startTimezones.startTimeZoneName });
+  const endTime = DateTime.fromISO(end, { zone: endTimezones.endTimeZoneName });
+
+  
   const dayRecords: dayRecordType[] = [];
   
-  let current = start;
-  while (current <= end) {
+  let current = startTime;
+  while (current <= endTime) {
     dayRecords.push(await getDayRecords(event, current));
     current = current.plus({ days: 1 });
   }
