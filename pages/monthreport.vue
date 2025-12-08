@@ -5,14 +5,70 @@
     </div>
 
     <ClientOnly>
-      <CalendarGrid  />
+      <div class="flex items-center justify-between">
+        <button 
+          @click="previousMonth"
+          class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        
+        <div class="text-xl font-semibold flex items-center flex-col">
+          {{ monthNames[(currentMonth - 1)] }} {{ currentYear }} 
+          
+        </div>
+        
+        <button 
+          @click="nextMonth"
+          class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+      <CalendarGrid :month="currentMonth" :year="currentYear" />
     </ClientOnly>
   </div>
 </template>
 
 <script lang="ts" setup>
-// const calendarData = {
-// }
+import { DateTime } from 'luxon';
+
+const currentMonth = ref(0);
+const currentYear = ref(0);
+
+const monthNames = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+onMounted(async () => {
+  const today = DateTime.now();
+  currentMonth.value = today.get('month');
+  currentYear.value = today.get('year');
+});
+
+const previousMonth = () => {
+  if (currentMonth.value === 1) {
+    currentMonth.value = 12;
+    currentYear.value--;
+  } else {
+    currentMonth.value--;
+  }
+}
+
+const nextMonth = () => {
+  if (currentMonth.value === 12) {
+    currentMonth.value = 1;
+    currentYear.value++;
+  } else {
+    currentMonth.value++;
+  }
+}
+
 </script>
 
 <style>

@@ -1,10 +1,9 @@
 <template>
-  <div v-if="dayRecord?.totalPercentage != null" class="flex flex-col justify-center items-center">
+  <div v-if="dayRecord?.totalPercentage != null" class="flex flex-col justify-center items-center gap-2">
     <span :style="'color: ' + getGradientColor(dayRecord?.totalPercentage ?? 0)" class="text-lg font-bold text-center">
       {{ dayRecord?.totalPercentage.toFixed(2) }}%
     </span>
     <v-for v-if="dayRecord?.goalStatuses" v-for="goal in dayRecord.goalStatuses" :key="goal.name">
-      <br />
       <span class="text-xs font-bold" :style="'color: ' + goal.color">
         {{ goal.code }} - {{ formatDuration(goal.duration) }}: {{ getGoalStatus(goal) }}
       </span>
@@ -51,7 +50,7 @@ function getGradientColor(value: number) {
     { pos: 25, r: 255, g: 165, b: 0 },   // Orange
     { pos: 50, r: 255, g: 255, b: 0 },   // Yellow
     { pos: 75, r: 0, g: 255, b: 0 },     // Green
-    { pos: 100, r: 0, g: 128, b: 128 }   // Teal
+    { pos: 100, r: 45, g: 237, b: 255 }   // Teal
   ];
   
   // Find the two color stops to interpolate between

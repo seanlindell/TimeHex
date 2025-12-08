@@ -32,7 +32,7 @@ export default async function (
     .leftJoin(timeZones, eq(settings.timezone_id, timeZones.id))
     .where(eq(settings.user_id, user.id));
 
-  const now = DateTime.now().setZone(userTimezone[0].timezoneName ?? "America/New_York");
+  const now = DateTime.now().setZone(userTimezone[0].timezoneName ?? "America/New_York", { keepLocalTime: true });
 
   if (date.startOf("day") > now) {
     await clearDayRecord(user, date);

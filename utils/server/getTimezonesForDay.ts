@@ -10,7 +10,6 @@ export default async function (
 ): Promise<{ startTimeZoneName: string, endTimeZoneName: string }> {
   const user = await authorizeRequest(event);
   
-
   const dayStartUTC = Math.floor(new Date(date + 'T00:00:00Z').getTime() / 1000);
   const dayEndUTC = Math.floor(new Date(date + 'T23:59:59Z').getTime() / 1000);
 
