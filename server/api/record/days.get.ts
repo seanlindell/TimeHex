@@ -22,8 +22,8 @@ export default defineEventHandler(async (event) => {
   const startTimezones = await getTimezonesForDay(event, start);
   const endTimezones = await getTimezonesForDay(event, end);
 
-  const startTime = DateTime.fromISO(start, { zone: startTimezones.startTimeZoneName });
-  const endTime = DateTime.fromISO(end, { zone: endTimezones.endTimeZoneName });
+  const startTime = DateTime.fromISO(start, { setZone: true, zone: startTimezones.startTimeZoneName });
+  const endTime = DateTime.fromISO(end, { setZone: true, zone: endTimezones.endTimeZoneName });
 
   
   const dayRecords: dayRecordType[] = [];

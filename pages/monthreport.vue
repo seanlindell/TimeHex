@@ -1,21 +1,21 @@
 <template>
   <div>
-    <div class="text-2xl font-h2ld text-center font-bold py-2">
+    <div class="text-4xl font-h2ld text-center font-bold py-2">
       Month Report
     </div>
 
     <ClientOnly>
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-around">
         <button 
           @click="previousMonth"
           class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
         >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+          <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M15 19l-7-7 7-7" />
           </svg>
         </button>
         
-        <div class="text-xl font-semibold flex items-center flex-col">
+        <div class="text-5xl font-semibold flex items-center flex-col">
           {{ monthNames[(currentMonth - 1)] }} {{ currentYear }} 
           
         </div>
@@ -24,11 +24,16 @@
           @click="nextMonth"
           class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
         >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+          <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M9 5l7 7-7 7" />
           </svg>
         </button>
       </div>
+
+      <div class="text-center text-lg font-medium py-2">
+        <BucketTotalsList :year="currentYear" :month="currentMonth" />
+      </div>
+
       <CalendarGrid :month="currentMonth" :year="currentYear" />
     </ClientOnly>
   </div>

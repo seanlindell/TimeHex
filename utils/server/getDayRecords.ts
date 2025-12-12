@@ -32,9 +32,13 @@ export default async function (
     .leftJoin(timeZones, eq(settings.timezone_id, timeZones.id))
     .where(eq(settings.user_id, user.id));
 
-  const now = DateTime.now().setZone(userTimezone[0].timezoneName ?? "America/New_York", { keepLocalTime: true });
+  const now = DateTime.now().setZone(userTimezone[0].timezoneName ?? "America/New_York");
 
+  console.log("Evaluating Day Record for: ", date.toISO(), " now is: ", now.toISO());
+
+  console.log("Is record for the future?", date.startOf("day").toISO(), now.toISO(), date.startOf("day") > now);
   if (date.startOf("day") > now) {
+    console.log("Day is in future");
     await clearDayRecord(user, date);
     return {
       totalPercentage: null,
@@ -42,10 +46,13 @@ export default async function (
     }
   }
 
+  console.log("Is record for the day?", date.get('day'), now.get('day'), date.hasSame(now, "day"));
   if (date.hasSame(now, "day")) {
+    console.log("Day is today");
     return await calculateLiveDayRecord(event, date);
   }
   else {
+    console.log("Day is in the past");
     let cachedDayStats = await getCachedDayRecord(user, event, date);
     if (forceUpdate || cachedDayStats.totalPercentage == null) { 
       return createOrUpdateDayRecord(user, event, date);

@@ -3,22 +3,15 @@ import type { H3Event } from 'h3'
 import { db } from '~/db';
 import { timeEntries, timeBuckets } from '~/db/schema';
 import authorizeRequest from '../authorizeRequest';
+import type { bucketTotalType } from '~/types/bucketTotal.interface';
 
 export default async function (
   event: H3Event,
   startTimestamp: number,
   endTimestamp: number
-): Promise<{
-      time_bucket_id: number;
-      name: string | null;
-      code: string | null;
-      color: string | null;
-      totalDuration: number;
-  }[]> 
+): Promise<bucketTotalType[]> 
 {  
   const user =  await authorizeRequest(event);
-
-  console.log(startTimestamp, endTimestamp);
 
   const entries = await db
     .select({
