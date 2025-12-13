@@ -1,4 +1,5 @@
 <template>
+  <div class="block md:hidden m-1 text-center font-bold text-2xl">{{ date.toFormat("EEEE, MMM d") }}</div>
   <div v-if="dayRecord?.totalPercentage != null" class="flex flex-col justify-center items-center gap-2">
     <span :style="'color: ' + getGradientColor(dayRecord?.totalPercentage ?? 0)" class="text-lg font-bold text-center">
       {{ dayRecord?.totalPercentage.toFixed(2) }}%
@@ -12,11 +13,12 @@
 </template>
 
 <script lang="ts" setup>
+import type { DateTime } from 'luxon';
 import { type dayRecordType } from '~/types/dayRecord.interface';
 
 const props = defineProps<{
   dayRecord: dayRecordType | undefined,
-  date: string,
+  date: DateTime
 }>();
 
 function getGoalStatus(goal: { 

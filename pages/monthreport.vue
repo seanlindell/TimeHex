@@ -30,7 +30,7 @@
         </button>
       </div>
 
-      <div class="text-center text-lg font-medium py-2">
+      <div class="text-center md:text-lg md:font-medium py-2">
         <BucketTotalsList :year="currentYear" :month="currentMonth" />
       </div>
 

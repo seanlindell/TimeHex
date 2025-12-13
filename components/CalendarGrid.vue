@@ -3,7 +3,7 @@
     <!-- Calendar Header -->
 
     <div class="flex items-center justify-around mb-6">
-      <div class="text-4xl font-bold" v-if="averagePercentage != null">
+      <div class="text-4xl font-bold text-center" v-if="averagePercentage != null">
         Average Goal Completion: <span :style="'color: ' + getGradientColor(averagePercentage)">{{ averagePercentage.toFixed(2) }}%</span>
       </div>
     </div>
@@ -13,14 +13,14 @@
       <div 
         v-for="day in dayNames" 
         :key="day"
-        class="text-center text-lg font-medium py-2"
+        class="text-center text-lg font-medium py-2 hidden md:block"
       >
         {{ day }}
       </div>
     </div>
 
     <!-- Calendar Grid -->
-    <div class="grid grid-cols-7 gap-1">
+    <div class="grid md:grid-cols-7 grid-cols-2 gap-1">
       <div
         v-for="date in calendarDays"
         :key="`${date.month}-${date.day}`"
@@ -33,14 +33,14 @@
           }
         ]"
       >
-        <div class="text-lg font-medium mb-1">
+        <div class="text-lg font-medium mb-1 hidden md:block">
           <ULink :to="`/day/${formatDateString(date)}`">{{ date.day }}</ULink>
         </div>
         
         <div class="text-xs space-y-1">
           <div v-if="!loading">
             <ClientOnly>
-              <CalendarGridCell :date="formatDateString(date)" :day-record="date.dayRecord" />
+              <CalendarGridCell :date="date.date" :day-record="date.dayRecord" />
             </ClientOnly>
           </div>
           <div v-else>

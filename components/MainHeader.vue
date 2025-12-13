@@ -11,16 +11,17 @@
         </UButton>
 
         <template #content>
-          <div class="flex flex-col gap-2 p-5">
+          <div class="flex flex-col gap-2 p-5 min-w-80">
             <div class="text-lg text-center">{{ user?.username }}</div>
-            <UButton block class="cursor-pointer" to="/settings">Settings</UButton>
-            <UButton block class="cursor-pointer" @click.prevent="logout" >Logout</UButton>
-            <div class="md:hidden flex flex-col gap-2">
+            <UButton block size="xl" class="cursor-pointer" to="/settings" icon="heroicons:cog-6-tooth-solid">Settings</UButton>
+            <UButton block size="xl" class="cursor-pointer" @click.prevent="logout" icon="heroicons:power-solid">Logout</UButton>
+            <div class="md:hidden flex flex-col gap-3">
               <hr>
-              <UButton block class="cursor-pointer" to="/dashboard">Dashboard</UButton>
-              <UButton block class="cursor-pointer" :to="daySummaryLink">Day Summary</UButton>
-              <UButton block class="cursor-pointer" to="/buckets">Buckets</UButton>
-              <UButton block class="cursor-pointer" to="/goals">Goals</UButton>
+              <UButton block size="xl" class="cursor-pointer" to="/dashboard" icon="heroicons:presentation-chart-bar-solid">Dashboard</UButton>
+              <UButton block size="xl" class="cursor-pointer" to="/buckets" icon="heroicons:archive-box-solid">Buckets</UButton>
+              <UButton block size="xl" class="cursor-pointer" to="/goals" icon="heroicons:chart-bar-solid">Goals</UButton>
+              <UButton block size="xl" class="cursor-pointer" :to="daySummaryLink" icon="heroicons:sun-solid">Day Summary</UButton>
+              <UButton block size="xl" class="cursor-pointer" to="/monthreport" icon="heroicons:calendar-days-solid">Month Report</UButton>
             </div>
           </div>
         </template>
