@@ -43,6 +43,7 @@ export default async function (
   }
 
   if (date.hasSame(now, "day")) {
+    await clearDayRecord(user, date);
     return await calculateLiveDayRecord(event, date);
   }
   else {
