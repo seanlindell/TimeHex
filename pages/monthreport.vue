@@ -15,7 +15,7 @@
           </svg>
         </button>
         
-        <div class="text-5xl font-semibold flex items-center flex-col">
+        <div class="text-5xl font-semibold flex items-center flex-col text-center">
           {{ monthNames[(currentMonth - 1)] }} {{ currentYear }} 
           
         </div>

@@ -1,5 +1,7 @@
 <template>
-  <div class="block md:hidden m-1 text-center font-bold text-2xl">{{ date.toFormat("EEEE, MMM d") }}</div>
+  <div class="block md:hidden m-1 text-center font-bold text-2xl">
+    <ULink :to="`/day/${date.toISODate()}`">{{ date.toFormat("EEE, MMM d") }}</ULink>
+  </div>
   <div v-if="dayRecord?.totalPercentage != null" class="flex flex-col justify-center items-center gap-2">
     <span :style="'color: ' + getGradientColor(dayRecord?.totalPercentage ?? 0)" class="text-lg font-bold text-center">
       {{ dayRecord?.totalPercentage.toFixed(2) }}%
