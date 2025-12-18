@@ -1,7 +1,7 @@
 import getActiveGoals from "~/utils/server/getActiveGoals";
 import getTimezonesForDay from "~/utils/server/getTimezonesForDay";
-import { db } from "~/db";
-import { timeGoals, timeGoalPeriods } from "~/db/schema";
+import { db } from "#shared/db";
+import { timeGoals, timeGoalPeriods } from "#shared/db/schema";
 import { eq, and, isNull, exists, inArray } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 import getDayRecords from "~/utils/server/getDayRecords";

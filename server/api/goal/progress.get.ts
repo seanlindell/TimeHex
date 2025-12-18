@@ -1,13 +1,13 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import formatDuration from "~/utils/formatDuration";
-import { db } from "~/db/index";
+import { db } from "#shared/db/index";
 import {
 	timeEntries,
 	timeGoals,
 	settings,
 	timeZones,
 	timeFlows,
-} from "~/db/schema";
+} from "#shared/db/schema";
 import { gt, lt, eq, and } from "drizzle-orm";
 import { DateTime } from "luxon";
 import getActiveGoals from "~/utils/server/getActiveGoals";

@@ -1,5 +1,5 @@
-import { db } from "~/db/index";
-import { timeZones } from "~/db/schema";
+import { db } from "#shared/db/index";
+import { timeZones } from "#shared/db/schema";
 
 export default defineEventHandler(async (event) => {
 	return await db.select().from(timeZones);

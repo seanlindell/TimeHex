@@ -120,7 +120,7 @@
 </template>
 
 <script setup lang="ts">
-import { timeBuckets, timeGoalRanges, goalTimeTypeEnum } from "~/db/schema";
+import { timeBuckets, timeGoalRanges, goalTimeTypeEnum } from "#shared/db/schema";
 
 const loading = ref(true);
 const route = useRoute();

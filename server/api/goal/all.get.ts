@@ -1,5 +1,5 @@
-import { db } from "~/db/index";
-import { timeGoalPeriods, timeGoals } from "~/db/schema";
+import { db } from "#shared/db/index";
+import { timeGoalPeriods, timeGoals } from "#shared/db/schema";
 import { eq, and, isNull } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 

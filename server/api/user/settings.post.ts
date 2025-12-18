@@ -1,5 +1,5 @@
-import { db } from "~/db/index";
-import { settings, userTimezoneHistory } from "~/db/schema";
+import { db } from "#shared/db/index";
+import { settings, userTimezoneHistory } from "#shared/db/schema";
 import { eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 

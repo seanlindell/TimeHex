@@ -1,5 +1,5 @@
 import authorizeRequest from "~/utils/authorizeRequest";
-import { db } from "~/db/index";
+import { db } from "#shared/db/index";
 import {
 	settings,
 	timeBuckets,
@@ -7,7 +7,7 @@ import {
 	timeFlows,
 	timeGoals,
 	timeZones,
-} from "~/db/schema";
+} from "#shared/db/schema";
 import { DateTime } from "luxon";
 import { eq, gt, lt, and, asc, sql } from "drizzle-orm";
 import singleDayTimeStamps from "~/utils/singleDayTimeStamps";

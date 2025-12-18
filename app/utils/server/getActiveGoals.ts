@@ -1,6 +1,6 @@
 import { H3Event } from "h3";
-import { db } from "~/db";
-import { timeGoalPeriods, timeGoals } from "~/db/schema";
+import { db } from "#shared/db";
+import { timeGoalPeriods, timeGoals } from "#shared/db/schema";
 import { eq, and, or, gt, lt, gte, isNull, lte, inArray } from "drizzle-orm";
 import authorizeRequest from "../authorizeRequest";
 import type { fullTimeGoalType } from "~/types/fullTimeGoal.interface";

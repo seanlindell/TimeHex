@@ -1,4 +1,4 @@
-import { db } from "~/db/index";
+import { db } from "#shared/db/index";
 import { settings, timeGoalPeriods, timeGoals, timeZones, users, userTimezoneHistory } from "./schema";
 
 

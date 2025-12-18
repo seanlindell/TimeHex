@@ -1,5 +1,5 @@
-import { db } from "~/db/index";
-import { timeBuckets, timeFlows } from "~/db/schema";
+import { db } from "#shared/db/index";
+import { timeBuckets, timeFlows } from "#shared/db/schema";
 import { eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 import { DateTime } from "luxon";

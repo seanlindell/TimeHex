@@ -1,7 +1,7 @@
 import { eq, and, gt, lt, sql, asc } from "drizzle-orm";
 import { H3Event } from "h3";
 import { DateTime } from "luxon";
-import { db } from "~/db";
+import { db } from "#shared/db";
 import {
 	settings,
 	timeZones,
@@ -9,7 +9,7 @@ import {
 	timeBuckets,
 	timeFlows,
 	timeGoals,
-} from "~/db/schema";
+} from "#shared/db/schema";
 import authorizeRequest from "../authorizeRequest";
 import singleDayTimeStamps from "../singleDayTimeStamps";
 import formatDuration from "../formatDuration";

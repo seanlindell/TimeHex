@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
-import { db } from '~/db';
-import { timeZones, userTimezoneHistory } from '~/db/schema';
+import { db } from '#shared/db';
+import { timeZones, userTimezoneHistory } from '#shared/db/schema';
 import { eq, desc, and, lt } from 'drizzle-orm';
 import authorizeRequest from '../authorizeRequest';
 

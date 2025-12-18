@@ -1,5 +1,5 @@
-import { timeEntries, timeFlows, timeBuckets } from "~/db/schema";
-import { db } from "~/db/index";
+import { timeEntries, timeFlows, timeBuckets } from "#shared/db/schema";
+import { db } from "#shared/db/index";
 import { eq, and } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 

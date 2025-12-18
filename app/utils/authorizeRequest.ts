@@ -1,7 +1,7 @@
 import type { User } from "#auth-utils";
 import { H3Event } from "h3";
-import { db } from "~/db/index";
-import { users } from "~/db/schema";
+import { db } from "#shared/db/index";
+import { users } from "#shared/db/schema";
 import { eq } from "drizzle-orm";
 
 export default async function (event: H3Event): Promise<User> {

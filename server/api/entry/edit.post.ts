@@ -1,5 +1,5 @@
-import { timeEntries } from "~/db/schema";
-import { db } from "~/db/index";
+import { timeEntries } from "#shared/db/schema";
+import { db } from "#shared/db/index";
 import { eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 import getDaysAcrossTimezones from "~/utils/getPotentiallyEffectedDays";

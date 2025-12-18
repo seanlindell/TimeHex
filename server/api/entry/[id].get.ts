@@ -1,6 +1,6 @@
 import authorizeRequest from "~/utils/authorizeRequest";
-import { db } from "~/db/index";
-import { timeEntries } from "~/db/schema";
+import { db } from "#shared/db/index";
+import { timeEntries } from "#shared/db/schema";
 import { eq, and } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {

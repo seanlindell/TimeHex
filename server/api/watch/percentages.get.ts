@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { DateTime } from "luxon";
-import { db } from "~/db";
-import { settings, timeZones } from "~/db/schema";
+import { db } from "#shared/db";
+import { settings, timeZones } from "#shared/db/schema";
 import authorizeRequest from "~/utils/authorizeRequest";
 import getDayPercentage from "~/utils/server/getDayPercentage";
 

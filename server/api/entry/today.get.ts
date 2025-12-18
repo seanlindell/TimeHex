@@ -1,11 +1,11 @@
-import { db } from "~/db/index";
+import { db } from "#shared/db/index";
 import {
 	timeEntries,
 	timeBuckets,
 	settings,
 	timeZones,
 	timeFlows,
-} from "~/db/schema";
+} from "#shared/db/schema";
 import { eq, gt, and, asc } from "drizzle-orm";
 import { DateTime } from "luxon";
 import authorizeRequest from "~/utils/authorizeRequest";

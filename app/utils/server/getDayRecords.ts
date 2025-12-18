@@ -1,8 +1,8 @@
 import { H3Event } from "h3";
 import { DateTime } from "luxon";
-import { settings, timeZones, dayRecords, dayRecordGoalInstances, timeGoals } from "~/db/schema";
+import { settings, timeZones, dayRecords, dayRecordGoalInstances, timeGoals } from "#shared/db/schema";
 import authorizeRequest from "../authorizeRequest";
-import { db } from "~/db";
+import { db } from "#shared/db";
 import { eq, and } from "drizzle-orm";
 import type { User } from "#auth-utils";
 import calculateDayRecord from "./calculateDayRecord";

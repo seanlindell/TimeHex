@@ -1,5 +1,5 @@
-import { db } from "~/db/index";
-import { settings } from "~/db/schema";
+import { db } from "#shared/db/index";
+import { settings } from "#shared/db/schema";
 import { eq } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {

@@ -1,5 +1,5 @@
-import { timeZones } from "~/db/schema";
-import { db } from "~/db/index";
+import { timeZones } from "#shared/db/schema";
+import { db } from "#shared/db/index";
 
 const jsTimeZones = Intl.supportedValuesOf("timeZone");
 

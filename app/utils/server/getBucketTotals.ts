@@ -1,9 +1,8 @@
 import { sql, eq, and, gt, lt } from 'drizzle-orm';
 import type { H3Event } from 'h3'
-import { db } from '~/db';
-import { timeEntries, timeBuckets } from '~/db/schema';
+import { db } from '#shared/db';
+import { timeEntries, timeBuckets } from '#shared/db/schema';
 import authorizeRequest from '../authorizeRequest';
-import type { bucketTotalType } from '~/types/bucketTotal.interface';
 
 export default async function (
   event: H3Event,
