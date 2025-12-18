@@ -16,7 +16,6 @@
 
 <script lang="ts" setup>
 import type { DateTime } from 'luxon';
-import { type dayRecordType } from '~/types/dayRecord.interface';
 
 const props = defineProps<{
   dayRecord: dayRecordType | undefined,
