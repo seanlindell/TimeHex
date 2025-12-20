@@ -7,17 +7,11 @@
   </div>
 </template>
 
-<script setup>
-const props = defineProps({
-  bucketBlock: {
-    default: {
-      id: 0,
-      name: "",
-      code: "",
-      color: "#000000",
-    },
-  }
-});
+<script lang="ts" setup>
+
+const props = defineProps<{
+  bucketBlock: timeBucketType
+}>();
 
 const borderStyle = computed(() => ({
   borderColor: props.bucketBlock.color,

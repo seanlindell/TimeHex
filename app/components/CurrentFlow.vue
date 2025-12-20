@@ -57,7 +57,7 @@
 import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 
-const { data: buckets, refresh: refreshBuckets } = useFetch("/api/bucket/all");
+const { data: buckets, refresh: refreshBuckets } = useFetch<timeBucketType[]>("/api/bucket/all");
 
 function formatTwoDigits(number: number) {
 	return number.toString().padStart(2, "0");

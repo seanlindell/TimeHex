@@ -23,6 +23,7 @@
 </template>
 
 <script setup>
+
 const props = defineProps({
   entryBlock: {
     default: {
@@ -33,7 +34,7 @@ const props = defineProps({
       start: "",
       end: "",
       duration: "",
-    },
+    }
   }
 });
 

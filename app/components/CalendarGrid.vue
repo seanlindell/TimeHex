@@ -54,7 +54,6 @@
 
 <script lang="ts" setup>
 import { ref, computed } from 'vue'
-import type { dayRecordType } from '~/types/dayRecord.interface';
 import { computedAsync } from '@vueuse/core';
 import { DateTime } from 'luxon';
 
@@ -171,43 +170,4 @@ const isSameDay = (date1: DateTime, date2: DateTime) => {
          date1.get('month') === date2.get('month') &&
          date1.get('year') === date2.get('year');
 };
-
-function getGradientColor(value: number) {
-  // Clamp value between 0 and 100
-  const clampedValue = Math.max(0, Math.min(100, value));
-  
-  // Define color stops: red -> orange -> yellow -> green -> teal
-  const stops = [
-    { pos: 0, r: 255, g: 0, b: 0 },      // Red
-    { pos: 25, r: 255, g: 165, b: 0 },   // Orange
-    { pos: 50, r: 255, g: 255, b: 0 },   // Yellow
-    { pos: 75, r: 0, g: 255, b: 0 },     // Green
-    { pos: 100, r: 45, g: 237, b: 255 }   // Teal
-  ];
-  
-  // Find the two color stops to interpolate between
-  let lowerStop = stops[0];
-  let upperStop = stops[stops.length - 1];
-  
-  for (let i = 0; i < stops.length - 1; i++) {
-    if (clampedValue >= stops[i].pos && clampedValue <= stops[i + 1].pos) {
-      lowerStop = stops[i];
-      upperStop = stops[i + 1];
-      break;
-    }
-  }
-  
-  // Calculate interpolation factor
-  const range = upperStop.pos - lowerStop.pos;
-  const factor = range === 0 ? 0 : (clampedValue - lowerStop.pos) / range;
-  
-  // Interpolate RGB values
-  const r = Math.round(lowerStop.r + (upperStop.r - lowerStop.r) * factor);
-  const g = Math.round(lowerStop.g + (upperStop.g - lowerStop.g) * factor);
-  const b = Math.round(lowerStop.b + (upperStop.b - lowerStop.b) * factor);
-  
-  // Convert to hex
-  const toHex = (n: number) => n.toString(16).padStart(2, '0');
-  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
-}
 </script>

@@ -30,13 +30,7 @@
 
 <script lang="ts" setup>
 const props = defineProps<{
-  buckets: {
-      id: number;
-      name: string;
-      user_id: number;
-      code: string;
-      color: string;
-    }[] | null,
+  buckets: timeBucketType[] | undefined,
 }>();
 
 const emit = defineEmits(['bucketSelected']);
@@ -67,14 +61,14 @@ watch(bucketSearchList, () => {
   focusedIndex.value = -1;
 });
 
-const selectBucket = (bucketId: number) => {
+const selectBucket = (bucketId: number | undefined) => {
   emit('bucketSelected', bucketId);
 };
 
 const handleSearchKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Enter' && bucketSearchList.value.length === 1) {
     event.preventDefault();
-    selectBucket(bucketSearchList.value[0].id);
+    selectBucket(bucketSearchList.value[0]!.id);
     return;
   }
   if (event.key === 'ArrowDown' || event.key === 'Tab' && !event.shiftKey) {
@@ -88,7 +82,7 @@ const handleSearchKeydown = (event: KeyboardEvent) => {
   }
 };
 
-const handleBucketKeydown = (event: KeyboardEvent, bucketId: number) => {
+const handleBucketKeydown = (event: KeyboardEvent, bucketId: number | undefined) => {
   const currentIndex = focusedIndex.value;
   const maxIndex = bucketSearchList.value.length - 1;
 

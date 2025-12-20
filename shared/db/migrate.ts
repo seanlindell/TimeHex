@@ -1,8 +1,8 @@
 import { db } from "#shared/db/index";
-import { settings, timeGoalPeriods, timeGoals, timeZones, users, userTimezoneHistory } from "./schema";
+import { settings, timeGoalPeriods, timeGoals, userTimezoneHistory } from "./schema";
 
 
-let existingGoals = await db.select().from(timeGoals);
+const existingGoals = await db.select().from(timeGoals);
 
 existingGoals.forEach(async (goal) => {
 	await db.insert(timeGoalPeriods).values({
@@ -14,7 +14,7 @@ existingGoals.forEach(async (goal) => {
 });
 
 
-let existingSettings = await db.select().from(settings);
+const existingSettings = await db.select().from(settings);
 
 existingSettings.forEach(async (settings) => {
 	await db.insert(userTimezoneHistory).values({

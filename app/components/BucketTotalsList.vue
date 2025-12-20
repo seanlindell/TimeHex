@@ -17,7 +17,6 @@
 
 <script lang="ts" setup>
 import { DateTime } from 'luxon';
-import type { bucketTotalType } from '~/types/bucketTotal.interface';
 
 
 const props = defineProps<{

@@ -35,7 +35,6 @@ const { date } = defineProps<{ date: string }>();
 const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";
 
 import { DateTime } from "luxon";
-import type { timeEntryType } from "~/types/timeEntry.interface";
 import formatDuration from "~/utils/formatDuration";
 const { data: entries, status, refresh } = useFetch<timeEntryType[]>(apiUrl);
 
