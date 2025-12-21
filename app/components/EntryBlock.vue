@@ -22,23 +22,23 @@
   </div>
 </template>
 
-<script setup>
+<script lang="ts" setup>
 
-const props = defineProps({
+const props = defineProps<
+{ 
   entryBlock: {
-    default: {
-      id: 0,
-      code: "",
-      color: "#000000",
-      description: "",
-      start: "",
-      end: "",
-      duration: "",
-    }
+    id: number,
+    code: string,
+    color: string,
+    description: string,
+    start: string,
+    end: string,
+    duration: string
   }
-});
+}>();
 
-function editEntry(entryId) {
+function editEntry(entryId: number | undefined) {
+  if (!entryId) return;
 	navigateTo(`/entry/${entryId}`);
 }
 

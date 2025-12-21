@@ -2,13 +2,13 @@
   <div class="flex flex-col">
     <UInput 
       ref="searchInputRef"
-      autofocus 
       v-model="searchInput" 
+      autofocus 
       placeholder="Search Buckets" 
       icon="i-heroicons:magnifying-glass"
       @keydown="handleSearchKeydown"
     />
-    <div class="flex flex-col max-h-120 overflow-y-auto py-4" ref="listContainerRef">
+    <div ref="listContainerRef" class="flex flex-col max-h-120 overflow-y-auto py-4">
       <div 
         v-for="(bucket, index) in bucketSearchList" 
         :key="bucket.id"
@@ -20,7 +20,7 @@
         @focus="focusedIndex = index"
       >
         <CompactBucketBlock 
-          :bucketBlock="bucket" 
+          :bucket-block="bucket" 
           @click="selectBucket(bucket.id)" 
         />
       </div>
@@ -44,11 +44,13 @@ const bucketSearchList = computed(() => {
 });
 
 const searchInput = ref("");
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const searchInputRef = ref<any>(null);
 const listContainerRef = ref<HTMLElement | null>(null);
 const focusedIndex = ref(-1);
 const bucketRefs = ref<(HTMLElement | null)[]>([]);
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const setBucketRef = (el: any, index: number) => {
   if (el) {
     bucketRefs.value[index] = el;

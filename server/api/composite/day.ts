@@ -5,7 +5,6 @@ import {
 	timeBuckets,
 	timeEntries,
 	timeFlows,
-	timeGoals,
 	timeZones,
 } from "#shared/db/schema";
 import { DateTime } from "luxon";
@@ -14,11 +13,13 @@ import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
 import formatDuration from "~/utils/formatDuration";
 import getDayPercentage from "~/utils/server/getDayPercentage";
 import getActiveGoals from "~/utils/server/getActiveGoals";
+import type { dataGoalStatusType } from "#shared/types/dataGoalStatus.interface";
+import type { dataTimeEntryType } from "#shared/types/dataTimeEntry.interface";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	let { date } = getQuery(event) as { date: string };
+	const { date } = getQuery(event) as { date: string };
 
 	if (date == undefined) {
 		return {
@@ -45,7 +46,7 @@ export default defineEventHandler(async (event) => {
 	dayStart = Math.floor(dayStart);
 	dayEnd = Math.floor(dayEnd);
 
-	let entries = await db
+	const entries: Array<dataTimeEntryType> = await db
 		.select({
 			id: timeEntries.id,
 			start_time: timeEntries.start_time,
@@ -71,7 +72,7 @@ export default defineEventHandler(async (event) => {
 
 	// TODO: Crop first and last entry if the setting is enabled
 
-	let timeFlow = await db
+	const timeFlow = await db
 		.select({
 			id: timeFlows.id,
 			start_time: timeFlows.start_time,
@@ -98,7 +99,7 @@ export default defineEventHandler(async (event) => {
 
 	const timeGoalData = await getActiveGoals(event, Math.floor(dt.endOf("day").toSeconds()));
 
-	let goalStatuses = [];
+	const goalStatuses: Array<dataGoalStatusType> = [];
 
 	for (const timeGoal of timeGoalData) {
 		let sum = 0;

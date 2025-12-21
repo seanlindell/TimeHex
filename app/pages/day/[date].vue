@@ -1,9 +1,10 @@
 <template>
+	<div>
 	<NuxtLink to="/"><UButton class="m-5">Home</UButton></NuxtLink>
 	<UPopover>
 		<UButton class="m-5" label="Calendar" color="neutral" variant="subtle" />
 
-		<template v-slot:content>
+		<template #content>
 			<UCard class="w-80">
 				<!-- @vue-ignore -->
 				<UCalendar v-model="calendar" />
@@ -12,10 +13,10 @@
 	</UPopover>
 
 	<UCard class="m-10">
-		<template v-slot:header>
+		<template #header>
 			<span class="text-2xl font-bold">{{ fomattedDate }}</span>
 		</template>
-		<div v-if="status === 'success'">
+		<div v-if="status === 'success' && data != null">
 			<div
 				style="
 					display: flex;
@@ -99,19 +100,22 @@
 			<div v-else>Error</div>
 		</div>
 	</UCard>
+	</div>
 </template>
 
 <script lang="ts" setup>
 import { CalendarDate } from "@internationalized/date";
 import { DateTime } from "luxon";
+import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
+import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
 
 const route = useRoute();
 const dateString = route.params.date as string;
 
 const [year, month, day] = dateString.split("-").map(Number);
-const calendar = ref(new CalendarDate(year, month, day));
+const calendar = ref(new CalendarDate(year!, month!, day!));
 
-watch(calendar, (newCalendar, oldCalendar) => {
+watch(calendar, (newCalendar, _oldCalendar) => {
 	navigateTo(
 		`/day/${newCalendar.year}-${newCalendar.month}-${newCalendar.day}`,
 	);
@@ -124,8 +128,11 @@ const fomattedDate = DateTime.fromObject({ year, month, day }).toLocaleString(
 const {
 	data: data,
 	status,
-	refresh,
-} = await useFetch<any>("/api/composite/day", {
+} = await useFetch<{
+    entries: dataTimeEntryType[];
+    goalStatuses: dataGoalStatusType[];
+    dayPercentage: number;
+}>("/api/composite/day", {
 	params: {
 		date: dateString,
 	},
@@ -153,15 +160,15 @@ const chartData = computed(() => {
 
 	if (data.value == null) return defaultData;
 
-	const aggregatedMap = new Map<string, any>();
+	const aggregatedMap = new Map<string, { value: number, color: string }>();
 
 	for (const entry of data.value.entries) {
-		let currentValue = aggregatedMap.get(entry.time_bucket_code) || {
+		const currentValue = aggregatedMap.get(entry.time_bucket_code ?? "") || {
 			value: 0,
-			color: entry.time_bucket_color,
+			color: entry.time_bucket_color ?? "#FFFFFF",
 		};
 		currentValue.value += entry.end_time - entry.start_time;
-		aggregatedMap.set(entry.time_bucket_code, currentValue);
+		aggregatedMap.set(entry.time_bucket_code ?? "", currentValue);
 	}
 
 	const result = Array.from(aggregatedMap.entries()).map(([label, value]) => ({

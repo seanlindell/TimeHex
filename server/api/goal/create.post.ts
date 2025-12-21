@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
 		})
 		.returning({ id: timeGoals.id });
 
-	let goalBucketObjects = buckets.map((bucket: number) => {
+	const goalBucketObjects = buckets.map((bucket: number) => {
 		return {
 			time_goal_id: results[0].id,
 			time_bucket_id: bucket,
@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
 	}
 
 
-	let goalRangeObjects = goalRanges.map(
+	const goalRangeObjects = goalRanges.map(
 		(range: typeof timeGoalRanges.$inferSelect) => {
 			return {
 				time_goal_id: results[0].id,

@@ -9,10 +9,10 @@
 						<div class="lg:text-2xl md:text-xl text-sm font-bold text-center">{{ goal.name }}</div>
 					</div>
 					
-					<div class="flex gap-4 justify-end items-center" v-if="goal.favorite">
+					<div v-if="goal.favorite" class="flex gap-4 justify-end items-center">
 						<Icon :style="{color: goal.color}" class="cursor-pointer" name="i-heroicons-solid:star" :size="iconSize" @click="navigateTo(`/goal/${goal.id}`)" />
 					</div>
-					<div class="flex gap-4 justify-end items-center" v-else>
+					<div v-else class="flex gap-4 justify-end items-center">
 						<Icon :style="{color: goal.color}" class="cursor-pointer" name="i-heroicons:star" :size="iconSize" @click="navigateTo(`/goal/${goal.id}`)" />
 					</div>
 				</div>
@@ -22,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-const { data: goals, refresh } = useFetch("/api/goal/all");
+const { data: goals } = useFetch("/api/goal/all");
 
 const iconSize = computed(() => (window !== undefined && window.innerWidth > 768 ? 50 : 25));
 

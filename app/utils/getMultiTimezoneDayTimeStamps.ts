@@ -1,4 +1,4 @@
-import { DateTime } from "luxon";
+import type { DateTime } from "luxon";
 
 export default function (date: DateTime, firstTimezone: string, secondTimezone: string) {
   const startDt = date.setZone(firstTimezone, { keepLocalTime: true });

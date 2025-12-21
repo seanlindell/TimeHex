@@ -6,7 +6,7 @@ import {
 	timeZones,
 	timeFlows,
 } from "#shared/db/schema";
-import { eq, gt, lt, and, asc, sql, ne } from "drizzle-orm";
+import { eq, gt, lt, and, asc, sql } from "drizzle-orm";
 import { DateTime } from "luxon";
 import authorizeRequest from "~/utils/authorizeRequest";
 import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
@@ -15,12 +15,12 @@ import formatDuration from "~/utils/formatDuration";
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	let query = getQuery(event);
+	const query = getQuery(event);
 
 	let startTime = query.startTime?.valueOf() as number;
 	let endTime = query.endTime?.valueOf() as number;
-	let minimumDuration = query.minimumDuration?.valueOf() as number;
-	let date = query.date?.valueOf() as string;
+	const minimumDuration = query.minimumDuration?.valueOf() as number;
+	const date = query.date?.valueOf() as string;
 
 	const userTimezone = await db
 		.select({
@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
 		endTime = Math.floor(dayBoundaries.dayEnd);
 	}
 
-	let entries = await db
+	const entries = await db
 		.select({
 			id: timeEntries.id,
 			start_time: timeEntries.start_time,
@@ -79,7 +79,7 @@ export default defineEventHandler(async (event) => {
 
 	// TODO: Crop first and last entry if the setting is enabled
 
-	let timeFlow = await db
+	const timeFlow = await db
 		.select({
 			id: timeFlows.id,
 			start_time: timeFlows.start_time,
@@ -102,7 +102,7 @@ export default defineEventHandler(async (event) => {
 		}
 	}
 
-	let entriesFormatted = entries.map((entry) => {
+	const entriesFormatted = entries.map((entry) => {
 		return {
 			id: entry.id,
 			start_time: entry.start_time,

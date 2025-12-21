@@ -2,19 +2,19 @@
 	<ClientOnly>
 		<div>
 			<div class="flex justify-center">
-				<UInputNumber style="font-size: 16px;" v-model="minimumMiniutes" class="mt-2" placeholder="Minimum Minutes" />
+				<UInputNumber v-model="minimumMiniutes" style="font-size: 16px;" class="mt-2" placeholder="Minimum Minutes" />
 			</div>
 			<div class="text-sm text-center">Minimum Duration to Show</div>
 
 			<div v-for="entry in entries" :key="entry.id">
 				<EntryBlock
 					v-if="isNaN(minimumMiniutes) || entry.end_time - entry.start_time >= minimumMiniutes * 60"
-					:entryBlock="{
+					:entry-block="{
 						id: entry.id,
 						code: entry.time_bucket_code ?? '',
 						color: entry.time_bucket_color ?? '#000000',
 						description: (entry.description !== '' ? entry.description : entry.time_bucket_name) ?? '',
-						duration: formatDuration(entry.end_time - entry.start_time),
+						duration: formatDuration(entry.end_time - entry.start_time) ?? '',
 						start: DateTime.fromSeconds(entry.start_time)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
@@ -30,13 +30,13 @@
 
 <script setup lang="ts">
 // TODO: Adjust .toLocaleString() use because it is causing hydration errors
+import { DateTime } from "luxon";
+import formatDuration from "~/utils/formatDuration";
+
 const { date } = defineProps<{ date: string }>();
 
 const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";
-
-import { DateTime } from "luxon";
-import formatDuration from "~/utils/formatDuration";
-const { data: entries, status, refresh } = useFetch<timeEntryType[]>(apiUrl);
+const { data: entries } = useFetch<timeEntryType[]>(apiUrl);
 
 const minimumMiniutes = ref(localStorage.getItem("minimumMiniutes") != null ? Number(localStorage.getItem("minimumMiniutes")) : 5);
 

@@ -32,7 +32,7 @@ export default async function (
   .limit(1);
 
   return {
-    startTimeZoneName: startTimeZoneId[0].timezoneName ?? "America/New_York",
-    endTimeZoneName: endTimeZoneId[0].timezoneName ?? "America/New_York",
+    startTimeZoneName: startTimeZoneId[0]!.timezoneName ?? "America/New_York",
+    endTimeZoneName: endTimeZoneId[0]!.timezoneName ?? "America/New_York",
   }
 }

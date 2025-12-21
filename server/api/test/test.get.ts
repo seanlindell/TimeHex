@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
+
 import getActiveGoals from "~/utils/server/getActiveGoals";
 import getTimezonesForDay from "~/utils/server/getTimezonesForDay";
 import { db } from "#shared/db";
@@ -31,7 +33,7 @@ export default defineEventHandler(async (event) => {
 
   const dateTime = DateTime.fromISO(date?.toString() ?? "2025-11-14")
 
-  let data = await calculateDayRecord(event, dateTime);
+  const data = await calculateDayRecord(event, dateTime);
 
   const isoDate = dateTime.toISODate();
   if (isoDate == null)

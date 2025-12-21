@@ -1,14 +1,12 @@
-import { eq, and, gt, lt, sql, asc, isNull, is } from "drizzle-orm";
-import { H3Event } from "h3";
+import { eq, and, gt, lt, sql, asc } from "drizzle-orm";
+import type { H3Event } from "h3";
 import { DateTime } from "luxon";
 import { db } from "#shared/db";
 import {
 	settings,
-	timeZones,
 	timeEntries,
 	timeBuckets,
-	timeFlows,
-	timeGoals,
+	timeFlows
 } from "#shared/db/schema";
 import authorizeRequest from "../authorizeRequest";
 import getMultiTimezoneDayTimeStamps from "../getMultiTimezoneDayTimeStamps";
@@ -33,7 +31,7 @@ export default async function (
 	dayStart = Math.floor(dayStart);
 	dayEnd = Math.floor(dayEnd);
 
-	let entries = await db
+	const entries = await db
 		.select({
 			id: timeEntries.id,
 			start_time: timeEntries.start_time,
@@ -59,7 +57,7 @@ export default async function (
 
 	// TODO: Crop first and last entry if the setting is enabled
 
-	let timeFlow = await db
+	const timeFlow = await db
 		.select({
 			id: timeFlows.id,
 			start_time: timeFlows.start_time,
@@ -76,7 +74,7 @@ export default async function (
 		.leftJoin(timeBuckets, eq(timeFlows.time_bucket_id, timeBuckets.id));
 
 	if (timeFlow.length > 0) {
-		timeFlow[0].end_time = DateTime.now().toSeconds();
+		timeFlow[0]!.end_time = DateTime.now().toSeconds();
 	}
 	// TODO: Only add this if it's the curent day
 	// entries.push(timeFlow[0]);
@@ -87,7 +85,7 @@ export default async function (
 	// TODO: Use a server new util to get the active goals based on goal periods
 	const timeGoalData = await getActiveGoals(event, Math.floor(date.endOf("day").toSeconds()));
 
-	let goalStatuses = [];
+	const goalStatuses = [];
 
 	for (const timeGoal of timeGoalData) {
 		let sum = 0;
@@ -110,8 +108,8 @@ export default async function (
 				break;
 			case "weekdays":
 			case "weekends":
-				timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0].minimum;
-				timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0].maximum;
+				timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.maximum;
 				break;
 			case "monday":
 			case "tuesday":
@@ -120,8 +118,8 @@ export default async function (
 			case "friday":
 			case "saturday":
 			case "sunday":
-				timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1].minimum;
-				timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1].maximum;
+				timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.maximum;
 				break;
 		}
 
@@ -168,7 +166,7 @@ export default async function (
 		.where(eq(settings.user_id, user.id));
 
 
-	if (dayPercentageCalculationType[0].goal_percentage_calculation_type === "weight_per_goal") {
+	if (dayPercentageCalculationType[0]!.goal_percentage_calculation_type === "weight_per_goal") {
 		if (goalStatuses.length === 0) 
 			return {
 				totalPercentage: 0,
@@ -194,7 +192,7 @@ export default async function (
 			};
 	}
 
-	if (dayPercentageCalculationType[0].goal_percentage_calculation_type === "weight_per_minute") {
+	if (dayPercentageCalculationType[0]!.goal_percentage_calculation_type === "weight_per_minute") {
 		if (goalStatuses.length === 0) 
 			return {
 				totalPercentage: 0,

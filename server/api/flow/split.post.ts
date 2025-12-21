@@ -5,8 +5,8 @@ import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	let { splitTimestamp, splitTimeAgo, description, timeBucketId, code } =
-		await readBody(event);
+	let {  timeBucketId } = await readBody(event);
+	const { splitTimestamp, splitTimeAgo, description, code } = await readBody(event);
 
 	// TODO: Validate all user inputs
 	// TODO: Check if the timeBucketId belongs to the user

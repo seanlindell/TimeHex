@@ -8,9 +8,9 @@
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
 				<div class="flex flex-col gap-2">
-					<UInput class="block" type="email" placeholder="email" v-model="email" />
-					<UInput class="block" type="password" placeholder="password" v-model="password" />
-					<UCheckbox class="self-center" type="checkbox" label="Remember me" v-model="rememberMe" />
+					<UInput v-model="email" class="block" type="email" placeholder="email" />
+					<UInput v-model="password" class="block" type="password" placeholder="password" />
+					<UCheckbox v-model="rememberMe" class="self-center" type="checkbox" label="Remember me" />
 					<UButton block class="cursor-pointer" @click="login">Login</UButton>
 					<UButton block to="/signup">Sign Up</UButton>
 				</div>

@@ -1,5 +1,4 @@
 import { DateTime } from "luxon";
-import { dayRecordType } from "~/types/dayRecord.interface";
 import authorizeRequest from "~/utils/authorizeRequest";
 import getDayRecords from "~/utils/server/getDayRecords";
 import getTimezonesForDay from "~/utils/server/getTimezonesForDay";

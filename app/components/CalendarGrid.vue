@@ -3,7 +3,7 @@
     <!-- Calendar Header -->
 
     <div class="flex items-center justify-around mb-6">
-      <div class="text-4xl font-bold text-center" v-if="averagePercentage != null">
+      <div v-if="averagePercentage != null" class="text-4xl font-bold text-center">
         Average Goal Completion: <span :style="'color: ' + getGradientColor(averagePercentage)">{{ averagePercentage.toFixed(2) }}%</span>
       </div>
     </div>
@@ -125,7 +125,7 @@ const calendarDays = computed(() => {
   // startDate.setDate(startDate.getDate() - firstDay.getDay());
   
   const days = new Array<dayDataType>();
-  var currentDate = startDate.value;
+  let currentDate = startDate.value;
 
   const currentDayRecords = dayRecords.value;
   

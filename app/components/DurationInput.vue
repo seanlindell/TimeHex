@@ -2,27 +2,27 @@
 	<div class="duration-input">
 		<template v-if="showHours">
 			<input
+				v-model="hours"
 				class="input"
 				type="text"
-				v-model="hours"
 				@input="validateAndFormat('hours')"
-			/><span>h</span>
+			><span>h</span>
 		</template>
 		<template v-if="showMinutes">
 			<input
+				v-model="minutes"
 				class="input"
 				type="text"
-				v-model="minutes"
 				@input="validateAndFormat('minutes')"
-			/><span>m</span>
+			><span>m</span>
 		</template>
 		<template v-if="showSeconds">
 			<input
+				v-model="seconds"
 				class="input"
 				type="text"
-				v-model="seconds"
 				@input="validateAndFormat('seconds')"
-			/><span>s</span>
+			><span>s</span>
 		</template>
 	</div>
 </template>

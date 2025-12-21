@@ -14,7 +14,7 @@
           <div class="flex flex-col gap-2 p-5 min-w-80">
             <div class="text-lg text-center">{{ user?.username }}</div>
             <UButton block size="xl" class="cursor-pointer" to="/settings" icon="heroicons:cog-6-tooth-solid">Settings</UButton>
-            <UButton block size="xl" class="cursor-pointer" @click.prevent="logout" icon="heroicons:power-solid">Logout</UButton>
+            <UButton block size="xl" class="cursor-pointer" icon="heroicons:power-solid" @click.prevent="logout">Logout</UButton>
             <div class="md:hidden flex flex-col gap-3">
               <hr>
               <UButton block size="xl" class="cursor-pointer" to="/dashboard" icon="heroicons:presentation-chart-bar-solid">Dashboard</UButton>
@@ -37,7 +37,7 @@
 <script lang="ts" setup>
 import { DateTime } from 'luxon';
 
-const { loggedIn, user, session, fetch, clear } = useUserSession();
+const { loggedIn, user, clear } = useUserSession();
 
 const date = DateTime.now();
 const currentDate = ref(date.toFormat("yyyy-MM-dd"));

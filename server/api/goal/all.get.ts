@@ -19,5 +19,5 @@ export default defineEventHandler(async (event) => {
 		.where(and(eq(timeGoals.user_id, user.id), isNull(timeGoalPeriods.end_time)))
 		.leftJoin(timeGoalPeriods, eq(timeGoals.id, timeGoalPeriods.time_goal_id));
 
-	return goals;
+	return goals; // TODO: Convertt weight to number
 });

@@ -6,11 +6,11 @@
 				<UIcon 
 					name="i-heroicons:chevron-down" 
 					size="35"
-					@click="toggleEntriesPannel"
 					:class="[
 						'transition-transform duration-300 cursor-pointer',
 						entriesPannelOpen ? 'rotate-180' : 'rotate-0'
 					]"
+					@click="toggleEntriesPannel"
 				/>
 			</div>
 			<UCollapsible :open="entriesPannelOpen" :unmount-on-hide="false">
@@ -25,7 +25,7 @@
 <script setup>
 import EntryList from "~/components/EntryList.vue";
 
-const { loggedIn, user, session, fetch, clear } = useUserSession();
+const { loggedIn } = useUserSession();
 
 const entriesPannelOpen = ref(true);
 function toggleEntriesPannel() {

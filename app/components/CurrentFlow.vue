@@ -1,6 +1,6 @@
 <template>
 	<ClientOnly>
-		<div :style="borderStyle" class="p-1 rounded-xl border-3 m-0.1 min-w-70" v-if="data?.id">
+		<div v-if="data?.id" :style="borderStyle" class="p-1 rounded-xl border-3 m-0.1 min-w-70">
 			<div class="flex justify-between gap-1.5 items-center">
 				<div class="flex gap-3 items-center">
 					<div class="text-3xl font-bold" :style="'color: ' + data?.time_bucket_color">{{ data?.code }}</div>
@@ -19,13 +19,13 @@
 								<UTabs :items="tabItems" class="p-2"> 
 									<template #new >
 										<div>
-											<BucketSelector @bucketSelected="(bucketId: number) => startNewTimer(bucketId)" :buckets="buckets" />
+											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => startNewTimer(bucketId)" />
 										</div>
 									</template>
 
 									<template #adjust >
 										<div>
-											<BucketSelector @bucketSelected="(bucketId: number) => replaceTimerBucket(bucketId)" :buckets="buckets" />
+											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => replaceTimerBucket(bucketId)" />
 										</div>
 									</template>
 								</UTabs>
@@ -37,14 +37,14 @@
 				</div>
 			</div>
 		</div>
-		<div class="flex gap-3 items-center" v-else>
+		<div v-else class="flex gap-3 items-center">
 			<h3>No Current Timer</h3>
 			<UPopover>
 				<Icon class="cursor-pointer" name="i-heroicons:plus-circle" :size="38" />
 				<template #content>
 					<div class="w-120">
 						<div>
-							<BucketSelector @bucketSelected="(bucketId: number) => startNewTimer(bucketId)" :buckets="buckets" />
+							<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => startNewTimer(bucketId)" />
 						</div>
 					</div>
 				</template>
@@ -57,7 +57,7 @@
 import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 
-const { data: buckets, refresh: refreshBuckets } = useFetch<timeBucketType[]>("/api/bucket/all");
+const { data: buckets } = useFetch<timeBucketType[]>("/api/bucket/all");
 
 function formatTwoDigits(number: number) {
 	return number.toString().padStart(2, "0");
@@ -102,7 +102,7 @@ const displayTime = computed(() => {
 });
 
 async function startNewTimer(bucketId: number) {
-	const response = await $fetch("/api/flow/new", {
+	await $fetch("/api/flow/new", {
 		method: "POST",
 		body: {
 			timeBucketId: bucketId,
@@ -115,7 +115,7 @@ async function startNewTimer(bucketId: number) {
 }
 
 async function replaceTimerBucket(bucketId: number) {
-	const response = await $fetch("/api/flow/replace", {
+	await $fetch("/api/flow/replace", {
 		method: "POST",
 		body: {
 			timeBucketId: bucketId,
@@ -128,7 +128,7 @@ async function replaceTimerBucket(bucketId: number) {
 }
 
 async function stopFlow() {
-	const response = await $fetch("/api/flow/stop", {
+	await $fetch("/api/flow/stop", {
 		method: "POST",
 	});
 

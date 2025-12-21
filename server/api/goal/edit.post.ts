@@ -1,6 +1,6 @@
 import { timeGoals, timeGoalBuckets, timeGoalRanges, timeGoalPeriods } from "#shared/db/schema";
 import { db } from "#shared/db/index";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
 		favorite: favorite,
 	}).returning();
 
-	let goalBucketObjects = buckets.map((bucket: number) => {
+	const goalBucketObjects = buckets.map((bucket: number) => {
 		return {
 			time_goal_id: newGoal[0].id,
 			time_bucket_id: bucket,
@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
 		await db.insert(timeGoalBuckets).values(goalBucketObjects);
 	}
 
-	let goalRangeObjects = goalRanges.map(
+	const goalRangeObjects = goalRanges.map(
 		(range: typeof timeGoalRanges.$inferSelect) => {
 			return {
 				time_goal_id: newGoal[0].id,

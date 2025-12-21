@@ -1,5 +1,5 @@
 import type { User } from "#auth-utils";
-import { H3Event } from "h3";
+import type { H3Event } from "h3";
 import { db } from "#shared/db/index";
 import { users } from "#shared/db/schema";
 import { eq } from "drizzle-orm";
@@ -17,10 +17,10 @@ export default async function (event: H3Event): Promise<User> {
 			.where(eq(users.api_key, apiKey));
 
 		if (user.length > 0) {
-			let returnUser: User = {
-				id: user[0].id,
-				username: user[0].name,
-				email: user[0].email,
+			const returnUser: User = {
+				id: user[0]!.id,
+				username: user[0]!.name,
+				email: user[0]!.email,
 			};
 
 			return returnUser;

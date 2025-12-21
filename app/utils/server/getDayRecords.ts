@@ -1,4 +1,4 @@
-import { H3Event } from "h3";
+import type { H3Event } from "h3";
 import { DateTime } from "luxon";
 import { settings, timeZones, dayRecords, dayRecordGoalInstances, timeGoals } from "#shared/db/schema";
 import authorizeRequest from "../authorizeRequest";
@@ -32,7 +32,7 @@ export default async function (
     .leftJoin(timeZones, eq(settings.timezone_id, timeZones.id))
     .where(eq(settings.user_id, user.id));
 
-  const now = DateTime.now().setZone(userTimezone[0].timezoneName ?? "America/New_York");
+  const now = DateTime.now().setZone(userTimezone[0]!.timezoneName ?? "America/New_York");
 
   if (date.startOf("day") > now) {
     await clearDayRecord(user, date);
@@ -47,7 +47,7 @@ export default async function (
     return await calculateLiveDayRecord(event, date);
   }
   else {
-    let cachedDayStats = await getCachedDayRecord(user, event, date);
+    const cachedDayStats = await getCachedDayRecord(user, event, date);
     if (forceUpdate || cachedDayStats.totalPercentage == null) { 
       return createOrUpdateDayRecord(user, event, date);
     }
@@ -95,12 +95,12 @@ async function getCachedDayRecord(user: User, event: H3Event, date: DateTime) {
       .leftJoin(timeGoals, eq(dayRecordGoalInstances.time_goal_id, timeGoals.id))
       .where(
         and(
-          eq(dayRecordGoalInstances.day_record_id, dayRecord[0].id),
+          eq(dayRecordGoalInstances.day_record_id, dayRecord[0]!.id),
         )
       );
 
   return {
-    totalPercentage: Number(dayRecord[0].percentage),
+    totalPercentage: Number(dayRecord[0]!.percentage),
     goalStatuses: goalStatuses,
   }
 }
@@ -131,7 +131,7 @@ async function createOrUpdateDayRecord(user: User, event: H3Event, date: DateTim
     await db
       .delete(dayRecordGoalInstances)
       .where(
-        eq(dayRecordGoalInstances.day_record_id, existingRecord[0].id)
+        eq(dayRecordGoalInstances.day_record_id, existingRecord[0]!.id)
       );
 
     await db
@@ -139,7 +139,7 @@ async function createOrUpdateDayRecord(user: User, event: H3Event, date: DateTim
       .where(
         and(
           eq(dayRecords.user_id, user.id),
-          eq(dayRecords.id, existingRecord[0].id)
+          eq(dayRecords.id, existingRecord[0]!.id)
         )
       );
   }
@@ -161,7 +161,7 @@ async function createOrUpdateDayRecord(user: User, event: H3Event, date: DateTim
     .values(
       newRecord.goalStatuses.map((goalStatus) => {
         return {
-          day_record_id: insertedNewDayRecord[0].id,
+          day_record_id: insertedNewDayRecord[0]!.id,
           time_goal_id: goalStatus.goalId,
           time_goal_exception: false,
           last_updated: DateTime.now().toISO({ includeOffset: false }),
@@ -199,7 +199,7 @@ async function clearDayRecord(user: User, date: DateTime) {
     await db
       .delete(dayRecordGoalInstances)
       .where(
-        eq(dayRecordGoalInstances.day_record_id, existingRecord[0].id)
+        eq(dayRecordGoalInstances.day_record_id, existingRecord[0]!.id)
       );
 
     await db
@@ -207,7 +207,7 @@ async function clearDayRecord(user: User, date: DateTime) {
       .where(
         and(
           eq(dayRecords.user_id, user.id),
-          eq(dayRecords.id, existingRecord[0].id)
+          eq(dayRecords.id, existingRecord[0]!.id)
         )
       );
   }

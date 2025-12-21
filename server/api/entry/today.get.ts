@@ -3,8 +3,7 @@ import {
 	timeEntries,
 	timeBuckets,
 	settings,
-	timeZones,
-	timeFlows,
+	timeZones
 } from "#shared/db/schema";
 import { eq, gt, and, asc } from "drizzle-orm";
 import { DateTime } from "luxon";
@@ -37,7 +36,7 @@ export default defineEventHandler(async (event) => {
 		finalTimeZone,
 	);
 
-	let entries = await db
+	const entries = await db
 		.select({
 			id: timeEntries.id,
 			start_time: timeEntries.start_time,
@@ -63,7 +62,7 @@ export default defineEventHandler(async (event) => {
 		entries[0].start_time = dayStart;
 	}
 
-	let entriesFormatted = entries.map((entry) => {
+	const entriesFormatted = entries.map((entry) => {
 		return {
 			id: entry.id,
 			start_time: entry.start_time,

@@ -1,10 +1,8 @@
-import { H3Event } from "h3";
+import type { H3Event } from "h3";
 import { db } from "#shared/db";
 import { timeGoalPeriods, timeGoals } from "#shared/db/schema";
-import { eq, and, or, gt, lt, gte, isNull, lte, inArray } from "drizzle-orm";
+import { eq, and, or, gt, isNull, lte, inArray } from "drizzle-orm";
 import authorizeRequest from "../authorizeRequest";
-import type { fullTimeGoalType } from "~/types/fullTimeGoal.interface";
-
 
 export default async function (
 	event: H3Event,

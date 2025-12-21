@@ -3,14 +3,14 @@
 		Edit Entry
 		<div>
 			<USelect
+				v-model="entry.time_bucket_id"
 				:items="buckets"
 				value-key="id"
 				label-key="name"
-				v-model="entry.time_bucket_id"
-			></USelect>
+			/>
 		</div>
 		<div class="my-3">
-			<UInput type="number" v-model="entry.start_time">
+			<UInput v-model="entry.start_time" type="number">
 				<label
 					class="pointer-events-none absolute left-0 -top-2.5 text-(--ui-text-highlighted) text-xs font-medium px-1.5 transition-all peer-focus:-top-2.5 peer-focus:text-(--ui-text-highlighted) peer-focus:text-xs peer-focus:font-medium peer-placeholder-shown:text-sm peer-placeholder-shown:text-(--ui-text-dimmed) peer-placeholder-shown:top-1.5 peer-placeholder-shown:font-normal"
 				>
@@ -19,7 +19,7 @@
 			</UInput>
 		</div>
 		<div class="my-3">
-			<UInput type="number" v-model="entry.end_time">
+			<UInput v-model="entry.end_time" type="number">
 				<label
 					class="pointer-events-none absolute left-0 -top-2.5 text-(--ui-text-highlighted) text-xs font-medium px-1.5 transition-all peer-focus:-top-2.5 peer-focus:text-(--ui-text-highlighted) peer-focus:text-xs peer-focus:font-medium peer-placeholder-shown:text-sm peer-placeholder-shown:text-(--ui-text-dimmed) peer-placeholder-shown:top-1.5 peer-placeholder-shown:font-normal"
 				>

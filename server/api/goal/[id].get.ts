@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
 		};
 	}
 
-	let buckets = [];
+	const buckets = [];
 
 	for (let i = 0; i < rows.length; i++) {
 		if (rows[i].buckets?.id != null) {
@@ -45,11 +45,11 @@ export default defineEventHandler(async (event) => {
 		}
 	}
 
-	let goal = {
+	const goal: dataTimeGoalType = {
 		id: rows[0].goal.id,
 		name: rows[0].goal.name,
 		code: rows[0].goal.code,
-		weight: rows[0].goal.weight,
+		weight: Number(rows[0].goal.weight),
 		color: rows[0].goal.color,
 		user_id: rows[0].goal.user_id,
 		favorite: rows[0].goal.favorite,

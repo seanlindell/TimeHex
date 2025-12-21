@@ -10,36 +10,18 @@
   </div>
 </template>
 
-<script setup>
-const props = defineProps({
-  bucketBlock: {
-    default: {
-      id: 0,
-      name: "",
-      code: "",
-      color: "#000000",
-    },
-  }
-});
+<script lang="ts" setup>
+const props = defineProps<{
+  bucketBlock: timeBucketType
+}>();
 
-function editBucket(bucketId) {
+function editBucket(bucketId: number | undefined) {
+  if (!bucketId) return;
 	navigateTo(`/bucket/${bucketId}`);
-}
-
-async function startTimer() {
-	const response = await $fetch("/api/flow/new", {
-		method: "POST",
-		body: {
-			timeBucketId: props.bucketBlock.id,
-		},
-	});
-
-	await refreshNuxtData();
 }
 
 const borderStyle = computed(() => ({
   borderColor: props.bucketBlock.color,
 }));
 
-const iconSize = computed(() => (window !== undefined && window.innerWidth > 768 ? 50 : 25));
 </script>

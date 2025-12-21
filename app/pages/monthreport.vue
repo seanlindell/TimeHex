@@ -7,8 +7,8 @@
     <ClientOnly>
       <div class="flex items-center justify-around">
         <button 
-          @click="previousMonth"
           class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
+          @click="previousMonth"
         >
           <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M15 19l-7-7 7-7" />
@@ -21,8 +21,8 @@
         </div>
         
         <button 
-          @click="nextMonth"
           class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
+          @click="nextMonth"
         >
           <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M9 5l7 7-7 7" />

@@ -10,15 +10,15 @@
 		<div>
 			<div>
 				Name:
-				<input type="text" v-model="bucket.name" placeholder="Bucket Name" />
+				<input v-model="bucket.name" type="text" placeholder="Bucket Name" >
 			</div>
 			<div>
 				Code:
-				<input type="text" v-model="bucket.code" placeholder="Bucket Code" />
+				<input v-model="bucket.code" type="text" placeholder="Bucket Code" >
 			</div>
 			<div>
 				Color:
-				<input type="color" v-model="bucket.color" placeholder="Bucket Color" />
+				<input v-model="bucket.color" type="color" placeholder="Bucket Color" >
 			</div>
 
 			<div class="flex items-space-between gap-x-2">
@@ -30,7 +30,7 @@
 </template>
 
 <script lang="ts" setup>
-import type { timeBucketType } from '~/types/timeBucket.interface';
+import type { timeBucketType } from '#shared/types/timeBucket.interface';
 
 const loading = ref(true);
 const route = useRoute();
@@ -38,8 +38,8 @@ const bucket = ref<timeBucketType>({
 	name: "",
 	code: "",
 	color: "#FFFFFF",
-	id: null,
-	user_id: null
+	id: 0,
+	user_id: 0
 });
 
 onMounted(async () => {

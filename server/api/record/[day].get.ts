@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
     };
   }
 
-  let dayRecord = await getDayRecords(event, day);
+  const dayRecord = await getDayRecords(event, day);
 
   return dayRecord;
 })

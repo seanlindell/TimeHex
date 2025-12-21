@@ -1,6 +1,6 @@
 import { db } from "#shared/db/index";
-import { timeBuckets, timeGoals, timeGoalRanges } from "#shared/db/schema";
-import { eq, and } from "drizzle-orm";
+import { timeGoals, timeGoalRanges } from "#shared/db/schema";
+import { eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {

@@ -1,11 +1,11 @@
 import { timeGoals, timeGoalPeriods } from "#shared/db/schema";
 import { db } from "#shared/db/index";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { id, name, code, color, weight, favorite, buckets, goalRanges } =
+	const { id } =
 		await readBody(event);
 
 	const goal = await db.select().from(timeGoals).where(eq(timeGoals.id, id));

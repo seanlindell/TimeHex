@@ -6,8 +6,8 @@
     <span :style="'color: ' + getGradientColor(dayRecord?.totalPercentage ?? 0)" class="text-lg font-bold text-center">
       {{ dayRecord?.totalPercentage.toFixed(2) }}%
     </span>
-    <v-for v-if="dayRecord?.goalStatuses" v-for="goal in dayRecord.goalStatuses" :key="goal.name">
-      <span class="text-xs font-bold" :style="'color: ' + goal.color">
+    <v-for v-for="goal in dayRecord.goalStatuses"  :key="goal.name">
+      <span v-if="dayRecord?.goalStatuses" class="text-xs font-bold" :style="'color: ' + goal.color">
         {{ goal.code }} - {{ formatDuration(goal.duration) }}: {{ getGoalStatus(goal) }}
       </span>
     </v-for>
@@ -17,7 +17,7 @@
 <script lang="ts" setup>
 import type { DateTime } from 'luxon';
 
-const props = defineProps<{
+const _props = defineProps<{
   dayRecord: dayRecordType | undefined,
   date: DateTime
 }>();

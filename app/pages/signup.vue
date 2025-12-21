@@ -8,10 +8,10 @@
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
 				<div class="flex flex-col gap-2">
-					<UInput type="text" placeholder="name" v-model="username" />
-					<UInput type="email" placeholder="email" v-model="email" />
-					<UInput type="password" placeholder="password" v-model="password" />
-					<UInput type="password" placeholder="invitation code" v-model="invitationCode" />
+					<UInput v-model="username" type="text" placeholder="name" />
+					<UInput v-model="email" type="email" placeholder="email" />
+					<UInput v-model="password" type="password" placeholder="password" />
+					<UInput v-model="invitationCode" type="password" placeholder="invitation code" />
 					<UButton block @click.prevent="onSubmit">Sign Up</UButton>
 					<UButton block class="cursor-pointer" to="/login">Sign In</UButton>
 				</div>

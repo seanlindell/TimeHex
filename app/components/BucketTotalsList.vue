@@ -1,6 +1,6 @@
 <template>
   <div v-if="bucketTotals != null" class="flex gap-2 flex-wrap justify-center">
-    <div v-for="bucket in bucketTotals">
+    <div v-for="bucket in bucketTotals" :key="bucket.time_bucket_id">
       <div :style="{ 'border-color': bucket.color ?? '#FFFFFF' }" class="flex flex-col gap-0.5 rounded-xl border-3 md:m-2 m-0.5 md:p-3 p-1.5">
         <div :style="'color: ' + bucket.color" class="items-start md:text-2xl text-xl font-bold">
           {{ bucket.name }}
@@ -24,15 +24,15 @@ const props = defineProps<{
   month: number
 }>();
 
-var startDate = computed(() => {
+const startDate = computed(() => {
   return DateTime.fromObject({ year: props.year, month: props.month, day: 1 }).toISODate();
 });
 
-var endDate = computed(() => {
+const endDate = computed(() => {
   return DateTime.fromObject({ year: props.year, month: props.month, day: 1 }).endOf("month").toISODate();
 });
 
-var daysInMonth = computed(() => {
+const daysInMonth = computed(() => {
 
   const totalDays = DateTime.fromObject({ year: props.year, month: props.month, day: 1 }).daysInMonth;
 

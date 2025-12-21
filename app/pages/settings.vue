@@ -7,8 +7,8 @@
 				<option disabled>Select a Timezone</option>
 				<option
 					v-for="option in timeZoneOptions"
-					:value="option.id"
 					:key="option.id"
+					:value="option.id"
 				>
 					{{ option.name }}
 				</option>
@@ -40,6 +40,9 @@
 </template>
 
 <script lang="ts" setup>
+import type { dataSettingsType } from "~~/shared/types/dataSettings.interface";
+import type { dataTimezoneType } from "~~/shared/types/dataTimezone.interface";
+
 const loading = ref(true);
 const userSettings = ref({
 	user_id: 0,
@@ -48,7 +51,6 @@ const userSettings = ref({
 	goal_percentage_calculation_type: "weight_per_goal"
 });
 const timeZoneOptions = ref([{ id: 0, name: "Select a Timezone" }]);
-const { loggedIn, user, session, fetch, clear } = useUserSession();
 const apiKeyResponse = ref("");
 
 const entryBelongingOptions = 
@@ -65,8 +67,8 @@ const goalPercentageOptions =
 ]
 
 onMounted(async () => {
-	userSettings.value = await $fetch(`/api/user/settings`);
-	timeZoneOptions.value = await $fetch(`/api/utilities/timezones`);
+	userSettings.value = await $fetch<dataSettingsType>(`/api/user/settings`);
+	timeZoneOptions.value = await $fetch<dataTimezoneType[]>(`/api/utilities/timezones`);
 
 	loading.value = false;
 });

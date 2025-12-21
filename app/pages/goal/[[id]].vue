@@ -10,15 +10,15 @@
 		<div>
 			<div>
 				Name:
-				<input type="text" v-model="goal.name" placeholder="Goal Name" />
+				<input v-model="goal.name" type="text" placeholder="Goal Name" >
 			</div>
 			<div>
 				Code:
-				<input type="text" v-model="goal.code" placeholder="Goal Code" />
+				<input v-model="goal.code" type="text" placeholder="Goal Code" >
 			</div>
 			<div>
 				Color:
-				<input type="color" v-model="goal.color" placeholder="Goal Color" />
+				<input v-model="goal.color" type="color" placeholder="Goal Color" >
 			</div>
 			<div>
 				Weight:
@@ -46,8 +46,8 @@
 							Minimum:
 							<UInput
 								v-if="range.minimum !== null"
-								type="number"
 								v-model="range.minimum"
+								type="number"
 							/>
 							<UButton
 								v-if="range.minimum === null"
@@ -56,8 +56,8 @@
 							>
 							<UButton
 								v-if="range.minimum !== null"
-								@click="(range.minimum = null)"
 								color="error"
+								@click="(range.minimum = null)"
 								>Remove</UButton
 							>
 						</div>
@@ -65,8 +65,8 @@
 							Maximum:
 							<UInput
 								v-if="range.maximum !== null"
-								type="number"
 								v-model="range.maximum"
+								type="number"
 							/>
 							<UButton
 								v-if="range.maximum === null"
@@ -75,8 +75,8 @@
 							>
 							<UButton
 								v-if="range.maximum !== null"
-								@click="(range.maximum = null)"
 								color="error"
+								@click="(range.maximum = null)"
 								>Remove</UButton
 							>
 						</div>
@@ -120,23 +120,25 @@
 </template>
 
 <script setup lang="ts">
-import { timeBuckets, timeGoalRanges, goalTimeTypeEnum } from "#shared/db/schema";
+import type { dataTimeBucketType } from "~~/shared/types/dataTimeBucket.interface";
+import type { dataTimeGoalRangeType } from "~~/shared/types/dataTimeGoalRange.interface";
+import type { dataTimeGoalType } from "~~/shared/types/dataTimeGoal.interface";
 
 const loading = ref(true);
 const route = useRoute();
-const goal = ref({
+const goal = ref<dataTimeGoalType>({
 	name: "",
 	code: "",
 	color: "#FFFFFF",
 	weight: 1,
-	id: null,
-	user_id: null,
+	id: 0,
+	user_id: 0,
 	favorite: false,
 	buckets: new Array<number>(),
 });
 const excludedBucketIds = ref(new Array<number>());
-const allBuckets = ref(new Array<typeof timeBuckets.$inferSelect>());
-const goalRanges = ref(new Array<typeof timeGoalRanges.$inferSelect>());
+const allBuckets = ref(new Array<dataTimeBucketType>());
+const goalRanges = ref(new Array<dataTimeGoalRangeType>());
 goalRanges.value.push({
 	id: 0,
 	time_goal_id: 0,
@@ -222,7 +224,7 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 					time_goal_id: 0,
 					minimum: 0,
 					maximum: 0,
-					time_type: daysOfWeek[i],
+					time_type: daysOfWeek[i]!,
 				});
 			}
 			break;
@@ -230,7 +232,7 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 });
 
 onMounted(async () => {
-	allBuckets.value = await $fetch("/api/bucket/all");
+	allBuckets.value = await $fetch<dataTimeBucketType[]>("/api/bucket/all");
 
 	if (!route.params.id) {
 		excludedBucketIds.value = allBuckets.value.map((bucket) => bucket.id);
@@ -240,20 +242,20 @@ onMounted(async () => {
 		return;
 	}
 
-	goal.value = await $fetch(`/api/goal/${route.params.id}`);
+	goal.value = await $fetch<dataTimeGoalType>(`/api/goal/${route.params.id}`);
 	allBuckets.value.forEach((bucket) => {
 		if (!goal.value.buckets.includes(bucket.id)) {
 			excludedBucketIds.value.push(bucket.id);
 		}
 	});
 
-	goalRanges.value = await $fetch(`/api/goal/ranges/${route.params.id}`);
+	goalRanges.value = await $fetch<dataTimeGoalRangeType[]>(`/api/goal/ranges/${route.params.id}`);
 	if (goalRanges.value.length > 0) {
-		if (goalRanges.value[0].time_type === "all_days")
+		if (goalRanges.value[0]!.time_type === "all_days")
 			goalType.value = "alldays";
 		else if (
-			goalRanges.value[0].time_type === "weekdays" ||
-			goalRanges.value[0].time_type === "weekends"
+			goalRanges.value[0]!.time_type === "weekdays" ||
+			goalRanges.value[0]!.time_type === "weekends"
 		)
 			goalType.value = "weekend";
 		else goalType.value = "seperate";
@@ -272,11 +274,13 @@ onMounted(async () => {
 	loading.value = false;
 });
 
-function getBucketValue(bucketId: number) {
+function getBucketValue(bucketId: number | undefined) {
+	if (bucketId == null) return null;
 	return allBuckets.value.find((bucket) => bucket.id === bucketId);
 }
 
-function removeBucket(bucketId: number) {
+function removeBucket(bucketId: number | undefined) {
+	if (bucketId == null) return;
 	goal.value.buckets.splice(goal.value.buckets.indexOf(bucketId), 1);
 	excludedBucketIds.value.push(bucketId);
 }

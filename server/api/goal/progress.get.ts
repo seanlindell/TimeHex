@@ -3,12 +3,11 @@ import formatDuration from "~/utils/formatDuration";
 import { db } from "#shared/db/index";
 import {
 	timeEntries,
-	timeGoals,
 	settings,
 	timeZones,
 	timeFlows,
 } from "#shared/db/schema";
-import { gt, lt, eq, and } from "drizzle-orm";
+import { gt, eq, and } from "drizzle-orm";
 import { DateTime } from "luxon";
 import getActiveGoals from "~/utils/server/getActiveGoals";
 
@@ -28,7 +27,7 @@ export default defineEventHandler(async (event) => {
 	const dt = DateTime.now().setZone(userTimeZone ?? "America/New_York");
 	const dtStart = dt.startOf("day").toSeconds();
 
-	let userTimeEntries = await db
+	const userTimeEntries = await db
 		.select()
 		.from(timeEntries)
 		.where(
@@ -54,7 +53,7 @@ export default defineEventHandler(async (event) => {
 
 	const timeGoalData = await getActiveGoals(event);
 
-	let goalStatuses = [];
+	const goalStatuses = [];
 
 	for (const timeGoal of timeGoalData) {
 		let sum = 0;
