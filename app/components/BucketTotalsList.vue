@@ -2,13 +2,13 @@
   <div v-if="bucketTotals != null" class="flex gap-2 flex-wrap justify-center">
     <div v-for="bucket in bucketTotals" :key="bucket.time_bucket_id">
       <div :style="{ 'border-color': bucket.color ?? '#FFFFFF' }" class="flex flex-col gap-0.5 rounded-xl border-3 md:m-2 m-0.5 md:p-3 p-1.5">
-        <div :style="'color: ' + bucket.color" class="items-start md:text-2xl text-xl font-bold">
+        <div :style="'color: ' + bucket.color" class="items-start md:text-2xl text-lg font-bold">
           {{ bucket.name }}
         </div>
 
         <div class="flex flex-col align-baseline">
-          <div><span class="font-bold md:text-2xl">{{ Math.round(bucket.totalDuration / ( 3600 )) }}</span> Hours Total</div>
-          <div><span class="font-bold md:text-2xl">{{ (bucket.totalDuration / ( 3600 * (daysInMonth ?? 30 ))).toFixed(1) }}</span> Hours Average</div>
+          <div class="text-sm md:text-lg"><span class="font-bold md:text-2xl">{{ Math.round(bucket.totalDuration / ( 3600 )) }}</span> Hours Total</div>
+          <div class="text-sm md:text-lg"><span class="font-bold md:text-2xl">{{ (bucket.totalDuration / ( 3600 * (daysInMonth ?? 30 ))).toFixed(1) }}</span> Hours Average</div>
         </div>
       </div>
     </div>
