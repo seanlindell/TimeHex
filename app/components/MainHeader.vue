@@ -5,7 +5,7 @@
     </div>
     
     <div v-if="loggedIn" class="flex items-center gap-2">
-      <UPopover>
+      <UPopover v-model:open="isOpen">
         <UButton color="neutral" variant="subtle" > 
           <Icon name="i-heroicons:user-circle" size="35" />
         </UButton>
@@ -42,6 +42,14 @@ const { loggedIn, user, clear } = useUserSession();
 const date = DateTime.now();
 const currentDate = ref(date.toFormat("yyyy-MM-dd"));
 const daySummaryLink = ref(`/day/${currentDate.value}`);
+
+const router = useRouter();
+
+const isOpen = ref(false);
+
+router.beforeEach(() => {
+  isOpen.value = false;
+});
 
 const logout = async () => {
 	await clear();
