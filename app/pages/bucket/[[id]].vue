@@ -1,78 +1,80 @@
 <template>
 	<div v-show="!loading">
-		<div v-if="bucket.id">
-			<h1>Edit Bucket - {{ bucket.name }}</h1>
-		</div>
-		<div v-else>
-			<h1>Create Bucket</h1>
-		</div>
+		<div class="m-4">
+			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
+				<div class="text-2xl"> {{ formState.id ? "Edit Bucket" : "Create Bucket" }}</div>
 
-		<div>
-			<div>
-				Name:
-				<input v-model="bucket.name" type="text" placeholder="Bucket Name" >
-			</div>
-			<div>
-				Code:
-				<input v-model="bucket.code" type="text" placeholder="Bucket Code" >
-			</div>
-			<div>
-				Color:
-				<input v-model="bucket.color" type="color" placeholder="Bucket Color" >
-			</div>
+				<UFormField label="Name" name="name" placeholder="Bucket Name" size="xl"> 
+					<UInput v-model="formState.name" />
+				</UFormField>
+				<UFormField label="Code" name="code" placeholder="Bucket Code" size="xl">
+					<UInput v-model="formState.code" />
+				</UFormField>
+				<UFormField label="Color" name="color" size="xl">
+					<UColorPicker v-model="formState.color" />
+				</UFormField>
 
-			<div class="flex items-space-between gap-x-2">
-				<UButton class="cursor-pointer" @click="cancel">Cancel</UButton>
-				<UButton class="cursor-pointer" @click="save">Save</UButton>
-			</div>
+				<UButton size="xl" class="cursor-pointer" type="submit">Save</UButton>
+			</UForm>
 		</div>
 	</div>
 </template>
 
 <script lang="ts" setup>
 import type { timeBucketType } from '#shared/types/timeBucket.interface';
+import type { FormError, FormSubmitEvent } from '@nuxt/ui'
+import { UColorPicker, UFormField } from '#components'
 
 const loading = ref(true);
 const route = useRoute();
-const bucket = ref<timeBucketType>({
-	name: "",
-	code: "",
-	color: "#FFFFFF",
-	id: 0,
-	user_id: 0
-});
 
-onMounted(async () => {
-	if (!route.params.id) {
-		loading.value = false;
-		return;
-	}
-	bucket.value = await $fetch<timeBucketType>(`/api/bucket/${route.params.id}`);
-	loading.value = false;
-});
+const formState = reactive<{
+	id: number | undefined;
+	name: string | undefined;
+	code: string | undefined;
+	color: string | undefined;
+}>({
+	id: undefined,
+	name: undefined,
+	code: undefined,
+	color: undefined
+})
 
-async function save() {
+type Schema = typeof formState
+
+function validate(state: Partial<Schema>): FormError[] {
+	console.log(state)
+  const errors = []
+  if (!state.name) errors.push({ name: 'name', message: 'Required' })
+  if (!state.code) errors.push({ name: 'code', message: 'Required' })
+  if (state.code?.length != 3 && state.code?.length != 4) errors.push({ name: 'code', message: 'Must be 3 or 4 capital letters' })
+  if (state.code?.toUpperCase() !== state.code) errors.push({ name: 'code', message: 'Must be 3 or 4 capital letters' })
+  if (!state.color) errors.push({ name: 'color', message: 'Required' })
+  return errors
+}
+
+async function onSubmit(event: FormSubmitEvent<Schema>) {
+	console.log(event.data);
+
 	let response;
-	if (!bucket.value.id) {
+	if (!event.data.id) {
 		response = await $fetch("/api/bucket/create", {
 			method: "POST",
 			body: {
-				name: bucket.value.name,
-				code: bucket.value.code,
-				color: bucket.value.color,
-				user_id: bucket.value.user_id,
+				name: event.data.name,
+				code: event.data.code,
+				color: event.data.color
 			},
 		});
 	}
-	if (bucket.value.id) {
+	if (event.data.id) {
 		response = await $fetch("/api/bucket/edit", {
 			method: "POST",
 			body: {
-				id: bucket.value.id,
-				name: bucket.value.name,
-				code: bucket.value.code,
-				color: bucket.value.color,
-				user_id: bucket.value.user_id,
+				id: event.data.id,
+				name: event.data.name,
+				code: event.data.code,
+				color: event.data.color
 			},
 		});
 	}
@@ -82,9 +84,19 @@ async function save() {
 	}
 }
 
-function cancel() {
-	navigateTo("/buckets");
-}
+onMounted(async () => {
+	if (!route.params.id) {
+		loading.value = false;
+		return;
+	}
+	const rawData = await $fetch<timeBucketType>(`/api/bucket/${route.params.id}`);
+	formState.id = rawData.id;
+	formState.name = rawData.name;
+	formState.code = rawData.code;
+	formState.color = rawData.color;
+	loading.value = false;
+});
+
 </script>
 
 <style></style>

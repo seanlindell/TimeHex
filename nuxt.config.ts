@@ -17,6 +17,7 @@ export default defineNuxtConfig({
 				 "@nuxt/icon",
 				 "@nuxt/ui",
 				 "@nuxt/eslint",
+				 "@nuxtjs/tailwindcss",
 				],
 				css: ["~/assets/css/main.css"],
 });
