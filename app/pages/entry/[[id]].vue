@@ -51,8 +51,8 @@ type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
   const errors = []
-  if (state.startTime == undefined) errors.push({ name: 'startTime', message: 'Required' })
-  if (state.endTime == undefined) errors.push({ name: 'endTime', message: 'Required' })
+  if (!state.startTime) errors.push({ name: 'startTime', message: 'Required' })
+  if (!state.endTime) errors.push({ name: 'endTime', message: 'Required' })
   if (errors.length > 0) return errors;
   // eslint-disable-next-line @typescript-eslint/ban-ts-comment
   // @ts-ignore
