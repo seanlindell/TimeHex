@@ -14,7 +14,7 @@
 					<UColorPicker v-model="formState.color" />
 				</UFormField>
 
-				<UButton size="xl" class="cursor-pointer" type="submit">Save</UButton>
+				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 			</UForm>
 		</div>
 	</div>
@@ -26,6 +26,8 @@ import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 import { UColorPicker, UFormField } from '#components'
 
 const loading = ref(true);
+const submitting = ref(false);
+
 const route = useRoute();
 
 const formState = reactive<{
@@ -43,7 +45,6 @@ const formState = reactive<{
 type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
-	console.log(state)
   const errors = []
   if (!state.name) errors.push({ name: 'name', message: 'Required' })
   if (!state.code) errors.push({ name: 'code', message: 'Required' })
@@ -54,8 +55,7 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
-	console.log(event.data);
-
+	submitting.value = true;
 	let response;
 	if (!event.data.id) {
 		response = await $fetch("/api/bucket/create", {
@@ -80,6 +80,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	}
 
 	if (response?.statusCode === 200) {
+		submitting.value = false;
 		navigateTo("/buckets");
 	}
 }

@@ -1,85 +1,93 @@
 <template>
 	<div v-if="!loading">
-		Edit Entry
-		<div>
-			<USelect
-				v-model="entry.time_bucket_id"
-				:items="buckets"
-				value-key="id"
-				label-key="name"
-			/>
+		<div class="m-4">
+			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
+				<div class="text-2xl"> {{ formState.id ? "Edit Entry" : "Create Entry" }}</div>
+
+				<UFormField label="Bucket" name="bucket" size="xl">
+					<USelect v-model="formState.timeBucketId" :items="buckets" value-key="id" label-key="name" class="w-75" />
+				</UFormField>
+				<UFormField label="Start Time" name="startTime" size="xl">
+					<InputTimestamp v-model="formState.startTime" />
+				</UFormField>
+				<UFormField label="End Time" name="endTime" size="xl">
+					<InputTimestamp v-model="formState.endTime" />
+				</UFormField>
+				<UFormField label="Description" name="description" size="xl">
+					<UInput v-model="formState.description" />
+				</UFormField>
+
+				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+			</UForm>
 		</div>
-		<div class="my-3">
-			<UInput v-model="entry.start_time" type="number">
-				<label
-					class="pointer-events-none absolute left-0 -top-2.5 text-(--ui-text-highlighted) text-xs font-medium px-1.5 transition-all peer-focus:-top-2.5 peer-focus:text-(--ui-text-highlighted) peer-focus:text-xs peer-focus:font-medium peer-placeholder-shown:text-sm peer-placeholder-shown:text-(--ui-text-dimmed) peer-placeholder-shown:top-1.5 peer-placeholder-shown:font-normal"
-				>
-					<span class="inline-flex bg-(--ui-bg) px-1">Start Time</span>
-				</label>
-			</UInput>
-		</div>
-		<div class="my-3">
-			<UInput v-model="entry.end_time" type="number">
-				<label
-					class="pointer-events-none absolute left-0 -top-2.5 text-(--ui-text-highlighted) text-xs font-medium px-1.5 transition-all peer-focus:-top-2.5 peer-focus:text-(--ui-text-highlighted) peer-focus:text-xs peer-focus:font-medium peer-placeholder-shown:text-sm peer-placeholder-shown:text-(--ui-text-dimmed) peer-placeholder-shown:top-1.5 peer-placeholder-shown:font-normal"
-				>
-					<span class="inline-flex bg-(--ui-bg) px-1">End Time</span>
-				</label>
-			</UInput>
-		</div>
-		<div class="my-3">
-			<UInput v-model="entry.description">
-				<label
-					class="pointer-events-none absolute left-0 -top-2.5 text-(--ui-text-highlighted) text-xs font-medium px-1.5 transition-all peer-focus:-top-2.5 peer-focus:text-(--ui-text-highlighted) peer-focus:text-xs peer-focus:font-medium peer-placeholder-shown:text-sm peer-placeholder-shown:text-(--ui-text-dimmed) peer-placeholder-shown:top-1.5 peer-placeholder-shown:font-normal"
-				>
-					<span class="inline-flex bg-(--ui-bg) px-1">Description</span>
-				</label>
-			</UInput>
-		</div>
-		<UButton @click="save">Save</UButton>
-		<UButton color="warning" @click="cancel">Cancel</UButton>
 	</div>
 </template>
 
 <script lang="ts" setup>
+import type { FormError, FormSubmitEvent } from '@nuxt/ui';
+
 const loading = ref(true);
-const entry = ref({
-	id: 0,
-	start_time: 0,
-	end_time: 0,
-	description: "",
-	time_bucket_id: 0,
-});
+const submitting = ref(false);
 
 const buckets = ref([{ id: 0, name: "", code: "all_days", color: "#FFFFFF" }]);
 
 const route = useRoute();
 
-onMounted(async () => {
-	entry.value = await $fetch(`/api/entry/${route.params.id}`);
-	buckets.value = await $fetch("/api/bucket/all");
-	loading.value = false;
-});
+const formState = reactive<{
+	id: number | undefined;
+	startTime: number;
+	endTime: number;
+	description: string | undefined;
+	timeBucketId: number | undefined;
+}>({
+	id: undefined,
+	startTime: 0,
+	endTime: 0,
+	description: undefined,
+	timeBucketId: undefined
+})
 
-async function save() {
+type Schema = typeof formState
+
+function validate(state: Partial<Schema>): FormError[] {
+	console.log(state)
+  const errors = []
+  if (!state.startTime) errors.push({ name: 'name', message: 'Required' })
+  if (!state.endTime) errors.push({ name: 'code', message: 'Required' })
+  return errors
+}
+
+async function onSubmit(event: FormSubmitEvent<Schema>) {
+	submitting.value = true;
+
 	const response = await $fetch("/api/entry/edit", {
 		method: "POST",
 		body: {
-			id: entry.value.id,
-			timeBucketId: entry.value.time_bucket_id,
-			startTime: entry.value.start_time,
-			endTime: entry.value.end_time,
-			description: entry.value.description,
+			id: event.data.id,
+			timeBucketId: event.data.timeBucketId,
+			startTime: event.data.startTime,
+			endTime: event.data.endTime,
+			description: event.data.description
 		},
 	});
 	if (response.statusCode === 200) {
+		submitting.value = false;
 		navigateTo("/dashboard");
 	}
 }
 
-async function cancel() {
-	navigateTo("/dashboard");
-}
+onMounted(async () => {
+	const existingEntry = await $fetch<timeEntryType>(`/api/entry/${route.params.id}`);
+	buckets.value = await $fetch("/api/bucket/all");
+
+	formState.id = existingEntry.id;
+	formState.startTime = existingEntry.start_time;
+	formState.endTime = existingEntry.end_time;
+	formState.description = existingEntry.description;
+	formState.timeBucketId = existingEntry.time_bucket_id;
+
+	loading.value = false;
+});
 </script>
 
 <style></style>
