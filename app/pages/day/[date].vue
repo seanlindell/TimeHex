@@ -1,82 +1,74 @@
 <template>
-	<div>
-	<NuxtLink to="/"><UButton class="m-5">Home</UButton></NuxtLink>
-	<UPopover>
-		<UButton class="m-5" label="Calendar" color="neutral" variant="subtle" />
-
-		<template #content>
-			<UCard class="w-80">
-				<!-- @vue-ignore -->
-				<UCalendar v-model="calendar" />
-			</UCard>
-		</template>
-	</UPopover>
-
-	<UCard class="m-10">
-		<template #header>
-			<span class="text-2xl font-bold">{{ fomattedDate }}</span>
-		</template>
-		<div v-if="status === 'success' && data != null">
-			<div
-				style="
-					display: flex;
-					justify-content: space-around;
-					align-items: center;
-				"
+	<div class="m-10">
+		<div class="flex items-center justify-around m-2">
+			<button 
+				class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
+				@click="previousDay"
 			>
-				<span style="text-align: center">
+				<svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M15 19l-7-7 7-7" />
+				</svg>
+			</button>
+			
+			<div class="text-5xl font-semibold flex items-center flex-col text-center">
+				{{ fomattedDate }}
+			</div>
+			
+			<button 
+				class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
+				@click="nextDay"
+			>
+				<svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M9 5l7 7-7 7" />
+				</svg>
+			</button>
+		</div>
+		<div class="flex justify-center p-3">
+			<UPopover>
+					<UButton class="cursor-pointer" label="Calendar" size="xl" color="neutral" variant="subtle" icon="i-heroicons:calendar" />
+					<template #content>
+						<div class="w-80 p-5">
+							<!-- @vue-ignore -->
+							<UCalendar v-model="calendar" />
+						</div>
+					</template>
+				</UPopover>
+		</div>
+		<div v-if="status === 'success' && data != null">
+			<div class="flex items-center justify-around p-4">
+				<span class="text-center md:text-2xl text-lg font-bold">
 					Goal Progress: {{ data.dayPercentage.toFixed(2) }}%
 				</span>
-				<span style="text-align: center">
+				<span class="text-center md:text-2xl text-lg font-bold">
 					Time Tracked: {{ timeTracked }}
 				</span>
 			</div>
-			<div
-				style="
-					display: flex;
-					justify-content: space-around;
-					align-items: center;
-					flex-wrap: wrap;
-				"
-			>
-				<div
-					v-for="goal in data.goalStatuses"
-					:key="goal.name"
-					style="
-						display: flex;
-						flex-direction: column;
-						align-items: center;
-						flex-wrap: wrap;
-					"
-				>
-					<div :style="{ color: goal.color }" class="m-2">
-						{{ goal.name }}
-					</div>
-					<div class="m-2">
-						<template v-if="goal.status === 'complete'"
-							><UIcon
-								name="i-heroicons:check"
-								class="size-8"
-								style="color: greenyellow"
-						/></template>
-						<template v-if="goal.status === 'incomplete'"
-							><UIcon name="i-heroicons:minus" class="size-8"
-						/></template>
-						<template v-if="goal.status === 'over'"
-							><UIcon
-								name="i-heroicons:x-mark"
-								class="size-8"
-								style="color: red"
-						/></template>
-						<template v-if="goal.status === 'fail'"
-							><UIcon
-								name="i-heroicons:x-mark"
-								class="size-8"
-								style="color: red"
-						/></template>
-					</div>
-					<div class="m-2">
-						{{ goal.formattedDuration }}
+			<div class="flex gap-2 flex-wrap justify-center">
+				<div v-for="goal in data.goalStatuses" :key="goal.name" class="flex flex-col items-center">
+					<div :style="{ borderColor: goal.color }" class="md:p-2 rounded-xl border-4 md:m-3">
+						<div class="flex items-center justify-between gap-1">
+							<div class="flex flex-col p-1 md:min-w-45 min-w-25">
+								<div class="lg:text-4xl md:text-xl text-lg font-bold text-center" :style="'color: ' + goal.color">
+									{{ goal.name }}
+								</div>
+								<div class="flex justify-around items-center">
+									<div class="md:text-2xl text-sm font-bold">
+										{{ goal.formattedDuration }}
+									</div>
+									<div>
+										<template v-if="goal.status === 'complete'">
+											<Icon name="i-heroicons:check" :size="iconSize" style="color: greenyellow"/>
+										</template>
+										<template v-if="goal.status === 'incomplete'">
+											<Icon name="i-heroicons:minus" :size="iconSize"/>
+										</template>
+										<template v-if="goal.status === 'over' || goal.status === 'fail'">
+											<Icon name="i-heroicons:x-mark" :size="iconSize" style="color: red"/>
+										</template>
+									</div>
+								</div>
+							</div>
+						</div>
 					</div>
 				</div>
 			</div>
@@ -99,7 +91,6 @@
 			<div v-if="status === 'pending'">Loading...</div>
 			<div v-else>Error</div>
 		</div>
-	</UCard>
 	</div>
 </template>
 
@@ -115,6 +106,8 @@ const dateString = route.params.date as string;
 const [year, month, day] = dateString.split("-").map(Number);
 const calendar = ref(new CalendarDate(year!, month!, day!));
 
+const iconSize = computed(() => (window !== undefined && window.innerWidth > 768 ? 50 : 25));
+
 watch(calendar, (newCalendar, _oldCalendar) => {
 	navigateTo(
 		`/day/${newCalendar.year}-${newCalendar.month}-${newCalendar.day}`,
@@ -124,6 +117,17 @@ watch(calendar, (newCalendar, _oldCalendar) => {
 const fomattedDate = DateTime.fromObject({ year, month, day }).toLocaleString(
 	DateTime.DATE_HUGE,
 );
+
+const previousDay = () => {
+	const currentLuxonDate = DateTime.fromObject({ year, month, day });
+	const previousLuxonDate = currentLuxonDate.minus({ days: 1 });
+	navigateTo(`/day/${previousLuxonDate.year}-${previousLuxonDate.month}-${previousLuxonDate.day}`);
+};
+const nextDay = () => {
+	const currentLuxonDate = DateTime.fromObject({ year, month, day });
+	const nextLuxonDate = currentLuxonDate.plus({ days: 1 });
+	navigateTo(`/day/${nextLuxonDate.year}-${nextLuxonDate.month}-${nextLuxonDate.day}`);
+};
 
 const {
 	data: data,
