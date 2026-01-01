@@ -6,7 +6,7 @@
          </div>
          <div>
              <!-- @vue-ignore -->
-             <UInputTime v-model="timeValue" size="xl"/>
+             <UInputTime v-model="timeValue" granularity="second" size="xl"/>
          </div>
 	</div>
 </template>
