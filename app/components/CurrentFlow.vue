@@ -13,7 +13,9 @@
 				</div>
 				<div class="flex gap-1 justify-end items-center">
 					<UPopover v-model:open="open">
-						<Icon class="cursor-pointer" name="i-heroicons:pencil-square" :size="38" />
+						<div class="flex items-center hover:bg-gray-800 rounded-sm"> 
+							<Icon class="cursor-pointer" name="i-heroicons:pencil-square" :size="38" />
+						</div>
 						<template #content>
 							<div class="md:w-120 w-90">
 								<UTabs :items="tabItems" class="p-2"> 
@@ -32,15 +34,18 @@
 							</div>
 						</template>
 					</UPopover>
-
-					<Icon class="cursor-pointer" name="i-heroicons:stop-circle" :size="38" @click="stopFlow" />
+					<div class="flex items-center hover:bg-gray-800 rounded-sm">
+						<Icon class="cursor-pointer" name="i-heroicons:stop-circle" :size="38" @click="stopFlow" />
+					</div>
 				</div>
 			</div>
 		</div>
 		<div v-else class="flex gap-3 items-center">
 			<h3>No Current Timer</h3>
 			<UPopover>
-				<Icon class="cursor-pointer" name="i-heroicons:plus-circle" :size="38" />
+				<div class="flex items-center hover:bg-gray-800 rounded-sm">
+					<Icon class="cursor-pointer" name="i-heroicons:plus-circle" :size="38" />
+				</div>
 				<template #content>
 					<div class="w-120">
 						<div>
