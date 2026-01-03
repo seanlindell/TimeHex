@@ -108,6 +108,7 @@ watch(open, (newOpen, _oldOpen) => {
 		updateTimerDescription(description.value);
 	}
 	updateSubmitted.value = false;
+	currentTab.value = "0";
 });
 
 const tabItems = ref<TabsItem[]>([
