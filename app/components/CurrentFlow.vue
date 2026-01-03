@@ -18,15 +18,21 @@
 						</div>
 						<template #content>
 							<div class="md:w-120 w-90">
-								<UTabs :items="tabItems" class="p-2"> 
+								<UTabs v-model="currentTab" size="xl" :items="tabItems" class="p-2"> 
 									<template #new >
-										<div>
+										<div class="flex flex-col gap-3.5">
+											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2">
+												<InputLabel>Description</InputLabel>
+											</UInput>
 											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => startNewTimer(bucketId)" />
 										</div>
 									</template>
 
 									<template #adjust >
-										<div>
+										<div class="flex flex-col gap-3.5">
+											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2">
+												<InputLabel>Description</InputLabel>
+											</UInput>
 											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => replaceTimerBucket(bucketId)" />
 										</div>
 									</template>
@@ -59,6 +65,9 @@
 </template>
 
 <script lang="ts" setup>
+
+// TODO: Breakout timer into separate component to avaoid the rest re-rendering each second
+
 import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 
@@ -69,8 +78,37 @@ function formatTwoDigits(number: number) {
 }
 
 const timeStamp = useTimestamp();
+const currentTab = ref("");
 
 const { data, refresh } = await useFetch("/api/flow/current");
+
+const open = ref(false);
+const description = ref("");
+const updateSubmitted = ref(false);
+
+watch(data, (newData, _oldData) => {
+	description.value = newData?.description ?? "";
+});
+
+watch(currentTab, (newTab, _oldTab) => {
+	if (newTab === "0") {
+		description.value = "";
+	}
+	else {
+		description.value = data.value?.description ?? "";
+	}
+});
+
+watch(open, (newOpen, _oldOpen) => {
+	if (
+		newOpen === false 
+		&& description.value !== data.value?.description
+		&& updateSubmitted.value === false
+	) {
+		updateTimerDescription(description.value);
+	}
+	updateSubmitted.value = false;
+});
 
 const tabItems = ref<TabsItem[]>([
   {
@@ -85,13 +123,14 @@ const tabItems = ref<TabsItem[]>([
   }
 ]);
 
-const open = ref(false);
-
 defineShortcuts({
   meta_s: () => open.value = true,
 });
 
-useIntervalFn(refresh, 30000);
+useIntervalFn(() => {
+	if (open.value === false)
+		refresh();
+}, 30000);
 
 const displayTime = computed(() => {
 	if (!data.value || data.value.start_time == null) return "";
@@ -107,10 +146,13 @@ const displayTime = computed(() => {
 });
 
 async function startNewTimer(bucketId: number) {
+	updateSubmitted.value = true;
+
 	await $fetch("/api/flow/new", {
 		method: "POST",
 		body: {
 			timeBucketId: bucketId,
+			description: description.value,
 		},
 	});
 
@@ -120,10 +162,13 @@ async function startNewTimer(bucketId: number) {
 }
 
 async function replaceTimerBucket(bucketId: number) {
+	updateSubmitted.value = true;
+
 	await $fetch("/api/flow/replace", {
 		method: "POST",
 		body: {
 			timeBucketId: bucketId,
+			description: description.value,
 		},
 	});
 
@@ -132,12 +177,29 @@ async function replaceTimerBucket(bucketId: number) {
 	await refreshNuxtData();
 }
 
+async function updateTimerDescription(description: string) {
+	updateSubmitted.value = true;
+
+	await $fetch("/api/flow/replace", {
+		method: "POST",
+		body: {
+			timeBucketId: data?.value?.time_bucket_id,
+			description: description,
+		},
+	});
+
+	await refreshNuxtData();
+}
+
 async function stopFlow() {
+	updateSubmitted.value = true;
+
 	await $fetch("/api/flow/stop", {
 		method: "POST",
 	});
 
 	await refreshNuxtData();
+	updateSubmitted.value = false;
 }
 
 const borderStyle = computed(() => ({
