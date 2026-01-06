@@ -104,11 +104,15 @@ watch(open, (newOpen, _oldOpen) => {
 		newOpen === false 
 		&& description.value !== data.value?.description
 		&& updateSubmitted.value === false
+		&& currentTab.value == "1"
 	) {
 		updateTimerDescription(description.value);
 	}
-	updateSubmitted.value = false;
-	currentTab.value = "0";
+	if (newOpen === true) {
+		description.value = "";
+		updateSubmitted.value = false;
+		currentTab.value = "0";
+	}
 });
 
 const tabItems = ref<TabsItem[]>([
