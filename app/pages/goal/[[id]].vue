@@ -85,7 +85,7 @@ const route = useRoute();
 const excludedBucketIds = ref(new Array<number>());
 const allBuckets = ref(new Array<dataTimeBucketType>());
 
-const goalType = ref("alldays");
+const goalType = ref("default");
 const goalTypeOptions = ref([
 	{ value: "alldays", label: "Goal for all days" },
 	{ value: "weekend", label: "Seperate weekend/weekday goals" },
