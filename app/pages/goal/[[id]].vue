@@ -4,7 +4,7 @@
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 				<div class="text-2xl"> {{ formState.id ? "Edit Goal" : "Create Goal" }}</div>
 
-				<div class="flex gap-20">
+				<div class="md:flex md:flex-wrap md:gap-20">
 					<div class="space-y-8">
 						<UFormField label="Goal Name" name="name" size="xl">
 							<UInput v-model="formState.name" />
@@ -16,7 +16,7 @@
 							<UColorPicker v-model="formState.color" />
 						</UFormField>
 					</div>
-					<div class="space-y-8">
+					<div class="space-y-8 md:mt-0 mt-4">
 						<UFormField label="Weight" name="weight" size="xl">
 							<UInputNumber 
 							v-model="formState.weight" 
@@ -53,7 +53,7 @@
 					</div>
 				</UFormField>
 				<UFormField label="Goal Buckets" name="buckets" size="xl">
-					<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="id" label-key="name" class="w-175" />
+					<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="id" label-key="name" class="md:w-150 w-full" />
 
 					<div class="flex gap-3 mt-4 flex-wrap">
 						<span v-for="bucket in formState.buckets" :key="bucket">
