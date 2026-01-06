@@ -1,5 +1,5 @@
 <template>
-  <div class="hidden z-10 md:block fixed w-[200px] h-full py-5 px-2 border-r">
+  <div class="hidden z-11 md:block fixed w-50.3 h-full py-5 px-2 border-r">
     <div class="flex items-center justify-center flex-col">
       <div class="text-lg md:text-3xl font-extrabold">
         <span class="text-emerald-500">Time</span>Hex
@@ -49,6 +49,15 @@
         >
           <UIcon name="heroicons:calendar-days-solid" class="size-10"/>
           <span>Month Report</span>
+        </ULink>
+        <ULink 
+          raw
+          active-class="bg-emerald-500 text-white"
+          to="/customquery" 
+          class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-emerald-500 rounded-md hover:text-white transition-all"
+        >
+          <UIcon name="heroicons:book-open-solid" class="size-10"/>
+          <span>Custom Query</span>
         </ULink>
       </div>
     </div>

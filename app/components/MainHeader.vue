@@ -56,6 +56,10 @@ const logout = async () => {
 	navigateTo("/login");
 };
 
+if (!loggedIn.value) {
+	navigateTo("/login");
+}
+
 </script>
 
 <style>
