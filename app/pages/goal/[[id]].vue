@@ -1,120 +1,72 @@
 <template>
-	<div v-show="!loading">
-		<div v-if="goal.id">
-			<h1>Edit Goal - {{ goal.name }}</h1>
-		</div>
-		<div v-else>
-			<h1>Create Goal</h1>
-		</div>
+	<div v-if="!loading">
+		<div class="m-4">
+			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
+				<div class="text-2xl"> {{ formState.id ? "Edit Goal" : "Create Goal" }}</div>
 
-		<div>
-			<div>
-				Name:
-				<input v-model="goal.name" type="text" placeholder="Goal Name" >
-			</div>
-			<div>
-				Code:
-				<input v-model="goal.code" type="text" placeholder="Goal Code" >
-			</div>
-			<div>
-				Color:
-				<input v-model="goal.color" type="color" placeholder="Goal Color" >
-			</div>
-			<div>
-				Weight:
-				<UInputNumber 
-					v-model="goal.weight" 
-					:step="0.01"
-					:format-options="{
-						style: 'percent'
-					}"/>
-			</div>
-			<div>
-				Favorite:
-				<UCheckbox v-model="goal.favorite" />
-			</div>
-			<div>
-				Goal Type:
-				<URadioGroup v-model="goalType" :items="goalTypeOptions" />
-			</div>
-			<div>
-				Goal Duration Limits (in minutes):
-				<div v-for="range in goalRanges" :key="range.id">
-					<div>
-						<h2>{{ goalTypeLabels[range.time_type] }}</h2>
-						<div>
-							Minimum:
-							<UInput
-								v-if="range.minimum !== null"
-								v-model="range.minimum"
-								type="number"
-							/>
-							<UButton
-								v-if="range.minimum === null"
-								@click="(range.minimum = 0)"
-								>Set</UButton
-							>
-							<UButton
-								v-if="range.minimum !== null"
-								color="error"
-								@click="(range.minimum = null)"
-								>Remove</UButton
-							>
-						</div>
-						<div>
-							Maximum:
-							<UInput
-								v-if="range.maximum !== null"
-								v-model="range.maximum"
-								type="number"
-							/>
-							<UButton
-								v-if="range.maximum === null"
-								@click="(range.maximum = 0)"
-								>Set</UButton
-							>
-							<UButton
-								v-if="range.maximum !== null"
-								color="error"
-								@click="(range.maximum = null)"
-								>Remove</UButton
-							>
+				<div class="flex gap-20">
+					<div class="space-y-8">
+						<UFormField label="Goal Name" name="name" size="xl">
+							<UInput v-model="formState.name" />
+						</UFormField>
+						<UFormField label="Code" name="code" placeholder="3/4 Character Identifier for Goal" size="xl">
+							<UInput v-model="formState.code" />
+						</UFormField>
+						<UFormField label="Color" name="color" size="xl">
+							<UColorPicker v-model="formState.color" />
+						</UFormField>
+					</div>
+					<div class="space-y-8">
+						<UFormField label="Weight" name="weight" size="xl">
+							<UInputNumber 
+							v-model="formState.weight" 
+							:step="0.01"
+							:format-options="{style: 'percent'}"/>
+						</UFormField>
+						<UFormField label="Favorite" name="favorite" size="xl">
+							<UCheckbox v-model="formState.favorite" />
+						</UFormField>
+						<UFormField label="Goal Type" name="goalType" size="xl">
+							<URadioGroup v-model="goalType" :items="goalTypeOptions" />
+						</UFormField>
+					</div>
+				</div>
+				<UFormField label="Goal Duration Limits" name="goalDurationLimits" class="my-8" size="xl">
+					<div class="my-4 flex gap-4 flex-wrap">
+						<div v-for="range in formState.timeGoalRanges" :key="range.id">
+							<div class="flex flex-col gap-2">
+								<div class="text-xl font-bold text-center">{{ goalTypeLabels[range.time_type] }}</div>
+								<div class="flex gap-1 items-center">
+									<div class="font-bold text-center">Min:</div>
+									<InputDuration v-if="range.minimum !== null" v-model="range.minimum" type="number" />
+									<UButton v-if="range.minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" @click="(range.minimum = 0)" />
+									<UButton v-if="range.minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" @click="(range.minimum = null)" />
+								</div>
+								<div class="flex gap-1 items-center">
+									<div class="font-bold text-center">Max:</div>
+									<InputDuration v-if="range.maximum !== null" v-model="range.maximum" type="number" />
+									<UButton v-if="range.maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" @click="(range.maximum = 0)"/>
+									<UButton v-if="range.maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" @click="(range.maximum = null)"/>
+								</div>
+							</div>
 						</div>
 					</div>
-				</div>
-			</div>
-			<div>Goal Duration Limits:</div>
-			<div>
-				<h2>Goal Buckets</h2>
-				<div v-for="bucket in goal.buckets" :key="bucket">
-					<div
-						:style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }"
-						@click="removeBucket(bucket)"
-					>
-						{{ getBucketValue(bucket)?.code ?? "" }}
+				</UFormField>
+				<UFormField label="Goal Buckets" name="buckets" size="xl">
+					<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="id" label-key="name" class="w-175" />
+
+					<div class="flex gap-3 mt-4 flex-wrap">
+						<span v-for="bucket in formState.buckets" :key="bucket">
+							<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl hover:bg-gray-800 cursor-pointer">
+								{{ getBucketValue(bucket)?.code ?? "" }}
+							</div>
+						</span>
 					</div>
-				</div>
-			</div>
-			<div>
-				<h2>Add Buckets</h2>
-				<div v-for="bucket in excludedBucketIds" :key="bucket">
-					<div
-						:style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }"
-						@click="addBucket(bucket)"
-					>
-						{{ getBucketValue(bucket)?.code ?? "" }}
-					</div>
-				</div>
-			</div>
-			<div class="flex justify-between gap-x-2">
-				<div class="flex gap-x-2">
-					<UButton class="cursor-pointer" @click="cancel">Cancel</UButton>
-					<UButton class="cursor-pointer" @click="save">Save</UButton>
-				</div>
-				<div v-if="goal.id">
-					<UButton color="error" icon="i-heroicons:trash" class="cursor-pointer" @click="deleteGoal">Delete</UButton>
-				</div>
-			</div>
+
+				</UFormField>
+
+				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+			</UForm>
 		</div>
 	</div>
 </template>
@@ -123,30 +75,17 @@
 import type { dataTimeBucketType } from "~~/shared/types/dataTimeBucket.interface";
 import type { dataTimeGoalRangeType } from "~~/shared/types/dataTimeGoalRange.interface";
 import type { dataTimeGoalType } from "~~/shared/types/dataTimeGoal.interface";
+import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 
 const loading = ref(true);
+const submitting = ref(false);
+
 const route = useRoute();
-const goal = ref<dataTimeGoalType>({
-	name: "",
-	code: "",
-	color: "#FFFFFF",
-	weight: 1,
-	id: 0,
-	user_id: 0,
-	favorite: false,
-	buckets: new Array<number>(),
-});
+
 const excludedBucketIds = ref(new Array<number>());
 const allBuckets = ref(new Array<dataTimeBucketType>());
-const goalRanges = ref(new Array<dataTimeGoalRangeType>());
-goalRanges.value.push({
-	id: 0,
-	time_goal_id: 0,
-	minimum: 0,
-	maximum: 0,
-	time_type: "all_days",
-});
-const goalType = ref("default");
+
+const goalType = ref("alldays");
 const goalTypeOptions = ref([
 	{ value: "alldays", label: "Goal for all days" },
 	{ value: "weekend", label: "Seperate weekend/weekday goals" },
@@ -184,46 +123,120 @@ const daysOfWeek: (
 	"sunday",
 ];
 
+const formState = reactive<{
+	id: number | undefined;
+	name: string | undefined;
+	code: string | undefined;
+	color: string | undefined;
+	weight: number;
+	favorite: boolean;
+	buckets: number[];
+	timeGoalRanges: dataTimeGoalRangeType[];
+}>({
+	id: undefined,
+	name: "",
+	code: "",
+	color: "#FFFFFF",
+	weight: 1,
+	favorite: false,
+	buckets: new Array<number>(),
+	timeGoalRanges: new Array<dataTimeGoalRangeType>()
+})
+
+type Schema = typeof formState
+
+function validate(state: Partial<Schema>): FormError[] {
+  const errors = []
+  if (!state.name) errors.push({ name: 'name', message: 'Required' })
+  if (!state.code) errors.push({ name: 'code', message: 'Required' })
+  if (state.code?.length != 3 && state.code?.length != 4) errors.push({ name: 'code', message: 'Must be 3 or 4 capital letters' })
+  if (state.code?.toUpperCase() !== state.code) errors.push({ name: 'code', message: 'Must be 3 or 4 capital letters' })
+  if (!state.color) errors.push({ name: 'color', message: 'Required' })
+  if ((state.weight ?? 0) <= 0) errors.push({ name: 'weight', message: 'Must be greater than 0' })
+  if (state.buckets?.length == 0) errors.push({ name: 'buckets', message: 'Must select at least one bucket' })
+  return errors
+}
+
+async function onSubmit(event: FormSubmitEvent<Schema>) {
+	submitting.value = true;
+
+	let response;
+	if (!event.data.id) {
+		response = await $fetch("/api/goal/create", {
+			method: "POST",
+			body: {
+				name: event.data.name,
+				code: event.data.code,
+				color: event.data.color,
+				weight: event.data.weight,
+				favorite: event.data.favorite,
+				buckets: event.data.buckets,
+				goalRanges: event.data.timeGoalRanges,
+			},
+		});
+	}
+	if (event.data.id) {
+		response = await $fetch("/api/goal/edit", {
+			method: "POST",
+			body: {
+				id: event.data.id,
+				name: event.data.name,
+				code: event.data.code,
+				color: event.data.color,
+				weight: event.data.weight,
+				favorite: event.data.favorite,
+				buckets: event.data.buckets,
+				goalRanges: event.data.timeGoalRanges,
+			},
+		});
+	}
+
+	if (response?.statusCode === 200) {
+		navigateTo("/goals");
+	}
+	submitting.value = false;
+}
+
 watch(goalType, async (newGoalType, oldGoalType) => {
 	if (oldGoalType === "default") return;
 	switch (newGoalType) {
 		case "alldays":
-			goalRanges.value = [
+			formState.timeGoalRanges = [
 				{
 					id: 0,
 					time_goal_id: 0,
 					minimum: 0,
-					maximum: 0,
+					maximum: null,
 					time_type: "all_days",
 				},
 			];
 			break;
 		case "weekend":
-			goalRanges.value = [
+			formState.timeGoalRanges = [
 				{
 					id: 0,
 					time_goal_id: 0,
 					minimum: 0,
-					maximum: 0,
+					maximum: null,
 					time_type: "weekdays",
 				},
 				{
 					id: 0,
 					time_goal_id: 0,
 					minimum: 0,
-					maximum: 0,
+					maximum: null,
 					time_type: "weekends",
 				},
 			];
 			break;
 		case "seperate":
-			goalRanges.value = [];
+			formState.timeGoalRanges = [];
 			for (let i = 0; i < daysOfWeek.length; i++) {
-				goalRanges.value.push({
+				formState.timeGoalRanges.push({
 					id: 0,
 					time_goal_id: 0,
 					minimum: 0,
-					maximum: 0,
+					maximum: null,
 					time_type: daysOfWeek[i]!,
 				});
 			}
@@ -239,34 +252,52 @@ onMounted(async () => {
 
 		loading.value = false;
 		goalType.value = "alldays";
+
+		formState.timeGoalRanges.push({
+			id: 0,
+			time_goal_id: 0,
+			minimum: 0,
+			maximum: null,
+			time_type: "all_days",
+		});
+
 		return;
 	}
 
-	goal.value = await $fetch<dataTimeGoalType>(`/api/goal/${route.params.id}`);
+	const currentGoal = await $fetch<dataTimeGoalType>(`/api/goal/${route.params.id}`);
+
+	formState.id = currentGoal.id;
+	formState.name = currentGoal.name;
+	formState.code = currentGoal.code;
+	formState.color = currentGoal.color;
+	formState.weight = currentGoal.weight;
+	formState.favorite = currentGoal.favorite;
+	formState.buckets = currentGoal.buckets;
+
 	allBuckets.value.forEach((bucket) => {
-		if (!goal.value.buckets.includes(bucket.id)) {
+		if (!currentGoal.buckets.includes(bucket.id)) {
 			excludedBucketIds.value.push(bucket.id);
 		}
 	});
 
-	goalRanges.value = await $fetch<dataTimeGoalRangeType[]>(`/api/goal/ranges/${route.params.id}`);
-	if (goalRanges.value.length > 0) {
-		if (goalRanges.value[0]!.time_type === "all_days")
+	formState.timeGoalRanges = await $fetch<dataTimeGoalRangeType[]>(`/api/goal/ranges/${route.params.id}`);
+	if (formState.timeGoalRanges.length > 0) {
+		if (formState.timeGoalRanges[0]!.time_type === "all_days")
 			goalType.value = "alldays";
 		else if (
-			goalRanges.value[0]!.time_type === "weekdays" ||
-			goalRanges.value[0]!.time_type === "weekends"
+			formState.timeGoalRanges[0]!.time_type === "weekdays" ||
+			formState.timeGoalRanges[0]!.time_type === "weekends"
 		)
 			goalType.value = "weekend";
 		else goalType.value = "seperate";
 	}
 
-	if (goalRanges.value.length === 0) {
-		goalRanges.value.push({
+	if (formState.timeGoalRanges.length === 0) {
+		formState.timeGoalRanges.push({
 			id: 0,
 			time_goal_id: 0,
 			minimum: 0,
-			maximum: 0,
+			maximum: null,
 			time_type: "all_days",
 		});
 	}
@@ -279,72 +310,6 @@ function getBucketValue(bucketId: number | undefined) {
 	return allBuckets.value.find((bucket) => bucket.id === bucketId);
 }
 
-function removeBucket(bucketId: number | undefined) {
-	if (bucketId == null) return;
-	goal.value.buckets.splice(goal.value.buckets.indexOf(bucketId), 1);
-	excludedBucketIds.value.push(bucketId);
-}
-
-function addBucket(bucketId: number) {
-	goal.value.buckets.push(bucketId);
-	excludedBucketIds.value.splice(excludedBucketIds.value.indexOf(bucketId), 1);
-}
-
-async function save() {
-	let response;
-	if (!goal.value.id) {
-		response = await $fetch("/api/goal/create", {
-			method: "POST",
-			body: {
-				name: goal.value.name,
-				code: goal.value.code,
-				color: goal.value.color,
-				weight: goal.value.weight,
-				user_id: goal.value.user_id,
-				favorite: goal.value.favorite,
-				buckets: goal.value.buckets,
-				goalRanges: goalRanges.value,
-			},
-		});
-	}
-	if (goal.value.id) {
-		response = await $fetch("/api/goal/edit", {
-			method: "POST",
-			body: {
-				id: goal.value.id,
-				name: goal.value.name,
-				code: goal.value.code,
-				color: goal.value.color,
-				weight: goal.value.weight,
-				user_id: goal.value.user_id,
-				favorite: goal.value.favorite,
-				buckets: goal.value.buckets,
-				goalRanges: goalRanges.value,
-			},
-		});
-	}
-
-	if (response?.statusCode === 200) {
-		navigateTo("/goals");
-	}
-}
-
-async function deleteGoal() {
-	const response = await $fetch(`/api/goal/delete`, {
-		method: "POST",
-		body: {
-			id: goal.value.id,
-		},
-	});
-
-	if (response?.statusCode === 200) {
-		navigateTo("/goals");
-	}
-}
-
-function cancel() {
-	navigateTo("/goals");
-}
 </script>
 
 <style scoped></style>

@@ -6,5 +6,5 @@ export interface dataTimeGoalType {
     color: string;
     user_id: number;
     favorite: boolean;
-    buckets: (number | undefined)[];
+    buckets: number[];
 }
