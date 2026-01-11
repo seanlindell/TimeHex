@@ -81,6 +81,7 @@ const loading = ref(true);
 const submitting = ref(false);
 
 const route = useRoute();
+const router = useRouter();
 
 const excludedBucketIds = ref(new Array<number>());
 const allBuckets = ref(new Array<dataTimeBucketType>());
@@ -192,7 +193,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	}
 
 	if (response?.statusCode === 200) {
-		navigateTo("/goals");
+		router.back();
 	}
 	submitting.value = false;
 }

@@ -29,6 +29,7 @@ const loading = ref(true);
 const submitting = ref(false);
 
 const route = useRoute();
+const router = useRouter();
 
 const formState = reactive<{
 	id: number | undefined;
@@ -81,7 +82,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 
 	if (response?.statusCode === 200) {
 		submitting.value = false;
-		navigateTo("/buckets");
+		router.back();
 	}
 }
 

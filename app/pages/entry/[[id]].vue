@@ -32,6 +32,7 @@ const submitting = ref(false);
 const buckets = ref([{ id: 0, name: "", code: "all_days", color: "#FFFFFF" }]);
 
 const route = useRoute();
+const router = useRouter();
 
 const formState = reactive<{
 	id: number | undefined;
@@ -78,7 +79,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	});
 	if (response.statusCode === 200) {
 		submitting.value = false;
-		navigateTo("/dashboard");
+		router.back();
 	}
 }
 
