@@ -16,13 +16,47 @@
 			</div>
 			<div class="flex flex-wrap gap-10">
 				<UFormField label="Buckets" name="buckets" size="xl">
-					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="id" label-key="name" class="w-125" />
+					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="id" label-key="name" class="md:w-125 w-80" />
 				</UFormField>
 			</div>
 			<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="heroicons:magnifying-glass">Query</UButton>
 		</UForm>
 
-		{{ queryResults }}
+		<div v-if="queryResults != null">
+			<div :style="{'borderColor': customColor as string}" class="p-2 rounded-xl border-6 m-3 space-y-3">
+				<div class="text-6xl font-bold text-center" :style="{'color': customColor as string}">Query Results</div>
+				<div class="text-4xl text-center">Total Entries: <span class="font-bold">{{ queryResults.entryCount }}</span></div>
+				<div class="text-4xl text-center">Total Duration: <span class="font-bold">{{ queryResults.formattedDuration }}</span></div>
+				<div class="flex items-center justify-center gap-2">
+					<h2 class="text-2xl font-h2ld text-center">All Entries in Query</h2>
+					<UIcon 
+						name="i-heroicons:chevron-down" 
+						size="35"
+						:class="[
+							'transition-transform duration-300 cursor-pointer',
+							entriesPannelOpen ? 'rotate-180' : 'rotate-0'
+						]"
+						@click="toggleEntriesPannel"
+					/>
+				</div>
+				<UCollapsible :open="entriesPannelOpen" :unmount-on-hide="false">
+					<template #content>
+						<div class="flex flex-wrap gap-4 justify-center">
+							<div 
+								v-for="entry in queryResults.query" 
+								:key="entry.id" 
+								:style="{borderColor: entry.time_bucket_color}" 
+								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-gray-800 cursor-pointer"
+								@click="navigateTo(`/entry/${entry.id}`)"
+							>
+								<span class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.time_bucket_color">{{ entry.time_bucket_code }}: </span>
+								<span class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.time_bucket_color">{{ formatDuration(entry.end_time - entry.start_time) }}</span>
+							</div>
+						</div>
+					</template>
+				</UCollapsible>
+			</div>
+		</div>
 	</div>
 </template>
 
@@ -30,11 +64,23 @@
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
 import { DateTime } from 'luxon';
 
+interface QueryResult {
+	query: timeEntryType[];
+	entryCount: number;
+	totalDuration: number;
+	formattedDuration: string;
+};
+
 const buckets = ref([{ id: 0, name: "Test", code: "TES", color: "#FFFFFF" }]);
-const queryResults = ref();
+const queryResults = ref<QueryResult | null>(null);
 
 const submitting = ref(false);
 const loading = ref(true);
+
+const entriesPannelOpen = ref(false);
+function toggleEntriesPannel() {
+	entriesPannelOpen.value = !entriesPannelOpen.value;
+}
 
 const formState = reactive<{
 	startTime: number;
@@ -66,8 +112,9 @@ function validate(state: Partial<Schema>): FormError[] {
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
 	submitting.value = true;
+	entriesPannelOpen.value = false;
 
-	const response = await $fetch("/api/query/custom", {
+	const response = await $fetch<QueryResult>("/api/query/custom", {
 		method: "GET",
 		params: {
 			start: event.data.startTime,
@@ -80,6 +127,42 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	queryResults.value = response;
 	submitting.value = false;
 }
+
+function hexToRgb(hex: string | null) {
+  if (hex == null) return null;
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  return result ? {
+    r: parseInt(result[1]!, 16),
+    g: parseInt(result[2]!, 16),
+    b: parseInt(result[3]!, 16)
+  } : null;
+}
+
+function rgbToHex(r: number, g: number, b: number) {
+  return "#" + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1);
+}
+
+const customColor = computed(() => {
+	if (queryResults.value == null || queryResults.value.query.length === 0) {
+		return null;
+	}
+
+	const rgbTotals = queryResults.value.query.reduce((acc, entry) => {
+		const currentRgb = hexToRgb(entry.time_bucket_color);
+		if (currentRgb == null) return acc;
+		return {
+			r: acc.r + currentRgb.r,
+			g: acc.g + currentRgb.g,
+			b: acc.b + currentRgb.b
+		};
+	}, { r: 0, g: 0, b: 0 });
+
+	return rgbToHex(
+		rgbTotals.r / queryResults.value.query.length, 
+		rgbTotals.g / queryResults.value.query.length, 
+		rgbTotals.b / queryResults.value.query.length
+	)
+});
 
 onMounted(async () => {
 	buckets.value = await $fetch("/api/bucket/all");

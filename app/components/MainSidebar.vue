@@ -56,7 +56,7 @@
           to="/customquery" 
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-emerald-500 rounded-md hover:text-white transition-all"
         >
-          <UIcon name="heroicons:book-open-solid" class="size-10"/>
+          <UIcon name="heroicons:magnifying-glass-solid" class="size-10"/>
           <span>Custom Query</span>
         </ULink>
       </div>

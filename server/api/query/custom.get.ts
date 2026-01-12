@@ -1,7 +1,7 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { db } from "~~/shared/db";
 import { timeBuckets, timeEntries } from "~~/shared/db/schema";
-import { and, eq, gt, ilike, inArray, lt } from "drizzle-orm";
+import { and, eq, gt, ilike, inArray, lt, asc } from "drizzle-orm";
 import formatDuration from "~/utils/formatDuration";
 
 export default defineEventHandler(async (event) => {
@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
 
   start = Math.floor(start as number);
   end = Math.floor(end as number);
-  
+
   if (!Array.isArray(bucketIds)) {
     if (bucketIds == null) {
       bucketIds = [];
@@ -36,8 +36,6 @@ export default defineEventHandler(async (event) => {
       body: JSON.stringify({ message: "Invalid timestamp" }),
     };
   }
-
-  console.log("Query params:", { start, end, bucketIds, description });
 
   const filters = [
     eq(timeEntries.user_id, user.id),
@@ -67,19 +65,17 @@ export default defineEventHandler(async (event) => {
     .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
     .where(
       and(...filters),
-    );
+    )
+    .orderBy(asc(timeEntries.start_time));
 
     const entryCount = query.length;
     const totalDuration = query.reduce((acc, entry) => acc + (entry.end_time - entry.start_time), 0);
     const formattedDuration = formatDuration(totalDuration);
   
   return { 
-    statusCode: 200, 
-    body: {
-        query,
-        entryCount,
-        totalDuration,
-        formattedDuration
-    } 
+    query,
+    entryCount,
+    totalDuration,
+    formattedDuration
   };
 })
