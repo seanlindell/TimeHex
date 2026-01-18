@@ -3,12 +3,21 @@ import { users, settings, timeZones } from "#shared/db/schema";
 import { eq } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-	const { username, email, password, timezone, invitationCode } = await readBody(event);
+	const { username, email, password, timezone, invitationCode, turnstileToken } = await readBody(event);
 
-	if (invitationCode != '378fba60e3e341a69f17588cb78dda5e') {
+	const turnstileResponse = await verifyTurnstileToken(turnstileToken);
+	console.log(turnstileResponse);
+	if (turnstileResponse.success === false) {
 		return {
 			statusCode: 403,
-			body: JSON.stringify({ message: "Incorrect invitation code" }),
+			body: JSON.stringify({ message: "Invalid Cloudflare Turnstile Attempt" }),
+		}
+	}
+
+	if (invitationCode != process.env.INVITATION_CODE) {
+		return {
+			statusCode: 403,
+			body: JSON.stringify({ message: "Invalid invitation code" }),
 		}
 	}
 

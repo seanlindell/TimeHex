@@ -12,6 +12,12 @@
 					<UInput v-model="email" type="email" placeholder="email" />
 					<UInput v-model="password" type="password" placeholder="password" />
 					<UInput v-model="invitationCode" type="password" placeholder="invitation code" />
+					<div class="flex justify-center">
+						<NuxtTurnstile v-model="turnstileToken" />
+					</div>
+					<div v-if="signupError !== null" class="my-4">
+						<UAlert title="Signup Error" icon="mingcute:warning-line" :description="signupError ?? ''" color="error" variant="subtle" />
+					</div>
 					<UButton block @click.prevent="onSubmit">Sign Up</UButton>
 					<UButton block class="cursor-pointer" to="/login">Sign In</UButton>
 				</div>
@@ -31,24 +37,27 @@ const email = ref("");
 const password = ref("");
 const invitationCode = ref("");
 
-async function onSubmit() {
-	try {
-		await $fetch("/api/auth/signup", {
-			method: "POST",
-			body: {
-				username: username.value,
-				email: email.value,
-				password: password.value,
-				invitationCode: invitationCode.value,
-				timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-			},
-		});
+const turnstileToken = ref("");
+const signupError = ref(null);
 
-		// Redirect on success
+async function onSubmit() {
+	const response = await $fetch("/api/auth/signup", {
+		method: "POST",
+		body: {
+			username: username.value,
+			email: email.value,
+			password: password.value,
+			invitationCode: invitationCode.value,
+			timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+			turnstileToken: turnstileToken.value,
+		},
+	});
+
+	if (response.statusCode !== 200) {
+		signupError.value = JSON.parse(response.body)?.message ?? "A signup error occurred";
+	}
+	else {
 		navigateTo("/dashboard");
-	} catch (error) {
-		// Handle error (e.g., show a message to the user)
-		console.error("Signup failed:", error);
 	}
 }
 </script>
