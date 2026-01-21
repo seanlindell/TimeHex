@@ -3,7 +3,7 @@ import { users, settings, timeZones } from "#shared/db/schema";
 import { eq } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-	const { username, email, password, timezone, invitationCode, turnstileToken } = await readBody(event);
+	const { username, email, password, retypePassword, timezone, invitationCode, turnstileToken } = await readBody(event);
 
 	const turnstileResponse = await verifyTurnstileToken(turnstileToken);
 	console.log(turnstileResponse);
@@ -18,6 +18,13 @@ export default defineEventHandler(async (event) => {
 		return {
 			statusCode: 403,
 			body: JSON.stringify({ message: "Invalid invitation code" }),
+		}
+	}
+
+	if (password !== retypePassword) {
+		return {
+			statusCode: 400,
+			body: JSON.stringify({ message: "Passwords do not match" }),
 		}
 	}
 

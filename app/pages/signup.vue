@@ -1,9 +1,7 @@
 <template>
 	<div class="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
-		<div class="sm:mx-auto sm:w-full sm:max-w-md">
-			<h2 class="mt-10 text-center text-2xl font-bold leading-9 tracking-tight">
-				Sign Up for a TimeHex Account
-			</h2>
+		<div class="text-center">
+			<h1 class="text-8xl font-bold mb-4"><span class="text-emerald-500">Time</span>Hex</h1>
     	</div>
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
@@ -11,6 +9,7 @@
 					<UInput v-model="username" type="text" placeholder="name" />
 					<UInput v-model="email" type="email" placeholder="email" />
 					<UInput v-model="password" type="password" placeholder="password" />
+					<UInput v-model="retypePassword" type="password" placeholder="retype password" />
 					<UInput v-model="invitationCode" type="password" placeholder="invitation code" />
 					<div class="flex justify-center">
 						<NuxtTurnstile v-model="turnstileToken" />
@@ -18,8 +17,10 @@
 					<div v-if="signupError !== null" class="my-4">
 						<UAlert title="Signup Error" icon="mingcute:warning-line" :description="signupError ?? ''" color="error" variant="subtle" />
 					</div>
-					<UButton block @click.prevent="onSubmit">Sign Up</UButton>
-					<UButton block class="cursor-pointer" to="/login">Sign In</UButton>
+					<UButton size="xl" block class="cursor-pointer" @click.prevent="onSubmit">Sign Up</UButton>
+					<div class="text-center text-sm">
+						<ULink block class="cursor-pointer" to="/login">Already have an account? Sign In</ULink>
+					</div>
 				</div>
 			</UCard>
 		</div>
@@ -35,6 +36,7 @@ definePageMeta({
 const username = ref("");
 const email = ref("");
 const password = ref("");
+const retypePassword = ref("");
 const invitationCode = ref("");
 
 const turnstileToken = ref("");
@@ -47,6 +49,7 @@ async function onSubmit() {
 			username: username.value,
 			email: email.value,
 			password: password.value,
+			retypePassword: retypePassword.value,
 			invitationCode: invitationCode.value,
 			timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 			turnstileToken: turnstileToken.value,

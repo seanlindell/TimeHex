@@ -1,9 +1,7 @@
 <template>
 	<div class="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
-		<div class="sm:mx-auto sm:w-full sm:max-w-md">
-			<h2 class="mt-10 text-center text-2xl font-bold leading-9 tracking-tight">
-				Sign in to your TimeHex account
-			</h2>
+		<div class="text-center">
+			<h1 class="text-8xl font-bold mb-4"><span class="text-emerald-500">Time</span>Hex</h1>
     	</div>
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
@@ -11,8 +9,10 @@
 					<UInput v-model="email" class="block" type="email" placeholder="email" />
 					<UInput v-model="password" class="block" type="password" placeholder="password" />
 					<UCheckbox v-model="rememberMe" class="self-center" type="checkbox" label="Remember me" />
-					<UButton block class="cursor-pointer" @click="login">Login</UButton>
-					<UButton block to="/signup">Sign Up</UButton>
+					<UButton size="xl" block class="cursor-pointer" @click="login">Login</UButton>
+					<div class="text-center text-sm">
+						<ULink block class="cursor-pointer" to="/signup">Don't have an account? Sign Up</ULink>
+					</div>
 				</div>
 			</UCard>
 		</div>
