@@ -5,12 +5,18 @@
     	</div>
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
+				<div class="flex justify-center gap-3 mt-3">
+					<UIcon name="mingcute:user-add-line" size="48" />
+				</div>
+				<div class="flex justify-center gap-3 mb-6">
+					<div class="text-4xl font-bold">Sign Up</div>
+				</div>
 				<div class="flex flex-col gap-2">
-					<UInput v-model="username" type="text" placeholder="name" />
-					<UInput v-model="email" type="email" placeholder="email" />
-					<UInput v-model="password" type="password" placeholder="password" />
-					<UInput v-model="retypePassword" type="password" placeholder="retype password" />
-					<UInput v-model="invitationCode" type="password" placeholder="invitation code" />
+					<UInput v-model="username" type="text" placeholder="Name" />
+					<UInput v-model="email" type="email" placeholder="Email" />
+					<UInput v-model="password" type="password" placeholder="Password" />
+					<UInput v-model="retypePassword" type="password" placeholder="Retype Password" />
+					<UInput v-model="invitationCode" type="password" placeholder="Invitation Code" />
 					<div class="flex justify-center">
 						<NuxtTurnstile v-model="turnstileToken" />
 					</div>

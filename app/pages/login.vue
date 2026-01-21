@@ -5,9 +5,15 @@
     	</div>
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
+				<div class="flex justify-center gap-3 mt-3">
+					<UIcon name="mingcute:user-security-line" size="48" />
+				</div>
+				<div class="flex justify-center gap-3 mb-6">
+					<div class="text-4xl font-bold">Login</div>
+				</div>
 				<div class="flex flex-col gap-2">
-					<UInput v-model="email" class="block" type="email" placeholder="email" />
-					<UInput v-model="password" class="block" type="password" placeholder="password" />
+					<UInput v-model="email" class="block" type="email" placeholder="Email" />
+					<UInput v-model="password" class="block" type="password" placeholder="Password" />
 					<UCheckbox v-model="rememberMe" class="self-center" type="checkbox" label="Remember me" />
 					<UButton size="xl" block class="cursor-pointer" @click="login">Login</UButton>
 					<div class="text-center text-sm">
