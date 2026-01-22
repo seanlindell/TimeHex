@@ -10,10 +10,12 @@
 				<UFormField label="End Time" name="endTime" size="xl">
 					<InputTimestamp v-model="formState.endTime" />
 				</UFormField>
-				<UFormField label="Minimum Duration" name="minDuration" size="xl">
+			</div>
+			<div class="flex flex-wrap gap-10">
+				<UFormField label="Min Duration" name="minDuration" size="xl">
 					<InputDuration v-model="formState.minDuration" />
 				</UFormField>
-				<UFormField label="Maximum Duration" name="maxDuration" size="xl">
+				<UFormField label="Max Duration" name="maxDuration" size="xl">
 					<InputDuration v-model="formState.maxDuration" />
 				</UFormField>
 				<UFormField label="Description" name="description" size="xl">
