@@ -10,6 +10,12 @@
 				<UFormField label="End Time" name="endTime" size="xl">
 					<InputTimestamp v-model="formState.endTime" />
 				</UFormField>
+				<UFormField label="Minimum Duration" name="minDuration" size="xl">
+					<InputDuration v-model="formState.minDuration" />
+				</UFormField>
+				<UFormField label="Maximum Duration" name="maxDuration" size="xl">
+					<InputDuration v-model="formState.maxDuration" />
+				</UFormField>
 				<UFormField label="Description" name="description" size="xl">
 					<UInput v-model="formState.description" class="w-75"/>
 				</UFormField>
@@ -87,11 +93,15 @@ const formState = reactive<{
 	endTime: number;
 	description: string | undefined;
 	timeBucketIds: number[] | undefined;
+	minDuration: number;
+	maxDuration: number;
 }>({
 	startTime: DateTime.now().startOf("month").toSeconds(),
 	endTime: DateTime.now().toSeconds(),
 	description: undefined,
-	timeBucketIds: undefined
+	timeBucketIds: undefined,
+	minDuration: 0,
+	maxDuration: 23 * 60 * 60 + 59 * 60 + 59
 })
 
 type Schema = typeof formState
@@ -120,7 +130,9 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 			start: event.data.startTime,
 			end: event.data.endTime,
 			bucketIds: event.data.timeBucketIds,
-			description: event.data.description
+			description: event.data.description,
+			minDuration: event.data.minDuration,
+			maxDuration: event.data.maxDuration
 		}
 	});
 

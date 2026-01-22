@@ -1,16 +1,19 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { db } from "~~/shared/db";
 import { timeBuckets, timeEntries } from "~~/shared/db/schema";
-import { and, eq, gt, ilike, inArray, lt, asc } from "drizzle-orm";
+import { and, eq, gt, ilike, inArray, lt, asc, sql } from "drizzle-orm";
 import formatDuration from "~/utils/formatDuration";
 
 export default defineEventHandler(async (event) => {
 
   const user = await authorizeRequest(event);
-  let { start, end, bucketIds, description } = getQuery(event);
+  let { start, end, minDuration, maxDuration, bucketIds, description } = getQuery(event);
 
   start = Math.floor(start as number);
   end = Math.floor(end as number);
+
+  minDuration = Math.floor(minDuration as number);
+  maxDuration = Math.floor(maxDuration as number);
 
   if (!Array.isArray(bucketIds)) {
     if (bucketIds == null) {
@@ -41,7 +44,9 @@ export default defineEventHandler(async (event) => {
     eq(timeEntries.user_id, user.id),
     eq(timeBuckets.user_id, user.id),
     gt(timeEntries.end_time, start),
-    lt(timeEntries.end_time, end)
+    lt(timeEntries.end_time, end),
+    gt(sql`${timeEntries.end_time} - ${timeEntries.start_time}`, minDuration),
+    lt(sql`${timeEntries.end_time} - ${timeEntries.start_time}`, maxDuration)
   ];
   
   if (bucketIds.length > 0) {
