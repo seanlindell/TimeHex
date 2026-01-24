@@ -4,6 +4,33 @@
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 				<div class="text-2xl">Settings</div>
 
+				<UFormField label="Username" name="username" size="xl">
+					<UInput v-model="formState.username" class="min-w-80" />
+				</UFormField>
+				<UFormField label="Email" name="email" size="xl">
+					<div class="flex gap-4">
+						<UInput v-model="formState.email" class="min-w-80" /> 
+						<UButton 
+							v-if="!emailVerified" 
+							:disabled="emailVerificationSent || (originalEmail != formState.email)" 
+							class="cursor-pointer" 
+							color="secondary" 
+							@click="startEmailVerification"
+							
+						>
+							Verify Email
+						</UButton>
+					</div>
+					<div v-if="!emailVerificationSent &&!emailVerified" class="text-sm text-red-500">
+						Your email is not verified, you will not be able to change or reset your password.
+					</div>
+					<div v-if="emailVerificationSent" class="text-sm text-yellow-500">
+						You have been sent a verification email. Please check your inbox and spam folder.
+					</div>
+					<div v-if="!emailVerificationSent && emailVerified" class="text-sm text-green-500">
+						Email is verified.
+					</div>
+				</UFormField>
 				<UFormField label="Timezone" name="timezone" size="xl"> 
 					<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="id" label-key="name" class="min-w-80" />
 				</UFormField>
@@ -39,41 +66,6 @@
 				</div>
 			</div>
 		</div>
-		<!-- <div>
-			<h2>Timezone</h2>
-			<select v-model="userSettings.timezone_id">
-				<option disabled>Select a Timezone</option>
-				<option
-					v-for="option in timeZoneOptions"
-					:key="option.id"
-					:value="option.id"
-				>
-					{{ option.name }}
-				</option>
-			</select>
-		</div>
-		<div>
-			<h2>What day should entires belong to?</h2>
-			<URadioGroup v-model="userSettings.entry_fill_type" :items="entryBelongingOptions" />
-		</div>
-		<div>
-			<h2>How should goal percentages be calculated?</h2>
-			<URadioGroup v-model="userSettings.goal_percentage_calculation_type" :items="goalPercentageOptions" />
-		</div>
-		<div class="flex items-space-between gap-x-2">
-			<h2>API Key</h2>
-			<UButton class="cursor-pointer" @click="newApiKey"
-				>Generate New API Key</UButton
-			>
-			<UButton class="cursor-pointer" color="warning" @click="clearApiKey"
-				>Clear API Key</UButton
-			>
-			{{ apiKeyResponse }}
-		</div>
-		<div class="flex items-space-between gap-x-2">
-			<UButton to="/dashboard">Cancel</UButton>
-			<UButton class="cursor-pointer" @click="save">Save</UButton>
-		</div> -->
 	</div>
 </template>
 
@@ -85,10 +77,18 @@ import type { dataTimezoneType } from "~~/shared/types/dataTimezone.interface";
 const loading = ref(true);
 const submitting = ref(false);
 
+const emailVerified = ref(false);
+const emailVerificationSent = ref(false);
+const originalEmail = ref("");
+
 const formState = reactive<{
+	username: string | undefined;
+	email: string | undefined;
 	timezoneId: number | undefined;
 	entryOwnership: string | undefined;
 }>({
+	username: undefined,
+	email: undefined,
 	timezoneId: undefined,
 	entryOwnership: undefined,
 })
@@ -107,6 +107,8 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	const response = await $fetch(`/api/user/settings`, {
 		method: "POST",
 		body: {
+			username: event.data.username,
+			email: event.data.email,
 			timeZoneId: event.data.timezoneId,
 			entryFillType: event.data.entryOwnership,
 		},
@@ -118,12 +120,6 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	}
 }
 
-// const userSettings = ref({
-// 	user_id: 0,
-// 	timezone_id: 0,
-// 	entry_fill_type: "end_time",
-// 	goal_percentage_calculation_type: "weight_per_goal"
-// });
 const timeZoneOptions = ref([{ id: 0, name: "Select a Timezone" }]);
 const apiKeyResponse = ref("");
 
@@ -134,19 +130,18 @@ const entryBelongingOptions =
 	{ label: "Split the entry across the days", value: "split_time" }
 ]
 
-// const goalPercentageOptions = 
-// [
-// 	{ label: "Give each goal equal weight by default", value: "weight_per_goal" },
-// 	{ label: "Give each goal a weight based on minimum goal amount by default", value: "weight_per_minute" }
-// ]
-
 onMounted(async () => {
 	const currentUserSettings = await $fetch<dataSettingsType>(`/api/user/settings`);
 	timeZoneOptions.value = await $fetch<dataTimezoneType[]>(`/api/utilities/timezones`);
 
+	formState.username = currentUserSettings.username;
+	formState.email = currentUserSettings.email;
+	originalEmail.value = currentUserSettings.email;
+
 	formState.timezoneId = currentUserSettings.timezone_id;
 	formState.entryOwnership = currentUserSettings.entry_fill_type;
-
+	
+	emailVerified.value = currentUserSettings.emailVerified;
 	loading.value = false;
 });
 
@@ -156,6 +151,16 @@ async function newApiKey() {
 	});
 
 	apiKeyResponse.value = "New API Key: " + response;
+}
+
+async function startEmailVerification() {
+	const response = await $fetch(`/api/email/startVerification`, {
+		method: "POST",
+	});
+
+	if (response.statusCode === 200) {
+		emailVerificationSent.value = true;
+	}
 }
 
 async function clearApiKey() {

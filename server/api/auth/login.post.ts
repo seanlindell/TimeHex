@@ -10,6 +10,7 @@ export default defineEventHandler(async (event) => {
 			id: users.id,
 			username: users.username,
 			email: users.email,
+			email_verified: users.email_verified,
 			password: users.password,
 		})
 		.from(users)
@@ -37,6 +38,7 @@ export default defineEventHandler(async (event) => {
 			id: user[0].id,
 			username: user[0].username,
 			email: user[0].email,
+			emailVerified: user[0].email_verified,
 		},
 		// Private data accessible only on server/ routes
 		secure: {

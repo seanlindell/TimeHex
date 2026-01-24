@@ -39,6 +39,7 @@ export const users = pgTable("users", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	username: varchar({ length: 255 }).notNull(),
 	email: varchar({ length: 255 }).notNull().unique(),
+	email_verified: boolean().notNull().default(false),
 	password: varchar(),
 	api_key: varchar().unique(),
 });
@@ -177,6 +178,14 @@ export const dayRecordGoalInstances = pgTable("day_record_goal_instances", {
 	cached_time_maximum: bigint({ mode: "number" }),
 });
 
+export const emailVerificationTokens = pgTable("email_verification_tokens", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer().notNull(),
+	sent_to: varchar({ length: 255 }).notNull(),
+	token: varchar({ length: 255 }).notNull(),
+	expires_at: bigint({ mode: "number" }).notNull(),
+});
+
 // Relations (Copy Pasted from drizzle/relations)
 
 export const timeGoalRangesRelations = relations(timeGoalRanges, ({one}) => ({
@@ -305,5 +314,12 @@ export const userTimezoneHistoryRelations = relations(userTimezoneHistory, ({one
 	timeZone: one(timeZones, {
 		fields: [userTimezoneHistory.timezone_id],
 		references: [timeZones.id]
+	}),
+}));
+
+export const emailVerificationTokensRelations = relations(emailVerificationTokens, ({one}) => ({
+	user: one(users, {
+		fields: [emailVerificationTokens.user_id],
+		references: [users.id]
 	}),
 }));

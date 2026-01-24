@@ -12,6 +12,7 @@ export default async function (event: H3Event): Promise<User> {
 				id: users.id,
 				name: users.username,
 				email: users.email,
+				emailVerified: users.email_verified,
 			})
 			.from(users)
 			.where(eq(users.api_key, apiKey));
@@ -21,6 +22,7 @@ export default async function (event: H3Event): Promise<User> {
 				id: user[0]!.id,
 				username: user[0]!.name,
 				email: user[0]!.email,
+				emailVerified: user[0]!.emailVerified,
 			};
 
 			return returnUser;
