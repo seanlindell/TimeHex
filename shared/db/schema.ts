@@ -42,6 +42,7 @@ export const users = pgTable("users", {
 	email_verified: boolean().notNull().default(false),
 	password: varchar(),
 	api_key: varchar().unique(),
+	google_id: varchar(),
 });
 
 export const timeFlows = pgTable("time_flows", {

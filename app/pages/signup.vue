@@ -24,6 +24,10 @@
 						<UAlert title="Signup Error" icon="mingcute:warning-line" :description="signupError ?? ''" color="error" variant="subtle" />
 					</div>
 					<UButton size="xl" block class="cursor-pointer" @click.prevent="onSubmit">Sign Up</UButton>
+					<div class="text-center text-sm">or</div>
+					<div class="text-center">
+						<GoogleSignupButton :button-text="'Sign Up with Google'" />
+					</div>
 					<div class="text-center text-sm">
 						<ULink block class="cursor-pointer" to="/login">Already have an account? Sign In</ULink>
 					</div>

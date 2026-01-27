@@ -1,6 +1,7 @@
 import { db } from "#shared/db/index";
-import { users, settings, timeZones } from "#shared/db/schema";
+import { settings, timeZones } from "#shared/db/schema";
 import { eq } from "drizzle-orm";
+import createUser from "~/utils/server/createUser";
 
 export default defineEventHandler(async (event) => {
 	const { username, email, password, retypePassword, timezone, invitationCode, turnstileToken } = await readBody(event);
@@ -28,14 +29,14 @@ export default defineEventHandler(async (event) => {
 		}
 	}
 
-	const user = await db
-		.insert(users)
-		.values({
-			username: username,
-			email: email,
-			password: await hashPassword(password),
-		})
-		.returning({ id: users.id });
+	const userId = await createUser({
+		username: username,
+		email: email,
+		password: await hashPassword(password),
+		timezone: timezone,
+		googleId: undefined,
+		emailVerified: false,
+	});
 
 	const matchingTimezone = await db
 		.select()
@@ -45,7 +46,7 @@ export default defineEventHandler(async (event) => {
 		matchingTimezone.length > 0 ? matchingTimezone[0].id : 155;
 
 	await db.insert(settings).values({
-		user_id: user[0].id,
+		user_id: userId,
 		timezone_id: userTimezoneId,
 		entry_fill_type: "end_time",
 	});
@@ -53,13 +54,14 @@ export default defineEventHandler(async (event) => {
 	await setUserSession(event, {
 		// User data
 		user: {
-			id: user[0].id,
+			id: userId,
 			username: username,
 			email: email,
+			emailVerified: false,
 		},
 		// Private data accessible only on server/ routes
 		secure: {
-			userId: user[0].id,
+			userId: userId,
 		},
 		// Any extra fields for the session data
 		loggedInAt: new Date(),

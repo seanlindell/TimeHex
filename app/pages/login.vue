@@ -16,6 +16,10 @@
 					<UInput v-model="password" class="block" type="password" placeholder="Password" />
 					<UCheckbox v-model="rememberMe" class="self-center" type="checkbox" label="Remember me" />
 					<UButton size="xl" block class="cursor-pointer" @click="login">Login</UButton>
+					<div class="text-center text-sm">or</div>
+					<div class="text-center">
+						<GoogleSignupButton :button-text="'Sign Up with Google'" />
+					</div>
 					<div class="text-center text-sm">
 						<ULink block class="cursor-pointer" to="/signup">Don't have an account? Sign Up</ULink>
 					</div>
