@@ -1,7 +1,7 @@
 <template>
 	<div class="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
 		<div class="text-center">
-			<h1 class="text-8xl font-bold mb-4"><span class="text-emerald-500">Time</span>Hex</h1>
+			<h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-emerald-500">Time</span>Hex</h1>
     	</div>
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
