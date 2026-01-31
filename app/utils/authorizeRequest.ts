@@ -13,6 +13,7 @@ export default async function (event: H3Event): Promise<User> {
 				name: users.username,
 				email: users.email,
 				emailVerified: users.email_verified,
+				google_id: users.google_id,
 			})
 			.from(users)
 			.where(eq(users.api_key, apiKey));

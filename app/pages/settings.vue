@@ -2,24 +2,18 @@
 	<div v-if="!loading">
 		<div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<div class="text-2xl">Settings</div>
+				<div class="text-3xl">Settings</div>
+
+				<div v-if="saveError !== null" class="my-4">
+					<UAlert title="Save Settings Error" icon="mingcute:warning-line" :description="saveError ?? ''" color="error" variant="subtle" />
+				</div>
 
 				<UFormField label="Username" name="username" size="xl">
 					<UInput v-model="formState.username" class="min-w-80" />
 				</UFormField>
 				<UFormField label="Email" name="email" size="xl">
 					<div class="flex gap-4">
-						<UInput v-model="formState.email" class="min-w-80" /> 
-						<UButton 
-							v-if="!emailVerified" 
-							:disabled="emailVerificationSent || (originalEmail != formState.email)" 
-							class="cursor-pointer" 
-							color="secondary" 
-							@click="startEmailVerification"
-							
-						>
-							Verify Email
-						</UButton>
+						<UInput v-model="formState.email" class="min-w-80" />
 					</div>
 					<div v-if="!emailVerificationSent &&!emailVerified" class="text-sm text-red-500">
 						Your email is not verified, you will not be able to change or reset your password.
@@ -38,13 +32,42 @@
 					<USelect v-model="formState.entryOwnership" :items="entryBelongingOptions" value-key="value" label-key="label" class="min-w-80" />
 				</UFormField>
 
-				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+				<div class="flex gap-4">
+					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+					<UButton 
+						v-if="!emailVerified" 
+						:disabled="emailVerificationSent || (originalEmail != formState.email)" 
+						class="cursor-pointer" 
+						color="secondary" 
+						@click="startEmailVerification"
+					>
+						Verify Email
+					</UButton>
+				</div>
 			</UForm>
 		</div>
+		<div class="m-4 space-y-4">
+			<div class="text-3xl">Authentication</div>
+			<div v-if="authError !== null" class="my-4">
+				<UAlert title="Authentication Settings Error" icon="mingcute:warning-line" :description="authError ?? ''" color="error" variant="subtle" />
+			</div>
+			<div v-if="loginMethods.password">
+				<UButton class="cursor-pointer" size="xl" color="error">Reset Password</UButton>
+			</div>
+			<div v-else>
+				<UButton class="cursor-pointer" size="xl" color="error">Add Password Login</UButton>
+			</div>
+			<div v-if="loginMethods.google">
+				<GoogleSignupButton :button-text="'Unlink Google Account'" :link-url="'/api/auth/googleunlink'" />
+			</div>
+			<div v-else class="flex items-center gap-2" >
+				<GoogleSignupButton :button-text="'Link Google Account'" />
+			</div>
+		</div>
 		<div class="m-4 space-y-1.5">
-			<div class="text-2xl">API Access</div>
-			<ULink>
-				This will link to API documentation once it is available. Please ignore if you don't know what that means. :)
+			<div class="text-3xl">API Access</div>
+			<ULink href="/apidocumentation">
+				API Documentation
 			</ULink>
 			<div class="text-xs">
 				If you generate an API key, copy it and keep it safe. You will not be able to see it again, and anyone with it will have access to your account.
@@ -79,7 +102,12 @@ const submitting = ref(false);
 
 const emailVerified = ref(false);
 const emailVerificationSent = ref(false);
+const saveError = ref<string | null>(null);
 const originalEmail = ref("");
+
+const route = useRoute();
+const query = route.query;
+const authError = ref<string | null>(query.autherror as string || null);
 
 const formState = reactive<{
 	username: string | undefined;
@@ -91,7 +119,15 @@ const formState = reactive<{
 	email: undefined,
 	timezoneId: undefined,
 	entryOwnership: undefined,
-})
+});
+
+const loginMethods = reactive<{
+	google: boolean;
+	password: boolean;
+}>({
+	google: false,
+	password: false,
+});
 
 type Schema = typeof formState
 
@@ -118,6 +154,10 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		submitting.value = false;
 		navigateTo("/dashboard");
 	}
+	else {
+		submitting.value = false;
+		saveError.value = response.message;
+	}
 }
 
 const timeZoneOptions = ref([{ id: 0, name: "Select a Timezone" }]);
@@ -133,6 +173,10 @@ const entryBelongingOptions =
 onMounted(async () => {
 	const currentUserSettings = await $fetch<dataSettingsType>(`/api/user/settings`);
 	timeZoneOptions.value = await $fetch<dataTimezoneType[]>(`/api/utilities/timezones`);
+	const loginMethodsResponse = await $fetch(`/api/auth/methods`);
+
+	loginMethods.google = loginMethodsResponse.google;
+	loginMethods.password = loginMethodsResponse.password;
 
 	formState.username = currentUserSettings.username;
 	formState.email = currentUserSettings.email;

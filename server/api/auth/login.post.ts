@@ -5,6 +5,13 @@ import { eq } from "drizzle-orm";
 export default defineEventHandler(async (event) => {
 	const { email, password, rememberMe } = await readBody(event);
 
+	if (!email || !password) {
+		return {
+			statusCode: 400,
+			message: "Email and password are required"
+		};
+	}
+
 	const user = await db
 		.select({
 			id: users.id,
@@ -12,6 +19,7 @@ export default defineEventHandler(async (event) => {
 			email: users.email,
 			email_verified: users.email_verified,
 			password: users.password,
+			google_id: users.google_id,
 		})
 		.from(users)
 		.where(eq(users.email, email));
@@ -19,7 +27,7 @@ export default defineEventHandler(async (event) => {
 	if (!user || !user[0]?.password) {
 		return {
 			statusCode: 401,
-			body: JSON.stringify({ message: "Invalid credentials" }),
+			message: "Invalid credentials"
 		};
 	}
 
@@ -28,7 +36,7 @@ export default defineEventHandler(async (event) => {
 	if (!validPassword) {
 		return {
 			statusCode: 401,
-			body: JSON.stringify({ message: "Invalid credentials" }),
+			message: "Invalid credentials"
 		};
 	}
 
@@ -54,6 +62,6 @@ export default defineEventHandler(async (event) => {
 
 	return {
 		statusCode: 200,
-		body: JSON.stringify({ message: "Hello World!" }),
+		message: "Login successful"
 	};
 });

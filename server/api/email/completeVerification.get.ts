@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, lte, or } from "drizzle-orm";
 import { db } from "~~/shared/db";
 import { emailVerificationTokens, users } from "~~/shared/db/schema";
 
@@ -48,6 +48,17 @@ export default defineEventHandler(async (event) => {
         .update(users)
         .set({ email_verified: true })
         .where(eq(users.id, tokenRecord[0].user_id));
+
+    const currentTime = Math.floor(Date.now() / 1000);
+
+    await db
+        .delete(emailVerificationTokens)
+        .where(
+            or(
+                lte(emailVerificationTokens.expires_at, currentTime),
+                eq(emailVerificationTokens.id, tokenRecord[0].id)
+            )
+        );
 
     return {
         statusCode: 200,

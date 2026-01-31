@@ -15,6 +15,9 @@
 					<UInput v-model="email" class="block" type="email" placeholder="Email" />
 					<UInput v-model="password" class="block" type="password" placeholder="Password" />
 					<UCheckbox v-model="rememberMe" class="self-center" type="checkbox" label="Remember me" />
+					<div v-if="signInError !== null" class="my-4">
+						<UAlert title="Login Error" icon="mingcute:warning-line" :description="signInError ?? ''" color="error" variant="subtle" />
+					</div>
 					<UButton size="xl" block class="cursor-pointer" @click="login">Login</UButton>
 					<div class="text-center text-sm">or</div>
 					<div class="text-center">
@@ -35,27 +38,32 @@ definePageMeta({
 	layout: "auth"
 });
 
+const route = useRoute();
+const query = route.query;
+console.log(route);
+console.log(route.query);
+
 const email = ref("");
 const password = ref("");
 const rememberMe = ref(false);
 
-async function login() {
-	try {
-		const response = await $fetch("/api/auth/login", {
-			method: "POST",
-			body: {
-				email: email.value,
-				password: password.value,
-				rememberMe: rememberMe.value
-			},
-		});
+const signInError = ref<string | null>(query.error as string || null);
 
-		if (response.statusCode === 200) {
-			window.location.href = "/dashboard";
-		}
-	} catch (error) {
-		console.error("Login failed:", error);
+async function login() {
+	const response = await $fetch("/api/auth/login", {
+		method: "POST",
+		body: {
+			email: email.value,
+			password: password.value,
+			rememberMe: rememberMe.value
+		},
+	});
+
+	if (response.statusCode === 200) {
+		window.location.href = "/dashboard";
 	}
+
+	signInError.value = response.message ?? "A login error occurred";
 }
 </script>
 

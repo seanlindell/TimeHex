@@ -2,44 +2,61 @@ import { eq, or } from "drizzle-orm";
 import { db } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
 import createUser from "~/utils/server/createUser";
+import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineOAuthGoogleEventHandler({
   async onSuccess(event, { user }) {
     // user contains: email, email_verified, name, picture, sub (Google user ID)
     // tokens contains: access_token, refresh_token (if requested), id_token, etc.
     
-    // Find or create user in your database
+    const currentLoggedInUser = await authorizeRequest(event).catch(() => null);
     const existingUser = await db
       .select()
       .from(users)
       .where(
         or(
-          eq(users.google_id, user.sub), 
-          eq(users.email, user.email)
-        ),
+          eq(users.email, user.email),
+          eq(users.google_id, user.sub)
+        )
       );
 
-    let userId;
+    if (currentLoggedInUser) {
+      if (existingUser[0].google_id == null) {
+        // link google account for existing logged in user
+        await db.update(users).set({ google_id: user.sub }).where(eq(users.id, currentLoggedInUser.id));
+
+        await setUserSession(event, {
+          user: {
+            id: existingUser[0].id,
+            email: existingUser[0].email,
+            username: existingUser[0].username,
+            emailVerified: existingUser[0].email_verified,
+          },
+          loggedInAt: Date.now(),
+          maxAge: 60 * 60 * 24 * 3
+        });
+      }
+      return sendRedirect(event, '/settings');
+    }
+
     if (existingUser.length > 0) {
-      // Update existing user with Google info if needed
-      const activeUser = existingUser[0];
+      // Login with linked google account
 
       await setUserSession(event, {
         user: {
-          id: activeUser.id,
-          email: activeUser.email,
-          username: activeUser.username,
-          emailVerified: activeUser.email_verified,
-          // Add any other user data you need in the session
+          id: existingUser[0].id,
+          email: existingUser[0].email,
+          username: existingUser[0].username,
+          emailVerified: existingUser[0].email_verified,
         },
         loggedInAt: Date.now(),
+        maxAge: 60 * 60 * 24 * 100
       });
+      return sendRedirect(event, '/dashboard');
+    }
 
-      // Redirect to your app
-      return sendRedirect(event, '/dashboard'); // or wherever you want
-    } else {
-      // Create new user
-      const newUserId = await createUser({
+    // Signup new user with google account
+    const newUserId = await createUser({
         email: user.email as string,
         username: user.name as string,
         googleId: user.sub as string,
@@ -47,28 +64,24 @@ export default defineOAuthGoogleEventHandler({
         password: undefined,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
       });
-      userId = newUserId;
-    }
-    
-    // Set user session
+
     await setUserSession(event, {
       user: {
-        id: userId,
+        id: newUserId,
         email: user.email,
         username: user.name,
         emailVerified: user.email_verified,
-        // Add any other user data you need in the session
       },
       loggedInAt: Date.now(),
+      maxAge: 60 * 60 * 24 * 100
     });
 
-    // Redirect to your app
-    return sendRedirect(event, '/dashboard'); // or wherever you want
+    return sendRedirect(event, '/dashboard');
   },
   
   // Optional: handle errors
   async onError(event, error) {
     console.error('Google OAuth error:', error);
-    return sendRedirect(event, '/login?error=oauth_failed');
+    return sendRedirect(event, '/login?error=google_oauth_failed');
   },
 });

@@ -1,12 +1,29 @@
 import { db } from "#shared/db/index";
 import { settings, users, userTimezoneHistory } from "#shared/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, and, not } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const { username, email,timeZoneId, entryFillType, percentage_calculation_type } = await readBody(event);
+	const { username, email, timeZoneId, entryFillType, percentage_calculation_type } = await readBody(event);
+
+	const existingEmailUsed = await db
+		.select()
+		.from(users)
+		.where(
+			and(
+				eq(users.email, email),
+				not(eq(users.id, user.id)),
+			),
+		);
+
+	if (existingEmailUsed.length > 0) {
+		return {
+			statusCode: 400,
+			message: "Email already in use"
+		};
+	}
 
 	const previousTimeZoneId = await db
 		.select({
@@ -41,12 +58,14 @@ export default defineEventHandler(async (event) => {
 			username: username,
 			email: email,
 			emailVerified: markEmailVerified,
+			googleId: user.googleId
 		},
 		secure: {
 			userId: user.id,
 		},
 		loggedInAt: new Date(),
 		loggedIn: true,
+		maxAge: 60 * 60 * 24 * 100
 	});
 
 	if (previousTimeZoneId[0].timezone_id !== timeZoneId) {
@@ -60,6 +79,6 @@ export default defineEventHandler(async (event) => {
 
 	return {
 		statusCode: 200,
-		body: JSON.stringify({ message: "Settings updated" }),
+		message: "Settings updated"
 	};
 });

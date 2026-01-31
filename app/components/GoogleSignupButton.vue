@@ -1,5 +1,5 @@
 <template>
-    <a href="/api/auth/google">
+    <a :href="linkUrl || '/api/auth/google'">
         <button block class="gsi-material-button" type="button">
             <div class="gsi-material-button-state"/>
             <div class="gsi-material-button-content-wrapper">
@@ -21,9 +21,12 @@
 
 <script setup lang="ts">
 
-const { buttonText } = defineProps<{
+withDefaults(defineProps<{
     buttonText: string,
-}>();
+    linkUrl?: string
+}>(), {
+    linkUrl: undefined
+});
 
 </script>
 
