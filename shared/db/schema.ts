@@ -181,8 +181,19 @@ export const dayRecordGoalInstances = pgTable("day_record_goal_instances", {
 
 export const emailVerificationTokens = pgTable("email_verification_tokens", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
-	user_id: integer().notNull(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
 	sent_to: varchar({ length: 255 }).notNull(),
+	token: varchar({ length: 255 }).notNull(),
+	expires_at: bigint({ mode: "number" }).notNull(),
+});
+
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
 	token: varchar({ length: 255 }).notNull(),
 	expires_at: bigint({ mode: "number" }).notNull(),
 });
@@ -321,6 +332,13 @@ export const userTimezoneHistoryRelations = relations(userTimezoneHistory, ({one
 export const emailVerificationTokensRelations = relations(emailVerificationTokens, ({one}) => ({
 	user: one(users, {
 		fields: [emailVerificationTokens.user_id],
+		references: [users.id]
+	}),
+}));
+
+export const passwordResetTokensRelations = relations(passwordResetTokens, ({one}) => ({
+	user: one(users, {
+		fields: [passwordResetTokens.user_id],
 		references: [users.id]
 	}),
 }));

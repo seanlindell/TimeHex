@@ -52,10 +52,13 @@
 				<UAlert title="Authentication Settings Error" icon="mingcute:warning-line" :description="authError ?? ''" color="error" variant="subtle" />
 			</div>
 			<div v-if="loginMethods.password">
-				<UButton class="cursor-pointer" size="xl" color="error">Reset Password</UButton>
+				<UButton class="cursor-pointer" size="xl" color="error" :disabled="!emailVerified" @click="startPasswordReset" >Reset Password</UButton>
 			</div>
 			<div v-else>
-				<UButton class="cursor-pointer" size="xl" color="error">Add Password Login</UButton>
+				<UButton class="cursor-pointer" size="xl" color="error" :disabled="!emailVerified" @click="startPasswordReset">Add Password Login</UButton>
+			</div>
+			<div v-if="passwordResetSent" class="text-sm text-yellow-500">
+				{{ passwordResetMessage || "You have been sent a password reset email. Please check your inbox and spam folder." }}
 			</div>
 			<div v-if="loginMethods.google">
 				<GoogleSignupButton :button-text="'Unlink Google Account'" :link-url="'/api/auth/googleunlink'" />
@@ -104,6 +107,8 @@ const emailVerified = ref(false);
 const emailVerificationSent = ref(false);
 const saveError = ref<string | null>(null);
 const originalEmail = ref("");
+const passwordResetSent = ref(false);
+const passwordResetMessage = ref("");
 
 const route = useRoute();
 const query = route.query;
@@ -204,6 +209,17 @@ async function startEmailVerification() {
 
 	if (response.statusCode === 200) {
 		emailVerificationSent.value = true;
+	}
+}
+
+async function startPasswordReset() {
+	const response = await $fetch(`/api/email/startResetPassword`, {
+		method: "POST",
+	});
+
+	passwordResetSent.value = true;
+	if (response.statusCode !== 200) {
+		passwordResetMessage.value = response.message;
 	}
 }
 

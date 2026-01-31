@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
 	const { username, email, password, retypePassword, timezone, invitationCode, turnstileToken } = await readBody(event);
 
 	const turnstileResponse = await verifyTurnstileToken(turnstileToken);
-	console.log(turnstileResponse);
+	
 	if (turnstileResponse.success === false) {
 		return {
 			statusCode: 403,
