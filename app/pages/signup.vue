@@ -16,7 +16,7 @@
 					<UInput v-model="email" type="email" placeholder="Email" />
 					<UInput v-model="password" type="password" placeholder="Password" />
 					<UInput v-model="retypePassword" type="password" placeholder="Retype Password" />
-					<UInput v-model="invitationCode" type="password" placeholder="Invitation Code" />
+					<!-- <UInput v-model="invitationCode" type="password" placeholder="Invitation Code" /> -->
 					<div class="flex justify-center">
 						<NuxtTurnstile v-model="turnstileToken" />
 					</div>
@@ -47,7 +47,7 @@ const username = ref("");
 const email = ref("");
 const password = ref("");
 const retypePassword = ref("");
-const invitationCode = ref("");
+// const invitationCode = ref("");
 
 const turnstileToken = ref("");
 const signupError = ref(null);
@@ -60,7 +60,7 @@ async function onSubmit() {
 			email: email.value,
 			password: password.value,
 			retypePassword: retypePassword.value,
-			invitationCode: invitationCode.value,
+			// invitationCode: invitationCode.value,
 			timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 			turnstileToken: turnstileToken.value,
 		},

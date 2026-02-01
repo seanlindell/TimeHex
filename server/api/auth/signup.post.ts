@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import createUser from "~/utils/server/createUser";
 
 export default defineEventHandler(async (event) => {
-	const { username, email, password, retypePassword, timezone, invitationCode, turnstileToken } = await readBody(event);
+	const { username, email, password, retypePassword, timezone, turnstileToken } = await readBody(event); // invitationCode
 
 	const turnstileResponse = await verifyTurnstileToken(turnstileToken);
 	
@@ -15,12 +15,12 @@ export default defineEventHandler(async (event) => {
 		}
 	}
 
-	if (invitationCode != process.env.INVITATION_CODE) {
-		return {
-			statusCode: 403,
-			body: JSON.stringify({ message: "Invalid invitation code" }),
-		}
-	}
+	// if (invitationCode != process.env.INVITATION_CODE) {
+	// 	return {
+	// 		statusCode: 403,
+	// 		body: JSON.stringify({ message: "Invalid invitation code" }),
+	// 	}
+	// }
 
 	if (password !== retypePassword) {
 		return {
