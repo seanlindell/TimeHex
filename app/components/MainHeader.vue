@@ -5,7 +5,7 @@
     </div>
     
     <div v-if="loggedIn" class="flex items-center gap-2">
-      <ColorModeButton />
+      <ColorModeButton class="md:block hidden" />
       <UPopover v-model:open="isOpen">
         <UButton color="neutral" variant="subtle" > 
           <Icon name="i-heroicons:user-circle" size="35" />
