@@ -82,6 +82,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 
 	if (response?.statusCode === 200) {
 		submitting.value = false;
+		await refreshNuxtData();
 		router.back();
 	}
 }
