@@ -39,14 +39,17 @@ export default defineEventHandler(async (event) => {
 		.from(timeFlows)
 		.where(eq(timeFlows.user_id, user.id));
 
-	userTimeEntries.push({
-		id: 0,
-		start_time: timeFlow[0].start_time,
-		end_time: DateTime.now().toSeconds(),
-		time_bucket_id: timeFlow[0].time_bucket_id,
-		description: timeFlow[0].description,
-		user_id: user.id,
-	});
+	if (timeFlow.length > 0) {
+		userTimeEntries.push({
+			id: 0,
+			start_time: timeFlow[0].start_time,
+			end_time: DateTime.now().toSeconds(),
+			time_bucket_id: timeFlow[0].time_bucket_id,
+			description: timeFlow[0].description,
+			user_id: user.id,
+		});
+	}
+
 
 	const dayOfWeek = dt.weekday;
 	const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
