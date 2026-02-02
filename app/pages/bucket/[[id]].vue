@@ -13,6 +13,9 @@
 				<UFormField label="Color" name="color" size="xl">
 					<UColorPicker v-model="formState.color" />
 				</UFormField>
+				<div class="pb-8">
+					<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
+				</div>
 
 				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 			</UForm>
@@ -85,6 +88,10 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		await refreshNuxtData();
 		router.back();
 	}
+}
+
+function setRandomColor() {
+	formState.color = "#" + Math.floor(Math.random() * 16777215).toString(16);
 }
 
 onMounted(async () => {
