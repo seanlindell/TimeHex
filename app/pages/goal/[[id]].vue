@@ -57,7 +57,7 @@
 
 					<div class="flex gap-3 mt-4 flex-wrap">
 						<span v-for="bucket in formState.buckets" :key="bucket">
-							<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl hover:bg-gray-800 cursor-pointer">
+							<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl hover:bg-elevated cursor-pointer">
 								{{ getBucketValue(bucket)?.code ?? "" }}
 							</div>
 						</span>

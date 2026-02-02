@@ -1,10 +1,11 @@
 <template>
-  <div class="sticky top-0 z-10 py-2 px-2 w-full flex items-center justify-between border-b" style="background-color: var(--color-slate-900);">
+  <div class="sticky top-0 z-10 py-2 px-2 w-full flex items-center justify-between border-b" style="background-color: var(--ui-bg);">
     <div>
       <CurrentFlow />
     </div>
     
     <div v-if="loggedIn" class="flex items-center gap-2">
+      <ColorModeButton />
       <UPopover v-model:open="isOpen">
         <UButton color="neutral" variant="subtle" > 
           <Icon name="i-heroicons:user-circle" size="35" />

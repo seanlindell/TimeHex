@@ -14,7 +14,7 @@
         :key="bucket.id"
         :ref="el => setBucketRef(el, index)"
         :tabindex="0"
-        :class="{ 'bg-gray-800 rounded-xl  m-1': focusedIndex === index }"
+        :class="{ 'bg-elevated rounded-xl  m-1': focusedIndex === index }"
         @mouseover="focusedIndex = index"
         @keydown="handleBucketKeydown($event, bucket.id)"
         @focus="focusedIndex = index"

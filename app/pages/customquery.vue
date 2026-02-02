@@ -54,7 +54,7 @@
 								v-for="entry in queryResults.query" 
 								:key="entry.id" 
 								:style="{borderColor: entry.time_bucket_color}" 
-								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-gray-800 cursor-pointer"
+								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-elevated cursor-pointer"
 								@click="navigateTo(`/entry/${entry.id}`)"
 							>
 								<span class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.time_bucket_color">{{ entry.time_bucket_code }}: </span>

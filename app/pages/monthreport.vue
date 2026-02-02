@@ -7,7 +7,7 @@
     <ClientOnly>
       <div class="flex items-center justify-around">
         <button 
-          class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
+          class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
           @click="previousMonth"
         >
           <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -21,7 +21,7 @@
         </div>
         
         <button 
-          class="p-2 hover:bg-gray-600 rounded-full transition-colors cursor-pointer"
+          class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
           @click="nextMonth"
         >
           <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">

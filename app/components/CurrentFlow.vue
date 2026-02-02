@@ -13,7 +13,7 @@
 				</div>
 				<div class="flex gap-1 justify-end items-center">
 					<UPopover v-model:open="open">
-						<div class="flex items-center hover:bg-gray-800 rounded-sm"> 
+						<div class="flex items-center hover:bg-elevated rounded-sm"> 
 							<Icon class="cursor-pointer" name="i-heroicons:pencil-square" :size="38" />
 						</div>
 						<template #content>
@@ -40,7 +40,7 @@
 							</div>
 						</template>
 					</UPopover>
-					<div class="flex items-center hover:bg-gray-800 rounded-sm">
+					<div class="flex items-center hover:bg-elevated rounded-sm">
 						<Icon class="cursor-pointer" name="i-heroicons:stop-circle" :size="38" @click="stopFlow" />
 					</div>
 				</div>
@@ -49,7 +49,7 @@
 		<div v-else class="flex gap-3 items-center">
 			<h3>No Current Timer</h3>
 			<UPopover>
-				<div class="flex items-center hover:bg-gray-800 rounded-sm">
+				<div class="flex items-center hover:bg-elevated rounded-sm">
 					<Icon class="cursor-pointer" name="i-heroicons:plus-circle" :size="38" />
 				</div>
 				<template #content>

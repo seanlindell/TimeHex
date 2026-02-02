@@ -47,6 +47,13 @@
 			</UForm>
 		</div>
 		<div class="m-4 space-y-4">
+			<div class="text-3xl">Theme</div>
+			<div class="flex gap-2 items-center">
+				<ColorModeButton /> 
+				<div class="text-2xl font-bold">{{ isDark ? "Dark Mode" : "Light Mode" }}</div>
+			</div>
+		</div>
+		<div class="m-4 space-y-4">
 			<div class="text-3xl">Authentication</div>
 			<div v-if="authError !== null" class="my-4">
 				<UAlert title="Authentication Settings Error" icon="mingcute:warning-line" :description="authError ?? ''" color="error" variant="subtle" />
@@ -99,6 +106,17 @@
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 import type { dataSettingsType } from "~~/shared/types/dataSettings.interface";
 import type { dataTimezoneType } from "~~/shared/types/dataTimezone.interface";
+
+const colorMode = useColorMode();
+
+const isDark = computed({
+  get() {
+    return colorMode.value === 'dark'
+  },
+  set(_isDark) {
+    colorMode.preference = _isDark ? 'dark' : 'light'
+  }
+})
 
 const loading = ref(true);
 const submitting = ref(false);
