@@ -104,6 +104,10 @@ const route = useRoute();
 const dateString = route.params.date as string;
 
 const [year, month, day] = dateString.split("-").map(Number);
+if (year == undefined || month == undefined || day == undefined) {
+	navigateTo("/dashboard");
+}
+
 const calendar = ref(new CalendarDate(year!, month!, day!));
 
 const iconSize = computed(() => (window !== undefined && window.innerWidth > 768 ? 50 : 25));
