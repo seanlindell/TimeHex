@@ -50,10 +50,22 @@ const monthNames = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
+watch(currentMonth, (newValue: number) => {
+	sessionStorage.setItem("monthlyReportCurrentMonth", newValue.toString());
+});
+
+watch(currentYear, (newValue: number) => {
+	sessionStorage.setItem("monthlyReportCurrentYear", newValue.toString());
+});
+
 onMounted(async () => {
   const today = DateTime.now();
-  currentMonth.value = today.get('month');
-  currentYear.value = today.get('year');
+
+  currentMonth.value = sessionStorage.getItem("monthlyReportCurrentMonth") != null ? Number(sessionStorage.getItem("monthlyReportCurrentMonth")) : today.get('month');
+  currentYear.value = sessionStorage.getItem("monthlyReportCurrentYear") != null ? Number(sessionStorage.getItem("monthlyReportCurrentYear")) : today.get('year');
+
+  // currentMonth.value = today.get('month');
+  // currentYear.value = today.get('year');
 });
 
 const previousMonth = () => {
