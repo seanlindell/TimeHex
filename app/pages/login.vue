@@ -26,6 +26,9 @@
 					<div class="text-center text-sm">
 						<ULink block class="cursor-pointer" to="/signup">Don't have an account? Sign Up</ULink>
 					</div>
+					<div class="text-center text-sm">
+						<ULink block class="cursor-pointer" to="/forgotpassword">Forgot Password?</ULink>
+					</div>
 				</div>
 			</UCard>
 		</div>
