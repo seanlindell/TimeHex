@@ -62,8 +62,10 @@ async function login() {
 	if (response.statusCode === 200) {
 		window.location.href = "/dashboard";
 	}
+	else {
+		signInError.value = response.message ?? "A login error occurred";
+	}
 
-	signInError.value = response.message ?? "A login error occurred";
 }
 </script>
 
