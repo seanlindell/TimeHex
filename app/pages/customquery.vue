@@ -179,14 +179,14 @@ const customColor = computed(() => {
 });
 
 watch(formState, (newValue: Schema) => {
-	localStorage.setItem("customQuery", JSON.stringify(newValue));
+	sessionStorage.setItem("customQuery", JSON.stringify(newValue));
 });
 
 onMounted(async () => {
 	buckets.value = await $fetch("/api/bucket/all");
 
-	if (localStorage.getItem("customQuery") != null) {
-		const parsedFormstate = JSON.parse(localStorage.getItem("customQuery") ?? "") as Schema;
+	if (sessionStorage.getItem("customQuery") != null) {
+		const parsedFormstate = JSON.parse(sessionStorage.getItem("customQuery") ?? "") as Schema;
 		formState.startTime = parsedFormstate.startTime;
 		formState.endTime = parsedFormstate.endTime;
 		formState.timeBucketIds = parsedFormstate.timeBucketIds;
