@@ -12,9 +12,14 @@
 						<UFormField label="Code" name="code" placeholder="3/4 Character Identifier for Goal" size="xl">
 							<UInput v-model="formState.code" />
 						</UFormField>
-						<UFormField label="Color" name="color" size="xl">
-							<UColorPicker v-model="formState.color" />
-						</UFormField>
+						<div class="flex flex-col gap-2">
+							<UFormField label="Color" name="color" size="xl">
+								<UColorPicker v-model="formState.color" />
+							</UFormField>
+							<div>
+								<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
+							</div>
+						</div>
 					</div>
 					<div class="space-y-8 md:mt-0 mt-4">
 						<UFormField label="Weight" name="weight" size="xl">
@@ -244,6 +249,10 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 			break;
 	}
 });
+
+function setRandomColor() {
+	formState.color = "#" + Math.floor(Math.random() * 16777215).toString(16);
+}
 
 onMounted(async () => {
 	allBuckets.value = await $fetch<dataTimeBucketType[]>("/api/bucket/all");
