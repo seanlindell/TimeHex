@@ -178,8 +178,22 @@ const customColor = computed(() => {
 	)
 });
 
+watch(formState, (newValue: Schema) => {
+	localStorage.setItem("customQuery", JSON.stringify(newValue));
+});
+
 onMounted(async () => {
 	buckets.value = await $fetch("/api/bucket/all");
+
+	if (localStorage.getItem("customQuery") != null) {
+		const parsedFormstate = JSON.parse(localStorage.getItem("customQuery") ?? "") as Schema;
+		formState.startTime = parsedFormstate.startTime;
+		formState.endTime = parsedFormstate.endTime;
+		formState.timeBucketIds = parsedFormstate.timeBucketIds;
+		formState.description = parsedFormstate.description;
+		formState.minDuration = parsedFormstate.minDuration;
+		formState.maxDuration = parsedFormstate.maxDuration;
+	}
 
 	loading.value = false;
 });
