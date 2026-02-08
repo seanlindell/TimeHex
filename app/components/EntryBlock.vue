@@ -7,7 +7,7 @@
         <div class="md:text-3xl text-lg font-bold">{{ props.entryBlock.duration }}</div>
       </div>
 
-      <div class="flex justify-between md:gap-5 items-center col-span-4 flex-row mr-8">
+      <div class="flex justify-between md:gap-5 items-center col-span-4 flex-row mr-2">
         <div class="md:text-3xl text-xl font-bold">{{ props.entryBlock.start }}</div>
         <div> <Icon name="i-heroicons:arrow-right" :size="iconSize" /></div>
         <div class="md:text-3xl text-xl font-bold">{{ props.entryBlock.end }}</div>
