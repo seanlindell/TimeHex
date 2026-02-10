@@ -17,7 +17,12 @@
 					<UInput v-model="formState.description" />
 				</UFormField>
 
-				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+				<div class="flex justify-between">
+					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+					<ConfirmationPopup :title="'Delete Entry'" :body="'Are you sure you want to delete this entry?'" @confirm="async () => await deleteEntry()">
+						<UButton size="xl" class="cursor-pointer" color="error">Delete</UButton>
+					</ConfirmationPopup>
+				</div>
 			</UForm>
 		</div>
 	</div>
@@ -79,6 +84,19 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	});
 	if (response.statusCode === 200) {
 		submitting.value = false;
+		router.back();
+	}
+}
+
+async function deleteEntry() {
+	const response = await $fetch("/api/entry/delete", {
+		method: "POST",
+		body: {
+			id: formState.id,
+		},
+	});
+
+	if (response.statusCode === 200) {
 		router.back();
 	}
 }
