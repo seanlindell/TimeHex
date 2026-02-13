@@ -25,13 +25,14 @@
         v-for="date in calendarDays"
         :key="`${date.month}-${date.day}`"
         :class="[
-          'min-h-40 p-2 border-3 rounded-lg transition-all',
+          'min-h-40 p-2 border-3 rounded-lg transition-all hover:bg-elevated cursor-pointer duration-200',
           {
             'text-gray-400': !date.isCurrentMonth,
             'border-gray-200': date.isCurrentMonth && !date.isToday,
             'border-blue-300': date.isToday,
           }
         ]"
+        @click="navigateTo(`/day/${formatDateString(date)}`)"
       >
         <div class="text-lg font-medium mb-1 hidden md:block">
           <ULink :to="`/day/${formatDateString(date)}`">{{ date.day }}</ULink>
