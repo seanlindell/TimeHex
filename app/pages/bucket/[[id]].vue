@@ -17,7 +17,12 @@
 					<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
 				</div>
 
-				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+				<div class="flex justify-between">
+					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+					<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this bucket? (Existing entries for this bucket will remain, but you will not be able to start new timers with this bucket)'" @confirm="async () => await deleteBucket()">
+						<UButton size="xl" class="cursor-pointer" color="error">Delete</UButton>
+					</ConfirmationPopup>
+				</div>
 			</UForm>
 		</div>
 	</div>
@@ -94,6 +99,21 @@ function setRandomColor() {
 	formState.color = "#" + Math.floor(Math.random() * 16777215).toString(16);
 }
 
+async function deleteBucket() {
+	const response = await $fetch("/api/bucket/delete", {
+		method: "POST",
+		body: {
+			id: formState.id,
+		},
+	});
+
+	await refreshNuxtData();
+
+	if (response.statusCode === 200) {
+		router.back();
+	}
+}
+
 onMounted(async () => {
 	if (!route.params.id) {
 		loading.value = false;
@@ -104,6 +124,11 @@ onMounted(async () => {
 	formState.name = rawData.name;
 	formState.code = rawData.code;
 	formState.color = rawData.color;
+
+	if (rawData.deleted) {
+		router.back();
+	}
+
 	loading.value = false;
 });
 

@@ -1,6 +1,6 @@
 import { db } from "#shared/db/index";
 import { timeBuckets } from "#shared/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
@@ -9,7 +9,12 @@ export default defineEventHandler(async (event) => {
 	const buckets = await db
 		.select()
 		.from(timeBuckets)
-		.where(eq(timeBuckets.user_id, user.id))
+		.where(
+			and(
+				eq(timeBuckets.user_id, user.id), 
+				eq(timeBuckets.deleted, false)
+			)
+		)
 		.orderBy(timeBuckets.code);
 
 	return buckets;

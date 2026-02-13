@@ -65,6 +65,7 @@ export const timeBuckets = pgTable("time_buckets", {
 	user_id: integer()
 		.references(() => users.id)
 		.notNull(),
+	deleted: boolean().notNull().default(false)
 });
 
 export const timeEntries = pgTable("time_entries", {

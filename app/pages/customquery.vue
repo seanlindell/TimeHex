@@ -26,6 +26,9 @@
 				<UFormField label="Buckets" name="buckets" size="xl">
 					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="id" label-key="name" class="md:w-125 w-80" />
 				</UFormField>
+				<UFormField label="Include Deleted Buckets" name="includeDeletedBuckets" size="xl">
+					<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
+				</UFormField>
 			</div>
 			<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="heroicons:magnifying-glass">Query</UButton>
 		</UForm>
@@ -79,7 +82,24 @@ interface QueryResult {
 	formattedDuration: string;
 };
 
-const buckets = ref([{ id: 0, name: "Test", code: "TES", color: "#FFFFFF" }]);
+const includeDeletedBuckets = ref(false);
+watch(includeDeletedBuckets, (newValue: boolean) => {
+	if (newValue == true || loading.value) return;
+	sessionStorage.setItem("includeDeletedBucketsInCustomQuery", newValue.toString());
+	formState.timeBucketIds = [];
+});
+
+const buckets = computed(() => {
+	if (includeDeletedBuckets.value) {
+		return activeBuckets.value.concat(deletedBuckets.value);
+	}
+	else {
+		return activeBuckets.value;
+	}
+});
+
+const activeBuckets = ref<dataTimeBucketType[]>([]);
+const deletedBuckets = ref<dataTimeBucketType[]>([]);
 const queryResults = ref<QueryResult | null>(null);
 
 const submitting = ref(false);
@@ -99,7 +119,7 @@ const formState = reactive<{
 	maxDuration: number;
 }>({
 	startTime: DateTime.now().startOf("month").toSeconds(),
-	endTime: DateTime.now().toSeconds(),
+	endTime: DateTime.now().endOf("month").toSeconds(),
 	description: undefined,
 	timeBucketIds: undefined,
 	minDuration: 0,
@@ -183,7 +203,13 @@ watch(formState, (newValue: Schema) => {
 });
 
 onMounted(async () => {
-	buckets.value = await $fetch("/api/bucket/all");
+	loading.value = true;
+	activeBuckets.value = await $fetch("/api/bucket/all");
+	deletedBuckets.value = await $fetch("/api/bucket/alldeleted");
+	
+	if (sessionStorage.getItem("includeDeletedBucketsInCustomQuery") != null) {
+		includeDeletedBuckets.value = sessionStorage.getItem("includeDeletedBucketsInCustomQuery") == "true";
+	}
 
 	if (sessionStorage.getItem("customQuery") != null) {
 		const parsedFormstate = JSON.parse(sessionStorage.getItem("customQuery") ?? "") as Schema;

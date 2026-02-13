@@ -4,4 +4,5 @@ export interface timeBucketType {
     color: string;
     id: number | undefined;
     user_id: number | undefined;
+    deleted: boolean;
 }

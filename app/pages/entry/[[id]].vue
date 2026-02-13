@@ -111,6 +111,21 @@ onMounted(async () => {
 	formState.description = existingEntry.description;
 	formState.timeBucketId = existingEntry.time_bucket_id;
 
+	const isBucketDeleted = buckets.value.find((bucket) => bucket.id === formState.timeBucketId) != undefined ? false : true;
+
+	if (isBucketDeleted) {
+		const deletedBucket = await $fetch<timeBucketType>(`/api/bucket/${formState.timeBucketId}`);
+		
+		const bucketList = buckets.value;
+		bucketList.splice(0, 0, {
+			id: formState.timeBucketId,
+			name: deletedBucket.name,
+			code: deletedBucket.code,
+			color: deletedBucket.color,
+		});
+		buckets.value = bucketList;
+	}
+
 	loading.value = false;
 });
 </script>
