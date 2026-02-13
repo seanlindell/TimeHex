@@ -80,13 +80,13 @@ const loading = ref(false);
 const startDate = computed(() => {
   const firstOfMonth = DateTime.fromObject({ year: props.year, month: props.month, day: 1 });
   const dayOfWeek = firstOfMonth.weekday;
-  const daysToSubtract = dayOfWeek === 7 ? 7 : dayOfWeek;
+  const daysToSubtract = dayOfWeek === 7 ? 0 : dayOfWeek;
   return firstOfMonth.minus({ days: daysToSubtract });
 });
 
 const totalDays = computed(() => {
   const daysInMonth = DateTime.fromObject({ year: props.year, month: props.month, day: 1 }).daysInMonth;
-  const startDayOfWeek = DateTime.fromObject({ year: props.year, month: props.month, day: 1 }).localWeekday - 1;
+  const startDayOfWeek = (DateTime.fromObject({ year: props.year, month: props.month, day: 1 }).weekday) % 7;
 
   return Math.ceil(((daysInMonth ?? 31) + startDayOfWeek) / 7) * 7;
 });
