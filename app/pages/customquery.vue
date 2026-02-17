@@ -84,9 +84,9 @@ interface QueryResult {
 
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
-	if (newValue == true || loading.value) return;
+	if (newValue == true || loading.value || formState.timeBucketIds == undefined) return;
 	sessionStorage.setItem("includeDeletedBucketsInCustomQuery", newValue.toString());
-	formState.timeBucketIds = [];
+	formState.timeBucketIds = formState.timeBucketIds.filter((bucket) => activeBuckets.value.find((activeBucket) => activeBucket.id === bucket));
 });
 
 const buckets = computed(() => {

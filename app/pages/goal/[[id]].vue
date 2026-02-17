@@ -57,18 +57,23 @@
 						</div>
 					</div>
 				</UFormField>
-				<UFormField label="Goal Buckets" name="buckets" size="xl">
-					<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="id" label-key="name" class="md:w-150 w-full" />
-
-					<div class="flex gap-3 mt-4 flex-wrap">
-						<span v-for="bucket in formState.buckets" :key="bucket">
-							<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl hover:bg-elevated cursor-pointer">
-								{{ getBucketValue(bucket)?.code ?? "" }}
-							</div>
-						</span>
-					</div>
-
-				</UFormField>
+				<div class="flex flex-wrap gap-10">
+					<UFormField label="Goal Buckets" name="buckets" size="xl">
+						<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="id" label-key="name" class="md:w-150 w-full" />
+	
+						<div class="flex gap-3 mt-4 flex-wrap">
+							<span v-for="bucket in formState.buckets" :key="bucket">
+								<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl hover:bg-elevated cursor-pointer">
+									{{ getBucketValue(bucket)?.code ?? "" }}
+								</div>
+							</span>
+						</div>
+	
+					</UFormField>
+					<UFormField label="Include Deleted Buckets" name="includeDeletedBuckets" size="xl">
+						<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
+					</UFormField>
+				</div>
 
 				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 			</UForm>
@@ -88,8 +93,24 @@ const submitting = ref(false);
 const route = useRoute();
 const router = useRouter();
 
-const excludedBucketIds = ref(new Array<number>());
-const allBuckets = ref(new Array<dataTimeBucketType>());
+const includeDeletedBuckets = ref(false);
+watch(includeDeletedBuckets, (newValue: boolean) => {
+	if (newValue == true || loading.value) return;
+
+	formState.buckets = formState.buckets.filter((bucket) => activeBuckets.value.find((activeBucket) => activeBucket.id === bucket));
+});
+
+const allBuckets = computed(() => {
+	if (includeDeletedBuckets.value) {
+		return activeBuckets.value.concat(deletedBuckets.value);
+	}
+	else {
+		return activeBuckets.value;
+	}
+});
+
+const activeBuckets = ref<dataTimeBucketType[]>([]);
+const deletedBuckets = ref<dataTimeBucketType[]>([]);
 
 const goalType = ref("default");
 const goalTypeOptions = ref([
@@ -255,10 +276,10 @@ function setRandomColor() {
 }
 
 onMounted(async () => {
-	allBuckets.value = await $fetch<dataTimeBucketType[]>("/api/bucket/all");
+	activeBuckets.value = await $fetch("/api/bucket/all");
+	deletedBuckets.value = await $fetch("/api/bucket/alldeleted");
 
 	if (!route.params.id) {
-		excludedBucketIds.value = allBuckets.value.map((bucket) => bucket.id);
 
 		loading.value = false;
 		goalType.value = "alldays";
@@ -284,12 +305,6 @@ onMounted(async () => {
 	formState.favorite = currentGoal.favorite;
 	formState.buckets = currentGoal.buckets;
 
-	allBuckets.value.forEach((bucket) => {
-		if (!currentGoal.buckets.includes(bucket.id)) {
-			excludedBucketIds.value.push(bucket.id);
-		}
-	});
-
 	formState.timeGoalRanges = await $fetch<dataTimeGoalRangeType[]>(`/api/goal/ranges/${route.params.id}`);
 	if (formState.timeGoalRanges.length > 0) {
 		if (formState.timeGoalRanges[0]!.time_type === "all_days")
@@ -310,6 +325,17 @@ onMounted(async () => {
 			maximum: null,
 			time_type: "all_days",
 		});
+	}
+
+	let includesDeletedBucket = false;
+	formState.buckets.forEach(bucket => {
+		if (deletedBuckets.value.find((deletedBucket) => deletedBucket.id === bucket)) {
+			includesDeletedBucket = true;
+		}
+	});
+
+	if (includesDeletedBucket) {
+		includeDeletedBuckets.value = true;
 	}
 
 	loading.value = false;
