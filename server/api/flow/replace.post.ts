@@ -1,4 +1,4 @@
-import { timeFlows, timeBuckets } from "#shared/db/schema";
+import { timeFlows, timeBuckets, flowTags } from "#shared/db/schema";
 import { db } from "#shared/db/index";
 import { eq, and } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
 	let { timeBucketId } = await readBody(event);
-	const { description, startTime, code } = await readBody(event);
+	const { description, startTime, code, newTags } = await readBody(event);
 
 	// TODO: Validate all user inputs
 	// TODO: Check if the timeBucketId belongs to the user
@@ -39,13 +39,27 @@ export default defineEventHandler(async (event) => {
 	}
 
 	if (startTime == null) {
-		await db
+		const currentFlow = await db
 			.update(timeFlows)
 			.set({
 				description: description,
 				time_bucket_id: timeBucketId,
 			})
-			.where(eq(timeFlows.user_id, user.id));
+			.where(eq(timeFlows.user_id, user.id))
+			.returning({ id: timeFlows.id });
+
+		if (newTags != null) {
+			await db
+				.delete(flowTags)
+				.where(eq(flowTags.flow_id, currentFlow[0].id));
+
+			await db.insert(flowTags).values(
+				newTags.map((tag: tagType) => ({
+					flow_id: currentFlow[0].id,
+					tag_id: tag,
+				})),
+			);
+		}
 
 		return {
 			statusCode: 200,
@@ -53,14 +67,28 @@ export default defineEventHandler(async (event) => {
 		};
 	}
 
-	await db
+	const currentFlow = await db
 		.update(timeFlows)
 		.set({
 			description: description,
 			start_time: startTime,
 			time_bucket_id: timeBucketId,
 		})
-		.where(eq(timeFlows.user_id, user.id));
+		.where(eq(timeFlows.user_id, user.id))
+		.returning({ id: timeFlows.id });
+
+	if (newTags != null) {
+		await db
+			.delete(flowTags)
+			.where(eq(flowTags.flow_id, currentFlow[0].id));
+
+		await db.insert(flowTags).values(
+			newTags.map((tag: tagType) => ({
+				flow_id: currentFlow[0].id,
+				tag_id: tag,
+			})),
+		);
+	}
 
 	return {
 		statusCode: 200,

@@ -8,4 +8,5 @@ export interface timeEntryType {
 	time_bucket_code: string;
 	time_bucket_color: string;
 	formatted_duration: string;
+	tag_ids: number[];
 }

@@ -1,0 +1,120 @@
+<template>
+	<div v-if="!loading">
+        <div class="m-4">
+			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
+				<div class="text-2xl"> {{ formState.id ? "Edit Tag" : "Create Tag" }}</div>
+
+				<UFormField label="Name" name="name" placeholder="Bucket Name" size="xl"> 
+					<UInput v-model="formState.name" />
+				</UFormField>
+				<UFormField label="Color" name="color" size="xl">
+					<UColorPicker v-model="formState.color" />
+				</UFormField>
+				<div class="pb-8">
+					<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
+				</div>
+
+				<div class="flex justify-between">
+					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+					<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
+						<UButton size="xl" class="cursor-pointer" color="error">Delete</UButton>
+					</ConfirmationPopup>
+				</div>
+			</UForm>
+		</div>
+    </div>
+</template>
+
+<script lang="ts" setup>
+import type { tagType } from '#shared/types/tagType.interface';
+import type { FormError, FormSubmitEvent } from '@nuxt/ui'
+import { UColorPicker, UFormField } from '#components'
+
+const loading = ref(false);
+const submitting = ref(false);
+
+const route = useRoute();
+const router = useRouter();
+
+const formState = reactive<{
+	id: number | undefined;
+	name: string | undefined;
+	color: string | undefined;
+}>({
+	id: undefined,
+	name: undefined,
+	color: undefined
+})
+
+type Schema = typeof formState
+
+function validate(state: Partial<Schema>): FormError[] {
+  const errors = []
+  if (!state.name) errors.push({ name: 'name', message: 'Required' })
+  if (!state.color) errors.push({ name: 'color', message: 'Required' })
+  return errors
+}
+
+async function onSubmit(event: FormSubmitEvent<Schema>) {
+	submitting.value = true;
+	let response;
+	if (!event.data.id) {
+		response = await $fetch("/api/tag/create", {
+			method: "POST",
+			body: {
+				name: event.data.name,
+				color: event.data.color
+			},
+		});
+	}
+	if (event.data.id) {
+		response = await $fetch("/api/tag/edit", {
+			method: "POST",
+			body: {
+				id: event.data.id,
+				name: event.data.name,
+				color: event.data.color
+			},
+		});
+	}
+
+	if (response?.statusCode === 200) {
+		submitting.value = false;
+		await refreshNuxtData();
+		router.back();
+	}
+}
+
+function setRandomColor() {
+	formState.color = "#" + Math.floor(Math.random() * 16777215).toString(16);
+}
+
+async function deleteTag() {
+	const response = await $fetch("/api/tag/delete", {
+		method: "POST",
+		body: {
+			id: formState.id,
+		},
+	});
+
+	await refreshNuxtData();
+
+	if (response.statusCode === 200) {
+		router.back();
+	}
+}
+
+onMounted(async () => {
+	if (!route.params.id) {
+		loading.value = false;
+		return;
+	}
+	const rawData = await $fetch<tagType>(`/api/tag/${route.params.id}`);
+	formState.id = rawData.id;
+	formState.name = rawData.name;
+	formState.color = rawData.color;
+
+	loading.value = false;
+});
+
+</script>

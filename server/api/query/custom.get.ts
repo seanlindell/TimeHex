@@ -1,13 +1,13 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { db } from "~~/shared/db";
-import { timeBuckets, timeEntries } from "~~/shared/db/schema";
+import { entryTags, timeBuckets, timeEntries } from "~~/shared/db/schema";
 import { and, eq, gt, ilike, inArray, lt, asc, sql } from "drizzle-orm";
 import formatDuration from "~/utils/formatDuration";
 
 export default defineEventHandler(async (event) => {
 
   const user = await authorizeRequest(event);
-  let { start, end, minDuration, maxDuration, bucketIds, description } = getQuery(event);
+  let { start, end, minDuration, maxDuration, bucketIds, description, tagIds } = getQuery(event);
 
   start = Math.floor(start as number);
   end = Math.floor(end as number);
@@ -21,6 +21,15 @@ export default defineEventHandler(async (event) => {
     }
     else {
       bucketIds = [bucketIds];
+    }
+  }
+
+  if (!Array.isArray(tagIds)) {
+    if (tagIds == null) {
+      tagIds = [];
+    }
+    else {
+      tagIds = [tagIds];
     }
   }
 
@@ -55,6 +64,9 @@ export default defineEventHandler(async (event) => {
   if (description) {
     filters.push(ilike(timeEntries.description, `%${description}%`));
   }
+  if (tagIds.length > 0) {
+    filters.push(inArray(entryTags.tag_id, tagIds.map(Number)));
+  }
 
   const query = await db.select({
       id: timeEntries.id,
@@ -68,9 +80,11 @@ export default defineEventHandler(async (event) => {
     })
     .from(timeEntries)
     .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
+    .leftJoin(entryTags, eq(timeEntries.id, entryTags.entry_id))
     .where(
       and(...filters),
     )
+    .groupBy(timeEntries.id, timeBuckets.id)
     .orderBy(asc(timeEntries.start_time));
 
     const entryCount = query.length;

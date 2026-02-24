@@ -30,6 +30,11 @@
 					<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
 				</UFormField>
 			</div>
+			<div>
+				<UFormField label="Tags" name="tags" size="xl">
+					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="id" label-key="name" size="xl" placeholder="Tags" class="w-80" /> 
+				</UFormField>
+			</div>
 			<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="heroicons:magnifying-glass">Query</UButton>
 		</UForm>
 
@@ -100,6 +105,7 @@ const buckets = computed(() => {
 
 const activeBuckets = ref<dataTimeBucketType[]>([]);
 const deletedBuckets = ref<dataTimeBucketType[]>([]);
+const activeTags = ref<tagType[]>([]);
 const queryResults = ref<QueryResult | null>(null);
 
 const submitting = ref(false);
@@ -117,13 +123,15 @@ const formState = reactive<{
 	timeBucketIds: number[] | undefined;
 	minDuration: number;
 	maxDuration: number;
+	tagIds: number[];
 }>({
 	startTime: DateTime.now().startOf("month").toSeconds(),
 	endTime: DateTime.now().endOf("month").toSeconds(),
 	description: undefined,
 	timeBucketIds: undefined,
 	minDuration: 0,
-	maxDuration: 23 * 60 * 60 + 59 * 60 + 59
+	maxDuration: 23 * 60 * 60 + 59 * 60 + 59,
+	tagIds: []
 })
 
 type Schema = typeof formState
@@ -154,7 +162,8 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 			bucketIds: event.data.timeBucketIds,
 			description: event.data.description,
 			minDuration: event.data.minDuration,
-			maxDuration: event.data.maxDuration
+			maxDuration: event.data.maxDuration,
+			tagIds: event.data.tagIds
 		}
 	});
 
@@ -206,6 +215,8 @@ onMounted(async () => {
 	loading.value = true;
 	activeBuckets.value = await $fetch("/api/bucket/all");
 	deletedBuckets.value = await $fetch("/api/bucket/alldeleted");
+
+	activeTags.value = await $fetch("/api/tag/all");
 	
 	if (sessionStorage.getItem("includeDeletedBucketsInCustomQuery") != null) {
 		includeDeletedBuckets.value = sessionStorage.getItem("includeDeletedBucketsInCustomQuery") == "true";
@@ -219,6 +230,10 @@ onMounted(async () => {
 		formState.description = parsedFormstate.description;
 		formState.minDuration = parsedFormstate.minDuration;
 		formState.maxDuration = parsedFormstate.maxDuration;
+
+
+		formState.tagIds = parsedFormstate.tagIds;
+		formState.tagIds = formState.tagIds.filter((tag) => activeTags.value.find((activeTag) => activeTag.id === tag));
 	}
 
 	loading.value = false;

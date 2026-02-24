@@ -1,19 +1,30 @@
-import { timeEntries } from "#shared/db/schema";
+import { tags, timeEntries, entryTags } from "#shared/db/schema";
 import { db } from "#shared/db/index";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 import getDaysAcrossTimezones from "~/utils/getPotentiallyEffectedDays";
 import getDayRecords from "~/utils/server/getDayRecords";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { id, description, timeBucketId, startTime, endTime } =
+	const { id, description, timeBucketId, startTime, endTime, newTags } =
 		await readBody(event);
 
 	const entry = await db
 		.select()
 		.from(timeEntries)
 		.where(eq(timeEntries.id, id));
+
+
+	const databaseTags = await db
+		.select()
+		.from(tags)
+		.where(
+			and(
+				inArray(tags.id, newTags),
+				eq(tags.user_id, user.id),
+			),
+		);
 
 	if (entry.length > 0 && entry[0].user_id !== user.id) {
 		return {
@@ -31,6 +42,13 @@ export default defineEventHandler(async (event) => {
 		};
 	}
 
+	if (newTags.length !== databaseTags.length) {
+		return {
+			statusCode: 400,
+			body: JSON.stringify({ message: "You are not authorized to edit this entry" }),
+		}
+	}
+
 	await db
 		.update(timeEntries)
 		.set({
@@ -40,6 +58,23 @@ export default defineEventHandler(async (event) => {
 			time_bucket_id: timeBucketId ?? entry[0].time_bucket_id,
 		})
 		.where(eq(timeEntries.id, id));
+
+	await db
+		.delete(entryTags)
+		.where(
+			and(
+				eq(entryTags.entry_id, id),
+			),
+		);
+
+	await db
+		.insert(entryTags)
+		.values(
+			newTags.map((tag: tagType) => ({
+				entry_id: id,
+				tag_id: tag
+			})),
+		);
 
 	const effectedDays = getDaysAcrossTimezones(entry[0].start_time, entry[0].end_time);
 

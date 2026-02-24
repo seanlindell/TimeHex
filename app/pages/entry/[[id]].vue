@@ -21,6 +21,18 @@
 				<UFormField label="Description" name="description" size="xl">
 					<UInput v-model="formState.description" />
 				</UFormField>
+				<UFormField label="Tags" name="tags" size="xl">
+					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="id" label-key="name" class="w-75" />
+
+					<div class="flex gap-3 mt-4 flex-wrap">
+						<span v-for="tag in formState.tags" :key="tag">
+							<div :style="{ color: getTagValue(tag)?.color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl text-center hover:bg-elevated cursor-pointer">
+								{{ getTagValue(tag)?.name ?? "" }}
+								<Icon :style="{color: getTagValue(tag)?.color ?? '#FFFFFF'}" class="cursor-pointer" name="i-heroicons:tag-solid" :size="22" />
+							</div>
+						</span>
+					</div>
+				</UFormField>
 
 				<div class="flex justify-between">
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
@@ -60,6 +72,7 @@ const buckets = computed(() => {
 
 const activeBuckets = ref<dataTimeBucketType[]>([]);
 const deletedBuckets = ref<dataTimeBucketType[]>([]);
+const availableTags = ref<tagType[]>([]);
 
 const route = useRoute();
 const router = useRouter();
@@ -70,12 +83,14 @@ const formState = reactive<{
 	endTime: number;
 	description: string | undefined;
 	timeBucketId: number | undefined;
+	tags: number[];
 }>({
 	id: undefined,
 	startTime: 0,
 	endTime: 0,
 	description: undefined,
-	timeBucketId: undefined
+	timeBucketId: undefined,
+	tags: []
 })
 
 type Schema = typeof formState
@@ -104,7 +119,8 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 			timeBucketId: event.data.timeBucketId,
 			startTime: event.data.startTime,
 			endTime: event.data.endTime,
-			description: event.data.description
+			description: event.data.description,
+			newTags: event.data.tags
 		},
 	});
 	if (response.statusCode === 200) {
@@ -130,12 +146,15 @@ onMounted(async () => {
 	const existingEntry = await $fetch<timeEntryType>(`/api/entry/${route.params.id}`);
 	activeBuckets.value = await $fetch("/api/bucket/all");
 	deletedBuckets.value = await $fetch("/api/bucket/alldeleted");
+	availableTags.value = await $fetch("/api/tag/all");
 
 	formState.id = existingEntry.id;
 	formState.startTime = existingEntry.start_time;
 	formState.endTime = existingEntry.end_time;
 	formState.description = existingEntry.description;
 	formState.timeBucketId = existingEntry.time_bucket_id;
+
+	formState.tags = existingEntry.tag_ids;
 
 	const isBucketDeleted = activeBuckets.value.find((bucket) => bucket.id === formState.timeBucketId) != undefined ? false : true;
 	if (isBucketDeleted) {
@@ -144,6 +163,12 @@ onMounted(async () => {
 
 	loading.value = false;
 });
+
+function getTagValue(tagId: number | undefined) {
+	if (tagId == null) return null;
+	return availableTags.value.find((tag) => tag.id === tagId);
+}
+
 </script>
 
 <style></style>

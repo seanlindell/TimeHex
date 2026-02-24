@@ -37,11 +37,11 @@ export default defineEventHandler(async (event) => {
 		};
 	}
 
-	const buckets = [];
+	const buckets: number[] = [];
 
 	for (let i = 0; i < rows.length; i++) {
 		if (rows[i].buckets?.id != null) {
-			buckets.push(rows[i].buckets?.id);
+			buckets.push(rows[i].buckets?.id ?? 0);
 		}
 	}
 

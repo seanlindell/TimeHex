@@ -199,6 +199,35 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
 	expires_at: bigint({ mode: "number" }).notNull(),
 });
 
+export const tags = pgTable("tags", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	name: varchar({ length: 255 }).notNull(),
+	color: varchar({ length: 16 }).notNull(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
+});
+
+export const entryTags = pgTable("entry_tags", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	entry_id: integer()
+		.references(() => timeEntries.id)
+		.notNull(),
+	tag_id: integer()
+		.references(() => tags.id)
+		.notNull(),
+});
+
+export const flowTags = pgTable("flow_tags", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	flow_id: integer()
+		.references(() => timeFlows.id)
+		.notNull(),
+	tag_id: integer()
+		.references(() => tags.id)
+		.notNull(),
+});
+
 // Relations (Copy Pasted from drizzle/relations)
 
 export const timeGoalRangesRelations = relations(timeGoalRanges, ({one}) => ({
@@ -341,5 +370,34 @@ export const passwordResetTokensRelations = relations(passwordResetTokens, ({one
 	user: one(users, {
 		fields: [passwordResetTokens.user_id],
 		references: [users.id]
+	}),
+}));
+
+export const tagsRelations = relations(tags, ({one}) => ({
+	user: one(users, {
+		fields: [tags.user_id],
+		references: [users.id]
+	}),
+}));
+
+export const entryTagsRelations = relations(entryTags, ({one}) => ({
+	entry: one(timeEntries, {
+		fields: [entryTags.entry_id],
+		references: [timeEntries.id]
+	}),
+	tag: one(tags, {
+		fields: [entryTags.tag_id],
+		references: [tags.id]
+	}),
+}));
+
+export const flowTagsRelations = relations(flowTags, ({one}) => ({
+	flow: one(timeFlows, {
+		fields: [flowTags.flow_id],
+		references: [timeFlows.id]
+	}),
+	tag: one(tags, {
+		fields: [flowTags.tag_id],
+		references: [tags.id]
 	}),
 }));

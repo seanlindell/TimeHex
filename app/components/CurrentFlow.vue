@@ -21,18 +21,16 @@
 								<UTabs v-model="currentTab" size="xl" :items="tabItems" class="p-2"> 
 									<template #new >
 										<div class="flex flex-col gap-3.5">
-											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2">
-												<InputLabel>Description</InputLabel>
-											</UInput>
+											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2" />
+											<USelect v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="id" label-key="name" size="xl" placeholder="Tags" /> 
 											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => startNewTimer(bucketId)" />
 										</div>
 									</template>
 
 									<template #adjust >
 										<div class="flex flex-col gap-3.5">
-											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2">
-												<InputLabel>Description</InputLabel>
-											</UInput>
+											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2" />
+											<USelect v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="id" label-key="name" size="xl" placeholder="Tags" /> 
 											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => replaceTimerBucket(bucketId)" />
 										</div>
 									</template>
@@ -72,6 +70,7 @@ import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 
 const { data: buckets } = useFetch<timeBucketType[]>("/api/bucket/all");
+const { data: availableTags } = useFetch<tagType[]>("/api/tag/all");
 
 function formatTwoDigits(number: number) {
 	return number.toString().padStart(2, "0");
@@ -85,30 +84,38 @@ const { data, refresh } = await useFetch("/api/flow/current");
 const open = ref(false);
 const description = ref("");
 const updateSubmitted = ref(false);
+const chosenTagIds = ref<number[]>([]);
 
 watch(data, (newData, _oldData) => {
 	description.value = newData?.description ?? "";
+	chosenTagIds.value = newData?.tags ?? [];
 });
 
 watch(currentTab, (newTab, _oldTab) => {
 	if (newTab === "0") {
 		description.value = "";
+		chosenTagIds.value = [];
 	}
 	else {
 		description.value = data.value?.description ?? "";
+		chosenTagIds.value = data.value?.tags ?? [];
 	}
 });
 
 watch(open, (newOpen, _oldOpen) => {
 	if (
 		newOpen === false 
-		&& description.value !== data.value?.description
+		&& (
+			description.value !== data.value?.description 
+			|| chosenTagIds.value.length !== data.value?.tags.length
+		)
 		&& updateSubmitted.value === false
 		&& currentTab.value == "1"
 	) {
-		updateTimerDescription(description.value);
+		updateTimerDescriptionOrTags(description.value, chosenTagIds.value);
 	}
 	if (newOpen === true) {
+		chosenTagIds.value = [];
 		description.value = "";
 		updateSubmitted.value = false;
 		currentTab.value = "0";
@@ -158,6 +165,7 @@ async function startNewTimer(bucketId: number) {
 		body: {
 			timeBucketId: bucketId,
 			description: description.value,
+			newTags: chosenTagIds.value,
 		},
 	});
 
@@ -174,6 +182,7 @@ async function replaceTimerBucket(bucketId: number) {
 		body: {
 			timeBucketId: bucketId,
 			description: description.value,
+			newTags: chosenTagIds.value,
 		},
 	});
 
@@ -182,7 +191,7 @@ async function replaceTimerBucket(bucketId: number) {
 	await refreshNuxtData();
 }
 
-async function updateTimerDescription(description: string) {
+async function updateTimerDescriptionOrTags(description: string, tags: number[]) {
 	updateSubmitted.value = true;
 
 	await $fetch("/api/flow/replace", {
@@ -190,6 +199,7 @@ async function updateTimerDescription(description: string) {
 		body: {
 			timeBucketId: data?.value?.time_bucket_id,
 			description: description,
+			newTags: tags,
 		},
 	});
 

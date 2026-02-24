@@ -26,6 +26,15 @@
         <ULink 
           raw
           active-class="bg-emerald-500 text-white"
+          to="/tags" 
+          class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-emerald-500 rounded-md hover:text-white transition-all"
+        >
+          <UIcon name="heroicons:tag-solid" class="size-10"/>
+          <span>Tags</span>
+        </ULink>
+        <ULink 
+          raw
+          active-class="bg-emerald-500 text-white"
           to="/goals" 
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-emerald-500 rounded-md hover:text-white transition-all"
         >

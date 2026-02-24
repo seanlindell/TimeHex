@@ -1,5 +1,5 @@
 import { db } from "#shared/db/index";
-import { timeBuckets, timeFlows } from "#shared/db/schema";
+import { flowTags, timeBuckets, timeFlows } from "#shared/db/schema";
 import { eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
 import { DateTime } from "luxon";
@@ -28,8 +28,15 @@ export default defineEventHandler(async (event) => {
 			code: null,
 			text_version: null,
 			is_running: false,
+			tags: [],
 		};
 	}
+	
+	const tagsForFlow = await db
+		.select()
+		.from(flowTags)
+		.where(eq(flowTags.flow_id, flow[0].time_flows.id));
+
 
 	const flowFormatted = flow.map((flow) => {
 		return {
@@ -47,6 +54,7 @@ export default defineEventHandler(async (event) => {
 				": " +
 				formatDuration(DateTime.now().toSeconds() - flow.time_flows.start_time),
 			is_running: true,
+			tags: tagsForFlow.map((tag) => tag.tag_id),
 		};
 	});
 
