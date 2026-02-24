@@ -20,7 +20,7 @@
 				<div class="flex justify-between">
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 					<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this bucket? (Existing entries for this bucket will remain, but you will not be able to start new timers with this bucket)'" @confirm="async () => await deleteBucket()">
-						<UButton size="xl" class="cursor-pointer" color="error">Delete</UButton>
+						<UButton v-if="isExistingBucket" size="xl" class="cursor-pointer" color="error">Delete</UButton>
 					</ConfirmationPopup>
 				</div>
 			</UForm>
@@ -38,6 +38,8 @@ const submitting = ref(false);
 
 const route = useRoute();
 const router = useRouter();
+
+const isExistingBucket = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
 
 const formState = reactive<{
 	id: number | undefined;
@@ -115,7 +117,7 @@ async function deleteBucket() {
 }
 
 onMounted(async () => {
-	if (!route.params.id) {
+	if (!isExistingBucket.value) {
 		loading.value = false;
 		return;
 	}

@@ -17,7 +17,7 @@
 				<div class="flex justify-between">
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 					<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
-						<UButton size="xl" class="cursor-pointer" color="error">Delete</UButton>
+						<UButton v-if="isExistingTag" size="xl" class="cursor-pointer" color="error">Delete</UButton>
 					</ConfirmationPopup>
 				</div>
 			</UForm>
@@ -35,6 +35,8 @@ const submitting = ref(false);
 
 const route = useRoute();
 const router = useRouter();
+
+const isExistingTag = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
 
 const formState = reactive<{
 	id: number | undefined;
@@ -105,7 +107,7 @@ async function deleteTag() {
 }
 
 onMounted(async () => {
-	if (!route.params.id) {
+	if (!isExistingTag.value) {
 		loading.value = false;
 		return;
 	}
