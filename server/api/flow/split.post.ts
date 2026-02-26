@@ -1,4 +1,4 @@
-import { timeEntries, timeFlows, timeBuckets } from "#shared/db/schema";
+import { timeEntries, timeFlows, timeBuckets, flowTags, entryTags } from "#shared/db/schema";
 import { db } from "#shared/db/index";
 import { eq, and } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
@@ -40,13 +40,28 @@ export default defineEventHandler(async (event) => {
 		.where(eq(timeFlows.user_id, user.id));
 
 	if (currentFlow.length > 0) {
-		await db.insert(timeEntries).values({
+		const newEntry = await db.insert(timeEntries).values({
 			user_id: user.id,
 			time_bucket_id: currentFlow[0].time_bucket_id,
 			description: currentFlow[0].description,
 			start_time: currentFlow[0].start_time,
 			end_time: splitPoint,
-		});
+		})
+		.returning({ id: timeEntries.id });
+
+		const currentFlowTags = await db
+			.select()
+			.from(flowTags)
+			.where(eq(flowTags.flow_id, currentFlow[0].id));
+
+		if (currentFlowTags != null && currentFlowTags.length > 0) {
+			await db.insert(entryTags).values(
+				currentFlowTags.map((tag) => ({
+					entry_id: newEntry[0].id,
+					tag_id: tag.tag_id,
+				})),
+			);
+		}
 
 		await db
 			.update(timeFlows)

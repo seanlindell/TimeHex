@@ -51,8 +51,11 @@
 					<Icon class="cursor-pointer" name="i-heroicons:plus-circle" :size="38" />
 				</div>
 				<template #content>
-					<div class="w-120">
-						<div>
+					<div class="md:w-120 w-90 p-2">
+						<div class="text-3xl font-bold">New Timer</div>
+						<div class="flex flex-col gap-3.5">
+							<UInput v-model="description" size="xl" placeholder="Description" class="mt-2" />
+							<USelect v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="id" label-key="name" size="xl" placeholder="Tags" /> 
 							<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => startNewTimer(bucketId)" />
 						</div>
 					</div>

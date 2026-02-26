@@ -8,7 +8,7 @@
       icon="i-heroicons:magnifying-glass"
       @keydown="handleSearchKeydown"
     />
-    <div ref="listContainerRef" class="flex flex-col max-h-120 overflow-y-auto py-4">
+    <div ref="listContainerRef" class="flex flex-col max-h-110 overflow-y-auto py-4">
       <div 
         v-for="(bucket, index) in bucketSearchList" 
         :key="bucket.id"
@@ -23,7 +23,7 @@
           :bucket-block="bucket" 
           @click="selectBucket(bucket.id)" 
         />
-      </div>
+      </div>ß
     </div>
   </div>
 </template>
