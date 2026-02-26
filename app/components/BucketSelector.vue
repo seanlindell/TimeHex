@@ -23,7 +23,7 @@
           :bucket-block="bucket" 
           @click="selectBucket(bucket.id)" 
         />
-      </div>ß
+      </div>
     </div>
   </div>
 </template>
