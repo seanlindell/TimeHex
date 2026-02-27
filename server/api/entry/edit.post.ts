@@ -67,14 +67,16 @@ export default defineEventHandler(async (event) => {
 			),
 		);
 
-	await db
-		.insert(entryTags)
-		.values(
-			newTags.map((tag: tagType) => ({
-				entry_id: id,
-				tag_id: tag
-			})),
-		);
+	if (newTags.length > 0) {
+		await db
+			.insert(entryTags)
+			.values(
+				newTags.map((tag: tagType) => ({
+					entry_id: id,
+					tag_id: tag,
+				})),
+			);
+	}
 
 	const effectedDays = getDaysAcrossTimezones(entry[0].start_time, entry[0].end_time);
 

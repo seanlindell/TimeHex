@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
 			.where(eq(timeFlows.user_id, user.id))
 			.returning({ id: timeFlows.id });
 
-		if (newTags != null) {
+		if (newTags != null && newTags.length > 0) {
 			await db
 				.delete(flowTags)
 				.where(eq(flowTags.flow_id, currentFlow[0].id));
