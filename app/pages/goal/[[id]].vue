@@ -75,7 +75,12 @@
 					</UFormField>
 				</div>
 
-				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+				<div class="flex justify-between">
+					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+					<ConfirmationPopup :title="'Delete Goal'" :body="'Are you sure you want to delete this goal?'" @confirm="async () => await deleteGoal()">
+						<UButton size="xl" class="cursor-pointer" color="error">Delete</UButton>
+					</ConfirmationPopup>
+				</div>
 			</UForm>
 		</div>
 	</div>
@@ -273,6 +278,19 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 
 function setRandomColor() {
 	formState.color = "#" + Math.floor(Math.random() * 16777215).toString(16);
+}
+
+async function deleteGoal() {
+	const response = await $fetch("/api/goal/delete", {
+		method: "POST",
+		body: {
+			id: formState.id,
+		},
+	});
+
+	if (response.statusCode === 200) {
+		router.back();
+	}
 }
 
 onMounted(async () => {
