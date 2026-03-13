@@ -1,6 +1,6 @@
 <template>
-	<div class="m-10">
-		<div class="flex items-center justify-around m-2">
+	<div class="md:m-10">
+		<div class="flex items-center justify-around">
 			<button 
 				class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
 				@click="previousDay"
@@ -35,14 +35,6 @@
 				</UPopover>
 		</div>
 		<div v-if="status === 'success' && data != null">
-			<div class="flex items-center justify-around p-4">
-				<span class="text-center md:text-2xl text-lg font-bold">
-					Goal Progress: {{ data.dayPercentage.toFixed(2) }}%
-				</span>
-				<span class="text-center md:text-2xl text-lg font-bold">
-					Time Tracked: {{ timeTracked }}
-				</span>
-			</div>
 			<div class="flex gap-2 flex-wrap justify-center">
 				<div v-for="goal in data.goalStatuses" :key="goal.name" class="flex flex-col items-center">
 					<div :style="{ borderColor: goal.color }" class="md:p-2 rounded-xl border-4 md:m-3">
@@ -72,6 +64,28 @@
 					</div>
 				</div>
 			</div>
+			<div class="flex flex-col md:flex-row items-center justify-center py-4 gap-20">
+				<div class="flex flex-col items-center justify-center space-y-2">
+					<ProgressCircle
+						:value="Math.floor(data.dayPercentage)"
+						:size="200"
+						:stroke-width="12"
+						:text-size="'25'"
+						:show-label="false"
+					/>
+					<span class="text-center md:text-2xl text-lg font-bold">Goal Progress</span>
+				</div>
+				<div>
+					<CategoryDistribution
+						:primary-value="'Time Tracked: ' + formatDuration(timeTracked)"
+						:gap="2"
+						:categories="goalCategories"
+						:trend="timeTrackedTrend"
+						legend-class="mt-4"
+						class=""
+					/>
+				</div>
+			</div>
 			<div
 				style="
 					display: flex;
@@ -80,10 +94,21 @@
 				"
 				class="p-5"
 			>
-				<DayDoughnutChart :data="chartData" />
+				<DonutChart
+					:data="chartData.dataset"
+					:categories="chartData.labels"
+					:height="doughnutSize"
+					:radius="10"
+					:pad-angle="0.1"
+					:arc-width="160"
+				>
+					<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
+						Buckets
+					</div>
+				</DonutChart>
 			</div>
 			<ClientOnly>
-				<TimeEntryList :date="dateString" />
+				<EntryList :date="dateString" />
 			</ClientOnly>
 		</div>
 
@@ -110,7 +135,10 @@ if (year == undefined || month == undefined || day == undefined) {
 
 const calendar = ref(new CalendarDate(year!, month!, day!));
 
-const iconSize = computed(() => (window !== undefined && window.innerWidth > 768 ? 50 : 25));
+const { width } = useWindowSize();
+
+const iconSize = computed(() => (width.value > 768 ? 50 : 25));
+const doughnutSize = computed(() => (width.value > 768 ? 450 : 250));
 
 watch(calendar, (newCalendar, _oldCalendar) => {
 	navigateTo(
@@ -152,17 +180,20 @@ const timeTracked = computed(() => {
 	for (const entry of data.value.entries) {
 		timeTracked += entry.end_time - entry.start_time;
 	}
-	return formatDuration(timeTracked);
+	return timeTracked;
 });
+
 
 const chartData = computed(() => {
 	const defaultData = {
-		labels: [""],
-		datasets: [
-			{
-				backgroundColor: ["#FFFFFF"],
-				data: [0],
+		labels: {
+			'default': {
+				name: 'Default Label',
+				color: '#FFFFFF',
 			},
+		},
+		dataset: [
+			0
 		],
 	};
 
@@ -185,27 +216,52 @@ const chartData = computed(() => {
 	}));
 
 	result.sort((a, b) => b.value.value - a.value.value);
-
-	const labels = [];
-	const backgroundColors = [];
 	const chartData = [];
 
 	for (const entry of result) {
-		labels.push(entry.label);
-		backgroundColors.push(entry.value.color);
-		chartData.push(entry.value.value / 3600);
+		chartData.push(Math.round(entry.value.value / 36) / 100);
 	}
+
+	const labels: Record<string, BulletLegendItemInterface> = Object.fromEntries(
+		result.map((entry) => [entry.label, { 
+			name: entry.label, 
+			color: entry.value.color
+		}])
+	);
 
 	return {
 		labels: labels,
-		datasets: [
-			{
-				backgroundColor: backgroundColors,
-				data: chartData,
-			},
-		],
+		dataset: chartData,
 	};
 });
+
+const goalCategories = computed(() => {
+	if (data.value == null) return [];
+
+	let totalDuration = 0;
+	for (const goal of data.value.goalStatuses) {
+		totalDuration += goal.duration;
+	}
+
+	return data.value.goalStatuses.toSorted((a, b) => b.duration - a.duration).map((goal) => ({
+		label: goal.name,
+		percentage: Math.round((goal.duration / totalDuration) * 100),
+		color: goal.color,
+		value: formatDuration(goal.duration) ?? "0",
+	}));
+});
+
+const timeTrackedTrend = computed(() => {
+	return {
+		value: formatDuration(timeTracked.value) ?? "0",
+		direction: "up" as const,
+	};
+});
+
 </script>
 
-<style></style>
+<style>
+:root {
+  --vis-donut-background-color: transparent !important;
+}
+</style>
