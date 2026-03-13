@@ -21,7 +21,7 @@
 				<UFormField label="Description" name="description" size="xl">
 					<UInput v-model="formState.description" />
 				</UFormField>
-				<UFormField label="Tags" name="tags" size="xl">
+				<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl">
 					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="id" label-key="name" class="w-75" />
 
 					<div class="flex gap-3 mt-4 flex-wrap">

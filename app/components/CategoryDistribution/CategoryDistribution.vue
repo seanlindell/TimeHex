@@ -112,7 +112,7 @@ const formatLegendLabel = (label: string): string | undefined => {
         <div
           v-if="tooltip"
           :style="{ left: tooltip.x + 'px', top: tooltip.y + 'px' }"
-          class="bg-default border-default text-default pointer-events-none fixed z-50 min-w-[120px] rounded border px-3 py-2 shadow"
+          class="bg-default border-default text-default pointer-events-none fixed z-50 min-w-30 rounded border px-3 py-2 shadow"
         >
           <div class="font-medium">
             {{ tooltip.label }}

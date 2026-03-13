@@ -22,7 +22,7 @@
 									<template #new >
 										<div class="flex flex-col gap-3.5">
 											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2" />
-											<USelect v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="id" label-key="name" size="xl" placeholder="Tags" /> 
+											<USelect v-if="availableTags != undefined && availableTags.length > 0" v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="id" label-key="name" size="xl" placeholder="Tags" /> 
 											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => startNewTimer(bucketId)" />
 										</div>
 									</template>
@@ -30,7 +30,7 @@
 									<template #adjust >
 										<div class="flex flex-col gap-3.5">
 											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2" />
-											<USelect v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="id" label-key="name" size="xl" placeholder="Tags" /> 
+											<USelect v-if="availableTags != undefined && availableTags.length > 0" v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="id" label-key="name" size="xl" placeholder="Tags" /> 
 											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => replaceTimerBucket(bucketId)" />
 										</div>
 									</template>

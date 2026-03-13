@@ -30,7 +30,7 @@
 					<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
 				</UFormField>
 			</div>
-			<div>
+			<div v-if="activeTags.length > 0">
 				<UFormField label="Tags" name="tags" size="xl">
 					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="id" label-key="name" size="xl" placeholder="Tags" class="w-80" /> 
 				</UFormField>
