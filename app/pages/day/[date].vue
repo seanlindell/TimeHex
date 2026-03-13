@@ -75,7 +75,7 @@
 					/>
 					<span class="text-center md:text-2xl text-lg font-bold">Goal Progress</span>
 				</div>
-				<div>
+				<div class="hidden md:block">
 					<CategoryDistribution
 						:primary-value="'Time Tracked: ' + formatDuration(timeTracked)"
 						:gap="2"
@@ -100,7 +100,7 @@
 					:height="doughnutSize"
 					:radius="10"
 					:pad-angle="0.1"
-					:arc-width="160"
+					:arc-width="doughnutArcSize"
 				>
 					<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
 						Buckets
@@ -139,6 +139,7 @@ const { width } = useWindowSize();
 
 const iconSize = computed(() => (width.value > 768 ? 50 : 25));
 const doughnutSize = computed(() => (width.value > 768 ? 450 : 250));
+const doughnutArcSize = computed(() => (width.value > 768 ? 160 : 100));
 
 watch(calendar, (newCalendar, _oldCalendar) => {
 	navigateTo(
