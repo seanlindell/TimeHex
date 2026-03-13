@@ -253,7 +253,11 @@ const goalCategories = computed(() => {
 
 const timeTrackedTrend = computed(() => {
 	return {
-		value: formatDuration(timeTracked.value) ?? "0",
+		value: "",
+		direction: "up" as const,
+	};
+	return {
+		value: formatDuration(timeTracked.value) ?? "",
 		direction: "up" as const,
 	};
 });
