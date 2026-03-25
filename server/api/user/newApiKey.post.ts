@@ -1,18 +1,29 @@
 import { db } from "#shared/db/index";
-import { users } from "#shared/db/schema";
-import { eq } from "drizzle-orm";
+import { apiKeys } from "#shared/db/schema";
 
 export default defineEventHandler(async (event) => {
 	const { user } = await requireUserSession(event);
+	const body = await readBody(event);
+
+	const name: string = body.name;
+	const permission: "read_only" | "edit" = body.permission;
+
+	if (!name || !permission || !["read_only", "edit"].includes(permission)) {
+		throw createError({ statusCode: 400, statusMessage: "name and permission are required" });
+	}
 
 	const newKey = crypto.randomUUID();
 
-	await db
-		.update(users)
-		.set({
-			api_key: newKey,
+	const [inserted] = await db
+		.insert(apiKeys)
+		.values({
+			user_id: user.id,
+			key: newKey,
+			name,
+			permission,
+			created_at: Date.now(),
 		})
-		.where(eq(users.id, user.id));
+		.returning({ id: apiKeys.id });
 
-	return newKey;
+	return { id: inserted!.id, key: newKey };
 });

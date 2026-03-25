@@ -38,3 +38,5 @@ keys
 # Drizzle
 /drizzle
 
+# Claude
+.claude
