@@ -372,6 +372,10 @@
 </template>
 
 <script setup lang="ts">
+definePageMeta({
+	layout: "auth"
+});
+
 const bucketShape = `{
   id: number
   name: string
