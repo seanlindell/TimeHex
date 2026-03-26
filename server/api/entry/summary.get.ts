@@ -68,7 +68,7 @@ export default defineEventHandler(async (event) => {
 			and(
 				eq(timeEntries.user_id, user.id),
 				gt(timeEntries.end_time, startTime),
-				lt(timeEntries.start_time, endTime),
+				lt(timeEntries.end_time, endTime), // TODO: this condition should be changed based on the user's entry fill type
 				gt(
 					sql`${timeEntries.end_time} - ${timeEntries.start_time}`,
 					minimumDuration ?? 0,
