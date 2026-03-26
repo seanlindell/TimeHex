@@ -7,6 +7,11 @@ export default defineEventHandler(async (event) => {
 	const { username, email, password, retypePassword, timezone, turnstileToken } = await readBody(event); // invitationCode
 
 	const turnstileResponse = await verifyTurnstileToken(turnstileToken);
+
+	return {
+		statusCode: 403,
+		body: JSON.stringify({ message: "Not accepting signups right now." }),
+	}
 	
 	if (turnstileResponse.success === false) {
 		return {
