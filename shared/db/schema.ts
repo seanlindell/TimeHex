@@ -35,6 +35,8 @@ export const goalPercentageCalculationTypeEnum = pgEnum("percentage_calculation_
 	"weight_per_minute"
 ]);
 
+export const apiKeyPermissionEnum = pgEnum("api_key_permission", ["read_only", "edit"]);
+
 export const users = pgTable("users", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	username: varchar({ length: 255 }).notNull(),
@@ -43,6 +45,15 @@ export const users = pgTable("users", {
 	password: varchar(),
 	api_key: varchar().unique(),
 	google_id: varchar(),
+});
+
+export const apiKeys = pgTable("api_keys", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer().references(() => users.id).notNull(),
+	key: varchar({ length: 255 }).notNull().unique(),
+	name: varchar({ length: 255 }).notNull(),
+	permission: apiKeyPermissionEnum().notNull().default("read_only"),
+	created_at: bigint({ mode: "number" }).notNull(),
 });
 
 export const timeFlows = pgTable("time_flows", {
@@ -265,6 +276,14 @@ export const usersRelations = relations(users, ({many}) => ({
 	settings: many(settings),
 	timeGoalPeriods: many(timeGoalPeriods),
 	userTimezoneHistories: many(userTimezoneHistory),
+	apiKeys: many(apiKeys),
+}));
+
+export const apiKeysRelations = relations(apiKeys, ({one}) => ({
+	user: one(users, {
+		fields: [apiKeys.user_id],
+		references: [users.id]
+	}),
 }));
 
 export const timeEntriesRelations = relations(timeEntries, ({one}) => ({

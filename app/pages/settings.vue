@@ -74,28 +74,41 @@
 				<GoogleSignupButton :button-text="'Link Google Account'" />
 			</div>
 		</div>
-		<div class="m-4 space-y-1.5">
+		<div class="m-4 space-y-4">
 			<div class="text-3xl">API Access</div>
 			<ULink href="/apidocumentation">
 				API Documentation
 			</ULink>
-			<div class="text-xs">
-				If you generate an API key, copy it and keep it safe. You will not be able to see it again, and anyone with it will have access to your account.
+
+			<div v-if="newKeyValue" class="p-3 rounded border border-yellow-500 bg-yellow-50 dark:bg-yellow-950 space-y-1">
+				<div class="text-sm font-semibold text-yellow-700 dark:text-yellow-300">Copy your new API key — it will not be shown again:</div>
+				<div class="font-mono text-sm break-all select-all">{{ newKeyValue }}</div>
 			</div>
 
-			<div class="flex flex-col gap-2 py-2">
-				<div>
-					<UButton size="xl" class="cursor-pointer" @click="newApiKey">
-						Generate New API Key
-					</UButton>
+			<div class="space-y-2">
+				<div class="text-xl">Create New Key</div>
+				<div class="flex gap-2 items-end flex-wrap">
+					<UFormField label="Name">
+						<UInput v-model="newKeyName" placeholder="e.g. Home Server" class="min-w-48" />
+					</UFormField>
+					<UFormField label="Permission">
+						<USelect v-model="newKeyPermission" :items="permissionOptions" value-key="value" label-key="label" class="min-w-40" />
+					</UFormField>
+					<UButton class="cursor-pointer" :disabled="!newKeyName" @click="createApiKey">Create</UButton>
 				</div>
-				<div>
-					<UButton size="xl" class="cursor-pointer" color="warning" @click="clearApiKey">
-						Clear API Key
-					</UButton>
-				</div>
-				<div class="text-2xl">
-					{{ apiKeyResponse }}
+			</div>
+
+			<div class="space-y-2">
+				<div class="text-xl">Your Keys</div>
+				<div v-if="apiKeyList.length === 0" class="text-sm text-gray-500">No API keys yet.</div>
+				<div v-for="apiKey in apiKeyList" :key="apiKey.id" class="flex items-center gap-4 justify-between border rounded p-2 max-w-lg">
+					<div>
+						<div class="font-medium">{{ apiKey.name }}</div>
+						<div class="text-xs text-gray-500">{{ apiKey.permission === 'edit' ? 'Full Access' : 'Read Only' }} · Created {{ new Date(apiKey.created_at).toLocaleDateString() }}</div>
+					</div>
+					<ConfirmationPopup title="Delete API Key" :body="`Are you sure you want to delete '${apiKey.name}'?`" @confirm="() => deleteKey(apiKey.id)">
+						<UButton color="error" size="sm" class="cursor-pointer">Delete</UButton>
+					</ConfirmationPopup>
 				</div>
 			</div>
 		</div>
@@ -184,7 +197,15 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 }
 
 const timeZoneOptions = ref([{ id: 0, name: "Select a Timezone" }]);
-const apiKeyResponse = ref("");
+
+const newKeyValue = ref("");
+const newKeyName = ref("");
+const newKeyPermission = ref<"read_only" | "edit">("read_only");
+const permissionOptions = [
+	{ label: "Read Only", value: "read_only" },
+	{ label: "Full Access", value: "edit" },
+];
+const apiKeyList = ref<{ id: number; name: string; permission: string; created_at: number }[]>([]);
 
 const entryBelongingOptions = 
 [
@@ -207,17 +228,32 @@ onMounted(async () => {
 
 	formState.timezoneId = currentUserSettings.timezone_id;
 	formState.entryOwnership = currentUserSettings.entry_fill_type;
-	
+
 	emailVerified.value = currentUserSettings.emailVerified;
 	loading.value = false;
+
+	apiKeyList.value = await $fetch(`/api/user/apikeys`);
 });
 
-async function newApiKey() {
-	const response = await $fetch(`/api/user/newApiKey`, {
+async function createApiKey() {
+	const response = await $fetch<{ id: number; key: string }>(`/api/user/newApiKey`, {
 		method: "POST",
+		body: { name: newKeyName.value, permission: newKeyPermission.value },
 	});
 
-	apiKeyResponse.value = "New API Key: " + response;
+	newKeyValue.value = response.key;
+	newKeyName.value = "";
+	newKeyPermission.value = "read_only";
+	apiKeyList.value = await $fetch(`/api/user/apikeys`);
+}
+
+async function deleteKey(id: number) {
+	await $fetch(`/api/user/deleteApiKey`, {
+		method: "POST",
+		body: { id },
+	});
+
+	apiKeyList.value = apiKeyList.value.filter(k => k.id !== id);
 }
 
 async function startEmailVerification() {
@@ -241,17 +277,6 @@ async function startPasswordReset() {
 	}
 }
 
-async function clearApiKey() {
-	const response = await $fetch(`/api/user/clearApiKey`, {
-		method: "POST",
-	});
-
-	if (response.statusCode === 200) {
-		apiKeyResponse.value = "API Key Cleared";
-	} else {
-		apiKeyResponse.value = "There was a problem, API Key not cleared";
-	}
-}
 </script>
 
 <style></style>
