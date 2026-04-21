@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
 		.where(eq(settings.user_id, user.id));
 
 	// First second of the current day
-	const finalTimeZone = userTimezone[0].timezoneName ?? "America/New_York";
+	const finalTimeZone = userTimezone[0]!.timezoneName ?? "America/New_York";
 
 	let baseDate = null;
 	if (date !== undefined) {
@@ -96,9 +96,9 @@ export default defineEventHandler(async (event) => {
 		.leftJoin(timeBuckets, eq(timeFlows.time_bucket_id, timeBuckets.id));
 
 	if (timeFlow.length > 0) {
-		timeFlow[0].end_time = DateTime.now().toSeconds();
+		timeFlow[0]!.end_time = DateTime.now().toSeconds();
 		if (baseDate.toFormat("yyyy-MM-dd") == DateTime.now().setZone(finalTimeZone).toFormat("yyyy-MM-dd")) {
-			entries.push(timeFlow[0]);
+			entries.push(timeFlow[0]!);
 		}
 	}
 

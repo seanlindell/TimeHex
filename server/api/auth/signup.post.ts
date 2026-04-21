@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
 		.from(timeZones)
 		.where(eq(timeZones.name, timezone));
 	const userTimezoneId =
-		matchingTimezone.length > 0 ? matchingTimezone[0].id : 155;
+		matchingTimezone.length > 0 ? matchingTimezone[0]!.id : 155;
 
 	await db.insert(settings).values({
 		user_id: userId,

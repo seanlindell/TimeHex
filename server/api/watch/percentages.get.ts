@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
 		.where(eq(settings.user_id, user.id));
 
 	const today = DateTime.now().setZone(
-		userTimezone[0].timezoneName ?? "America/New_York",
+		userTimezone[0]!.timezoneName ?? "America/New_York",
 	);
 	const last7Days = [];
 

@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
 			),
 		);
 
-	if (bucket.length > 0 && bucket[0].user_id !== user.id) {
+	if (bucket.length > 0 && bucket[0]!.user_id !== user.id) {
 		return {
 			statusCode: 403,
 			body: JSON.stringify({

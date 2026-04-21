@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
 			.from(settings)
 			.leftJoin(timeZones, eq(settings.timezone_id, timeZones.id))
 			.where(eq(settings.user_id, user.id))
-	)[0].timezone;
+	)[0]!.timezone;
 
 	const dt = DateTime.now().setZone(userTimeZone ?? "America/New_York");
 	const dtStart = dt.startOf("day").toSeconds();
@@ -42,10 +42,10 @@ export default defineEventHandler(async (event) => {
 	if (timeFlow.length > 0) {
 		userTimeEntries.push({
 			id: 0,
-			start_time: timeFlow[0].start_time,
+			start_time: timeFlow[0]!.start_time,
 			end_time: DateTime.now().toSeconds(),
-			time_bucket_id: timeFlow[0].time_bucket_id,
-			description: timeFlow[0].description,
+			time_bucket_id: timeFlow[0]!.time_bucket_id,
+			description: timeFlow[0]!.description,
 			user_id: user.id,
 		});
 	}
@@ -74,13 +74,13 @@ export default defineEventHandler(async (event) => {
 
 		switch (timeGoal.timeGoalRanges[0]?.time_type) {
 			case "all_days":
-				timeGoalMinRange = timeGoal.timeGoalRanges[0].minimum;
-				timeGoalMaxRange = timeGoal.timeGoalRanges[0].maximum;
+				timeGoalMinRange = timeGoal.timeGoalRanges[0]!.minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[0]!.maximum;
 				break;
 			case "weekdays":
 			case "weekends":
-				timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0].minimum;
-				timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0].maximum;
+				timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.maximum;
 				break;
 			case "monday":
 			case "tuesday":
@@ -89,8 +89,8 @@ export default defineEventHandler(async (event) => {
 			case "friday":
 			case "saturday":
 			case "sunday":
-				timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1].minimum;
-				timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1].maximum;
+				timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.maximum;
 				break;
 		}
 

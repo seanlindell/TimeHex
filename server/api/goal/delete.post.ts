@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
 
 	const goal = await db.select().from(timeGoals).where(eq(timeGoals.id, id));
 
-	if (goal.length > 0 && goal[0].user_id !== user.id) {
+	if (goal.length > 0 && goal[0]!.user_id !== user.id) {
 		return {
 			statusCode: 401,
 			body: JSON.stringify({

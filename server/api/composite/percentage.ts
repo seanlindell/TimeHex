@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
     .leftJoin(timeZones, eq(settings.timezone_id, timeZones.id))
     .where(eq(settings.user_id, user.id));
 
-  const finalTimeZone = userTimezone[0].timezoneName ?? "America/New_York";
+  const finalTimeZone = userTimezone[0]!.timezoneName ?? "America/New_York";
   const dt = DateTime.now().setZone(finalTimeZone);
 
 

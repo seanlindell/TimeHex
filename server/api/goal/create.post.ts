@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
 
 	const goalBucketObjects = buckets.map((bucket: number) => {
 		return {
-			time_goal_id: results[0].id,
+			time_goal_id: results[0]!.id,
 			time_bucket_id: bucket,
 		};
 	});
@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
 	const goalRangeObjects = goalRanges.map(
 		(range: typeof timeGoalRanges.$inferSelect) => {
 			return {
-				time_goal_id: results[0].id,
+				time_goal_id: results[0]!.id,
 				minimum: range.minimum,
 				maximum: range.maximum,
 				time_type: range.time_type,
@@ -49,7 +49,7 @@ export default defineEventHandler(async (event) => {
 	await db
 		.insert(timeGoalPeriods)
 		.values({
-			time_goal_id: results[0].id,
+			time_goal_id: results[0]!.id,
 			user_id: user.id,
 			start_time: Math.floor(Date.now() / 1000),
 			end_time: null,

@@ -8,5 +8,5 @@ export interface dataTimeEntryType {
     time_bucket_code: string | null;
     time_bucket_color: string | null;
     formatted_duration: string | null;
-    tag_ids: number[];
+    tag_ids?: number[];
 }

@@ -17,11 +17,11 @@ export default defineEventHandler(async (event) => {
         .from(users)
         .where(eq(users.id, currentLoggedInUser.id));
 
-    if (databaseUser[0].password == null) {
+    if (databaseUser[0]!.password == null) {
         return sendRedirect(event, '/settings?autherror=Cannot unlink only login method');
     }
 
-    if (currentLoggedInUser && databaseUser[0].google_id != null) {
+    if (currentLoggedInUser && databaseUser[0]!.google_id != null) {
         await db.update(users).set({ google_id: null }).where(eq(users.id, currentLoggedInUser.id));
     }
 
@@ -29,10 +29,10 @@ export default defineEventHandler(async (event) => {
 
     await setUserSession(event, {
         user: {
-          id: databaseUser[0].id,
-          email: databaseUser[0].email,
-          username: databaseUser[0].username,
-          emailVerified: databaseUser[0].email_verified        
+          id: databaseUser[0]!.id,
+          email: databaseUser[0]!.email,
+          username: databaseUser[0]!.username,
+          emailVerified: databaseUser[0]!.email_verified
         },
         loggedInAt: Date.now(),
         maxAge: 60 * 60 * 24 * 100

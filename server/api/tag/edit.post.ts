@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
         .from(tags)
         .where(eq(tags.id, id));
 
-    if (tag.length > 0 && tag[0].user_id !== user.id) {
+    if (tag.length > 0 && tag[0]!.user_id !== user.id) {
         return {
             statusCode: 403,
             message: "You are not authorized to edit this tag",
@@ -30,8 +30,8 @@ export default defineEventHandler(async (event) => {
     await db
         .update(tags)
         .set({
-            name: name ?? tag[0].name,
-            color: color ?? tag[0].color,
+            name: name ?? tag[0]!.name,
+            color: color ?? tag[0]!.color,
         })
         .where(eq(tags.id, id));
 

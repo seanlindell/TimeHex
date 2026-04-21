@@ -22,7 +22,7 @@ export default (inputDuration: number, format: string = "hh:mm:ss") => {
 		return formatDuration(inputDuration);
 	}
 	if (format === "mm:ss") {
-		return formatDuration(inputDuration).split(":")[1];
+		return formatDuration(inputDuration).split(":")[1]!;
 	}
 	return formatDuration(inputDuration);
 };

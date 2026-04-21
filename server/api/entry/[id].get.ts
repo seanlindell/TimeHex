@@ -34,15 +34,15 @@ export default defineEventHandler(async (event) => {
 	const tagsForEntry = await db
 		.select()
 		.from(entryTags)
-		.where(eq(entryTags.entry_id, entry[0].id));
+		.where(eq(entryTags.entry_id, entry[0]!.id));
 
 	return {
-		id: entry[0].id,
-		start_time: entry[0].start_time,
-		end_time: entry[0].end_time,
-		description: entry[0].description,
-		time_bucket_id: entry[0].time_bucket_id,
-		formatted_duration: entry[0].end_time - entry[0].start_time,
+		id: entry[0]!.id,
+		start_time: entry[0]!.start_time,
+		end_time: entry[0]!.end_time,
+		description: entry[0]!.description,
+		time_bucket_id: entry[0]!.time_bucket_id,
+		formatted_duration: entry[0]!.end_time - entry[0]!.start_time,
 		tag_ids: tagsForEntry.map((tag) => tag.tag_id),	
 	};
 });

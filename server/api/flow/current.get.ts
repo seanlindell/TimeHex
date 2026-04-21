@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
 	const tagsForFlow = await db
 		.select()
 		.from(flowTags)
-		.where(eq(flowTags.flow_id, flow[0].time_flows.id));
+		.where(eq(flowTags.flow_id, flow[0]!.time_flows.id));
 
 
 	const flowFormatted = flow.map((flow) => {

@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
         .from(tags)
         .where(eq(tags.id, id));
 
-    if (tag.length > 0 && tag[0].user_id !== user.id) {
+    if (tag.length > 0 && tag[0]!.user_id !== user.id) {
         return {
             statusCode: 403,
             message: "You are not authorized to delete this tag",

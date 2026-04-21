@@ -25,10 +25,10 @@ export default defineEventHandler(async (event) => {
         });
     }
 
-    const tokenUser = await db.select().from(users).where(eq(users.id, tokenRecord[0].user_id));
-    
+    const tokenUser = await db.select().from(users).where(eq(users.id, tokenRecord[0]!.user_id));
 
-    if (tokenUser[0].email !== tokenRecord[0].sent_to) {
+
+    if (tokenUser[0]!.email !== tokenRecord[0]!.sent_to) {
         return ({
             statusCode: 403,
             message: "This account's email does not match the email the verification token was sent to",
@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
 
 
     const now = Math.floor(Date.now() / 1000);
-    if (tokenRecord[0].expires_at < now) {
+    if (tokenRecord[0]!.expires_at < now) {
         return ({
             statusCode: 400,
             message: "Token expired",
@@ -47,7 +47,7 @@ export default defineEventHandler(async (event) => {
     await db
         .update(users)
         .set({ email_verified: true })
-        .where(eq(users.id, tokenRecord[0].user_id));
+        .where(eq(users.id, tokenRecord[0]!.user_id));
 
     const currentTime = Math.floor(Date.now() / 1000);
 
@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
         .where(
             or(
                 lte(emailVerificationTokens.expires_at, currentTime),
-                eq(emailVerificationTokens.id, tokenRecord[0].id)
+                eq(emailVerificationTokens.id, tokenRecord[0]!.id)
             )
         );
 

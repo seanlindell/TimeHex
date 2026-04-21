@@ -40,19 +40,19 @@ export default defineEventHandler(async (event) => {
 	const buckets: number[] = [];
 
 	for (let i = 0; i < rows.length; i++) {
-		if (rows[i].buckets?.id != null) {
-			buckets.push(rows[i].buckets?.id ?? 0);
+		if (rows[i]!.buckets?.id != null) {
+			buckets.push(rows[i]!.buckets?.id ?? 0);
 		}
 	}
 
 	const goal: dataTimeGoalType = {
-		id: rows[0].goal.id,
-		name: rows[0].goal.name,
-		code: rows[0].goal.code,
-		weight: Number(rows[0].goal.weight),
-		color: rows[0].goal.color,
-		user_id: rows[0].goal.user_id,
-		favorite: rows[0].goal.favorite,
+		id: rows[0]!.goal.id,
+		name: rows[0]!.goal.name,
+		code: rows[0]!.goal.code,
+		weight: Number(rows[0]!.goal.weight),
+		color: rows[0]!.goal.color,
+		user_id: rows[0]!.goal.user_id,
+		favorite: rows[0]!.goal.favorite,
 		buckets: buckets,
 	};
 

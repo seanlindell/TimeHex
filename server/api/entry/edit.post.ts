@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
 			),
 		);
 
-	if (entry.length > 0 && entry[0].user_id !== user.id) {
+	if (entry.length > 0 && entry[0]!.user_id !== user.id) {
 		return {
 			statusCode: 403,
 			body: JSON.stringify({
@@ -52,10 +52,10 @@ export default defineEventHandler(async (event) => {
 	await db
 		.update(timeEntries)
 		.set({
-			description: description ?? entry[0].description,
-			start_time: startTime ?? entry[0].start_time,
-			end_time: endTime ?? entry[0].end_time,
-			time_bucket_id: timeBucketId ?? entry[0].time_bucket_id,
+			description: description ?? entry[0]!.description,
+			start_time: startTime ?? entry[0]!.start_time,
+			end_time: endTime ?? entry[0]!.end_time,
+			time_bucket_id: timeBucketId ?? entry[0]!.time_bucket_id,
 		})
 		.where(eq(timeEntries.id, id));
 
@@ -78,7 +78,7 @@ export default defineEventHandler(async (event) => {
 			);
 	}
 
-	const effectedDays = getDaysAcrossTimezones(entry[0].start_time, entry[0].end_time);
+	const effectedDays = getDaysAcrossTimezones(entry[0]!.start_time, entry[0]!.end_time);
 
 	for (const day of effectedDays) {
 		await getDayRecords(event, day, true);

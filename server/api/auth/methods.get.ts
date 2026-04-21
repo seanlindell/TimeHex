@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
         .where(eq(users.id, user.id));
 
     return {
-        google: loginMethods[0].google != null,
-        password: loginMethods[0].password != null,
+        google: loginMethods[0]!.google != null,
+        password: loginMethods[0]!.password != null,
     }
 });

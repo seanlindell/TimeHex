@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
 			};
 		}
 
-		timeBucketId = bucket[0].id;
+		timeBucketId = bucket[0]!.id;
 	}
 
 	if (startTime == null) {
@@ -51,11 +51,11 @@ export default defineEventHandler(async (event) => {
 		if (newTags != null && newTags.length > 0) {
 			await db
 				.delete(flowTags)
-				.where(eq(flowTags.flow_id, currentFlow[0].id));
+				.where(eq(flowTags.flow_id, currentFlow[0]!.id));
 
 			await db.insert(flowTags).values(
 				newTags.map((tag: tagType) => ({
-					flow_id: currentFlow[0].id,
+					flow_id: currentFlow[0]!.id,
 					tag_id: tag,
 				})),
 			);
@@ -80,11 +80,11 @@ export default defineEventHandler(async (event) => {
 	if (newTags != null) {
 		await db
 			.delete(flowTags)
-			.where(eq(flowTags.flow_id, currentFlow[0].id));
+			.where(eq(flowTags.flow_id, currentFlow[0]!.id));
 
 		await db.insert(flowTags).values(
 			newTags.map((tag: tagType) => ({
-				flow_id: currentFlow[0].id,
+				flow_id: currentFlow[0]!.id,
 				tag_id: tag,
 			})),
 		);

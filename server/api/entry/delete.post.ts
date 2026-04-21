@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
             )
         );
 
-    if (entry.length > 0 && entry[0].user_id !== user.id) {
+    if (entry.length > 0 && entry[0]!.user_id !== user.id) {
         return {
             statusCode: 403,
             message: "You are not authorized to delete this entry",

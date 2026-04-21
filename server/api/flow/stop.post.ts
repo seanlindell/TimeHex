@@ -21,13 +21,13 @@ export default defineEventHandler(async (event) => {
 	const currentFlowTags = await db
 		.select()
 		.from(flowTags)
-		.where(eq(flowTags.flow_id, currentFlow[0].id));
+		.where(eq(flowTags.flow_id, currentFlow[0]!.id));
 
 	const timeEntry = await db.insert(timeEntries).values({
 		user_id: user.id,
-		time_bucket_id: currentFlow[0].time_bucket_id,
-		description: currentFlow[0].description,
-		start_time: currentFlow[0].start_time,
+		time_bucket_id: currentFlow[0]!.time_bucket_id,
+		description: currentFlow[0]!.description,
+		start_time: currentFlow[0]!.start_time,
 		end_time: Math.floor(Date.now() / 1000),
 	})
 	.returning({ id: timeEntries.id });
@@ -35,13 +35,13 @@ export default defineEventHandler(async (event) => {
 	if (currentFlowTags.length > 0) {
 		await db.insert(entryTags).values(
 			currentFlowTags.map((tag) => ({
-				entry_id: timeEntry[0].id,
+				entry_id: timeEntry[0]!.id,
 				tag_id: tag.tag_id,
 			})),
 		);
 	}
 
-	await db.delete(flowTags).where(eq(flowTags.flow_id, currentFlow[0].id));
+	await db.delete(flowTags).where(eq(flowTags.flow_id, currentFlow[0]!.id));
 	await db.delete(timeFlows).where(eq(timeFlows.user_id, user.id));
 
 	return {

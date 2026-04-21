@@ -68,7 +68,7 @@ export default defineEventHandler(async (event) => {
 		maxAge: 60 * 60 * 24 * 100
 	});
 
-	if (previousTimeZoneId[0].timezone_id !== timeZoneId) {
+	if (previousTimeZoneId[0]!.timezone_id !== timeZoneId) {
 		await db.insert(userTimezoneHistory).values({
 			user_id: user.id,
 			timezone_id: timeZoneId,

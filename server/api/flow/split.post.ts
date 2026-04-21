@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
 			.where(and(eq(timeBuckets.user_id, user.id), eq(timeBuckets.code, code)));
 
 		if (bucket.length > 0) {
-			timeBucketId = bucket[0].id;
+			timeBucketId = bucket[0]!.id;
 		}
 	}
 
@@ -42,9 +42,9 @@ export default defineEventHandler(async (event) => {
 	if (currentFlow.length > 0) {
 		const newEntry = await db.insert(timeEntries).values({
 			user_id: user.id,
-			time_bucket_id: currentFlow[0].time_bucket_id,
-			description: currentFlow[0].description,
-			start_time: currentFlow[0].start_time,
+			time_bucket_id: currentFlow[0]!.time_bucket_id,
+			description: currentFlow[0]!.description,
+			start_time: currentFlow[0]!.start_time,
 			end_time: splitPoint,
 		})
 		.returning({ id: timeEntries.id });
@@ -52,12 +52,12 @@ export default defineEventHandler(async (event) => {
 		const currentFlowTags = await db
 			.select()
 			.from(flowTags)
-			.where(eq(flowTags.flow_id, currentFlow[0].id));
+			.where(eq(flowTags.flow_id, currentFlow[0]!.id));
 
 		if (currentFlowTags != null && currentFlowTags.length > 0) {
 			await db.insert(entryTags).values(
 				currentFlowTags.map((tag) => ({
-					entry_id: newEntry[0].id,
+					entry_id: newEntry[0]!.id,
 					tag_id: tag.tag_id,
 				})),
 			);
@@ -68,9 +68,9 @@ export default defineEventHandler(async (event) => {
 			.set({
 				description: description,
 				start_time: splitPoint,
-				time_bucket_id: timeBucketId ?? currentFlow[0].time_bucket_id,
+				time_bucket_id: timeBucketId ?? currentFlow[0]!.time_bucket_id,
 			})
-			.where(eq(timeFlows.id, currentFlow[0].id));
+			.where(eq(timeFlows.id, currentFlow[0]!.id));
 	}
 
 	return {

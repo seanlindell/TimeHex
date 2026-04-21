@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
 		.leftJoin(timeZones, eq(settings.timezone_id, timeZones.id))
 		.where(eq(settings.user_id, user.id));
 
-	const finalTimeZone = userTimezone[0].timezoneName ?? "America/New_York";
+	const finalTimeZone = userTimezone[0]!.timezoneName ?? "America/New_York";
 	const [year, month, day] = date.split("-").map(Number);
 	const dt = DateTime.fromObject({ year, month, day }, { zone: finalTimeZone });
 
@@ -89,7 +89,7 @@ export default defineEventHandler(async (event) => {
 		.leftJoin(timeBuckets, eq(timeFlows.time_bucket_id, timeBuckets.id));
 	
 	if (timeFlow.length > 0) {
-		timeFlow[0].end_time = DateTime.now().toSeconds();
+		timeFlow[0]!.end_time = DateTime.now().toSeconds();
 	}
 	// TODO: Only add this if it's the curent day
 	// entries.push(timeFlow[0]);
@@ -117,13 +117,13 @@ export default defineEventHandler(async (event) => {
 
 		switch (timeGoal.timeGoalRanges[0]?.time_type) {
 			case "all_days":
-				timeGoalMinRange = timeGoal.timeGoalRanges[0].minimum;
-				timeGoalMaxRange = timeGoal.timeGoalRanges[0].maximum;
+				timeGoalMinRange = timeGoal.timeGoalRanges[0]!.minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[0]!.maximum;
 				break;
 			case "weekdays":
 			case "weekends":
-				timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0].minimum;
-				timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0].maximum;
+				timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.maximum;
 				break;
 			case "monday":
 			case "tuesday":
@@ -132,8 +132,8 @@ export default defineEventHandler(async (event) => {
 			case "friday":
 			case "saturday":
 			case "sunday":
-				timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1].minimum;
-				timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1].maximum;
+				timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.minimum;
+				timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.maximum;
 				break;
 		}
 

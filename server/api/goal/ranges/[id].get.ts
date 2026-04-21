@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
 		.from(timeGoals)
 		.where(eq(timeGoals.id, Number(params?.id)));
 
-	if (timeGoal.length < 1 || timeGoal[0].user_id !== user.id) {
+	if (timeGoal.length < 1 || timeGoal[0]!.user_id !== user.id) {
 		return {
 			statusCode: 401,
 			body: JSON.stringify({

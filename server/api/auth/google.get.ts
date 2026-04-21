@@ -21,16 +21,16 @@ export default defineOAuthGoogleEventHandler({
       );
 
     if (currentLoggedInUser) {
-      if (existingUser[0].google_id == null) {
+      if (existingUser[0]!.google_id == null) {
         // link google account for existing logged in user
         await db.update(users).set({ google_id: user.sub }).where(eq(users.id, currentLoggedInUser.id));
 
         await setUserSession(event, {
           user: {
-            id: existingUser[0].id,
-            email: existingUser[0].email,
-            username: existingUser[0].username,
-            emailVerified: existingUser[0].email_verified,
+            id: existingUser[0]!.id,
+            email: existingUser[0]!.email,
+            username: existingUser[0]!.username,
+            emailVerified: existingUser[0]!.email_verified,
           },
           loggedInAt: Date.now(),
           maxAge: 60 * 60 * 24 * 3
@@ -44,10 +44,10 @@ export default defineOAuthGoogleEventHandler({
 
       await setUserSession(event, {
         user: {
-          id: existingUser[0].id,
-          email: existingUser[0].email,
-          username: existingUser[0].username,
-          emailVerified: existingUser[0].email_verified,
+          id: existingUser[0]!.id,
+          email: existingUser[0]!.email,
+          username: existingUser[0]!.username,
+          emailVerified: existingUser[0]!.email_verified,
         },
         loggedInAt: Date.now(),
         maxAge: 60 * 60 * 24 * 100

@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const now = Math.floor(Date.now() / 1000);
-    if (tokenRecord[0].expires_at < now) {
+    if (tokenRecord[0]!.expires_at < now) {
         return {
             statusCode: 400,
             message: "Token expired",
@@ -69,7 +69,7 @@ export default defineEventHandler(async (event) => {
         .set({ 
             password: await hashPassword(password)
         })
-        .where(eq(users.id, tokenRecord[0].user_id));
+        .where(eq(users.id, tokenRecord[0]!.user_id));
 
     const currentTime = Math.floor(Date.now() / 1000);
 
@@ -78,7 +78,7 @@ export default defineEventHandler(async (event) => {
         .where(
             or(
                 lte(emailVerificationTokens.expires_at, currentTime),
-                eq(emailVerificationTokens.id, tokenRecord[0].id)
+                eq(emailVerificationTokens.id, tokenRecord[0]!.id)
             )
         );
 

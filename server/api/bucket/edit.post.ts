@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 		.from(timeBuckets)
 		.where(eq(timeBuckets.id, id));
 
-	if (bucket.length > 0 && bucket[0].user_id !== user.id) {
+	if (bucket.length > 0 && bucket[0]!.user_id !== user.id) {
 		return {
 			statusCode: 401,
 			body: JSON.stringify({

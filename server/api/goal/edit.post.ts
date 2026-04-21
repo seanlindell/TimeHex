@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
 
 	const existingGoal = await db.select().from(timeGoals).where(eq(timeGoals.id, id));
 
-	if (existingGoal.length > 0 && existingGoal[0].user_id !== user.id) {
+	if (existingGoal.length > 0 && existingGoal[0]!.user_id !== user.id) {
 		return {
 			statusCode: 401,
 			body: JSON.stringify({
@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
 	await db
 		.update(timeGoalPeriods)
 		.set({end_time: Math.floor(Date.now() / 1000)})
-		.where(eq(timeGoalPeriods.time_goal_id, existingGoal[0].id));
+		.where(eq(timeGoalPeriods.time_goal_id, existingGoal[0]!.id));
 
 
 	const newGoal = await db.insert(timeGoals).values({
@@ -43,7 +43,7 @@ export default defineEventHandler(async (event) => {
 
 	const goalBucketObjects = buckets.map((bucket: number) => {
 		return {
-			time_goal_id: newGoal[0].id,
+			time_goal_id: newGoal[0]!.id,
 			time_bucket_id: bucket,
 		};
 	});
@@ -55,7 +55,7 @@ export default defineEventHandler(async (event) => {
 	const goalRangeObjects = goalRanges.map(
 		(range: typeof timeGoalRanges.$inferSelect) => {
 			return {
-				time_goal_id: newGoal[0].id,
+				time_goal_id: newGoal[0]!.id,
 				minimum: range.minimum,
 				maximum: range.maximum,
 				time_type: range.time_type,
@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
 	await db
 		.insert(timeGoalPeriods)
 		.values({
-			time_goal_id: newGoal[0].id,
+			time_goal_id: newGoal[0]!.id,
 			user_id: user.id,
 			start_time: Math.floor(Date.now() / 1000),
 			end_time: null,
