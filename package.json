@@ -10,7 +10,9 @@
 		"preview": "nuxt preview",
 		"postinstall": "nuxt prepare",
 		"lint": "eslint .",
-		"lint:fix": "eslint . --fix"
+		"lint:fix": "eslint . --fix",
+		"db:generate": "drizzle-kit generate",
+		"db:migrate": "tsx shared/db/run-migrations.ts"
 	},
 	"dependencies": {
 		"@internationalized/date": "^3.12.0",

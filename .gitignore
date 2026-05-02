@@ -35,8 +35,5 @@ keys
 *.tar.gz
 
 
-# Drizzle
-/drizzle
-
 # Claude
 .claude
