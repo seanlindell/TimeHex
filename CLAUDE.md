@@ -12,8 +12,9 @@ pnpm lint             # ESLint check
 pnpm lint:fix         # ESLint auto-fix
 pnpm prettier . --write  # Format all files
 
-npx drizzle-kit push  # Sync schema changes to the database
-npx tsx db/migrate.ts # Run one-off migrations
+pnpm db:generate          # Generate a migration file from schema changes
+pnpm db:generate --custom # Generate an empty SQL migration for data backfills
+pnpm db:migrate           # Manually apply pending migrations (rarely needed; the server applies them on boot)
 ```
 
 No test suite is configured.
@@ -29,7 +30,7 @@ This is a **Nuxt 4 full-stack monorepo** — one app serving both the Vue 3 fron
 - `shared/` — Code shared between frontend and backend:
   - `shared/db/schema.ts` — Drizzle ORM schema (single source of truth for DB)
   - `shared/types/` — TypeScript interfaces used on both sides
-- `drizzle/` — Generated migration files and relations
+- `drizzle/` — Generated SQL migration files (committed to the repo, applied at server boot)
 
 ### Data Flow
 
@@ -37,7 +38,15 @@ Frontend uses `$fetch()` to call server API routes under `/api/*`. All API route
 
 ### Database
 
-PostgreSQL + Drizzle ORM. Connection via `DATABASE_URL` env var. Schema defined in `shared/db/schema.ts` — edit this file and run `npx drizzle-kit push` to apply changes (no migration files needed in development).
+PostgreSQL + Drizzle ORM. Connection via `DATABASE_URL` env var. Schema defined in `shared/db/schema.ts` is the source of truth.
+
+**Migration workflow:**
+1. Edit `shared/db/schema.ts`.
+2. Run `pnpm db:generate` to produce a SQL migration file in `drizzle/`.
+3. Commit the generated `drizzle/*.sql` and `drizzle/meta/*` files alongside the schema change.
+4. Restart the dev server — `server/plugins/00.migrate.ts` calls Drizzle's `migrate()` on Nitro boot, which applies any pending migrations. The same plugin runs on prod boot, so deploys apply migrations automatically.
+
+**Data-only migrations** (e.g. backfilling a column): run `pnpm db:generate --custom --name <description>` to create an empty SQL file in `drizzle/`. Write the DML inside it; it will be applied by the same plugin on next boot.
 
 Key domain concepts:
 - **Buckets** (`time_buckets`) — categories for time entries; support soft-delete
