@@ -98,9 +98,12 @@
 					:data="chartData.dataset"
 					:categories="chartData.labels"
 					:height="doughnutSize"
-					:radius="10"
-					:pad-angle="0.1"
-					:arc-width="doughnutArcSize"
+					:legend-position="LegendPosition.BottomCenter"
+					:hide-legend="false"
+					:radius="0"
+					:arc-width="40"
+					:type="DonutType.Full"
+					:pad-angle="0.02"
 				>
 					<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
 						Buckets
@@ -138,8 +141,7 @@ const calendar = ref(new CalendarDate(year!, month!, day!));
 const { width } = useWindowSize();
 
 const iconSize = computed(() => (width.value > 768 ? 50 : 25));
-const doughnutSize = computed(() => (width.value > 768 ? 450 : 250));
-const doughnutArcSize = computed(() => (width.value > 768 ? 160 : 100));
+const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
 
 watch(calendar, (newCalendar, _oldCalendar) => {
 	navigateTo(
