@@ -1,0 +1,3 @@
+-- Baseline marker. The schema already exists in every environment from
+-- the pre-migration-system era; this empty migration just establishes
+-- the starting point so future generated migrations diff correctly.
