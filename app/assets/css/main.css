@@ -1,2 +1,18 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+
+:root {
+  --vis-donut-background-color: transparent;
+}
+
+html.dark {
+  --vis-donut-central-label-text-color: var(--vis-dark-donut-central-label-text-color);
+  --vis-donut-central-sub-label-text-color: var(--vis-dark-donut-central-sub-label-text-color);
+
+  --vis-legend-label-color: var(--vis-dark-legend-label-color);
+
+  --vis-tooltip-background-color: var(--vis-dark-tooltip-background-color);
+  --vis-tooltip-text-color: var(--vis-dark-tooltip-text-color);
+  --vis-tooltip-border-color: var(--vis-dark-tooltip-border-color);
+  --vis-tooltip-shadow-color: var(--vis-dark-tooltip-shadow-color);
+}

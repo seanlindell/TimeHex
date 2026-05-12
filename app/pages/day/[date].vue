@@ -266,9 +266,3 @@ const timeTrackedTrend = computed(() => {
 });
 
 </script>
-
-<style>
-:root {
-  --vis-donut-background-color: transparent !important;
-}
-</style>
