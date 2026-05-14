@@ -15,8 +15,8 @@ RUN pnpm config set ignore-scripts false && \
 # Copy the rest of the app
 COPY . .
 
-# Build the Nuxt app
-RUN pnpm run build
+# Build the Nuxt app (raise Node heap; default ~1.9GB OOMs on Nuxt+Vite+Tailwind v4)
+RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm run build
 
 # Expose port
 EXPOSE 3000
