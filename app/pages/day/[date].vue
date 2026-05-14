@@ -105,6 +105,19 @@
 					:type="DonutType.Full"
 					:pad-angle="0.02"
 				>
+					<template #tooltip="{ values }">
+						<div class="flex items-center gap-2">
+							<div
+								class="size-3 rounded-full"
+								:style="{
+									backgroundColor: getCategoryColor(values?.label)
+								}"
+							/>
+							<div v-if="values">
+								{{ values?.label ?? '' }}: {{ formatDuration((values[values?.label] ?? 0) * 3600) }}
+							</div>
+						</div>
+					</template>
 					<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
 						Buckets
 					</div>
@@ -265,10 +278,14 @@ const timeTrackedTrend = computed(() => {
 	};
 });
 
+function getCategoryColor(label?: string) {
+  return Object.values(chartData.value.labels).find(c => c.name === label)?.color
+}
+
 </script>
 
 <style>
-:root {
+/* :root {
   --vis-donut-background-color: transparent !important;
-}
+} */
 </style>
