@@ -285,7 +285,13 @@ function getCategoryColor(label?: string) {
 </script>
 
 <style>
-/* :root {
+:root {
   --vis-donut-background-color: transparent !important;
-} */
+  --vis-tooltip-box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important;
+  --vis-tooltip-border-radius: 8px !important;
+  --vis-tooltip-border-color: var(--ui-border) !important;
+  --vis-tooltip-background-color: var(--ui-bg) !important;
+  --vis-tooltip-text-color: var(--ui-text) !important;
+  --vis-tooltip-divider: var(--ui-border) !important;
+}
 </style>
