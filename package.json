@@ -25,6 +25,7 @@
 		"@unhead/vue": "^2.1.12",
 		"@vueuse/core": "^11.3.0",
 		"@vueuse/nuxt": "^11.3.0",
+		"awilix": "^13.0.3",
 		"chart.js": "^4.5.1",
 		"dotenv": "^16.6.1",
 		"drizzle-orm": "^0.35.3",

@@ -22,13 +22,13 @@
 					<UInput v-model="formState.description" />
 				</UFormField>
 				<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl">
-					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="id" label-key="name" class="w-75" />
+					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" class="w-75" />
 
 					<div class="flex gap-3 mt-4 flex-wrap">
 						<span v-for="tag in formState.tags" :key="tag">
-							<div :style="{ color: getTagValue(tag)?.color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl text-center hover:bg-elevated cursor-pointer">
-								{{ getTagValue(tag)?.name ?? "" }}
-								<Icon :style="{color: getTagValue(tag)?.color ?? '#FFFFFF'}" class="cursor-pointer" name="i-heroicons:tag-solid" :size="22" />
+							<div :style="{ color: getTagValue(tag)?.Color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl text-center hover:bg-elevated cursor-pointer">
+								{{ getTagValue(tag)?.Name ?? "" }}
+								<Icon :style="{color: getTagValue(tag)?.Color ?? '#FFFFFF'}" class="cursor-pointer" name="i-heroicons:tag-solid" :size="22" />
 							</div>
 						</span>
 					</div>
@@ -47,6 +47,9 @@
 
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
+import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
+import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
+import type { Tag } from "~~/shared/types/service/Tag";
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -72,7 +75,7 @@ const buckets = computed(() => {
 
 const activeBuckets = ref<dataTimeBucketType[]>([]);
 const deletedBuckets = ref<dataTimeBucketType[]>([]);
-const availableTags = ref<tagType[]>([]);
+const availableTags = ref<Tag[]>([]);
 
 const route = useRoute();
 const router = useRouter();
@@ -130,31 +133,32 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 }
 
 async function deleteEntry() {
-	const response = await $fetch("/api/entry/delete", {
+	const response = await $fetch<IActionResult<null>>("/api/entry/delete", {
 		method: "POST",
 		body: {
 			id: formState.id,
 		},
 	});
 
-	if (response.statusCode === 200) {
+	if (response.Success) {
 		router.back();
 	}
 }
 
 onMounted(async () => {
-	const existingEntry = await $fetch<timeEntryType>(`/api/entry/${route.params.id}`);
+	const existingEntry = await $fetch<EditEntryView>(`/api/entry/${route.params.id}`);
+
 	activeBuckets.value = await $fetch("/api/bucket/all");
 	deletedBuckets.value = await $fetch("/api/bucket/alldeleted");
-	availableTags.value = await $fetch("/api/tag/all");
+	availableTags.value = await $fetch<Tag[]>("/api/tag/all");
 
-	formState.id = existingEntry.id;
-	formState.startTime = existingEntry.start_time;
-	formState.endTime = existingEntry.end_time;
-	formState.description = existingEntry.description;
-	formState.timeBucketId = existingEntry.time_bucket_id;
+	formState.id = existingEntry.Id;
+	formState.startTime = existingEntry.StartTime;
+	formState.endTime = existingEntry.EndTime;
+	formState.description = existingEntry.Description;
+	formState.timeBucketId = existingEntry.TimeBucketId;
 
-	formState.tags = existingEntry.tag_ids;
+	formState.tags = existingEntry.TagIds;
 
 	const isBucketDeleted = activeBuckets.value.find((bucket) => bucket.id === formState.timeBucketId) != undefined ? false : true;
 	if (isBucketDeleted) {
@@ -166,7 +170,7 @@ onMounted(async () => {
 
 function getTagValue(tagId: number | undefined) {
 	if (tagId == null) return null;
-	return availableTags.value.find((tag) => tag.id === tagId);
+	return availableTags.value.find((tag) => tag.Id === tagId);
 }
 
 </script>
