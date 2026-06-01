@@ -1,11 +1,9 @@
-import { useRoute } from "vue-router";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const route = useRoute();
 
-	const entryId = Number(route.params.id);
+	const entryId = Number(event.context.params?.id);
 	if (!(entryId > 0)) {
 		return null;
 	}
