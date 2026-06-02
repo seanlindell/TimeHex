@@ -1,20 +1,16 @@
-import { db } from "#shared/db/index";
-import { apiKeys } from "#shared/db/schema";
-import { and, eq } from "drizzle-orm";
+import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 export default defineEventHandler(async (event) => {
 	const { user } = await requireUserSession(event);
-	const body = await readBody(event);
+	const { id } = await readBody(event);
 
-	const id: number = body.id;
+	const apiKeyService = event.context.container.resolve("apiKeyService");
 
-	if (!id) {
-		throw createError({ statusCode: 400, statusMessage: "id is required" });
-	}
+	const deleted = await apiKeyService.deleteApiKey(user.id, Number(id));
 
-	await db
-		.delete(apiKeys)
-		.where(and(eq(apiKeys.id, id), eq(apiKeys.user_id, user.id)));
-
-	return { statusCode: 200 };
+	return new ActionResult<null>(
+		deleted,
+		deleted ? "API key deleted" : "id is required",
+		null,
+	);
 });

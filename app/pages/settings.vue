@@ -101,12 +101,12 @@
 			<div class="space-y-2">
 				<div class="text-xl">Your Keys</div>
 				<div v-if="apiKeyList.length === 0" class="text-sm text-gray-500">No API keys yet.</div>
-				<div v-for="apiKey in apiKeyList" :key="apiKey.id" class="flex items-center gap-4 justify-between border rounded p-2 max-w-lg">
+				<div v-for="apiKey in apiKeyList" :key="apiKey.Id" class="flex items-center gap-4 justify-between border rounded p-2 max-w-lg">
 					<div>
-						<div class="font-medium">{{ apiKey.name }}</div>
-						<div class="text-xs text-gray-500">{{ apiKey.permission === 'edit' ? 'Full Access' : 'Read Only' }} · Created {{ new Date(apiKey.created_at).toLocaleDateString() }}</div>
+						<div class="font-medium">{{ apiKey.Name }}</div>
+						<div class="text-xs text-gray-500">{{ apiKey.Permission === 'edit' ? 'Full Access' : 'Read Only' }} · Created {{ new Date(apiKey.CreatedAt).toLocaleDateString() }}</div>
 					</div>
-					<ConfirmationPopup title="Delete API Key" :body="`Are you sure you want to delete '${apiKey.name}'?`" @confirm="() => deleteKey(apiKey.id)">
+					<ConfirmationPopup title="Delete API Key" :body="`Are you sure you want to delete '${apiKey.Name}'?`" @confirm="() => deleteKey(apiKey.Id)">
 						<UButton color="error" size="sm" class="cursor-pointer">Delete</UButton>
 					</ConfirmationPopup>
 				</div>
@@ -117,8 +117,11 @@
 
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
-import type { dataSettingsType } from "~~/shared/types/dataSettings.interface";
 import type { dataTimezoneType } from "~~/shared/types/dataTimezone.interface";
+import type { SettingsView } from "~~/shared/types/view/SettingsView";
+import type { ApiKeyView } from "~~/shared/types/view/ApiKeyView";
+import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
+import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
 const colorMode = useColorMode();
 
@@ -176,7 +179,7 @@ function validate(state: Partial<Schema>): FormError[] {
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
 	submitting.value = true;
-	const response = await $fetch(`/api/user/settings`, {
+	const response = await $fetch<IActionResult<null>>(`/api/user/settings`, {
 		method: "POST",
 		body: {
 			username: event.data.username,
@@ -186,13 +189,13 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		},
 	});
 
-	if (response.statusCode === 200) {
+	if (response.Success) {
 		submitting.value = false;
 		navigateTo("/dashboard");
 	}
 	else {
 		submitting.value = false;
-		saveError.value = response.message;
+		saveError.value = response.Message;
 	}
 }
 
@@ -205,7 +208,7 @@ const permissionOptions = [
 	{ label: "Read Only", value: "read_only" },
 	{ label: "Full Access", value: "edit" },
 ];
-const apiKeyList = ref<{ id: number; name: string; permission: string; created_at: number }[]>([]);
+const apiKeyList = ref<ApiKeyView[]>([]);
 
 const entryBelongingOptions = 
 [
@@ -215,45 +218,45 @@ const entryBelongingOptions =
 ]
 
 onMounted(async () => {
-	const currentUserSettings = await $fetch<dataSettingsType>(`/api/user/settings`);
+	const currentUserSettings = await $fetch<SettingsView>(`/api/user/settings`);
 	timeZoneOptions.value = await $fetch<dataTimezoneType[]>(`/api/utilities/timezones`);
 	const loginMethodsResponse = await $fetch(`/api/auth/methods`);
 
 	loginMethods.google = loginMethodsResponse.google;
 	loginMethods.password = loginMethodsResponse.password;
 
-	formState.username = currentUserSettings.username;
-	formState.email = currentUserSettings.email;
-	originalEmail.value = currentUserSettings.email;
+	formState.username = currentUserSettings.Username;
+	formState.email = currentUserSettings.Email;
+	originalEmail.value = currentUserSettings.Email;
 
-	formState.timezoneId = currentUserSettings.timezone_id;
-	formState.entryOwnership = currentUserSettings.entry_fill_type;
+	formState.timezoneId = currentUserSettings.TimezoneId;
+	formState.entryOwnership = currentUserSettings.EntryFillType;
 
-	emailVerified.value = currentUserSettings.emailVerified;
+	emailVerified.value = currentUserSettings.EmailVerified;
 	loading.value = false;
 
-	apiKeyList.value = await $fetch(`/api/user/apikeys`);
+	apiKeyList.value = await $fetch<ApiKeyView[]>(`/api/user/apikeys`);
 });
 
 async function createApiKey() {
-	const response = await $fetch<{ id: number; key: string }>(`/api/user/newApiKey`, {
+	const response = await $fetch<IActionResult<NewApiKeyView | null>>(`/api/user/newApiKey`, {
 		method: "POST",
 		body: { name: newKeyName.value, permission: newKeyPermission.value },
 	});
 
-	newKeyValue.value = response.key;
+	newKeyValue.value = response.ResponseObject?.Key ?? "";
 	newKeyName.value = "";
 	newKeyPermission.value = "read_only";
-	apiKeyList.value = await $fetch(`/api/user/apikeys`);
+	apiKeyList.value = await $fetch<ApiKeyView[]>(`/api/user/apikeys`);
 }
 
 async function deleteKey(id: number) {
-	await $fetch(`/api/user/deleteApiKey`, {
+	await $fetch<IActionResult<null>>(`/api/user/deleteApiKey`, {
 		method: "POST",
 		body: { id },
 	});
 
-	apiKeyList.value = apiKeyList.value.filter(k => k.id !== id);
+	apiKeyList.value = apiKeyList.value.filter(k => k.Id !== id);
 }
 
 async function startEmailVerification() {

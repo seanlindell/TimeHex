@@ -55,7 +55,7 @@ export class SettingsRepository implements ISettingsRepository {
 
     async updateSettings(
         userId: number,
-        fields: Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type">,
+        fields: Partial<Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type">>,
     ): Promise<boolean> {
         await db
             .update(settings)
