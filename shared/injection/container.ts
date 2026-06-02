@@ -13,6 +13,7 @@ import type { IUserRepository } from "../../app/utils/server/repositories/interf
 import type { IApiKeyService } from "../../app/utils/server/services/interfaces/IApiKeyService";
 import type { IBucketService } from "../../app/utils/server/services/interfaces/IBucketService";
 import type { IFlowService } from "../../app/utils/server/services/interfaces/IFlowService";
+import type { IGoalService } from "../../app/utils/server/services/interfaces/IGoalService";
 import type { ISettingsService } from "../../app/utils/server/services/interfaces/ISettingsService";
 import type { IEntryService } from "../../app/utils/server/services/interfaces/IEntryService";
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
@@ -30,6 +31,7 @@ import { UserRepository } from "../../app/utils/server/repositories/UserReposito
 import { ApiKeyService } from "../../app/utils/server/services/ApiKeyService";
 import { BucketService } from "../../app/utils/server/services/BucketService";
 import { FlowService } from "../../app/utils/server/services/FlowService";
+import { GoalService } from "../../app/utils/server/services/GoalService";
 import { SettingsService } from "../../app/utils/server/services/SettingsService";
 import { EntryService } from "../../app/utils/server/services/EntryService";
 import { TagService } from "../../app/utils/server/services/TagService";
@@ -50,6 +52,7 @@ export interface AppContainer {
   apiKeyService: IApiKeyService;
   bucketService: IBucketService;
   flowService: IFlowService;
+  goalService: IGoalService;
   settingsService: ISettingsService;
   entryService: IEntryService;
   tagService: ITagService;
@@ -80,6 +83,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     apiKeyService: asClass(ApiKeyService).singleton(),
     bucketService: asClass(BucketService).singleton(),
     flowService: asClass(FlowService).singleton(),
+    goalService: asClass(GoalService).singleton(),
     settingsService: asClass(SettingsService).singleton(),
     entryService: asClass(EntryService).singleton(),
     tagService: asClass(TagService).singleton(),

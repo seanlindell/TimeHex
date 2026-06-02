@@ -38,20 +38,20 @@
 				</div>
 				<UFormField label="Goal Duration Limits" name="goalDurationLimits" class="my-8" size="xl">
 					<div class="my-4 flex gap-4 flex-wrap">
-						<div v-for="range in formState.timeGoalRanges" :key="range.id">
+						<div v-for="range in formState.timeGoalRanges" :key="range.Id">
 							<div class="flex flex-col gap-2">
-								<div class="text-xl font-bold text-center">{{ goalTypeLabels[range.time_type] }}</div>
+								<div class="text-xl font-bold text-center">{{ goalTypeLabels[range.TimeType] }}</div>
 								<div class="flex gap-1 items-center">
 									<div class="font-bold text-center">Min:</div>
-									<InputDuration v-if="range.minimum !== null" v-model="range.minimum" type="number" />
-									<UButton v-if="range.minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" @click="(range.minimum = 0)" />
-									<UButton v-if="range.minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" @click="(range.minimum = null)" />
+									<InputDuration v-if="range.Minimum !== null" v-model="range.Minimum" type="number" />
+									<UButton v-if="range.Minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" @click="(range.Minimum = 0)" />
+									<UButton v-if="range.Minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" @click="(range.Minimum = null)" />
 								</div>
 								<div class="flex gap-1 items-center">
 									<div class="font-bold text-center">Max:</div>
-									<InputDuration v-if="range.maximum !== null" v-model="range.maximum" type="number" />
-									<UButton v-if="range.maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" @click="(range.maximum = 0)"/>
-									<UButton v-if="range.maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" @click="(range.maximum = null)"/>
+									<InputDuration v-if="range.Maximum !== null" v-model="range.Maximum" type="number" />
+									<UButton v-if="range.Maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" @click="(range.Maximum = 0)"/>
+									<UButton v-if="range.Maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" @click="(range.Maximum = null)"/>
 								</div>
 							</div>
 						</div>
@@ -88,8 +88,9 @@
 
 <script setup lang="ts">
 import type { Bucket } from "~~/shared/types/service/Bucket";
-import type { dataTimeGoalRangeType } from "~~/shared/types/dataTimeGoalRange.interface";
-import type { dataTimeGoalType } from "~~/shared/types/dataTimeGoal.interface";
+import type { GoalRange } from "~~/shared/types/service/GoalRange";
+import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
+import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 
 const loading = ref(true);
@@ -163,7 +164,7 @@ const formState = reactive<{
 	weight: number;
 	favorite: boolean;
 	buckets: number[];
-	timeGoalRanges: dataTimeGoalRangeType[];
+	timeGoalRanges: GoalRange[];
 }>({
 	id: undefined,
 	name: "",
@@ -172,7 +173,7 @@ const formState = reactive<{
 	weight: 1,
 	favorite: false,
 	buckets: new Array<number>(),
-	timeGoalRanges: new Array<dataTimeGoalRangeType>()
+	timeGoalRanges: new Array<GoalRange>()
 })
 
 type Schema = typeof formState
@@ -194,7 +195,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 
 	let response;
 	if (!event.data.id) {
-		response = await $fetch("/api/goal/create", {
+		response = await $fetch<IActionResult<null>>("/api/goal/create", {
 			method: "POST",
 			body: {
 				name: event.data.name,
@@ -208,7 +209,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		});
 	}
 	if (event.data.id) {
-		response = await $fetch("/api/goal/edit", {
+		response = await $fetch<IActionResult<null>>("/api/goal/edit", {
 			method: "POST",
 			body: {
 				id: event.data.id,
@@ -223,7 +224,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		});
 	}
 
-	if (response?.statusCode === 200) {
+	if (response?.Success) {
 		router.back();
 	}
 	submitting.value = false;
@@ -235,29 +236,29 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 		case "alldays":
 			formState.timeGoalRanges = [
 				{
-					id: 0,
-					time_goal_id: 0,
-					minimum: 0,
-					maximum: null,
-					time_type: "all_days",
+					Id: 0,
+					TimeGoalId: 0,
+					Minimum: 0,
+					Maximum: null,
+					TimeType: "all_days",
 				},
 			];
 			break;
 		case "weekend":
 			formState.timeGoalRanges = [
 				{
-					id: 0,
-					time_goal_id: 0,
-					minimum: 0,
-					maximum: null,
-					time_type: "weekdays",
+					Id: 0,
+					TimeGoalId: 0,
+					Minimum: 0,
+					Maximum: null,
+					TimeType: "weekdays",
 				},
 				{
-					id: 0,
-					time_goal_id: 0,
-					minimum: 0,
-					maximum: null,
-					time_type: "weekends",
+					Id: 0,
+					TimeGoalId: 0,
+					Minimum: 0,
+					Maximum: null,
+					TimeType: "weekends",
 				},
 			];
 			break;
@@ -265,11 +266,11 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 			formState.timeGoalRanges = [];
 			for (let i = 0; i < daysOfWeek.length; i++) {
 				formState.timeGoalRanges.push({
-					id: 0,
-					time_goal_id: 0,
-					minimum: 0,
-					maximum: null,
-					time_type: daysOfWeek[i]!,
+					Id: 0,
+					TimeGoalId: 0,
+					Minimum: 0,
+					Maximum: null,
+					TimeType: daysOfWeek[i]!,
 				});
 			}
 			break;
@@ -281,14 +282,14 @@ function setRandomColor() {
 }
 
 async function deleteGoal() {
-	const response = await $fetch("/api/goal/delete", {
+	const response = await $fetch<IActionResult<null>>("/api/goal/delete", {
 		method: "POST",
 		body: {
 			id: formState.id,
 		},
 	});
 
-	if (response.statusCode === 200) {
+	if (response.Success) {
 		router.back();
 	}
 }
@@ -303,33 +304,33 @@ onMounted(async () => {
 		goalType.value = "alldays";
 
 		formState.timeGoalRanges.push({
-			id: 0,
-			time_goal_id: 0,
-			minimum: 0,
-			maximum: null,
-			time_type: "all_days",
+			Id: 0,
+			TimeGoalId: 0,
+			Minimum: 0,
+			Maximum: null,
+			TimeType: "all_days",
 		});
 
 		return;
 	}
 
-	const currentGoal = await $fetch<dataTimeGoalType>(`/api/goal/${route.params.id}`);
+	const currentGoal = await $fetch<EditGoalView>(`/api/goal/${route.params.id}`);
 
-	formState.id = currentGoal.id;
-	formState.name = currentGoal.name;
-	formState.code = currentGoal.code;
-	formState.color = currentGoal.color;
-	formState.weight = currentGoal.weight;
-	formState.favorite = currentGoal.favorite;
-	formState.buckets = currentGoal.buckets;
+	formState.id = currentGoal.Id;
+	formState.name = currentGoal.Name;
+	formState.code = currentGoal.Code;
+	formState.color = currentGoal.Color;
+	formState.weight = currentGoal.Weight;
+	formState.favorite = currentGoal.Favorite;
+	formState.buckets = currentGoal.Buckets;
 
-	formState.timeGoalRanges = await $fetch<dataTimeGoalRangeType[]>(`/api/goal/ranges/${route.params.id}`);
+	formState.timeGoalRanges = await $fetch<GoalRange[]>(`/api/goal/ranges/${route.params.id}`);
 	if (formState.timeGoalRanges.length > 0) {
-		if (formState.timeGoalRanges[0]!.time_type === "all_days")
+		if (formState.timeGoalRanges[0]!.TimeType === "all_days")
 			goalType.value = "alldays";
 		else if (
-			formState.timeGoalRanges[0]!.time_type === "weekdays" ||
-			formState.timeGoalRanges[0]!.time_type === "weekends"
+			formState.timeGoalRanges[0]!.TimeType === "weekdays" ||
+			formState.timeGoalRanges[0]!.TimeType === "weekends"
 		)
 			goalType.value = "weekend";
 		else goalType.value = "seperate";
@@ -337,11 +338,11 @@ onMounted(async () => {
 
 	if (formState.timeGoalRanges.length === 0) {
 		formState.timeGoalRanges.push({
-			id: 0,
-			time_goal_id: 0,
-			minimum: 0,
-			maximum: null,
-			time_type: "all_days",
+			Id: 0,
+			TimeGoalId: 0,
+			Minimum: 0,
+			Maximum: null,
+			TimeType: "all_days",
 		});
 	}
 
