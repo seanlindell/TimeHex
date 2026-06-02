@@ -1,10 +1,11 @@
-import { eq, and, isNull } from "drizzle-orm";
+import { eq, and, or, gt, lte, isNull, inArray } from "drizzle-orm";
 import { db } from "~~/shared/db";
 import { timeGoals, timeGoalBuckets, timeGoalRanges, timeGoalPeriods, timeBuckets } from "~~/shared/db/schema";
 import type { IGoalRepository, GoalWithBucket, GoalRangeInput } from "./interfaces/IGoalRepository";
 import type { Goal } from "~~/shared/types/repository/Goal";
 import type { GoalPeriod } from "~~/shared/types/repository/GoalPeriod";
 import type { GoalRange } from "~~/shared/types/repository/GoalRange";
+import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
 
 export class GoalRepository implements IGoalRepository {
 
@@ -112,5 +113,54 @@ export class GoalRepository implements IGoalRepository {
             .select()
             .from(timeGoalRanges)
             .where(eq(timeGoalRanges.time_goal_id, goalId));
+    }
+
+    async getActiveGoalIds(userId: number): Promise<number[]> {
+        const rows = await db
+            .selectDistinct({ id: timeGoals.id })
+            .from(timeGoals)
+            .innerJoin(timeGoalPeriods, eq(timeGoals.id, timeGoalPeriods.time_goal_id))
+            .where(
+                and(
+                    eq(timeGoals.user_id, userId),
+                    isNull(timeGoalPeriods.end_time),
+                ),
+            );
+
+        return rows.map((row) => row.id);
+    }
+
+    async getActiveGoalIdsAt(userId: number, timestamp: number): Promise<number[]> {
+        const rows = await db
+            .selectDistinct({ id: timeGoals.id })
+            .from(timeGoals)
+            .innerJoin(timeGoalPeriods, eq(timeGoals.id, timeGoalPeriods.time_goal_id))
+            .where(
+                and(
+                    eq(timeGoals.user_id, userId),
+                    lte(timeGoalPeriods.start_time, timestamp),
+                    or(
+                        isNull(timeGoalPeriods.end_time),
+                        gt(timeGoalPeriods.end_time, timestamp),
+                    ),
+                ),
+            );
+
+        return rows.map((row) => row.id);
+    }
+
+    async getGoalsWithRelationsByIds(goalIds: number[]): Promise<fullTimeGoalType[]> {
+        return await db.query.timeGoals.findMany({
+            where: inArray(timeGoals.id, goalIds),
+            with: {
+                timeGoalRanges: true,
+                timeGoalBuckets: {
+                    with: {
+                        timeBucket: true,
+                    },
+                },
+                timeGoalPeriods: true,
+            },
+        });
     }
 }

@@ -1,10 +1,19 @@
 import { eq, and, or, not } from "drizzle-orm";
 import { db } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
-import type { IUserRepository } from "./interfaces/IUserRepository";
+import type { IUserRepository, CreateUserInput } from "./interfaces/IUserRepository";
 import type { User } from "~~/shared/types/repository/User";
 
 export class UserRepository implements IUserRepository {
+
+    async createUser(user: CreateUserInput): Promise<number> {
+        const inserted = await db
+            .insert(users)
+            .values(user)
+            .returning({ id: users.id });
+
+        return inserted[0]!.id;
+    }
 
     async getUserById(userId: number): Promise<User | null> {
         const result = await db

@@ -1,4 +1,5 @@
 import type { Entry } from "~~/shared/types/repository/Entry";
+import type { bucketTotalType } from "~~/shared/types/bucketTotal.interface";
 
 /** An entry joined with its (nullable) time bucket columns. */
 export type EntryWithBucket = {
@@ -43,6 +44,12 @@ export interface IEntryRepository {
     getEntriesWithBucketAfterStartTime(userId: number, startTime: number): Promise<EntryWithBucket[]>;
 
     searchEntriesWithBucket(userId: number, filters: EntrySearchFilters): Promise<EntryWithBucket[]>;
+
+    getBucketTotalsByEndTimeRange(
+        userId: number,
+        startTimestamp: number,
+        endTimestamp: number,
+    ): Promise<bucketTotalType[]>;
 
     createEntry(entry: Omit<Entry, "id">): Promise<number>;
 

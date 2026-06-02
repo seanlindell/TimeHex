@@ -3,6 +3,7 @@ import { db } from "~~/shared/db";
 import { timeEntries, timeBuckets, entryTags } from "~~/shared/db/schema";
 import type { IEntryRepository, EntryWithBucket, EntrySearchFilters } from "./interfaces/IEntryRepository";
 import type { Entry } from "~~/shared/types/repository/Entry";
+import type { bucketTotalType } from "~~/shared/types/bucketTotal.interface";
 
 const entryWithBucketColumns = {
     id: timeEntries.id,
@@ -129,6 +130,32 @@ export class EntryRepository implements IEntryRepository {
             .where(and(...conditions))
             .groupBy(timeEntries.id, timeBuckets.id)
             .orderBy(asc(timeEntries.start_time));
+    }
+
+    async getBucketTotalsByEndTimeRange(
+        userId: number,
+        startTimestamp: number,
+        endTimestamp: number,
+    ): Promise<bucketTotalType[]> {
+        return await db
+            .select({
+                time_bucket_id: timeEntries.time_bucket_id,
+                name: timeBuckets.name,
+                code: timeBuckets.code,
+                color: timeBuckets.color,
+                totalDuration: sql<number>`SUM(${timeEntries.end_time} - ${timeEntries.start_time})`.as("total_duration"),
+            })
+            .from(timeEntries)
+            .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
+            .where(
+                and(
+                    eq(timeEntries.user_id, userId),
+                    gt(timeEntries.end_time, startTimestamp),
+                    lt(timeEntries.end_time, endTimestamp),
+                ),
+            )
+            .groupBy(timeEntries.time_bucket_id, timeBuckets.name, timeBuckets.code, timeBuckets.color)
+            .orderBy(timeBuckets.code);
     }
 
     async createEntry(entry: Omit<Entry, "id">): Promise<number> {

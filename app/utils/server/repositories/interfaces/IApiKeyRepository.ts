@@ -1,8 +1,20 @@
 import type { ApiKey } from "~~/shared/types/repository/ApiKey";
 
+/** The authenticated user identity resolved from an API key. */
+export type ApiKeyAuth = {
+    id: number;
+    name: string;
+    email: string;
+    emailVerified: boolean;
+    permission: "read_only" | "edit";
+};
+
 export interface IApiKeyRepository {
 
     getApiKeysByUserId(userId: number): Promise<ApiKey[]>;
+
+    /** Resolves an API key to its owning user and the key's permission, or null if not found. */
+    getApiKeyAuthByKey(key: string): Promise<ApiKeyAuth | null>;
 
     createApiKey(apiKey: Omit<ApiKey, "id">): Promise<number>;
 

@@ -1,6 +1,7 @@
 import { createContainer, asClass, InjectionMode, type AwilixContainer } from "awilix";
 import type { IApiKeyRepository } from "../../app/utils/server/repositories/interfaces/IApiKeyRepository";
 import type { IBucketRepository } from "../../app/utils/server/repositories/interfaces/IBucketRepository";
+import type { IDayRecordRepository } from "../../app/utils/server/repositories/interfaces/IDayRecordRepository";
 import type { IEmailVerificationTokenRepository } from "../../app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IEntryRepository } from "../../app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../../app/utils/server/repositories/interfaces/IFlowRepository";
@@ -13,6 +14,7 @@ import type { IEntryService } from "../../app/utils/server/services/interfaces/I
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
 import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepository";
 import { BucketRepository } from "../../app/utils/server/repositories/BucketRepository";
+import { DayRecordRepository } from "../../app/utils/server/repositories/DayRecordRepository";
 import { EmailVerificationTokenRepository } from "../../app/utils/server/repositories/EmailVerificationTokenRepository";
 import { EntryRepository } from "../../app/utils/server/repositories/EntryRepository";
 import { FlowRepository } from "../../app/utils/server/repositories/FlowRepository";
@@ -28,6 +30,7 @@ import { TagService } from "../../app/utils/server/services/TagService";
 export interface AppContainer {
   apiKeyRepository: IApiKeyRepository;
   bucketRepository: IBucketRepository;
+  dayRecordRepository: IDayRecordRepository;
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
@@ -53,6 +56,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
   container.register({
     apiKeyRepository: asClass(ApiKeyRepository).singleton(),
     bucketRepository: asClass(BucketRepository).singleton(),
+    dayRecordRepository: asClass(DayRecordRepository).singleton(),
     emailVerificationTokenRepository: asClass(EmailVerificationTokenRepository).singleton(),
     entryRepository: asClass(EntryRepository).singleton(),
     flowRepository: asClass(FlowRepository).singleton(),

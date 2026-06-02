@@ -1,7 +1,7 @@
 import { eq, and } from "drizzle-orm";
 import { db } from "~~/shared/db";
-import { apiKeys } from "~~/shared/db/schema";
-import type { IApiKeyRepository } from "./interfaces/IApiKeyRepository";
+import { apiKeys, users } from "~~/shared/db/schema";
+import type { IApiKeyRepository, ApiKeyAuth } from "./interfaces/IApiKeyRepository";
 import type { ApiKey } from "~~/shared/types/repository/ApiKey";
 
 export class ApiKeyRepository implements IApiKeyRepository {
@@ -11,6 +11,22 @@ export class ApiKeyRepository implements IApiKeyRepository {
             .select()
             .from(apiKeys)
             .where(eq(apiKeys.user_id, userId));
+    }
+
+    async getApiKeyAuthByKey(key: string): Promise<ApiKeyAuth | null> {
+        const result = await db
+            .select({
+                id: users.id,
+                name: users.username,
+                email: users.email,
+                emailVerified: users.email_verified,
+                permission: apiKeys.permission,
+            })
+            .from(apiKeys)
+            .innerJoin(users, eq(apiKeys.user_id, users.id))
+            .where(eq(apiKeys.key, key));
+
+        return result.length > 0 ? result[0]! : null;
     }
 
     async createApiKey(apiKey: Omit<ApiKey, "id">): Promise<number> {

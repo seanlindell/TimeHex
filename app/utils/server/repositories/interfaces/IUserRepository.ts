@@ -1,6 +1,17 @@
 import type { User } from "~~/shared/types/repository/User";
 
+/** The values needed to create a user (password/google_id are optional auth methods). */
+export type CreateUserInput = {
+    username: string;
+    email: string;
+    email_verified: boolean;
+    password?: string | null;
+    google_id?: string | null;
+};
+
 export interface IUserRepository {
+
+    createUser(user: CreateUserInput): Promise<number>;
 
     getUserById(userId: number): Promise<User | null>;
 

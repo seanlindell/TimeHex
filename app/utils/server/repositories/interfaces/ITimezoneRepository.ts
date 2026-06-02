@@ -7,5 +7,8 @@ export interface ITimezoneRepository {
 
     getTimezoneByName(name: string): Promise<Timezone | null>;
 
+    /** The timezone name in effect for the user just before `timestamp` (most recent change), or null. */
+    getMostRecentTimezoneNameBefore(userId: number, timestamp: number): Promise<string | null>;
+
     createTimezoneHistory(history: Omit<UserTimezoneHistory, "id">): Promise<boolean>;
 }

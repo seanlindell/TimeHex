@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, and, lt, desc } from "drizzle-orm";
 import { db } from "~~/shared/db";
 import { timeZones, userTimezoneHistory } from "~~/shared/db/schema";
 import type { ITimezoneRepository } from "./interfaces/ITimezoneRepository";
@@ -20,6 +20,25 @@ export class TimezoneRepository implements ITimezoneRepository {
             .where(eq(timeZones.name, name));
 
         return result.length > 0 ? result[0]! : null;
+    }
+
+    async getMostRecentTimezoneNameBefore(userId: number, timestamp: number): Promise<string | null> {
+        const result = await db
+            .select({
+                timezoneName: timeZones.name,
+            })
+            .from(userTimezoneHistory)
+            .leftJoin(timeZones, eq(userTimezoneHistory.timezone_id, timeZones.id))
+            .where(
+                and(
+                    lt(userTimezoneHistory.changed_at, timestamp),
+                    eq(userTimezoneHistory.user_id, userId),
+                ),
+            )
+            .orderBy(desc(userTimezoneHistory.changed_at))
+            .limit(1);
+
+        return result.length > 0 ? result[0]!.timezoneName : null;
     }
 
     async createTimezoneHistory(history: Omit<UserTimezoneHistory, "id">): Promise<boolean> {
