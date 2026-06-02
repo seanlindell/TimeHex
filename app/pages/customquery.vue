@@ -24,7 +24,7 @@
 			</div>
 			<div class="flex flex-wrap gap-10">
 				<UFormField label="Buckets" name="buckets" size="xl">
-					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="id" label-key="name" class="md:w-125 w-80" />
+					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" class="md:w-125 w-80" />
 				</UFormField>
 				<UFormField label="Include Deleted Buckets" name="includeDeletedBuckets" size="xl">
 					<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
@@ -80,6 +80,7 @@
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
 import { DateTime } from 'luxon';
 import type { Tag } from "~~/shared/types/service/Tag";
+import type { Bucket } from "~~/shared/types/service/Bucket";
 
 interface QueryResult {
 	query: timeEntryType[];
@@ -92,7 +93,7 @@ const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
 	if (newValue == true || loading.value || formState.timeBucketIds == undefined) return;
 	sessionStorage.setItem("includeDeletedBucketsInCustomQuery", newValue.toString());
-	formState.timeBucketIds = formState.timeBucketIds.filter((bucket) => activeBuckets.value.find((activeBucket) => activeBucket.id === bucket));
+	formState.timeBucketIds = formState.timeBucketIds.filter((bucket) => activeBuckets.value.find((activeBucket) => activeBucket.Id === bucket));
 });
 
 const buckets = computed(() => {
@@ -104,8 +105,8 @@ const buckets = computed(() => {
 	}
 });
 
-const activeBuckets = ref<dataTimeBucketType[]>([]);
-const deletedBuckets = ref<dataTimeBucketType[]>([]);
+const activeBuckets = ref<Bucket[]>([]);
+const deletedBuckets = ref<Bucket[]>([]);
 const activeTags = ref<Tag[]>([]);
 const queryResults = ref<QueryResult | null>(null);
 
@@ -214,8 +215,8 @@ watch(formState, (newValue: Schema) => {
 
 onMounted(async () => {
 	loading.value = true;
-	activeBuckets.value = await $fetch("/api/bucket/all");
-	deletedBuckets.value = await $fetch("/api/bucket/alldeleted");
+	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
+	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
 
 	activeTags.value = await $fetch<Tag[]>("/api/tag/all");
 	

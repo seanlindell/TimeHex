@@ -59,12 +59,12 @@
 				</UFormField>
 				<div class="flex flex-wrap gap-10">
 					<UFormField label="Goal Buckets" name="buckets" size="xl">
-						<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="id" label-key="name" class="md:w-150 w-full" />
+						<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="Id" label-key="Name" class="md:w-150 w-full" />
 	
 						<div class="flex gap-3 mt-4 flex-wrap">
 							<span v-for="bucket in formState.buckets" :key="bucket">
-								<div :style="{ color: getBucketValue(bucket)?.color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl hover:bg-elevated cursor-pointer">
-									{{ getBucketValue(bucket)?.code ?? "" }}
+								<div :style="{ color: getBucketValue(bucket)?.Color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl hover:bg-elevated cursor-pointer">
+									{{ getBucketValue(bucket)?.Code ?? "" }}
 								</div>
 							</span>
 						</div>
@@ -87,7 +87,7 @@
 </template>
 
 <script setup lang="ts">
-import type { dataTimeBucketType } from "~~/shared/types/dataTimeBucket.interface";
+import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { dataTimeGoalRangeType } from "~~/shared/types/dataTimeGoalRange.interface";
 import type { dataTimeGoalType } from "~~/shared/types/dataTimeGoal.interface";
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
@@ -102,7 +102,7 @@ const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
 	if (newValue == true || loading.value) return;
 
-	formState.buckets = formState.buckets.filter((bucket) => activeBuckets.value.find((activeBucket) => activeBucket.id === bucket));
+	formState.buckets = formState.buckets.filter((bucket) => activeBuckets.value.find((activeBucket) => activeBucket.Id === bucket));
 });
 
 const allBuckets = computed(() => {
@@ -114,8 +114,8 @@ const allBuckets = computed(() => {
 	}
 });
 
-const activeBuckets = ref<dataTimeBucketType[]>([]);
-const deletedBuckets = ref<dataTimeBucketType[]>([]);
+const activeBuckets = ref<Bucket[]>([]);
+const deletedBuckets = ref<Bucket[]>([]);
 
 const goalType = ref("default");
 const goalTypeOptions = ref([
@@ -294,8 +294,8 @@ async function deleteGoal() {
 }
 
 onMounted(async () => {
-	activeBuckets.value = await $fetch("/api/bucket/all");
-	deletedBuckets.value = await $fetch("/api/bucket/alldeleted");
+	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
+	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
 
 	if (!route.params.id) {
 
@@ -347,7 +347,7 @@ onMounted(async () => {
 
 	let includesDeletedBucket = false;
 	formState.buckets.forEach(bucket => {
-		if (deletedBuckets.value.find((deletedBucket) => deletedBucket.id === bucket)) {
+		if (deletedBuckets.value.find((deletedBucket) => deletedBucket.Id === bucket)) {
 			includesDeletedBucket = true;
 		}
 	});
@@ -361,7 +361,7 @@ onMounted(async () => {
 
 function getBucketValue(bucketId: number | undefined) {
 	if (bucketId == null) return null;
-	return allBuckets.value.find((bucket) => bucket.id === bucketId);
+	return allBuckets.value.find((bucket) => bucket.Id === bucketId);
 }
 
 </script>

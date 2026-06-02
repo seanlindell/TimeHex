@@ -73,7 +73,7 @@ import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 import type { Tag } from "~~/shared/types/service/Tag";
 
-const { data: buckets } = useFetch<timeBucketType[]>("/api/bucket/all");
+const { data: buckets } = useFetch<Bucket[]>("/api/bucket/all");
 const { data: availableTags } = useFetch<Tag[]>("/api/tag/all");
 
 function formatTwoDigits(number: number) {

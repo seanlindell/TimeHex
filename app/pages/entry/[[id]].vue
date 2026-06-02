@@ -6,7 +6,7 @@
 
 				<div class="flex flex-wrap gap-10">
 					<UFormField label="Bucket" name="bucket" size="xl">
-						<USelect v-model="formState.timeBucketId" :items="buckets" value-key="id" label-key="name" class="w-75" />
+						<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-75" />
 					</UFormField>
 					<UFormField label="Include Deleted Buckets" name="includeDeletedBuckets" size="xl">
 						<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
@@ -50,6 +50,7 @@ import type { FormError, FormSubmitEvent } from '@nuxt/ui';
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { Tag } from "~~/shared/types/service/Tag";
+import type { Bucket } from "~~/shared/types/service/Bucket";
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -57,7 +58,7 @@ const submitting = ref(false);
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
 	if (newValue == true || loading.value) return;
-	const bucket = activeBuckets.value.find((bucket) => bucket.id === formState.timeBucketId);
+	const bucket = activeBuckets.value.find((bucket) => bucket.Id === formState.timeBucketId);
 
 	if (bucket == undefined) {
 		formState.timeBucketId = undefined;
@@ -73,8 +74,8 @@ const buckets = computed(() => {
 	}
 });
 
-const activeBuckets = ref<dataTimeBucketType[]>([]);
-const deletedBuckets = ref<dataTimeBucketType[]>([]);
+const activeBuckets = ref<Bucket[]>([]);
+const deletedBuckets = ref<Bucket[]>([]);
 const availableTags = ref<Tag[]>([]);
 
 const route = useRoute();
@@ -148,8 +149,8 @@ async function deleteEntry() {
 onMounted(async () => {
 	const existingEntry = await $fetch<EditEntryView>(`/api/entry/${route.params.id}`);
 
-	activeBuckets.value = await $fetch("/api/bucket/all");
-	deletedBuckets.value = await $fetch("/api/bucket/alldeleted");
+	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
+	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
 	availableTags.value = await $fetch<Tag[]>("/api/tag/all");
 
 	formState.id = existingEntry.Id;
@@ -160,7 +161,7 @@ onMounted(async () => {
 
 	formState.tags = existingEntry.TagIds;
 
-	const isBucketDeleted = activeBuckets.value.find((bucket) => bucket.id === formState.timeBucketId) != undefined ? false : true;
+	const isBucketDeleted = activeBuckets.value.find((bucket) => bucket.Id === formState.timeBucketId) != undefined ? false : true;
 	if (isBucketDeleted) {
 		includeDeletedBuckets.value = true;
 	}

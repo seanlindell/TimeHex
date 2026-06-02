@@ -10,18 +10,18 @@
     />
     <div ref="listContainerRef" class="flex flex-col max-h-110 overflow-y-auto py-4">
       <div 
-        v-for="(bucket, index) in bucketSearchList" 
-        :key="bucket.id"
+        v-for="(bucket, index) in bucketSearchList"
+        :key="bucket.Id"
         :ref="el => setBucketRef(el, index)"
         :tabindex="0"
         :class="{ 'bg-elevated rounded-xl  m-1': focusedIndex === index }"
         @mouseover="focusedIndex = index"
-        @keydown="handleBucketKeydown($event, bucket.id)"
+        @keydown="handleBucketKeydown($event, bucket.Id)"
         @focus="focusedIndex = index"
       >
         <CompactBucketBlock 
           :bucket-block="bucket" 
-          @click="selectBucket(bucket.id)" 
+          @click="selectBucket(bucket.Id)"
         />
       </div>
     </div>
@@ -29,8 +29,10 @@
 </template>
 
 <script lang="ts" setup>
+import type { Bucket } from "~~/shared/types/service/Bucket";
+
 const props = defineProps<{
-  buckets: timeBucketType[] | undefined,
+  buckets: Bucket[] | undefined,
 }>();
 
 const emit = defineEmits(['bucketSelected']);
@@ -38,8 +40,8 @@ const emit = defineEmits(['bucketSelected']);
 const bucketSearchList = computed(() => {
 	if (props.buckets == null) return [];
 	return props.buckets.filter((bucket) => {
-		return bucket.name.toLowerCase().includes(searchInput.value.toLowerCase())
-      || bucket.code.toLowerCase().includes(searchInput.value.toLowerCase());
+		return bucket.Name.toLowerCase().includes(searchInput.value.toLowerCase())
+      || bucket.Code.toLowerCase().includes(searchInput.value.toLowerCase());
 	});
 });
 
@@ -70,7 +72,7 @@ const selectBucket = (bucketId: number | undefined) => {
 const handleSearchKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Enter' && bucketSearchList.value.length === 1) {
     event.preventDefault();
-    selectBucket(bucketSearchList.value[0]!.id);
+    selectBucket(bucketSearchList.value[0]!.Id);
     return;
   }
   if (event.key === 'ArrowDown' || event.key === 'Tab' && !event.shiftKey) {

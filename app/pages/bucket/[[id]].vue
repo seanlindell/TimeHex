@@ -29,7 +29,8 @@
 </template>
 
 <script lang="ts" setup>
-import type { timeBucketType } from '#shared/types/timeBucket.interface';
+import type { Bucket } from '~~/shared/types/service/Bucket';
+import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 import { UColorPicker, UFormField } from '#components'
 
@@ -69,7 +70,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	submitting.value = true;
 	let response;
 	if (!event.data.id) {
-		response = await $fetch("/api/bucket/create", {
+		response = await $fetch<IActionResult<null>>("/api/bucket/create", {
 			method: "POST",
 			body: {
 				name: event.data.name,
@@ -79,7 +80,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		});
 	}
 	if (event.data.id) {
-		response = await $fetch("/api/bucket/edit", {
+		response = await $fetch<IActionResult<null>>("/api/bucket/edit", {
 			method: "POST",
 			body: {
 				id: event.data.id,
@@ -90,7 +91,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		});
 	}
 
-	if (response?.statusCode === 200) {
+	if (response?.Success) {
 		submitting.value = false;
 		await refreshNuxtData();
 		router.back();
@@ -102,7 +103,7 @@ function setRandomColor() {
 }
 
 async function deleteBucket() {
-	const response = await $fetch("/api/bucket/delete", {
+	const response = await $fetch<IActionResult<null>>("/api/bucket/delete", {
 		method: "POST",
 		body: {
 			id: formState.id,
@@ -111,7 +112,7 @@ async function deleteBucket() {
 
 	await refreshNuxtData();
 
-	if (response.statusCode === 200) {
+	if (response.Success) {
 		router.back();
 	}
 }
@@ -121,13 +122,13 @@ onMounted(async () => {
 		loading.value = false;
 		return;
 	}
-	const rawData = await $fetch<timeBucketType>(`/api/bucket/${route.params.id}`);
-	formState.id = rawData.id;
-	formState.name = rawData.name;
-	formState.code = rawData.code;
-	formState.color = rawData.color;
+	const rawData = await $fetch<Bucket>(`/api/bucket/${route.params.id}`);
+	formState.id = rawData.Id;
+	formState.name = rawData.Name;
+	formState.code = rawData.Code;
+	formState.color = rawData.Color;
 
-	if (rawData.deleted) {
+	if (rawData.Deleted) {
 		router.back();
 	}
 
