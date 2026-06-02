@@ -4,6 +4,7 @@ import type { Goal as RepositoryGoal } from "~~/shared/types/repository/Goal";
 import type { GoalRange } from "~~/shared/types/service/GoalRange";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { GoalProgressView } from "~~/shared/types/view/GoalProgressView";
+import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
 import type { IGoalService, GoalInput } from "./interfaces/IGoalService";
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";

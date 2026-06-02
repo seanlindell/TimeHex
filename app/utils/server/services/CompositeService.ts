@@ -4,6 +4,8 @@ import type { IGoalService } from "./interfaces/IGoalService";
 import type { IPercentageService } from "./interfaces/IPercentageService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
+import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
+import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 

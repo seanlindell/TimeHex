@@ -5,6 +5,7 @@ import type { ITimezoneService } from "./interfaces/ITimezoneService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecordRepository";
+import type { dayRecordType } from "~~/shared/types/dayRecord.interface";
 import getMultiTimezoneDayTimeStamps from "../../getMultiTimezoneDayTimeStamps";
 import formatDuration from "../../formatDuration";
 

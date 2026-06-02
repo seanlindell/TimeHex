@@ -2,6 +2,7 @@ import type { Goal } from "~~/shared/types/service/Goal";
 import type { GoalRange } from "~~/shared/types/service/GoalRange";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { GoalProgressView } from "~~/shared/types/view/GoalProgressView";
+import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
 
 /** The values submitted when creating or editing a goal. */
 export type GoalInput = {
