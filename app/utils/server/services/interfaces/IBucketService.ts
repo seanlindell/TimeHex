@@ -1,7 +1,10 @@
 import type { Bucket } from "~~/shared/types/service/Bucket";
+import type { BucketTotalView } from "~~/shared/types/view/BucketTotalView";
 
 export interface IBucketService {
   getActiveBuckets(userId: number): Promise<Bucket[]>;
+
+  getBucketTotals(userId: number, startTimestamp: number, endTimestamp: number): Promise<BucketTotalView[]>;
 
   getDeletedBuckets(userId: number): Promise<Bucket[]>;
 

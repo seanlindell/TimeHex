@@ -1,20 +1,132 @@
+import { DateTime } from "luxon";
 import type { Goal } from "~~/shared/types/service/Goal";
 import type { Goal as RepositoryGoal } from "~~/shared/types/repository/Goal";
 import type { GoalRange } from "~~/shared/types/service/GoalRange";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
+import type { GoalProgressView } from "~~/shared/types/view/GoalProgressView";
 import type { IGoalService, GoalInput } from "./interfaces/IGoalService";
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
+import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
+import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
+import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
+import formatDuration from "../../formatDuration";
 
 interface GoalServiceDependencies {
   goalRepository: IGoalRepository;
+  entryRepository: IEntryRepository;
+  flowRepository: IFlowRepository;
+  settingsRepository: ISettingsRepository;
 }
 
 export class GoalService implements IGoalService {
 
     private goalRepository: IGoalRepository;
+    private entryRepository: IEntryRepository;
+    private flowRepository: IFlowRepository;
+    private settingsRepository: ISettingsRepository;
 
-    constructor({ goalRepository }: GoalServiceDependencies) {
+    constructor({ goalRepository, entryRepository, flowRepository, settingsRepository }: GoalServiceDependencies) {
         this.goalRepository = goalRepository;
+        this.entryRepository = entryRepository;
+        this.flowRepository = flowRepository;
+        this.settingsRepository = settingsRepository;
+    }
+
+    async getActiveGoalsWithRelations(userId: number, timestamp?: number): Promise<fullTimeGoalType[]> {
+        const goalIds = timestamp == null
+            ? await this.goalRepository.getActiveGoalIds(userId)
+            : await this.goalRepository.getActiveGoalIdsAt(userId, timestamp);
+
+        return await this.goalRepository.getGoalsWithRelationsByIds(goalIds);
+    }
+
+    async getProgress(userId: number): Promise<GoalProgressView[]> {
+        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
+
+        const dt = DateTime.now().setZone(userTimezone?.timezoneName ?? "America/New_York");
+        const dtStart = dt.startOf("day").toSeconds();
+
+        const userTimeEntries = await this.entryRepository.getEntriesAfterEndTime(userId, dtStart);
+
+        const timeFlow = await this.flowRepository.getCurrentFlow(userId);
+
+        if (timeFlow != null) {
+            userTimeEntries.push({
+                id: 0,
+                start_time: timeFlow.start_time,
+                end_time: DateTime.now().toSeconds(),
+                time_bucket_id: timeFlow.time_bucket_id,
+                description: timeFlow.description,
+                user_id: userId,
+            });
+        }
+
+        const dayOfWeek = dt.weekday;
+        const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
+
+        const timeGoalData = await this.getActiveGoalsWithRelations(userId);
+
+        const goalStatuses: GoalProgressView[] = [];
+
+        for (const timeGoal of timeGoalData) {
+            let sum = 0;
+
+            for (const timeGoalBuckets of timeGoal.timeGoalBuckets) {
+                for (const timeEntry of userTimeEntries) {
+                    if (timeEntry.time_bucket_id === timeGoalBuckets.timeBucket.id) {
+                        sum += timeEntry.end_time - timeEntry.start_time;
+                    }
+                }
+            }
+
+            let timeGoalMinRange: number | null = null;
+            let timeGoalMaxRange: number | null = null;
+
+            switch (timeGoal.timeGoalRanges[0]?.time_type) {
+                case "all_days":
+                    timeGoalMinRange = timeGoal.timeGoalRanges[0]!.minimum;
+                    timeGoalMaxRange = timeGoal.timeGoalRanges[0]!.maximum;
+                    break;
+                case "weekdays":
+                case "weekends":
+                    timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.minimum;
+                    timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.maximum;
+                    break;
+                case "monday":
+                case "tuesday":
+                case "wednesday":
+                case "thursday":
+                case "friday":
+                case "saturday":
+                case "sunday":
+                    timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.minimum;
+                    timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.maximum;
+                    break;
+            }
+
+            let goalStatus = "incomplete";
+            if (
+                (timeGoalMaxRange == null || sum <= timeGoalMaxRange) &&
+                (timeGoalMinRange == null || sum >= timeGoalMinRange)
+            ) {
+                goalStatus = "complete";
+            } else if (timeGoalMaxRange != null && sum > timeGoalMaxRange) {
+                goalStatus = "over";
+            }
+
+            goalStatuses.push({
+                Name: timeGoal.name,
+                Code: timeGoal.code,
+                Color: timeGoal.color,
+                Min: timeGoalMinRange,
+                Max: timeGoalMaxRange,
+                Status: goalStatus,
+                Duration: sum,
+                FormattedDuration: formatDuration(sum),
+            });
+        }
+
+        return goalStatuses;
     }
 
     private toServiceModel(goal: RepositoryGoal): Goal {

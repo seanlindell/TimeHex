@@ -1,18 +1,23 @@
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { Bucket as RepositoryBucket } from "~~/shared/types/repository/Bucket";
+import type { BucketTotalView } from "~~/shared/types/view/BucketTotalView";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
+import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { IBucketService } from "./interfaces/IBucketService";
 
 interface BucketServiceDependencies {
   bucketRepository: IBucketRepository;
+  entryRepository: IEntryRepository;
 }
 
 export class BucketService implements IBucketService {
 
     private bucketRepository: IBucketRepository;
+    private entryRepository: IEntryRepository;
 
-    constructor({ bucketRepository }: BucketServiceDependencies) {
+    constructor({ bucketRepository, entryRepository }: BucketServiceDependencies) {
         this.bucketRepository = bucketRepository;
+        this.entryRepository = entryRepository;
     }
 
     private toServiceModel(bucket: RepositoryBucket): Bucket {
@@ -24,6 +29,18 @@ export class BucketService implements IBucketService {
             UserId: bucket.user_id,
             Deleted: bucket.deleted,
         };
+    }
+
+    async getBucketTotals(userId: number, startTimestamp: number, endTimestamp: number): Promise<BucketTotalView[]> {
+        const totals = await this.entryRepository.getBucketTotalsByEndTimeRange(userId, startTimestamp, endTimestamp);
+
+        return totals.map((total) => ({
+            TimeBucketId: total.time_bucket_id,
+            Name: total.name,
+            Code: total.code,
+            Color: total.color,
+            TotalDuration: total.totalDuration,
+        }));
     }
 
     async getActiveBuckets(userId: number): Promise<Bucket[]> {

@@ -1,6 +1,7 @@
 import type { Goal } from "~~/shared/types/service/Goal";
 import type { GoalRange } from "~~/shared/types/service/GoalRange";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
+import type { GoalProgressView } from "~~/shared/types/view/GoalProgressView";
 
 /** The values submitted when creating or editing a goal. */
 export type GoalInput = {
@@ -25,4 +26,8 @@ export interface IGoalService {
   updateGoal(userId: number, goalId: number, input: GoalInput): Promise<boolean>;
 
   deleteGoal(goalId: number, userId: number): Promise<boolean>;
+
+  getActiveGoalsWithRelations(userId: number, timestamp?: number): Promise<fullTimeGoalType[]>;
+
+  getProgress(userId: number): Promise<GoalProgressView[]>;
 }

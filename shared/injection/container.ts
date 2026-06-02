@@ -17,6 +17,7 @@ import type { IGoalService } from "../../app/utils/server/services/interfaces/IG
 import type { ISettingsService } from "../../app/utils/server/services/interfaces/ISettingsService";
 import type { IUserService } from "../../app/utils/server/services/interfaces/IUserService";
 import type { IEmailService } from "../../app/utils/server/services/interfaces/IEmailService";
+import type { ITimezoneService } from "../../app/utils/server/services/interfaces/ITimezoneService";
 import type { IEntryService } from "../../app/utils/server/services/interfaces/IEntryService";
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
 import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepository";
@@ -37,6 +38,7 @@ import { GoalService } from "../../app/utils/server/services/GoalService";
 import { SettingsService } from "../../app/utils/server/services/SettingsService";
 import { UserService } from "../../app/utils/server/services/UserService";
 import { EmailService } from "../../app/utils/server/services/EmailService";
+import { TimezoneService } from "../../app/utils/server/services/TimezoneService";
 import { EntryService } from "../../app/utils/server/services/EntryService";
 import { TagService } from "../../app/utils/server/services/TagService";
 
@@ -60,6 +62,7 @@ export interface AppContainer {
   settingsService: ISettingsService;
   userService: IUserService;
   emailService: IEmailService;
+  timezoneService: ITimezoneService;
   entryService: IEntryService;
   tagService: ITagService;
 }
@@ -93,6 +96,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     settingsService: asClass(SettingsService).singleton(),
     userService: asClass(UserService).singleton(),
     emailService: asClass(EmailService).singleton(),
+    timezoneService: asClass(TimezoneService).singleton(),
     entryService: asClass(EntryService).singleton(),
     tagService: asClass(TagService).singleton(),
   });
