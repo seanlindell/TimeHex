@@ -1,0 +1,67 @@
+import { eq } from "drizzle-orm";
+import { db } from "~~/shared/db";
+import { settings, timeZones, users } from "~~/shared/db/schema";
+import type { ISettingsRepository, UserTimezone, UserSettingsView } from "./interfaces/ISettingsRepository";
+import type { Settings } from "~~/shared/types/repository/Settings";
+
+export class SettingsRepository implements ISettingsRepository {
+
+    async getSettingsByUserId(userId: number): Promise<Settings | null> {
+        const result = await db
+            .select()
+            .from(settings)
+            .where(eq(settings.user_id, userId));
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
+    async getUserTimezone(userId: number): Promise<UserTimezone | null> {
+        const result = await db
+            .select({
+                timezoneId: settings.timezone_id,
+                timezoneName: timeZones.name,
+            })
+            .from(settings)
+            .leftJoin(timeZones, eq(settings.timezone_id, timeZones.id))
+            .where(eq(settings.user_id, userId));
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
+    async getUserSettingsView(userId: number): Promise<UserSettingsView | null> {
+        const result = await db
+            .select({
+                username: users.username,
+                email: users.email,
+                emailVerified: users.email_verified,
+                timezone_id: settings.timezone_id,
+                entry_fill_type: settings.entry_fill_type,
+                goal_percentage_calculation_type: settings.goal_percentage_calculation_type,
+            })
+            .from(settings)
+            .leftJoin(users, eq(settings.user_id, users.id))
+            .where(eq(settings.user_id, userId));
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
+    async createSettings(newSettings: Omit<Settings, "id" | "goal_percentage_calculation_type">): Promise<boolean> {
+        await db
+            .insert(settings)
+            .values(newSettings);
+
+        return true;
+    }
+
+    async updateSettings(
+        userId: number,
+        fields: Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type">,
+    ): Promise<boolean> {
+        await db
+            .update(settings)
+            .set(fields)
+            .where(eq(settings.user_id, userId));
+
+        return true;
+    }
+}

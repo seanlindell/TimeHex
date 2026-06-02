@@ -1,0 +1,32 @@
+import { eq } from "drizzle-orm";
+import { db } from "~~/shared/db";
+import { timeZones, userTimezoneHistory } from "~~/shared/db/schema";
+import type { ITimezoneRepository } from "./interfaces/ITimezoneRepository";
+import type { Timezone } from "~~/shared/types/repository/Timezone";
+import type { UserTimezoneHistory } from "~~/shared/types/repository/UserTimezoneHistory";
+
+export class TimezoneRepository implements ITimezoneRepository {
+
+    async getAllTimezones(): Promise<Timezone[]> {
+        return await db
+            .select()
+            .from(timeZones);
+    }
+
+    async getTimezoneByName(name: string): Promise<Timezone | null> {
+        const result = await db
+            .select()
+            .from(timeZones)
+            .where(eq(timeZones.name, name));
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
+    async createTimezoneHistory(history: Omit<UserTimezoneHistory, "id">): Promise<boolean> {
+        await db
+            .insert(userTimezoneHistory)
+            .values(history);
+
+        return true;
+    }
+}

@@ -1,0 +1,33 @@
+import type { Settings } from "~~/shared/types/repository/Settings";
+
+/** A user's timezone id together with the resolved (nullable) timezone name. */
+export type UserTimezone = {
+    timezoneId: number;
+    timezoneName: string | null;
+};
+
+/** The combined user + settings view used by the settings page. */
+export type UserSettingsView = {
+    username: string | null;
+    email: string | null;
+    emailVerified: boolean | null;
+    timezone_id: number;
+    entry_fill_type: Settings["entry_fill_type"];
+    goal_percentage_calculation_type: Settings["goal_percentage_calculation_type"];
+};
+
+export interface ISettingsRepository {
+
+    getSettingsByUserId(userId: number): Promise<Settings | null>;
+
+    getUserTimezone(userId: number): Promise<UserTimezone | null>;
+
+    getUserSettingsView(userId: number): Promise<UserSettingsView | null>;
+
+    createSettings(settings: Omit<Settings, "id" | "goal_percentage_calculation_type">): Promise<boolean>;
+
+    updateSettings(
+        userId: number,
+        fields: Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type">,
+    ): Promise<boolean>;
+}

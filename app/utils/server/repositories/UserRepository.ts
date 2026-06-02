@@ -1,0 +1,89 @@
+import { eq, and, or, not } from "drizzle-orm";
+import { db } from "~~/shared/db";
+import { users } from "~~/shared/db/schema";
+import type { IUserRepository } from "./interfaces/IUserRepository";
+import type { User } from "~~/shared/types/repository/User";
+
+export class UserRepository implements IUserRepository {
+
+    async getUserById(userId: number): Promise<User | null> {
+        const result = await db
+            .select()
+            .from(users)
+            .where(eq(users.id, userId));
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
+    async getUserByEmail(email: string): Promise<User | null> {
+        const result = await db
+            .select()
+            .from(users)
+            .where(eq(users.email, email));
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
+    async getUsersByEmailOrGoogleId(email: string, googleId: string): Promise<User[]> {
+        return await db
+            .select()
+            .from(users)
+            .where(
+                or(
+                    eq(users.email, email),
+                    eq(users.google_id, googleId),
+                ),
+            );
+    }
+
+    async getOtherUserByEmail(email: string, excludeUserId: number): Promise<User[]> {
+        return await db
+            .select()
+            .from(users)
+            .where(
+                and(
+                    eq(users.email, email),
+                    not(eq(users.id, excludeUserId)),
+                ),
+            );
+    }
+
+    async updateUserProfile(
+        userId: number,
+        fields: Pick<User, "username" | "email" | "email_verified">,
+    ): Promise<boolean> {
+        await db
+            .update(users)
+            .set(fields)
+            .where(eq(users.id, userId));
+
+        return true;
+    }
+
+    async updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean> {
+        await db
+            .update(users)
+            .set({ google_id: googleId })
+            .where(eq(users.id, userId));
+
+        return true;
+    }
+
+    async setEmailVerified(userId: number, verified: boolean): Promise<boolean> {
+        await db
+            .update(users)
+            .set({ email_verified: verified })
+            .where(eq(users.id, userId));
+
+        return true;
+    }
+
+    async updatePassword(userId: number, password: string): Promise<boolean> {
+        await db
+            .update(users)
+            .set({ password: password })
+            .where(eq(users.id, userId));
+
+        return true;
+    }
+}
