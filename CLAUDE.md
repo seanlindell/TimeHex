@@ -10,6 +10,7 @@ pnpm ssl-dev          # Dev server with HTTPS (required for Safari cookie suppor
 pnpm build            # Production build
 pnpm lint             # ESLint check
 pnpm lint:fix         # ESLint auto-fix
+pnpm typecheck        # Type-check the whole app (nuxt typecheck / vue-tsc)
 pnpm prettier . --write  # Format all files
 
 pnpm db:generate          # Generate a migration file from schema changes
@@ -17,24 +18,49 @@ pnpm db:generate --custom # Generate an empty SQL migration for data backfills
 pnpm db:migrate           # Manually apply pending migrations (rarely needed; the server applies them on boot)
 ```
 
-No test suite is configured.
+No automated test suite is configured — `pnpm typecheck` and `pnpm lint` are the checks; run both before considering a change done.
 
 ## Architecture
 
 This is a **Nuxt 4 full-stack monorepo** — one app serving both the Vue 3 frontend and the H3/Nitro backend API.
 
+### Server: repository / service / DI layering — follow this for all new work
+
+**The server side uses a layered, dependency-injected architecture. Match it for every change: a new endpoint or any new database access MUST go through these layers. Do not call `db`/Drizzle from an endpoint, and do not put business logic in endpoints.**
+
+The flow is **endpoint → service → repository → db**:
+
+- **Repositories** (`app/utils/server/repositories/`) — the *only* place that touches `db`/Drizzle. Each method is a single, focused query. Interfaces live in `repositories/interfaces/I*Repository.ts`; their row models (one per table, snake_case fields) live in `shared/types/repository/`.
+- **Services** (`app/utils/server/services/`) — all business logic. They depend on repositories (and occasionally other services), perform ownership/validation checks, and map repository rows to service/view models. Interfaces live in `services/interfaces/I*Service.ts`. If a service gets busy, split it into a sub-service.
+- **DI container** (`shared/injection/container.ts`) — an awilix container registering every repository and service as a singleton (constructor injection by parameter name). `server/plugins/01.container.ts` attaches it to each request; endpoints resolve from it via `event.context.container.resolve("xxxService")`. **Register any new repository or service here.**
+- **Models:**
+  - `shared/types/repository/` — DB row shapes (snake_case), returned by repositories.
+  - `shared/types/service/` — service models with **PascalCase** members (e.g. `Id`, `TimeBucketId`); one per table, mirroring the row model. The capitalization distinguishes them from repository models.
+  - `shared/types/view/` — view models for frontend-facing shapes that synthesize multiple tables (e.g. `EditGoalView`, `CurrentFlowView`, `EntryView`), plus `ActionResult<T>` (the one model with an interface + class implementation).
+
+**Endpoint conventions** (`server/api/`, file-based Nitro routing):
+- Keep endpoints thin: authorize → resolve a service → return its result. A little input parsing/validation is fine; no business logic, no `db`, no repository objects or repository models.
+- Every endpoint authorizes via `authorizeRequest()` (`app/utils/authorizeRequest.ts`), which accepts an `Authorization` header (API key) or falls back to the Nuxt session (`requireUserSession()`). A few account endpoints use `requireUserSession()` directly.
+- **GET** endpoints return the appropriate service/view model directly.
+- **POST** endpoints return an `ActionResult<T>`: `Success` = whether the action happened, `Message` = developer-facing feedback, `ResponseObject` = any data the frontend needs for conditional logic.
+- Request-scoped concerns **stay in the endpoint** (they are Nitro auto-imports not available inside `app/utils/server`): sessions (`setUserSession`/`requireUserSession`/`clearUserSession`), `verifyTurnstileToken`, OAuth (`defineOAuthGoogleEventHandler`/`sendRedirect`), and password crypto (`hashPassword`/`verifyPassword`). Pass already-hashed values into services.
+
+**Frontend conventions** (`app/`): the frontend uses `$fetch()`/`useFetch()` to call `/api/*`. Give every call an explicit return type (`useFetch<Tag[]>(...)`, `$fetch<IActionResult<null>>(...)`) and consume the PascalCase service/view-model fields.
+
+When adding a feature, work bottom-up: add the repository method(s) → the service method (logic + model mapping) → register anything new in the container → call the service from a thin endpoint → type the frontend call. Use an existing slice (e.g. `TagService`/`TagRepository`, `BucketService`, `EntryService`) as a template.
+
+> Note: a few complex reporting reads (`record/*`, `composite/day`, `composite/percentage`, `watch/percentages`) intentionally still return their existing data shapes (`dayRecordType`, `dataTimeEntryType`, `dataGoalStatusType`, etc. in `shared/types/`) rather than PascalCase view models, to avoid churning the calendar/day-view component pipelines. New reads should prefer service/view models.
+
 ### Directory Layout
 
-- `app/` — Vue 3 frontend: pages, components, layouts, middleware, utils
-- `server/api/` — Backend REST endpoints (file-based routing via Nitro)
-- `shared/` — Code shared between frontend and backend:
+- `app/` — Vue 3 frontend (pages, components, layouts, middleware, `app/utils/`) **and** the server-side repository/service layer under `app/utils/server/`
+- `server/api/` — backend REST endpoints (thin controllers that resolve services)
+- `server/plugins/` — Nitro boot plugins (`00.migrate.ts` runs migrations, `01.container.ts` attaches the DI container)
+- `shared/` — code shared between frontend and backend:
   - `shared/db/schema.ts` — Drizzle ORM schema (single source of truth for DB)
-  - `shared/types/` — TypeScript interfaces used on both sides
-- `drizzle/` — Generated SQL migration files (committed to the repo, applied at server boot)
-
-### Data Flow
-
-Frontend uses `$fetch()` to call server API routes under `/api/*`. All API routes call `authorizeRequest()` (in `server/utils/`) which checks either an `Authorization` header (API key) or falls back to the Nuxt session via `requireUserSession()`.
+  - `shared/injection/container.ts` — awilix DI container
+  - `shared/types/{repository,service,view}/` — the model layers described above
+- `drizzle/` — generated SQL migration files (committed to the repo, applied at server boot)
 
 ### Database
 
@@ -47,6 +73,8 @@ PostgreSQL + Drizzle ORM. Connection via `DATABASE_URL` env var. Schema defined 
 4. Restart the dev server — `server/plugins/00.migrate.ts` calls Drizzle's `migrate()` on Nitro boot, which applies any pending migrations. The same plugin runs on prod boot, so deploys apply migrations automatically.
 
 **Data-only migrations** (e.g. backfilling a column): run `pnpm db:generate --custom --name <description>` to create an empty SQL file in `drizzle/`. Write the DML inside it; it will be applied by the same plugin on next boot.
+
+When you add a table, also add its repository row model (`shared/types/repository/`) and, where it's surfaced, its service model (`shared/types/service/`).
 
 Key domain concepts:
 - **Buckets** (`time_buckets`) — categories for time entries; support soft-delete
@@ -64,7 +92,7 @@ Key domain concepts:
 
 ### Auth
 
-Dual auth: session-based (nuxt-auth-utils) for the browser app, API-key-based for programmatic access. Google OAuth is also supported. Email verification and password reset use token tables.
+Dual auth: session-based (nuxt-auth-utils) for the browser app, API-key-based for programmatic access. Google OAuth is also supported. Email verification and password reset use token tables. Account/auth DB logic lives in `UserService`; email-token flows in `EmailService`; the session/turnstile/OAuth handling itself stays in the endpoints (see the endpoint conventions above).
 
 ### Environment Variables
 
@@ -73,6 +101,6 @@ Dual auth: session-based (nuxt-auth-utils) for the browser app, API-key-based fo
 | `DATABASE_URL` | PostgreSQL connection string |
 | `NUXT_SESSION_PASSWORD` | Session encryption key |
 | `RESEND_API_KEY` | Transactional email |
-| `INVITATION_CODE` | Required for signup |
+| `INVITATION_CODE` | Signup invitation code (signup is currently disabled) |
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY` / `NUXT_TURNSTILE_SECRET_KEY` | Cloudflare CAPTCHA |
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth |
