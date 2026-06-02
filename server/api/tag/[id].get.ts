@@ -1,40 +1,14 @@
-import { and, eq } from "drizzle-orm";
 import authorizeRequest from "~/utils/authorizeRequest";
-import { db } from "~~/shared/db";
-import { tags } from "~~/shared/db/schema";
 
 export default defineEventHandler(async (event) => {
     const user = await authorizeRequest(event);
-    const params = event.context.params;
 
-    // Validate the ID as an integer
-    if (
-        params != undefined &&
-        params["id"] !== undefined &&
-        !Number.isInteger(Number(params.id))
-    ) {
-        return { 
-            statusCode: 400, 
-            message: "Invalid user ID" 
-        };
+    const tagId = Number(event.context.params?.id);
+    if (!(tagId > 0)) {
+        return null;
     }
 
-    const tag = await db
-        .select()
-        .from(tags)
-        .where(
-            and(
-                eq(tags.id, Number(params?.id)),
-                eq(tags.user_id, user.id),
-            ),
-        );
+    const tagService = event.context.container.resolve("tagService");
 
-    if (tag.length < 1) {
-        return {
-            statusCode: 401,
-            message: "You are not authorized to view this tag",
-        };
-    }
-
-    return tag[0];
+    return await tagService.getTagById(tagId, user.id);
 });

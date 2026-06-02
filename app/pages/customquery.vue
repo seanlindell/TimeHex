@@ -32,7 +32,7 @@
 			</div>
 			<div v-if="activeTags.length > 0">
 				<UFormField label="Tags" name="tags" size="xl">
-					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="id" label-key="name" size="xl" placeholder="Tags" class="w-80" /> 
+					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-80" />
 				</UFormField>
 			</div>
 			<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="heroicons:magnifying-glass">Query</UButton>
@@ -79,6 +79,7 @@
 <script setup lang="ts">
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
 import { DateTime } from 'luxon';
+import type { Tag } from "~~/shared/types/service/Tag";
 
 interface QueryResult {
 	query: timeEntryType[];
@@ -105,7 +106,7 @@ const buckets = computed(() => {
 
 const activeBuckets = ref<dataTimeBucketType[]>([]);
 const deletedBuckets = ref<dataTimeBucketType[]>([]);
-const activeTags = ref<tagType[]>([]);
+const activeTags = ref<Tag[]>([]);
 const queryResults = ref<QueryResult | null>(null);
 
 const submitting = ref(false);
@@ -216,7 +217,7 @@ onMounted(async () => {
 	activeBuckets.value = await $fetch("/api/bucket/all");
 	deletedBuckets.value = await $fetch("/api/bucket/alldeleted");
 
-	activeTags.value = await $fetch("/api/tag/all");
+	activeTags.value = await $fetch<Tag[]>("/api/tag/all");
 	
 	if (sessionStorage.getItem("includeDeletedBucketsInCustomQuery") != null) {
 		includeDeletedBuckets.value = sessionStorage.getItem("includeDeletedBucketsInCustomQuery") == "true";
@@ -233,7 +234,7 @@ onMounted(async () => {
 
 
 		formState.tagIds = parsedFormstate.tagIds;
-		formState.tagIds = formState.tagIds.filter((tag) => activeTags.value.find((activeTag) => activeTag.id === tag));
+		formState.tagIds = formState.tagIds.filter((tag) => activeTags.value.find((activeTag) => activeTag.Id === tag));
 	}
 
 	loading.value = false;

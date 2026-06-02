@@ -22,7 +22,7 @@
 									<template #new >
 										<div class="flex flex-col gap-3.5">
 											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2" />
-											<USelect v-if="availableTags != undefined && availableTags.length > 0" v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="id" label-key="name" size="xl" placeholder="Tags" /> 
+											<USelect v-if="availableTags != undefined && availableTags.length > 0" v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" /> 
 											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => startNewTimer(bucketId)" />
 										</div>
 									</template>
@@ -30,7 +30,7 @@
 									<template #adjust >
 										<div class="flex flex-col gap-3.5">
 											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2" />
-											<USelect v-if="availableTags != undefined && availableTags.length > 0" v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="id" label-key="name" size="xl" placeholder="Tags" /> 
+											<USelect v-if="availableTags != undefined && availableTags.length > 0" v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" /> 
 											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => replaceTimerBucket(bucketId)" />
 										</div>
 									</template>
@@ -55,7 +55,7 @@
 						<div class="text-3xl font-bold">New Timer</div>
 						<div class="flex flex-col gap-3.5">
 							<UInput v-model="description" size="xl" placeholder="Description" class="mt-2" />
-							<USelect v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="id" label-key="name" size="xl" placeholder="Tags" /> 
+							<USelect v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" /> 
 							<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => startNewTimer(bucketId)" />
 						</div>
 					</div>
@@ -71,9 +71,10 @@
 
 import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
+import type { Tag } from "~~/shared/types/service/Tag";
 
 const { data: buckets } = useFetch<timeBucketType[]>("/api/bucket/all");
-const { data: availableTags } = useFetch<tagType[]>("/api/tag/all");
+const { data: availableTags } = useFetch<Tag[]>("/api/tag/all");
 
 function formatTwoDigits(number: number) {
 	return number.toString().padStart(2, "0");
