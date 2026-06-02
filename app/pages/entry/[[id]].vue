@@ -116,7 +116,7 @@ function validate(state: Partial<Schema>): FormError[] {
 async function onSubmit(event: FormSubmitEvent<Schema>) {
 	submitting.value = true;
 
-	const response = await $fetch("/api/entry/edit", {
+	const response = await $fetch<IActionResult<null>>("/api/entry/edit", {
 		method: "POST",
 		body: {
 			id: event.data.id,
@@ -127,7 +127,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 			newTags: event.data.tags
 		},
 	});
-	if (response.statusCode === 200) {
+	if (response.Success) {
 		submitting.value = false;
 		router.back();
 	}

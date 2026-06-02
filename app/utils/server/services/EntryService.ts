@@ -4,18 +4,21 @@ import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
 import type { IEntryRepository, EntryWithBucket } from "../repositories/interfaces/IEntryRepository";
-import type { IEntryService, SummaryEntriesInput, EntrySearchInput } from "./interfaces/IEntryService";
+import type { IEntryService, SummaryEntriesInput, EntrySearchInput, EditEntryInput, SplitEntryInput } from "./interfaces/IEntryService";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
+import type { IDayRecordService } from "./interfaces/IDayRecordService";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
+import getDaysAcrossTimezones from "../../getPotentiallyEffectedDays";
 
 interface EntryServiceDependencies {
   entryRepository: IEntryRepository;
   tagRepository: ITagRepository;
   settingsRepository: ISettingsRepository;
   flowRepository: IFlowRepository;
+  dayRecordService: IDayRecordService;
 }
 
 export class EntryService implements IEntryService {
@@ -24,12 +27,14 @@ export class EntryService implements IEntryService {
     private tagRepository: ITagRepository;
     private settingsRepository: ISettingsRepository;
     private flowRepository: IFlowRepository;
+    private dayRecordService: IDayRecordService;
 
-    constructor({ entryRepository, tagRepository, settingsRepository, flowRepository }: EntryServiceDependencies) {
+    constructor({ entryRepository, tagRepository, settingsRepository, flowRepository, dayRecordService }: EntryServiceDependencies) {
         this.entryRepository = entryRepository;
         this.tagRepository = tagRepository;
         this.settingsRepository = settingsRepository;
         this.flowRepository = flowRepository;
+        this.dayRecordService = dayRecordService;
     }
 
     private toEntryView(entry: EntryWithBucket): EntryView {
@@ -160,6 +165,76 @@ export class EntryService implements IEntryService {
             TotalDuration: totalDuration,
             FormattedDuration: formatDuration(totalDuration),
         };
+    }
+
+    async editEntry(userId: number, input: EditEntryInput): Promise<boolean> {
+        const entry = await this.entryRepository.getEntryByIdUnscoped(input.id);
+        const databaseTags = await this.tagRepository.getTagsByIds(input.newTags, userId);
+
+        if (entry == null || entry.user_id !== userId) return false;
+
+        if (input.newTags.length !== databaseTags.length) return false;
+
+        await this.entryRepository.updateEntry(input.id, {
+            description: input.description ?? entry.description,
+            start_time: input.startTime ?? entry.start_time,
+            end_time: input.endTime ?? entry.end_time,
+            time_bucket_id: input.timeBucketId ?? entry.time_bucket_id,
+        });
+
+        await this.tagRepository.deleteEntryTagsByEntryId(input.id);
+
+        if (input.newTags.length > 0) {
+            await this.tagRepository.createEntryTags(input.id, input.newTags);
+        }
+
+        const effectedDays = getDaysAcrossTimezones(entry.start_time, entry.end_time);
+        for (const day of effectedDays) {
+            await this.dayRecordService.getDayRecord(userId, day, true);
+        }
+
+        return true;
+    }
+
+    async splitEntry(userId: number, input: SplitEntryInput): Promise<boolean> {
+        const entry = await this.entryRepository.getEntryByIdUnscoped(input.id);
+
+        if (entry == null) return false;
+        if (entry.user_id !== userId) return false;
+
+        const existingEntryTags = await this.tagRepository.getEntryTagsByEntryId(input.id);
+
+        const newEntryOneId = await this.entryRepository.createEntry({
+            user_id: userId,
+            time_bucket_id: entry.time_bucket_id ?? input.firstTimeBucketId,
+            description: entry.description ?? input.firstDescription ?? null,
+            start_time: entry.start_time,
+            end_time: input.splitTimestamp,
+        });
+
+        const newEntryTwoId = await this.entryRepository.createEntry({
+            user_id: userId,
+            time_bucket_id: entry.time_bucket_id ?? input.secondTimeBucketId,
+            description: entry.description ?? input.secondDescription ?? null,
+            start_time: input.splitTimestamp,
+            end_time: entry.end_time,
+        });
+
+        if (existingEntryTags.length > 0) {
+            const tagIds = existingEntryTags.map((entryTag) => entryTag.tag_id);
+            await this.tagRepository.createEntryTags(newEntryOneId, tagIds);
+            await this.tagRepository.createEntryTags(newEntryTwoId, tagIds);
+        }
+
+        await this.tagRepository.deleteEntryTagsByEntryId(input.id);
+        await this.entryRepository.deleteEntryByIdUnscoped(input.id);
+
+        const effectedDays = getDaysAcrossTimezones(entry.start_time, entry.end_time);
+        for (const day of effectedDays) {
+            await this.dayRecordService.getDayRecord(userId, day, true);
+        }
+
+        return true;
     }
 
     async deleteEntryById(entryId: number, userId: number): Promise<boolean> {

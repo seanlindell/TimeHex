@@ -1,29 +1,22 @@
 import { DateTime } from "luxon";
 import authorizeRequest from "~/utils/authorizeRequest";
-import getDayRecords from "~/utils/server/getDayRecords";
 
 export default defineEventHandler(async (event) => {
 
-  await authorizeRequest(event);
+  const user = await authorizeRequest(event);
   const params = event.context?.params;
 
   if (params == undefined || params["day"] == undefined) {
-		return {
-			statusCode: 400,
-			body: JSON.stringify({ message: "Invalid day" }),
-		};
+		return null;
 	}
 
   const day = DateTime.fromISO(params.day);
 
   if (day.isValid == false) {
-    return {
-      statusCode: 400,
-      body: JSON.stringify({ message: "Invalid day" }),
-    };
+    return null;
   }
 
-  const dayRecord = await getDayRecords(event, day);
+  const dayRecordService = event.context.container.resolve("dayRecordService");
 
-  return dayRecord;
-})
+  return await dayRecordService.getDayRecord(user.id, day);
+});

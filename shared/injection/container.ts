@@ -18,6 +18,9 @@ import type { ISettingsService } from "../../app/utils/server/services/interface
 import type { IUserService } from "../../app/utils/server/services/interfaces/IUserService";
 import type { IEmailService } from "../../app/utils/server/services/interfaces/IEmailService";
 import type { ITimezoneService } from "../../app/utils/server/services/interfaces/ITimezoneService";
+import type { IPercentageService } from "../../app/utils/server/services/interfaces/IPercentageService";
+import type { IDayRecordService } from "../../app/utils/server/services/interfaces/IDayRecordService";
+import type { ICompositeService } from "../../app/utils/server/services/interfaces/ICompositeService";
 import type { IEntryService } from "../../app/utils/server/services/interfaces/IEntryService";
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
 import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepository";
@@ -39,6 +42,9 @@ import { SettingsService } from "../../app/utils/server/services/SettingsService
 import { UserService } from "../../app/utils/server/services/UserService";
 import { EmailService } from "../../app/utils/server/services/EmailService";
 import { TimezoneService } from "../../app/utils/server/services/TimezoneService";
+import { PercentageService } from "../../app/utils/server/services/PercentageService";
+import { DayRecordService } from "../../app/utils/server/services/DayRecordService";
+import { CompositeService } from "../../app/utils/server/services/CompositeService";
 import { EntryService } from "../../app/utils/server/services/EntryService";
 import { TagService } from "../../app/utils/server/services/TagService";
 
@@ -63,6 +69,9 @@ export interface AppContainer {
   userService: IUserService;
   emailService: IEmailService;
   timezoneService: ITimezoneService;
+  percentageService: IPercentageService;
+  dayRecordService: IDayRecordService;
+  compositeService: ICompositeService;
   entryService: IEntryService;
   tagService: ITagService;
 }
@@ -97,6 +106,9 @@ export function getContainer(): AwilixContainer<AppContainer> {
     userService: asClass(UserService).singleton(),
     emailService: asClass(EmailService).singleton(),
     timezoneService: asClass(TimezoneService).singleton(),
+    percentageService: asClass(PercentageService).singleton(),
+    dayRecordService: asClass(DayRecordService).singleton(),
+    compositeService: asClass(CompositeService).singleton(),
     entryService: asClass(EntryService).singleton(),
     tagService: asClass(TagService).singleton(),
   });

@@ -22,6 +22,26 @@ export type EntrySearchInput = {
   tagIds: number[];
 };
 
+/** Body for editing an entry. */
+export type EditEntryInput = {
+  id: number;
+  description?: string | null;
+  timeBucketId?: number;
+  startTime?: number;
+  endTime?: number;
+  newTags: number[];
+};
+
+/** Body for splitting an entry into two. */
+export type SplitEntryInput = {
+  id: number;
+  firstTimeBucketId?: number;
+  secondTimeBucketId?: number;
+  firstDescription?: string | null;
+  secondDescription?: string | null;
+  splitTimestamp: number;
+};
+
 export interface IEntryService {
   getEntryById(entryId: number, userId: number): Promise<Entry | null>;
 
@@ -34,4 +54,8 @@ export interface IEntryService {
   getSummaryEntries(userId: number, input: SummaryEntriesInput): Promise<EntryView[]>;
 
   searchEntries(userId: number, filters: EntrySearchInput): Promise<QueryResultView>;
+
+  editEntry(userId: number, input: EditEntryInput): Promise<boolean>;
+
+  splitEntry(userId: number, input: SplitEntryInput): Promise<boolean>;
 }
