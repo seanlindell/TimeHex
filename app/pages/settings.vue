@@ -121,6 +121,7 @@ import type { dataTimezoneType } from "~~/shared/types/dataTimezone.interface";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { ApiKeyView } from "~~/shared/types/view/ApiKeyView";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
+import type { LoginMethodsView } from "~~/shared/types/view/LoginMethodsView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
 const colorMode = useColorMode();
@@ -220,10 +221,10 @@ const entryBelongingOptions =
 onMounted(async () => {
 	const currentUserSettings = await $fetch<SettingsView>(`/api/user/settings`);
 	timeZoneOptions.value = await $fetch<dataTimezoneType[]>(`/api/utilities/timezones`);
-	const loginMethodsResponse = await $fetch(`/api/auth/methods`);
+	const loginMethodsResponse = await $fetch<LoginMethodsView>(`/api/auth/methods`);
 
-	loginMethods.google = loginMethodsResponse.google;
-	loginMethods.password = loginMethodsResponse.password;
+	loginMethods.google = loginMethodsResponse.Google;
+	loginMethods.password = loginMethodsResponse.Password;
 
 	formState.username = currentUserSettings.Username;
 	formState.email = currentUserSettings.Email;
@@ -260,23 +261,23 @@ async function deleteKey(id: number) {
 }
 
 async function startEmailVerification() {
-	const response = await $fetch(`/api/email/startVerification`, {
+	const response = await $fetch<IActionResult<null>>(`/api/email/startVerification`, {
 		method: "POST",
 	});
 
-	if (response.statusCode === 200) {
+	if (response.Success) {
 		emailVerificationSent.value = true;
 	}
 }
 
 async function startPasswordReset() {
-	const response = await $fetch(`/api/email/startResetPassword`, {
+	const response = await $fetch<IActionResult<null>>(`/api/email/startResetPassword`, {
 		method: "POST",
 	});
 
 	passwordResetSent.value = true;
-	if (response.statusCode !== 200) {
-		passwordResetMessage.value = response.message;
+	if (!response.Success) {
+		passwordResetMessage.value = response.Message;
 	}
 }
 

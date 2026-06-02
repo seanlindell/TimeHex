@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import type { routeResponseType } from "~~/shared/types/routeResponse.interface";
+import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
 definePageMeta({
 	layout: "auth"
@@ -50,7 +50,7 @@ onMounted(async () => {
 });
 
 async function onSubmit() {
-	const response = await $fetch<routeResponseType>("/api/email/forgotPassword", {
+	const response = await $fetch<IActionResult<null>>("/api/email/forgotPassword", {
 		method: "POST",
 		body: {
 			token: token.value,
@@ -59,8 +59,8 @@ async function onSubmit() {
 		},
 	});
 
-	if (response.statusCode !== 200) {
-		forgotError.value = response.message ?? "A forgot password error occurred";
+	if (!response.Success) {
+		forgotError.value = response.Message ?? "A forgot password error occurred";
 	}
 	else {
 		navigateTo("/forgotpasswordsent");

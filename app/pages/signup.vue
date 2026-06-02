@@ -38,6 +38,8 @@
 </template>
 
 <script setup lang="ts">
+import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+
 definePageMeta({
 	middleware: "block-guest-route",
 	layout: "auth"
@@ -50,10 +52,10 @@ const retypePassword = ref("");
 // const invitationCode = ref("");
 
 const turnstileToken = ref("");
-const signupError = ref(null);
+const signupError = ref<string | null>(null);
 
 async function onSubmit() {
-	const response = await $fetch("/api/auth/signup", {
+	const response = await $fetch<IActionResult<null>>("/api/auth/signup", {
 		method: "POST",
 		body: {
 			username: username.value,
@@ -66,8 +68,8 @@ async function onSubmit() {
 		},
 	});
 
-	if (response.statusCode !== 200) {
-		signupError.value = JSON.parse(response.body)?.message ?? "A signup error occurred";
+	if (!response.Success) {
+		signupError.value = response.Message ?? "A signup error occurred";
 	}
 	else {
 		navigateTo("/dashboard");

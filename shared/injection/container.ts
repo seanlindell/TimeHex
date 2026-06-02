@@ -15,6 +15,8 @@ import type { IBucketService } from "../../app/utils/server/services/interfaces/
 import type { IFlowService } from "../../app/utils/server/services/interfaces/IFlowService";
 import type { IGoalService } from "../../app/utils/server/services/interfaces/IGoalService";
 import type { ISettingsService } from "../../app/utils/server/services/interfaces/ISettingsService";
+import type { IUserService } from "../../app/utils/server/services/interfaces/IUserService";
+import type { IEmailService } from "../../app/utils/server/services/interfaces/IEmailService";
 import type { IEntryService } from "../../app/utils/server/services/interfaces/IEntryService";
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
 import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepository";
@@ -33,6 +35,8 @@ import { BucketService } from "../../app/utils/server/services/BucketService";
 import { FlowService } from "../../app/utils/server/services/FlowService";
 import { GoalService } from "../../app/utils/server/services/GoalService";
 import { SettingsService } from "../../app/utils/server/services/SettingsService";
+import { UserService } from "../../app/utils/server/services/UserService";
+import { EmailService } from "../../app/utils/server/services/EmailService";
 import { EntryService } from "../../app/utils/server/services/EntryService";
 import { TagService } from "../../app/utils/server/services/TagService";
 
@@ -54,6 +58,8 @@ export interface AppContainer {
   flowService: IFlowService;
   goalService: IGoalService;
   settingsService: ISettingsService;
+  userService: IUserService;
+  emailService: IEmailService;
   entryService: IEntryService;
   tagService: ITagService;
 }
@@ -85,6 +91,8 @@ export function getContainer(): AwilixContainer<AppContainer> {
     flowService: asClass(FlowService).singleton(),
     goalService: asClass(GoalService).singleton(),
     settingsService: asClass(SettingsService).singleton(),
+    userService: asClass(UserService).singleton(),
+    emailService: asClass(EmailService).singleton(),
     entryService: asClass(EntryService).singleton(),
     tagService: asClass(TagService).singleton(),
   });

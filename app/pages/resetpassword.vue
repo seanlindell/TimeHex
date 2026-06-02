@@ -28,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
 definePageMeta({
 	layout: "auth"
@@ -51,7 +52,7 @@ onMounted(async () => {
 });
 
 async function onSubmit() {
-	const response = await $fetch("/api/email/completeResetPassword", {
+	const response = await $fetch<IActionResult<null>>("/api/email/completeResetPassword", {
 		method: "POST",
 		body: {
 			token: token.value,
@@ -61,8 +62,8 @@ async function onSubmit() {
 		},
 	});
 
-	if (response.statusCode !== 200) {
-		resetError.value = response.message ?? "A reset password error occurred";
+	if (!response.Success) {
+		resetError.value = response.Message ?? "A reset password error occurred";
 	}
 	else {
 		navigateTo("/dashboard");

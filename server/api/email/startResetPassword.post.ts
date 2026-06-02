@@ -1,27 +1,20 @@
 import authorizeRequest from "~/utils/authorizeRequest";
-import sendPasswordResetEmail from "~/utils/server/sendPasswordResetEmail";
+import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 export default defineEventHandler(async (event) => {
     const user = await authorizeRequest(event);
 
     if (!user.emailVerified) {
-        return {
-            statusCode: 400,
-            message: "Email not verified"
-        }
+        return new ActionResult<null>(false, "Email not verified", null);
     }
 
-    const response = await sendPasswordResetEmail(event, user.email);
+    const emailService = event.context.container.resolve("emailService");
 
-    if (!response) {
-        return {
-            statusCode: 500,
-            message: 'Error sending email'
-        };
-    }
+    const sent = await emailService.sendPasswordResetEmail(user.email);
 
-    return {
-        statusCode: 200,
-        message: "Verification email sent",
-    };
+    return new ActionResult<null>(
+        sent,
+        sent ? "Verification email sent" : "Error sending email",
+        null,
+    );
 });
