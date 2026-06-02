@@ -72,6 +72,7 @@
 import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 import type { Tag } from "~~/shared/types/service/Tag";
+import type { Bucket } from "~~/shared/types/service/Bucket";
 
 const { data: buckets } = useFetch<Bucket[]>("/api/bucket/all");
 const { data: availableTags } = useFetch<Tag[]>("/api/tag/all");
