@@ -1,3 +1,4 @@
+import type { Timezone } from "~~/shared/types/service/Timezone";
 import type { ITimezoneService, DayTimezones } from "./interfaces/ITimezoneService";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 
@@ -11,6 +12,15 @@ export class TimezoneService implements ITimezoneService {
 
     constructor({ timezoneRepository }: TimezoneServiceDependencies) {
         this.timezoneRepository = timezoneRepository;
+    }
+
+    async getAllTimezones(): Promise<Timezone[]> {
+        const timezones = await this.timezoneRepository.getAllTimezones();
+
+        return timezones.map((timezone) => ({
+            Id: timezone.id,
+            Name: timezone.name,
+        }));
     }
 
     async getTimezonesForDay(userId: number, date: string): Promise<DayTimezones> {

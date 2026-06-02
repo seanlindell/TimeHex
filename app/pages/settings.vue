@@ -26,7 +26,7 @@
 					</div>
 				</UFormField>
 				<UFormField label="Timezone" name="timezone" size="xl"> 
-					<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="id" label-key="name" class="min-w-80" />
+					<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="Id" label-key="Name" class="min-w-80" />
 				</UFormField>
 				<UFormField label="Entry Day Ownership" name="entryOwnership" size="xl">
 					<USelect v-model="formState.entryOwnership" :items="entryBelongingOptions" value-key="value" label-key="label" class="min-w-80" />
@@ -117,7 +117,7 @@
 
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
-import type { dataTimezoneType } from "~~/shared/types/dataTimezone.interface";
+import type { Timezone } from "~~/shared/types/service/Timezone";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { ApiKeyView } from "~~/shared/types/view/ApiKeyView";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
@@ -200,7 +200,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	}
 }
 
-const timeZoneOptions = ref([{ id: 0, name: "Select a Timezone" }]);
+const timeZoneOptions = ref<Timezone[]>([{ Id: 0, Name: "Select a Timezone" }]);
 
 const newKeyValue = ref("");
 const newKeyName = ref("");
@@ -220,7 +220,7 @@ const entryBelongingOptions =
 
 onMounted(async () => {
 	const currentUserSettings = await $fetch<SettingsView>(`/api/user/settings`);
-	timeZoneOptions.value = await $fetch<dataTimezoneType[]>(`/api/utilities/timezones`);
+	timeZoneOptions.value = await $fetch<Timezone[]>(`/api/utilities/timezones`);
 	const loginMethodsResponse = await $fetch<LoginMethodsView>(`/api/auth/methods`);
 
 	loginMethods.google = loginMethodsResponse.Google;
