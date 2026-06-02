@@ -11,6 +11,7 @@ import type { ITagRepository } from "../../app/utils/server/repositories/interfa
 import type { ITimezoneRepository } from "../../app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { IUserRepository } from "../../app/utils/server/repositories/interfaces/IUserRepository";
 import type { IBucketService } from "../../app/utils/server/services/interfaces/IBucketService";
+import type { IFlowService } from "../../app/utils/server/services/interfaces/IFlowService";
 import type { IEntryService } from "../../app/utils/server/services/interfaces/IEntryService";
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
 import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepository";
@@ -25,6 +26,7 @@ import { TagRepository } from "../../app/utils/server/repositories/TagRepository
 import { TimezoneRepository } from "../../app/utils/server/repositories/TimezoneRepository";
 import { UserRepository } from "../../app/utils/server/repositories/UserRepository";
 import { BucketService } from "../../app/utils/server/services/BucketService";
+import { FlowService } from "../../app/utils/server/services/FlowService";
 import { EntryService } from "../../app/utils/server/services/EntryService";
 import { TagService } from "../../app/utils/server/services/TagService";
 
@@ -42,6 +44,7 @@ export interface AppContainer {
   timezoneRepository: ITimezoneRepository;
   userRepository: IUserRepository;
   bucketService: IBucketService;
+  flowService: IFlowService;
   entryService: IEntryService;
   tagService: ITagService;
 }
@@ -69,6 +72,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     timezoneRepository: asClass(TimezoneRepository).singleton(),
     userRepository: asClass(UserRepository).singleton(),
     bucketService: asClass(BucketService).singleton(),
+    flowService: asClass(FlowService).singleton(),
     entryService: asClass(EntryService).singleton(),
     tagService: asClass(TagService).singleton(),
   });

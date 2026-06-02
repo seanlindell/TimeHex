@@ -1,12 +1,12 @@
 <template>
 	<ClientOnly>
-		<div v-if="data?.id" :style="borderStyle" class="p-1 rounded-xl border-3 m-0.1 min-w-70">
+		<div v-if="data?.Id" :style="borderStyle" class="p-1 rounded-xl border-3 m-0.1 min-w-70">
 			<div class="flex justify-between gap-1.5 items-center">
 				<div class="flex gap-3 items-center">
-					<div class="text-3xl font-bold" :style="'color: ' + data?.time_bucket_color">{{ data?.code }}</div>
+					<div class="text-3xl font-bold" :style="'color: ' + data?.TimeBucketColor">{{ data?.Code }}</div>
 					
 					<div class="flex flex-col">
-						<div class="md:text-xl text-xs font-bold">{{ (data?.description !== '' ? data?.description : data?.time_bucket_name) ?? '' }}</div>
+						<div class="md:text-xl text-xs font-bold">{{ (data?.Description !== '' ? data?.Description : data?.TimeBucketName) ?? '' }}</div>
 						<div class="text-xl font-bold">{{ displayTime }}</div>
 					</div>
 					
@@ -73,6 +73,8 @@ import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
+import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
+import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
 const { data: buckets } = useFetch<Bucket[]>("/api/bucket/all");
 const { data: availableTags } = useFetch<Tag[]>("/api/tag/all");
@@ -84,7 +86,7 @@ function formatTwoDigits(number: number) {
 const timeStamp = useTimestamp();
 const currentTab = ref("");
 
-const { data, refresh } = await useFetch("/api/flow/current");
+const { data, refresh } = await useFetch<CurrentFlowView>("/api/flow/current");
 
 const open = ref(false);
 const description = ref("");
@@ -92,8 +94,8 @@ const updateSubmitted = ref(false);
 const chosenTagIds = ref<number[]>([]);
 
 watch(data, (newData, _oldData) => {
-	description.value = newData?.description ?? "";
-	chosenTagIds.value = newData?.tags ?? [];
+	description.value = newData?.Description ?? "";
+	chosenTagIds.value = newData?.Tags ?? [];
 });
 
 watch(currentTab, (newTab, _oldTab) => {
@@ -102,8 +104,8 @@ watch(currentTab, (newTab, _oldTab) => {
 		chosenTagIds.value = [];
 	}
 	else {
-		description.value = data.value?.description ?? "";
-		chosenTagIds.value = data.value?.tags ?? [];
+		description.value = data.value?.Description ?? "";
+		chosenTagIds.value = data.value?.Tags ?? [];
 	}
 });
 
@@ -111,8 +113,8 @@ watch(open, (newOpen, _oldOpen) => {
 	if (
 		newOpen === false 
 		&& (
-			description.value !== data.value?.description 
-			|| chosenTagIds.value.length !== data.value?.tags.length
+			description.value !== data.value?.Description
+			|| chosenTagIds.value.length !== data.value?.Tags.length
 		)
 		&& updateSubmitted.value === false
 		&& currentTab.value == "1"
@@ -150,9 +152,9 @@ useIntervalFn(() => {
 }, 30000);
 
 const displayTime = computed(() => {
-	if (!data.value || data.value.start_time == null) return "";
+	if (!data.value || data.value.StartTime == null) return "";
 
-	const secondsDuration = timeStamp.value / 1000 - data.value.start_time;
+	const secondsDuration = timeStamp.value / 1000 - data.value.StartTime;
 	const hoursDuration = secondsDuration / 3600;
 	const minutesDuration = secondsDuration / 60;
 	const hours = Math.floor(hoursDuration);
@@ -165,7 +167,7 @@ const displayTime = computed(() => {
 async function startNewTimer(bucketId: number) {
 	updateSubmitted.value = true;
 
-	await $fetch("/api/flow/new", {
+	await $fetch<IActionResult<null>>("/api/flow/new", {
 		method: "POST",
 		body: {
 			timeBucketId: bucketId,
@@ -182,7 +184,7 @@ async function startNewTimer(bucketId: number) {
 async function replaceTimerBucket(bucketId: number) {
 	updateSubmitted.value = true;
 
-	await $fetch("/api/flow/replace", {
+	await $fetch<IActionResult<null>>("/api/flow/replace", {
 		method: "POST",
 		body: {
 			timeBucketId: bucketId,
@@ -199,10 +201,10 @@ async function replaceTimerBucket(bucketId: number) {
 async function updateTimerDescriptionOrTags(description: string, tags: number[]) {
 	updateSubmitted.value = true;
 
-	await $fetch("/api/flow/replace", {
+	await $fetch<IActionResult<null>>("/api/flow/replace", {
 		method: "POST",
 		body: {
-			timeBucketId: data?.value?.time_bucket_id,
+			timeBucketId: data?.value?.TimeBucketId,
 			description: description,
 			newTags: tags,
 		},
@@ -214,7 +216,7 @@ async function updateTimerDescriptionOrTags(description: string, tags: number[])
 async function stopFlow() {
 	updateSubmitted.value = true;
 
-	await $fetch("/api/flow/stop", {
+	await $fetch<IActionResult<null>>("/api/flow/stop", {
 		method: "POST",
 	});
 
@@ -223,7 +225,7 @@ async function stopFlow() {
 }
 
 const borderStyle = computed(() => ({
-  borderColor: data?.value?.time_bucket_color ?? '#000000',
+  borderColor: data?.value?.TimeBucketColor ?? '#000000',
 }));
 </script>
 

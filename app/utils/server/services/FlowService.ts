@@ -1,0 +1,225 @@
+import { DateTime } from "luxon";
+import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
+import type { IFlowService, FlowInput, SplitFlowInput } from "./interfaces/IFlowService";
+import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
+import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
+import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
+import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
+import formatDuration from "../../formatDuration";
+
+interface FlowServiceDependencies {
+  flowRepository: IFlowRepository;
+  bucketRepository: IBucketRepository;
+  entryRepository: IEntryRepository;
+  tagRepository: ITagRepository;
+}
+
+export class FlowService implements IFlowService {
+
+    private flowRepository: IFlowRepository;
+    private bucketRepository: IBucketRepository;
+    private entryRepository: IEntryRepository;
+    private tagRepository: ITagRepository;
+
+    constructor({ flowRepository, bucketRepository, entryRepository, tagRepository }: FlowServiceDependencies) {
+        this.flowRepository = flowRepository;
+        this.bucketRepository = bucketRepository;
+        this.entryRepository = entryRepository;
+        this.tagRepository = tagRepository;
+    }
+
+    async getCurrentFlow(userId: number): Promise<CurrentFlowView> {
+        const current = await this.flowRepository.getCurrentFlowWithBucket(userId);
+
+        if (current == null) {
+            return {
+                Id: null,
+                StartTime: null,
+                Duration: null,
+                Description: null,
+                TimeBucketId: null,
+                TimeBucketName: null,
+                TimeBucketCode: null,
+                TimeBucketColor: null,
+                Code: null,
+                TextVersion: null,
+                IsRunning: false,
+                Tags: [],
+            };
+        }
+
+        const flowTags = await this.tagRepository.getFlowTagsByFlowId(current.flow.id);
+        const duration = DateTime.now().toSeconds() - current.flow.start_time;
+
+        return {
+            Id: current.flow.id,
+            StartTime: current.flow.start_time,
+            Duration: duration,
+            Description: current.flow.description,
+            TimeBucketId: current.bucket?.id ?? null,
+            TimeBucketName: current.bucket?.name ?? null,
+            TimeBucketCode: current.bucket?.code ?? null,
+            TimeBucketColor: current.bucket?.color ?? null,
+            Code: current.bucket?.code ?? null,
+            TextVersion: current.bucket?.name + ": " + formatDuration(duration),
+            IsRunning: true,
+            Tags: flowTags.map((flowTag) => flowTag.tag_id),
+        };
+    }
+
+    async newFlow(userId: number, input: FlowInput): Promise<boolean> {
+        let resolvedBucketId: number | null = input.timeBucketId ?? null;
+
+        if (resolvedBucketId == null && input.code == null) return false;
+
+        if (resolvedBucketId == null) {
+            const bucket = await this.bucketRepository.getBucketByCode(userId, input.code!);
+            if (bucket == null) return false;
+            resolvedBucketId = bucket.id;
+        }
+
+        const currentFlow = await this.flowRepository.getCurrentFlow(userId);
+
+        if (currentFlow != null) {
+            const currentFlowTags = await this.tagRepository.getFlowTagsByFlowId(currentFlow.id);
+
+            const newEntryId = await this.entryRepository.createEntry({
+                user_id: userId,
+                time_bucket_id: currentFlow.time_bucket_id,
+                description: currentFlow.description,
+                start_time: currentFlow.start_time,
+                end_time: Math.floor(Date.now() / 1000),
+            });
+
+            await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
+
+            if (currentFlowTags.length > 0) {
+                await this.tagRepository.createEntryTags(newEntryId, currentFlowTags.map((flowTag) => flowTag.tag_id));
+            }
+
+            await this.flowRepository.updateFlow(currentFlow.id, {
+                description: input.description ?? "",
+                start_time: input.startTime ?? Math.floor(Date.now() / 1000),
+                time_bucket_id: resolvedBucketId,
+            });
+
+            if (input.newTags != null && input.newTags.length > 0) {
+                await this.tagRepository.createFlowTags(currentFlow.id, input.newTags);
+            }
+
+            return true;
+        }
+
+        const newFlowId = await this.flowRepository.createFlow({
+            user_id: userId,
+            time_bucket_id: resolvedBucketId,
+            description: input.description ?? "",
+            start_time: input.startTime ?? Math.floor(Date.now() / 1000),
+        });
+
+        if (input.newTags != null && input.newTags.length > 0) {
+            await this.tagRepository.createFlowTags(newFlowId, input.newTags);
+        }
+
+        return true;
+    }
+
+    async replaceFlow(userId: number, input: FlowInput): Promise<boolean> {
+        let resolvedBucketId: number | null = input.timeBucketId ?? null;
+
+        if (resolvedBucketId == null && input.code == null) return false;
+
+        if (resolvedBucketId == null) {
+            const bucket = await this.bucketRepository.getBucketByCode(userId, input.code!);
+            if (bucket == null) return false;
+            resolvedBucketId = bucket.id;
+        }
+
+        const updatedFlowId = await this.flowRepository.updateCurrentFlow(userId, {
+            description: input.description ?? null,
+            time_bucket_id: resolvedBucketId,
+            ...(input.startTime != null ? { start_time: input.startTime } : {}),
+        });
+
+        if (updatedFlowId == null) return true;
+
+        if (input.startTime == null) {
+            if (input.newTags != null && input.newTags.length > 0) {
+                await this.tagRepository.deleteFlowTagsByFlowId(updatedFlowId);
+                await this.tagRepository.createFlowTags(updatedFlowId, input.newTags);
+            }
+        }
+        else {
+            if (input.newTags != null) {
+                await this.tagRepository.deleteFlowTagsByFlowId(updatedFlowId);
+                await this.tagRepository.createFlowTags(updatedFlowId, input.newTags);
+            }
+        }
+
+        return true;
+    }
+
+    async splitFlow(userId: number, input: SplitFlowInput): Promise<boolean> {
+        let resolvedBucketId: number | null = input.timeBucketId ?? null;
+
+        if (resolvedBucketId == null && input.code != null) {
+            const bucket = await this.bucketRepository.getBucketByCode(userId, input.code);
+            if (bucket != null) {
+                resolvedBucketId = bucket.id;
+            }
+        }
+
+        const splitPoint = input.splitTimestamp ?? Math.floor(Date.now() / 1000) - (input.splitTimeAgo ?? 0);
+
+        const currentFlow = await this.flowRepository.getCurrentFlow(userId);
+
+        if (currentFlow != null) {
+            const newEntryId = await this.entryRepository.createEntry({
+                user_id: userId,
+                time_bucket_id: currentFlow.time_bucket_id,
+                description: currentFlow.description,
+                start_time: currentFlow.start_time,
+                end_time: splitPoint,
+            });
+
+            const currentFlowTags = await this.tagRepository.getFlowTagsByFlowId(currentFlow.id);
+
+            if (currentFlowTags.length > 0) {
+                await this.tagRepository.createEntryTags(newEntryId, currentFlowTags.map((flowTag) => flowTag.tag_id));
+            }
+
+            await this.flowRepository.updateFlow(currentFlow.id, {
+                description: input.description ?? null,
+                start_time: splitPoint,
+                time_bucket_id: resolvedBucketId ?? currentFlow.time_bucket_id,
+            });
+        }
+
+        return true;
+    }
+
+    async stopFlow(userId: number): Promise<boolean> {
+        const currentFlow = await this.flowRepository.getCurrentFlow(userId);
+
+        if (currentFlow == null) return false;
+
+        const currentFlowTags = await this.tagRepository.getFlowTagsByFlowId(currentFlow.id);
+
+        const newEntryId = await this.entryRepository.createEntry({
+            user_id: userId,
+            time_bucket_id: currentFlow.time_bucket_id,
+            description: currentFlow.description,
+            start_time: currentFlow.start_time,
+            end_time: Math.floor(Date.now() / 1000),
+        });
+
+        if (currentFlowTags.length > 0) {
+            await this.tagRepository.createEntryTags(newEntryId, currentFlowTags.map((flowTag) => flowTag.tag_id));
+        }
+
+        await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
+        await this.flowRepository.deleteCurrentFlow(userId);
+
+        return true;
+    }
+}
