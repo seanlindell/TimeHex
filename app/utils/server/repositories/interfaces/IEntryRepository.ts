@@ -1,7 +1,64 @@
 import type { Entry } from "~~/shared/types/repository/Entry";
+import type { bucketTotalType } from "~~/shared/types/bucketTotal.interface";
+
+/** An entry joined with its (nullable) time bucket columns. */
+export type EntryWithBucket = {
+    id: number;
+    start_time: number;
+    end_time: number;
+    description: string | null;
+    time_bucket_id: number | null;
+    time_bucket_name: string | null;
+    time_bucket_code: string | null;
+    time_bucket_color: string | null;
+};
+
+/** Filters for the custom entry search endpoint. */
+export type EntrySearchFilters = {
+    startTime: number;
+    endTime: number;
+    minDuration: number;
+    maxDuration: number;
+    bucketIds: number[];
+    description: string | null;
+    tagIds: number[];
+};
 
 export interface IEntryRepository {
+
     getEntryById(entryId: number, userId: number): Promise<Entry | null>;
 
+    getEntryByIdUnscoped(entryId: number): Promise<Entry | null>;
+
+    getEntriesAfterEndTime(userId: number, endTime: number): Promise<Entry[]>;
+
+    getEntriesWithBucketByEndTimeRange(
+        userId: number,
+        startTime: number,
+        endTime: number,
+        minDuration: number,
+    ): Promise<EntryWithBucket[]>;
+
+    getEntriesWithBucketAfterEndTime(userId: number, endTime: number): Promise<EntryWithBucket[]>;
+
+    getEntriesWithBucketAfterStartTime(userId: number, startTime: number): Promise<EntryWithBucket[]>;
+
+    searchEntriesWithBucket(userId: number, filters: EntrySearchFilters): Promise<EntryWithBucket[]>;
+
+    getBucketTotalsByEndTimeRange(
+        userId: number,
+        startTimestamp: number,
+        endTimestamp: number,
+    ): Promise<bucketTotalType[]>;
+
+    createEntry(entry: Omit<Entry, "id">): Promise<number>;
+
+    updateEntry(
+        entryId: number,
+        fields: Pick<Entry, "description" | "start_time" | "end_time" | "time_bucket_id">,
+    ): Promise<boolean>;
+
     deleteEntryById(entryId: number, userId: number): Promise<boolean>;
+
+    deleteEntryByIdUnscoped(entryId: number): Promise<boolean>;
 }

@@ -1,89 +1,33 @@
-import { eq, or, lte } from "drizzle-orm";
-import { db } from "~~/shared/db";
-import { users, emailVerificationTokens } from "~~/shared/db/schema";
-
+import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 export default defineEventHandler(async (event) => {
-    const { password, retypePassword, turnstileToken } = await readBody(event);
-    let { token } = await readBody(event);
+    const { token, password, retypePassword, turnstileToken } = await readBody(event);
 
     const turnstileResponse = await verifyTurnstileToken(turnstileToken);
-	
-	if (turnstileResponse.success === false) {
-		return {
-			statusCode: 403,
-			message: "Invalid Cloudflare Turnstile Attempt"
-		}
-	}
+
+    if (turnstileResponse.success === false) {
+        return new ActionResult<null>(false, "Invalid Cloudflare Turnstile Attempt", null);
+    }
 
     if (!token) {
-        return {
-            statusCode: 400,
-            message: "Token not provided"
-        }
-    }
-    else {
-        token = token as string;
+        return new ActionResult<null>(false, "Token not provided", null);
     }
 
     if (!password) {
-        return {
-            statusCode: 400,
-            message: "Password not provided"
-        }
+        return new ActionResult<null>(false, "Password not provided", null);
     }
 
     if (!retypePassword) {
-        return {
-            statusCode: 400,
-            message: "Retype password not provided"
-        }
+        return new ActionResult<null>(false, "Retype password not provided", null);
     }
 
-    if (password !==retypePassword) {
-        return {
-            statusCode: 400,
-            message: "Passwords do not match"
-        }
+    if (password !== retypePassword) {
+        return new ActionResult<null>(false, "Passwords do not match", null);
     }
 
-    const tokenRecord = await db.select().from(emailVerificationTokens).where(eq(emailVerificationTokens.token, token));
-    
-    if (tokenRecord.length === 0) {
-        return {
-            statusCode: 404,
-            message: "Invalid email verification token. Plesase make sure you copied the full link from the email.",
-        };
-    }
+    const emailService = event.context.container.resolve("emailService");
 
-    const now = Math.floor(Date.now() / 1000);
-    if (tokenRecord[0]!.expires_at < now) {
-        return {
-            statusCode: 400,
-            message: "Token expired",
-        };
-    }
+    const result = await emailService.completePasswordReset(token, await hashPassword(password));
 
-    await db
-        .update(users)
-        .set({ 
-            password: await hashPassword(password)
-        })
-        .where(eq(users.id, tokenRecord[0]!.user_id));
-
-    const currentTime = Math.floor(Date.now() / 1000);
-
-    await db
-        .delete(emailVerificationTokens)
-        .where(
-            or(
-                lte(emailVerificationTokens.expires_at, currentTime),
-                eq(emailVerificationTokens.id, tokenRecord[0]!.id)
-            )
-        );
-
-    return {
-        statusCode: 200,
-        message: "Email verified",
-    };
+    return new ActionResult<null>(result.Success, result.Message, null);
 });

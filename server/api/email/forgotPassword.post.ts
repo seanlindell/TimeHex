@@ -1,63 +1,30 @@
-import { users } from "~~/shared/db/schema";
-import sendPasswordResetEmail from "~/utils/server/sendPasswordResetEmail";
-import { db } from "~~/shared/db";
-import { eq } from "drizzle-orm";
+import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 export default defineEventHandler(async (event) => {
 
     const { email, turnstileToken } = await readBody(event);
 
     if (!email) {
-        return {
-            statusCode: 400,
-            message: "Email is required"
-        };
+        return new ActionResult<null>(false, "Email is required", null);
     }
 
     if (!turnstileToken) {
-        return {
-            statusCode: 400,
-            message: "Turnstile token is required"
-        };
+        return new ActionResult<null>(false, "Turnstile token is required", null);
     }
 
     const turnstile = await verifyTurnstileToken(turnstileToken);
 
     if (!turnstile) {
-        return {
-            statusCode: 400,
-            message: "Invalid turnstile token"
-        };
+        return new ActionResult<null>(false, "Invalid turnstile token", null);
     }
 
-    const user = await db
-        .select({
-            id: users.id,
-            username: users.username,
-            email: users.email,
-            email_verified: users.email_verified,
-        })
-        .from(users)
-        .where(eq(users.email, email));
+    const emailService = event.context.container.resolve("emailService");
 
-    if (!user || !user[0]?.email || !user[0]?.email_verified) {
-        return {
-            statusCode: 401,
-            message: "Invalid email"
-        };
-    }
+    const success = await emailService.sendPasswordResetEmail(email);
 
-    const success = await sendPasswordResetEmail(event, email);
-
-    if (!success) {
-        return {
-            statusCode: 500,
-            message: "Error sending password reset email"
-        };
-    }
-    return {
-        statusCode: 200,
-        message: "Password reset email sent"
-    };
-
+    return new ActionResult<null>(
+        success,
+        success ? "Password reset email sent" : "Could not send password reset email",
+        null,
+    );
 });

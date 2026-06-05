@@ -1,17 +1,77 @@
 import { createContainer, asClass, InjectionMode, type AwilixContainer } from "awilix";
+import type { IApiKeyRepository } from "../../app/utils/server/repositories/interfaces/IApiKeyRepository";
+import type { IBucketRepository } from "../../app/utils/server/repositories/interfaces/IBucketRepository";
+import type { IDayRecordRepository } from "../../app/utils/server/repositories/interfaces/IDayRecordRepository";
+import type { IEmailVerificationTokenRepository } from "../../app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IEntryRepository } from "../../app/utils/server/repositories/interfaces/IEntryRepository";
+import type { IFlowRepository } from "../../app/utils/server/repositories/interfaces/IFlowRepository";
+import type { IGoalRepository } from "../../app/utils/server/repositories/interfaces/IGoalRepository";
+import type { ISettingsRepository } from "../../app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { ITagRepository } from "../../app/utils/server/repositories/interfaces/ITagRepository";
+import type { ITimezoneRepository } from "../../app/utils/server/repositories/interfaces/ITimezoneRepository";
+import type { IUserRepository } from "../../app/utils/server/repositories/interfaces/IUserRepository";
+import type { IApiKeyService } from "../../app/utils/server/services/interfaces/IApiKeyService";
+import type { IBucketService } from "../../app/utils/server/services/interfaces/IBucketService";
+import type { IFlowService } from "../../app/utils/server/services/interfaces/IFlowService";
+import type { IGoalService } from "../../app/utils/server/services/interfaces/IGoalService";
+import type { ISettingsService } from "../../app/utils/server/services/interfaces/ISettingsService";
+import type { IUserService } from "../../app/utils/server/services/interfaces/IUserService";
+import type { IEmailService } from "../../app/utils/server/services/interfaces/IEmailService";
+import type { ITimezoneService } from "../../app/utils/server/services/interfaces/ITimezoneService";
+import type { IPercentageService } from "../../app/utils/server/services/interfaces/IPercentageService";
+import type { IDayRecordService } from "../../app/utils/server/services/interfaces/IDayRecordService";
+import type { ICompositeService } from "../../app/utils/server/services/interfaces/ICompositeService";
 import type { IEntryService } from "../../app/utils/server/services/interfaces/IEntryService";
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
+import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepository";
+import { BucketRepository } from "../../app/utils/server/repositories/BucketRepository";
+import { DayRecordRepository } from "../../app/utils/server/repositories/DayRecordRepository";
+import { EmailVerificationTokenRepository } from "../../app/utils/server/repositories/EmailVerificationTokenRepository";
 import { EntryRepository } from "../../app/utils/server/repositories/EntryRepository";
+import { FlowRepository } from "../../app/utils/server/repositories/FlowRepository";
+import { GoalRepository } from "../../app/utils/server/repositories/GoalRepository";
+import { SettingsRepository } from "../../app/utils/server/repositories/SettingsRepository";
 import { TagRepository } from "../../app/utils/server/repositories/TagRepository";
+import { TimezoneRepository } from "../../app/utils/server/repositories/TimezoneRepository";
+import { UserRepository } from "../../app/utils/server/repositories/UserRepository";
+import { ApiKeyService } from "../../app/utils/server/services/ApiKeyService";
+import { BucketService } from "../../app/utils/server/services/BucketService";
+import { FlowService } from "../../app/utils/server/services/FlowService";
+import { GoalService } from "../../app/utils/server/services/GoalService";
+import { SettingsService } from "../../app/utils/server/services/SettingsService";
+import { UserService } from "../../app/utils/server/services/UserService";
+import { EmailService } from "../../app/utils/server/services/EmailService";
+import { TimezoneService } from "../../app/utils/server/services/TimezoneService";
+import { PercentageService } from "../../app/utils/server/services/PercentageService";
+import { DayRecordService } from "../../app/utils/server/services/DayRecordService";
+import { CompositeService } from "../../app/utils/server/services/CompositeService";
 import { EntryService } from "../../app/utils/server/services/EntryService";
 import { TagService } from "../../app/utils/server/services/TagService";
 
 // Type map so container.resolve() is fully typed
 export interface AppContainer {
+  apiKeyRepository: IApiKeyRepository;
+  bucketRepository: IBucketRepository;
+  dayRecordRepository: IDayRecordRepository;
+  emailVerificationTokenRepository: IEmailVerificationTokenRepository;
   entryRepository: IEntryRepository;
+  flowRepository: IFlowRepository;
+  goalRepository: IGoalRepository;
+  settingsRepository: ISettingsRepository;
   tagRepository: ITagRepository;
+  timezoneRepository: ITimezoneRepository;
+  userRepository: IUserRepository;
+  apiKeyService: IApiKeyService;
+  bucketService: IBucketService;
+  flowService: IFlowService;
+  goalService: IGoalService;
+  settingsService: ISettingsService;
+  userService: IUserService;
+  emailService: IEmailService;
+  timezoneService: ITimezoneService;
+  percentageService: IPercentageService;
+  dayRecordService: IDayRecordService;
+  compositeService: ICompositeService;
   entryService: IEntryService;
   tagService: ITagService;
 }
@@ -27,8 +87,28 @@ export function getContainer(): AwilixContainer<AppContainer> {
   });
 
   container.register({
+    apiKeyRepository: asClass(ApiKeyRepository).singleton(),
+    bucketRepository: asClass(BucketRepository).singleton(),
+    dayRecordRepository: asClass(DayRecordRepository).singleton(),
+    emailVerificationTokenRepository: asClass(EmailVerificationTokenRepository).singleton(),
     entryRepository: asClass(EntryRepository).singleton(),
+    flowRepository: asClass(FlowRepository).singleton(),
+    goalRepository: asClass(GoalRepository).singleton(),
+    settingsRepository: asClass(SettingsRepository).singleton(),
     tagRepository: asClass(TagRepository).singleton(),
+    timezoneRepository: asClass(TimezoneRepository).singleton(),
+    userRepository: asClass(UserRepository).singleton(),
+    apiKeyService: asClass(ApiKeyService).singleton(),
+    bucketService: asClass(BucketService).singleton(),
+    flowService: asClass(FlowService).singleton(),
+    goalService: asClass(GoalService).singleton(),
+    settingsService: asClass(SettingsService).singleton(),
+    userService: asClass(UserService).singleton(),
+    emailService: asClass(EmailService).singleton(),
+    timezoneService: asClass(TimezoneService).singleton(),
+    percentageService: asClass(PercentageService).singleton(),
+    dayRecordService: asClass(DayRecordService).singleton(),
+    compositeService: asClass(CompositeService).singleton(),
     entryService: asClass(EntryService).singleton(),
     tagService: asClass(TagService).singleton(),
   });

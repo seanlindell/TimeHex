@@ -13,7 +13,7 @@ export class TagService implements ITagService {
     constructor({ tagRepository }: TagServiceDependencies) {
         this.tagRepository = tagRepository;
     }
-    
+
     async getAllTags(userId: number): Promise<Tag[]> {
         const repositoryTags = await this.tagRepository.getAllTags(userId);
 
@@ -21,7 +21,48 @@ export class TagService implements ITagService {
             Id: repositoryTag.id,
             Name: repositoryTag.name,
             Color: repositoryTag.color,
-            UserId: repositoryTag.user_id
+            UserId: repositoryTag.user_id,
         }));
+    }
+
+    async getTagById(tagId: number, userId: number): Promise<Tag | null> {
+        const repositoryTag = await this.tagRepository.getTagById(tagId, userId);
+        if (repositoryTag == null) return null;
+
+        return {
+            Id: repositoryTag.id,
+            Name: repositoryTag.name,
+            Color: repositoryTag.color,
+            UserId: repositoryTag.user_id,
+        };
+    }
+
+    async createTag(userId: number, name: string, color: string): Promise<boolean> {
+        return await this.tagRepository.createTag({
+            name: name,
+            color: color,
+            user_id: userId,
+        });
+    }
+
+    async updateTag(tagId: number, userId: number, name: string, color: string): Promise<boolean> {
+        const existingTag = await this.tagRepository.getTagByIdUnscoped(tagId);
+        if (existingTag == null || existingTag.user_id !== userId) return false;
+
+        return await this.tagRepository.updateTag(tagId, {
+            name: name ?? existingTag.name,
+            color: color ?? existingTag.color,
+        });
+    }
+
+    async deleteTag(tagId: number, userId: number): Promise<boolean> {
+        const existingTag = await this.tagRepository.getTagByIdUnscoped(tagId);
+        if (existingTag == null || existingTag.user_id !== userId) return false;
+
+        await this.tagRepository.deleteEntryTagsByTagId(tagId);
+        await this.tagRepository.deleteFlowTagsByTagId(tagId);
+        await this.tagRepository.deleteTagById(tagId);
+
+        return true;
     }
 }

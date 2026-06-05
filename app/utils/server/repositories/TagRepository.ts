@@ -1,40 +1,154 @@
-import { eq } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { db } from "~~/shared/db";
-import { tags, entryTags } from "~~/shared/db/schema";
+import { tags, entryTags, flowTags } from "~~/shared/db/schema";
 import type { ITagRepository } from "./interfaces/ITagRepository";
 import type { Tag } from "~~/shared/types/repository/Tag";
 import type { EntryTag } from "~~/shared/types/repository/EntryTag";
+import type { FlowTag } from "~~/shared/types/repository/FlowTag";
 
 export class TagRepository implements ITagRepository {
-    
+
     async getAllTags(userId: number): Promise<Tag[]> {
-        const allTags = await db
+        return await db
+            .select()
+            .from(tags)
+            .where(eq(tags.user_id, userId));
+    }
+
+    async getTagById(tagId: number, userId: number): Promise<Tag | null> {
+        const result = await db
             .select()
             .from(tags)
             .where(
-                eq(tags.user_id, userId)
+                and(
+                    eq(tags.id, tagId),
+                    eq(tags.user_id, userId),
+                ),
             );
-        
-        return allTags.length > 0 ? allTags : [];
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
+    async getTagByIdUnscoped(tagId: number): Promise<Tag | null> {
+        const result = await db
+            .select()
+            .from(tags)
+            .where(eq(tags.id, tagId));
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
+    async getTagsByIds(tagIds: number[], userId: number): Promise<Tag[]> {
+        if (tagIds.length === 0) return [];
+
+        return await db
+            .select()
+            .from(tags)
+            .where(
+                and(
+                    inArray(tags.id, tagIds),
+                    eq(tags.user_id, userId),
+                ),
+            );
+    }
+
+    async createTag(tag: Omit<Tag, "id">): Promise<boolean> {
+        await db
+            .insert(tags)
+            .values(tag);
+
+        return true;
+    }
+
+    async updateTag(tagId: number, fields: Pick<Tag, "name" | "color">): Promise<boolean> {
+        await db
+            .update(tags)
+            .set(fields)
+            .where(eq(tags.id, tagId));
+
+        return true;
+    }
+
+    async deleteTagById(tagId: number): Promise<boolean> {
+        await db
+            .delete(tags)
+            .where(eq(tags.id, tagId));
+
+        return true;
     }
 
     async getEntryTagsByEntryId(entryId: number): Promise<EntryTag[]> {
-        const tags = await db
+        return await db
             .select()
             .from(entryTags)
-            .where(
-                eq(entryTags.entry_id, entryId)
-            );
-        
-        return tags.length > 0 ? tags : [];
+            .where(eq(entryTags.entry_id, entryId));
     }
-    
+
+    async createEntryTags(entryId: number, tagIds: number[]): Promise<boolean> {
+        if (tagIds.length === 0) return true;
+
+        await db
+            .insert(entryTags)
+            .values(
+                tagIds.map((tagId) => ({
+                    entry_id: entryId,
+                    tag_id: tagId,
+                })),
+            );
+
+        return true;
+    }
+
     async deleteEntryTagsByEntryId(entryId: number): Promise<boolean> {
         await db
             .delete(entryTags)
-            .where(
-                eq(entryTags.entry_id, entryId)
+            .where(eq(entryTags.entry_id, entryId));
+
+        return true;
+    }
+
+    async deleteEntryTagsByTagId(tagId: number): Promise<boolean> {
+        await db
+            .delete(entryTags)
+            .where(eq(entryTags.tag_id, tagId));
+
+        return true;
+    }
+
+    async getFlowTagsByFlowId(flowId: number): Promise<FlowTag[]> {
+        return await db
+            .select()
+            .from(flowTags)
+            .where(eq(flowTags.flow_id, flowId));
+    }
+
+    async createFlowTags(flowId: number, tagIds: number[]): Promise<boolean> {
+        if (tagIds.length === 0) return true;
+
+        await db
+            .insert(flowTags)
+            .values(
+                tagIds.map((tagId) => ({
+                    flow_id: flowId,
+                    tag_id: tagId,
+                })),
             );
+
+        return true;
+    }
+
+    async deleteFlowTagsByFlowId(flowId: number): Promise<boolean> {
+        await db
+            .delete(flowTags)
+            .where(eq(flowTags.flow_id, flowId));
+
+        return true;
+    }
+
+    async deleteFlowTagsByTagId(tagId: number): Promise<boolean> {
+        await db
+            .delete(flowTags)
+            .where(eq(flowTags.tag_id, tagId));
 
         return true;
     }

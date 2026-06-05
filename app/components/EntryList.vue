@@ -6,19 +6,19 @@
 			</div>
 			<div class="text-sm text-center">Minimum Duration to Show</div>
 
-			<div v-for="entry in entries" :key="entry.id">
+			<div v-for="entry in entries" :key="entry.Id">
 				<EntryBlock
-					v-if="isNaN(minimumMiniutes) || entry.end_time - entry.start_time >= minimumMiniutes * 60"
+					v-if="isNaN(minimumMiniutes) || entry.EndTime - entry.StartTime >= minimumMiniutes * 60"
 					:entry-block="{
-						id: entry.id,
-						code: entry.time_bucket_code ?? '',
-						color: entry.time_bucket_color ?? '#000000',
-						description: (entry.description !== '' ? entry.description : entry.time_bucket_name) ?? '',
-						duration: formatDuration(entry.end_time - entry.start_time) ?? '',
-						start: DateTime.fromSeconds(entry.start_time)
+						id: entry.Id,
+						code: entry.TimeBucketCode ?? '',
+						color: entry.TimeBucketColor ?? '#000000',
+						description: (entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
+						duration: formatDuration(entry.EndTime - entry.StartTime) ?? '',
+						start: DateTime.fromSeconds(entry.StartTime)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
-						end: DateTime.fromSeconds(entry.end_time)
+						end: DateTime.fromSeconds(entry.EndTime)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
 					}"
@@ -32,11 +32,12 @@
 // TODO: Adjust .toLocaleString() use because it is causing hydration errors
 import { DateTime } from "luxon";
 import formatDuration from "~/utils/formatDuration";
+import type { EntryView } from "~~/shared/types/view/EntryView";
 
 const { date } = defineProps<{ date: string }>();
 
 const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";
-const { data: entries } = useFetch<timeEntryType[]>(apiUrl);
+const { data: entries } = useFetch<EntryView[]>(apiUrl);
 
 const minimumMiniutes = ref(localStorage.getItem("minimumMiniutes") != null ? Number(localStorage.getItem("minimumMiniutes")) : 5);
 

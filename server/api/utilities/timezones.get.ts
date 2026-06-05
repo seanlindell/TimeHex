@@ -1,6 +1,5 @@
-import { db } from "#shared/db/index";
-import { timeZones } from "#shared/db/schema";
+export default defineEventHandler(async (event) => {
+	const timezoneService = event.context.container.resolve("timezoneService");
 
-export default defineEventHandler(async (_event) => {
-	return await db.select().from(timeZones);
+	return await timezoneService.getAllTimezones();
 });

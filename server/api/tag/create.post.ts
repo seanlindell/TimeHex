@@ -1,21 +1,17 @@
 import authorizeRequest from "~/utils/authorizeRequest";
-import { db } from "~~/shared/db";
-import { tags } from "~~/shared/db/schema";
+import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 export default defineEventHandler(async (event) => {
     const user = await authorizeRequest(event);
     const { name, color } = await readBody(event);
 
-    await db
-        .insert(tags)
-        .values({
-            name: name,
-            color: color,
-            user_id: user.id,
-        });
+    const tagService = event.context.container.resolve("tagService");
 
-    return {
-        statusCode: 200,
-        message: "Tag created",
-    };
+    const created = await tagService.createTag(user.id, name, color);
+
+    return new ActionResult<null>(
+        created,
+        created ? "Tag created" : "Tag not created",
+        null,
+    );
 });

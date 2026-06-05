@@ -24,7 +24,7 @@
 			</div>
 			<div class="flex flex-wrap gap-10">
 				<UFormField label="Buckets" name="buckets" size="xl">
-					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="id" label-key="name" class="md:w-125 w-80" />
+					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" class="md:w-125 w-80" />
 				</UFormField>
 				<UFormField label="Include Deleted Buckets" name="includeDeletedBuckets" size="xl">
 					<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
@@ -32,7 +32,7 @@
 			</div>
 			<div v-if="activeTags.length > 0">
 				<UFormField label="Tags" name="tags" size="xl">
-					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="id" label-key="name" size="xl" placeholder="Tags" class="w-80" /> 
+					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-80" />
 				</UFormField>
 			</div>
 			<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="heroicons:magnifying-glass">Query</UButton>
@@ -41,8 +41,8 @@
 		<div v-if="queryResults != null">
 			<div :style="{'borderColor': customColor as string}" class="p-2 rounded-xl border-6 m-3 space-y-3">
 				<div class="text-6xl font-bold text-center" :style="{'color': customColor as string}">Query Results</div>
-				<div class="text-4xl text-center">Total Entries: <span class="font-bold">{{ queryResults.entryCount }}</span></div>
-				<div class="text-4xl text-center">Total Duration: <span class="font-bold">{{ queryResults.formattedDuration }}</span></div>
+				<div class="text-4xl text-center">Total Entries: <span class="font-bold">{{ queryResults.EntryCount }}</span></div>
+				<div class="text-4xl text-center">Total Duration: <span class="font-bold">{{ queryResults.FormattedDuration }}</span></div>
 				<div class="flex items-center justify-center gap-2">
 					<h2 class="text-2xl font-h2ld text-center">All Entries in Query</h2>
 					<UIcon 
@@ -58,15 +58,15 @@
 				<UCollapsible :open="entriesPannelOpen" :unmount-on-hide="false">
 					<template #content>
 						<div class="flex flex-wrap gap-4 justify-center">
-							<div 
-								v-for="entry in queryResults.query" 
-								:key="entry.id" 
-								:style="{borderColor: entry.time_bucket_color}" 
+							<div
+								v-for="entry in queryResults.Query"
+								:key="entry.Id"
+								:style="{borderColor: entry.TimeBucketColor ?? undefined}"
 								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-elevated cursor-pointer"
-								@click="navigateTo(`/entry/${entry.id}`)"
+								@click="navigateTo(`/entry/${entry.Id}`)"
 							>
-								<span class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.time_bucket_color">{{ entry.time_bucket_code }}: </span>
-								<span class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.time_bucket_color">{{ formatDuration(entry.end_time - entry.start_time) }}</span>
+								<span class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketCode }}: </span>
+								<span class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.TimeBucketColor">{{ formatDuration(entry.EndTime - entry.StartTime) }}</span>
 							</div>
 						</div>
 					</template>
@@ -79,19 +79,15 @@
 <script setup lang="ts">
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
 import { DateTime } from 'luxon';
-
-interface QueryResult {
-	query: timeEntryType[];
-	entryCount: number;
-	totalDuration: number;
-	formattedDuration: string;
-};
+import type { Tag } from "~~/shared/types/service/Tag";
+import type { Bucket } from "~~/shared/types/service/Bucket";
+import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
 
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
 	if (newValue == true || loading.value || formState.timeBucketIds == undefined) return;
 	sessionStorage.setItem("includeDeletedBucketsInCustomQuery", newValue.toString());
-	formState.timeBucketIds = formState.timeBucketIds.filter((bucket) => activeBuckets.value.find((activeBucket) => activeBucket.id === bucket));
+	formState.timeBucketIds = formState.timeBucketIds.filter((bucket) => activeBuckets.value.find((activeBucket) => activeBucket.Id === bucket));
 });
 
 const buckets = computed(() => {
@@ -103,10 +99,10 @@ const buckets = computed(() => {
 	}
 });
 
-const activeBuckets = ref<dataTimeBucketType[]>([]);
-const deletedBuckets = ref<dataTimeBucketType[]>([]);
-const activeTags = ref<tagType[]>([]);
-const queryResults = ref<QueryResult | null>(null);
+const activeBuckets = ref<Bucket[]>([]);
+const deletedBuckets = ref<Bucket[]>([]);
+const activeTags = ref<Tag[]>([]);
+const queryResults = ref<QueryResultView | null>(null);
 
 const submitting = ref(false);
 const loading = ref(true);
@@ -154,7 +150,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	submitting.value = true;
 	entriesPannelOpen.value = false;
 
-	const response = await $fetch<QueryResult>("/api/query/custom", {
+	const response = await $fetch<QueryResultView>("/api/query/custom", {
 		method: "GET",
 		params: {
 			start: event.data.startTime,
@@ -186,12 +182,12 @@ function rgbToHex(r: number, g: number, b: number) {
 }
 
 const customColor = computed(() => {
-	if (queryResults.value == null || queryResults.value.query.length === 0) {
+	if (queryResults.value == null || queryResults.value.Query.length === 0) {
 		return null;
 	}
 
-	const rgbTotals = queryResults.value.query.reduce((acc, entry) => {
-		const currentRgb = hexToRgb(entry.time_bucket_color);
+	const rgbTotals = queryResults.value.Query.reduce((acc, entry) => {
+		const currentRgb = hexToRgb(entry.TimeBucketColor);
 		if (currentRgb == null) return acc;
 		return {
 			r: acc.r + currentRgb.r,
@@ -201,9 +197,9 @@ const customColor = computed(() => {
 	}, { r: 0, g: 0, b: 0 });
 
 	return rgbToHex(
-		rgbTotals.r / queryResults.value.query.length, 
-		rgbTotals.g / queryResults.value.query.length, 
-		rgbTotals.b / queryResults.value.query.length
+		rgbTotals.r / queryResults.value.Query.length,
+		rgbTotals.g / queryResults.value.Query.length,
+		rgbTotals.b / queryResults.value.Query.length
 	)
 });
 
@@ -213,10 +209,10 @@ watch(formState, (newValue: Schema) => {
 
 onMounted(async () => {
 	loading.value = true;
-	activeBuckets.value = await $fetch("/api/bucket/all");
-	deletedBuckets.value = await $fetch("/api/bucket/alldeleted");
+	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
+	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
 
-	activeTags.value = await $fetch("/api/tag/all");
+	activeTags.value = await $fetch<Tag[]>("/api/tag/all");
 	
 	if (sessionStorage.getItem("includeDeletedBucketsInCustomQuery") != null) {
 		includeDeletedBuckets.value = sessionStorage.getItem("includeDeletedBucketsInCustomQuery") == "true";
@@ -233,7 +229,7 @@ onMounted(async () => {
 
 
 		formState.tagIds = parsedFormstate.tagIds;
-		formState.tagIds = formState.tagIds.filter((tag) => activeTags.value.find((activeTag) => activeTag.id === tag));
+		formState.tagIds = formState.tagIds.filter((tag) => activeTags.value.find((activeTag) => activeTag.Id === tag));
 	}
 
 	loading.value = false;

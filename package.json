@@ -12,6 +12,7 @@
 		"postinstall": "nuxt prepare",
 		"lint": "eslint .",
 		"lint:fix": "eslint . --fix",
+		"typecheck": "nuxt typecheck",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "tsx shared/db/run-migrations.ts"
 	},
@@ -50,6 +51,7 @@
 		"drizzle-kit": "^0.26.2",
 		"prettier": "3.4.0",
 		"tsx": "^4.21.0",
-		"typescript": "^5.9.3"
+		"typescript": "^5.9.3",
+		"vue-tsc": "^3.3.3"
 	}
 }

@@ -1,0 +1,8 @@
+export type User = {
+    id: number;
+    username: string;
+    email: string;
+    email_verified: boolean;
+    password: string | null;
+    google_id: string | null;
+};

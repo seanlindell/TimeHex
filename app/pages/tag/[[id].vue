@@ -26,7 +26,8 @@
 </template>
 
 <script lang="ts" setup>
-import type { tagType } from '#shared/types/tagType.interface';
+import type { Tag } from '~~/shared/types/service/Tag';
+import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 import { UColorPicker, UFormField } from '#components'
 
@@ -61,7 +62,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	submitting.value = true;
 	let response;
 	if (!event.data.id) {
-		response = await $fetch("/api/tag/create", {
+		response = await $fetch<IActionResult<null>>("/api/tag/create", {
 			method: "POST",
 			body: {
 				name: event.data.name,
@@ -70,7 +71,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		});
 	}
 	if (event.data.id) {
-		response = await $fetch("/api/tag/edit", {
+		response = await $fetch<IActionResult<null>>("/api/tag/edit", {
 			method: "POST",
 			body: {
 				id: event.data.id,
@@ -80,7 +81,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		});
 	}
 
-	if (response?.statusCode === 200) {
+	if (response?.Success) {
 		submitting.value = false;
 		await refreshNuxtData();
 		router.back();
@@ -92,7 +93,7 @@ function setRandomColor() {
 }
 
 async function deleteTag() {
-	const response = await $fetch("/api/tag/delete", {
+	const response = await $fetch<IActionResult<null>>("/api/tag/delete", {
 		method: "POST",
 		body: {
 			id: formState.id,
@@ -101,7 +102,7 @@ async function deleteTag() {
 
 	await refreshNuxtData();
 
-	if (response.statusCode === 200) {
+	if (response.Success) {
 		router.back();
 	}
 }
@@ -111,10 +112,10 @@ onMounted(async () => {
 		loading.value = false;
 		return;
 	}
-	const rawData = await $fetch<tagType>(`/api/tag/${route.params.id}`);
-	formState.id = rawData.id;
-	formState.name = rawData.name;
-	formState.color = rawData.color;
+	const rawData = await $fetch<Tag>(`/api/tag/${route.params.id}`);
+	formState.id = rawData.Id;
+	formState.name = rawData.Name;
+	formState.color = rawData.Color;
 
 	loading.value = false;
 });

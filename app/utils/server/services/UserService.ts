@@ -1,0 +1,89 @@
+import type { User } from "~~/shared/types/service/User";
+import type { User as RepositoryUser } from "~~/shared/types/repository/User";
+import type { LoginMethodsView } from "~~/shared/types/view/LoginMethodsView";
+import type { IUserService, RegisterUserInput } from "./interfaces/IUserService";
+import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
+import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
+import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
+
+interface UserServiceDependencies {
+  userRepository: IUserRepository;
+  timezoneRepository: ITimezoneRepository;
+  settingsRepository: ISettingsRepository;
+}
+
+export class UserService implements IUserService {
+
+    private userRepository: IUserRepository;
+    private timezoneRepository: ITimezoneRepository;
+    private settingsRepository: ISettingsRepository;
+
+    constructor({ userRepository, timezoneRepository, settingsRepository }: UserServiceDependencies) {
+        this.userRepository = userRepository;
+        this.timezoneRepository = timezoneRepository;
+        this.settingsRepository = settingsRepository;
+    }
+
+    private toServiceModel(user: RepositoryUser): User {
+        return {
+            Id: user.id,
+            Username: user.username,
+            Email: user.email,
+            EmailVerified: user.email_verified,
+            Password: user.password,
+            GoogleId: user.google_id,
+        };
+    }
+
+    async getUserByEmail(email: string): Promise<User | null> {
+        const user = await this.userRepository.getUserByEmail(email);
+        return user == null ? null : this.toServiceModel(user);
+    }
+
+    async getUserById(userId: number): Promise<User | null> {
+        const user = await this.userRepository.getUserById(userId);
+        return user == null ? null : this.toServiceModel(user);
+    }
+
+    async getUsersByEmailOrGoogleId(email: string, googleId: string): Promise<User[]> {
+        const users = await this.userRepository.getUsersByEmailOrGoogleId(email, googleId);
+        return users.map((user) => this.toServiceModel(user));
+    }
+
+    async getLoginMethods(userId: number): Promise<LoginMethodsView> {
+        const user = await this.userRepository.getUserById(userId);
+        return {
+            Google: user?.google_id != null,
+            Password: user?.password != null,
+        };
+    }
+
+    async createUser(input: RegisterUserInput): Promise<number> {
+        const userId = await this.userRepository.createUser({
+            username: input.username,
+            email: input.email,
+            password: input.password ?? undefined,
+            google_id: input.googleId ?? undefined,
+            email_verified: input.emailVerified,
+        });
+
+        const matchingTimezone = await this.timezoneRepository.getTimezoneByName(input.timezone);
+        const userTimezoneId = matchingTimezone != null ? matchingTimezone.id : 155;
+
+        await this.settingsRepository.createSettings({
+            user_id: userId,
+            timezone_id: userTimezoneId,
+            entry_fill_type: "end_time",
+        });
+
+        return userId;
+    }
+
+    async linkGoogleAccount(userId: number, googleId: string): Promise<boolean> {
+        return await this.userRepository.updateUserGoogleId(userId, googleId);
+    }
+
+    async unlinkGoogleAccount(userId: number): Promise<boolean> {
+        return await this.userRepository.updateUserGoogleId(userId, null);
+    }
+}

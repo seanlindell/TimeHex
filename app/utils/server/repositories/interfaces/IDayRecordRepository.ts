@@ -1,0 +1,28 @@
+import type { DayRecord } from "~~/shared/types/repository/DayRecord";
+import type { DayRecordGoalInstance } from "~~/shared/types/repository/DayRecordGoalInstance";
+
+/** A cached day-record goal instance joined with its (nullable) goal columns. */
+export type DayRecordGoalInstanceWithGoal = {
+    name: string | null;
+    code: string | null;
+    color: string | null;
+    weight: string | null;
+    min: number | null;
+    max: number | null;
+    duration: number;
+};
+
+export interface IDayRecordRepository {
+
+    getDayRecordByDate(userId: number, date: string): Promise<DayRecord | null>;
+
+    createDayRecord(record: Omit<DayRecord, "id">): Promise<number>;
+
+    deleteDayRecord(dayRecordId: number, userId: number): Promise<boolean>;
+
+    getDayRecordGoalInstancesWithGoal(dayRecordId: number): Promise<DayRecordGoalInstanceWithGoal[]>;
+
+    createDayRecordGoalInstances(instances: Omit<DayRecordGoalInstance, "id">[]): Promise<boolean>;
+
+    deleteDayRecordGoalInstances(dayRecordId: number): Promise<boolean>;
+}

@@ -36,6 +36,8 @@
 </template>
 
 <script lang="ts" setup>
+import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+
 definePageMeta({
 	middleware: "block-guest-route",
 	layout: "auth"
@@ -53,7 +55,7 @@ const rememberMe = ref(false);
 const signInError = ref<string | null>(query.error as string || null);
 
 async function login() {
-	const response = await $fetch("/api/auth/login", {
+	const response = await $fetch<IActionResult<null>>("/api/auth/login", {
 		method: "POST",
 		body: {
 			email: email.value,
@@ -62,11 +64,11 @@ async function login() {
 		},
 	});
 
-	if (response.statusCode === 200) {
+	if (response.Success) {
 		window.location.href = "/dashboard";
 	}
 	else {
-		signInError.value = response.message ?? "A login error occurred";
+		signInError.value = response.Message ?? "A login error occurred";
 	}
 
 }

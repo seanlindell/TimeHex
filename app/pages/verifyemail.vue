@@ -8,6 +8,7 @@
 </template>
 
 <script setup lang="ts">
+import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
 definePageMeta({
 	layout: "auth"
@@ -20,13 +21,13 @@ const route = useRoute();
 onMounted(async () => {
 	token.value = route.query.token as string;
 
-	const response = await $fetch(`/api/email/completeVerification?token=${token.value}`);
-	
-	if (response.statusCode === 200) {
+	const response = await $fetch<IActionResult<null>>(`/api/email/completeVerification?token=${token.value}`);
+
+	if (response.Success) {
 		message.value = "Your email has been verified. Click here to sign in.";
 	}
 	else {
-		message.value = "There was an error verifying your email: " + response.message;
+		message.value = "There was an error verifying your email: " + response.Message;
 	}
 	
 
