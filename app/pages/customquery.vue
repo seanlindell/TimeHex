@@ -43,6 +43,36 @@
 				<div class="text-6xl font-bold text-center" :style="{'color': customColor as string}">Query Results</div>
 				<div class="text-4xl text-center">Total Entries: <span class="font-bold">{{ queryResults.EntryCount }}</span></div>
 				<div class="text-4xl text-center">Total Duration: <span class="font-bold">{{ queryResults.FormattedDuration }}</span></div>
+				<div v-if="queryResults.Query.length > 0" class="flex justify-center p-3">
+					<DonutChart
+						:data="chartData.dataset"
+						:categories="chartData.labels"
+						:height="doughnutSize"
+						:legend-position="LegendPosition.BottomCenter"
+						:hide-legend="false"
+						:radius="0"
+						:arc-width="40"
+						:type="DonutType.Full"
+						:pad-angle="0.02"
+					>
+						<template #tooltip="{ values }">
+							<div class="flex items-center gap-2">
+								<div
+									class="size-3 rounded-full"
+									:style="{
+										backgroundColor: getCategoryColor(values?.label)
+									}"
+								/>
+								<div v-if="values">
+									{{ values?.label ?? '' }}: {{ formatDuration((values[values?.label] ?? 0) * 3600) }}
+								</div>
+							</div>
+						</template>
+						<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
+							Buckets
+						</div>
+					</DonutChart>
+				</div>
 				<div class="flex items-center justify-center gap-2">
 					<h2 class="text-2xl font-h2ld text-center">All Entries in Query</h2>
 					<UIcon 
@@ -106,6 +136,9 @@ const queryResults = ref<QueryResultView | null>(null);
 
 const submitting = ref(false);
 const loading = ref(true);
+
+const { width } = useWindowSize();
+const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
 
 const entriesPannelOpen = ref(false);
 function toggleEntriesPannel() {
@@ -203,6 +236,57 @@ const customColor = computed(() => {
 	)
 });
 
+const chartData = computed(() => {
+	const defaultData = {
+		labels: {
+			default: {
+				name: 'Default Label',
+				color: '#FFFFFF',
+			},
+		} as Record<string, BulletLegendItemInterface>,
+		dataset: [0],
+	};
+
+	if (queryResults.value == null) return defaultData;
+
+	const aggregatedMap = new Map<string, { value: number; color: string }>();
+
+	for (const entry of queryResults.value.Query) {
+		const currentValue = aggregatedMap.get(entry.TimeBucketCode ?? "") || {
+			value: 0,
+			color: entry.TimeBucketColor ?? "#FFFFFF",
+		};
+		currentValue.value += entry.EndTime - entry.StartTime;
+		aggregatedMap.set(entry.TimeBucketCode ?? "", currentValue);
+	}
+
+	const result = Array.from(aggregatedMap.entries()).map(([label, value]) => ({
+		label,
+		value,
+	}));
+
+	result.sort((a, b) => b.value.value - a.value.value);
+
+	const dataset = result.map((entry) => Math.round(entry.value.value / 36) / 100);
+
+	const labels: Record<string, BulletLegendItemInterface> = Object.fromEntries(
+		result.map((entry) => [entry.label, {
+			name: entry.label,
+			color: entry.value.color,
+		}])
+	);
+
+	return {
+		labels: labels,
+		dataset: dataset,
+	};
+});
+
+function getCategoryColor(label?: string | string[]) {
+	const color = Object.values(chartData.value.labels).find(c => c.name === label)?.color;
+	return Array.isArray(color) ? color[0] : color;
+}
+
 watch(formState, (newValue: Schema) => {
 	sessionStorage.setItem("customQuery", JSON.stringify(newValue));
 });
@@ -237,4 +321,14 @@ onMounted(async () => {
 
 </script>
 
-<style lang="scss" scoped></style>
+<style>
+:root {
+  --vis-donut-background-color: transparent !important;
+  --vis-tooltip-box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important;
+  --vis-tooltip-border-radius: 8px !important;
+  --vis-tooltip-border-color: var(--ui-border) !important;
+  --vis-tooltip-background-color: var(--ui-bg) !important;
+  --vis-tooltip-text-color: var(--ui-text) !important;
+  --vis-tooltip-divider: var(--ui-border) !important;
+}
+</style>
