@@ -278,8 +278,9 @@ const timeTrackedTrend = computed(() => {
 	};
 });
 
-function getCategoryColor(label?: string) {
-  return Object.values(chartData.value.labels).find(c => c.name === label)?.color
+function getCategoryColor(label?: string | string[]) {
+  const color = Object.values(chartData.value.labels).find(c => c.name === label)?.color
+  return Array.isArray(color) ? color[0] : color
 }
 
 </script>
