@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-03-25</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-06-06</div>
 		</div>
 
 		<UAlert
@@ -28,6 +28,12 @@
 				<strong>Note:</strong> <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">read_only</code> keys can only use GET endpoints.
 				POST endpoints require an <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">edit</code> key.
 			</p>
+			<p class="text-sm text-gray-500 dark:text-gray-400">
+				Response objects use <strong>PascalCase</strong> field names. POST request bodies use
+				<strong>camelCase</strong>. POST endpoints return an
+				<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">ActionResult</code>:
+			</p>
+			<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ actionResultShape }}</pre>
 		</section>
 
 		<!-- Buckets -->
@@ -50,12 +56,39 @@
 			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
 				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
 					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/bucket/alldeleted</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get all soft-deleted buckets</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ bucketShape }}[]</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
 					<span class="font-mono text-sm font-medium">/api/bucket/[id]</span>
 				</div>
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Get a single bucket by ID</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ bucketShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/bucket/totals</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get total logged duration per bucket over a date range</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Both query parameters are required; the range is interpreted in your timezone (start of <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">startDate</code> through end of <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endDate</code>).</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dateRangeQuery }}</pre>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ bucketTotalShape }}[]</pre>
 				</div>
 			</div>
 
@@ -112,7 +145,7 @@
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Get a single entry by ID</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
-					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ entryRawShape }}</pre>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ editEntryShape }}</pre>
 				</div>
 			</div>
 
@@ -125,7 +158,7 @@
 					<p class="text-sm text-gray-600 dark:text-gray-400">Get today's completed entries</p>
 					<p class="text-sm text-gray-500 dark:text-gray-400">Based on your timezone setting. Does not include the running flow.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
-					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ entrySummaryShape }}[]</pre>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ entryViewShape }}[]</pre>
 				</div>
 			</div>
 
@@ -143,7 +176,7 @@
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ entrySummaryQuery }}</pre>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
-					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ entrySummaryShape }}[]</pre>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ entryViewShape }}[]</pre>
 				</div>
 			</div>
 
@@ -201,7 +234,7 @@
 				</div>
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Get the current running flow</p>
-					<p class="text-sm text-gray-500 dark:text-gray-400">Returns <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">is_running: false</code> with all other fields null when no flow is active.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Returns <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">IsRunning: false</code> with all other fields null when no flow is active.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ flowCurrentShape }}</pre>
 				</div>
@@ -336,7 +369,43 @@
 		<!-- Goals -->
 		<section class="space-y-4">
 			<div class="text-2xl font-semibold border-b pb-2">Goals</div>
-			<p class="text-sm text-gray-500 dark:text-gray-400">Time targets associated with one or more buckets.</p>
+			<p class="text-sm text-gray-500 dark:text-gray-400">Time targets associated with one or more buckets. A goal carries a list of bucket IDs and a list of ranges (per-day-type minimum/maximum durations).</p>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/goal/all</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get all active goals</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ goalShape }}[]</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/goal/[id]</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get a single goal by ID (with its bucket IDs)</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ editGoalShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/goal/ranges/[id]</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get the ranges for a goal</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ goalRangeShape }}[]</pre>
+				</div>
+			</div>
 
 			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
 				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
@@ -350,11 +419,142 @@
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ goalProgressShape }}[]</pre>
 				</div>
 			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">POST</span>
+					<span class="font-mono text-sm font-medium">/api/goal/create</span>
+					<span class="ml-auto text-xs text-amber-600 dark:text-amber-400 font-medium">edit key required</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Create a goal</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400"><code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">buckets</code> is a list of bucket IDs. Each entry in <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">goalRanges</code> uses the shape below.</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ goalCreateShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">POST</span>
+					<span class="font-mono text-sm font-medium">/api/goal/edit</span>
+					<span class="ml-auto text-xs text-amber-600 dark:text-amber-400 font-medium">edit key required</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Edit a goal</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Replaces the goal's buckets and ranges with the submitted values.</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ goalEditShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">POST</span>
+					<span class="font-mono text-sm font-medium">/api/goal/delete</span>
+					<span class="ml-auto text-xs text-amber-600 dark:text-amber-400 font-medium">edit key required</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Delete a goal</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ idShape }}</pre>
+				</div>
+			</div>
 		</section>
 
-		<!-- Utilities -->
+		<!-- Query -->
 		<section class="space-y-4">
-			<div class="text-2xl font-semibold border-b pb-2">Utilities</div>
+			<div class="text-2xl font-semibold border-b pb-2">Query</div>
+			<p class="text-sm text-gray-500 dark:text-gray-400">Search completed entries with combined filters.</p>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/query/custom</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Search entries by date range, duration, bucket, description, and tags</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Pass <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">bucketIds</code> and <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">tagIds</code> as repeated query params (e.g. <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">?bucketIds=1&bucketIds=2</code>).</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ queryCustomQuery }}</pre>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ queryResultShape }}</pre>
+				</div>
+			</div>
+		</section>
+
+		<!-- Day Records -->
+		<section class="space-y-4">
+			<div class="text-2xl font-semibold border-b pb-2">Day Records</div>
+			<p class="text-sm text-gray-500 dark:text-gray-400">Daily summaries with cached goal percentages.</p>
+			<p class="text-sm text-gray-500 dark:text-gray-400">These reporting endpoints predate the PascalCase migration and intentionally return snake_case / camelCase shapes.</p>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/record/[day]</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get the day record for a single day</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400"><code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">[day]</code> is an ISO date (yyyy-MM-dd).</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dayRecordShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/record/days</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get day records for an inclusive date range</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Returns one record per day from <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">startDate</code> through <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endDate</code>.</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dateRangeQuery }}</pre>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dayRecordShape }}[]</pre>
+				</div>
+			</div>
+		</section>
+
+		<!-- Composite -->
+		<section class="space-y-4">
+			<div class="text-2xl font-semibold border-b pb-2">Composite</div>
+			<p class="text-sm text-gray-500 dark:text-gray-400">Combined reads that bundle several data shapes for a day.</p>
+			<p class="text-sm text-gray-500 dark:text-gray-400">These reporting endpoints predate the PascalCase migration and intentionally return snake_case / camelCase shapes.</p>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/composite/day</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get a day's entries, goal statuses, and overall percentage in one call</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ compositeDayQuery }}</pre>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ compositeDayShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/composite/percentage</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get today's overall goal-completion percentage</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ compositePercentageShape }}</pre>
+				</div>
+			</div>
+		</section>
+
+		<!-- Watch -->
+		<section class="space-y-4">
+			<div class="text-2xl font-semibold border-b pb-2">Watch</div>
+			<p class="text-sm text-gray-500 dark:text-gray-400">Compact reads suited to watch / glanceable surfaces.</p>
 
 			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
 				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
@@ -376,13 +576,27 @@ definePageMeta({
 	layout: "auth"
 });
 
+const actionResultShape = `{
+  Success: boolean         // Whether the action happened
+  Message: string          // Developer-facing feedback
+  ResponseObject: T | null  // Any data the frontend needs (often null)
+}`;
+
 const bucketShape = `{
-  id: number
-  name: string
-  code: string
-  color: string
-  user_id: number
-  deleted: boolean
+  Id: number
+  Name: string
+  Code: string
+  Color: string
+  UserId: number
+  Deleted: boolean
+}`;
+
+const bucketTotalShape = `{
+  TimeBucketId: number
+  Name: string | null
+  Code: string | null
+  Color: string | null
+  TotalDuration: number     // Seconds logged in range
 }`;
 
 const bucketCreateShape = `{
@@ -402,26 +616,29 @@ const idShape = `{
   id: number
 }`;
 
-const entryRawShape = `{
-  id: number
-  start_time: number        // Unix timestamp (seconds)
-  end_time: number          // Unix timestamp (seconds)
-  description: string | null
-  time_bucket_id: number
-  user_id: number
+const dateRangeQuery = `{
+  startDate: string         // ISO date yyyy-MM-dd
+  endDate: string           // ISO date yyyy-MM-dd
 }`;
 
-const entrySummaryShape = `{
-  id: number
-  start_time: number        // Unix timestamp (seconds)
-  end_time: number          // Unix timestamp (seconds)
-  description: string | null
-  time_bucket_id: number | null
-  time_bucket_name: string | null
-  time_bucket_code: string | null
-  time_bucket_color: string | null
-  code: string | null
-  formatted_duration: string
+const editEntryShape = `{
+  Id: number
+  StartTime: number         // Unix timestamp (seconds)
+  EndTime: number           // Unix timestamp (seconds)
+  Description: string | null
+  TimeBucketId: number | null
+  TagIds: number[]          // Tag IDs
+}`;
+
+const entryViewShape = `{
+  Id: number
+  StartTime: number         // Unix timestamp (seconds)
+  EndTime: number           // Unix timestamp (seconds)
+  Description: string | null
+  TimeBucketId: number | null
+  TimeBucketName: string | null
+  TimeBucketCode: string | null
+  TimeBucketColor: string | null
 }`;
 
 const entrySummaryQuery = `{
@@ -450,18 +667,18 @@ const entrySplitShape = `{
 }`;
 
 const flowCurrentShape = `{
-  id: number | null
-  start_time: number | null    // Unix timestamp (seconds)
-  duration: number | null      // Seconds elapsed since start
-  description: string | null
-  time_bucket_id: number | null
-  time_bucket_name: string | null
-  time_bucket_code: string | null
-  time_bucket_color: string | null
-  code: string | null
-  text_version: string | null  // e.g. "Work: 1h 23m"
-  is_running: boolean
-  tags: number[]               // Tag IDs
+  Id: number | null
+  StartTime: number | null     // Unix timestamp (seconds)
+  Duration: number | null      // Seconds elapsed since start
+  Description: string | null
+  TimeBucketId: number | null
+  TimeBucketName: string | null
+  TimeBucketCode: string | null
+  TimeBucketColor: string | null
+  Code: string | null
+  TextVersion: string | null   // e.g. "Work: 1h 23m"
+  IsRunning: boolean
+  Tags: number[]               // Tag IDs
 }`;
 
 const flowNewShape = `{
@@ -489,10 +706,10 @@ const flowSplitShape = `{
 }`;
 
 const tagShape = `{
-  id: number
-  name: string
-  color: string
-  user_id: number
+  Id: number
+  Name: string
+  Color: string
+  UserId: number
 }`;
 
 const tagCreateShape = `{
@@ -506,15 +723,143 @@ const tagEditShape = `{
   color?: string
 }`;
 
+const goalShape = `{
+  Id: number
+  Name: string
+  Code: string
+  Color: string
+  UserId: number
+  Favorite: boolean
+  Weight: string
+  Hash: string | null
+}`;
+
+const editGoalShape = `{
+  Id: number
+  Name: string
+  Code: string
+  Weight: number
+  Color: string
+  UserId: number
+  Favorite: boolean
+  Buckets: number[]          // Bucket IDs
+}`;
+
+const goalRangeShape = `{
+  Id: number
+  TimeGoalId: number
+  Minimum: number | null     // Minimum duration in seconds
+  Maximum: number | null     // Maximum duration in seconds
+  TimeType: "all_days" | "monday" | "tuesday" | "wednesday"
+    | "thursday" | "friday" | "saturday" | "sunday"
+    | "weekdays" | "weekends"
+}`;
+
 const goalProgressShape = `{
+  Name: string
+  Code: string
+  Color: string
+  Min: number | null         // Minimum duration in seconds
+  Max: number | null         // Maximum duration in seconds
+  Status: string             // "complete" | "incomplete" | "over"
+  Duration: number           // Total seconds logged today
+  FormattedDuration: string
+}`;
+
+const goalRangeInputShape = `{
+  Minimum: number | null     // Seconds
+  Maximum: number | null     // Seconds
+  TimeType: "all_days" | "monday" | "tuesday" | "wednesday"
+    | "thursday" | "friday" | "saturday" | "sunday"
+    | "weekdays" | "weekends"
+}`;
+
+const goalCreateShape = `{
   name: string
   code: string
   color: string
-  min: number | null         // Minimum duration in seconds
-  max: number | null         // Maximum duration in seconds
-  status: "complete" | "incomplete" | "over"
-  duration: number           // Total seconds logged today
-  formattedDuration: string
+  weight: number
+  favorite: boolean
+  buckets: number[]          // Bucket IDs
+  goalRanges: GoalRange[]    // See GoalRange below
+}
+
+GoalRange ${goalRangeInputShape}`;
+
+const goalEditShape = `{
+  id: number
+  name: string
+  code: string
+  color: string
+  weight: number
+  favorite: boolean
+  buckets: number[]          // Bucket IDs
+  goalRanges: GoalRange[]    // Same shape as goal/create
+}`;
+
+const queryCustomQuery = `{
+  start: number             // Unix timestamp (seconds)
+  end: number               // Unix timestamp (seconds)
+  minDuration: number       // Seconds
+  maxDuration: number       // Seconds
+  bucketIds?: number[]      // Repeatable; omit for any bucket
+  tagIds?: number[]         // Repeatable; omit for any tag
+  description?: string      // Substring match
+}`;
+
+const queryResultShape = `{
+  Query: EntryView[]         // Same shape as the Entries endpoints
+  EntryCount: number
+  TotalDuration: number      // Seconds
+  FormattedDuration: string
+}`;
+
+const dayRecordShape = `{
+  totalPercentage: number | null
+  goalStatuses: {
+    name: string | null
+    code: string | null
+    color: string | null
+    min: number | null       // Seconds
+    max: number | null       // Seconds
+    duration: number         // Seconds
+    weight: string | number | null
+  }[]
+}`;
+
+const compositeDayQuery = `{
+  date: string              // ISO date yyyy-MM-dd
+}`;
+
+const compositeDayShape = `{
+  entries: {
+    id: number
+    start_time: number       // Unix timestamp (seconds)
+    end_time: number         // Unix timestamp (seconds)
+    description: string | null
+    time_bucket_id: number | null
+    time_bucket_name: string | null
+    time_bucket_code: string | null
+    time_bucket_color: string | null
+    formatted_duration: string | null
+    tag_ids?: number[]
+  }[]
+  goalStatuses: {
+    name: string
+    code: string
+    color: string
+    min: number | null       // Seconds
+    max: number | null       // Seconds
+    status: string
+    complete: boolean
+    duration: number         // Seconds
+    formattedDuration: string
+  }[]
+  dayPercentage: number
+}`;
+
+const compositePercentageShape = `{
+  percentage: number
 }`;
 
 const percentagesShape = `{
