@@ -53,5 +53,10 @@
 		"tsx": "^4.21.0",
 		"typescript": "^5.9.3",
 		"vue-tsc": "^3.3.3"
+	},
+	"pnpm": {
+		"patchedDependencies": {
+			"vue-chrts@2.1.4": "patches/vue-chrts@2.1.4.patch"
+		}
 	}
 }
