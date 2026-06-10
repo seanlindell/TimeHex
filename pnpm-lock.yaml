@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  vue-chrts@2.1.4:
+    hash: nubdlgisqmtaaqkokmfzhwfute
+    path: patches/vue-chrts@2.1.4.patch
+
 importers:
 
   .:
@@ -11849,7 +11854,7 @@ snapshots:
 
   nuxt-charts@2.1.4(vue@3.5.35(typescript@5.9.3)):
     dependencies:
-      vue-chrts: 2.1.4(vue@3.5.35(typescript@5.9.3))
+      vue-chrts: 2.1.4(patch_hash=nubdlgisqmtaaqkokmfzhwfute)(vue@3.5.35(typescript@5.9.3))
     transitivePeerDependencies:
       - supports-color
       - vue
@@ -13414,7 +13419,7 @@ snapshots:
       chart.js: 4.5.1
       vue: 3.5.35(typescript@5.9.3)
 
-  vue-chrts@2.1.4(vue@3.5.35(typescript@5.9.3)):
+  vue-chrts@2.1.4(patch_hash=nubdlgisqmtaaqkokmfzhwfute)(vue@3.5.35(typescript@5.9.3)):
     dependencies:
       '@turf/boolean-point-in-polygon': 7.3.4
       '@unovis/ts': 1.6.4

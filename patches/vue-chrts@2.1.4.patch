@@ -1,0 +1,263 @@
+diff --git a/dist/components/AreaChart/AreaChart.js b/dist/components/AreaChart/AreaChart.js
+index 8082f5a9e2b8afcb76abe66fc27a0a44213b066f..8a611d38c280308731695e19fe773d1a6f78c45c 100644
+--- a/dist/components/AreaChart/AreaChart.js
++++ b/dist/components/AreaChart/AreaChart.js
+@@ -1,4 +1,4 @@
+-import { defineComponent as I, useSlots as K, useTemplateRef as q, ref as J, getCurrentInstance as Q, computed as u, openBlock as c, createElementBlock as f, normalizeClass as Z, normalizeStyle as C, createVNode as g, unref as n, withCtx as _, createBlock as y, createCommentVNode as d, Fragment as p, renderList as ee, mergeProps as v, createElementVNode as te, renderSlot as D } from "vue";
++import { defineComponent as I, useSlots as K, useTemplateRef as q, ref as J, nextTick as _nt, getCurrentInstance as Q, computed as u, openBlock as c, createElementBlock as f, normalizeClass as Z, normalizeStyle as C, createVNode as g, unref as n, withCtx as _, createBlock as y, createCommentVNode as d, Fragment as p, renderList as ee, mergeProps as v, createElementVNode as te, renderSlot as D } from "vue";
+ import { Position as $, CurveType as h } from "@unovis/ts";
+ import { createScopedMarkers as ie } from "../../utils.js";
+ import oe from "../Tooltip.js";
+@@ -111,8 +111,11 @@ const se = ["id"], ue = {
+     function U(i) {
+       return typeof window > "u" ? "" : A.value ? A.value.innerHTML : "";
+     }
++    const _el = typeof window > "u" ? null : document.createElement("div");
+     function H(i) {
+-      return m.value = i, U();
++      return m.value = i, _el ? (_el.innerHTML = U(), _nt(() => {
++        _el.innerHTML = U();
++      }), _el) : U();
+     }
+     return (i, o) => {
+       var r;
+diff --git a/dist/components/BarChart/BarChart.js b/dist/components/BarChart/BarChart.js
+index 00be86349eb9fd947faaa0be73f62a6d27dc6c88..45c707bf20195130ec5b95afd4956120c825363f 100644
+--- a/dist/components/BarChart/BarChart.js
++++ b/dist/components/BarChart/BarChart.js
+@@ -1,4 +1,4 @@
+-import { defineComponent as W, useSlots as X, useTemplateRef as H, ref as Y, computed as k, openBlock as d, createElementBlock as v, normalizeStyle as h, createVNode as p, unref as a, withCtx as j, createBlock as s, createCommentVNode as c, Fragment as $, renderList as q, mergeProps as P, createElementVNode as I, renderSlot as F } from "vue";
++import { defineComponent as W, useSlots as X, useTemplateRef as H, ref as Y, nextTick as _nt, computed as k, openBlock as d, createElementBlock as v, normalizeStyle as h, createVNode as p, unref as a, withCtx as j, createBlock as s, createCommentVNode as c, Fragment as $, renderList as q, mergeProps as P, createElementVNode as I, renderSlot as F } from "vue";
+ import { Orientation as g, StackedBar as U, GroupedBar as J } from "@unovis/ts";
+ import { useStackedGrouped as K } from "./stackedGroupedUtils.js";
+ import { VisXYContainer as Q, VisXYLabels as Z, VisTooltip as _, VisStackedBar as G, VisGroupedBar as ee, VisAxis as V, VisBulletLegend as te } from "@unovis/vue";
+@@ -81,6 +81,15 @@ const ne = {
+     function C(n) {
+       y.value = n;
+     }
++    const _el = typeof window > "u" ? null : document.createElement("div"), _tt = (n) => {
++      var l;
++      if (C(n), !n) return "";
++      const _html = ((l = L.value) == null ? void 0 : l.innerHTML) ?? "";
++      return _el ? (_el.innerHTML = _html, _nt(() => {
++        var o;
++        _el.innerHTML = ((o = L.value) == null ? void 0 : o.innerHTML) ?? "";
++      }), _el) : _html;
++    };
+     const T = t.yAxis.map((n) => (l) => l[n]), N = T.length, M = t.data.flatMap(
+       (n, l) => T.map((o, u) => ({
+         x: l,
+@@ -129,14 +138,8 @@ const ne = {
+               "show-delay": t.tooltip.showDelay,
+               "hide-delay": t.tooltip.hideDelay,
+               triggers: {
+-                [a(J).selectors.bar]: (i) => {
+-                  var r;
+-                  return C(i), i ? (r = L.value) == null ? void 0 : r.innerHTML : "";
+-                },
+-                [a(U).selectors.bar]: (i) => {
+-                  var r;
+-                  return C(i), i ? (r = L.value) == null ? void 0 : r.innerHTML : "";
+-                }
++                [a(J).selectors.bar]: _tt,
++                [a(U).selectors.bar]: _tt
+               }
+             }, null, 8, ["followCursor", "show-delay", "hide-delay", "triggers"])),
+             e.stackAndGrouped ? (d(!0), v($, { key: 2 }, q(m.value.states, (i) => (d(), s(a(G), {
+diff --git a/dist/components/BubbleChart/BubbleChart.js b/dist/components/BubbleChart/BubbleChart.js
+index 5bff14988e9c6e1908459ab887deb424301339e7..bce5555937b369497f9343db8b241d7901094d55 100644
+--- a/dist/components/BubbleChart/BubbleChart.js
++++ b/dist/components/BubbleChart/BubbleChart.js
+@@ -1,4 +1,4 @@
+-import { defineComponent as D, useSlots as N, useTemplateRef as O, ref as S, computed as p, openBlock as r, createElementBlock as g, normalizeStyle as d, createVNode as c, unref as t, withCtx as R, createBlock as u, createCommentVNode as n, mergeProps as x, createElementVNode as K, renderSlot as k } from "vue";
++import { defineComponent as D, useSlots as N, useTemplateRef as O, ref as S, nextTick as _nt, computed as p, openBlock as r, createElementBlock as g, normalizeStyle as d, createVNode as c, unref as t, withCtx as R, createBlock as u, createCommentVNode as n, mergeProps as x, createElementVNode as K, renderSlot as k } from "vue";
+ import { Scatter as M, Position as E } from "@unovis/ts";
+ import { VisXYContainer as G, VisTooltip as W, VisScatter as $, VisAxis as L, VisBulletLegend as j } from "@unovis/vue";
+ import { LegendPosition as X } from "../../enums.js";
+@@ -66,8 +66,11 @@ const q = {
+         `BubbleChart: No color defined for category "${a}"`
+       ), "#cccccc");
+     }, A = h;
++    const _el = typeof window > "u" ? null : document.createElement("div");
+     function F(o) {
+-      return l.value = o, w();
++      return l.value = o, _el ? (_el.innerHTML = w(), _nt(() => {
++        _el.innerHTML = w();
++      }), _el) : w();
+     }
+     function w(o) {
+       return typeof window > "u" ? "" : y.value ? y.value.innerHTML : "";
+diff --git a/dist/components/DonutChart/DonutChart.js b/dist/components/DonutChart/DonutChart.js
+index fa6c474f22177780210318a156150b0a29681d59..44c640af303bc2b27300c833ec8437843562f397 100644
+--- a/dist/components/DonutChart/DonutChart.js
++++ b/dist/components/DonutChart/DonutChart.js
+@@ -1,4 +1,4 @@
+-import { defineComponent as L, useSlots as S, useTemplateRef as P, ref as W, computed as s, openBlock as d, createElementBlock as h, normalizeStyle as u, createVNode as a, unref as n, withCtx as b, createBlock as j, createCommentVNode as c, createElementVNode as v, renderSlot as f } from "vue";
++import { defineComponent as L, useSlots as S, useTemplateRef as P, ref as W, nextTick as Y, computed as s, openBlock as d, createElementBlock as h, normalizeStyle as u, createVNode as a, unref as n, withCtx as b, createBlock as j, createCommentVNode as c, createElementVNode as v, renderSlot as f } from "vue";
+ import { Donut as N } from "@unovis/ts";
+ import { DonutType as $ } from "./DonutChart2.js";
+ import z from "../Tooltip.js";
+@@ -34,13 +34,15 @@ const M = { style: {
+   },
+   emits: ["click"],
+   setup(l, { emit: C }) {
+-    const w = C, e = l, k = S(), g = P("slotWrapper"), i = W(), T = (t) => t, x = e.type === $.Half;
++    const w = C, e = l, k = S(), g = P("slotWrapper"), i = W(), q = typeof window > "u" ? null : document.createElement("div"), T = (t) => t, x = e.type === $.Half;
+     function V(t) {
+       const o = Object.values(e.categories)[t.index].name;
+       return i.value = {
+         label: o,
+         [o]: t.data
+-      }, B();
++      }, q ? (q.innerHTML = B(), Y(() => {
++        q.innerHTML = B();
++      }), q) : B();
+     }
+     function B() {
+       return typeof window > "u" ? "" : g.value ? g.value.innerHTML : "";
+diff --git a/dist/components/DualChart/DualChart.js b/dist/components/DualChart/DualChart.js
+index bd1e1f4ec882b42be5ed660151e89d02bb6fced4..482d1a3e926eb9aff0a34e4026bcb5a9875d268a 100644
+--- a/dist/components/DualChart/DualChart.js
++++ b/dist/components/DualChart/DualChart.js
+@@ -1,4 +1,4 @@
+-import { defineComponent as G, useSlots as z, useTemplateRef as H, ref as X, computed as y, openBlock as r, createElementBlock as f, normalizeStyle as x, createVNode as k, unref as i, withCtx as j, createBlock as u, createCommentVNode as c, Fragment as q, renderList as $, mergeProps as h, createElementVNode as R, renderSlot as B } from "vue";
++import { defineComponent as G, useSlots as z, useTemplateRef as H, ref as X, nextTick as _nt, computed as y, openBlock as r, createElementBlock as f, normalizeStyle as x, createVNode as k, unref as i, withCtx as j, createBlock as u, createCommentVNode as c, Fragment as q, renderList as $, mergeProps as h, createElementVNode as R, renderSlot as B } from "vue";
+ import { Orientation as g, CurveType as Y, Position as w, StackedBar as U, GroupedBar as I } from "@unovis/ts";
+ import { VisXYContainer as J, VisTooltip as K, VisGroupedBar as Q, VisStackedBar as Z, VisLine as _, VisAxis as P, VisCrosshair as ee, VisBulletLegend as te } from "@unovis/vue";
+ import ie from "../Tooltip.js";
+@@ -80,9 +80,13 @@ const ne = {
+     function N(a) {
+       return typeof window > "u" ? "" : m.value ? m.value.innerHTML : "";
+     }
++    const _el = typeof window > "u" ? null : document.createElement("div"), _sync = () => _el ? (_el.innerHTML = N(), _nt(() => {
++      _el.innerHTML = N();
++    }), _el) : N();
+     function W(a) {
+-      return s.value = a, N();
++      return s.value = a, _sync();
+     }
++    const _tt = (a) => (T(a), a ? _sync() : "");
+     return (a, d) => (r(), f("div", {
+       style: x({
+         display: "flex",
+@@ -106,14 +110,8 @@ const ne = {
+               "show-delay": (A = t.tooltip) == null ? void 0 : A.showDelay,
+               "hide-delay": (p = t.tooltip) == null ? void 0 : p.hideDelay,
+               triggers: {
+-                [i(I).selectors.bar]: (l) => {
+-                  var o;
+-                  return T(l), l ? (o = m.value) == null ? void 0 : o.innerHTML : "";
+-                },
+-                [i(U).selectors.bar]: (l) => {
+-                  var o;
+-                  return T(l), l ? (o = m.value) == null ? void 0 : o.innerHTML : "";
+-                }
++                [i(I).selectors.bar]: _tt,
++                [i(U).selectors.bar]: _tt
+               },
+               "horizontal-placement": i(w).Right,
+               "vertical-placement": i(w).Top
+diff --git a/dist/components/GanttChart/GanttChart.js b/dist/components/GanttChart/GanttChart.js
+index 51d04f2e395845f4740a64c03a97029f0741eb23..d911c12c7bfb718af8c924d6279237a9ee955e72 100644
+--- a/dist/components/GanttChart/GanttChart.js
++++ b/dist/components/GanttChart/GanttChart.js
+@@ -1,4 +1,4 @@
+-import { defineComponent as W, useSlots as B, useTemplateRef as V, ref as A, computed as d, openBlock as c, createElementBlock as p, normalizeStyle as u, createVNode as n, unref as i, withCtx as F, createBlock as H, createCommentVNode as g, mergeProps as P, createElementVNode as S, renderSlot as y } from "vue";
++import { defineComponent as W, useSlots as B, useTemplateRef as V, ref as A, nextTick as _nt, computed as d, openBlock as c, createElementBlock as p, normalizeStyle as u, createVNode as n, unref as i, withCtx as F, createBlock as H, createCommentVNode as g, mergeProps as P, createElementVNode as S, renderSlot as y } from "vue";
+ import { Timeline as x } from "@unovis/ts";
+ import { dateFormatter as D } from "../../utils.js";
+ import N from "../Tooltip.js";
+@@ -46,6 +46,15 @@ const J = /* @__PURE__ */ W({
+     function f(o) {
+       r.value = o, s("labelHover", o);
+     }
++    const _el = typeof window > "u" ? null : document.createElement("div"), _tt = (o) => {
++      var a;
++      if (f(o), !o) return "";
++      const _html = ((a = m.value) == null ? void 0 : a.innerHTML) ?? "";
++      return _el ? (_el.innerHTML = _html, _nt(() => {
++        var t;
++        _el.innerHTML = ((t = m.value) == null ? void 0 : t.innerHTML) ?? "";
++      }), _el) : _html;
++    };
+     function C(o, a, t) {
+       s("click", t, { index: a, item: o });
+     }
+@@ -91,10 +100,7 @@ const J = /* @__PURE__ */ W({
+             "show-delay": e.tooltip.showDelay,
+             "hide-delay": e.tooltip.hideDelay,
+             triggers: {
+-              [i(x).selectors.label]: (t) => {
+-                var h;
+-                return f(t), t ? (h = m.value) == null ? void 0 : h.innerHTML : "";
+-              }
++              [i(x).selectors.label]: _tt
+             }
+           }, null, 8, ["followCursor", "show-delay", "hide-delay", "triggers"])),
+           n(i(G), P({
+diff --git a/dist/components/Maps/TopoJSONMap/TopoJSONMap.js b/dist/components/Maps/TopoJSONMap/TopoJSONMap.js
+index e7d5c4272968367d3413d034ff7ff432b354f23d..f461c6eb009fb85139074e601a72f95a2f38c6be 100644
+--- a/dist/components/Maps/TopoJSONMap/TopoJSONMap.js
++++ b/dist/components/Maps/TopoJSONMap/TopoJSONMap.js
+@@ -1,4 +1,4 @@
+-import { defineComponent as M, useSlots as O, useTemplateRef as y, ref as C, computed as u, openBlock as c, createElementBlock as h, normalizeStyle as d, createVNode as l, unref as r, withCtx as A, createBlock as R, createCommentVNode as f, createElementVNode as $, renderSlot as v } from "vue";
++import { defineComponent as M, useSlots as O, useTemplateRef as y, ref as C, nextTick as _nt, computed as u, openBlock as c, createElementBlock as h, normalizeStyle as d, createVNode as l, unref as r, withCtx as A, createBlock as R, createCommentVNode as f, createElementVNode as $, renderSlot as v } from "vue";
+ import { VisSingleContainer as D, VisTopoJSONMap as K, VisTooltip as H, VisBulletLegend as q } from "@unovis/vue";
+ import { TopoJSONMap as s } from "@unovis/ts";
+ import G from "../../Tooltip.js";
+@@ -57,12 +57,15 @@ const Q = {
+     function k(t) {
+       return typeof window > "u" ? "" : g.value ? g.value.innerHTML : "";
+     }
++    const _el = typeof window > "u" ? null : document.createElement("div"), _tt = () => _el ? (_el.innerHTML = k(), _nt(() => {
++      _el.innerHTML = k();
++    }), _el) : k();
+     const V = {
+       [s.selectors.feature]: (t) => {
+         const o = t.data ?? t.datum ?? {}, i = t.properties ?? {};
+-        return n.value = { ...i, ...o, ...t }, k();
++        return n.value = { ...i, ...o, ...t }, _tt();
+       },
+-      [s.selectors.point]: (t) => (n.value = t, k())
++      [s.selectors.point]: (t) => (n.value = t, _tt())
+     }, p = y("map"), z = (t) => e.pointLabel ? e.pointLabel(t) : t.label, W = (t) => typeof e.pointSize == "function" ? e.pointSize(t) : e.pointSize ?? t.radius ?? 5, x = (t) => typeof e.pointColor == "function" ? e.pointColor(t) : e.pointColor ?? t.color, _ = (t) => {
+       var i;
+       if (typeof e.linkColor == "function") return e.linkColor(t);
+diff --git a/dist/components/SankeyChart/SankeyChart.js b/dist/components/SankeyChart/SankeyChart.js
+index d4d7116fecd41612d8d58683e21105af5a39ab66..6de76ef0bde77c7a10391671a9ba1793b66ed739 100644
+--- a/dist/components/SankeyChart/SankeyChart.js
++++ b/dist/components/SankeyChart/SankeyChart.js
+@@ -1,4 +1,4 @@
+-import { defineComponent as L, useSlots as p, useTemplateRef as P, ref as w, computed as y, openBlock as d, createElementBlock as b, normalizeStyle as r, createVNode as a, unref as o, withCtx as A, createBlock as B, createCommentVNode as s, createElementVNode as N, renderSlot as m } from "vue";
++import { defineComponent as L, useSlots as p, useTemplateRef as P, ref as w, nextTick as _nt, computed as y, openBlock as d, createElementBlock as b, normalizeStyle as r, createVNode as a, unref as o, withCtx as A, createBlock as B, createCommentVNode as s, createElementVNode as N, renderSlot as m } from "vue";
+ import { SankeyNodeAlign as H, Sankey as T } from "@unovis/ts";
+ import { VisSingleContainer as z, VisTooltip as M, VisSankey as O, VisBulletLegend as F } from "@unovis/vue";
+ import D from "../Tooltip.js";
+@@ -48,6 +48,15 @@ const j = {
+     function V(n) {
+       i.value = n;
+     }
++    const _el = typeof window > "u" ? null : document.createElement("div"), _tt = (n) => {
++      var u;
++      if (V(n), !n) return "";
++      const _html = ((u = v.value) == null ? void 0 : u.innerHTML) ?? "";
++      return _el ? (_el.innerHTML = _html, _nt(() => {
++        var l;
++        _el.innerHTML = ((l = v.value) == null ? void 0 : l.innerHTML) ?? "";
++      }), _el) : _html;
++    };
+     return (n, u) => (d(), b("div", {
+       style: r({
+         display: "flex",
+@@ -70,10 +79,7 @@ const j = {
+               "show-delay": (g = t.tooltip) == null ? void 0 : g.showDelay,
+               "hide-delay": (f = t.tooltip) == null ? void 0 : f.hideDelay,
+               triggers: {
+-                [o(T).selectors.node]: (c) => {
+-                  var h;
+-                  return V(c), c ? (h = v.value) == null ? void 0 : h.innerHTML : "";
+-                }
++                [o(T).selectors.node]: _tt
+               }
+             }, null, 8, ["followCursor", "show-delay", "hide-delay", "triggers"])),
+             a(o(O), {
