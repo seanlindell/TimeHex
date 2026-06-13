@@ -1,0 +1,153 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { SettingsService } from "~~/app/utils/server/services/SettingsService";
+import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository } from "../helpers/mocks";
+import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
+import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
+import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
+import type { Settings } from "~~/shared/types/repository/Settings";
+import type { SettingsUser } from "~~/app/utils/server/services/interfaces/ISettingsService";
+
+describe("SettingsService", () => {
+	let settingsRepository: ISettingsRepository;
+	let userRepository: IUserRepository;
+	let timezoneRepository: ITimezoneRepository;
+	let service: SettingsService;
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date("2026-06-13T12:00:00.000Z"));
+		settingsRepository = mockSettingsRepository();
+		userRepository = mockUserRepository();
+		timezoneRepository = mockTimezoneRepository();
+		service = new SettingsService({ settingsRepository, userRepository, timezoneRepository });
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const currentUser: SettingsUser = {
+		id: 7,
+		username: "sean",
+		email: "sean@example.com",
+		emailVerified: true,
+	};
+
+	const repoSettings = (overrides: Partial<Settings> = {}): Settings => ({
+		id: 1,
+		user_id: 7,
+		timezone_id: 100,
+		entry_fill_type: "end_time",
+		goal_percentage_calculation_type: "weight_per_goal",
+		...overrides,
+	});
+
+	describe("getUserSettings", () => {
+		it("returns null when there is no settings view", async () => {
+			vi.mocked(settingsRepository.getUserSettingsView).mockResolvedValue(null);
+
+			expect(await service.getUserSettings(7)).toBeNull();
+		});
+
+		it("maps the settings view, defaulting null username/email/verified", async () => {
+			vi.mocked(settingsRepository.getUserSettingsView).mockResolvedValue({
+				username: null,
+				email: null,
+				emailVerified: null,
+				timezone_id: 100,
+				entry_fill_type: "split_time",
+				goal_percentage_calculation_type: "weight_per_minute",
+			});
+
+			expect(await service.getUserSettings(7)).toEqual({
+				Username: "",
+				Email: "",
+				EmailVerified: false,
+				TimezoneId: 100,
+				EntryFillType: "split_time",
+				GoalPercentageCalculationType: "weight_per_minute",
+			});
+		});
+	});
+
+	describe("updateUserSettings", () => {
+		const input = {
+			username: "sean2",
+			email: "sean@example.com",
+			timeZoneId: 100,
+			entryFillType: "end_time" as const,
+			percentageCalculationType: "weight_per_goal" as const,
+		};
+
+		it("rejects when the email is already used by another account", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([
+				{ id: 8, username: "x", email: "sean@example.com", email_verified: true, password: null, google_id: null },
+			]);
+
+			const result = await service.updateUserSettings(currentUser, input);
+
+			expect(result).toEqual({ Success: false, Message: "Email already in use", MarkEmailVerified: false });
+			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
+			expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+		});
+
+		it("updates settings and profile, keeping email verified when the email is unchanged", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ timezone_id: 100 }));
+
+			const result = await service.updateUserSettings(currentUser, input);
+
+			expect(result).toEqual({ Success: true, Message: "Settings updated", MarkEmailVerified: true });
+			expect(settingsRepository.updateSettings).toHaveBeenCalledWith(7, {
+				timezone_id: 100,
+				entry_fill_type: "end_time",
+				goal_percentage_calculation_type: "weight_per_goal",
+			});
+			expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, {
+				username: "sean2",
+				email: "sean@example.com",
+				email_verified: true,
+			});
+			// Timezone unchanged → no history row written.
+			expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
+		});
+
+		it("marks email unverified when the email changes", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ timezone_id: 100 }));
+
+			const result = await service.updateUserSettings(currentUser, { ...input, email: "new@example.com" });
+
+			expect(result.MarkEmailVerified).toBe(false);
+			expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, {
+				username: "sean2",
+				email: "new@example.com",
+				email_verified: false,
+			});
+		});
+
+		it("writes a timezone-history row when the timezone changes", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ timezone_id: 999 }));
+
+			await service.updateUserSettings(currentUser, input);
+
+			expect(timezoneRepository.createTimezoneHistory).toHaveBeenCalledTimes(1);
+			expect(timezoneRepository.createTimezoneHistory).toHaveBeenCalledWith({
+				user_id: 7,
+				timezone_id: 100,
+				changed_at: Math.floor(Date.now() / 1000),
+				changed_by: "sean",
+			});
+		});
+
+		it("does not write timezone history when no previous settings exist", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(null);
+
+			await service.updateUserSettings(currentUser, input);
+
+			expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
+		});
+	});
+});

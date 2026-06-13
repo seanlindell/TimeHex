@@ -1,0 +1,128 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { TagService } from "~~/app/utils/server/services/TagService";
+import { mockTagRepository } from "../helpers/mocks";
+import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
+import type { Tag as RepositoryTag } from "~~/shared/types/repository/Tag";
+
+describe("TagService", () => {
+	let tagRepository: ITagRepository;
+	let service: TagService;
+
+	beforeEach(() => {
+		tagRepository = mockTagRepository();
+		service = new TagService({ tagRepository });
+	});
+
+	const repoTag = (id: number): RepositoryTag => ({
+		id,
+		name: `Tag ${id}`,
+		color: "#abc",
+		user_id: 7,
+	});
+
+	describe("getAllTags", () => {
+		it("maps repository rows to service models", async () => {
+			vi.mocked(tagRepository.getAllTags).mockResolvedValue([repoTag(1), repoTag(2)]);
+
+			const result = await service.getAllTags(7);
+
+			expect(result).toEqual([
+				{ Id: 1, Name: "Tag 1", Color: "#abc", UserId: 7 },
+				{ Id: 2, Name: "Tag 2", Color: "#abc", UserId: 7 },
+			]);
+			expect(tagRepository.getAllTags).toHaveBeenCalledTimes(1);
+			expect(tagRepository.getAllTags).toHaveBeenCalledWith(7);
+		});
+
+		it("returns an empty array when there are no tags", async () => {
+			vi.mocked(tagRepository.getAllTags).mockResolvedValue([]);
+
+			expect(await service.getAllTags(7)).toEqual([]);
+		});
+	});
+
+	describe("getTagById", () => {
+		it("returns null when the tag does not exist", async () => {
+			vi.mocked(tagRepository.getTagById).mockResolvedValue(null);
+
+			expect(await service.getTagById(1, 7)).toBeNull();
+			expect(tagRepository.getTagById).toHaveBeenCalledWith(1, 7);
+		});
+
+		it("maps the tag to a service model when found", async () => {
+			vi.mocked(tagRepository.getTagById).mockResolvedValue(repoTag(5));
+
+			expect(await service.getTagById(5, 7)).toEqual({ Id: 5, Name: "Tag 5", Color: "#abc", UserId: 7 });
+		});
+	});
+
+	describe("createTag", () => {
+		it("forwards the new tag to the repository and returns its result", async () => {
+			vi.mocked(tagRepository.createTag).mockResolvedValue(true);
+
+			const result = await service.createTag(7, "Work", "#f00");
+
+			expect(result).toBe(true);
+			expect(tagRepository.createTag).toHaveBeenCalledTimes(1);
+			expect(tagRepository.createTag).toHaveBeenCalledWith({ name: "Work", color: "#f00", user_id: 7 });
+		});
+	});
+
+	describe("updateTag", () => {
+		it("returns false and does not update when the tag is missing", async () => {
+			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue(null);
+
+			expect(await service.updateTag(1, 7, "x", "#000")).toBe(false);
+			expect(tagRepository.updateTag).not.toHaveBeenCalled();
+		});
+
+		it("returns false and does not update when the tag belongs to another user", async () => {
+			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue({ ...repoTag(1), user_id: 999 });
+
+			expect(await service.updateTag(1, 7, "x", "#000")).toBe(false);
+			expect(tagRepository.updateTag).not.toHaveBeenCalled();
+		});
+
+		it("updates the tag when owned by the user", async () => {
+			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue(repoTag(1));
+			vi.mocked(tagRepository.updateTag).mockResolvedValue(true);
+
+			const result = await service.updateTag(1, 7, "New", "#0f0");
+
+			expect(result).toBe(true);
+			expect(tagRepository.updateTag).toHaveBeenCalledTimes(1);
+			expect(tagRepository.updateTag).toHaveBeenCalledWith(1, { name: "New", color: "#0f0" });
+		});
+	});
+
+	describe("deleteTag", () => {
+		it("returns false and deletes nothing when the tag is missing", async () => {
+			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue(null);
+
+			expect(await service.deleteTag(1, 7)).toBe(false);
+			expect(tagRepository.deleteEntryTagsByTagId).not.toHaveBeenCalled();
+			expect(tagRepository.deleteFlowTagsByTagId).not.toHaveBeenCalled();
+			expect(tagRepository.deleteTagById).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the tag belongs to another user", async () => {
+			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue({ ...repoTag(1), user_id: 999 });
+
+			expect(await service.deleteTag(1, 7)).toBe(false);
+			expect(tagRepository.deleteTagById).not.toHaveBeenCalled();
+		});
+
+		it("removes entry tags, flow tags, and the tag itself when owned", async () => {
+			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue(repoTag(1));
+
+			const result = await service.deleteTag(1, 7);
+
+			expect(result).toBe(true);
+			expect(tagRepository.deleteEntryTagsByTagId).toHaveBeenCalledTimes(1);
+			expect(tagRepository.deleteEntryTagsByTagId).toHaveBeenCalledWith(1);
+			expect(tagRepository.deleteFlowTagsByTagId).toHaveBeenCalledTimes(1);
+			expect(tagRepository.deleteTagById).toHaveBeenCalledTimes(1);
+			expect(tagRepository.deleteTagById).toHaveBeenCalledWith(1);
+		});
+	});
+});

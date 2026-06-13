@@ -1,0 +1,11 @@
+{
+  // Gives the editor (and `tsc`) the same Nuxt path aliases vitest uses, so
+  // `~~/...` / `~/...` imports in the test files resolve. Without this, the
+  // test directory isn't covered by any project tsconfig and VS Code reports
+  // "Cannot find module '~~/...'".
+  "extends": "../.nuxt/tsconfig.server.json",
+  "compilerOptions": {
+    "types": ["node", "vitest/globals"]
+  },
+  "include": ["**/*.ts"]
+}

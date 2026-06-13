@@ -1,0 +1,198 @@
+import { vi } from "vitest";
+import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfaces/IApiKeyRepository";
+import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
+import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
+import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
+import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
+import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
+import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
+import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
+import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
+import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
+import type { IGoalService } from "~~/app/utils/server/services/interfaces/IGoalService";
+import type { IPercentageService } from "~~/app/utils/server/services/interfaces/IPercentageService";
+import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
+import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/IDayRecordService";
+
+/**
+ * Each factory returns a fully-mocked implementation of the corresponding
+ * interface: every method is an independent `vi.fn()`. Tests stub return
+ * values with `vi.mocked(repo.method).mockResolvedValue(...)` and assert call
+ * counts with `expect(repo.method).toHaveBeenCalledTimes(n)`.
+ */
+
+export function mockApiKeyRepository(): IApiKeyRepository {
+	return {
+		getApiKeysByUserId: vi.fn(),
+		getApiKeyAuthByKey: vi.fn(),
+		createApiKey: vi.fn(),
+		deleteApiKey: vi.fn(),
+	};
+}
+
+export function mockBucketRepository(): IBucketRepository {
+	return {
+		createBucket: vi.fn(),
+		getActiveBuckets: vi.fn(),
+		getDeletedBuckets: vi.fn(),
+		getBucketById: vi.fn(),
+		getActiveBucketById: vi.fn(),
+		getBucketByIdUnscoped: vi.fn(),
+		getBucketByCode: vi.fn(),
+		updateBucket: vi.fn(),
+		softDeleteBucket: vi.fn(),
+	};
+}
+
+export function mockDayRecordRepository(): IDayRecordRepository {
+	return {
+		getDayRecordByDate: vi.fn(),
+		createDayRecord: vi.fn(),
+		deleteDayRecord: vi.fn(),
+		getDayRecordGoalInstancesWithGoal: vi.fn(),
+		createDayRecordGoalInstances: vi.fn(),
+		deleteDayRecordGoalInstances: vi.fn(),
+	};
+}
+
+export function mockEmailVerificationTokenRepository(): IEmailVerificationTokenRepository {
+	return {
+		getTokenByToken: vi.fn(),
+		createToken: vi.fn(),
+		deleteExpiredOrById: vi.fn(),
+	};
+}
+
+export function mockEntryRepository(): IEntryRepository {
+	return {
+		getEntryById: vi.fn(),
+		getEntryByIdUnscoped: vi.fn(),
+		getEntriesAfterEndTime: vi.fn(),
+		getEntriesWithBucketByEndTimeRange: vi.fn(),
+		getEntriesWithBucketAfterEndTime: vi.fn(),
+		getEntriesWithBucketAfterStartTime: vi.fn(),
+		searchEntriesWithBucket: vi.fn(),
+		getBucketTotalsByEndTimeRange: vi.fn(),
+		createEntry: vi.fn(),
+		updateEntry: vi.fn(),
+		deleteEntryById: vi.fn(),
+		deleteEntryByIdUnscoped: vi.fn(),
+	};
+}
+
+export function mockFlowRepository(): IFlowRepository {
+	return {
+		getCurrentFlow: vi.fn(),
+		getCurrentFlowWithBucket: vi.fn(),
+		createFlow: vi.fn(),
+		updateFlow: vi.fn(),
+		updateCurrentFlow: vi.fn(),
+		deleteCurrentFlow: vi.fn(),
+	};
+}
+
+export function mockGoalRepository(): IGoalRepository {
+	return {
+		createGoal: vi.fn(),
+		getGoalByIdUnscoped: vi.fn(),
+		getGoalsWithActivePeriod: vi.fn(),
+		getGoalWithBucketsById: vi.fn(),
+		createGoalBuckets: vi.fn(),
+		createGoalRanges: vi.fn(),
+		createGoalPeriod: vi.fn(),
+		endGoalPeriods: vi.fn(),
+		getGoalRangesByGoalId: vi.fn(),
+		getActiveGoalIds: vi.fn(),
+		getActiveGoalIdsAt: vi.fn(),
+		getGoalsWithRelationsByIds: vi.fn(),
+	};
+}
+
+export function mockSettingsRepository(): ISettingsRepository {
+	return {
+		getSettingsByUserId: vi.fn(),
+		getUserTimezone: vi.fn(),
+		getUserSettingsView: vi.fn(),
+		createSettings: vi.fn(),
+		updateSettings: vi.fn(),
+	};
+}
+
+export function mockTagRepository(): ITagRepository {
+	return {
+		getAllTags: vi.fn(),
+		getTagById: vi.fn(),
+		getTagByIdUnscoped: vi.fn(),
+		getTagsByIds: vi.fn(),
+		createTag: vi.fn(),
+		updateTag: vi.fn(),
+		deleteTagById: vi.fn(),
+		getEntryTagsByEntryId: vi.fn(),
+		createEntryTags: vi.fn(),
+		deleteEntryTagsByEntryId: vi.fn(),
+		deleteEntryTagsByTagId: vi.fn(),
+		getFlowTagsByFlowId: vi.fn(),
+		createFlowTags: vi.fn(),
+		deleteFlowTagsByFlowId: vi.fn(),
+		deleteFlowTagsByTagId: vi.fn(),
+	};
+}
+
+export function mockTimezoneRepository(): ITimezoneRepository {
+	return {
+		getAllTimezones: vi.fn(),
+		getTimezoneByName: vi.fn(),
+		getMostRecentTimezoneNameBefore: vi.fn(),
+		createTimezoneHistory: vi.fn(),
+	};
+}
+
+export function mockUserRepository(): IUserRepository {
+	return {
+		createUser: vi.fn(),
+		getUserById: vi.fn(),
+		getUserByEmail: vi.fn(),
+		getUsersByEmailOrGoogleId: vi.fn(),
+		getOtherUserByEmail: vi.fn(),
+		updateUserProfile: vi.fn(),
+		updateUserGoogleId: vi.fn(),
+		setEmailVerified: vi.fn(),
+		updatePassword: vi.fn(),
+	};
+}
+
+export function mockGoalService(): IGoalService {
+	return {
+		getActiveGoals: vi.fn(),
+		getGoalById: vi.fn(),
+		getGoalRanges: vi.fn(),
+		createGoal: vi.fn(),
+		updateGoal: vi.fn(),
+		deleteGoal: vi.fn(),
+		getActiveGoalsWithRelations: vi.fn(),
+		getProgress: vi.fn(),
+	};
+}
+
+export function mockPercentageService(): IPercentageService {
+	return {
+		calculateDayPercentage: vi.fn(),
+		calculateDayPercentageFromRange: vi.fn(),
+		getTodayPercentage: vi.fn(),
+		getRecentDayPercentages: vi.fn(),
+	};
+}
+
+export function mockTimezoneService(): ITimezoneService {
+	return {
+		getAllTimezones: vi.fn(),
+		getTimezonesForDay: vi.fn(),
+	};
+}
+
+export function mockDayRecordService(): IDayRecordService {
+	return {
+		getDayRecord: vi.fn(),
+	};
+}

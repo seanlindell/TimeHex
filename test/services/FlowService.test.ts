@@ -1,0 +1,258 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { FlowService } from "~~/app/utils/server/services/FlowService";
+import { mockFlowRepository, mockBucketRepository, mockEntryRepository, mockTagRepository } from "../helpers/mocks";
+import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
+import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
+import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
+import type { Flow } from "~~/shared/types/repository/Flow";
+import type { Bucket } from "~~/shared/types/repository/Bucket";
+
+describe("FlowService", () => {
+	let flowRepository: IFlowRepository;
+	let bucketRepository: IBucketRepository;
+	let entryRepository: IEntryRepository;
+	let tagRepository: ITagRepository;
+	let service: FlowService;
+
+	const NOW_MS = Date.parse("2026-06-13T17:00:00.000Z");
+	const NOW_S = Math.floor(NOW_MS / 1000);
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(NOW_MS));
+		flowRepository = mockFlowRepository();
+		bucketRepository = mockBucketRepository();
+		entryRepository = mockEntryRepository();
+		tagRepository = mockTagRepository();
+		service = new FlowService({ flowRepository, bucketRepository, entryRepository, tagRepository });
+		vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const flow = (overrides: Partial<Flow> = {}): Flow => ({
+		id: 1,
+		user_id: 7,
+		time_bucket_id: 5,
+		description: "old",
+		start_time: 1000,
+		...overrides,
+	});
+
+	const bucket = (overrides: Partial<Bucket> = {}): Bucket => ({
+		id: 10,
+		name: "Work",
+		code: "W",
+		color: "#f00",
+		user_id: 7,
+		deleted: false,
+		...overrides,
+	});
+
+	describe("getCurrentFlow", () => {
+		it("returns a not-running view when there is no current flow", async () => {
+			vi.mocked(flowRepository.getCurrentFlowWithBucket).mockResolvedValue(null);
+
+			const result = await service.getCurrentFlow(7);
+
+			expect(result.IsRunning).toBe(false);
+			expect(result.Id).toBeNull();
+			expect(result.Tags).toEqual([]);
+			expect(tagRepository.getFlowTagsByFlowId).not.toHaveBeenCalled();
+		});
+
+		it("builds a running view with duration, tags, and text version", async () => {
+			vi.mocked(flowRepository.getCurrentFlowWithBucket).mockResolvedValue({
+				flow: flow({ id: 1, start_time: NOW_S - 120, description: "deep work" }),
+				bucket: bucket(),
+			});
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([
+				{ id: 1, flow_id: 1, tag_id: 3 },
+			]);
+
+			const result = await service.getCurrentFlow(7);
+
+			expect(result).toMatchObject({
+				Id: 1,
+				StartTime: NOW_S - 120,
+				Duration: 120,
+				Description: "deep work",
+				TimeBucketId: 10,
+				TimeBucketName: "Work",
+				Code: "W",
+				TextVersion: "Work: 02:00",
+				IsRunning: true,
+				Tags: [3],
+			});
+		});
+	});
+
+	describe("newFlow", () => {
+		it("returns false when neither a bucket id nor a code is provided", async () => {
+			expect(await service.newFlow(7, {})).toBe(false);
+			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the provided code does not resolve to a bucket", async () => {
+			vi.mocked(bucketRepository.getBucketByCode).mockResolvedValue(null);
+
+			expect(await service.newFlow(7, { code: "ZZ" })).toBe(false);
+			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+		});
+
+		it("creates a brand new flow (with tags) when none is running", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+			vi.mocked(flowRepository.createFlow).mockResolvedValue(77);
+
+			const result = await service.newFlow(7, { timeBucketId: 10, description: "d", startTime: 2000, newTags: [9] });
+
+			expect(result).toBe(true);
+			expect(flowRepository.createFlow).toHaveBeenCalledWith({
+				user_id: 7,
+				time_bucket_id: 10,
+				description: "d",
+				start_time: 2000,
+			});
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(77, [9]);
+		});
+
+		it("closes the running flow into an entry before starting the new one", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "old", start_time: 1000 }));
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 1, tag_id: 3 }]);
+			vi.mocked(entryRepository.createEntry).mockResolvedValue(50);
+
+			const result = await service.newFlow(7, { timeBucketId: 10, description: "new", newTags: [9] });
+
+			expect(result).toBe(true);
+			// Old flow becomes a closed entry ending now, carrying its tags.
+			expect(entryRepository.createEntry).toHaveBeenCalledWith({
+				user_id: 7,
+				time_bucket_id: 5,
+				description: "old",
+				start_time: 1000,
+				end_time: NOW_S,
+			});
+			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
+			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(50, [3]);
+			// Flow row is reused for the new flow.
+			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, {
+				description: "new",
+				start_time: NOW_S,
+				time_bucket_id: 10,
+			});
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(1, [9]);
+			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("replaceFlow", () => {
+		it("returns false when neither a bucket id nor a code is provided", async () => {
+			expect(await service.replaceFlow(7, {})).toBe(false);
+		});
+
+		it("returns true and skips tag work when there is no current flow to update", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(null);
+
+			const result = await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
+
+			expect(result).toBe(true);
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+
+		it("replaces tags when no start time is given and new tags are non-empty", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+
+			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
+
+			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(5);
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(5, [9]);
+		});
+
+		it("replaces tags (even with an empty list) when a start time is given", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+
+			await service.replaceFlow(7, { timeBucketId: 10, startTime: 3000, newTags: [] });
+
+			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(5);
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(5, []);
+		});
+	});
+
+	describe("splitFlow", () => {
+		it("returns true and does nothing when there is no current flow", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+
+			expect(await service.splitFlow(7, { splitTimestamp: 2000 })).toBe(true);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+		});
+
+		it("closes the elapsed portion into an entry and restarts the flow at the split point", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "old", start_time: 1000 }));
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 1, tag_id: 3 }]);
+			vi.mocked(entryRepository.createEntry).mockResolvedValue(60);
+
+			const result = await service.splitFlow(7, { splitTimestamp: 2000, timeBucketId: 10, description: "next" });
+
+			expect(result).toBe(true);
+			expect(entryRepository.createEntry).toHaveBeenCalledWith({
+				user_id: 7,
+				time_bucket_id: 5,
+				description: "old",
+				start_time: 1000,
+				end_time: 2000,
+			});
+			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(60, [3]);
+			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, {
+				description: "next",
+				start_time: 2000,
+				time_bucket_id: 10,
+			});
+		});
+
+		it("derives the split point from splitTimeAgo when no timestamp is given", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1, time_bucket_id: 5 }));
+			vi.mocked(entryRepository.createEntry).mockResolvedValue(60);
+
+			await service.splitFlow(7, { splitTimeAgo: 300 });
+
+			expect(entryRepository.createEntry).toHaveBeenCalledWith(
+				expect.objectContaining({ end_time: NOW_S - 300 }),
+			);
+			// No new bucket resolved → keep the existing one.
+			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, expect.objectContaining({ time_bucket_id: 5, start_time: NOW_S - 300 }));
+		});
+	});
+
+	describe("stopFlow", () => {
+		it("returns false when there is no current flow", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+
+			expect(await service.stopFlow(7)).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
+		it("writes the final entry, clears tags, and deletes the flow", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "done", start_time: 1000 }));
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 1, tag_id: 3 }]);
+			vi.mocked(entryRepository.createEntry).mockResolvedValue(70);
+
+			const result = await service.stopFlow(7);
+
+			expect(result).toBe(true);
+			expect(entryRepository.createEntry).toHaveBeenCalledWith({
+				user_id: 7,
+				time_bucket_id: 5,
+				description: "done",
+				start_time: 1000,
+				end_time: NOW_S,
+			});
+			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(70, [3]);
+			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
+			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
+		});
+	});
+});
