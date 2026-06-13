@@ -1,0 +1,343 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { DateTime } from "luxon";
+import { EntryService } from "~~/app/utils/server/services/EntryService";
+import {
+	mockEntryRepository,
+	mockTagRepository,
+	mockSettingsRepository,
+	mockFlowRepository,
+	mockDayRecordService,
+} from "../helpers/mocks";
+import { buildEntryWithBucket } from "../helpers/fixtures";
+import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
+import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
+import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
+import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/IDayRecordService";
+import type { Entry as RepositoryEntry } from "~~/shared/types/repository/Entry";
+import type { Settings } from "~~/shared/types/repository/Settings";
+
+const ZONE = "America/New_York";
+
+describe("EntryService", () => {
+	let entryRepository: IEntryRepository;
+	let tagRepository: ITagRepository;
+	let settingsRepository: ISettingsRepository;
+	let flowRepository: IFlowRepository;
+	let dayRecordService: IDayRecordService;
+	let service: EntryService;
+
+	const NOW_MS = Date.parse("2026-06-13T17:00:00.000Z");
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(NOW_MS));
+		entryRepository = mockEntryRepository();
+		tagRepository = mockTagRepository();
+		settingsRepository = mockSettingsRepository();
+		flowRepository = mockFlowRepository();
+		dayRecordService = mockDayRecordService();
+		service = new EntryService({ entryRepository, tagRepository, settingsRepository, flowRepository, dayRecordService });
+
+		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
+		vi.mocked(flowRepository.getCurrentFlowWithBucket).mockResolvedValue(null);
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const repoEntry = (overrides: Partial<RepositoryEntry> = {}): RepositoryEntry => ({
+		id: 1,
+		time_bucket_id: 5,
+		user_id: 7,
+		start_time: 0,
+		end_time: 100,
+		description: "old",
+		...overrides,
+	});
+
+	const settings = (fill: Settings["entry_fill_type"]): Settings => ({
+		id: 1,
+		user_id: 7,
+		timezone_id: 1,
+		entry_fill_type: fill,
+		goal_percentage_calculation_type: "weight_per_goal",
+	});
+
+	describe("getEntryById", () => {
+		it("returns null when the entry is missing", async () => {
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(null);
+			expect(await service.getEntryById(1, 7)).toBeNull();
+		});
+
+		it("maps the repository row to a service model", async () => {
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry());
+			expect(await service.getEntryById(1, 7)).toEqual({
+				Id: 1,
+				TimeBucketId: 5,
+				UserId: 7,
+				StartTime: 0,
+				EndTime: 100,
+				Description: "old",
+			});
+		});
+	});
+
+	describe("getEntryViewModelById", () => {
+		it("returns null when the entry is missing", async () => {
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(null);
+			expect(await service.getEntryViewModelById(1, 7)).toBeNull();
+			expect(tagRepository.getEntryTagsByEntryId).not.toHaveBeenCalled();
+		});
+
+		it("returns the edit view with its tag ids", async () => {
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry());
+			vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue([
+				{ id: 1, entry_id: 1, tag_id: 3 },
+				{ id: 2, entry_id: 1, tag_id: 4 },
+			]);
+
+			expect(await service.getEntryViewModelById(1, 7)).toEqual({
+				Id: 1,
+				StartTime: 0,
+				EndTime: 100,
+				Description: "old",
+				TimeBucketId: 5,
+				TagIds: [3, 4],
+			});
+		});
+	});
+
+	describe("getTodayEntries", () => {
+		it("queries by end time when the fill type is end_time", async () => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("end_time"));
+			vi.mocked(entryRepository.getEntriesWithBucketAfterEndTime).mockResolvedValue([]);
+
+			await service.getTodayEntries(7);
+
+			expect(entryRepository.getEntriesWithBucketAfterEndTime).toHaveBeenCalledTimes(1);
+			expect(entryRepository.getEntriesWithBucketAfterStartTime).not.toHaveBeenCalled();
+		});
+
+		it("queries by start time when the fill type is start_time", async () => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("start_time"));
+			vi.mocked(entryRepository.getEntriesWithBucketAfterStartTime).mockResolvedValue([]);
+
+			await service.getTodayEntries(7);
+
+			expect(entryRepository.getEntriesWithBucketAfterStartTime).toHaveBeenCalledTimes(1);
+			expect(entryRepository.getEntriesWithBucketAfterEndTime).not.toHaveBeenCalled();
+		});
+
+		it("clamps the first entry's start time to the day start when the fill type is split_time", async () => {
+			const dayStart = DateTime.fromMillis(NOW_MS).setZone(ZONE).startOf("day").toSeconds();
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("split_time"));
+			vi.mocked(entryRepository.getEntriesWithBucketAfterEndTime).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, start_time: 0, end_time: dayStart + 500, time_bucket_id: 5 }),
+			]);
+
+			const result = await service.getTodayEntries(7);
+
+			expect(result[0]!.StartTime).toBe(dayStart);
+		});
+	});
+
+	describe("getSummaryEntries", () => {
+		it("returns mapped entries with an explicit range and no running flow", async () => {
+			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, start_time: 10, end_time: 70, time_bucket_id: 5 }),
+			]);
+
+			const result = await service.getSummaryEntries(7, {
+				startTime: 0,
+				endTime: 1000,
+				minimumDuration: 30,
+				date: "2026-06-10",
+			});
+
+			expect(result).toHaveLength(1);
+			expect(entryRepository.getEntriesWithBucketByEndTimeRange).toHaveBeenCalledWith(7, 0, 1000, 30);
+		});
+
+		it("appends the running flow when the base date is today", async () => {
+			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
+			vi.mocked(flowRepository.getCurrentFlowWithBucket).mockResolvedValue({
+				flow: { id: 99, user_id: 7, time_bucket_id: 5, description: "live", start_time: 123 },
+				bucket: { id: 5, name: "Work", code: "W", color: "#f00", user_id: 7, deleted: false },
+			});
+
+			const result = await service.getSummaryEntries(7, {
+				startTime: 0,
+				endTime: 9_999_999_999,
+				minimumDuration: 0,
+			} as never);
+
+			expect(result).toHaveLength(1);
+			expect(result[0]).toMatchObject({ Id: 99, StartTime: 123, Description: "live", TimeBucketId: 5 });
+		});
+	});
+
+	describe("searchEntries", () => {
+		it("aggregates total duration, count, and formatted duration", async () => {
+			vi.mocked(entryRepository.searchEntriesWithBucket).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, start_time: 0, end_time: 100 }),
+				buildEntryWithBucket({ id: 2, start_time: 0, end_time: 50 }),
+			]);
+
+			const result = await service.searchEntries(7, {
+				startTime: 0,
+				endTime: 0,
+				minDuration: 0,
+				maxDuration: 0,
+				bucketIds: [],
+				description: null,
+				tagIds: [],
+			});
+
+			expect(result.EntryCount).toBe(2);
+			expect(result.TotalDuration).toBe(150);
+			expect(result.FormattedDuration).toBe("02:30");
+			expect(result.Query).toHaveLength(2);
+		});
+	});
+
+	describe("editEntry", () => {
+		const baseInput = { id: 1, description: "new", timeBucketId: 11, startTime: 500, endTime: 600, newTags: [9] };
+
+		it("returns false when the entry does not exist", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(null);
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", color: "#000", user_id: 7 }]);
+
+			expect(await service.editEntry(7, baseInput)).toBe(false);
+			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the entry belongs to another user", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ user_id: 999 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", color: "#000", user_id: 7 }]);
+
+			expect(await service.editEntry(7, baseInput)).toBe(false);
+			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
+		});
+
+		it("returns false when some requested tags do not belong to the user", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]); // requested [9] but none resolved
+
+			expect(await service.editEntry(7, baseInput)).toBe(false);
+			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
+		});
+
+		it("updates the entry, replaces its tags, and refreshes affected day records", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", color: "#000", user_id: 7 }]);
+
+			const result = await service.editEntry(7, baseInput);
+
+			expect(result).toBe(true);
+			expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, {
+				description: "new",
+				start_time: 500,
+				end_time: 600,
+				time_bucket_id: 11,
+			});
+			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
+			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(1, [9]);
+			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
+			// Every affected-day refresh forces an update.
+			for (const call of vi.mocked(dayRecordService.getDayRecord).mock.calls) {
+				expect(call[2]).toBe(true);
+			}
+		});
+
+		it("falls back to the existing values and skips tag creation when newTags is empty", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+
+			const result = await service.editEntry(7, { id: 1, newTags: [] });
+
+			expect(result).toBe(true);
+			expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, {
+				description: "old",
+				start_time: 0,
+				end_time: 100,
+				time_bucket_id: 5,
+			});
+			expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("splitEntry", () => {
+		const input = { id: 1, splitTimestamp: 60, firstTimeBucketId: 8, secondTimeBucketId: 9 };
+
+		it("returns false when the entry does not exist", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(null);
+			expect(await service.splitEntry(7, input)).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the entry belongs to another user", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ user_id: 999 }));
+			expect(await service.splitEntry(7, input)).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
+		it("creates two entries split at the timestamp, copies tags, and deletes the original", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: 0, end_time: 100, time_bucket_id: 5, description: "old" }));
+			vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue([{ id: 1, entry_id: 1, tag_id: 3 }]);
+			vi.mocked(entryRepository.createEntry).mockResolvedValueOnce(201).mockResolvedValueOnce(202);
+
+			const result = await service.splitEntry(7, input);
+
+			expect(result).toBe(true);
+			expect(entryRepository.createEntry).toHaveBeenNthCalledWith(1, {
+				user_id: 7,
+				time_bucket_id: 5,
+				description: "old",
+				start_time: 0,
+				end_time: 60,
+			});
+			expect(entryRepository.createEntry).toHaveBeenNthCalledWith(2, {
+				user_id: 7,
+				time_bucket_id: 5,
+				description: "old",
+				start_time: 60,
+				end_time: 100,
+			});
+			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(201, [3]);
+			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(202, [3]);
+			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
+			expect(entryRepository.deleteEntryByIdUnscoped).toHaveBeenCalledWith(1);
+			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
+		});
+	});
+
+	describe("deleteEntryById", () => {
+		it("returns false when the entry does not exist", async () => {
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(null);
+
+			expect(await service.deleteEntryById(1, 7)).toBe(false);
+			expect(tagRepository.deleteEntryTagsByEntryId).not.toHaveBeenCalled();
+			expect(entryRepository.deleteEntryById).not.toHaveBeenCalled();
+		});
+
+		it("deletes the entry's tags and the entry when both succeed", async () => {
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry());
+			vi.mocked(tagRepository.deleteEntryTagsByEntryId).mockResolvedValue(true);
+			vi.mocked(entryRepository.deleteEntryById).mockResolvedValue(true);
+
+			expect(await service.deleteEntryById(1, 7)).toBe(true);
+			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
+			expect(entryRepository.deleteEntryById).toHaveBeenCalledWith(1, 7);
+		});
+
+		it("short-circuits and does not delete the entry when tag deletion fails", async () => {
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry());
+			vi.mocked(tagRepository.deleteEntryTagsByEntryId).mockResolvedValue(false);
+
+			expect(await service.deleteEntryById(1, 7)).toBe(false);
+			expect(entryRepository.deleteEntryById).not.toHaveBeenCalled();
+		});
+	});
+});

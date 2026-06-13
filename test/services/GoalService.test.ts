@@ -1,0 +1,326 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { GoalService } from "~~/app/utils/server/services/GoalService";
+import {
+	mockGoalRepository,
+	mockEntryRepository,
+	mockFlowRepository,
+	mockSettingsRepository,
+} from "../helpers/mocks";
+import { buildFullTimeGoal } from "../helpers/fixtures";
+import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
+import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
+import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
+import type { Goal as RepositoryGoal } from "~~/shared/types/repository/Goal";
+import type { GoalInput } from "~~/app/utils/server/services/interfaces/IGoalService";
+
+describe("GoalService", () => {
+	let goalRepository: IGoalRepository;
+	let entryRepository: IEntryRepository;
+	let flowRepository: IFlowRepository;
+	let settingsRepository: ISettingsRepository;
+	let service: GoalService;
+
+	const NOW_MS = Date.parse("2026-06-10T17:00:00.000Z"); // a Wednesday (weekday 3)
+	const NOW_S = Math.floor(NOW_MS / 1000);
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(NOW_MS));
+		goalRepository = mockGoalRepository();
+		entryRepository = mockEntryRepository();
+		flowRepository = mockFlowRepository();
+		settingsRepository = mockSettingsRepository();
+		service = new GoalService({ goalRepository, entryRepository, flowRepository, settingsRepository });
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const repoGoal = (overrides: Partial<RepositoryGoal> = {}): RepositoryGoal => ({
+		id: 1,
+		name: "Goal",
+		code: "G",
+		color: "#fff",
+		user_id: 7,
+		favorite: false,
+		weight: "1",
+		hash: null,
+		...overrides,
+	});
+
+	describe("getActiveGoalsWithRelations", () => {
+		it("uses the unfiltered active-id query when no timestamp is given", async () => {
+			vi.mocked(goalRepository.getActiveGoalIds).mockResolvedValue([1, 2]);
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([]);
+
+			await service.getActiveGoalsWithRelations(7);
+
+			expect(goalRepository.getActiveGoalIds).toHaveBeenCalledWith(7);
+			expect(goalRepository.getActiveGoalIdsAt).not.toHaveBeenCalled();
+			expect(goalRepository.getGoalsWithRelationsByIds).toHaveBeenCalledWith([1, 2]);
+		});
+
+		it("uses the point-in-time query when a timestamp is given", async () => {
+			vi.mocked(goalRepository.getActiveGoalIdsAt).mockResolvedValue([3]);
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([]);
+
+			await service.getActiveGoalsWithRelations(7, 12345);
+
+			expect(goalRepository.getActiveGoalIdsAt).toHaveBeenCalledWith(7, 12345);
+			expect(goalRepository.getActiveGoalIds).not.toHaveBeenCalled();
+			expect(goalRepository.getGoalsWithRelationsByIds).toHaveBeenCalledWith([3]);
+		});
+	});
+
+	describe("getProgress", () => {
+		beforeEach(() => {
+			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({
+				timezoneId: 1,
+				timezoneName: "America/New_York",
+			});
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+			vi.mocked(goalRepository.getActiveGoalIds).mockResolvedValue([1]);
+		});
+
+		it("marks a goal complete when the summed duration falls within the all-days range", async () => {
+			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([
+				{ id: 1, time_bucket_id: 10, user_id: 7, start_time: 0, end_time: 150, description: null },
+			]);
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, bucketIds: [10], ranges: [{ minimum: 100, maximum: 200, time_type: "all_days" }] }),
+			]);
+
+			const result = await service.getProgress(7);
+
+			expect(result).toHaveLength(1);
+			expect(result[0]).toMatchObject({ Status: "complete", Duration: 150, Min: 100, Max: 200, FormattedDuration: "02:30" });
+			expect(flowRepository.getCurrentFlow).toHaveBeenCalledTimes(1);
+		});
+
+		it("marks a goal over when the summed duration exceeds the maximum", async () => {
+			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([
+				{ id: 1, time_bucket_id: 10, user_id: 7, start_time: 0, end_time: 300, description: null },
+			]);
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, bucketIds: [10], ranges: [{ minimum: 100, maximum: 200, time_type: "all_days" }] }),
+			]);
+
+			const result = await service.getProgress(7);
+
+			expect(result[0]!.Status).toBe("over");
+			expect(result[0]!.Duration).toBe(300);
+		});
+
+		it("marks a goal incomplete when below the minimum", async () => {
+			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([
+				{ id: 1, time_bucket_id: 10, user_id: 7, start_time: 0, end_time: 50, description: null },
+			]);
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, bucketIds: [10], ranges: [{ minimum: 100, maximum: 200, time_type: "all_days" }] }),
+			]);
+
+			const result = await service.getProgress(7);
+
+			expect(result[0]!.Status).toBe("incomplete");
+		});
+
+		it("includes the running flow's elapsed time in the goal sum", async () => {
+			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([]);
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue({
+				id: 99,
+				user_id: 7,
+				time_bucket_id: 10,
+				description: null,
+				start_time: NOW_S - 120,
+			});
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, bucketIds: [10], ranges: [{ minimum: 60, maximum: 600, time_type: "all_days" }] }),
+			]);
+
+			const result = await service.getProgress(7);
+
+			// Flow contributes (now - start) = 120 seconds of bucket-10 time.
+			expect(result[0]!.Duration).toBe(120);
+			expect(result[0]!.Status).toBe("complete");
+		});
+	});
+
+	describe("getActiveGoals", () => {
+		it("maps goals with an active period to service models", async () => {
+			vi.mocked(goalRepository.getGoalsWithActivePeriod).mockResolvedValue([repoGoal({ id: 1 }), repoGoal({ id: 2 })]);
+
+			const result = await service.getActiveGoals(7);
+
+			expect(result).toHaveLength(2);
+			expect(result[0]).toEqual({
+				Id: 1,
+				Name: "Goal",
+				Code: "G",
+				Color: "#fff",
+				UserId: 7,
+				Favorite: false,
+				Weight: "1",
+				Hash: null,
+			});
+		});
+	});
+
+	describe("getGoalById", () => {
+		it("returns null when no rows are found", async () => {
+			vi.mocked(goalRepository.getGoalWithBucketsById).mockResolvedValue([]);
+
+			expect(await service.getGoalById(1, 7)).toBeNull();
+		});
+
+		it("collects bucket ids and builds the edit view", async () => {
+			vi.mocked(goalRepository.getGoalWithBucketsById).mockResolvedValue([
+				{ goal: repoGoal({ weight: "2.5" }), bucket: { id: 10, name: "B", code: "B", color: "#000", user_id: 7, deleted: false } },
+				{ goal: repoGoal({ weight: "2.5" }), bucket: { id: 11, name: "C", code: "C", color: "#000", user_id: 7, deleted: false } },
+				{ goal: repoGoal({ weight: "2.5" }), bucket: null },
+			]);
+
+			const result = await service.getGoalById(1, 7);
+
+			expect(result).toEqual({
+				Id: 1,
+				Name: "Goal",
+				Code: "G",
+				Weight: 2.5,
+				Color: "#fff",
+				UserId: 7,
+				Favorite: false,
+				Buckets: [10, 11],
+			});
+		});
+	});
+
+	describe("getGoalRanges", () => {
+		it("returns an empty array when the goal does not exist", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(null);
+
+			expect(await service.getGoalRanges(1, 7)).toEqual([]);
+			expect(goalRepository.getGoalRangesByGoalId).not.toHaveBeenCalled();
+		});
+
+		it("returns an empty array when the goal belongs to another user", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ user_id: 999 }));
+
+			expect(await service.getGoalRanges(1, 7)).toEqual([]);
+			expect(goalRepository.getGoalRangesByGoalId).not.toHaveBeenCalled();
+		});
+
+		it("maps the ranges when the goal is owned", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal());
+			vi.mocked(goalRepository.getGoalRangesByGoalId).mockResolvedValue([
+				{ id: 5, time_goal_id: 1, minimum: 60, maximum: 120, time_type: "all_days" },
+			]);
+
+			const result = await service.getGoalRanges(1, 7);
+
+			expect(result).toEqual([{ Id: 5, TimeGoalId: 1, Minimum: 60, Maximum: 120, TimeType: "all_days" }]);
+		});
+	});
+
+	const goalInput: GoalInput = {
+		name: "New",
+		code: "N",
+		color: "#0f0",
+		weight: 3,
+		favorite: true,
+		buckets: [10, 11],
+		goalRanges: [{ Id: 0, TimeGoalId: 0, Minimum: 60, Maximum: 120, TimeType: "all_days" }],
+	};
+
+	describe("createGoal", () => {
+		it("creates the goal, its buckets, ranges, and an open period", async () => {
+			vi.mocked(goalRepository.createGoal).mockResolvedValue(50);
+
+			const result = await service.createGoal(7, goalInput);
+
+			expect(result).toBe(true);
+			expect(goalRepository.createGoal).toHaveBeenCalledWith({
+				user_id: 7,
+				name: "New",
+				code: "N",
+				color: "#0f0",
+				weight: "3",
+				favorite: true,
+			});
+			expect(goalRepository.createGoalBuckets).toHaveBeenCalledWith(50, [10, 11]);
+			expect(goalRepository.createGoalRanges).toHaveBeenCalledWith(50, [
+				{ minimum: 60, maximum: 120, time_type: "all_days" },
+			]);
+			expect(goalRepository.createGoalPeriod).toHaveBeenCalledWith({
+				time_goal_id: 50,
+				user_id: 7,
+				start_time: NOW_S,
+				end_time: null,
+			});
+		});
+	});
+
+	describe("updateGoal", () => {
+		it("returns false when the goal is missing", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(null);
+
+			expect(await service.updateGoal(7, 1, goalInput)).toBe(false);
+			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the goal belongs to another user", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ user_id: 999 }));
+
+			expect(await service.updateGoal(7, 1, goalInput)).toBe(false);
+			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+		});
+
+		it("ends the old period and re-creates the goal as a new version", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 1 }));
+			vi.mocked(goalRepository.createGoal).mockResolvedValue(60);
+
+			const result = await service.updateGoal(7, 1, goalInput);
+
+			expect(result).toBe(true);
+			expect(goalRepository.endGoalPeriods).toHaveBeenCalledWith(1, NOW_S);
+			expect(goalRepository.createGoal).toHaveBeenCalledTimes(1);
+			expect(goalRepository.createGoalBuckets).toHaveBeenCalledWith(60, [10, 11]);
+			expect(goalRepository.createGoalRanges).toHaveBeenCalledWith(60, [{ minimum: 60, maximum: 120, time_type: "all_days" }]);
+			expect(goalRepository.createGoalPeriod).toHaveBeenCalledWith({
+				time_goal_id: 60,
+				user_id: 7,
+				start_time: NOW_S,
+				end_time: null,
+			});
+		});
+	});
+
+	describe("deleteGoal", () => {
+		it("returns false when the goal belongs to another user", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ user_id: 999 }));
+
+			expect(await service.deleteGoal(1, 7)).toBe(false);
+			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
+		});
+
+		it("ends the goal's periods when owned by the user", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 1, user_id: 7 }));
+
+			const result = await service.deleteGoal(1, 7);
+
+			expect(result).toBe(true);
+			expect(goalRepository.endGoalPeriods).toHaveBeenCalledWith(1, NOW_S);
+		});
+
+		it("still ends periods when the goal row cannot be found (no ownership conflict)", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(null);
+
+			const result = await service.deleteGoal(1, 7);
+
+			expect(result).toBe(true);
+			expect(goalRepository.endGoalPeriods).toHaveBeenCalledWith(1, NOW_S);
+		});
+	});
+});
