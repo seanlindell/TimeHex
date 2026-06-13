@@ -1,9 +1,10 @@
 import { DateTime } from "luxon";
-import type { IPercentageService, WatchDayPercentage } from "./interfaces/IPercentageService";
+import type { IPercentageService, WatchDayPercentage, CalculatedDayPercentage } from "./interfaces/IPercentageService";
 import type { IGoalService } from "./interfaces/IGoalService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
+import formatDuration from "../../formatDuration";
 
 interface PercentageServiceDependencies {
   goalService: IGoalService;
@@ -31,6 +32,20 @@ export class PercentageService implements IPercentageService {
         dayStart = Math.floor(dayStart);
         dayEnd = Math.floor(dayEnd);
 
+        const markIncompleteAsFail =
+            DateTime.now().setZone(finalTimeZone).startOf("day").toSeconds() > date.startOf("day").toSeconds();
+
+        const result = await this.calculateDayPercentageFromRange(userId, date, dayStart, dayEnd, markIncompleteAsFail);
+        return result.totalPercentage;
+    }
+
+    async calculateDayPercentageFromRange(
+        userId: number,
+        date: DateTime,
+        dayStart: number,
+        dayEnd: number,
+        markIncompleteAsFail: boolean,
+    ): Promise<CalculatedDayPercentage> {
         const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, dayEnd, 0);
 
         const dayOfWeek = date.weekday;
@@ -38,14 +53,7 @@ export class PercentageService implements IPercentageService {
 
         const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, Math.floor(date.endOf("day").toSeconds()));
 
-        const goalStatuses: {
-            weight: number;
-            min: number | null;
-            max: number | null;
-            status: string;
-            complete: boolean;
-            duration: number;
-        }[] = [];
+        const goalStatuses: CalculatedDayPercentage["goalStatuses"] = [];
 
         for (const timeGoal of timeGoalData) {
             let sum = 0;
@@ -94,21 +102,23 @@ export class PercentageService implements IPercentageService {
             } else if (timeGoalMaxRange != null && sum > timeGoalMaxRange) {
                 goalStatus = "over";
             }
-            if (
-                goalStatus === "incomplete" &&
-                DateTime.now().setZone(finalTimeZone).startOf("day").toSeconds() >
-                    date.startOf("day").toSeconds()
-            ) {
+
+            if (goalStatus === "incomplete" && markIncompleteAsFail) {
                 goalStatus = "fail";
             }
 
             goalStatuses.push({
+                goalId: timeGoal.id,
+                name: timeGoal.name,
+                code: timeGoal.code,
+                color: timeGoal.color,
                 weight: Number(timeGoal.weight),
                 min: timeGoalMinRange,
                 max: timeGoalMaxRange,
                 status: goalStatus,
                 complete: goalComplete,
                 duration: sum,
+                formattedDuration: formatDuration(sum),
             });
         }
 
@@ -116,7 +126,7 @@ export class PercentageService implements IPercentageService {
         const calculationType = userSettings?.goal_percentage_calculation_type;
 
         if (calculationType === "weight_per_goal") {
-            if (goalStatuses.length === 0) return 0;
+            if (goalStatuses.length === 0) return { totalPercentage: 0, goalStatuses: [] };
             let completedGoals = 0;
             let goalWeightDenominator = 0;
             for (const goal of goalStatuses) {
@@ -131,11 +141,11 @@ export class PercentageService implements IPercentageService {
                     }
                 }
             }
-            return (completedGoals / goalWeightDenominator) * 100;
+            return { totalPercentage: (completedGoals / goalWeightDenominator) * 100, goalStatuses };
         }
 
         if (calculationType === "weight_per_minute") {
-            if (goalStatuses.length === 0) return 0;
+            if (goalStatuses.length === 0) return { totalPercentage: 0, goalStatuses: [] };
             let minimumGoalTime = 0;
             let actualGoalTime = 0;
             for (const goal of goalStatuses) {
@@ -150,10 +160,10 @@ export class PercentageService implements IPercentageService {
                     actualGoalTime += goal.duration * goal.weight;
                 }
             }
-            return (actualGoalTime / minimumGoalTime) * 100;
+            return { totalPercentage: (actualGoalTime / minimumGoalTime) * 100, goalStatuses };
         }
 
-        return 0;
+        return { totalPercentage: 0, goalStatuses: [] };
     }
 
     async getTodayPercentage(userId: number): Promise<number> {
