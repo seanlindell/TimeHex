@@ -1,7 +1,10 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ApiKeyService } from "~~/app/utils/server/services/ApiKeyService";
 import { mockApiKeyRepository } from "../helpers/mocks";
 import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfaces/IApiKeyRepository";
+
+const sha256Hex = (value: string) => createHash("sha256").update(value).digest("hex");
 
 describe("ApiKeyService", () => {
 	let apiKeyRepository: IApiKeyRepository;
@@ -22,8 +25,8 @@ describe("ApiKeyService", () => {
 	describe("getApiKeys", () => {
 		it("maps repository keys to view models", async () => {
 			vi.mocked(apiKeyRepository.getApiKeysByUserId).mockResolvedValue([
-				{ id: 1, user_id: 7, key: "k1", name: "CI", permission: "read_only", created_at: 1000 },
-				{ id: 2, user_id: 7, key: "k2", name: "Script", permission: "edit", created_at: 2000 },
+				{ id: 1, user_id: 7, key_hash: "h1", name: "CI", permission: "read_only", created_at: 1000 },
+				{ id: 2, user_id: 7, key_hash: "h2", name: "Script", permission: "edit", created_at: 2000 },
 			]);
 
 			const result = await service.getApiKeys(7);
@@ -49,21 +52,50 @@ describe("ApiKeyService", () => {
 			expect(apiKeyRepository.createApiKey).not.toHaveBeenCalled();
 		});
 
-		it("creates the key and returns its id plus the generated key value", async () => {
+		it("stores only the hash and returns the plaintext key once", async () => {
 			vi.spyOn(crypto, "randomUUID").mockReturnValue("fixed-uuid-0000-0000-0000-000000000000");
 			vi.mocked(apiKeyRepository.createApiKey).mockResolvedValue(42);
 
 			const result = await service.createApiKey(7, "Key", "edit");
 
+			// The caller gets the plaintext key exactly once...
 			expect(result).toEqual({ Id: 42, Key: "fixed-uuid-0000-0000-0000-000000000000" });
+			// ...but the repository only ever sees the hash, never the plaintext.
+			const expectedHash = sha256Hex("fixed-uuid-0000-0000-0000-000000000000");
+			expect(expectedHash).not.toBe("fixed-uuid-0000-0000-0000-000000000000");
 			expect(apiKeyRepository.createApiKey).toHaveBeenCalledTimes(1);
 			expect(apiKeyRepository.createApiKey).toHaveBeenCalledWith({
 				user_id: 7,
-				key: "fixed-uuid-0000-0000-0000-000000000000",
+				key_hash: expectedHash,
 				name: "Key",
 				permission: "edit",
 				created_at: Date.now(),
 			});
+		});
+	});
+
+	describe("authenticateApiKey", () => {
+		it("returns null and does not hit the repository when the key is empty", async () => {
+			expect(await service.authenticateApiKey("")).toBeNull();
+			expect(apiKeyRepository.getApiKeyAuthByKeyHash).not.toHaveBeenCalled();
+		});
+
+		it("looks up by the hash of the raw key and returns the resolved identity", async () => {
+			const auth = { id: 7, name: "Sam", email: "s@example.com", emailVerified: true, permission: "edit" as const };
+			vi.mocked(apiKeyRepository.getApiKeyAuthByKeyHash).mockResolvedValue(auth);
+
+			const result = await service.authenticateApiKey("raw-secret-key");
+
+			expect(result).toBe(auth);
+			expect(apiKeyRepository.getApiKeyAuthByKeyHash).toHaveBeenCalledTimes(1);
+			expect(apiKeyRepository.getApiKeyAuthByKeyHash).toHaveBeenCalledWith(sha256Hex("raw-secret-key"));
+		});
+
+		it("returns null when no key matches the hash", async () => {
+			vi.mocked(apiKeyRepository.getApiKeyAuthByKeyHash).mockResolvedValue(null);
+
+			expect(await service.authenticateApiKey("unknown")).toBeNull();
+			expect(apiKeyRepository.getApiKeyAuthByKeyHash).toHaveBeenCalledWith(sha256Hex("unknown"));
 		});
 	});
 

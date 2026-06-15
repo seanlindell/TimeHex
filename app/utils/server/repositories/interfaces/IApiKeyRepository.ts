@@ -13,8 +13,8 @@ export interface IApiKeyRepository {
 
     getApiKeysByUserId(userId: number): Promise<ApiKey[]>;
 
-    /** Resolves an API key to its owning user and the key's permission, or null if not found. */
-    getApiKeyAuthByKey(key: string): Promise<ApiKeyAuth | null>;
+    /** Resolves an API key (by its SHA-256 hash) to its owning user and the key's permission, or null if not found. */
+    getApiKeyAuthByKeyHash(keyHash: string): Promise<ApiKeyAuth | null>;
 
     createApiKey(apiKey: Omit<ApiKey, "id">): Promise<number>;
 
