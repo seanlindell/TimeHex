@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import type { ApiKeyView } from "~~/shared/types/view/ApiKeyView";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 import type { IApiKeyService } from "./interfaces/IApiKeyService";
-import type { IApiKeyRepository } from "../repositories/interfaces/IApiKeyRepository";
+import type { IApiKeyRepository, ApiKeyAuth } from "../repositories/interfaces/IApiKeyRepository";
 
 interface ApiKeyServiceDependencies {
   apiKeyRepository: IApiKeyRepository;
@@ -31,11 +32,13 @@ export class ApiKeyService implements IApiKeyService {
             return null;
         }
 
+        // The plaintext key is returned to the caller exactly once below; only
+        // its hash is persisted so a leak of the table never exposes usable keys.
         const newKey = crypto.randomUUID();
 
         const id = await this.apiKeyRepository.createApiKey({
             user_id: userId,
-            key: newKey,
+            key_hash: this.hashKey(newKey),
             name: name,
             permission: permission,
             created_at: Date.now(),
@@ -44,9 +47,20 @@ export class ApiKeyService implements IApiKeyService {
         return { Id: id, Key: newKey };
     }
 
+    async authenticateApiKey(rawKey: string): Promise<ApiKeyAuth | null> {
+        if (!rawKey) return null;
+
+        return await this.apiKeyRepository.getApiKeyAuthByKeyHash(this.hashKey(rawKey));
+    }
+
     async deleteApiKey(userId: number, apiKeyId: number): Promise<boolean> {
         if (!apiKeyId) return false;
 
         return await this.apiKeyRepository.deleteApiKey(apiKeyId, userId);
+    }
+
+    /** SHA-256 (hex) of an API key. Fast and sufficient for high-entropy random tokens. */
+    private hashKey(rawKey: string): string {
+        return createHash("sha256").update(rawKey).digest("hex");
     }
 }

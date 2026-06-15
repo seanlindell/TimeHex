@@ -13,7 +13,7 @@ export class ApiKeyRepository implements IApiKeyRepository {
             .where(eq(apiKeys.user_id, userId));
     }
 
-    async getApiKeyAuthByKey(key: string): Promise<ApiKeyAuth | null> {
+    async getApiKeyAuthByKeyHash(keyHash: string): Promise<ApiKeyAuth | null> {
         const result = await db
             .select({
                 id: users.id,
@@ -24,7 +24,7 @@ export class ApiKeyRepository implements IApiKeyRepository {
             })
             .from(apiKeys)
             .innerJoin(users, eq(apiKeys.user_id, users.id))
-            .where(eq(apiKeys.key, key));
+            .where(eq(apiKeys.key_hash, keyHash));
 
         return result.length > 0 ? result[0]! : null;
     }

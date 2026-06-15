@@ -49,7 +49,9 @@ export const users = pgTable("users", {
 export const apiKeys = pgTable("api_keys", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	user_id: integer().references(() => users.id).notNull(),
-	key: varchar({ length: 255 }).notNull().unique(),
+	// SHA-256 hash (hex) of the API key. The plaintext key is shown to the
+	// user once at creation and never stored.
+	key_hash: varchar({ length: 255 }).notNull().unique(),
 	name: varchar({ length: 255 }).notNull(),
 	permission: apiKeyPermissionEnum().notNull().default("read_only"),
 	created_at: bigint({ mode: "number" }).notNull(),

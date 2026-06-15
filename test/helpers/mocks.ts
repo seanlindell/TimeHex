@@ -25,7 +25,7 @@ import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/
 export function mockApiKeyRepository(): IApiKeyRepository {
 	return {
 		getApiKeysByUserId: vi.fn(),
-		getApiKeyAuthByKey: vi.fn(),
+		getApiKeyAuthByKeyHash: vi.fn(),
 		createApiKey: vi.fn(),
 		deleteApiKey: vi.fn(),
 	};
