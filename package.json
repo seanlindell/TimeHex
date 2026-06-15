@@ -39,6 +39,7 @@
 		"nuxt-authorization": "^0.3.5",
 		"nuxt-charts": "^2.1.4",
 		"pg": "^8.20.0",
+		"rate-limiter-flexible": "^11.2.0",
 		"resend": "^6.10.0",
 		"tailwindcss": "4.1.18",
 		"vue": "latest",
