@@ -1,8 +1,8 @@
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
-// Returned regardless of whether the account exists / is verified, so the
-// response can't be used to enumerate which emails have accounts.
-const GENERIC_MESSAGE = "If an account exists for this email, a password reset link has been sent.";
+// User-facing copy lives in the ResponseObject; Message stays developer/debug
+// focused. Errors are deliberately generic so the response can't be used to
+// enumerate which emails have accounts.
 const RATE_LIMITED_MESSAGE = "Too many requests. Please wait a while before trying again.";
 
 export default defineEventHandler(async (event) => {
@@ -10,17 +10,17 @@ export default defineEventHandler(async (event) => {
     const { email, turnstileToken } = await readBody(event);
 
     if (!email) {
-        return new ActionResult<null>(false, "Email is required", null);
+        return new ActionResult<string>(false, "Email is required", "Please enter your email address.");
     }
 
     if (!turnstileToken) {
-        return new ActionResult<null>(false, "Turnstile token is required", null);
+        return new ActionResult<string>(false, "Turnstile token is required", "Please complete the verification challenge.");
     }
 
     const turnstile = await verifyTurnstileToken(turnstileToken);
 
     if (!turnstile) {
-        return new ActionResult<null>(false, "Invalid turnstile token", null);
+        return new ActionResult<string>(false, "Invalid turnstile token", "Verification failed. Please try again.");
     }
 
     const rateLimitService = event.context.container.resolve("rateLimitService");
@@ -31,20 +31,22 @@ export default defineEventHandler(async (event) => {
     const ip = getRequestIP(event, { xForwardedFor: true }) ?? "unknown";
     const ipLimit = await rateLimitService.consume("forgotPasswordIp", ip);
     if (!ipLimit.Allowed) {
-        return new ActionResult<null>(false, RATE_LIMITED_MESSAGE, null);
+        return new ActionResult<string>(false, "Rate limit exceeded (forgotPasswordIp)", RATE_LIMITED_MESSAGE);
     }
 
     const emailKey = String(email).trim().toLowerCase();
     const emailLimit = await rateLimitService.consume("forgotPasswordEmail", emailKey);
     if (!emailLimit.Allowed) {
-        return new ActionResult<null>(false, RATE_LIMITED_MESSAGE, null);
+        return new ActionResult<string>(false, "Rate limit exceeded (forgotPasswordEmail)", RATE_LIMITED_MESSAGE);
     }
 
     const emailService = event.context.container.resolve("emailService");
 
     // Send the reset email when the account exists and is verified, but ignore
-    // the result: the response must not reveal whether that was the case.
+    // the result: the response must not reveal whether that was the case. The
+    // success UX (a generic confirmation) is handled by the /forgotpasswordsent
+    // page the client navigates to, so no user-facing copy is needed here.
     await emailService.sendPasswordResetEmail(email);
 
-    return new ActionResult<null>(true, GENERIC_MESSAGE, null);
+    return new ActionResult<string | null>(true, "Password reset request processed", null);
 });
