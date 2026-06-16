@@ -39,6 +39,12 @@ export interface IEntryRepository {
         minDuration: number,
     ): Promise<EntryWithBucket[]>;
 
+    getEntriesWithBucketOverlappingRange(
+        userId: number,
+        startTime: number,
+        endTime: number,
+    ): Promise<EntryWithBucket[]>;
+
     getEntriesWithBucketAfterEndTime(userId: number, endTime: number): Promise<EntryWithBucket[]>;
 
     getEntriesWithBucketAfterStartTime(userId: number, startTime: number): Promise<EntryWithBucket[]>;

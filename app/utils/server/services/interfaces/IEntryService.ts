@@ -2,6 +2,7 @@ import type { Entry } from "~~/shared/types/service/Entry";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
+import type { HourlyHeatmapView } from "~~/shared/types/view/HourlyHeatmapView";
 
 /** Query parameters for the entry summary endpoint (any may be absent at runtime). */
 export type SummaryEntriesInput = {
@@ -58,4 +59,11 @@ export interface IEntryService {
   editEntry(userId: number, input: EditEntryInput): Promise<boolean>;
 
   splitEntry(userId: number, input: SplitEntryInput): Promise<boolean>;
+
+  getHourlyBucketHeatmap(
+    userId: number,
+    startTimestamp: number,
+    endTimestamp: number,
+    zone: string,
+  ): Promise<HourlyHeatmapView>;
 }

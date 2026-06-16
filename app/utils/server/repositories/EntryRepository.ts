@@ -74,6 +74,25 @@ export class EntryRepository implements IEntryRepository {
             .orderBy(asc(timeEntries.start_time));
     }
 
+    async getEntriesWithBucketOverlappingRange(
+        userId: number,
+        startTime: number,
+        endTime: number,
+    ): Promise<EntryWithBucket[]> {
+        return await db
+            .select(entryWithBucketColumns)
+            .from(timeEntries)
+            .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
+            .where(
+                and(
+                    eq(timeEntries.user_id, userId),
+                    gt(timeEntries.end_time, startTime),
+                    lt(timeEntries.start_time, endTime),
+                ),
+            )
+            .orderBy(asc(timeEntries.start_time));
+    }
+
     async getEntriesWithBucketAfterEndTime(userId: number, endTime: number): Promise<EntryWithBucket[]> {
         return await db
             .select(entryWithBucketColumns)
