@@ -3,6 +3,7 @@ import type { Entry } from "~~/shared/types/service/Entry";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
+import type { HourlyHeatmapView, HourlyHeatmapBucket } from "~~/shared/types/view/HourlyHeatmapView";
 import type { IEntryRepository, EntryWithBucket } from "../repositories/interfaces/IEntryRepository";
 import type { IEntryService, SummaryEntriesInput, EntrySearchInput, EditEntryInput, SplitEntryInput } from "./interfaces/IEntryService";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
@@ -247,5 +248,93 @@ export class EntryService implements IEntryService {
             && await this.entryRepository.deleteEntryById(entryId, userId);
 
         return deleteEntryTagsResult && deleteEntryResult;
+    }
+
+    async getHourlyBucketHeatmap(
+        userId: number,
+        startTimestamp: number,
+        endTimestamp: number,
+        zone: string,
+    ): Promise<HourlyHeatmapView> {
+        const entries = await this.entryRepository.getEntriesWithBucketOverlappingRange(
+            userId,
+            startTimestamp,
+            endTimestamp,
+        );
+
+        // weeklyTotals[dayIndex 0=Mon..6=Sun][hour 0..23] -> Map<bucketId, seconds>
+        const weeklyTotals: Map<number, number>[][] = Array.from({ length: 7 }, () =>
+            Array.from({ length: 24 }, () => new Map<number, number>()),
+        );
+        const bucketMeta = new Map<number, HourlyHeatmapBucket>();
+
+        for (const entry of entries) {
+            if (entry.time_bucket_id == null) continue;
+            const bucketId = entry.time_bucket_id;
+
+            if (!bucketMeta.has(bucketId)) {
+                bucketMeta.set(bucketId, {
+                    Id: bucketId,
+                    Name: entry.time_bucket_name ?? "Unknown",
+                    Color: entry.time_bucket_color ?? "#888888",
+                });
+            }
+
+            // Clamp the entry to the requested range, then walk it hour-by-hour
+            // in the user's timezone so that time spanning hour/day boundaries is
+            // attributed to each slot it actually occupies.
+            const segmentStart = Math.max(entry.start_time, startTimestamp);
+            const segmentEnd = Math.min(entry.end_time, endTimestamp);
+            if (segmentEnd <= segmentStart) continue;
+
+            let cursor = DateTime.fromSeconds(segmentStart, { zone });
+            const end = DateTime.fromSeconds(segmentEnd, { zone });
+
+            while (cursor < end) {
+                const nextHour = cursor.startOf("hour").plus({ hours: 1 });
+                const sliceEnd = nextHour < end ? nextHour : end;
+                const durationSeconds = sliceEnd.toSeconds() - cursor.toSeconds();
+
+                if (durationSeconds > 0) {
+                    const dayIndex = cursor.weekday - 1; // luxon: 1=Mon..7=Sun
+                    const cell = weeklyTotals[dayIndex]![cursor.hour]!;
+                    cell.set(bucketId, (cell.get(bucketId) ?? 0) + durationSeconds);
+                }
+
+                cursor = nextHour;
+            }
+        }
+
+        const winnerOf = (cell: Map<number, number>): number | null => {
+            let winner: number | null = null;
+            let best = 0;
+            for (const [bucketId, seconds] of cell) {
+                // Ties resolve to the lower bucket id for deterministic output.
+                if (seconds > best || (seconds === best && winner != null && bucketId < winner)) {
+                    best = seconds;
+                    winner = bucketId;
+                }
+            }
+            return winner;
+        };
+
+        const weekly: (number | null)[][] = weeklyTotals.map((dayCells) =>
+            dayCells.map((cell) => winnerOf(cell)),
+        );
+
+        const combined: (number | null)[] = [];
+        for (let hour = 0; hour < 24; hour++) {
+            const combinedCell = new Map<number, number>();
+            for (let day = 0; day < 7; day++) {
+                for (const [bucketId, seconds] of weeklyTotals[day]![hour]!) {
+                    combinedCell.set(bucketId, (combinedCell.get(bucketId) ?? 0) + seconds);
+                }
+            }
+            combined.push(winnerOf(combinedCell));
+        }
+
+        const buckets = Array.from(bucketMeta.values()).sort((a, b) => a.Name.localeCompare(b.Name));
+
+        return { Buckets: buckets, Weekly: weekly, Combined: combined };
     }
 }

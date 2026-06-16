@@ -34,7 +34,41 @@
         <BucketTotalsList :year="currentYear" :month="currentMonth" />
       </div>
 
-      <CalendarGrid :month="currentMonth" :year="currentYear" />
+      <div class="flex items-center justify-center gap-2 mt-4">
+        <h2 class="text-2xl font-h2ld text-center">Goal Completion Calendar</h2>
+        <UIcon
+          name="i-heroicons:chevron-down"
+          size="35"
+          :class="[
+            'transition-transform duration-300 cursor-pointer',
+            calendarOpen ? 'rotate-180' : 'rotate-0'
+          ]"
+          @click="calendarOpen = !calendarOpen"
+        />
+      </div>
+      <UCollapsible :open="calendarOpen" :unmount-on-hide="false">
+        <template #content>
+          <CalendarGrid :month="currentMonth" :year="currentYear" />
+        </template>
+      </UCollapsible>
+
+      <div class="flex items-center justify-center gap-2 mt-4">
+        <h2 class="text-2xl font-h2ld text-center">Hourly Activity Heatmap</h2>
+        <UIcon
+          name="i-heroicons:chevron-down"
+          size="35"
+          :class="[
+            'transition-transform duration-300 cursor-pointer',
+            heatmapOpen ? 'rotate-180' : 'rotate-0'
+          ]"
+          @click="heatmapOpen = !heatmapOpen"
+        />
+      </div>
+      <UCollapsible :open="heatmapOpen" :unmount-on-hide="false">
+        <template #content>
+          <HourlyHeatmap :month="currentMonth" :year="currentYear" :open="heatmapOpen" />
+        </template>
+      </UCollapsible>
     </ClientOnly>
   </div>
 </template>
@@ -44,6 +78,12 @@ import { DateTime } from 'luxon';
 
 const currentMonth = ref(0);
 const currentYear = ref(0);
+
+// Open by default, matching the dashboard's collapsible.
+const calendarOpen = ref(true);
+
+// Closed by default — the heatmap only fetches its data once expanded.
+const heatmapOpen = ref(false);
 
 const monthNames = [
   'January', 'February', 'March', 'April', 'May', 'June',
