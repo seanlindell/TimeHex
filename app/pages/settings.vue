@@ -261,7 +261,7 @@ async function deleteKey(id: number) {
 }
 
 async function startEmailVerification() {
-	const response = await $fetch<IActionResult<null>>(`/api/email/startVerification`, {
+	const response = await $fetch<IActionResult<string | null>>(`/api/email/startVerification`, {
 		method: "POST",
 	});
 
@@ -271,13 +271,13 @@ async function startEmailVerification() {
 }
 
 async function startPasswordReset() {
-	const response = await $fetch<IActionResult<null>>(`/api/email/startResetPassword`, {
+	const response = await $fetch<IActionResult<string | null>>(`/api/email/startResetPassword`, {
 		method: "POST",
 	});
 
 	passwordResetSent.value = true;
 	if (!response.Success) {
-		passwordResetMessage.value = response.Message;
+		passwordResetMessage.value = response.ResponseObject ?? "";
 	}
 }
 

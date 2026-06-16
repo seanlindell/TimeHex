@@ -50,7 +50,7 @@ onMounted(async () => {
 });
 
 async function onSubmit() {
-	const response = await $fetch<IActionResult<null>>("/api/email/forgotPassword", {
+	const response = await $fetch<IActionResult<string | null>>("/api/email/forgotPassword", {
 		method: "POST",
 		body: {
 			token: token.value,
@@ -60,7 +60,7 @@ async function onSubmit() {
 	});
 
 	if (!response.Success) {
-		forgotError.value = response.Message ?? "A forgot password error occurred";
+		forgotError.value = response.ResponseObject ?? "A forgot password error occurred";
 	}
 	else {
 		navigateTo("/forgotpasswordsent");

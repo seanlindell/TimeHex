@@ -211,6 +211,18 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
 	expires_at: bigint({ mode: "number" }).notNull(),
 });
 
+// Storage table for rate-limiter-flexible (RateLimiterPostgres). The library
+// reads and writes this table directly, so it is NOT accessed through the
+// repository/service layer and intentionally has no row/service model. The
+// column shape must match what RateLimiterPostgres expects: key (PK), points,
+// expire. We create it via this migration and pass `tableCreated: true` to the
+// limiter so it never tries to create the table itself at runtime.
+export const rateLimits = pgTable("rate_limits", {
+	key: varchar({ length: 255 }).primaryKey(),
+	points: integer().notNull().default(0),
+	expire: bigint({ mode: "number" }),
+});
+
 export const tags = pgTable("tags", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	name: varchar({ length: 255 }).notNull(),

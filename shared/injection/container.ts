@@ -23,6 +23,7 @@ import type { IDayRecordService } from "../../app/utils/server/services/interfac
 import type { ICompositeService } from "../../app/utils/server/services/interfaces/ICompositeService";
 import type { IEntryService } from "../../app/utils/server/services/interfaces/IEntryService";
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
+import type { IRateLimitService } from "../../app/utils/server/services/interfaces/IRateLimitService";
 import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepository";
 import { BucketRepository } from "../../app/utils/server/repositories/BucketRepository";
 import { DayRecordRepository } from "../../app/utils/server/repositories/DayRecordRepository";
@@ -47,6 +48,7 @@ import { DayRecordService } from "../../app/utils/server/services/DayRecordServi
 import { CompositeService } from "../../app/utils/server/services/CompositeService";
 import { EntryService } from "../../app/utils/server/services/EntryService";
 import { TagService } from "../../app/utils/server/services/TagService";
+import { RateLimitService } from "../../app/utils/server/services/RateLimitService";
 
 // Type map so container.resolve() is fully typed
 export interface AppContainer {
@@ -74,6 +76,7 @@ export interface AppContainer {
   compositeService: ICompositeService;
   entryService: IEntryService;
   tagService: ITagService;
+  rateLimitService: IRateLimitService;
 }
 
 let container: AwilixContainer<AppContainer> | null = null;
@@ -111,6 +114,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     compositeService: asClass(CompositeService).singleton(),
     entryService: asClass(EntryService).singleton(),
     tagService: asClass(TagService).singleton(),
+    rateLimitService: asClass(RateLimitService).singleton(),
   });
 
   return container;
