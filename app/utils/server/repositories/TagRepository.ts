@@ -1,5 +1,5 @@
 import { eq, and, inArray } from "drizzle-orm";
-import { db } from "~~/shared/db";
+import { getDb } from "~~/shared/db";
 import { tags, entryTags, flowTags } from "~~/shared/db/schema";
 import type { ITagRepository } from "./interfaces/ITagRepository";
 import type { Tag } from "~~/shared/types/repository/Tag";
@@ -9,14 +9,14 @@ import type { FlowTag } from "~~/shared/types/repository/FlowTag";
 export class TagRepository implements ITagRepository {
 
     async getAllTags(userId: number): Promise<Tag[]> {
-        return await db
+        return await getDb()
             .select()
             .from(tags)
             .where(eq(tags.user_id, userId));
     }
 
     async getTagById(tagId: number, userId: number): Promise<Tag | null> {
-        const result = await db
+        const result = await getDb()
             .select()
             .from(tags)
             .where(
@@ -30,7 +30,7 @@ export class TagRepository implements ITagRepository {
     }
 
     async getTagByIdUnscoped(tagId: number): Promise<Tag | null> {
-        const result = await db
+        const result = await getDb()
             .select()
             .from(tags)
             .where(eq(tags.id, tagId));
@@ -41,7 +41,7 @@ export class TagRepository implements ITagRepository {
     async getTagsByIds(tagIds: number[], userId: number): Promise<Tag[]> {
         if (tagIds.length === 0) return [];
 
-        return await db
+        return await getDb()
             .select()
             .from(tags)
             .where(
@@ -53,7 +53,7 @@ export class TagRepository implements ITagRepository {
     }
 
     async createTag(tag: Omit<Tag, "id">): Promise<boolean> {
-        await db
+        await getDb()
             .insert(tags)
             .values(tag);
 
@@ -61,7 +61,7 @@ export class TagRepository implements ITagRepository {
     }
 
     async updateTag(tagId: number, fields: Pick<Tag, "name" | "color">): Promise<boolean> {
-        await db
+        await getDb()
             .update(tags)
             .set(fields)
             .where(eq(tags.id, tagId));
@@ -70,7 +70,7 @@ export class TagRepository implements ITagRepository {
     }
 
     async deleteTagById(tagId: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(tags)
             .where(eq(tags.id, tagId));
 
@@ -78,7 +78,7 @@ export class TagRepository implements ITagRepository {
     }
 
     async getEntryTagsByEntryId(entryId: number): Promise<EntryTag[]> {
-        return await db
+        return await getDb()
             .select()
             .from(entryTags)
             .where(eq(entryTags.entry_id, entryId));
@@ -87,7 +87,7 @@ export class TagRepository implements ITagRepository {
     async createEntryTags(entryId: number, tagIds: number[]): Promise<boolean> {
         if (tagIds.length === 0) return true;
 
-        await db
+        await getDb()
             .insert(entryTags)
             .values(
                 tagIds.map((tagId) => ({
@@ -100,7 +100,7 @@ export class TagRepository implements ITagRepository {
     }
 
     async deleteEntryTagsByEntryId(entryId: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(entryTags)
             .where(eq(entryTags.entry_id, entryId));
 
@@ -108,7 +108,7 @@ export class TagRepository implements ITagRepository {
     }
 
     async deleteEntryTagsByTagId(tagId: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(entryTags)
             .where(eq(entryTags.tag_id, tagId));
 
@@ -116,7 +116,7 @@ export class TagRepository implements ITagRepository {
     }
 
     async getFlowTagsByFlowId(flowId: number): Promise<FlowTag[]> {
-        return await db
+        return await getDb()
             .select()
             .from(flowTags)
             .where(eq(flowTags.flow_id, flowId));
@@ -125,7 +125,7 @@ export class TagRepository implements ITagRepository {
     async createFlowTags(flowId: number, tagIds: number[]): Promise<boolean> {
         if (tagIds.length === 0) return true;
 
-        await db
+        await getDb()
             .insert(flowTags)
             .values(
                 tagIds.map((tagId) => ({
@@ -138,7 +138,7 @@ export class TagRepository implements ITagRepository {
     }
 
     async deleteFlowTagsByFlowId(flowId: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(flowTags)
             .where(eq(flowTags.flow_id, flowId));
 
@@ -146,7 +146,7 @@ export class TagRepository implements ITagRepository {
     }
 
     async deleteFlowTagsByTagId(tagId: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(flowTags)
             .where(eq(flowTags.tag_id, tagId));
 

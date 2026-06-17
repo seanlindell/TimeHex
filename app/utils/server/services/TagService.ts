@@ -1,17 +1,21 @@
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ITagService } from "./interfaces/ITagService";
+import type { ITransactionManager } from "../interfaces/ITransactionManager";
 
 interface TagServiceDependencies {
   tagRepository: ITagRepository;
+  transactionManager: ITransactionManager;
 }
 
 export class TagService implements ITagService {
 
     private tagRepository: ITagRepository;
+    private transactionManager: ITransactionManager;
 
-    constructor({ tagRepository }: TagServiceDependencies) {
+    constructor({ tagRepository, transactionManager }: TagServiceDependencies) {
         this.tagRepository = tagRepository;
+        this.transactionManager = transactionManager;
     }
 
     async getAllTags(userId: number): Promise<Tag[]> {
@@ -59,9 +63,11 @@ export class TagService implements ITagService {
         const existingTag = await this.tagRepository.getTagByIdUnscoped(tagId);
         if (existingTag == null || existingTag.user_id !== userId) return false;
 
-        await this.tagRepository.deleteEntryTagsByTagId(tagId);
-        await this.tagRepository.deleteFlowTagsByTagId(tagId);
-        await this.tagRepository.deleteTagById(tagId);
+        await this.transactionManager.run(async () => {
+            await this.tagRepository.deleteEntryTagsByTagId(tagId);
+            await this.tagRepository.deleteFlowTagsByTagId(tagId);
+            await this.tagRepository.deleteTagById(tagId);
+        });
 
         return true;
     }

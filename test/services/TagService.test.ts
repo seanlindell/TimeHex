@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { TagService } from "~~/app/utils/server/services/TagService";
-import { mockTagRepository } from "../helpers/mocks";
+import { mockTagRepository, mockTransactionManager } from "../helpers/mocks";
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
 import type { Tag as RepositoryTag } from "~~/shared/types/repository/Tag";
 
@@ -10,7 +10,7 @@ describe("TagService", () => {
 
 	beforeEach(() => {
 		tagRepository = mockTagRepository();
-		service = new TagService({ tagRepository });
+		service = new TagService({ tagRepository, transactionManager: mockTransactionManager() });
 	});
 
 	const repoTag = (id: number): RepositoryTag => ({

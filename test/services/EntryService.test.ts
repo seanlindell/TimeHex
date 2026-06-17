@@ -7,6 +7,7 @@ import {
 	mockSettingsRepository,
 	mockFlowRepository,
 	mockDayRecordService,
+	mockTransactionManager,
 } from "../helpers/mocks";
 import { buildEntryWithBucket } from "../helpers/fixtures";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
@@ -14,6 +15,7 @@ import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/IDayRecordService";
+import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { Entry as RepositoryEntry } from "~~/shared/types/repository/Entry";
 import type { Settings } from "~~/shared/types/repository/Settings";
 
@@ -25,6 +27,7 @@ describe("EntryService", () => {
 	let settingsRepository: ISettingsRepository;
 	let flowRepository: IFlowRepository;
 	let dayRecordService: IDayRecordService;
+	let transactionManager: ITransactionManager;
 	let service: EntryService;
 
 	const NOW_MS = Date.parse("2026-06-13T17:00:00.000Z");
@@ -37,7 +40,8 @@ describe("EntryService", () => {
 		settingsRepository = mockSettingsRepository();
 		flowRepository = mockFlowRepository();
 		dayRecordService = mockDayRecordService();
-		service = new EntryService({ entryRepository, tagRepository, settingsRepository, flowRepository, dayRecordService });
+		transactionManager = mockTransactionManager();
+		service = new EntryService({ entryRepository, tagRepository, settingsRepository, flowRepository, dayRecordService, transactionManager });
 
 		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 		vi.mocked(flowRepository.getCurrentFlowWithBucket).mockResolvedValue(null);
@@ -244,6 +248,7 @@ describe("EntryService", () => {
 			});
 			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(1, [9]);
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
 			// Every affected-day refresh forces an update.
 			for (const call of vi.mocked(dayRecordService.getDayRecord).mock.calls) {
@@ -309,6 +314,7 @@ describe("EntryService", () => {
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(202, [3]);
 			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
 			expect(entryRepository.deleteEntryByIdUnscoped).toHaveBeenCalledWith(1);
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
 		});
 	});

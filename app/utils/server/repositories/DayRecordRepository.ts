@@ -1,5 +1,5 @@
 import { eq, and } from "drizzle-orm";
-import { db } from "~~/shared/db";
+import { getDb } from "~~/shared/db";
 import { dayRecords, dayRecordGoalInstances, timeGoals } from "~~/shared/db/schema";
 import type { IDayRecordRepository, DayRecordGoalInstanceWithGoal } from "./interfaces/IDayRecordRepository";
 import type { DayRecord } from "~~/shared/types/repository/DayRecord";
@@ -8,7 +8,7 @@ import type { DayRecordGoalInstance } from "~~/shared/types/repository/DayRecord
 export class DayRecordRepository implements IDayRecordRepository {
 
     async getDayRecordByDate(userId: number, date: string): Promise<DayRecord | null> {
-        const result = await db
+        const result = await getDb()
             .select()
             .from(dayRecords)
             .where(
@@ -22,7 +22,7 @@ export class DayRecordRepository implements IDayRecordRepository {
     }
 
     async createDayRecord(record: Omit<DayRecord, "id">): Promise<number> {
-        const inserted = await db
+        const inserted = await getDb()
             .insert(dayRecords)
             .values(record)
             .returning({ id: dayRecords.id });
@@ -31,7 +31,7 @@ export class DayRecordRepository implements IDayRecordRepository {
     }
 
     async deleteDayRecord(dayRecordId: number, userId: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(dayRecords)
             .where(
                 and(
@@ -44,7 +44,7 @@ export class DayRecordRepository implements IDayRecordRepository {
     }
 
     async getDayRecordGoalInstancesWithGoal(dayRecordId: number): Promise<DayRecordGoalInstanceWithGoal[]> {
-        return await db
+        return await getDb()
             .select({
                 name: timeGoals.name,
                 code: timeGoals.code,
@@ -62,7 +62,7 @@ export class DayRecordRepository implements IDayRecordRepository {
     async createDayRecordGoalInstances(instances: Omit<DayRecordGoalInstance, "id">[]): Promise<boolean> {
         if (instances.length === 0) return true;
 
-        await db
+        await getDb()
             .insert(dayRecordGoalInstances)
             .values(instances);
 
@@ -70,7 +70,7 @@ export class DayRecordRepository implements IDayRecordRepository {
     }
 
     async deleteDayRecordGoalInstances(dayRecordId: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(dayRecordGoalInstances)
             .where(eq(dayRecordGoalInstances.day_record_id, dayRecordId));
 

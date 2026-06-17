@@ -1,5 +1,5 @@
 import { eq, and } from "drizzle-orm";
-import { db } from "~~/shared/db";
+import { getDb } from "~~/shared/db";
 import { apiKeys, users } from "~~/shared/db/schema";
 import type { IApiKeyRepository, ApiKeyAuth } from "./interfaces/IApiKeyRepository";
 import type { ApiKey } from "~~/shared/types/repository/ApiKey";
@@ -7,14 +7,14 @@ import type { ApiKey } from "~~/shared/types/repository/ApiKey";
 export class ApiKeyRepository implements IApiKeyRepository {
 
     async getApiKeysByUserId(userId: number): Promise<ApiKey[]> {
-        return await db
+        return await getDb()
             .select()
             .from(apiKeys)
             .where(eq(apiKeys.user_id, userId));
     }
 
     async getApiKeyAuthByKeyHash(keyHash: string): Promise<ApiKeyAuth | null> {
-        const result = await db
+        const result = await getDb()
             .select({
                 id: users.id,
                 name: users.username,
@@ -30,7 +30,7 @@ export class ApiKeyRepository implements IApiKeyRepository {
     }
 
     async createApiKey(apiKey: Omit<ApiKey, "id">): Promise<number> {
-        const inserted = await db
+        const inserted = await getDb()
             .insert(apiKeys)
             .values(apiKey)
             .returning({ id: apiKeys.id });
@@ -39,7 +39,7 @@ export class ApiKeyRepository implements IApiKeyRepository {
     }
 
     async deleteApiKey(apiKeyId: number, userId: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(apiKeys)
             .where(
                 and(

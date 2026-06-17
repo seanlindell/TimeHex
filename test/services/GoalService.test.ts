@@ -5,12 +5,14 @@ import {
 	mockEntryRepository,
 	mockFlowRepository,
 	mockSettingsRepository,
+	mockTransactionManager,
 } from "../helpers/mocks";
 import { buildFullTimeGoal } from "../helpers/fixtures";
 import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
+import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { Goal as RepositoryGoal } from "~~/shared/types/repository/Goal";
 import type { GoalInput } from "~~/app/utils/server/services/interfaces/IGoalService";
 
@@ -19,6 +21,7 @@ describe("GoalService", () => {
 	let entryRepository: IEntryRepository;
 	let flowRepository: IFlowRepository;
 	let settingsRepository: ISettingsRepository;
+	let transactionManager: ITransactionManager;
 	let service: GoalService;
 
 	const NOW_MS = Date.parse("2026-06-10T17:00:00.000Z"); // a Wednesday (weekday 3)
@@ -31,7 +34,8 @@ describe("GoalService", () => {
 		entryRepository = mockEntryRepository();
 		flowRepository = mockFlowRepository();
 		settingsRepository = mockSettingsRepository();
-		service = new GoalService({ goalRepository, entryRepository, flowRepository, settingsRepository });
+		transactionManager = mockTransactionManager();
+		service = new GoalService({ goalRepository, entryRepository, flowRepository, settingsRepository, transactionManager });
 	});
 
 	afterEach(() => {
@@ -258,6 +262,7 @@ describe("GoalService", () => {
 				start_time: NOW_S,
 				end_time: null,
 			});
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 		});
 	});
 
@@ -294,6 +299,14 @@ describe("GoalService", () => {
 				start_time: NOW_S,
 				end_time: null,
 			});
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
+		});
+
+		it("does not open a transaction when validation fails", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(null);
+
+			expect(await service.updateGoal(7, 1, goalInput)).toBe(false);
+			expect(transactionManager.run).not.toHaveBeenCalled();
 		});
 	});
 
