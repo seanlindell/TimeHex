@@ -30,9 +30,25 @@
         </button>
       </div>
 
-      <div class="text-center md:text-lg md:font-medium py-2">
-        <BucketTotalsList :year="currentYear" :month="currentMonth" />
+      <div class="flex items-center justify-center gap-2 mt-4">
+        <h2 class="text-2xl font-h2ld text-center">Bucket Summaries</h2>
+        <UIcon
+          name="i-heroicons:chevron-down"
+          size="35"
+          :class="[
+            'transition-transform duration-300 cursor-pointer',
+            summariesOpen ? 'rotate-180' : 'rotate-0'
+          ]"
+          @click="summariesOpen = !summariesOpen"
+        />
       </div>
+      <UCollapsible :open="summariesOpen" :unmount-on-hide="false">
+        <template #content>
+          <div class="text-center md:text-lg md:font-medium py-2">
+            <BucketTotalsList :year="currentYear" :month="currentMonth" />
+          </div>
+        </template>
+      </UCollapsible>
 
       <div class="flex items-center justify-center gap-2 mt-4">
         <h2 class="text-2xl font-h2ld text-center">Goal Completion Calendar</h2>
@@ -80,6 +96,7 @@ const currentMonth = ref(0);
 const currentYear = ref(0);
 
 // Open by default, matching the dashboard's collapsible.
+const summariesOpen = ref(true);
 const calendarOpen = ref(true);
 
 // Closed by default — the heatmap only fetches its data once expanded.

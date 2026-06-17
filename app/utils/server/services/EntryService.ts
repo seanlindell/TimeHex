@@ -296,7 +296,7 @@ export class EntryService implements IEntryService {
                 const durationSeconds = sliceEnd.toSeconds() - cursor.toSeconds();
 
                 if (durationSeconds > 0) {
-                    const dayIndex = cursor.weekday - 1; // luxon: 1=Mon..7=Sun
+                    const dayIndex = cursor.weekday % 7; // luxon 1=Mon..7=Sun -> 0=Sun..6=Sat
                     const cell = weeklyTotals[dayIndex]![cursor.hour]!;
                     cell.set(bucketId, (cell.get(bucketId) ?? 0) + durationSeconds);
                 }
