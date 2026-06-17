@@ -1,11 +1,13 @@
 <template>
   <div class="p-4 sm:p-6">
     <!-- View toggle -->
-    <div class="flex items-center justify-between gap-4 pb-4">
-      <p class="text-sm text-muted">
-        Most frequently tracked bucket per hour
+    <div class="pb-4">
+      <p class="text-center text-sm text-muted">
+        Most Frequently Tracked Bucket Per Hour
       </p>
-      <USwitch v-model="splitByDay" label="Split by day" />
+      <div class="flex justify-center pt-3">
+        <USwitch v-model="splitByDay" label="Split by day" />
+      </div>
     </div>
 
     <!-- Loading -->
@@ -24,6 +26,7 @@
     <!-- Heatmap -->
     <template v-else>
       <div
+        ref="gridEl"
         class="grid gap-0.5"
         :class="splitByDay ? 'w-full' : 'mx-auto max-w-[220px]'"
         :style="{ gridTemplateColumns: `auto repeat(${columnCount}, minmax(0, 1fr))` }"
@@ -49,9 +52,9 @@
             v-for="col in columnCount"
             :key="`cell-${hour - 1}-${col - 1}`"
             class="h-3 rounded-sm sm:h-4"
-            :class="cellBucketId(hour - 1, col - 1) == null ? 'bg-elevated' : ''"
+            :class="cellBucketId(hour - 1, col - 1) == null ? 'bg-elevated' : 'cursor-pointer'"
             :style="cellStyle(cellBucketId(hour - 1, col - 1))"
-            :title="cellTitle(hour - 1, col - 1)"
+            @click="onCellClick($event, hour - 1, col - 1)"
           />
         </template>
       </div>
@@ -71,6 +74,25 @@
         </div>
       </div>
     </template>
+
+    <!-- Tooltip shown when a cell is clicked -->
+    <div
+      v-if="tooltip"
+      ref="tooltipEl"
+      :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }"
+      class="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-md border border-default bg-default px-3 py-2 shadow-lg"
+    >
+      <div class="flex items-center gap-2">
+        <span
+          class="h-3 w-3 shrink-0 rounded-full"
+          :style="{ backgroundColor: tooltip.color }"
+        />
+        <span class="whitespace-nowrap font-medium text-default">{{ tooltip.name }}</span>
+      </div>
+      <div class="whitespace-nowrap pt-0.5 text-sm text-muted">
+        {{ tooltip.time }}
+      </div>
+    </div>
   </div>
 </template>
 
@@ -84,12 +106,22 @@ const props = defineProps<{
   open: boolean;
 }>();
 
-const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const dayFullLabels = [
+  'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
+];
 
 const splitByDay = ref(true);
 const loading = ref(false);
 const data = ref<HourlyHeatmapView | null>(null);
 let loadedKey = '';
+
+const gridEl = ref<HTMLElement | null>(null);
+const tooltipEl = ref<HTMLElement | null>(null);
+const tooltip = ref<{ x: number; y: number; name: string; color: string; time: string } | null>(null);
+
+// Dismiss the tooltip on any click that is not on a heatmap cell.
+onClickOutside(tooltipEl, () => { tooltip.value = null; }, { ignore: [gridEl] });
 
 const monthKey = computed(() => `${props.year}-${props.month}`);
 const hasData = computed(() => (data.value?.Buckets.length ?? 0) > 0);
@@ -120,6 +152,7 @@ async function loadHeatmap() {
   const end = monthStart.endOf('month').toISODate();
   if (start == null || end == null) return;
 
+  tooltip.value = null;
   loading.value = true;
   try {
     data.value = await $fetch<HourlyHeatmapView>(
@@ -139,6 +172,9 @@ watch(
   { immediate: true },
 );
 
+// Switching views moves the cells, so a lingering tooltip would be misplaced.
+watch(splitByDay, () => { tooltip.value = null; });
+
 function cellBucketId(hour: number, colIndex: number): number | null {
   if (data.value == null) return null;
   return splitByDay.value
@@ -153,9 +189,7 @@ function cellStyle(bucketId: number | null) {
 
 function hourLabel(hour: number): string {
   if (hour % 3 !== 0) return '';
-  const period = hour < 12 ? 'am' : 'pm';
-  const display = hour % 12 === 0 ? 12 : hour % 12;
-  return `${display}${period}`;
+  return formatHour(hour);
 }
 
 function formatHour(hour: number): string {
@@ -164,11 +198,25 @@ function formatHour(hour: number): string {
   return `${display}${period}`;
 }
 
-function cellTitle(hour: number, colIndex: number): string {
+function cellTimeLabel(hour: number, colIndex: number): string {
+  const range = `${formatHour(hour)} – ${formatHour((hour + 1) % 24)}`;
+  return splitByDay.value ? `${dayFullLabels[colIndex]} · ${range}` : range;
+}
+
+function onCellClick(event: MouseEvent, hour: number, colIndex: number) {
   const bucketId = cellBucketId(hour, colIndex);
-  if (bucketId == null) return '';
-  const name = nameById.value.get(bucketId) ?? 'Unknown';
-  const range = `${formatHour(hour)}–${formatHour((hour + 1) % 24)}`;
-  return splitByDay.value ? `${dayLabels[colIndex]} ${range} · ${name}` : `${range} · ${name}`;
+  if (bucketId == null) {
+    tooltip.value = null;
+    return;
+  }
+
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  tooltip.value = {
+    x: rect.left + rect.width / 2,
+    y: rect.top - 8,
+    name: nameById.value.get(bucketId) ?? 'Unknown',
+    color: colorById.value.get(bucketId) ?? '#888888',
+    time: cellTimeLabel(hour, colIndex),
+  };
 }
 </script>

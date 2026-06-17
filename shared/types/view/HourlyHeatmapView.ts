@@ -9,7 +9,7 @@ export type HourlyHeatmapBucket = {
  * The most frequently running bucket for each hour of the day in a month.
  *
  * `Weekly[dayIndex][hour]` is the id of the bucket with the most logged time in
- * that day-of-week/hour slot (dayIndex 0 = Monday … 6 = Sunday, hour 0–23), or
+ * that day-of-week/hour slot (dayIndex 0 = Sunday … 6 = Saturday, hour 0–23), or
  * `null` when nothing was logged. `Combined[hour]` is the same winner computed
  * across every day of the week (the single-column view).
  */
