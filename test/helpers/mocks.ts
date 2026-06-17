@@ -14,6 +14,7 @@ import type { IGoalService } from "~~/app/utils/server/services/interfaces/IGoal
 import type { IPercentageService } from "~~/app/utils/server/services/interfaces/IPercentageService";
 import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
 import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/IDayRecordService";
+import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 
 /**
  * Each factory returns a fully-mocked implementation of the corresponding
@@ -194,5 +195,16 @@ export function mockTimezoneService(): ITimezoneService {
 export function mockDayRecordService(): IDayRecordService {
 	return {
 		getDayRecord: vi.fn(),
+	};
+}
+
+/**
+ * A transaction manager that simply runs the callback inline — no real database
+ * transaction is opened. This lets the wrapped repository writes execute (and be
+ * asserted on) exactly as they would outside a transaction.
+ */
+export function mockTransactionManager(): ITransactionManager {
+	return {
+		run: vi.fn((work: () => Promise<unknown>) => work()) as ITransactionManager["run"],
 	};
 }

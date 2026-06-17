@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { FlowService } from "~~/app/utils/server/services/FlowService";
-import { mockFlowRepository, mockBucketRepository, mockEntryRepository, mockTagRepository } from "../helpers/mocks";
+import { mockFlowRepository, mockBucketRepository, mockEntryRepository, mockTagRepository, mockTransactionManager } from "../helpers/mocks";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
@@ -25,7 +25,7 @@ describe("FlowService", () => {
 		bucketRepository = mockBucketRepository();
 		entryRepository = mockEntryRepository();
 		tagRepository = mockTagRepository();
-		service = new FlowService({ flowRepository, bucketRepository, entryRepository, tagRepository });
+		service = new FlowService({ flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager: mockTransactionManager() });
 		vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
 	});
 

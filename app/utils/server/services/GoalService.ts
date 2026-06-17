@@ -10,6 +10,7 @@ import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
+import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import formatDuration from "../../formatDuration";
 
 interface GoalServiceDependencies {
@@ -17,6 +18,7 @@ interface GoalServiceDependencies {
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
   settingsRepository: ISettingsRepository;
+  transactionManager: ITransactionManager;
 }
 
 export class GoalService implements IGoalService {
@@ -25,12 +27,14 @@ export class GoalService implements IGoalService {
     private entryRepository: IEntryRepository;
     private flowRepository: IFlowRepository;
     private settingsRepository: ISettingsRepository;
+    private transactionManager: ITransactionManager;
 
-    constructor({ goalRepository, entryRepository, flowRepository, settingsRepository }: GoalServiceDependencies) {
+    constructor({ goalRepository, entryRepository, flowRepository, settingsRepository, transactionManager }: GoalServiceDependencies) {
         this.goalRepository = goalRepository;
         this.entryRepository = entryRepository;
         this.flowRepository = flowRepository;
         this.settingsRepository = settingsRepository;
+        this.transactionManager = transactionManager;
     }
 
     async getActiveGoalsWithRelations(userId: number, timestamp?: number): Promise<fullTimeGoalType[]> {
@@ -189,31 +193,33 @@ export class GoalService implements IGoalService {
     }
 
     async createGoal(userId: number, input: GoalInput): Promise<boolean> {
-        const goalId = await this.goalRepository.createGoal({
-            user_id: userId,
-            name: input.name,
-            code: input.code,
-            color: input.color,
-            weight: String(input.weight),
-            favorite: input.favorite,
-        });
+        await this.transactionManager.run(async () => {
+            const goalId = await this.goalRepository.createGoal({
+                user_id: userId,
+                name: input.name,
+                code: input.code,
+                color: input.color,
+                weight: String(input.weight),
+                favorite: input.favorite,
+            });
 
-        await this.goalRepository.createGoalBuckets(goalId, input.buckets);
+            await this.goalRepository.createGoalBuckets(goalId, input.buckets);
 
-        await this.goalRepository.createGoalRanges(
-            goalId,
-            input.goalRanges.map((range) => ({
-                minimum: range.Minimum,
-                maximum: range.Maximum,
-                time_type: range.TimeType,
-            })),
-        );
+            await this.goalRepository.createGoalRanges(
+                goalId,
+                input.goalRanges.map((range) => ({
+                    minimum: range.Minimum,
+                    maximum: range.Maximum,
+                    time_type: range.TimeType,
+                })),
+            );
 
-        await this.goalRepository.createGoalPeriod({
-            time_goal_id: goalId,
-            user_id: userId,
-            start_time: Math.floor(Date.now() / 1000),
-            end_time: null,
+            await this.goalRepository.createGoalPeriod({
+                time_goal_id: goalId,
+                user_id: userId,
+                start_time: Math.floor(Date.now() / 1000),
+                end_time: null,
+            });
         });
 
         return true;
@@ -223,33 +229,35 @@ export class GoalService implements IGoalService {
         const existingGoal = await this.goalRepository.getGoalByIdUnscoped(goalId);
         if (existingGoal == null || existingGoal.user_id !== userId) return false;
 
-        await this.goalRepository.endGoalPeriods(existingGoal.id, Math.floor(Date.now() / 1000));
+        await this.transactionManager.run(async () => {
+            await this.goalRepository.endGoalPeriods(existingGoal.id, Math.floor(Date.now() / 1000));
 
-        const newGoalId = await this.goalRepository.createGoal({
-            user_id: userId,
-            name: input.name,
-            code: input.code,
-            color: input.color,
-            weight: String(input.weight),
-            favorite: input.favorite,
-        });
+            const newGoalId = await this.goalRepository.createGoal({
+                user_id: userId,
+                name: input.name,
+                code: input.code,
+                color: input.color,
+                weight: String(input.weight),
+                favorite: input.favorite,
+            });
 
-        await this.goalRepository.createGoalBuckets(newGoalId, input.buckets);
+            await this.goalRepository.createGoalBuckets(newGoalId, input.buckets);
 
-        await this.goalRepository.createGoalRanges(
-            newGoalId,
-            input.goalRanges.map((range) => ({
-                minimum: range.Minimum,
-                maximum: range.Maximum,
-                time_type: range.TimeType,
-            })),
-        );
+            await this.goalRepository.createGoalRanges(
+                newGoalId,
+                input.goalRanges.map((range) => ({
+                    minimum: range.Minimum,
+                    maximum: range.Maximum,
+                    time_type: range.TimeType,
+                })),
+            );
 
-        await this.goalRepository.createGoalPeriod({
-            time_goal_id: newGoalId,
-            user_id: userId,
-            start_time: Math.floor(Date.now() / 1000),
-            end_time: null,
+            await this.goalRepository.createGoalPeriod({
+                time_goal_id: newGoalId,
+                user_id: userId,
+                start_time: Math.floor(Date.now() / 1000),
+                end_time: null,
+            });
         });
 
         return true;

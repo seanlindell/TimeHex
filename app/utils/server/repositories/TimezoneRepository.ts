@@ -1,5 +1,5 @@
 import { eq, and, lt, desc } from "drizzle-orm";
-import { db } from "~~/shared/db";
+import { getDb } from "~~/shared/db";
 import { timeZones, userTimezoneHistory } from "~~/shared/db/schema";
 import type { ITimezoneRepository } from "./interfaces/ITimezoneRepository";
 import type { Timezone } from "~~/shared/types/repository/Timezone";
@@ -8,13 +8,13 @@ import type { UserTimezoneHistory } from "~~/shared/types/repository/UserTimezon
 export class TimezoneRepository implements ITimezoneRepository {
 
     async getAllTimezones(): Promise<Timezone[]> {
-        return await db
+        return await getDb()
             .select()
             .from(timeZones);
     }
 
     async getTimezoneByName(name: string): Promise<Timezone | null> {
-        const result = await db
+        const result = await getDb()
             .select()
             .from(timeZones)
             .where(eq(timeZones.name, name));
@@ -23,7 +23,7 @@ export class TimezoneRepository implements ITimezoneRepository {
     }
 
     async getMostRecentTimezoneNameBefore(userId: number, timestamp: number): Promise<string | null> {
-        const result = await db
+        const result = await getDb()
             .select({
                 timezoneName: timeZones.name,
             })
@@ -42,7 +42,7 @@ export class TimezoneRepository implements ITimezoneRepository {
     }
 
     async createTimezoneHistory(history: Omit<UserTimezoneHistory, "id">): Promise<boolean> {
-        await db
+        await getDb()
             .insert(userTimezoneHistory)
             .values(history);
 

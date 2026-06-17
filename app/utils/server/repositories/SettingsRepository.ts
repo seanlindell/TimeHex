@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db } from "~~/shared/db";
+import { getDb } from "~~/shared/db";
 import { settings, timeZones, users } from "~~/shared/db/schema";
 import type { ISettingsRepository, UserTimezone, UserSettingsView } from "./interfaces/ISettingsRepository";
 import type { Settings } from "~~/shared/types/repository/Settings";
@@ -7,7 +7,7 @@ import type { Settings } from "~~/shared/types/repository/Settings";
 export class SettingsRepository implements ISettingsRepository {
 
     async getSettingsByUserId(userId: number): Promise<Settings | null> {
-        const result = await db
+        const result = await getDb()
             .select()
             .from(settings)
             .where(eq(settings.user_id, userId));
@@ -16,7 +16,7 @@ export class SettingsRepository implements ISettingsRepository {
     }
 
     async getUserTimezone(userId: number): Promise<UserTimezone | null> {
-        const result = await db
+        const result = await getDb()
             .select({
                 timezoneId: settings.timezone_id,
                 timezoneName: timeZones.name,
@@ -29,7 +29,7 @@ export class SettingsRepository implements ISettingsRepository {
     }
 
     async getUserSettingsView(userId: number): Promise<UserSettingsView | null> {
-        const result = await db
+        const result = await getDb()
             .select({
                 username: users.username,
                 email: users.email,
@@ -46,7 +46,7 @@ export class SettingsRepository implements ISettingsRepository {
     }
 
     async createSettings(newSettings: Omit<Settings, "id" | "goal_percentage_calculation_type">): Promise<boolean> {
-        await db
+        await getDb()
             .insert(settings)
             .values(newSettings);
 
@@ -57,7 +57,7 @@ export class SettingsRepository implements ISettingsRepository {
         userId: number,
         fields: Partial<Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type">>,
     ): Promise<boolean> {
-        await db
+        await getDb()
             .update(settings)
             .set(fields)
             .where(eq(settings.user_id, userId));

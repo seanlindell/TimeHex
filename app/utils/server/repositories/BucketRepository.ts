@@ -1,5 +1,5 @@
 import { eq, and } from "drizzle-orm";
-import { db } from "~~/shared/db";
+import { getDb } from "~~/shared/db";
 import { timeBuckets } from "~~/shared/db/schema";
 import type { IBucketRepository } from "./interfaces/IBucketRepository";
 import type { Bucket } from "~~/shared/types/repository/Bucket";
@@ -7,7 +7,7 @@ import type { Bucket } from "~~/shared/types/repository/Bucket";
 export class BucketRepository implements IBucketRepository {
 
     async createBucket(bucket: Omit<Bucket, "id" | "deleted">): Promise<boolean> {
-        await db
+        await getDb()
             .insert(timeBuckets)
             .values(bucket);
 
@@ -15,7 +15,7 @@ export class BucketRepository implements IBucketRepository {
     }
 
     async getActiveBuckets(userId: number): Promise<Bucket[]> {
-        return await db
+        return await getDb()
             .select()
             .from(timeBuckets)
             .where(
@@ -28,7 +28,7 @@ export class BucketRepository implements IBucketRepository {
     }
 
     async getDeletedBuckets(userId: number): Promise<Bucket[]> {
-        return await db
+        return await getDb()
             .select()
             .from(timeBuckets)
             .where(
@@ -41,7 +41,7 @@ export class BucketRepository implements IBucketRepository {
     }
 
     async getBucketById(bucketId: number, userId: number): Promise<Bucket | null> {
-        const buckets = await db
+        const buckets = await getDb()
             .select()
             .from(timeBuckets)
             .where(
@@ -55,7 +55,7 @@ export class BucketRepository implements IBucketRepository {
     }
 
     async getActiveBucketById(bucketId: number, userId: number): Promise<Bucket | null> {
-        const buckets = await db
+        const buckets = await getDb()
             .select()
             .from(timeBuckets)
             .where(
@@ -70,7 +70,7 @@ export class BucketRepository implements IBucketRepository {
     }
 
     async getBucketByIdUnscoped(bucketId: number): Promise<Bucket | null> {
-        const buckets = await db
+        const buckets = await getDb()
             .select()
             .from(timeBuckets)
             .where(eq(timeBuckets.id, bucketId));
@@ -79,7 +79,7 @@ export class BucketRepository implements IBucketRepository {
     }
 
     async getBucketByCode(userId: number, code: string): Promise<Bucket | null> {
-        const buckets = await db
+        const buckets = await getDb()
             .select()
             .from(timeBuckets)
             .where(
@@ -93,7 +93,7 @@ export class BucketRepository implements IBucketRepository {
     }
 
     async updateBucket(bucketId: number, fields: Pick<Bucket, "name" | "code" | "color">): Promise<boolean> {
-        await db
+        await getDb()
             .update(timeBuckets)
             .set(fields)
             .where(eq(timeBuckets.id, bucketId));
@@ -102,7 +102,7 @@ export class BucketRepository implements IBucketRepository {
     }
 
     async softDeleteBucket(bucketId: number, userId: number): Promise<boolean> {
-        await db
+        await getDb()
             .update(timeBuckets)
             .set({ deleted: true })
             .where(

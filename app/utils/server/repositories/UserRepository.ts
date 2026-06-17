@@ -1,5 +1,5 @@
 import { eq, and, or, not } from "drizzle-orm";
-import { db } from "~~/shared/db";
+import { getDb } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
 import type { IUserRepository, CreateUserInput } from "./interfaces/IUserRepository";
 import type { User } from "~~/shared/types/repository/User";
@@ -7,7 +7,7 @@ import type { User } from "~~/shared/types/repository/User";
 export class UserRepository implements IUserRepository {
 
     async createUser(user: CreateUserInput): Promise<number> {
-        const inserted = await db
+        const inserted = await getDb()
             .insert(users)
             .values(user)
             .returning({ id: users.id });
@@ -16,7 +16,7 @@ export class UserRepository implements IUserRepository {
     }
 
     async getUserById(userId: number): Promise<User | null> {
-        const result = await db
+        const result = await getDb()
             .select()
             .from(users)
             .where(eq(users.id, userId));
@@ -25,7 +25,7 @@ export class UserRepository implements IUserRepository {
     }
 
     async getUserByEmail(email: string): Promise<User | null> {
-        const result = await db
+        const result = await getDb()
             .select()
             .from(users)
             .where(eq(users.email, email));
@@ -34,7 +34,7 @@ export class UserRepository implements IUserRepository {
     }
 
     async getUsersByEmailOrGoogleId(email: string, googleId: string): Promise<User[]> {
-        return await db
+        return await getDb()
             .select()
             .from(users)
             .where(
@@ -46,7 +46,7 @@ export class UserRepository implements IUserRepository {
     }
 
     async getOtherUserByEmail(email: string, excludeUserId: number): Promise<User[]> {
-        return await db
+        return await getDb()
             .select()
             .from(users)
             .where(
@@ -61,7 +61,7 @@ export class UserRepository implements IUserRepository {
         userId: number,
         fields: Pick<User, "username" | "email" | "email_verified">,
     ): Promise<boolean> {
-        await db
+        await getDb()
             .update(users)
             .set(fields)
             .where(eq(users.id, userId));
@@ -70,7 +70,7 @@ export class UserRepository implements IUserRepository {
     }
 
     async updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean> {
-        await db
+        await getDb()
             .update(users)
             .set({ google_id: googleId })
             .where(eq(users.id, userId));
@@ -79,7 +79,7 @@ export class UserRepository implements IUserRepository {
     }
 
     async setEmailVerified(userId: number, verified: boolean): Promise<boolean> {
-        await db
+        await getDb()
             .update(users)
             .set({ email_verified: verified })
             .where(eq(users.id, userId));
@@ -88,7 +88,7 @@ export class UserRepository implements IUserRepository {
     }
 
     async updatePassword(userId: number, password: string): Promise<boolean> {
-        await db
+        await getDb()
             .update(users)
             .set({ password: password })
             .where(eq(users.id, userId));

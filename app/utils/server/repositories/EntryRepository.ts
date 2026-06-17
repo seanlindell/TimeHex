@@ -1,5 +1,5 @@
 import { eq, and, gt, lt, asc, ilike, inArray, sql } from "drizzle-orm";
-import { db } from "~~/shared/db";
+import { getDb } from "~~/shared/db";
 import { timeEntries, timeBuckets, entryTags } from "~~/shared/db/schema";
 import type { IEntryRepository, EntryWithBucket, EntrySearchFilters } from "./interfaces/IEntryRepository";
 import type { Entry } from "~~/shared/types/repository/Entry";
@@ -19,7 +19,7 @@ const entryWithBucketColumns = {
 export class EntryRepository implements IEntryRepository {
 
     async getEntryById(entryId: number, userId: number): Promise<Entry | null> {
-        const entry = await db
+        const entry = await getDb()
             .select()
             .from(timeEntries)
             .where(
@@ -33,7 +33,7 @@ export class EntryRepository implements IEntryRepository {
     }
 
     async getEntryByIdUnscoped(entryId: number): Promise<Entry | null> {
-        const entry = await db
+        const entry = await getDb()
             .select()
             .from(timeEntries)
             .where(eq(timeEntries.id, entryId));
@@ -42,7 +42,7 @@ export class EntryRepository implements IEntryRepository {
     }
 
     async getEntriesAfterEndTime(userId: number, endTime: number): Promise<Entry[]> {
-        return await db
+        return await getDb()
             .select()
             .from(timeEntries)
             .where(
@@ -59,7 +59,7 @@ export class EntryRepository implements IEntryRepository {
         endTime: number,
         minDuration: number,
     ): Promise<EntryWithBucket[]> {
-        return await db
+        return await getDb()
             .select(entryWithBucketColumns)
             .from(timeEntries)
             .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
@@ -79,7 +79,7 @@ export class EntryRepository implements IEntryRepository {
         startTime: number,
         endTime: number,
     ): Promise<EntryWithBucket[]> {
-        return await db
+        return await getDb()
             .select(entryWithBucketColumns)
             .from(timeEntries)
             .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
@@ -94,7 +94,7 @@ export class EntryRepository implements IEntryRepository {
     }
 
     async getEntriesWithBucketAfterEndTime(userId: number, endTime: number): Promise<EntryWithBucket[]> {
-        return await db
+        return await getDb()
             .select(entryWithBucketColumns)
             .from(timeEntries)
             .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
@@ -108,7 +108,7 @@ export class EntryRepository implements IEntryRepository {
     }
 
     async getEntriesWithBucketAfterStartTime(userId: number, startTime: number): Promise<EntryWithBucket[]> {
-        return await db
+        return await getDb()
             .select(entryWithBucketColumns)
             .from(timeEntries)
             .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
@@ -141,7 +141,7 @@ export class EntryRepository implements IEntryRepository {
             conditions.push(inArray(entryTags.tag_id, filters.tagIds));
         }
 
-        return await db
+        return await getDb()
             .select(entryWithBucketColumns)
             .from(timeEntries)
             .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
@@ -156,7 +156,7 @@ export class EntryRepository implements IEntryRepository {
         startTimestamp: number,
         endTimestamp: number,
     ): Promise<bucketTotalType[]> {
-        return await db
+        return await getDb()
             .select({
                 time_bucket_id: timeEntries.time_bucket_id,
                 name: timeBuckets.name,
@@ -178,7 +178,7 @@ export class EntryRepository implements IEntryRepository {
     }
 
     async createEntry(entry: Omit<Entry, "id">): Promise<number> {
-        const inserted = await db
+        const inserted = await getDb()
             .insert(timeEntries)
             .values(entry)
             .returning({ id: timeEntries.id });
@@ -190,7 +190,7 @@ export class EntryRepository implements IEntryRepository {
         entryId: number,
         fields: Pick<Entry, "description" | "start_time" | "end_time" | "time_bucket_id">,
     ): Promise<boolean> {
-        await db
+        await getDb()
             .update(timeEntries)
             .set(fields)
             .where(eq(timeEntries.id, entryId));
@@ -199,7 +199,7 @@ export class EntryRepository implements IEntryRepository {
     }
 
     async deleteEntryById(entryId: number, userId: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(timeEntries)
             .where(
                 and(
@@ -212,7 +212,7 @@ export class EntryRepository implements IEntryRepository {
     }
 
     async deleteEntryByIdUnscoped(entryId: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(timeEntries)
             .where(eq(timeEntries.id, entryId));
 

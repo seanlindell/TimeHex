@@ -1,5 +1,5 @@
 import { eq, or, lte } from "drizzle-orm";
-import { db } from "~~/shared/db";
+import { getDb } from "~~/shared/db";
 import { emailVerificationTokens } from "~~/shared/db/schema";
 import type { IEmailVerificationTokenRepository } from "./interfaces/IEmailVerificationTokenRepository";
 import type { EmailVerificationToken } from "~~/shared/types/repository/EmailVerificationToken";
@@ -7,7 +7,7 @@ import type { EmailVerificationToken } from "~~/shared/types/repository/EmailVer
 export class EmailVerificationTokenRepository implements IEmailVerificationTokenRepository {
 
     async getTokenByToken(token: string): Promise<EmailVerificationToken | null> {
-        const result = await db
+        const result = await getDb()
             .select()
             .from(emailVerificationTokens)
             .where(eq(emailVerificationTokens.token, token));
@@ -16,7 +16,7 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
     }
 
     async createToken(token: Omit<EmailVerificationToken, "id">): Promise<boolean> {
-        await db
+        await getDb()
             .insert(emailVerificationTokens)
             .values(token);
 
@@ -24,7 +24,7 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
     }
 
     async deleteExpiredOrById(tokenId: number, currentTime: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(emailVerificationTokens)
             .where(
                 or(

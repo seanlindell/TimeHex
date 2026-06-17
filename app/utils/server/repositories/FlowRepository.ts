@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db } from "~~/shared/db";
+import { getDb } from "~~/shared/db";
 import { timeFlows, timeBuckets } from "~~/shared/db/schema";
 import type { IFlowRepository, FlowWithBucket } from "./interfaces/IFlowRepository";
 import type { Flow } from "~~/shared/types/repository/Flow";
@@ -7,7 +7,7 @@ import type { Flow } from "~~/shared/types/repository/Flow";
 export class FlowRepository implements IFlowRepository {
 
     async getCurrentFlow(userId: number): Promise<Flow | null> {
-        const flows = await db
+        const flows = await getDb()
             .select()
             .from(timeFlows)
             .where(eq(timeFlows.user_id, userId));
@@ -16,7 +16,7 @@ export class FlowRepository implements IFlowRepository {
     }
 
     async getCurrentFlowWithBucket(userId: number): Promise<FlowWithBucket | null> {
-        const rows = await db
+        const rows = await getDb()
             .select()
             .from(timeFlows)
             .where(eq(timeFlows.user_id, userId))
@@ -32,7 +32,7 @@ export class FlowRepository implements IFlowRepository {
     }
 
     async createFlow(flow: Omit<Flow, "id">): Promise<number> {
-        const inserted = await db
+        const inserted = await getDb()
             .insert(timeFlows)
             .values(flow)
             .returning({ id: timeFlows.id });
@@ -44,7 +44,7 @@ export class FlowRepository implements IFlowRepository {
         flowId: number,
         fields: Partial<Pick<Flow, "description" | "start_time" | "time_bucket_id">>,
     ): Promise<boolean> {
-        await db
+        await getDb()
             .update(timeFlows)
             .set(fields)
             .where(eq(timeFlows.id, flowId));
@@ -56,7 +56,7 @@ export class FlowRepository implements IFlowRepository {
         userId: number,
         fields: { description: string | null; start_time?: number; time_bucket_id: number },
     ): Promise<number | null> {
-        const updated = await db
+        const updated = await getDb()
             .update(timeFlows)
             .set({
                 description: fields.description,
@@ -70,7 +70,7 @@ export class FlowRepository implements IFlowRepository {
     }
 
     async deleteCurrentFlow(userId: number): Promise<boolean> {
-        await db
+        await getDb()
             .delete(timeFlows)
             .where(eq(timeFlows.user_id, userId));
 
