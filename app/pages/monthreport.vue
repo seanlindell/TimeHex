@@ -30,16 +30,18 @@
         </button>
       </div>
 
-      <div class="flex items-center justify-center gap-2 mt-4">
+      <div
+        class="flex items-center justify-center gap-2 mt-4 cursor-pointer select-none"
+        @click="summariesOpen = !summariesOpen"
+      >
         <h2 class="text-2xl font-h2ld text-center">Bucket Summaries</h2>
         <UIcon
           name="i-heroicons:chevron-down"
           size="35"
           :class="[
-            'transition-transform duration-300 cursor-pointer',
+            'transition-transform duration-300',
             summariesOpen ? 'rotate-180' : 'rotate-0'
           ]"
-          @click="summariesOpen = !summariesOpen"
         />
       </div>
       <UCollapsible :open="summariesOpen" :unmount-on-hide="false">
@@ -50,16 +52,18 @@
         </template>
       </UCollapsible>
 
-      <div class="flex items-center justify-center gap-2 mt-4">
+      <div
+        class="flex items-center justify-center gap-2 mt-4 cursor-pointer select-none"
+        @click="calendarOpen = !calendarOpen"
+      >
         <h2 class="text-2xl font-h2ld text-center">Goal Completion Calendar</h2>
         <UIcon
           name="i-heroicons:chevron-down"
           size="35"
           :class="[
-            'transition-transform duration-300 cursor-pointer',
+            'transition-transform duration-300',
             calendarOpen ? 'rotate-180' : 'rotate-0'
           ]"
-          @click="calendarOpen = !calendarOpen"
         />
       </div>
       <UCollapsible :open="calendarOpen" :unmount-on-hide="false">
@@ -68,16 +72,18 @@
         </template>
       </UCollapsible>
 
-      <div class="flex items-center justify-center gap-2 mt-4">
+      <div
+        class="flex items-center justify-center gap-2 mt-4 cursor-pointer select-none"
+        @click="heatmapOpen = !heatmapOpen"
+      >
         <h2 class="text-2xl font-h2ld text-center">Hourly Activity Heatmap</h2>
         <UIcon
           name="i-heroicons:chevron-down"
           size="35"
           :class="[
-            'transition-transform duration-300 cursor-pointer',
+            'transition-transform duration-300',
             heatmapOpen ? 'rotate-180' : 'rotate-0'
           ]"
-          @click="heatmapOpen = !heatmapOpen"
         />
       </div>
       <UCollapsible :open="heatmapOpen" :unmount-on-hide="false">
