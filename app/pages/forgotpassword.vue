@@ -49,15 +49,22 @@ onMounted(async () => {
     loading.value = false;
 });
 
+const { run } = useApi();
+
 async function onSubmit() {
-	const response = await $fetch<IActionResult<string | null>>("/api/email/forgotPassword", {
-		method: "POST",
-		body: {
-			token: token.value,
-			email: email.value,
-            turnstileToken: turnstileToken.value
-		},
-	});
+	const response = await run(
+		() => $fetch<IActionResult<string | null>>("/api/email/forgotPassword", {
+			method: "POST",
+			body: {
+				token: token.value,
+				email: email.value,
+				turnstileToken: turnstileToken.value
+			},
+		}),
+		{ pending: submitting, errorTitle: "Couldn't send reset email" }
+	);
+
+	if (!response) return;
 
 	if (!response.Success) {
 		forgotError.value = response.ResponseObject ?? "A forgot password error occurred";

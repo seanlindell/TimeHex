@@ -96,6 +96,8 @@ import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 const loading = ref(true);
 const submitting = ref(false);
 
+const { run } = useApi();
+
 const route = useRoute();
 const router = useRouter();
 
@@ -191,25 +193,22 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
-	submitting.value = true;
-
-	let response;
-	if (!event.data.id) {
-		response = await $fetch<IActionResult<null>>("/api/goal/create", {
-			method: "POST",
-			body: {
-				name: event.data.name,
-				code: event.data.code,
-				color: event.data.color,
-				weight: event.data.weight,
-				favorite: event.data.favorite,
-				buckets: event.data.buckets,
-				goalRanges: event.data.timeGoalRanges,
-			},
-		});
-	}
-	if (event.data.id) {
-		response = await $fetch<IActionResult<null>>("/api/goal/edit", {
+	const response = await run(async () => {
+		if (!event.data.id) {
+			return await $fetch<IActionResult<null>>("/api/goal/create", {
+				method: "POST",
+				body: {
+					name: event.data.name,
+					code: event.data.code,
+					color: event.data.color,
+					weight: event.data.weight,
+					favorite: event.data.favorite,
+					buckets: event.data.buckets,
+					goalRanges: event.data.timeGoalRanges,
+				},
+			});
+		}
+		return await $fetch<IActionResult<null>>("/api/goal/edit", {
 			method: "POST",
 			body: {
 				id: event.data.id,
@@ -222,12 +221,11 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				goalRanges: event.data.timeGoalRanges,
 			},
 		});
-	}
+	}, { pending: submitting, errorTitle: "Couldn't save goal" });
 
 	if (response?.Success) {
 		router.back();
 	}
-	submitting.value = false;
 }
 
 watch(goalType, async (newGoalType, oldGoalType) => {
@@ -282,25 +280,26 @@ function setRandomColor() {
 }
 
 async function deleteGoal() {
-	const response = await $fetch<IActionResult<null>>("/api/goal/delete", {
-		method: "POST",
-		body: {
-			id: formState.id,
-		},
-	});
+	const response = await run(
+		() => $fetch<IActionResult<null>>("/api/goal/delete", {
+			method: "POST",
+			body: {
+				id: formState.id,
+			},
+		}),
+		{ errorTitle: "Couldn't delete goal" }
+	);
 
-	if (response.Success) {
+	if (response?.Success) {
 		router.back();
 	}
 }
 
-onMounted(async () => {
+onMounted(() => run(async () => {
 	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
 	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
 
 	if (!route.params.id) {
-
-		loading.value = false;
 		goalType.value = "alldays";
 
 		formState.timeGoalRanges.push({
@@ -356,9 +355,7 @@ onMounted(async () => {
 	if (includesDeletedBucket) {
 		includeDeletedBuckets.value = true;
 	}
-
-	loading.value = false;
-});
+}, { pending: loading, errorTitle: "Couldn't load goal" }));
 
 function getBucketValue(bucketId: number | undefined) {
 	if (bucketId == null) return null;

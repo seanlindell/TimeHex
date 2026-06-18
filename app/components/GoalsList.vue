@@ -24,7 +24,9 @@
 <script setup lang="ts">
 import type { Goal } from "~~/shared/types/service/Goal";
 
-const { data: goals } = useFetch<Goal[]>("/api/goal/all");
+const { watchFetchError } = useApi();
+const { data: goals, error: goalsError } = useFetch<Goal[]>("/api/goal/all");
+watchFetchError(goalsError, "Couldn't load goals");
 
 const iconSize = computed(() => (window !== undefined && window.innerWidth > 768 ? 50 : 25));
 

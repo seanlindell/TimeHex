@@ -139,6 +139,8 @@ const queryResults = ref<QueryResultView | null>(null);
 const submitting = ref(false);
 const loading = ref(true);
 
+const { run } = useApi();
+
 const { width } = useWindowSize();
 const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
 
@@ -182,24 +184,25 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
-	submitting.value = true;
 	entriesPannelOpen.value = false;
 
-	const response = await $fetch<QueryResultView>("/api/query/custom", {
-		method: "GET",
-		params: {
-			start: event.data.startTime,
-			end: event.data.endTime,
-			bucketIds: event.data.timeBucketIds,
-			description: event.data.description,
-			minDuration: event.data.minDuration,
-			maxDuration: event.data.maxDuration,
-			tagIds: event.data.tagIds
-		}
-	});
+	const response = await run(
+		() => $fetch<QueryResultView>("/api/query/custom", {
+			method: "GET",
+			params: {
+				start: event.data.startTime,
+				end: event.data.endTime,
+				bucketIds: event.data.timeBucketIds,
+				description: event.data.description,
+				minDuration: event.data.minDuration,
+				maxDuration: event.data.maxDuration,
+				tagIds: event.data.tagIds
+			}
+		}),
+		{ pending: submitting, errorTitle: "Couldn't run query" }
+	);
 
-	queryResults.value = response;
-	submitting.value = false;
+	if (response) queryResults.value = response;
 }
 
 function hexToRgb(hex: string | null) {
@@ -293,13 +296,12 @@ watch(formState, (newValue: Schema) => {
 	sessionStorage.setItem("customQuery", JSON.stringify(newValue));
 });
 
-onMounted(async () => {
-	loading.value = true;
+onMounted(() => run(async () => {
 	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
 	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
 
 	activeTags.value = await $fetch<Tag[]>("/api/tag/all");
-	
+
 	if (sessionStorage.getItem("includeDeletedBucketsInCustomQuery") != null) {
 		includeDeletedBuckets.value = sessionStorage.getItem("includeDeletedBucketsInCustomQuery") == "true";
 	}
@@ -317,9 +319,7 @@ onMounted(async () => {
 		formState.tagIds = parsedFormstate.tagIds;
 		formState.tagIds = formState.tagIds.filter((tag) => activeTags.value.find((activeTag) => activeTag.Id === tag));
 	}
-
-	loading.value = false;
-});
+}, { pending: loading, errorTitle: "Couldn't load custom query" }));
 
 </script>
 

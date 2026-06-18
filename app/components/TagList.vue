@@ -18,7 +18,9 @@
 <script setup lang="ts">
 import type { Tag } from "~~/shared/types/service/Tag";
 
-const { data: tags } = useFetch<Tag[]>("/api/tag/all");
+const { watchFetchError } = useApi();
+const { data: tags, error: tagsError } = useFetch<Tag[]>("/api/tag/all");
+watchFetchError(tagsError, "Couldn't load tags");
 
 const { width } = useWindowSize();
 

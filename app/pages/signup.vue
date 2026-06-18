@@ -54,19 +54,26 @@ const retypePassword = ref("");
 const turnstileToken = ref("");
 const signupError = ref<string | null>(null);
 
+const { run } = useApi();
+
 async function onSubmit() {
-	const response = await $fetch<IActionResult<null>>("/api/auth/signup", {
-		method: "POST",
-		body: {
-			username: username.value,
-			email: email.value,
-			password: password.value,
-			retypePassword: retypePassword.value,
-			// invitationCode: invitationCode.value,
-			timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-			turnstileToken: turnstileToken.value,
-		},
-	});
+	const response = await run(
+		() => $fetch<IActionResult<null>>("/api/auth/signup", {
+			method: "POST",
+			body: {
+				username: username.value,
+				email: email.value,
+				password: password.value,
+				retypePassword: retypePassword.value,
+				// invitationCode: invitationCode.value,
+				timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+				turnstileToken: turnstileToken.value,
+			},
+		}),
+		{ errorTitle: "Couldn't sign up" }
+	);
+
+	if (!response) return;
 
 	if (!response.Success) {
 		signupError.value = response.Message ?? "A signup error occurred";

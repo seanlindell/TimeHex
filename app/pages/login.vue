@@ -54,15 +54,22 @@ const rememberMe = ref(false);
 
 const signInError = ref<string | null>(query.error as string || null);
 
+const { run } = useApi();
+
 async function login() {
-	const response = await $fetch<IActionResult<null>>("/api/auth/login", {
-		method: "POST",
-		body: {
-			email: email.value,
-			password: password.value,
-			rememberMe: rememberMe.value
-		},
-	});
+	const response = await run(
+		() => $fetch<IActionResult<null>>("/api/auth/login", {
+			method: "POST",
+			body: {
+				email: email.value,
+				password: password.value,
+				rememberMe: rememberMe.value
+			},
+		}),
+		{ errorTitle: "Couldn't sign in" }
+	);
+
+	if (!response) return;
 
 	if (response.Success) {
 		window.location.href = "/dashboard";
@@ -70,7 +77,6 @@ async function login() {
 	else {
 		signInError.value = response.Message ?? "A login error occurred";
 	}
-
 }
 </script>
 

@@ -76,8 +76,12 @@ import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
-const { data: buckets } = useFetch<Bucket[]>("/api/bucket/all");
-const { data: availableTags } = useFetch<Tag[]>("/api/tag/all");
+const { run, watchFetchError } = useApi();
+
+const { data: buckets, error: bucketsError } = useFetch<Bucket[]>("/api/bucket/all");
+watchFetchError(bucketsError, "Couldn't load buckets");
+const { data: availableTags, error: tagsError } = useFetch<Tag[]>("/api/tag/all");
+watchFetchError(tagsError, "Couldn't load tags");
 
 function formatTwoDigits(number: number) {
 	return number.toString().padStart(2, "0");
@@ -86,7 +90,8 @@ function formatTwoDigits(number: number) {
 const timeStamp = useTimestamp();
 const currentTab = ref("");
 
-const { data, refresh } = await useFetch<CurrentFlowView>("/api/flow/current");
+const { data, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current");
+watchFetchError(flowError, "Couldn't load current timer");
 
 const open = ref(false);
 const description = ref("");
@@ -167,60 +172,69 @@ const displayTime = computed(() => {
 async function startNewTimer(bucketId: number) {
 	updateSubmitted.value = true;
 
-	await $fetch<IActionResult<null>>("/api/flow/new", {
-		method: "POST",
-		body: {
-			timeBucketId: bucketId,
-			description: description.value,
-			newTags: chosenTagIds.value,
-		},
-	});
+	await run(async () => {
+		await $fetch<IActionResult<null>>("/api/flow/new", {
+			method: "POST",
+			body: {
+				timeBucketId: bucketId,
+				description: description.value,
+				newTags: chosenTagIds.value,
+			},
+		});
 
-	open.value = false;
+		open.value = false;
 
-	await refreshNuxtData();
+		await refreshNuxtData();
+	}, { errorTitle: "Couldn't start timer" });
 }
 
 async function replaceTimerBucket(bucketId: number) {
 	updateSubmitted.value = true;
 
-	await $fetch<IActionResult<null>>("/api/flow/replace", {
-		method: "POST",
-		body: {
-			timeBucketId: bucketId,
-			description: description.value,
-			newTags: chosenTagIds.value,
-		},
-	});
+	await run(async () => {
+		await $fetch<IActionResult<null>>("/api/flow/replace", {
+			method: "POST",
+			body: {
+				timeBucketId: bucketId,
+				description: description.value,
+				newTags: chosenTagIds.value,
+			},
+		});
 
-	open.value = false;
+		open.value = false;
 
-	await refreshNuxtData();
+		await refreshNuxtData();
+	}, { errorTitle: "Couldn't update timer" });
 }
 
 async function updateTimerDescriptionOrTags(description: string, tags: number[]) {
 	updateSubmitted.value = true;
 
-	await $fetch<IActionResult<null>>("/api/flow/replace", {
-		method: "POST",
-		body: {
-			timeBucketId: data?.value?.TimeBucketId,
-			description: description,
-			newTags: tags,
-		},
-	});
+	await run(async () => {
+		await $fetch<IActionResult<null>>("/api/flow/replace", {
+			method: "POST",
+			body: {
+				timeBucketId: data?.value?.TimeBucketId,
+				description: description,
+				newTags: tags,
+			},
+		});
 
-	await refreshNuxtData();
+		await refreshNuxtData();
+	}, { errorTitle: "Couldn't update timer" });
 }
 
 async function stopFlow() {
 	updateSubmitted.value = true;
 
-	await $fetch<IActionResult<null>>("/api/flow/stop", {
-		method: "POST",
-	});
+	await run(async () => {
+		await $fetch<IActionResult<null>>("/api/flow/stop", {
+			method: "POST",
+		});
 
-	await refreshNuxtData();
+		await refreshNuxtData();
+	}, { errorTitle: "Couldn't stop timer" });
+
 	updateSubmitted.value = false;
 }
 

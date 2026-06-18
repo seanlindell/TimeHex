@@ -44,9 +44,14 @@ const daysInMonth = computed(() => {
   return totalDays
 });
 
+const { run } = useApi();
+
 const bucketTotals = asyncComputed(async () => {
-  const response = await $fetch<BucketTotalView[]>("/api/bucket/totals?startDate=" + startDate.value + "&endDate=" + endDate.value);
-  return response.toSorted((a, b) => b.TotalDuration - a.TotalDuration);
+  const response = await run(
+    () => $fetch<BucketTotalView[]>("/api/bucket/totals?startDate=" + startDate.value + "&endDate=" + endDate.value),
+    { errorTitle: "Couldn't load bucket totals" },
+  );
+  return (response ?? []).toSorted((a, b) => b.TotalDuration - a.TotalDuration);
 });
 
 

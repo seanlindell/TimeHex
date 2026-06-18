@@ -76,6 +76,8 @@ const props = defineProps<{
 // Reactive state
 const today = DateTime.now(); // TODO: This should be in the user's saved timezone
 
+const { run } = useApi();
+
 const loading = ref(false);
 
 const startDate = computed(() => {
@@ -106,9 +108,12 @@ const dayRecords = computedAsync(async () => {
   const start = startDate.value.toISODate();
   const end = endDate.value.toISODate();
 
-  const results = await $fetch<dayRecordType[]>("/api/record/days?startDate=" + start + "&endDate=" + end);
+  const results = await run(
+    () => $fetch<dayRecordType[]>("/api/record/days?startDate=" + start + "&endDate=" + end),
+    { errorTitle: "Couldn't load calendar" },
+  );
 
-  return results;
+  return results ?? new Array<dayRecordType>(42);
 },
 new Array<dayRecordType>(42),
 loading);

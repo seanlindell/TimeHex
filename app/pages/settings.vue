@@ -138,6 +138,8 @@ const isDark = computed({
 const loading = ref(true);
 const submitting = ref(false);
 
+const { run } = useApi();
+
 const emailVerified = ref(false);
 const emailVerificationSent = ref(false);
 const saveError = ref<string | null>(null);
@@ -179,23 +181,25 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
-	submitting.value = true;
-	const response = await $fetch<IActionResult<null>>(`/api/user/settings`, {
-		method: "POST",
-		body: {
-			username: event.data.username,
-			email: event.data.email,
-			timeZoneId: event.data.timezoneId,
-			entryFillType: event.data.entryOwnership,
-		},
-	});
+	const response = await run(
+		() => $fetch<IActionResult<null>>(`/api/user/settings`, {
+			method: "POST",
+			body: {
+				username: event.data.username,
+				email: event.data.email,
+				timeZoneId: event.data.timezoneId,
+				entryFillType: event.data.entryOwnership,
+			},
+		}),
+		{ pending: submitting, errorTitle: "Couldn't save settings" }
+	);
+
+	if (!response) return;
 
 	if (response.Success) {
-		submitting.value = false;
 		navigateTo("/dashboard");
 	}
 	else {
-		submitting.value = false;
 		saveError.value = response.Message;
 	}
 }
@@ -218,7 +222,7 @@ const entryBelongingOptions =
 	{ label: "Split the entry across the days", value: "split_time" }
 ]
 
-onMounted(async () => {
+onMounted(() => run(async () => {
 	const currentUserSettings = await $fetch<SettingsView>(`/api/user/settings`);
 	timeZoneOptions.value = await $fetch<Timezone[]>(`/api/utilities/timezones`);
 	const loginMethodsResponse = await $fetch<LoginMethodsView>(`/api/auth/methods`);
@@ -234,46 +238,60 @@ onMounted(async () => {
 	formState.entryOwnership = currentUserSettings.EntryFillType;
 
 	emailVerified.value = currentUserSettings.EmailVerified;
-	loading.value = false;
 
 	apiKeyList.value = await $fetch<ApiKeyView[]>(`/api/user/apikeys`);
-});
+}, { pending: loading, errorTitle: "Couldn't load settings" }));
 
 async function createApiKey() {
-	const response = await $fetch<IActionResult<NewApiKeyView | null>>(`/api/user/newApiKey`, {
-		method: "POST",
-		body: { name: newKeyName.value, permission: newKeyPermission.value },
-	});
+	await run(async () => {
+		const response = await $fetch<IActionResult<NewApiKeyView | null>>(`/api/user/newApiKey`, {
+			method: "POST",
+			body: { name: newKeyName.value, permission: newKeyPermission.value },
+		});
 
-	newKeyValue.value = response.ResponseObject?.Key ?? "";
-	newKeyName.value = "";
-	newKeyPermission.value = "read_only";
-	apiKeyList.value = await $fetch<ApiKeyView[]>(`/api/user/apikeys`);
+		newKeyValue.value = response.ResponseObject?.Key ?? "";
+		newKeyName.value = "";
+		newKeyPermission.value = "read_only";
+		apiKeyList.value = await $fetch<ApiKeyView[]>(`/api/user/apikeys`);
+	}, { errorTitle: "Couldn't create API key" });
 }
 
 async function deleteKey(id: number) {
-	await $fetch<IActionResult<null>>(`/api/user/deleteApiKey`, {
-		method: "POST",
-		body: { id },
-	});
+	const response = await run(
+		() => $fetch<IActionResult<null>>(`/api/user/deleteApiKey`, {
+			method: "POST",
+			body: { id },
+		}),
+		{ errorTitle: "Couldn't delete API key" }
+	);
+
+	if (!response) return;
 
 	apiKeyList.value = apiKeyList.value.filter(k => k.Id !== id);
 }
 
 async function startEmailVerification() {
-	const response = await $fetch<IActionResult<string | null>>(`/api/email/startVerification`, {
-		method: "POST",
-	});
+	const response = await run(
+		() => $fetch<IActionResult<string | null>>(`/api/email/startVerification`, {
+			method: "POST",
+		}),
+		{ errorTitle: "Couldn't send verification email" }
+	);
 
-	if (response.Success) {
+	if (response?.Success) {
 		emailVerificationSent.value = true;
 	}
 }
 
 async function startPasswordReset() {
-	const response = await $fetch<IActionResult<string | null>>(`/api/email/startResetPassword`, {
-		method: "POST",
-	});
+	const response = await run(
+		() => $fetch<IActionResult<string | null>>(`/api/email/startResetPassword`, {
+			method: "POST",
+		}),
+		{ errorTitle: "Couldn't start password reset" }
+	);
+
+	if (!response) return;
 
 	passwordResetSent.value = true;
 	if (!response.Success) {
