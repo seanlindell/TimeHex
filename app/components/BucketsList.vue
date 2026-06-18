@@ -9,5 +9,7 @@
 <script setup lang="ts">
 import type { Bucket } from "~~/shared/types/service/Bucket";
 
-const { data: buckets } = useFetch<Bucket[]>("/api/bucket/all");
+const { watchFetchError } = useApi();
+const { data: buckets, error: bucketsError } = useFetch<Bucket[]>("/api/bucket/all");
+watchFetchError(bucketsError, "Couldn't load buckets");
 </script>

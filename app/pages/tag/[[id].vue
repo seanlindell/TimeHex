@@ -34,6 +34,8 @@ import { UColorPicker, UFormField } from '#components'
 const loading = ref(false);
 const submitting = ref(false);
 
+const { run } = useApi();
+
 const route = useRoute();
 const router = useRouter();
 
@@ -59,19 +61,17 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
-	submitting.value = true;
-	let response;
-	if (!event.data.id) {
-		response = await $fetch<IActionResult<null>>("/api/tag/create", {
-			method: "POST",
-			body: {
-				name: event.data.name,
-				color: event.data.color
-			},
-		});
-	}
-	if (event.data.id) {
-		response = await $fetch<IActionResult<null>>("/api/tag/edit", {
+	const response = await run(async () => {
+		if (!event.data.id) {
+			return await $fetch<IActionResult<null>>("/api/tag/create", {
+				method: "POST",
+				body: {
+					name: event.data.name,
+					color: event.data.color
+				},
+			});
+		}
+		return await $fetch<IActionResult<null>>("/api/tag/edit", {
 			method: "POST",
 			body: {
 				id: event.data.id,
@@ -79,10 +79,9 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				color: event.data.color
 			},
 		});
-	}
+	}, { pending: submitting, errorTitle: "Couldn't save tag" });
 
 	if (response?.Success) {
-		submitting.value = false;
 		await refreshNuxtData();
 		router.back();
 	}
@@ -93,12 +92,17 @@ function setRandomColor() {
 }
 
 async function deleteTag() {
-	const response = await $fetch<IActionResult<null>>("/api/tag/delete", {
-		method: "POST",
-		body: {
-			id: formState.id,
-		},
-	});
+	const response = await run(
+		() => $fetch<IActionResult<null>>("/api/tag/delete", {
+			method: "POST",
+			body: {
+				id: formState.id,
+			},
+		}),
+		{ errorTitle: "Couldn't delete tag" }
+	);
+
+	if (!response) return;
 
 	await refreshNuxtData();
 
@@ -112,12 +116,12 @@ onMounted(async () => {
 		loading.value = false;
 		return;
 	}
-	const rawData = await $fetch<Tag>(`/api/tag/${route.params.id}`);
-	formState.id = rawData.Id;
-	formState.name = rawData.Name;
-	formState.color = rawData.Color;
-
-	loading.value = false;
+	await run(async () => {
+		const rawData = await $fetch<Tag>(`/api/tag/${route.params.id}`);
+		formState.id = rawData.Id;
+		formState.name = rawData.Name;
+		formState.color = rawData.Color;
+	}, { pending: loading, errorTitle: "Couldn't load tag" });
 });
 
 </script>

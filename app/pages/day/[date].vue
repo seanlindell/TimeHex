@@ -177,9 +177,11 @@ const nextDay = () => {
 	navigateTo(`/day/${nextLuxonDate.year}-${nextLuxonDate.month}-${nextLuxonDate.day}`);
 };
 
+const { watchFetchError } = useApi();
 const {
 	data: data,
 	status,
+	error: dayError,
 } = await useFetch<{
     entries: dataTimeEntryType[];
     goalStatuses: dataGoalStatusType[];
@@ -189,6 +191,7 @@ const {
 		date: dateString,
 	},
 });
+watchFetchError(dayError, "Couldn't load day");
 
 const timeTracked = computed(() => {
 	if (data.value == null) return 0;

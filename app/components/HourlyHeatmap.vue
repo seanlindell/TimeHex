@@ -111,6 +111,8 @@ const dayFullLabels = [
   'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
 ];
 
+const { run } = useApi();
+
 const splitByDay = ref(true);
 const loading = ref(false);
 const data = ref<HourlyHeatmapView | null>(null);
@@ -153,14 +155,15 @@ async function loadHeatmap() {
   if (start == null || end == null) return;
 
   tooltip.value = null;
-  loading.value = true;
-  try {
-    data.value = await $fetch<HourlyHeatmapView>(
+  const result = await run(
+    () => $fetch<HourlyHeatmapView>(
       `/api/entry/heatmap?startDate=${start}&endDate=${end}`,
-    );
+    ),
+    { pending: loading, errorTitle: "Couldn't load heatmap" },
+  );
+  if (result) {
+    data.value = result;
     loadedKey = key;
-  } finally {
-    loading.value = false;
   }
 }
 

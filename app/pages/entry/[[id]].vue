@@ -55,6 +55,8 @@ import type { Bucket } from "~~/shared/types/service/Bucket";
 const loading = ref(true);
 const submitting = ref(false);
 
+const { run } = useApi();
+
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
 	if (newValue == true || loading.value) return;
@@ -114,39 +116,43 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
-	submitting.value = true;
+	const response = await run(
+		() => $fetch<IActionResult<null>>("/api/entry/edit", {
+			method: "POST",
+			body: {
+				id: event.data.id,
+				timeBucketId: event.data.timeBucketId,
+				startTime: event.data.startTime,
+				endTime: event.data.endTime,
+				description: event.data.description,
+				newTags: event.data.tags
+			},
+		}),
+		{ pending: submitting, errorTitle: "Couldn't save entry" }
+	);
 
-	const response = await $fetch<IActionResult<null>>("/api/entry/edit", {
-		method: "POST",
-		body: {
-			id: event.data.id,
-			timeBucketId: event.data.timeBucketId,
-			startTime: event.data.startTime,
-			endTime: event.data.endTime,
-			description: event.data.description,
-			newTags: event.data.tags
-		},
-	});
-	if (response.Success) {
-		submitting.value = false;
+	if (response?.Success) {
 		router.back();
 	}
 }
 
 async function deleteEntry() {
-	const response = await $fetch<IActionResult<null>>("/api/entry/delete", {
-		method: "POST",
-		body: {
-			id: formState.id,
-		},
-	});
+	const response = await run(
+		() => $fetch<IActionResult<null>>("/api/entry/delete", {
+			method: "POST",
+			body: {
+				id: formState.id,
+			},
+		}),
+		{ errorTitle: "Couldn't delete entry" }
+	);
 
-	if (response.Success) {
+	if (response?.Success) {
 		router.back();
 	}
 }
 
-onMounted(async () => {
+onMounted(() => run(async () => {
 	const existingEntry = await $fetch<EditEntryView>(`/api/entry/${route.params.id}`);
 
 	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
@@ -165,9 +171,7 @@ onMounted(async () => {
 	if (isBucketDeleted) {
 		includeDeletedBuckets.value = true;
 	}
-
-	loading.value = false;
-});
+}, { pending: loading, errorTitle: "Couldn't load entry" }));
 
 function getTagValue(tagId: number | undefined) {
 	if (tagId == null) return null;

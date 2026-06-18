@@ -18,10 +18,20 @@ const message = ref("");
 const token = ref("");
 const route = useRoute();
 
+const { run } = useApi();
+
 onMounted(async () => {
 	token.value = route.query.token as string;
 
-	const response = await $fetch<IActionResult<null>>(`/api/email/completeVerification?token=${token.value}`);
+	const response = await run(
+		() => $fetch<IActionResult<null>>(`/api/email/completeVerification?token=${token.value}`),
+		{ errorTitle: "Couldn't verify email" }
+	);
+
+	if (!response) {
+		message.value = "There was an error verifying your email. Click here to try signing in.";
+		return;
+	}
 
 	if (response.Success) {
 		message.value = "Your email has been verified. Click here to sign in.";
@@ -29,8 +39,6 @@ onMounted(async () => {
 	else {
 		message.value = "There was an error verifying your email: " + response.Message;
 	}
-	
-
 });
 
 </script>

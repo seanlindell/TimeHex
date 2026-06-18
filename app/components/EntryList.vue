@@ -37,7 +37,9 @@ import type { EntryView } from "~~/shared/types/view/EntryView";
 const { date } = defineProps<{ date: string }>();
 
 const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";
-const { data: entries } = useFetch<EntryView[]>(apiUrl);
+const { watchFetchError } = useApi();
+const { data: entries, error: entriesError } = useFetch<EntryView[]>(apiUrl);
+watchFetchError(entriesError, "Couldn't load entries");
 
 const minimumMiniutes = ref(localStorage.getItem("minimumMiniutes") != null ? Number(localStorage.getItem("minimumMiniutes")) : 5);
 

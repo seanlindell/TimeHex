@@ -51,16 +51,23 @@ onMounted(async () => {
     loading.value = false;
 });
 
+const { run } = useApi();
+
 async function onSubmit() {
-	const response = await $fetch<IActionResult<null>>("/api/email/completeResetPassword", {
-		method: "POST",
-		body: {
-			token: token.value,
-			password: password.value,
-			retypePassword: retypePassword.value,
-            turnstileToken: turnstileToken.value
-		},
-	});
+	const response = await run(
+		() => $fetch<IActionResult<null>>("/api/email/completeResetPassword", {
+			method: "POST",
+			body: {
+				token: token.value,
+				password: password.value,
+				retypePassword: retypePassword.value,
+				turnstileToken: turnstileToken.value
+			},
+		}),
+		{ pending: submitting, errorTitle: "Couldn't reset password" }
+	);
+
+	if (!response) return;
 
 	if (!response.Success) {
 		resetError.value = response.Message ?? "A reset password error occurred";
