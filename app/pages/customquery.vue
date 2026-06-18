@@ -73,16 +73,18 @@
 						</div>
 					</DonutChart>
 				</div>
-				<div class="flex items-center justify-center gap-2">
+				<div
+					class="flex items-center justify-center gap-2 cursor-pointer select-none"
+					@click="toggleEntriesPannel"
+				>
 					<h2 class="text-2xl font-h2ld text-center">All Entries in Query</h2>
-					<UIcon 
-						name="i-heroicons:chevron-down" 
+					<UIcon
+						name="i-heroicons:chevron-down"
 						size="35"
 						:class="[
-							'transition-transform duration-300 cursor-pointer',
+							'transition-transform duration-300',
 							entriesPannelOpen ? 'rotate-180' : 'rotate-0'
 						]"
-						@click="toggleEntriesPannel"
 					/>
 				</div>
 				<UCollapsible :open="entriesPannelOpen" :unmount-on-hide="false">
