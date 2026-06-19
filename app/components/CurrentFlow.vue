@@ -67,7 +67,7 @@
 
 <script lang="ts" setup>
 
-// TODO: Breakout timer into separate component to avaoid the rest re-rendering each second
+// TODO: Breakout timer into separate component to avoid the rest re-rendering each second
 
 import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";

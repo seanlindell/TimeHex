@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div class="text-4xl font-h2ld text-center font-bold py-2">
+    <div class="text-4xl text-center font-bold py-2">
       Month Report
     </div>
 
@@ -34,7 +34,7 @@
         class="flex items-center justify-center gap-2 mt-4 cursor-pointer select-none"
         @click="summariesOpen = !summariesOpen"
       >
-        <h2 class="text-2xl font-h2ld text-center">Bucket Summaries</h2>
+        <h2 class="text-2xl font-bold text-center">Bucket Summaries</h2>
         <UIcon
           name="i-heroicons:chevron-down"
           size="35"
@@ -56,7 +56,7 @@
         class="flex items-center justify-center gap-2 mt-4 cursor-pointer select-none"
         @click="calendarOpen = !calendarOpen"
       >
-        <h2 class="text-2xl font-h2ld text-center">Goal Completion Calendar</h2>
+        <h2 class="text-2xl font-bold text-center">Goal Completion Calendar</h2>
         <UIcon
           name="i-heroicons:chevron-down"
           size="35"
@@ -76,7 +76,7 @@
         class="flex items-center justify-center gap-2 mt-4 cursor-pointer select-none"
         @click="heatmapOpen = !heatmapOpen"
       >
-        <h2 class="text-2xl font-h2ld text-center">Hourly Activity Heatmap</h2>
+        <h2 class="text-2xl font-bold text-center">Hourly Activity Heatmap</h2>
         <UIcon
           name="i-heroicons:chevron-down"
           size="35"

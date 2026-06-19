@@ -105,7 +105,7 @@ export class EmailService implements IEmailService {
         if (tokenRecord == null) {
             return {
                 Success: false,
-                Message: "Invalid email verification token. Plesase make sure you copied the full link from the email.",
+                Message: "Invalid email verification token. Please make sure you copied the full link from the email.",
             };
         }
 
@@ -132,7 +132,7 @@ export class EmailService implements IEmailService {
         if (tokenRecord == null) {
             return {
                 Success: false,
-                Message: "Invalid email verification token. Plesase make sure you copied the full link from the email.",
+                Message: "Invalid email verification token. Please make sure you copied the full link from the email.",
             };
         }
 
@@ -143,6 +143,6 @@ export class EmailService implements IEmailService {
         await this.userRepository.updatePassword(tokenRecord.user_id, hashedPassword);
         await this.emailVerificationTokenRepository.deleteExpiredOrById(tokenRecord.id, Math.floor(Date.now() / 1000));
 
-        return { Success: true, Message: "Email verified" };
+        return { Success: true, Message: "Password reset successfully" };
     }
 }

@@ -13,7 +13,7 @@ import type { IDayRecordService } from "./interfaces/IDayRecordService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
-import getDaysAcrossTimezones from "../../getPotentiallyEffectedDays";
+import getDaysAcrossTimezones from "../../getPotentiallyAffectedDays";
 
 interface EntryServiceDependencies {
   entryRepository: IEntryRepository;
@@ -195,8 +195,8 @@ export class EntryService implements IEntryService {
             }
         });
 
-        const effectedDays = getDaysAcrossTimezones(entry.start_time, entry.end_time);
-        for (const day of effectedDays) {
+        const affectedDays = getDaysAcrossTimezones(entry.start_time, entry.end_time);
+        for (const day of affectedDays) {
             await this.dayRecordService.getDayRecord(userId, day, true);
         }
 
@@ -238,8 +238,8 @@ export class EntryService implements IEntryService {
             await this.entryRepository.deleteEntryByIdUnscoped(input.id);
         });
 
-        const effectedDays = getDaysAcrossTimezones(entry.start_time, entry.end_time);
-        for (const day of effectedDays) {
+        const affectedDays = getDaysAcrossTimezones(entry.start_time, entry.end_time);
+        for (const day of affectedDays) {
             await this.dayRecordService.getDayRecord(userId, day, true);
         }
 
