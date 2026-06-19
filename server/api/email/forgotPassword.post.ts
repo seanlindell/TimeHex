@@ -19,7 +19,9 @@ export default defineEventHandler(async (event) => {
 
     const turnstile = await verifyTurnstileToken(turnstileToken);
 
-    if (!turnstile) {
+    // verifyTurnstileToken resolves to an object with a `.success` flag (always
+    // truthy), so the rejection must check `.success`, not the object itself.
+    if (turnstile.success === false) {
         return new ActionResult<string>(false, "Invalid turnstile token", "Verification failed. Please try again.");
     }
 
