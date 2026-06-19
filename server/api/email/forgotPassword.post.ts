@@ -42,13 +42,13 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<string>(false, "Rate limit exceeded (forgotPasswordEmail)", RATE_LIMITED_MESSAGE);
     }
 
-    const emailService = event.context.container.resolve("emailService");
+    const passwordResetService = event.context.container.resolve("passwordResetService");
 
     // Send the reset email when the account exists and is verified, but ignore
     // the result: the response must not reveal whether that was the case. The
     // success UX (a generic confirmation) is handled by the /forgotpasswordsent
     // page the client navigates to, so no user-facing copy is needed here.
-    await emailService.sendPasswordResetEmail(email);
+    await passwordResetService.sendPasswordResetEmail(email);
 
     return new ActionResult<string | null>(true, "Password reset request processed", null);
 });

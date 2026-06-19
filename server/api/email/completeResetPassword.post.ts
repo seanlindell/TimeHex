@@ -25,9 +25,9 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<null>(false, "Passwords do not match", null);
     }
 
-    const emailService = event.context.container.resolve("emailService");
+    const passwordResetService = event.context.container.resolve("passwordResetService");
 
-    const result = await emailService.completePasswordReset(token, await hashPassword(password));
+    const result = await passwordResetService.completePasswordReset(token, await hashPassword(password));
 
     return new ActionResult<null>(result.Success, result.Message, null);
 });

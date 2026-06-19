@@ -3,6 +3,7 @@ import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfa
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
 import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
+import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
@@ -58,6 +59,14 @@ export function mockDayRecordRepository(): IDayRecordRepository {
 }
 
 export function mockEmailVerificationTokenRepository(): IEmailVerificationTokenRepository {
+	return {
+		getTokenByToken: vi.fn(),
+		createToken: vi.fn(),
+		deleteExpiredOrById: vi.fn(),
+	};
+}
+
+export function mockPasswordResetTokenRepository(): IPasswordResetTokenRepository {
 	return {
 		getTokenByToken: vi.fn(),
 		createToken: vi.fn(),

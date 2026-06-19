@@ -6,6 +6,7 @@ import type { IEmailVerificationTokenRepository } from "../../app/utils/server/r
 import type { IEntryRepository } from "../../app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../../app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IGoalRepository } from "../../app/utils/server/repositories/interfaces/IGoalRepository";
+import type { IPasswordResetTokenRepository } from "../../app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
 import type { ISettingsRepository } from "../../app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { ITagRepository } from "../../app/utils/server/repositories/interfaces/ITagRepository";
 import type { ITimezoneRepository } from "../../app/utils/server/repositories/interfaces/ITimezoneRepository";
@@ -17,6 +18,7 @@ import type { IGoalService } from "../../app/utils/server/services/interfaces/IG
 import type { ISettingsService } from "../../app/utils/server/services/interfaces/ISettingsService";
 import type { IUserService } from "../../app/utils/server/services/interfaces/IUserService";
 import type { IEmailService } from "../../app/utils/server/services/interfaces/IEmailService";
+import type { IPasswordResetService } from "../../app/utils/server/services/interfaces/IPasswordResetService";
 import type { ITimezoneService } from "../../app/utils/server/services/interfaces/ITimezoneService";
 import type { IPercentageService } from "../../app/utils/server/services/interfaces/IPercentageService";
 import type { IDayRecordService } from "../../app/utils/server/services/interfaces/IDayRecordService";
@@ -29,6 +31,7 @@ import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepo
 import { BucketRepository } from "../../app/utils/server/repositories/BucketRepository";
 import { DayRecordRepository } from "../../app/utils/server/repositories/DayRecordRepository";
 import { EmailVerificationTokenRepository } from "../../app/utils/server/repositories/EmailVerificationTokenRepository";
+import { PasswordResetTokenRepository } from "../../app/utils/server/repositories/PasswordResetTokenRepository";
 import { EntryRepository } from "../../app/utils/server/repositories/EntryRepository";
 import { FlowRepository } from "../../app/utils/server/repositories/FlowRepository";
 import { GoalRepository } from "../../app/utils/server/repositories/GoalRepository";
@@ -43,6 +46,7 @@ import { GoalService } from "../../app/utils/server/services/GoalService";
 import { SettingsService } from "../../app/utils/server/services/SettingsService";
 import { UserService } from "../../app/utils/server/services/UserService";
 import { EmailService } from "../../app/utils/server/services/EmailService";
+import { PasswordResetService } from "../../app/utils/server/services/PasswordResetService";
 import { TimezoneService } from "../../app/utils/server/services/TimezoneService";
 import { PercentageService } from "../../app/utils/server/services/PercentageService";
 import { DayRecordService } from "../../app/utils/server/services/DayRecordService";
@@ -58,6 +62,7 @@ export interface AppContainer {
   bucketRepository: IBucketRepository;
   dayRecordRepository: IDayRecordRepository;
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
+  passwordResetTokenRepository: IPasswordResetTokenRepository;
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
   goalRepository: IGoalRepository;
@@ -72,6 +77,7 @@ export interface AppContainer {
   settingsService: ISettingsService;
   userService: IUserService;
   emailService: IEmailService;
+  passwordResetService: IPasswordResetService;
   timezoneService: ITimezoneService;
   percentageService: IPercentageService;
   dayRecordService: IDayRecordService;
@@ -97,6 +103,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     bucketRepository: asClass(BucketRepository).singleton(),
     dayRecordRepository: asClass(DayRecordRepository).singleton(),
     emailVerificationTokenRepository: asClass(EmailVerificationTokenRepository).singleton(),
+    passwordResetTokenRepository: asClass(PasswordResetTokenRepository).singleton(),
     entryRepository: asClass(EntryRepository).singleton(),
     flowRepository: asClass(FlowRepository).singleton(),
     goalRepository: asClass(GoalRepository).singleton(),
@@ -111,6 +118,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     settingsService: asClass(SettingsService).singleton(),
     userService: asClass(UserService).singleton(),
     emailService: asClass(EmailService).singleton(),
+    passwordResetService: asClass(PasswordResetService).singleton(),
     timezoneService: asClass(TimezoneService).singleton(),
     percentageService: asClass(PercentageService).singleton(),
     dayRecordService: asClass(DayRecordService).singleton(),

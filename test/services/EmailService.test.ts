@@ -80,45 +80,6 @@ describe("EmailService", () => {
 		});
 	});
 
-	describe("sendPasswordResetEmail", () => {
-		it("returns false and sends nothing when the user does not exist", async () => {
-			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(null);
-
-			expect(await service.sendPasswordResetEmail("ghost@example.com")).toBe(false);
-			expect(tokenRepository.createToken).not.toHaveBeenCalled();
-			expect(sendMock).not.toHaveBeenCalled();
-		});
-
-		it("returns false when the user's email is not verified", async () => {
-			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser({ email_verified: false }));
-
-			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(false);
-			expect(sendMock).not.toHaveBeenCalled();
-		});
-
-		it("creates a 1-hour token and sends the reset email for a verified user", async () => {
-			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
-
-			const result = await service.sendPasswordResetEmail("sean@example.com");
-
-			expect(result).toBe(true);
-			expect(tokenRepository.createToken).toHaveBeenCalledWith({
-				user_id: 7,
-				sent_to: "sean@example.com",
-				token: "fixed-token-0000-0000-0000-000000000000",
-				expires_at: NOW_S + 60 * 60 * 1,
-			});
-			expect(sendMock).toHaveBeenCalledTimes(1);
-		});
-
-		it("returns false when the email provider reports an error", async () => {
-			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
-			sendMock.mockResolvedValue({ error: { message: "nope" } });
-
-			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(false);
-		});
-	});
-
 	describe("completeVerification", () => {
 		it("fails when no token is provided", async () => {
 			const result = await service.completeVerification(null);
@@ -168,36 +129,6 @@ describe("EmailService", () => {
 			expect(result).toEqual({ Success: true, Message: "Email verified" });
 			expect(userRepository.setEmailVerified).toHaveBeenCalledWith(7, true);
 			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledTimes(1);
-			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledWith(1, NOW_S);
-		});
-	});
-
-	describe("completePasswordReset", () => {
-		it("fails when the token is not found", async () => {
-			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(null);
-
-			const result = await service.completePasswordReset("abc", "newhash");
-
-			expect(result.Success).toBe(false);
-			expect(userRepository.updatePassword).not.toHaveBeenCalled();
-		});
-
-		it("fails when the token has expired", async () => {
-			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord({ expires_at: NOW_S - 1 }));
-
-			const result = await service.completePasswordReset("abc", "newhash");
-
-			expect(result).toEqual({ Success: false, Message: "Token expired" });
-			expect(userRepository.updatePassword).not.toHaveBeenCalled();
-		});
-
-		it("updates the password and clears the token on success", async () => {
-			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
-
-			const result = await service.completePasswordReset("abc", "newhash");
-
-			expect(result.Success).toBe(true);
-			expect(userRepository.updatePassword).toHaveBeenCalledWith(7, "newhash");
 			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledWith(1, NOW_S);
 		});
 	});

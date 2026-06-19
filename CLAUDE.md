@@ -11,6 +11,8 @@ pnpm build            # Production build
 pnpm lint             # ESLint check
 pnpm lint:fix         # ESLint auto-fix
 pnpm typecheck        # Type-check the whole app (nuxt typecheck / vue-tsc)
+pnpm test             # Run the Vitest suite once
+pnpm test:watch       # Run Vitest in watch mode
 pnpm prettier . --write  # Format all files
 
 pnpm db:generate          # Generate a migration file from schema changes
@@ -18,7 +20,7 @@ pnpm db:generate --custom # Generate an empty SQL migration for data backfills
 pnpm db:migrate           # Manually apply pending migrations (rarely needed; the server applies them on boot)
 ```
 
-No automated test suite is configured — `pnpm typecheck` and `pnpm lint` are the checks; run both before considering a change done.
+The checks are `pnpm lint`, `pnpm typecheck`, and `pnpm test` (a Vitest suite covering the service layer, under `test/`) — CI runs all three (`.github/workflows/ci.yml`), so run them before considering a change done. When you change a service, update or add its `test/services/*.test.ts` spec.
 
 ## Architecture
 
