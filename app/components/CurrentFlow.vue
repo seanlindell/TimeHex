@@ -6,7 +6,7 @@
 					<div class="text-3xl font-bold" :style="'color: ' + data?.TimeBucketColor">{{ data?.Code }}</div>
 					
 					<div class="flex flex-col">
-						<div class="md:text-xl text-xs font-bold">{{ (data?.Description !== '' ? data?.Description : data?.TimeBucketName) ?? '' }}</div>
+						<div class="md:text-xl text-xs font-bold">{{ (data?.Description && data?.Description !== ''  ? data?.Description : data?.TimeBucketName) ?? '' }}</div>
 						<div class="text-xl font-bold">{{ displayTime }}</div>
 					</div>
 					
