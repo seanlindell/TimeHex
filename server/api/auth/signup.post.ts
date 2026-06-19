@@ -1,11 +1,13 @@
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 export default defineEventHandler(async (event) => {
+	if (process.env.SIGNUPS_ENABLED !== "true") {
+		return new ActionResult<null>(false, "Not accepting signups right now.", null);
+	}
+
 	const { username, email, password, retypePassword, timezone, turnstileToken } = await readBody(event); // invitationCode
 
 	const turnstileResponse = await verifyTurnstileToken(turnstileToken);
-
-	return new ActionResult<null>(false, "Not accepting signups right now.", null);
 
 	if (turnstileResponse.success === false) {
 		return new ActionResult<null>(false, "Invalid Cloudflare Turnstile Attempt", null);

@@ -46,6 +46,10 @@ export default defineOAuthGoogleEventHandler({
     }
 
     // Signup new user with google account
+    if (process.env.SIGNUPS_ENABLED !== "true") {
+      return sendRedirect(event, '/login?error=Not accepting signups right now.');
+    }
+
     const newUserId = await userService.createUser({
         email: user.email as string,
         username: user.name as string,

@@ -104,6 +104,7 @@ Dual auth: session-based (nuxt-auth-utils) for the browser app, API-key-based fo
 | `DATABASE_URL` | PostgreSQL connection string |
 | `NUXT_SESSION_PASSWORD` | Session encryption key |
 | `RESEND_API_KEY` | Transactional email |
-| `INVITATION_CODE` | Signup invitation code (signup is currently disabled) |
+| `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them |
+| `INVITATION_CODE` | Signup invitation code (invitation gating is currently commented out) |
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY` / `NUXT_TURNSTILE_SECRET_KEY` | Cloudflare CAPTCHA |
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth |
