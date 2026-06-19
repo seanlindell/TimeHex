@@ -16,9 +16,9 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<string>(false, "Rate limit exceeded (passwordResetEmail)", "Too many requests. Please wait a while before trying again.");
     }
 
-    const emailService = event.context.container.resolve("emailService");
+    const passwordResetService = event.context.container.resolve("passwordResetService");
 
-    const sent = await emailService.sendPasswordResetEmail(user.email);
+    const sent = await passwordResetService.sendPasswordResetEmail(user.email);
 
     return new ActionResult<string | null>(
         sent,
