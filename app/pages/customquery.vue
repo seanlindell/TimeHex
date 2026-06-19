@@ -75,19 +75,19 @@
 				</div>
 				<div
 					class="flex items-center justify-center gap-2 cursor-pointer select-none"
-					@click="toggleEntriesPannel"
+					@click="toggleEntriesPanel"
 				>
-					<h2 class="text-2xl font-h2ld text-center">All Entries in Query</h2>
+					<h2 class="text-2xl font-bold text-center">All Entries in Query</h2>
 					<UIcon
 						name="i-heroicons:chevron-down"
 						size="35"
 						:class="[
 							'transition-transform duration-300',
-							entriesPannelOpen ? 'rotate-180' : 'rotate-0'
+							entriesPanelOpen ? 'rotate-180' : 'rotate-0'
 						]"
 					/>
 				</div>
-				<UCollapsible :open="entriesPannelOpen" :unmount-on-hide="false">
+				<UCollapsible :open="entriesPanelOpen" :unmount-on-hide="false">
 					<template #content>
 						<div class="flex flex-wrap gap-4 justify-center">
 							<div
@@ -144,9 +144,9 @@ const { run } = useApi();
 const { width } = useWindowSize();
 const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
 
-const entriesPannelOpen = ref(false);
-function toggleEntriesPannel() {
-	entriesPannelOpen.value = !entriesPannelOpen.value;
+const entriesPanelOpen = ref(false);
+function toggleEntriesPanel() {
+	entriesPanelOpen.value = !entriesPanelOpen.value;
 }
 
 const formState = reactive<{
@@ -184,7 +184,7 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
-	entriesPannelOpen.value = false;
+	entriesPanelOpen.value = false;
 
 	const response = await run(
 		() => $fetch<QueryResultView>("/api/query/custom", {
