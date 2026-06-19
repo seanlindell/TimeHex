@@ -13,7 +13,7 @@
 						id: entry.Id,
 						code: entry.TimeBucketCode ?? '',
 						color: entry.TimeBucketColor ?? '#000000',
-						description: (entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
+						description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
 						duration: formatDuration(entry.EndTime - entry.StartTime) ?? '',
 						start: DateTime.fromSeconds(entry.StartTime)
 							.setLocale('en-US')
