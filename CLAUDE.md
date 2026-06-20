@@ -52,6 +52,8 @@ The flow is **endpoint → service → repository → db**:
 
 When adding a feature, work bottom-up: add the repository method(s) → the service method (logic + model mapping) → register anything new in the container → call the service from a thin endpoint → type the frontend call. Use an existing slice (e.g. `TagService`/`TagRepository`, `BucketService`, `EntryService`) as a template.
 
+**Keep the public API docs in sync.** `app/pages/apidocumentation.vue` documents the public API (endpoints, request bodies, and response shapes). Whenever a change alters the shape of the API — adding/removing an endpoint, or changing a request or response shape — update that page (and bump its "Last updated" date) in the same change. The `auth`, `email`, `test`, `utilities`, and `user` domains are intentionally undocumented and should stay omitted; changes to those routes don't require a docs update.
+
 > Note: a few complex reporting reads (`record/*`, `composite/day`, `composite/percentage`, `watch/percentages`) intentionally still return their existing data shapes (`dayRecordType`, `dataTimeEntryType`, `dataGoalStatusType`, etc. in `shared/types/`) rather than PascalCase view models, to avoid churning the calendar/day-view component pipelines. New reads should prefer service/view models.
 
 ### Directory Layout

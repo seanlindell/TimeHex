@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-06-06</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-06-19</div>
 		</div>
 
 		<UAlert
@@ -177,6 +177,21 @@
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ entrySummaryQuery }}</pre>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ entryViewShape }}[]</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/entry/heatmap</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get an hourly activity heatmap over a date range</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">For each day-of-week / hour-of-day slot, returns the bucket with the most logged time. Both query parameters are required; the range is interpreted in your timezone (start of <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">startDate</code> through end of <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endDate</code>). Returns an empty heatmap if either parameter is missing or invalid.</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dateRangeQuery }}</pre>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ heatmapShape }}</pre>
 				</div>
 			</div>
 
@@ -664,6 +679,19 @@ const entrySplitShape = `{
   secondTimeBucketId?: number  // Defaults to original bucket
   firstDescription?: string    // Defaults to original description
   secondDescription?: string   // Defaults to original description
+}`;
+
+const heatmapShape = `{
+  Buckets: {
+    Id: number
+    Name: string
+    Color: string
+  }[]                          // Legend: buckets referenced by the cells below
+  Weekly: (number | null)[][]  // Weekly[dayOfWeek][hour] = winning bucket Id
+                               // (dayOfWeek 0 = Sunday … 6 = Saturday, hour 0–23),
+                               // or null when nothing was logged in that slot
+  Combined: (number | null)[]  // Combined[hour] = winning bucket Id across all
+                               // days of the week, or null
 }`;
 
 const flowCurrentShape = `{
