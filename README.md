@@ -1,106 +1,127 @@
-# Nuxt Minimal Starter
+# TimeHex
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+TimeHex is a personal time-tracking app. You log blocks of time into **buckets**
+(categories), optionally tag them, run a live **flow** for the session you're
+currently working on, and set **goals** with targets and periods. Daily **day
+records** cache your goal progress so you can see how you're tracking over time.
+
+It's a [Nuxt 4](https://nuxt.com) full-stack app — a Vue 3 frontend and an
+H3/Nitro backend API in a single project — backed by PostgreSQL via
+[Drizzle ORM](https://orm.drizzle.team). Architecture details (the
+repository/service/DI layering, domain model, and conventions) live in
+[`CLAUDE.md`](./CLAUDE.md).
+
+## Prerequisites
+
+- [Node.js](https://nodejs.org) (LTS) and [pnpm](https://pnpm.io) (`pnpm@9`, see `packageManager` in `package.json`)
+- A PostgreSQL database
 
 ## Setup
 
-Make sure to install dependencies:
+1. Install dependencies:
+
+   ```bash
+   pnpm install
+   ```
+
+2. Configure environment variables. Copy the example file and fill in real values:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   See [`.env.example`](./.env.example) for every variable and what it's for; the
+   same list is documented in the table in [`CLAUDE.md`](./CLAUDE.md). At minimum
+   you need `DATABASE_URL` and `NUXT_SESSION_PASSWORD`.
+
+3. Start the dev server on `http://localhost:3000`:
+
+   ```bash
+   pnpm dev
+   ```
+
+   Migrations are applied automatically on boot (see [Database](#database) below),
+   so a fresh database is set up for you the first time the server starts.
+
+### HTTPS dev server (Safari)
+
+Safari won't persist auth cookies over plain HTTP on localhost. To run the dev
+server with SSL on `https://localhost:3000`:
 
 ```bash
-
-# pnpm
-pnpm install
-
-
-```
-
-## Development Server
-
-Start the development server on `http://localhost:3000`:
-
-```bash
-
-# pnpm
-pnpm dev
-
-```
-
-Start the development server with ssl on `https://localhost:3000` (so cookies will work on Safari):
-
-```bash
-
-# pnpm
 pnpm ssl-dev
+```
 
+This expects `localhost.pem` / `localhost-key.pem` in the project root. Generate
+them with [mkcert](https://github.com/FiloSottile/mkcert) — see
+[this guide](https://www.storyblok.com/faq/setting-up-https-on-localhost-in-nuxt-3).
+
+## Commands
+
+```bash
+pnpm dev          # Start dev server (http://localhost:3000)
+pnpm ssl-dev      # Dev server with HTTPS (Safari cookie support)
+pnpm build        # Production build
+pnpm preview      # Preview the production build locally
+pnpm lint         # ESLint check
+pnpm lint:fix     # ESLint auto-fix
+pnpm typecheck    # Type-check the whole app (vue-tsc)
+pnpm test         # Run the Vitest suite once
+pnpm test:watch   # Run Vitest in watch mode
+pnpm prettier . --write  # Format all files
+```
+
+CI runs `pnpm lint`, `pnpm typecheck`, and `pnpm test` — run them before opening a PR.
+
+## Database
+
+PostgreSQL + Drizzle ORM. The schema in
+[`shared/db/schema.ts`](./shared/db/schema.ts) is the single source of truth, and
+migrations live in [`drizzle/`](./drizzle) and are committed to the repo.
+
+Migrations are applied automatically when the server boots
+([`server/plugins/00.migrate.ts`](./server/plugins/00.migrate.ts)), both in dev
+and on production deploys — you normally never run them by hand.
+
+### Changing the schema
+
+1. Edit `shared/db/schema.ts`.
+2. Generate a migration:
+
+   ```bash
+   pnpm db:generate            # from schema changes
+   pnpm db:generate --custom   # empty SQL file for data-only backfills
+   ```
+
+3. Commit the generated `drizzle/*.sql` and `drizzle/meta/*` files alongside the schema change.
+4. Restart the server — pending migrations are applied on boot.
+
+If you ever need to apply pending migrations manually without (re)starting the
+server, run:
+
+```bash
+pnpm db:migrate
 ```
 
 ## Production
 
-Build the application for production:
-
 ```bash
-
-# pnpm
-pnpm build
-
+pnpm build      # build
+pnpm preview    # preview the build locally
 ```
 
-Locally preview production build:
+See the [Nuxt deployment docs](https://nuxt.com/docs/getting-started/deployment)
+for hosting options. Deploys apply pending migrations automatically on boot.
+
+### Accessing the remote database
+
+When connecting to the production Postgres directly, SSH onto the server and
+allow your IP:
 
 ```bash
-
-# pnpm
-pnpm preview
-
-```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
-
-## Setting up local SSL
-
-Follow the MKCert guide for localhost here:
-https://www.storyblok.com/faq/setting-up-https-on-localhost-in-nuxt-3
-
-## Update local DB
-
-```bash
-
-npx drizzle-kit push;
-
-```
-
-We will eventually use migrations, TODO: Update this documentation once we do.
-
-## Run prettier on all files
-
-```bash
-
-pnpm prettier . --write
-
-```
-## How to access the remote database
-ssh onto the server then:
-
-- Add your ip to the ufw whitelist
-
-```bash
-
+# Open the Postgres port for your IP
 sudo ufw allow from <your-local-ip> to any port 5432
 
-```
-
-- Add your ip to the pg_hba.conf file
-
-```bash
-
+# Add your IP to Postgres host-based auth
 sudo nano /etc/postgresql/16/main/pg_hba.conf
-
-```
-
-## Run a one-off database migration
-
-```bash
-
-npx tsx db/migrate.ts
-
 ```
