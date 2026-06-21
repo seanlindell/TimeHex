@@ -81,6 +81,7 @@
       ref="tooltipEl"
       :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }"
       class="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-md border border-default bg-default px-3 py-2 shadow-lg"
+      :class="tooltipReady ? 'visible' : 'invisible'"
     >
       <div class="flex items-center gap-2">
         <span
@@ -121,6 +122,8 @@ let loadedKey = '';
 const gridEl = ref<HTMLElement | null>(null);
 const tooltipEl = ref<HTMLElement | null>(null);
 const tooltip = ref<{ x: number; y: number; name: string; color: string; time: string } | null>(null);
+// Hidden until measured, so the pre-clamp position never flashes on screen.
+const tooltipReady = ref(false);
 
 // Dismiss the tooltip on any click that is not on a heatmap cell.
 onClickOutside(tooltipEl, () => { tooltip.value = null; }, { ignore: [gridEl] });
@@ -214,6 +217,7 @@ function onCellClick(event: MouseEvent, hour: number, colIndex: number) {
   }
 
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  tooltipReady.value = false;
   tooltip.value = {
     x: rect.left + rect.width / 2,
     y: rect.top - 8,
@@ -221,5 +225,18 @@ function onCellClick(event: MouseEvent, hour: number, colIndex: number) {
     color: colorById.value.get(bucketId) ?? '#888888',
     time: cellTimeLabel(hour, colIndex),
   };
+
+  // The tooltip is centred over the cell, but on narrow/mobile widths the edge
+  // columns would push it past the viewport. Once it has rendered, measure its
+  // width and clamp the centre so the whole tooltip stays on-screen, then reveal.
+  nextTick(() => {
+    const el = tooltipEl.value;
+    if (el == null || tooltip.value == null) return;
+    const margin = 8;
+    const half = el.offsetWidth / 2;
+    const max = window.innerWidth - margin - half;
+    tooltip.value.x = Math.max(margin + half, Math.min(tooltip.value.x, max));
+    tooltipReady.value = true;
+  });
 }
 </script>
