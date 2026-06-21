@@ -5,11 +5,14 @@ import type { IUserService, RegisterUserInput } from "./interfaces/IUserService"
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
+import type { IDashboardWidgetRepository } from "../repositories/interfaces/IDashboardWidgetRepository";
+import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
 
 interface UserServiceDependencies {
   userRepository: IUserRepository;
   timezoneRepository: ITimezoneRepository;
   settingsRepository: ISettingsRepository;
+  dashboardWidgetRepository: IDashboardWidgetRepository;
 }
 
 export class UserService implements IUserService {
@@ -17,11 +20,13 @@ export class UserService implements IUserService {
     private userRepository: IUserRepository;
     private timezoneRepository: ITimezoneRepository;
     private settingsRepository: ISettingsRepository;
+    private dashboardWidgetRepository: IDashboardWidgetRepository;
 
-    constructor({ userRepository, timezoneRepository, settingsRepository }: UserServiceDependencies) {
+    constructor({ userRepository, timezoneRepository, settingsRepository, dashboardWidgetRepository }: UserServiceDependencies) {
         this.userRepository = userRepository;
         this.timezoneRepository = timezoneRepository;
         this.settingsRepository = settingsRepository;
+        this.dashboardWidgetRepository = dashboardWidgetRepository;
     }
 
     private toServiceModel(user: RepositoryUser): User {
@@ -75,6 +80,17 @@ export class UserService implements IUserService {
             timezone_id: userTimezoneId,
             entry_fill_type: "end_time",
         });
+
+        // Seed the default dashboard so new users start with the same widgets that
+        // existing users were backfilled with.
+        await this.dashboardWidgetRepository.insertWidgets(
+            DEFAULT_DASHBOARD.map((widgetType, index) => ({
+                user_id: userId,
+                widget_type: widgetType,
+                position: index,
+                config: null,
+            })),
+        );
 
         return userId;
     }

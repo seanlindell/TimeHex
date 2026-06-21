@@ -28,6 +28,14 @@
 			<WidgetGrid v-model="items" :edit-mode="editMode" @remove="removeWidget" />
 		</ClientOnly>
 
+		<p v-if="items.length === 0" class="text-center text-sm text-muted mt-10">
+			{{
+				editMode
+					? 'Use the "Add widget" button to add your first widget.'
+					: 'Your dashboard is empty — use the "Customize" button to add widgets.'
+			}}
+		</p>
+
 		<UModal v-model:open="pickerOpen" title="Add a widget">
 			<template #body>
 				<div class="grid gap-2">

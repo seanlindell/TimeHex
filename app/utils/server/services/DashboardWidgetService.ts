@@ -7,7 +7,7 @@ import type {
 import type { IDashboardWidgetRepository } from "../repositories/interfaces/IDashboardWidgetRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { DashboardWidget } from "~~/shared/types/repository/DashboardWidget";
-import { DEFAULT_DASHBOARD, isWidgetType, type WidgetType } from "~~/shared/widgets/catalog";
+import { isWidgetType, type WidgetType } from "~~/shared/widgets/catalog";
 import { normalizeWidgetConfig, WidgetConfigError, type DashboardWidgetConfig } from "~~/shared/widgets/config";
 
 interface DashboardWidgetServiceDependencies {
@@ -28,18 +28,9 @@ export class DashboardWidgetService implements IDashboardWidgetService {
     async getDashboardWidgets(userId: number): Promise<DashboardWidgetView[]> {
         const rows = await this.dashboardWidgetRepository.getWidgetsByUserId(userId);
 
-        if (rows.length === 0) {
-            // Lazy default: a user who has never customised sees the default layout.
-            // It is NOT persisted — their first save writes the real rows. This keeps
-            // existing users working with no data backfill.
-            return DEFAULT_DASHBOARD.map((widgetType, index) => ({
-                Id: 0,
-                WidgetType: widgetType,
-                Position: index,
-                Config: null,
-            }));
-        }
-
+        // An empty result means an empty dashboard — the default layout is seeded
+        // once (at account creation, and via migration for pre-existing users),
+        // not re-applied here, so a deliberately cleared dashboard stays cleared.
         // Skip rows whose type is no longer in the catalog (e.g. a retired widget).
         return rows
             .filter((row) => isWidgetType(row.widget_type))

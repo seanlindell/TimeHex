@@ -1,15 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { UserService } from "~~/app/utils/server/services/UserService";
-import { mockUserRepository, mockTimezoneRepository, mockSettingsRepository } from "../helpers/mocks";
+import { mockUserRepository, mockTimezoneRepository, mockSettingsRepository, mockDashboardWidgetRepository } from "../helpers/mocks";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
+import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 
 describe("UserService", () => {
 	let userRepository: IUserRepository;
 	let timezoneRepository: ITimezoneRepository;
 	let settingsRepository: ISettingsRepository;
+	let dashboardWidgetRepository: IDashboardWidgetRepository;
 	let service: UserService;
 
 	beforeEach(() => {
@@ -18,7 +20,8 @@ describe("UserService", () => {
 		userRepository = mockUserRepository();
 		timezoneRepository = mockTimezoneRepository();
 		settingsRepository = mockSettingsRepository();
-		service = new UserService({ userRepository, timezoneRepository, settingsRepository });
+		dashboardWidgetRepository = mockDashboardWidgetRepository();
+		service = new UserService({ userRepository, timezoneRepository, settingsRepository, dashboardWidgetRepository });
 	});
 
 	afterEach(() => {
@@ -136,6 +139,9 @@ describe("UserService", () => {
 				timezone_id: 42,
 				entry_fill_type: "end_time",
 			});
+			expect(dashboardWidgetRepository.insertWidgets).toHaveBeenCalledWith([
+				{ user_id: 99, widget_type: "time-activity-today", position: 0, config: null },
+			]);
 		});
 
 		it("falls back to timezone id 155 when the timezone name is unknown", async () => {

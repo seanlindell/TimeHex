@@ -17,12 +17,10 @@ describe("DashboardWidgetService", () => {
 	});
 
 	describe("getDashboardWidgets", () => {
-		it("returns the default layout when the user has no widgets", async () => {
+		it("returns an empty array when the user has no widgets (cleared dashboards stay cleared)", async () => {
 			vi.mocked(dashboardWidgetRepository.getWidgetsByUserId).mockResolvedValue([]);
 
-			expect(await service.getDashboardWidgets(7)).toEqual([
-				{ Id: 0, WidgetType: "time-activity-today", Position: 0, Config: null },
-			]);
+			expect(await service.getDashboardWidgets(7)).toEqual([]);
 		});
 
 		it("maps rows to views, preserving order and config", async () => {
