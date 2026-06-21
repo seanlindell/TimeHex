@@ -11,6 +11,7 @@ import type { ISettingsRepository } from "~~/app/utils/server/repositories/inter
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
+import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
 import type { IGoalService } from "~~/app/utils/server/services/interfaces/IGoalService";
 import type { IPercentageService } from "~~/app/utils/server/services/interfaces/IPercentageService";
 import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
@@ -169,6 +170,14 @@ export function mockUserRepository(): IUserRepository {
 		updateUserGoogleId: vi.fn(),
 		setEmailVerified: vi.fn(),
 		updatePassword: vi.fn(),
+	};
+}
+
+export function mockDashboardWidgetRepository(): IDashboardWidgetRepository {
+	return {
+		getWidgetsByUserId: vi.fn(),
+		deleteWidgetsByUserId: vi.fn(),
+		insertWidgets: vi.fn(),
 	};
 }
 

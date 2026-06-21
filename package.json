@@ -27,6 +27,7 @@
 		"@nuxtjs/turnstile": "1.1.1",
 		"@unhead/vue": "^2.1.12",
 		"@vueuse/core": "^11.3.0",
+		"@vueuse/integrations": "^11.3.0",
 		"@vueuse/nuxt": "^11.3.0",
 		"awilix": "^13.0.3",
 		"chart.js": "^4.5.1",
@@ -41,6 +42,7 @@
 		"pg": "^8.20.0",
 		"rate-limiter-flexible": "^11.2.0",
 		"resend": "^6.10.0",
+		"sortablejs": "^1.15.6",
 		"tailwindcss": "4.1.18",
 		"vue": "latest",
 		"vue-chartjs": "^5.3.3",
@@ -49,6 +51,7 @@
 	"devDependencies": {
 		"@iconify-json/heroicons": "^1.2.3",
 		"@nuxtjs/tailwindcss": "7.0.0-beta.0",
+		"@types/sortablejs": "^1.15.8",
 		"@types/luxon": "^3.7.1",
 		"@types/pg": "^8.20.0",
 		"drizzle-kit": "^0.26.2",

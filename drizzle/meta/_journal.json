@@ -29,6 +29,20 @@
       "when": 1781554392936,
       "tag": "0003_tricky_the_fury",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1782063773192,
+      "tag": "0004_old_zarda",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1782072998549,
+      "tag": "0005_backfill_default_dashboard",
+      "breakpoints": true
     }
   ]
 }

@@ -5,11 +5,16 @@ import type { IUserService, RegisterUserInput } from "./interfaces/IUserService"
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
+import type { IDashboardWidgetRepository } from "../repositories/interfaces/IDashboardWidgetRepository";
+import type { ITransactionManager } from "../interfaces/ITransactionManager";
+import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
 
 interface UserServiceDependencies {
   userRepository: IUserRepository;
   timezoneRepository: ITimezoneRepository;
   settingsRepository: ISettingsRepository;
+  dashboardWidgetRepository: IDashboardWidgetRepository;
+  transactionManager: ITransactionManager;
 }
 
 export class UserService implements IUserService {
@@ -17,11 +22,15 @@ export class UserService implements IUserService {
     private userRepository: IUserRepository;
     private timezoneRepository: ITimezoneRepository;
     private settingsRepository: ISettingsRepository;
+    private dashboardWidgetRepository: IDashboardWidgetRepository;
+    private transactionManager: ITransactionManager;
 
-    constructor({ userRepository, timezoneRepository, settingsRepository }: UserServiceDependencies) {
+    constructor({ userRepository, timezoneRepository, settingsRepository, dashboardWidgetRepository, transactionManager }: UserServiceDependencies) {
         this.userRepository = userRepository;
         this.timezoneRepository = timezoneRepository;
         this.settingsRepository = settingsRepository;
+        this.dashboardWidgetRepository = dashboardWidgetRepository;
+        this.transactionManager = transactionManager;
     }
 
     private toServiceModel(user: RepositoryUser): User {
@@ -59,24 +68,41 @@ export class UserService implements IUserService {
     }
 
     async createUser(input: RegisterUserInput): Promise<number> {
-        const userId = await this.userRepository.createUser({
-            username: input.username,
-            email: input.email,
-            password: input.password ?? undefined,
-            google_id: input.googleId ?? undefined,
-            email_verified: input.emailVerified,
-        });
-
+        // Look up the timezone before opening the transaction (a read, no need to
+        // hold a transaction for it).
         const matchingTimezone = await this.timezoneRepository.getTimezoneByName(input.timezone);
         const userTimezoneId = matchingTimezone != null ? matchingTimezone.id : 155;
 
-        await this.settingsRepository.createSettings({
-            user_id: userId,
-            timezone_id: userTimezoneId,
-            entry_fill_type: "end_time",
-        });
+        // The user, their settings, and their default dashboard are dependent
+        // writes — commit them together or not at all.
+        return await this.transactionManager.run(async () => {
+            const userId = await this.userRepository.createUser({
+                username: input.username,
+                email: input.email,
+                password: input.password ?? undefined,
+                google_id: input.googleId ?? undefined,
+                email_verified: input.emailVerified,
+            });
 
-        return userId;
+            await this.settingsRepository.createSettings({
+                user_id: userId,
+                timezone_id: userTimezoneId,
+                entry_fill_type: "end_time",
+            });
+
+            // Seed the default dashboard so new users start with the same widgets
+            // that existing users were backfilled with.
+            await this.dashboardWidgetRepository.insertWidgets(
+                DEFAULT_DASHBOARD.map((widgetType, index) => ({
+                    user_id: userId,
+                    widget_type: widgetType,
+                    position: index,
+                    config: null,
+                })),
+            );
+
+            return userId;
+        });
     }
 
     async linkGoogleAccount(userId: number, googleId: string): Promise<boolean> {

@@ -3,6 +3,7 @@ import {
 	boolean,
 	integer,
 	date,
+	jsonb,
 	pgEnum,
 	pgTable,
 	varchar,
@@ -10,6 +11,7 @@ import {
 	text,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm/relations";
+import type { DashboardWidgetConfig } from "~~/shared/widgets/config";
 
 export const goalTimeTypeEnum = pgEnum("goal_time_type", [
 	"all_days",
@@ -252,6 +254,20 @@ export const flowTags = pgTable("flow_tags", {
 		.notNull(),
 });
 
+// One row per widget placed on a user's dashboard. `widget_type` is a key into
+// the shared widget catalog (validated in the service, not a pg enum, so adding
+// widget types needs no migration); `position` is the display order; `config`
+// holds optional per-instance settings, typed via the shared config union.
+export const dashboardWidgets = pgTable("dashboard_widgets", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
+	widget_type: varchar({ length: 255 }).notNull(),
+	position: integer().notNull(),
+	config: jsonb().$type<DashboardWidgetConfig>(),
+});
+
 // Relations (Copy Pasted from drizzle/relations)
 
 export const timeGoalRangesRelations = relations(timeGoalRanges, ({one}) => ({
@@ -290,6 +306,14 @@ export const usersRelations = relations(users, ({many}) => ({
 	timeGoalPeriods: many(timeGoalPeriods),
 	userTimezoneHistories: many(userTimezoneHistory),
 	apiKeys: many(apiKeys),
+	dashboardWidgets: many(dashboardWidgets),
+}));
+
+export const dashboardWidgetsRelations = relations(dashboardWidgets, ({ one }) => ({
+	user: one(users, {
+		fields: [dashboardWidgets.user_id],
+		references: [users.id],
+	}),
 }));
 
 export const apiKeysRelations = relations(apiKeys, ({one}) => ({

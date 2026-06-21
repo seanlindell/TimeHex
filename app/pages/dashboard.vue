@@ -1,43 +1,132 @@
 <template>
-	<div>		
-		<ClientOnly>
-			<div
-				class="flex items-center justify-center gap-2 cursor-pointer select-none"
-				@click="toggleEntriesPanel"
-			>
-				<h2 class="text-2xl font-bold text-center">Time Activity Today</h2>
-				<UIcon
-					name="i-heroicons:chevron-down"
-					size="35"
-					:class="[
-						'transition-transform duration-300',
-						entriesPanelOpen ? 'rotate-180' : 'rotate-0'
-					]"
-				/>
+	<div class="p-4">
+		<div class="flex items-center justify-between gap-2 mb-4">
+			<h2 class="text-2xl font-bold">Dashboard</h2>
+			<div class="flex gap-2">
+				<UButton
+					v-if="editMode"
+					icon="i-heroicons:plus"
+					color="neutral"
+					variant="outline"
+					class="cursor-pointer"
+					@click="pickerOpen = true"
+				>
+					Add widget
+				</UButton>
+				<UButton
+					:variant="editMode ? 'solid' : 'outline'"
+					:icon="editMode ? 'i-heroicons:check' : 'i-heroicons:pencil-square'"
+					class="cursor-pointer"
+					@click="toggleEdit"
+				>
+					{{ editMode ? "Done" : "Customize" }}
+				</UButton>
 			</div>
-			<UCollapsible :open="entriesPanelOpen" :unmount-on-hide="false">
-				<template #content>
-					<EntryList />
-				</template>
-			</UCollapsible>
+		</div>
+
+		<ClientOnly>
+			<WidgetGrid v-model="items" :edit-mode="editMode" @remove="removeWidget" />
 		</ClientOnly>
+
+		<p v-if="items.length === 0" class="text-center text-sm text-muted mt-10">
+			{{
+				editMode
+					? 'Use the "Add widget" button to add your first widget.'
+					: 'Your dashboard is empty — use the "Customize" button to add widgets.'
+			}}
+		</p>
+
+		<UModal v-model:open="pickerOpen" title="Add a widget">
+			<template #body>
+				<div class="grid gap-2">
+					<UButton
+						v-for="entry in catalogEntries"
+						:key="entry.key"
+						color="neutral"
+						variant="outline"
+						class="justify-between cursor-pointer"
+						@click="addWidget(entry.key)"
+					>
+						<span>{{ entry.title }}</span>
+						<span class="text-xs text-muted capitalize">{{ entry.size }}</span>
+					</UButton>
+				</div>
+			</template>
+		</UModal>
 	</div>
 </template>
 
-<script setup>
-import EntryList from "~/components/EntryList.vue";
+<script setup lang="ts">
+import { useDebounceFn } from "@vueuse/core";
+import WidgetGrid from "~/components/WidgetGrid.vue";
+import type { DashboardWidgetItem } from "~/utils/widgets/registry";
+import { WIDGET_CATALOG, WIDGET_TYPES, type WidgetType } from "~~/shared/widgets/catalog";
+import type { DashboardWidgetView } from "~~/shared/types/view/DashboardWidgetView";
+import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
 const { loggedIn } = useUserSession();
-
-const entriesPanelOpen = ref(true);
-function toggleEntriesPanel() {
-	entriesPanelOpen.value = !entriesPanelOpen.value;
-}
-
 if (!loggedIn.value) {
 	navigateTo("/login");
 }
 
-</script>
+const { run, watchFetchError } = useApi();
 
-<style lang="scss" scoped></style>
+const items = ref<DashboardWidgetItem[]>([]);
+const editMode = ref(false);
+const pickerOpen = ref(false);
+
+let uidCounter = 0;
+const nextUid = () => `w${uidCounter++}`;
+
+const catalogEntries = WIDGET_TYPES.map((key) => ({ key, ...WIDGET_CATALOG[key] }));
+
+const { data, error } = await useFetch<DashboardWidgetView[]>("/api/dashboard/widgets");
+watchFetchError(error, "Couldn't load your dashboard");
+
+watchEffect(() => {
+	if (data.value) {
+		items.value = data.value.map((widget) => ({
+			uid: nextUid(),
+			widgetType: widget.WidgetType,
+			config: widget.Config,
+		}));
+	}
+});
+
+async function persist() {
+	await run(
+		() =>
+			$fetch<IActionResult<null>>("/api/dashboard/widgets", {
+				method: "POST",
+				body: {
+					widgets: items.value.map((widget) => ({ widgetType: widget.widgetType, config: widget.config })),
+				},
+			}),
+		{ errorTitle: "Couldn't save your dashboard" },
+	);
+}
+const persistDebounced = useDebounceFn(persist, 600);
+
+// Persist on any layout change (add / remove / reorder) while customising. The
+// uid-order signature changes for all three, and the save is an idempotent
+// replace-all, so one debounced watcher covers everything.
+watch(
+	() => items.value.map((widget) => widget.uid).join(","),
+	() => {
+		if (editMode.value) persistDebounced();
+	},
+);
+
+function toggleEdit() {
+	editMode.value = !editMode.value;
+}
+
+function addWidget(widgetType: WidgetType) {
+	items.value.push({ uid: nextUid(), widgetType, config: null });
+	pickerOpen.value = false;
+}
+
+function removeWidget(uid: string) {
+	items.value = items.value.filter((widget) => widget.uid !== uid);
+}
+</script>
