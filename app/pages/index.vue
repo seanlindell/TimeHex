@@ -7,15 +7,15 @@
 	<div class="flex flex-col gap-4 items-center justify-center">
 		<UButton
 		class="font-bold py-3 px-8 rounded-full shadow-lg transition duration-300 ease-in-out transform hover:scale-105"
-		to="/dashboard"
-		>
-			Go To Dashboard
-		</UButton>
-    	<UButton
-		class="font-bold py-3 px-8 rounded-full shadow-lg transition duration-300 ease-in-out transform hover:scale-105"
 		to="/signup"
 		>
 			Sign Up
+		</UButton>
+    	<UButton
+		class="font-bold py-3 px-8 rounded-full shadow-lg transition duration-300 ease-in-out transform hover:scale-105"
+		to="/login"
+		>
+			Login
 		</UButton>
 	</div>
   </div>
