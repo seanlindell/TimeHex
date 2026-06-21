@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { UserService } from "~~/app/utils/server/services/UserService";
-import { mockUserRepository, mockTimezoneRepository, mockSettingsRepository, mockDashboardWidgetRepository } from "../helpers/mocks";
+import { mockUserRepository, mockTimezoneRepository, mockSettingsRepository, mockDashboardWidgetRepository, mockTransactionManager } from "../helpers/mocks";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
+import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 
 describe("UserService", () => {
@@ -12,6 +13,7 @@ describe("UserService", () => {
 	let timezoneRepository: ITimezoneRepository;
 	let settingsRepository: ISettingsRepository;
 	let dashboardWidgetRepository: IDashboardWidgetRepository;
+	let transactionManager: ITransactionManager;
 	let service: UserService;
 
 	beforeEach(() => {
@@ -21,7 +23,8 @@ describe("UserService", () => {
 		timezoneRepository = mockTimezoneRepository();
 		settingsRepository = mockSettingsRepository();
 		dashboardWidgetRepository = mockDashboardWidgetRepository();
-		service = new UserService({ userRepository, timezoneRepository, settingsRepository, dashboardWidgetRepository });
+		transactionManager = mockTransactionManager();
+		service = new UserService({ userRepository, timezoneRepository, settingsRepository, dashboardWidgetRepository, transactionManager });
 	});
 
 	afterEach(() => {
@@ -142,6 +145,8 @@ describe("UserService", () => {
 			expect(dashboardWidgetRepository.insertWidgets).toHaveBeenCalledWith([
 				{ user_id: 99, widget_type: "time-activity-today", position: 0, config: null },
 			]);
+			// All three writes run inside one transaction.
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 		});
 
 		it("falls back to timezone id 155 when the timezone name is unknown", async () => {
