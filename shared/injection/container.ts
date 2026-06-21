@@ -11,6 +11,7 @@ import type { ISettingsRepository } from "../../app/utils/server/repositories/in
 import type { ITagRepository } from "../../app/utils/server/repositories/interfaces/ITagRepository";
 import type { ITimezoneRepository } from "../../app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { IUserRepository } from "../../app/utils/server/repositories/interfaces/IUserRepository";
+import type { IDashboardWidgetRepository } from "../../app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
 import type { IApiKeyService } from "../../app/utils/server/services/interfaces/IApiKeyService";
 import type { IBucketService } from "../../app/utils/server/services/interfaces/IBucketService";
 import type { IFlowService } from "../../app/utils/server/services/interfaces/IFlowService";
@@ -26,6 +27,7 @@ import type { ICompositeService } from "../../app/utils/server/services/interfac
 import type { IEntryService } from "../../app/utils/server/services/interfaces/IEntryService";
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
 import type { IRateLimitService } from "../../app/utils/server/services/interfaces/IRateLimitService";
+import type { IDashboardWidgetService } from "../../app/utils/server/services/interfaces/IDashboardWidgetService";
 import type { ITransactionManager } from "../../app/utils/server/interfaces/ITransactionManager";
 import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepository";
 import { BucketRepository } from "../../app/utils/server/repositories/BucketRepository";
@@ -39,6 +41,7 @@ import { SettingsRepository } from "../../app/utils/server/repositories/Settings
 import { TagRepository } from "../../app/utils/server/repositories/TagRepository";
 import { TimezoneRepository } from "../../app/utils/server/repositories/TimezoneRepository";
 import { UserRepository } from "../../app/utils/server/repositories/UserRepository";
+import { DashboardWidgetRepository } from "../../app/utils/server/repositories/DashboardWidgetRepository";
 import { ApiKeyService } from "../../app/utils/server/services/ApiKeyService";
 import { BucketService } from "../../app/utils/server/services/BucketService";
 import { FlowService } from "../../app/utils/server/services/FlowService";
@@ -54,6 +57,7 @@ import { CompositeService } from "../../app/utils/server/services/CompositeServi
 import { EntryService } from "../../app/utils/server/services/EntryService";
 import { TagService } from "../../app/utils/server/services/TagService";
 import { RateLimitService } from "../../app/utils/server/services/RateLimitService";
+import { DashboardWidgetService } from "../../app/utils/server/services/DashboardWidgetService";
 import { TransactionManager } from "../../app/utils/server/TransactionManager";
 
 // Type map so container.resolve() is fully typed
@@ -70,6 +74,7 @@ export interface AppContainer {
   tagRepository: ITagRepository;
   timezoneRepository: ITimezoneRepository;
   userRepository: IUserRepository;
+  dashboardWidgetRepository: IDashboardWidgetRepository;
   apiKeyService: IApiKeyService;
   bucketService: IBucketService;
   flowService: IFlowService;
@@ -85,6 +90,7 @@ export interface AppContainer {
   entryService: IEntryService;
   tagService: ITagService;
   rateLimitService: IRateLimitService;
+  dashboardWidgetService: IDashboardWidgetService;
   transactionManager: ITransactionManager;
 }
 
@@ -111,6 +117,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     tagRepository: asClass(TagRepository).singleton(),
     timezoneRepository: asClass(TimezoneRepository).singleton(),
     userRepository: asClass(UserRepository).singleton(),
+    dashboardWidgetRepository: asClass(DashboardWidgetRepository).singleton(),
     apiKeyService: asClass(ApiKeyService).singleton(),
     bucketService: asClass(BucketService).singleton(),
     flowService: asClass(FlowService).singleton(),
@@ -126,6 +133,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     entryService: asClass(EntryService).singleton(),
     tagService: asClass(TagService).singleton(),
     rateLimitService: asClass(RateLimitService).singleton(),
+    dashboardWidgetService: asClass(DashboardWidgetService).singleton(),
     transactionManager: asClass(TransactionManager).singleton(),
   });
 

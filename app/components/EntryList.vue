@@ -34,7 +34,7 @@ import { DateTime } from "luxon";
 import formatDuration from "~/utils/formatDuration";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 
-const { date } = defineProps<{ date: string }>();
+const { date = undefined } = defineProps<{ date?: string }>();
 
 const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";
 const { watchFetchError } = useApi();
