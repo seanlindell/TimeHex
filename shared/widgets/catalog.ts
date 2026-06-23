@@ -23,7 +23,7 @@ export const WIDGET_CATALOG = {
 	"current-flow": { title: "Current Flow", size: "small" },
 	"goals-progress": { title: "Goals", size: "small" },
 	"bucket-totals": { title: "Bucket Totals", size: "small" },
-	"hourly-heatmap": { title: "Hourly Heatmap", size: "large" },
+	"hourly-heatmap": { title: "Hourly Heatmap", size: "flexible" },
 } as const satisfies Record<string, WidgetMeta>;
 
 export type WidgetType = keyof typeof WIDGET_CATALOG;
