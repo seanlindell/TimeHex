@@ -1,4 +1,5 @@
 import type { WidgetType } from "./catalog";
+import { parseDateRangeConfig, type DateRangeConfig } from "./dateRange";
 
 /**
  * Per-instance widget configuration. Stored in the `dashboard_widgets.config`
@@ -9,14 +10,17 @@ import type { WidgetType } from "./catalog";
  * frontend wrappers read these same types), giving per-type type-safety without
  * a separate config table per widget.
  *
- * The two month-based widgets store a *relative* `monthsAgo` offset (0 = the
- * current month, 1 = last month, …) so a saved layout keeps showing "this month"
- * as time passes. `null` means the default (current month). A config-editing UI
- * is future work; v1 stores `null` and renders the current month.
+ * - `bucket-totals` stores a *relative* `monthsAgo` offset (0 = the current
+ *   month, 1 = last month, …) so a saved layout keeps meaning "this month" as
+ *   time passes.
+ * - `hourly-heatmap` stores a reusable `DateRangeConfig` (see
+ *   `shared/widgets/dateRange.ts`) describing the start/end of the range to show.
+ *
+ * `null` always means the per-widget default.
  */
 export type DashboardWidgetConfig =
 	| { type: "bucket-totals"; monthsAgo: number }
-	| { type: "hourly-heatmap"; monthsAgo: number };
+	| { type: "hourly-heatmap"; dateRange: DateRangeConfig };
 
 /** Widget types that carry config; everything else stores `null`. */
 const CONFIG_WIDGET_TYPES = new Set<WidgetType>(["bucket-totals", "hourly-heatmap"]);
@@ -33,9 +37,12 @@ function isNonNegativeInteger(value: unknown): value is number {
  *
  * - Config-less widget types → always `null` (any supplied config is ignored).
  * - Config-bearing widget types → a missing/`null` config stays `null` (the
- *   wrapper then defaults to the current month). A *malformed* config (e.g. a
- *   negative or non-integer `monthsAgo`) throws `WidgetConfigError` so the whole
- *   save can be rejected.
+ *   wrapper then falls back to the widget's default). A *malformed* config throws
+ *   `WidgetConfigError` so the whole save can be rejected.
+ *
+ * Legacy `hourly-heatmap` configs that only carried `monthsAgo` (before the range
+ * picker existed) have no `dateRange`, so they normalise to `null` — the widget
+ * then renders the default current-month range.
  */
 export function normalizeWidgetConfig(widgetType: WidgetType, config: unknown): DashboardWidgetConfig | null {
 	if (!CONFIG_WIDGET_TYPES.has(widgetType) || config == null) return null;
@@ -44,6 +51,17 @@ export function normalizeWidgetConfig(widgetType: WidgetType, config: unknown): 
 		throw new WidgetConfigError(`Invalid config for widget "${widgetType}": expected an object`);
 	}
 
+	if (widgetType === "hourly-heatmap") {
+		const rawRange = (config as { dateRange?: unknown }).dateRange;
+		if (rawRange == null) return null;
+		try {
+			return { type: "hourly-heatmap", dateRange: parseDateRangeConfig(rawRange) };
+		} catch (error) {
+			throw new WidgetConfigError(`Invalid config for widget "${widgetType}": ${(error as Error).message}`);
+		}
+	}
+
+	// bucket-totals
 	const monthsAgo = (config as { monthsAgo?: unknown }).monthsAgo;
 	if (!isNonNegativeInteger(monthsAgo)) {
 		throw new WidgetConfigError(`Invalid monthsAgo for widget "${widgetType}": ${String(monthsAgo)}`);

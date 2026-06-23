@@ -97,5 +97,39 @@ describe("DashboardWidgetService", () => {
 				{ user_id: 7, widget_type: "hourly-heatmap", position: 0, config: null },
 			]);
 		});
+
+		it("normalises a valid hourly-heatmap date range config", async () => {
+			const dateRange = {
+				start: { kind: "preset", preset: "start-of-month" },
+				end: { kind: "fixed", date: "2026-06-23" },
+			};
+
+			await service.saveDashboardWidgets(7, [{ widgetType: "hourly-heatmap", config: { dateRange } }]);
+
+			expect(dashboardWidgetRepository.insertWidgets).toHaveBeenCalledWith([
+				{ user_id: 7, widget_type: "hourly-heatmap", position: 0, config: { type: "hourly-heatmap", dateRange } },
+			]);
+		});
+
+		it("rejects a malformed hourly-heatmap date range without writing", async () => {
+			const result = await service.saveDashboardWidgets(7, [
+				{
+					widgetType: "hourly-heatmap",
+					config: { dateRange: { start: { kind: "preset", preset: "not-a-preset" }, end: { kind: "preset", preset: "today" } } },
+				},
+			]);
+
+			expect(result.Success).toBe(false);
+			expect(transactionManager.run).not.toHaveBeenCalled();
+			expect(dashboardWidgetRepository.insertWidgets).not.toHaveBeenCalled();
+		});
+
+		it("treats a legacy hourly-heatmap config (monthsAgo only, no dateRange) as null", async () => {
+			await service.saveDashboardWidgets(7, [{ widgetType: "hourly-heatmap", config: { monthsAgo: 2 } }]);
+
+			expect(dashboardWidgetRepository.insertWidgets).toHaveBeenCalledWith([
+				{ user_id: 7, widget_type: "hourly-heatmap", position: 0, config: null },
+			]);
+		});
 	});
 });

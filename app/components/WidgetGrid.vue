@@ -6,6 +6,16 @@
 				<!-- Edit controls sit in the corner (absolute) so they don't push the centered title off-centre. -->
 				<div v-if="editMode" class="absolute top-2 right-2 flex items-center gap-1 z-10">
 					<UButton
+						v-if="registry[widget.widgetType].configComponent"
+						icon="i-heroicons:cog-6-tooth"
+						color="neutral"
+						variant="ghost"
+						size="xs"
+						class="cursor-pointer"
+						aria-label="Widget settings"
+						@click="openConfig(widget.uid)"
+					/>
+					<UButton
 						class="widget-drag-handle cursor-grab active:cursor-grabbing"
 						icon="i-heroicons:bars-3"
 						color="neutral"
@@ -43,6 +53,14 @@
 				</UCollapsible>
 			</div>
 		</div>
+
+		<!-- Per-widget settings, opened from the gear button. The config editor a
+		     widget registers v-models the widget's own config object. -->
+		<UModal v-model:open="configOpen" :title="configTitle">
+			<template #body>
+				<component :is="configComponent" v-model="configModel" />
+			</template>
+		</UModal>
 	</div>
 </template>
 
@@ -50,12 +68,38 @@
 import { useSortable } from "@vueuse/integrations/useSortable";
 import { WIDGET_REGISTRY as registry, type DashboardWidgetItem } from "~/utils/widgets/registry";
 import type { WidgetType } from "~~/shared/widgets/catalog";
+import type { DashboardWidgetConfig } from "~~/shared/widgets/config";
 
 const widgets = defineModel<DashboardWidgetItem[]>({ required: true });
 const props = defineProps<{ editMode: boolean }>();
 const emit = defineEmits<{ remove: [uid: string] }>();
 
 const containerEl = ref<HTMLElement | null>(null);
+
+// --- Per-widget config editing ----------------------------------------------
+// A gear button opens a modal whose body is the config editor the widget
+// registered. The editor v-models the widget's own `config`; mutating that
+// nested object is reactive, so the parent's persist watcher picks it up.
+const configOpen = ref(false);
+const configUid = ref<string | null>(null);
+const configWidget = computed(() => widgets.value.find((widget) => widget.uid === configUid.value) ?? null);
+const configComponent = computed(() =>
+	configWidget.value ? registry[configWidget.value.widgetType].configComponent : null,
+);
+const configTitle = computed(() =>
+	configWidget.value ? `${registry[configWidget.value.widgetType].title} settings` : "Widget settings",
+);
+const configModel = computed<DashboardWidgetConfig | null>({
+	get: () => configWidget.value?.config ?? null,
+	set: (value) => {
+		if (configWidget.value) configWidget.value.config = value;
+	},
+});
+
+function openConfig(uid: string) {
+	configUid.value = uid;
+	configOpen.value = true;
+}
 
 // Sortable reorders `widgets` in place on drag; the parent owns the array and
 // persists when it changes. Dragging is restricted to the handle and disabled

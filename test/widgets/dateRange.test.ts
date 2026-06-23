@@ -1,0 +1,97 @@
+import { describe, it, expect } from "vitest";
+import { DateTime } from "luxon";
+import {
+	DEFAULT_DATE_RANGE,
+	formatDateRange,
+	parseDateRangeConfig,
+	resolveDateRange,
+	type DateRangeConfig,
+} from "~~/shared/widgets/dateRange";
+
+describe("resolveDateRange", () => {
+	// A fixed "now" so preset resolution is deterministic. 2026-06-23 is a Tuesday.
+	const now = DateTime.fromObject({ year: 2026, month: 6, day: 23, hour: 14 });
+
+	it("resolves the default range to the current month", () => {
+		const { start, end } = resolveDateRange(DEFAULT_DATE_RANGE, now);
+		expect(start.toISODate()).toBe("2026-06-01");
+		expect(end.toISODate()).toBe("2026-06-30");
+	});
+
+	it("resolves the 'today' preset and fixed dates", () => {
+		const config: DateRangeConfig = {
+			start: { kind: "preset", preset: "today" },
+			end: { kind: "fixed", date: "2026-07-15" },
+		};
+		const { start, end } = resolveDateRange(config, now);
+		expect(start.toISODate()).toBe("2026-06-23");
+		expect(end.toISODate()).toBe("2026-07-15");
+	});
+
+	it("resolves year presets relative to now", () => {
+		const config: DateRangeConfig = {
+			start: { kind: "preset", preset: "start-of-year" },
+			end: { kind: "preset", preset: "end-of-year" },
+		};
+		const { start, end } = resolveDateRange(config, now);
+		expect(start.toISODate()).toBe("2026-01-01");
+		expect(end.toISODate()).toBe("2026-12-31");
+	});
+
+	it("resolves week presets relative to now", () => {
+		const config: DateRangeConfig = {
+			start: { kind: "preset", preset: "start-of-week" },
+			end: { kind: "preset", preset: "end-of-week" },
+		};
+		const { start, end } = resolveDateRange(config, now);
+		// Luxon weeks are ISO (Monday-start): the week containing Tue 2026-06-23.
+		expect(start.toISODate()).toBe("2026-06-22");
+		expect(end.toISODate()).toBe("2026-06-28");
+	});
+});
+
+describe("formatDateRange", () => {
+	it("omits the start year when both bounds share it", () => {
+		const start = DateTime.fromObject({ year: 2026, month: 6, day: 1 });
+		const end = DateTime.fromObject({ year: 2026, month: 6, day: 30 });
+		expect(formatDateRange(start, end)).toBe("Jun 1 – Jun 30, 2026");
+	});
+
+	it("shows both years when they differ", () => {
+		const start = DateTime.fromObject({ year: 2025, month: 12, day: 20 });
+		const end = DateTime.fromObject({ year: 2026, month: 1, day: 5 });
+		expect(formatDateRange(start, end)).toBe("Dec 20, 2025 – Jan 5, 2026");
+	});
+});
+
+describe("parseDateRangeConfig", () => {
+	it("accepts a well-formed config", () => {
+		const config = {
+			start: { kind: "preset", preset: "start-of-month" },
+			end: { kind: "fixed", date: "2026-06-23" },
+		};
+		expect(parseDateRangeConfig(config)).toEqual(config);
+	});
+
+	it("rejects an unknown preset", () => {
+		expect(() =>
+			parseDateRangeConfig({
+				start: { kind: "preset", preset: "yesteryear" },
+				end: { kind: "preset", preset: "today" },
+			}),
+		).toThrow();
+	});
+
+	it("rejects a non-ISO fixed date", () => {
+		expect(() =>
+			parseDateRangeConfig({
+				start: { kind: "fixed", date: "06/23/2026" },
+				end: { kind: "preset", preset: "today" },
+			}),
+		).toThrow();
+	});
+
+	it("rejects a missing bound", () => {
+		expect(() => parseDateRangeConfig({ start: { kind: "preset", preset: "today" } })).toThrow();
+	});
+});

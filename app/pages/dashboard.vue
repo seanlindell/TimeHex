@@ -107,11 +107,12 @@ async function persist() {
 }
 const persistDebounced = useDebounceFn(persist, 600);
 
-// Persist on any layout change (add / remove / reorder) while customising. The
-// uid-order signature changes for all three, and the save is an idempotent
-// replace-all, so one debounced watcher covers everything.
+// Persist on any layout change (add / remove / reorder / config edit) while
+// customising. The signature captures both uid order and each widget's config,
+// and the save is an idempotent replace-all, so one debounced watcher covers
+// everything.
 watch(
-	() => items.value.map((widget) => widget.uid).join(","),
+	() => JSON.stringify(items.value.map((widget) => ({ uid: widget.uid, config: widget.config }))),
 	() => {
 		if (editMode.value) persistDebounced();
 	},
