@@ -10,6 +10,12 @@ import type { DashboardWidgetConfig } from "~~/shared/widgets/config";
  */
 export interface WidgetRegistryEntry extends WidgetMeta {
 	component: Component;
+	/**
+	 * Optional editor component for this widget's per-instance config, shown in a
+	 * modal from the dashboard's edit mode. It `v-model`s the widget's
+	 * `DashboardWidgetConfig | null`. Widgets without configurable settings omit it.
+	 */
+	configComponent?: Component;
 }
 
 export const WIDGET_REGISTRY: Record<WidgetType, WidgetRegistryEntry> = {
@@ -32,6 +38,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetRegistryEntry> = {
 	"hourly-heatmap": {
 		...WIDGET_CATALOG["hourly-heatmap"],
 		component: defineAsyncComponent(() => import("~/components/widgets/HourlyHeatmapWidget.vue")),
+		configComponent: defineAsyncComponent(() => import("~/components/widgets/HourlyHeatmapConfig.vue")),
 	},
 };
 

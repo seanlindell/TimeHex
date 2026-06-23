@@ -88,7 +88,7 @@
       </div>
       <UCollapsible :open="heatmapOpen" :unmount-on-hide="false">
         <template #content>
-          <HourlyHeatmap :month="currentMonth" :year="currentYear" :open="heatmapOpen" />
+          <HourlyHeatmap :start-date="heatmapStart" :end-date="heatmapEnd" :open="heatmapOpen" />
         </template>
       </UCollapsible>
     </ClientOnly>
@@ -100,6 +100,16 @@ import { DateTime } from 'luxon';
 
 const currentMonth = ref(0);
 const currentYear = ref(0);
+
+// Resolve the selected month into the inclusive ISO date range the heatmap takes.
+// Empty strings while the month/year are still 0 (pre-mount); the heatmap no-ops.
+const monthStart = computed(() =>
+  currentMonth.value >= 1 && currentYear.value >= 1
+    ? DateTime.fromObject({ year: currentYear.value, month: currentMonth.value, day: 1 })
+    : null,
+);
+const heatmapStart = computed(() => monthStart.value?.toISODate() ?? '');
+const heatmapEnd = computed(() => monthStart.value?.endOf('month').toISODate() ?? '');
 
 // Open by default, matching the dashboard's collapsible.
 const summariesOpen = ref(true);

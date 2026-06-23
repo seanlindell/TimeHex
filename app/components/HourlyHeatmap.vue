@@ -20,7 +20,7 @@
       v-else-if="!hasData"
       class="py-10 text-center text-muted"
     >
-      No time tracked this month.
+      No time tracked in this range.
     </div>
 
     <!-- Heatmap -->
@@ -98,12 +98,12 @@
 </template>
 
 <script lang="ts" setup>
-import { DateTime } from 'luxon';
 import type { HourlyHeatmapView } from '~~/shared/types/view/HourlyHeatmapView';
 
 const props = defineProps<{
-  year: number;
-  month: number;
+  // Inclusive ISO calendar dates (YYYY-MM-DD) bounding the range to show.
+  startDate: string;
+  endDate: string;
   open: boolean;
 }>();
 
@@ -128,7 +128,7 @@ const tooltipReady = ref(false);
 // Dismiss the tooltip on any click that is not on a heatmap cell.
 onClickOutside(tooltipEl, () => { tooltip.value = null; }, { ignore: [gridEl] });
 
-const monthKey = computed(() => `${props.year}-${props.month}`);
+const rangeKey = computed(() => `${props.startDate}/${props.endDate}`);
 const hasData = computed(() => (data.value?.Buckets.length ?? 0) > 0);
 
 const columnCount = computed(() => (splitByDay.value ? 7 : 1));
@@ -146,17 +146,14 @@ const nameById = computed(() => {
   return map;
 });
 
-// Only fetch once the collapsible is open, and refetch when the month changes
+// Only fetch once the collapsible is open, and refetch when the range changes
 // while it is open — so nothing loads until the user expands the section.
 async function loadHeatmap() {
-  if (props.year < 1 || props.month < 1) return;
+  const start = props.startDate;
+  const end = props.endDate;
+  if (!start || !end) return;
 
-  const key = monthKey.value;
-  const monthStart = DateTime.fromObject({ year: props.year, month: props.month, day: 1 });
-  const start = monthStart.toISODate();
-  const end = monthStart.endOf('month').toISODate();
-  if (start == null || end == null) return;
-
+  const key = rangeKey.value;
   tooltip.value = null;
   const result = await run(
     () => $fetch<HourlyHeatmapView>(
@@ -171,9 +168,9 @@ async function loadHeatmap() {
 }
 
 watch(
-  () => [props.open, monthKey.value] as const,
+  () => [props.open, rangeKey.value] as const,
   ([open]) => {
-    if (open && loadedKey !== monthKey.value) loadHeatmap();
+    if (open && loadedKey !== rangeKey.value) loadHeatmap();
   },
   { immediate: true },
 );
