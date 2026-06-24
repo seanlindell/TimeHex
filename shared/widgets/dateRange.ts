@@ -61,6 +61,16 @@ function isPreset(value: unknown): value is DateRangePreset {
 	return typeof value === "string" && (DATE_RANGE_PRESETS as readonly string[]).includes(value);
 }
 
+/**
+ * Start of the Sunday-based week containing `now`. Luxon weeks are ISO
+ * (Monday-start), but this app treats Sunday as the first day of the week (it
+ * matches the heatmap's day labels). `weekday` is 1 (Mon)–7 (Sun), so Sunday
+ * maps to 0 days back, Monday to 1, … Saturday to 6.
+ */
+function startOfSundayWeek(now: DateTime): DateTime {
+	return now.startOf("day").minus({ days: now.weekday % 7 });
+}
+
 /** Resolves a single bound to a concrete date, relative to `now`. */
 export function resolveDateBound(bound: DateBound, now: DateTime): DateTime {
 	if (bound.kind === "fixed") {
@@ -70,9 +80,9 @@ export function resolveDateBound(bound: DateBound, now: DateTime): DateTime {
 		case "today":
 			return now;
 		case "start-of-week":
-			return now.startOf("week");
+			return startOfSundayWeek(now);
 		case "end-of-week":
-			return now.endOf("week");
+			return startOfSundayWeek(now).plus({ days: 6 }).endOf("day");
 		case "start-of-month":
 			return now.startOf("month");
 		case "end-of-month":

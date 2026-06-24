@@ -44,9 +44,21 @@ describe("resolveDateRange", () => {
 			end: { kind: "preset", preset: "end-of-week" },
 		};
 		const { start, end } = resolveDateRange(config, now);
-		// Luxon weeks are ISO (Monday-start): the week containing Tue 2026-06-23.
-		expect(start.toISODate()).toBe("2026-06-22");
-		expect(end.toISODate()).toBe("2026-06-28");
+		// Sunday-based week containing Tue 2026-06-23: Sun 2026-06-21 → Sat 2026-06-27.
+		expect(start.toISODate()).toBe("2026-06-21");
+		expect(end.toISODate()).toBe("2026-06-27");
+	});
+
+	it("treats Sunday as the start of its own week", () => {
+		// 2026-06-21 is a Sunday — start-of-week should be that same day, not 6 days back.
+		const sunday = DateTime.fromObject({ year: 2026, month: 6, day: 21, hour: 9 });
+		const config: DateRangeConfig = {
+			start: { kind: "preset", preset: "start-of-week" },
+			end: { kind: "preset", preset: "end-of-week" },
+		};
+		const { start, end } = resolveDateRange(config, sunday);
+		expect(start.toISODate()).toBe("2026-06-21");
+		expect(end.toISODate()).toBe("2026-06-27");
 	});
 });
 
