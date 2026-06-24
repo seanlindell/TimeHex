@@ -22,6 +22,7 @@ export const WIDGET_CATALOG = {
 	"time-activity-today": { title: "Time Activity Today", size: "flexible" },
 	"current-flow": { title: "Current Flow", size: "small" },
 	"goals-progress": { title: "Goals", size: "small" },
+	"day-goal-progress": { title: "Goal Progress", size: "small" },
 	"bucket-totals": { title: "Bucket Totals", size: "small" },
 	"hourly-heatmap": { title: "Hourly Heatmap", size: "flexible" },
 } as const satisfies Record<string, WidgetMeta>;
