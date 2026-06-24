@@ -3,6 +3,7 @@ import type { IPercentageService, WatchDayPercentage, CalculatedDayPercentage } 
 import type { IGoalService } from "./interfaces/IGoalService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
+import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 
@@ -171,6 +172,31 @@ export class PercentageService implements IPercentageService {
         const dt = DateTime.now().setZone(userTimezone?.timezoneName ?? "America/New_York");
 
         return await this.calculateDayPercentage(userId, dt);
+    }
+
+    async getTodayGoalStatuses(userId: number): Promise<dataGoalStatusType[]> {
+        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
+        const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
+        const date = DateTime.now().setZone(finalTimeZone);
+
+        let { dayStart, dayEnd } = singleDayTimeStamps(date, finalTimeZone);
+        dayStart = Math.floor(dayStart);
+        dayEnd = Math.floor(dayEnd);
+
+        // The day is still in progress, so incomplete goals stay incomplete (not failed).
+        const { goalStatuses } = await this.calculateDayPercentageFromRange(userId, date, dayStart, dayEnd, false);
+
+        return goalStatuses.map((goal) => ({
+            name: goal.name,
+            code: goal.code,
+            color: goal.color,
+            min: goal.min,
+            max: goal.max,
+            status: goal.status,
+            complete: goal.complete,
+            duration: goal.duration,
+            formattedDuration: goal.formattedDuration,
+        }));
     }
 
     async getRecentDayPercentages(userId: number): Promise<WatchDayPercentage[]> {

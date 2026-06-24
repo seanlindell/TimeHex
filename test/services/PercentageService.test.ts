@@ -7,6 +7,7 @@ import type { IGoalService } from "~~/app/utils/server/services/interfaces/IGoal
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { Settings } from "~~/shared/types/repository/Settings";
+import formatDuration from "~~/app/utils/formatDuration";
 
 const ZONE = "America/New_York";
 
@@ -262,6 +263,30 @@ describe("PercentageService", () => {
 			expect(result).toBe(63);
 			expect(calc).toHaveBeenCalledTimes(1);
 			expect(calc.mock.calls[0]![1].toFormat("yyyy-MM-dd")).toBe(DateTime.now().setZone(ZONE).toFormat("yyyy-MM-dd"));
+		});
+	});
+
+	describe("getTodayGoalStatuses", () => {
+		it("returns the current day's goal breakdown, leaving incomplete goals unfailed", async () => {
+			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith("weight_per_goal"));
+			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 50 }),
+			]);
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, weight: "1", bucketIds: [10], ranges: [{ minimum: 100, maximum: 200, time_type: "all_days" }] }),
+			]);
+
+			const result = await service.getTodayGoalStatuses(7);
+
+			expect(result).toHaveLength(1);
+			// Today's range is resolved in the user's timezone and incomplete-as-fail is off,
+			// so an under-target goal stays "incomplete" (Day Summary behaviour) rather than "fail".
+			expect(result[0]!.status).toBe("incomplete");
+			expect(result[0]!.formattedDuration).toBe(formatDuration(50));
+			// The watch/percentage extras (goalId, weight) are dropped — it matches the day composite shape.
+			expect(result[0]).not.toHaveProperty("goalId");
+			expect(result[0]).not.toHaveProperty("weight");
 		});
 	});
 

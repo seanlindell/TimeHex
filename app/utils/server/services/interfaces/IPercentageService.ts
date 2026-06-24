@@ -1,4 +1,5 @@
 import type { DateTime } from "luxon";
+import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 
 /** A single day's percentage entry for the watch view. */
 export type WatchDayPercentage = {
@@ -44,6 +45,13 @@ export interface IPercentageService {
   ): Promise<CalculatedDayPercentage>;
 
   getTodayPercentage(userId: number): Promise<number>;
+
+  /**
+   * Today's per-goal breakdown (in the user's timezone), shaped like the Day
+   * Summary screen's goal blocks. Incomplete goals stay "incomplete" rather than
+   * being failed, since the day is still in progress.
+   */
+  getTodayGoalStatuses(userId: number): Promise<dataGoalStatusType[]>;
 
   getRecentDayPercentages(userId: number): Promise<WatchDayPercentage[]>;
 }
