@@ -31,6 +31,10 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetRegistryEntry> = {
 		...WIDGET_CATALOG["goals-progress"],
 		component: defineAsyncComponent(() => import("~/components/widgets/GoalsProgressWidget.vue")),
 	},
+	"day-goal-progress": {
+		...WIDGET_CATALOG["day-goal-progress"],
+		component: defineAsyncComponent(() => import("~/components/widgets/DayGoalProgressWidget.vue")),
+	},
 	"bucket-totals": {
 		...WIDGET_CATALOG["bucket-totals"],
 		component: defineAsyncComponent(() => import("~/components/widgets/BucketTotalsWidget.vue")),
