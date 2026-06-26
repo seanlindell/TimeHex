@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { PercentageService } from "~~/app/utils/server/services/PercentageService";
-import { mockGoalService, mockSettingsRepository, mockEntryRepository } from "../helpers/mocks";
+import { mockGoalService, mockSettingsRepository, mockEntryRepository, mockFlowRepository } from "../helpers/mocks";
 import { buildFullTimeGoal, buildEntryWithBucket } from "../helpers/fixtures";
 import type { IGoalService } from "~~/app/utils/server/services/interfaces/IGoalService";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { Settings } from "~~/shared/types/repository/Settings";
 import formatDuration from "~~/app/utils/formatDuration";
 
@@ -15,6 +16,7 @@ describe("PercentageService", () => {
 	let goalService: IGoalService;
 	let settingsRepository: ISettingsRepository;
 	let entryRepository: IEntryRepository;
+	let flowRepository: IFlowRepository;
 	let service: PercentageService;
 
 	beforeEach(() => {
@@ -23,7 +25,8 @@ describe("PercentageService", () => {
 		goalService = mockGoalService();
 		settingsRepository = mockSettingsRepository();
 		entryRepository = mockEntryRepository();
-		service = new PercentageService({ goalService, settingsRepository, entryRepository });
+		flowRepository = mockFlowRepository();
+		service = new PercentageService({ goalService, settingsRepository, entryRepository, flowRepository });
 	});
 
 	afterEach(() => {
@@ -287,6 +290,89 @@ describe("PercentageService", () => {
 			// The watch/percentage extras (goalId, weight) are dropped — it matches the day composite shape.
 			expect(result[0]).not.toHaveProperty("goalId");
 			expect(result[0]).not.toHaveProperty("weight");
+		});
+	});
+
+	describe("getTodayGoalCompletionSeries", () => {
+		// System time is 2026-06-13T17:00:00Z → 13:00 in New York (EDT, UTC-4).
+		const dayStart = DateTime.fromObject({ year: 2026, month: 6, day: 13 }, { zone: ZONE }).startOf("day");
+		const at = (hours: number) => dayStart.plus({ hours }).toSeconds();
+		const find = (series: { Time: string; Completion: number }[], time: string) =>
+			series.find((p) => p.Time === time)!;
+
+		beforeEach(() => {
+			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith("weight_per_goal"));
+		});
+
+		it("samples from the start of the day to now, one point per minute", async () => {
+			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([]);
+
+			const series = await service.getTodayGoalCompletionSeries(7);
+
+			// 00:00 through 13:00 inclusive (13h × 60 = 780 minute samples + the final "now" point).
+			expect(series).toHaveLength(781);
+			expect(series[0]!.Time).toBe("00:00");
+			expect(series.at(-1)!.Time).toBe("13:00");
+			expect(series.every((p) => p.Completion === 0)).toBe(true);
+		});
+
+		it("grows the completion line linearly across a contributing entry's span", async () => {
+			// One goal (min 1h, max 2h) fed by a single 08:00–12:00 entry.
+			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: at(8), end_time: at(12) }),
+			]);
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, weight: "1", bucketIds: [10], ranges: [{ minimum: 3600, maximum: 7200, time_type: "all_days" }] }),
+			]);
+
+			const series = await service.getTodayGoalCompletionSeries(7);
+
+			expect(find(series, "07:59").Completion).toBe(0); // before the entry starts
+			expect(find(series, "08:30").Completion).toBe(50); // 30m of a 60m minimum
+			expect(find(series, "09:00").Completion).toBe(100); // minimum reached → complete
+			expect(find(series, "09:30").Completion).toBe(100); // still within [min, max]
+		});
+
+		it("spikes down the moment a capped goal exceeds its maximum, then trends negative", async () => {
+			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: at(8), end_time: at(12) }),
+			]);
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, weight: "1", bucketIds: [10], ranges: [{ minimum: 3600, maximum: 7200, time_type: "all_days" }] }),
+			]);
+
+			const series = await service.getTodayGoalCompletionSeries(7);
+
+			// At 10:00 the goal has logged exactly its 2h max → still complete (100%).
+			expect(find(series, "10:00").Completion).toBe(100);
+			// One minute later it is 60s over → an immediate drop from 100% to just below zero.
+			expect(find(series, "10:01").Completion).toBe(-0.83); // -(60 / 7200) × 100
+			// From there it keeps falling linearly with the overage.
+			expect(find(series, "11:00").Completion).toBe(-50); // 1h over a 2h max
+		});
+
+		it("folds the currently running flow in as a still-growing entry ending now", async () => {
+			// No logged entries, but a flow on the goal's bucket has been running since 12:00.
+			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue({
+				id: 1,
+				user_id: 7,
+				time_bucket_id: 10,
+				description: null,
+				start_time: at(12),
+			});
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, weight: "1", bucketIds: [10], ranges: [{ minimum: 3600, maximum: null, time_type: "all_days" }] }),
+			]);
+
+			const series = await service.getTodayGoalCompletionSeries(7);
+
+			expect(find(series, "11:59").Completion).toBe(0); // before the flow started
+			expect(find(series, "12:30").Completion).toBe(50); // 30m of the 60m minimum, logged live
+			// By "now" (13:00) the flow has run a full hour → minimum met → complete.
+			expect(series.at(-1)!.Completion).toBe(100);
 		});
 	});
 

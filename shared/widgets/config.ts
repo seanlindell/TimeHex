@@ -15,15 +15,29 @@ import { parseDateRangeConfig, type DateRangeConfig } from "./dateRange";
  *   time passes.
  * - `hourly-heatmap` stores a reusable `DateRangeConfig` (see
  *   `shared/widgets/dateRange.ts`) describing the start/end of the range to show.
+ * - `goal-completion-today` stores how its x-axis is scaled: the whole day
+ *   (`full-day`, 00:00–24:00) or only up to now (`day-so-far`).
  *
  * `null` always means the per-widget default.
  */
 export type DashboardWidgetConfig =
 	| { type: "bucket-totals"; monthsAgo: number }
-	| { type: "hourly-heatmap"; dateRange: DateRangeConfig };
+	| { type: "hourly-heatmap"; dateRange: DateRangeConfig }
+	| { type: "goal-completion-today"; xAxisSpan: GoalCompletionXAxisSpan };
+
+/** How the Goal Completion Today widget scales its x-axis. */
+export type GoalCompletionXAxisSpan = "full-day" | "day-so-far";
+
+/** Default x-axis span: the full day, matching the widget's original behaviour. */
+export const DEFAULT_GOAL_COMPLETION_X_AXIS_SPAN: GoalCompletionXAxisSpan =
+	"full-day";
 
 /** Widget types that carry config; everything else stores `null`. */
-const CONFIG_WIDGET_TYPES = new Set<WidgetType>(["bucket-totals", "hourly-heatmap"]);
+const CONFIG_WIDGET_TYPES = new Set<WidgetType>([
+	"bucket-totals",
+	"hourly-heatmap",
+	"goal-completion-today",
+]);
 
 /** Thrown when a config-bearing widget is given a malformed config. */
 export class WidgetConfigError extends Error {}
@@ -44,27 +58,49 @@ function isNonNegativeInteger(value: unknown): value is number {
  * picker existed) have no `dateRange`, so they normalise to `null` — the widget
  * then renders the default current-month range.
  */
-export function normalizeWidgetConfig(widgetType: WidgetType, config: unknown): DashboardWidgetConfig | null {
+export function normalizeWidgetConfig(
+	widgetType: WidgetType,
+	config: unknown,
+): DashboardWidgetConfig | null {
 	if (!CONFIG_WIDGET_TYPES.has(widgetType) || config == null) return null;
 
 	if (typeof config !== "object") {
-		throw new WidgetConfigError(`Invalid config for widget "${widgetType}": expected an object`);
+		throw new WidgetConfigError(
+			`Invalid config for widget "${widgetType}": expected an object`,
+		);
 	}
 
 	if (widgetType === "hourly-heatmap") {
 		const rawRange = (config as { dateRange?: unknown }).dateRange;
 		if (rawRange == null) return null;
 		try {
-			return { type: "hourly-heatmap", dateRange: parseDateRangeConfig(rawRange) };
+			return {
+				type: "hourly-heatmap",
+				dateRange: parseDateRangeConfig(rawRange),
+			};
 		} catch (error) {
-			throw new WidgetConfigError(`Invalid config for widget "${widgetType}": ${(error as Error).message}`);
+			throw new WidgetConfigError(
+				`Invalid config for widget "${widgetType}": ${(error as Error).message}`,
+			);
 		}
+	}
+
+	if (widgetType === "goal-completion-today") {
+		const span = (config as { xAxisSpan?: unknown }).xAxisSpan;
+		if (span !== "full-day" && span !== "day-so-far") {
+			throw new WidgetConfigError(
+				`Invalid xAxisSpan for widget "${widgetType}": ${String(span)}`,
+			);
+		}
+		return { type: "goal-completion-today", xAxisSpan: span };
 	}
 
 	// bucket-totals
 	const monthsAgo = (config as { monthsAgo?: unknown }).monthsAgo;
 	if (!isNonNegativeInteger(monthsAgo)) {
-		throw new WidgetConfigError(`Invalid monthsAgo for widget "${widgetType}": ${String(monthsAgo)}`);
+		throw new WidgetConfigError(
+			`Invalid monthsAgo for widget "${widgetType}": ${String(monthsAgo)}`,
+		);
 	}
 
 	return { type: widgetType, monthsAgo } as DashboardWidgetConfig;

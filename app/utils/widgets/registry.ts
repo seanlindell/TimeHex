@@ -1,5 +1,9 @@
 import { defineAsyncComponent, type Component } from "vue";
-import { WIDGET_CATALOG, type WidgetMeta, type WidgetType } from "~~/shared/widgets/catalog";
+import {
+	WIDGET_CATALOG,
+	type WidgetMeta,
+	type WidgetType,
+} from "~~/shared/widgets/catalog";
 import type { DashboardWidgetConfig } from "~~/shared/widgets/config";
 
 /**
@@ -21,28 +25,51 @@ export interface WidgetRegistryEntry extends WidgetMeta {
 export const WIDGET_REGISTRY: Record<WidgetType, WidgetRegistryEntry> = {
 	"time-activity-today": {
 		...WIDGET_CATALOG["time-activity-today"],
-		component: defineAsyncComponent(() => import("~/components/widgets/TimeActivityTodayWidget.vue")),
+		component: defineAsyncComponent(
+			() => import("~/components/widgets/TimeActivityTodayWidget.vue"),
+		),
 	},
 	"current-flow": {
 		...WIDGET_CATALOG["current-flow"],
-		component: defineAsyncComponent(() => import("~/components/widgets/CurrentFlowWidget.vue")),
+		component: defineAsyncComponent(
+			() => import("~/components/widgets/CurrentFlowWidget.vue"),
+		),
 	},
 	"goals-progress": {
 		...WIDGET_CATALOG["goals-progress"],
-		component: defineAsyncComponent(() => import("~/components/widgets/GoalsProgressWidget.vue")),
+		component: defineAsyncComponent(
+			() => import("~/components/widgets/GoalsProgressWidget.vue"),
+		),
 	},
 	"day-goal-progress": {
 		...WIDGET_CATALOG["day-goal-progress"],
-		component: defineAsyncComponent(() => import("~/components/widgets/DayGoalProgressWidget.vue")),
+		component: defineAsyncComponent(
+			() => import("~/components/widgets/DayGoalProgressWidget.vue"),
+		),
+	},
+	"goal-completion-today": {
+		...WIDGET_CATALOG["goal-completion-today"],
+		component: defineAsyncComponent(
+			() => import("~/components/widgets/GoalCompletionTodayWidget.vue"),
+		),
+		configComponent: defineAsyncComponent(
+			() => import("~/components/widgets/GoalCompletionTodayConfig.vue"),
+		),
 	},
 	"bucket-totals": {
 		...WIDGET_CATALOG["bucket-totals"],
-		component: defineAsyncComponent(() => import("~/components/widgets/BucketTotalsWidget.vue")),
+		component: defineAsyncComponent(
+			() => import("~/components/widgets/BucketTotalsWidget.vue"),
+		),
 	},
 	"hourly-heatmap": {
 		...WIDGET_CATALOG["hourly-heatmap"],
-		component: defineAsyncComponent(() => import("~/components/widgets/HourlyHeatmapWidget.vue")),
-		configComponent: defineAsyncComponent(() => import("~/components/widgets/HourlyHeatmapConfig.vue")),
+		component: defineAsyncComponent(
+			() => import("~/components/widgets/HourlyHeatmapWidget.vue"),
+		),
+		configComponent: defineAsyncComponent(
+			() => import("~/components/widgets/HourlyHeatmapConfig.vue"),
+		),
 	},
 };
 

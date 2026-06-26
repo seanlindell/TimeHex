@@ -1,5 +1,6 @@
 import type { DateTime } from "luxon";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
+import type { GoalCompletionPointView } from "~~/shared/types/view/GoalCompletionPointView";
 
 /** A single day's percentage entry for the watch view. */
 export type WatchDayPercentage = {
@@ -52,6 +53,17 @@ export interface IPercentageService {
    * being failed, since the day is still in progress.
    */
   getTodayGoalStatuses(userId: number): Promise<dataGoalStatusType[]>;
+
+  /**
+   * Today's overall goal-completion percentage sampled minute-by-minute from the
+   * start of the day to now (in the user's timezone). Each contributing entry
+   * grows its goal's accumulated time linearly across the entry's span, so the
+   * completion line rises smoothly rather than in blocky steps. The currently
+   * running flow is folded in as a still-growing entry ending "now". Goals with a
+   * maximum that runs overtime drop sharply at the moment they exceed it, then
+   * continue with a negative slope — mirroring the day-percentage formula.
+   */
+  getTodayGoalCompletionSeries(userId: number): Promise<GoalCompletionPointView[]>;
 
   getRecentDayPercentages(userId: number): Promise<WatchDayPercentage[]>;
 }
