@@ -28,7 +28,7 @@
       <div
         ref="gridEl"
         class="grid gap-0.5"
-        :class="splitByDay ? 'w-full' : 'mx-auto max-w-[220px]'"
+        :class="splitByDay ? 'w-full' : 'mx-auto max-w-55'"
         :style="{ gridTemplateColumns: `auto repeat(${columnCount}, minmax(0, 1fr))` }"
       >
         <!-- Header row -->
