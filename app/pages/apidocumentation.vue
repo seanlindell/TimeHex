@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-06-24</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-06-26</div>
 		</div>
 
 		<UAlert
@@ -576,6 +576,18 @@
 						<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ compositeGoalsShape }}</pre>
 					</div>
 				</div>
+
+				<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+					<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+						<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+						<span class="font-mono text-sm font-medium">/api/composite/goalcompletionseries</span>
+					</div>
+					<div class="px-4 py-3 space-y-3">
+						<p class="text-sm text-gray-600 dark:text-gray-400">Get today's overall goal-completion percentage sampled minute-by-minute from the start of the day to now (in the user's timezone)</p>
+						<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+						<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ compositeGoalCompletionSeriesShape }}</pre>
+					</div>
+				</div>
 		</section>
 
 		<!-- Watch -->
@@ -901,6 +913,11 @@ const compositeDayShape = `{
 const compositePercentageShape = `{
   percentage: number
 }`;
+
+const compositeGoalCompletionSeriesShape = `{
+  Time: string             // "HH:mm" in the user's timezone
+  Completion: number       // Overall goal-completion %
+}[]`;
 
 const compositeGoalsShape = `{
   name: string
