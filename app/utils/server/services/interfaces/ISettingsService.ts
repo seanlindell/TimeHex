@@ -1,5 +1,6 @@
 import type { Settings } from "~~/shared/types/service/Settings";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
+import type { UserTimezoneView } from "~~/shared/types/view/UserTimezoneView";
 
 /** The values a user can change on the settings page. */
 export type UpdateSettingsInput = {
@@ -25,8 +26,18 @@ export type SettingsUpdateResult = {
   MarkEmailVerified: boolean;
 };
 
+/** Result of updating only the user's timezone (e.g. to match their browser). */
+export type TimezoneUpdateResult = {
+  Success: boolean;
+  Message: string;
+};
+
 export interface ISettingsService {
   getUserSettings(userId: number): Promise<SettingsView | null>;
 
   updateUserSettings(currentUser: SettingsUser, input: UpdateSettingsInput): Promise<SettingsUpdateResult>;
+
+  getUserTimezone(userId: number): Promise<UserTimezoneView | null>;
+
+  updateTimezoneByName(userId: number, username: string, timezoneName: string): Promise<TimezoneUpdateResult>;
 }

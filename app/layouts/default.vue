@@ -5,6 +5,7 @@
 			<MainHeader />
 			<slot />
 		</div>
+		<TimezoneMismatchPrompt />
 	</main>
 </template>
 

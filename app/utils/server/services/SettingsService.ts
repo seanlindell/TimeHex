@@ -1,18 +1,22 @@
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
+import type { UserTimezoneView } from "~~/shared/types/view/UserTimezoneView";
 import type {
     ISettingsService,
     UpdateSettingsInput,
     SettingsUser,
     SettingsUpdateResult,
+    TimezoneUpdateResult,
 } from "./interfaces/ISettingsService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
+import type { ITransactionManager } from "../interfaces/ITransactionManager";
 
 interface SettingsServiceDependencies {
   settingsRepository: ISettingsRepository;
   userRepository: IUserRepository;
   timezoneRepository: ITimezoneRepository;
+  transactionManager: ITransactionManager;
 }
 
 export class SettingsService implements ISettingsService {
@@ -20,11 +24,13 @@ export class SettingsService implements ISettingsService {
     private settingsRepository: ISettingsRepository;
     private userRepository: IUserRepository;
     private timezoneRepository: ITimezoneRepository;
+    private transactionManager: ITransactionManager;
 
-    constructor({ settingsRepository, userRepository, timezoneRepository }: SettingsServiceDependencies) {
+    constructor({ settingsRepository, userRepository, timezoneRepository, transactionManager }: SettingsServiceDependencies) {
         this.settingsRepository = settingsRepository;
         this.userRepository = userRepository;
         this.timezoneRepository = timezoneRepository;
+        this.transactionManager = transactionManager;
     }
 
     async getUserSettings(userId: number): Promise<SettingsView | null> {
@@ -73,5 +79,40 @@ export class SettingsService implements ISettingsService {
         }
 
         return { Success: true, Message: "Settings updated", MarkEmailVerified: markEmailVerified };
+    }
+
+    async getUserTimezone(userId: number): Promise<UserTimezoneView | null> {
+        const timezone = await this.settingsRepository.getUserTimezone(userId);
+        if (timezone == null) return null;
+
+        return {
+            TimezoneId: timezone.timezoneId,
+            TimezoneName: timezone.timezoneName,
+        };
+    }
+
+    async updateTimezoneByName(userId: number, username: string, timezoneName: string): Promise<TimezoneUpdateResult> {
+        const timezone = await this.timezoneRepository.getTimezoneByName(timezoneName);
+        if (timezone == null) {
+            return { Success: false, Message: `Unknown timezone: ${timezoneName}` };
+        }
+
+        const previousSettings = await this.settingsRepository.getSettingsByUserId(userId);
+
+        // Update the saved timezone and record the change together so they commit or roll back as one.
+        await this.transactionManager.run(async () => {
+            await this.settingsRepository.updateSettings(userId, { timezone_id: timezone.id });
+
+            if (previousSettings != null && previousSettings.timezone_id !== timezone.id) {
+                await this.timezoneRepository.createTimezoneHistory({
+                    user_id: userId,
+                    timezone_id: timezone.id,
+                    changed_at: Math.floor(Date.now() / 1000),
+                    changed_by: username,
+                });
+            }
+        });
+
+        return { Success: true, Message: "Timezone updated" };
     }
 }

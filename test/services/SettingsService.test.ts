@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { SettingsService } from "~~/app/utils/server/services/SettingsService";
-import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository } from "../helpers/mocks";
+import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager } from "../helpers/mocks";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
+import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { Settings } from "~~/shared/types/repository/Settings";
 import type { SettingsUser } from "~~/app/utils/server/services/interfaces/ISettingsService";
 
@@ -11,6 +12,7 @@ describe("SettingsService", () => {
 	let settingsRepository: ISettingsRepository;
 	let userRepository: IUserRepository;
 	let timezoneRepository: ITimezoneRepository;
+	let transactionManager: ITransactionManager;
 	let service: SettingsService;
 
 	beforeEach(() => {
@@ -19,7 +21,8 @@ describe("SettingsService", () => {
 		settingsRepository = mockSettingsRepository();
 		userRepository = mockUserRepository();
 		timezoneRepository = mockTimezoneRepository();
-		service = new SettingsService({ settingsRepository, userRepository, timezoneRepository });
+		transactionManager = mockTransactionManager();
+		service = new SettingsService({ settingsRepository, userRepository, timezoneRepository, transactionManager });
 	});
 
 	afterEach(() => {
@@ -147,6 +150,66 @@ describe("SettingsService", () => {
 
 			await service.updateUserSettings(currentUser, input);
 
+			expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("getUserTimezone", () => {
+		it("returns null when the user has no timezone row", async () => {
+			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue(null);
+
+			expect(await service.getUserTimezone(7)).toBeNull();
+		});
+
+		it("maps the repository timezone to a view model", async () => {
+			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({
+				timezoneId: 100,
+				timezoneName: "America/New_York",
+			});
+
+			expect(await service.getUserTimezone(7)).toEqual({
+				TimezoneId: 100,
+				TimezoneName: "America/New_York",
+			});
+		});
+	});
+
+	describe("updateTimezoneByName", () => {
+		it("fails when the timezone name is unknown", async () => {
+			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue(null);
+
+			const result = await service.updateTimezoneByName(7, "sean", "Not/AZone");
+
+			expect(result).toEqual({ Success: false, Message: "Unknown timezone: Not/AZone" });
+			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
+			expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
+		});
+
+		it("updates the saved timezone and writes a history row when it changes", async () => {
+			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue({ id: 200, name: "America/Chicago" });
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ timezone_id: 100 }));
+
+			const result = await service.updateTimezoneByName(7, "sean", "America/Chicago");
+
+			expect(result).toEqual({ Success: true, Message: "Timezone updated" });
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
+			expect(settingsRepository.updateSettings).toHaveBeenCalledWith(7, { timezone_id: 200 });
+			expect(timezoneRepository.createTimezoneHistory).toHaveBeenCalledWith({
+				user_id: 7,
+				timezone_id: 200,
+				changed_at: Math.floor(Date.now() / 1000),
+				changed_by: "sean",
+			});
+		});
+
+		it("updates settings without a history row when the timezone is unchanged", async () => {
+			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue({ id: 100, name: "America/New_York" });
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ timezone_id: 100 }));
+
+			const result = await service.updateTimezoneByName(7, "sean", "America/New_York");
+
+			expect(result).toEqual({ Success: true, Message: "Timezone updated" });
+			expect(settingsRepository.updateSettings).toHaveBeenCalledWith(7, { timezone_id: 100 });
 			expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
 		});
 	});
