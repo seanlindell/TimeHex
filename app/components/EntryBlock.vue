@@ -2,11 +2,11 @@
   <div :style="borderStyle" class="p-2 rounded-xl border-4 my-3 mx-1 md:m-4 hover:bg-elevated cursor-pointer transition-colors duration-200" @click="editEntry(props.entryBlock.id)">
     <!-- Mobile: colored code as a badge on the left, details stacked on the right with the times kept together on one line. md+: original single-row grid (md:contents dissolves the mobile wrapper so its children become grid cells). -->
     <div class="flex items-center gap-3 md:grid md:grid-cols-20 lg:grid-cols-22 md:gap-0">
-      <div class="text-4xl md:text-5xl font-bold shrink-0 px-2 md:px-0 md:col-span-4" :style="'color: ' + props.entryBlock.color">{{ props.entryBlock.code }}</div>
+      <div class="text-2xl md:text-5xl font-bold shrink-0 px-2 md:px-0 md:col-span-4" :style="'color: ' + props.entryBlock.color">{{ props.entryBlock.code }}</div>
 
       <div class="flex flex-col gap-1 flex-1 min-w-0 md:contents">
         <div class="flex flex-col gap-1 md:gap-2 min-w-0 md:col-span-5">
-          <div class="text-lg md:text-2xl font-bold break-words">{{ props.entryBlock.description }}</div>
+          <div class="text-lg md:text-2xl font-bold wrap-break-word">{{ props.entryBlock.description }}</div>
           <div class="text-lg md:text-3xl font-bold">{{ props.entryBlock.duration }}</div>
         </div>
 
