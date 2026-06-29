@@ -16,6 +16,7 @@ describe("TagService", () => {
 	const repoTag = (id: number): RepositoryTag => ({
 		id,
 		name: `Tag ${id}`,
+		code: `T${id}`,
 		color: "#abc",
 		user_id: 7,
 	});
@@ -27,8 +28,8 @@ describe("TagService", () => {
 			const result = await service.getAllTags(7);
 
 			expect(result).toEqual([
-				{ Id: 1, Name: "Tag 1", Color: "#abc", UserId: 7 },
-				{ Id: 2, Name: "Tag 2", Color: "#abc", UserId: 7 },
+				{ Id: 1, Name: "Tag 1", Code: "T1", Color: "#abc", UserId: 7 },
+				{ Id: 2, Name: "Tag 2", Code: "T2", Color: "#abc", UserId: 7 },
 			]);
 			expect(tagRepository.getAllTags).toHaveBeenCalledTimes(1);
 			expect(tagRepository.getAllTags).toHaveBeenCalledWith(7);
@@ -52,7 +53,7 @@ describe("TagService", () => {
 		it("maps the tag to a service model when found", async () => {
 			vi.mocked(tagRepository.getTagById).mockResolvedValue(repoTag(5));
 
-			expect(await service.getTagById(5, 7)).toEqual({ Id: 5, Name: "Tag 5", Color: "#abc", UserId: 7 });
+			expect(await service.getTagById(5, 7)).toEqual({ Id: 5, Name: "Tag 5", Code: "T5", Color: "#abc", UserId: 7 });
 		});
 	});
 
@@ -60,11 +61,11 @@ describe("TagService", () => {
 		it("forwards the new tag to the repository and returns its result", async () => {
 			vi.mocked(tagRepository.createTag).mockResolvedValue(true);
 
-			const result = await service.createTag(7, "Work", "#f00");
+			const result = await service.createTag(7, "Work", "WOR", "#f00");
 
 			expect(result).toBe(true);
 			expect(tagRepository.createTag).toHaveBeenCalledTimes(1);
-			expect(tagRepository.createTag).toHaveBeenCalledWith({ name: "Work", color: "#f00", user_id: 7 });
+			expect(tagRepository.createTag).toHaveBeenCalledWith({ name: "Work", code: "WOR", color: "#f00", user_id: 7 });
 		});
 	});
 
@@ -72,14 +73,14 @@ describe("TagService", () => {
 		it("returns false and does not update when the tag is missing", async () => {
 			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue(null);
 
-			expect(await service.updateTag(1, 7, "x", "#000")).toBe(false);
+			expect(await service.updateTag(1, 7, "x", "X", "#000")).toBe(false);
 			expect(tagRepository.updateTag).not.toHaveBeenCalled();
 		});
 
 		it("returns false and does not update when the tag belongs to another user", async () => {
 			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue({ ...repoTag(1), user_id: 999 });
 
-			expect(await service.updateTag(1, 7, "x", "#000")).toBe(false);
+			expect(await service.updateTag(1, 7, "x", "X", "#000")).toBe(false);
 			expect(tagRepository.updateTag).not.toHaveBeenCalled();
 		});
 
@@ -87,11 +88,11 @@ describe("TagService", () => {
 			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue(repoTag(1));
 			vi.mocked(tagRepository.updateTag).mockResolvedValue(true);
 
-			const result = await service.updateTag(1, 7, "New", "#0f0");
+			const result = await service.updateTag(1, 7, "New", "NEW", "#0f0");
 
 			expect(result).toBe(true);
 			expect(tagRepository.updateTag).toHaveBeenCalledTimes(1);
-			expect(tagRepository.updateTag).toHaveBeenCalledWith(1, { name: "New", color: "#0f0" });
+			expect(tagRepository.updateTag).toHaveBeenCalledWith(1, { name: "New", code: "NEW", color: "#0f0" });
 		});
 	});
 

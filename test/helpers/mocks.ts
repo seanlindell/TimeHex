@@ -135,6 +135,7 @@ export function mockTagRepository(): ITagRepository {
 		getAllTags: vi.fn(),
 		getTagById: vi.fn(),
 		getTagByIdUnscoped: vi.fn(),
+		getTagByCode: vi.fn(),
 		getTagsByIds: vi.fn(),
 		createTag: vi.fn(),
 		updateTag: vi.fn(),

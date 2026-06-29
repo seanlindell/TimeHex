@@ -228,6 +228,7 @@ export const rateLimits = pgTable("rate_limits", {
 export const tags = pgTable("tags", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	name: varchar({ length: 255 }).notNull(),
+	code: varchar({ length: 255 }).notNull(),
 	color: varchar({ length: 16 }).notNull(),
 	user_id: integer()
 		.references(() => users.id)

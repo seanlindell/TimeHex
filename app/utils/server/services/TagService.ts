@@ -24,6 +24,7 @@ export class TagService implements ITagService {
         return repositoryTags.map((repositoryTag) => ({
             Id: repositoryTag.id,
             Name: repositoryTag.name,
+            Code: repositoryTag.code,
             Color: repositoryTag.color,
             UserId: repositoryTag.user_id,
         }));
@@ -36,25 +37,28 @@ export class TagService implements ITagService {
         return {
             Id: repositoryTag.id,
             Name: repositoryTag.name,
+            Code: repositoryTag.code,
             Color: repositoryTag.color,
             UserId: repositoryTag.user_id,
         };
     }
 
-    async createTag(userId: number, name: string, color: string): Promise<boolean> {
+    async createTag(userId: number, name: string, code: string, color: string): Promise<boolean> {
         return await this.tagRepository.createTag({
             name: name,
+            code: code,
             color: color,
             user_id: userId,
         });
     }
 
-    async updateTag(tagId: number, userId: number, name: string, color: string): Promise<boolean> {
+    async updateTag(tagId: number, userId: number, name: string, code: string, color: string): Promise<boolean> {
         const existingTag = await this.tagRepository.getTagByIdUnscoped(tagId);
         if (existingTag == null || existingTag.user_id !== userId) return false;
 
         return await this.tagRepository.updateTag(tagId, {
             name: name ?? existingTag.name,
+            code: code ?? existingTag.code,
             color: color ?? existingTag.color,
         });
     }

@@ -38,6 +38,20 @@ export class TagRepository implements ITagRepository {
         return result.length > 0 ? result[0]! : null;
     }
 
+    async getTagByCode(userId: number, code: string): Promise<Tag | null> {
+        const result = await getDb()
+            .select()
+            .from(tags)
+            .where(
+                and(
+                    eq(tags.user_id, userId),
+                    eq(tags.code, code),
+                ),
+            );
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
     async getTagsByIds(tagIds: number[], userId: number): Promise<Tag[]> {
         if (tagIds.length === 0) return [];
 
@@ -60,7 +74,7 @@ export class TagRepository implements ITagRepository {
         return true;
     }
 
-    async updateTag(tagId: number, fields: Pick<Tag, "name" | "color">): Promise<boolean> {
+    async updateTag(tagId: number, fields: Pick<Tag, "name" | "code" | "color">): Promise<boolean> {
         await getDb()
             .update(tags)
             .set(fields)

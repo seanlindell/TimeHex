@@ -3,11 +3,11 @@ import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 export default defineEventHandler(async (event) => {
     const user = await authorizeRequest(event);
-    const { id, name, color } = await readBody(event);
+    const { id, name, code, color } = await readBody(event);
 
     const tagService = event.context.container.resolve("tagService");
 
-    const updated = await tagService.updateTag(Number(id), user.id, name, color);
+    const updated = await tagService.updateTag(Number(id), user.id, name, code, color);
 
     return new ActionResult<null>(
         updated,

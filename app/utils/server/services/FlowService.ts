@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
-import type { IFlowService, FlowInput, SplitFlowInput } from "./interfaces/IFlowService";
+import type { IFlowService, FlowInput, SplitFlowInput, FlowTagInput } from "./interfaces/IFlowService";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
@@ -235,5 +235,30 @@ export class FlowService implements IFlowService {
         });
 
         return true;
+    }
+
+    async addTagToCurrentFlow(userId: number, input: FlowTagInput): Promise<boolean> {
+        if (input.tagId == null && input.code == null) return false;
+
+        const tag = input.tagId != null
+            ? await this.tagRepository.getTagById(input.tagId, userId)
+            : await this.tagRepository.getTagByCode(userId, input.code!);
+
+        if (tag == null) return false;
+
+        const currentFlow = await this.flowRepository.getCurrentFlow(userId);
+        if (currentFlow == null) return false;
+
+        const existingFlowTags = await this.tagRepository.getFlowTagsByFlowId(currentFlow.id);
+        if (existingFlowTags.some((flowTag) => flowTag.tag_id === tag.id)) return true;
+
+        return await this.tagRepository.createFlowTags(currentFlow.id, [tag.id]);
+    }
+
+    async clearCurrentFlowTags(userId: number): Promise<boolean> {
+        const currentFlow = await this.flowRepository.getCurrentFlow(userId);
+        if (currentFlow == null) return false;
+
+        return await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
     }
 }
