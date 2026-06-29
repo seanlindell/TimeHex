@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-06-26</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-06-29</div>
 		</div>
 
 		<UAlert
@@ -306,6 +306,32 @@
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Stop the current flow</p>
 					<p class="text-sm text-gray-500 dark:text-gray-400">Saves the flow as a completed entry. No request body needed.</p>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">POST</span>
+					<span class="font-mono text-sm font-medium">/api/flow/add-tag</span>
+					<span class="ml-auto text-xs text-amber-600 dark:text-amber-400 font-medium">edit key required</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Add a tag to the current flow</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Identify the tag by <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">tagId</code> or <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">code</code>. Fails if no flow is running or the tag isn't found; a no-op if the tag is already on the flow.</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ flowAddTagShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">POST</span>
+					<span class="font-mono text-sm font-medium">/api/flow/clear-tags</span>
+					<span class="ml-auto text-xs text-amber-600 dark:text-amber-400 font-medium">edit key required</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Clear all tags from the current flow</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Removes every tag from the running flow. Fails if no flow is running. No request body needed.</p>
 				</div>
 			</div>
 		</section>
@@ -760,19 +786,27 @@ const flowSplitShape = `{
 const tagShape = `{
   Id: number
   Name: string
+  Code: string
   Color: string
   UserId: number
 }`;
 
 const tagCreateShape = `{
   name: string
+  code: string
   color: string
 }`;
 
 const tagEditShape = `{
   id: number
   name?: string
+  code?: string
   color?: string
+}`;
+
+const flowAddTagShape = `{
+  tagId?: number          // Required if code is omitted
+  code?: string           // Tag code; required if tagId is omitted
 }`;
 
 const goalShape = `{

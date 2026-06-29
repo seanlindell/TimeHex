@@ -211,7 +211,7 @@ describe("EntryService", () => {
 
 		it("returns false when the entry does not exist", async () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(null);
-			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", color: "#000", user_id: 7 }]);
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
 
 			expect(await service.editEntry(7, baseInput)).toBe(false);
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
@@ -219,7 +219,7 @@ describe("EntryService", () => {
 
 		it("returns false when the entry belongs to another user", async () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ user_id: 999 }));
-			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", color: "#000", user_id: 7 }]);
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
 
 			expect(await service.editEntry(7, baseInput)).toBe(false);
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
@@ -235,7 +235,7 @@ describe("EntryService", () => {
 
 		it("updates the entry, replaces its tags, and refreshes affected day records", async () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
-			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", color: "#000", user_id: 7 }]);
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
 
 			const result = await service.editEntry(7, baseInput);
 

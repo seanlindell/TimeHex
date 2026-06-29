@@ -4,8 +4,11 @@
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 				<div class="text-2xl"> {{ formState.id ? "Edit Tag" : "Create Tag" }}</div>
 
-				<UFormField label="Name" name="name" placeholder="Bucket Name" size="xl"> 
+				<UFormField label="Name" name="name" placeholder="Tag Name" size="xl">
 					<UInput v-model="formState.name" />
+				</UFormField>
+				<UFormField label="Code" name="code" placeholder="Tag Code" size="xl">
+					<UInput v-model="formState.code" />
 				</UFormField>
 				<UFormField label="Color" name="color" size="xl">
 					<UColorPicker v-model="formState.color" />
@@ -44,10 +47,12 @@ const isExistingTag = computed(() => route.params.id != undefined && route.param
 const formState = reactive<{
 	id: number | undefined;
 	name: string | undefined;
+	code: string | undefined;
 	color: string | undefined;
 }>({
 	id: undefined,
 	name: undefined,
+	code: undefined,
 	color: undefined
 })
 
@@ -56,6 +61,9 @@ type Schema = typeof formState
 function validate(state: Partial<Schema>): FormError[] {
   const errors = []
   if (!state.name) errors.push({ name: 'name', message: 'Required' })
+  if (!state.code) errors.push({ name: 'code', message: 'Required' })
+  if (state.code?.length != 3 && state.code?.length != 4) errors.push({ name: 'code', message: 'Must be 3 or 4 capital letters' })
+  if (state.code?.toUpperCase() !== state.code) errors.push({ name: 'code', message: 'Must be 3 or 4 capital letters' })
   if (!state.color) errors.push({ name: 'color', message: 'Required' })
   return errors
 }
@@ -67,6 +75,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				method: "POST",
 				body: {
 					name: event.data.name,
+					code: event.data.code,
 					color: event.data.color
 				},
 			});
@@ -76,6 +85,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 			body: {
 				id: event.data.id,
 				name: event.data.name,
+				code: event.data.code,
 				color: event.data.color
 			},
 		});
@@ -120,6 +130,7 @@ onMounted(async () => {
 		const rawData = await $fetch<Tag>(`/api/tag/${route.params.id}`);
 		formState.id = rawData.Id;
 		formState.name = rawData.Name;
+		formState.code = rawData.Code;
 		formState.color = rawData.Color;
 	}, { pending: loading, errorTitle: "Couldn't load tag" });
 });

@@ -18,6 +18,12 @@ export type SplitFlowInput = {
   code?: string | null;
 };
 
+/** Identifies a tag by its id or its code for the flow add-tag endpoint. */
+export type FlowTagInput = {
+  tagId?: number | null;
+  code?: string | null;
+};
+
 export interface IFlowService {
   getCurrentFlow(userId: number): Promise<CurrentFlowView>;
 
@@ -28,4 +34,8 @@ export interface IFlowService {
   splitFlow(userId: number, input: SplitFlowInput): Promise<boolean>;
 
   stopFlow(userId: number): Promise<boolean>;
+
+  addTagToCurrentFlow(userId: number, input: FlowTagInput): Promise<boolean>;
+
+  clearCurrentFlowTags(userId: number): Promise<boolean>;
 }

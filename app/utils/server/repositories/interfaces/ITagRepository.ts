@@ -10,11 +10,13 @@ export interface ITagRepository {
 
     getTagByIdUnscoped(tagId: number): Promise<Tag | null>;
 
+    getTagByCode(userId: number, code: string): Promise<Tag | null>;
+
     getTagsByIds(tagIds: number[], userId: number): Promise<Tag[]>;
 
     createTag(tag: Omit<Tag, "id">): Promise<boolean>;
 
-    updateTag(tagId: number, fields: Pick<Tag, "name" | "color">): Promise<boolean>;
+    updateTag(tagId: number, fields: Pick<Tag, "name" | "code" | "color">): Promise<boolean>;
 
     deleteTagById(tagId: number): Promise<boolean>;
 

@@ -43,6 +43,13 @@
       "when": 1782072998549,
       "tag": "0005_backfill_default_dashboard",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1782759697116,
+      "tag": "0006_add_tag_code",
+      "breakpoints": true
     }
   ]
 }

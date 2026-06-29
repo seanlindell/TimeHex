@@ -7,6 +7,7 @@ import type { IEntryRepository } from "~~/app/utils/server/repositories/interfac
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
 import type { Flow } from "~~/shared/types/repository/Flow";
 import type { Bucket } from "~~/shared/types/repository/Bucket";
+import type { Tag as RepositoryTag } from "~~/shared/types/repository/Tag";
 
 describe("FlowService", () => {
 	let flowRepository: IFlowRepository;
@@ -253,6 +254,92 @@ describe("FlowService", () => {
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(70, [3]);
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
 			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
+		});
+	});
+
+	const tagRow = (overrides: Partial<RepositoryTag> = {}): RepositoryTag => ({
+		id: 9,
+		name: "Reading",
+		code: "REA",
+		color: "#0f0",
+		user_id: 7,
+		...overrides,
+	});
+
+	describe("addTagToCurrentFlow", () => {
+		it("returns false when neither a tag id nor a code is provided", async () => {
+			expect(await service.addTagToCurrentFlow(7, {})).toBe(false);
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the tag id does not resolve to a tag", async () => {
+			vi.mocked(tagRepository.getTagById).mockResolvedValue(null);
+
+			expect(await service.addTagToCurrentFlow(7, { tagId: 9 })).toBe(false);
+			expect(tagRepository.getTagById).toHaveBeenCalledWith(9, 7);
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the code does not resolve to a tag", async () => {
+			vi.mocked(tagRepository.getTagByCode).mockResolvedValue(null);
+
+			expect(await service.addTagToCurrentFlow(7, { code: "ZZZ" })).toBe(false);
+			expect(tagRepository.getTagByCode).toHaveBeenCalledWith(7, "ZZZ");
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+
+		it("returns false when there is no running flow", async () => {
+			vi.mocked(tagRepository.getTagById).mockResolvedValue(tagRow());
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+
+			expect(await service.addTagToCurrentFlow(7, { tagId: 9 })).toBe(false);
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+
+		it("adds the tag (resolved by id) to the running flow", async () => {
+			vi.mocked(tagRepository.getTagById).mockResolvedValue(tagRow());
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1 }));
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
+			vi.mocked(tagRepository.createFlowTags).mockResolvedValue(true);
+
+			expect(await service.addTagToCurrentFlow(7, { tagId: 9 })).toBe(true);
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(1, [9]);
+		});
+
+		it("adds the tag (resolved by code) to the running flow", async () => {
+			vi.mocked(tagRepository.getTagByCode).mockResolvedValue(tagRow({ id: 12, code: "REA" }));
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1 }));
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
+			vi.mocked(tagRepository.createFlowTags).mockResolvedValue(true);
+
+			expect(await service.addTagToCurrentFlow(7, { code: "REA" })).toBe(true);
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(1, [12]);
+		});
+
+		it("is idempotent when the tag is already on the flow", async () => {
+			vi.mocked(tagRepository.getTagById).mockResolvedValue(tagRow());
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1 }));
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 1, tag_id: 9 }]);
+
+			expect(await service.addTagToCurrentFlow(7, { tagId: 9 })).toBe(true);
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("clearCurrentFlowTags", () => {
+		it("returns false when there is no running flow", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+
+			expect(await service.clearCurrentFlowTags(7)).toBe(false);
+			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
+		});
+
+		it("clears all tags from the running flow", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1 }));
+			vi.mocked(tagRepository.deleteFlowTagsByFlowId).mockResolvedValue(true);
+
+			expect(await service.clearCurrentFlowTags(7)).toBe(true);
+			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
 		});
 	});
 });
