@@ -8,6 +8,14 @@
         <div class="flex flex-col gap-1 md:gap-2 min-w-0 md:col-span-5">
           <div class="text-lg md:text-2xl font-bold wrap-break-word">{{ props.entryBlock.description }}</div>
           <div class="text-lg md:text-3xl font-bold">{{ props.entryBlock.duration }}</div>
+          <div v-if="props.entryBlock.tags.length" class="flex flex-wrap items-center gap-1">
+            <span
+              v-for="tag in props.entryBlock.tags"
+              :key="tag.id"
+              class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
+              :style="{ color: tag.color, backgroundColor: tag.color + '22' }"
+            ><Icon name="i-heroicons:tag-solid" class="shrink-0" />{{ tag.code }}</span>
+          </div>
         </div>
 
         <div class="flex items-center gap-2 md:justify-between md:gap-5 md:col-span-11">
@@ -32,7 +40,8 @@ const props = defineProps<
     description: string,
     start: string,
     end: string,
-    duration: string
+    duration: string,
+    tags: { id: number, code: string, color: string }[]
   }
 }>();
 

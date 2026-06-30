@@ -21,6 +21,7 @@
 						end: DateTime.fromSeconds(entry.EndTime)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
+						tags: entry.Tags.map((tag) => ({ id: tag.Id, code: tag.Code, color: tag.Color })),
 					}"
 				/>
 			</div>

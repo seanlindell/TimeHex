@@ -7,6 +7,7 @@ import type { HourlyHeatmapView, HourlyHeatmapBucket } from "~~/shared/types/vie
 import type { IEntryRepository, EntryWithBucket } from "../repositories/interfaces/IEntryRepository";
 import type { IEntryService, SummaryEntriesInput, EntrySearchInput, EditEntryInput, SplitEntryInput } from "./interfaces/IEntryService";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
+import type { EntryTagView } from "~~/shared/types/view/EntryTagView";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IDayRecordService } from "./interfaces/IDayRecordService";
@@ -42,7 +43,7 @@ export class EntryService implements IEntryService {
         this.transactionManager = transactionManager;
     }
 
-    private toEntryView(entry: EntryWithBucket): EntryView {
+    private toEntryView(entry: EntryWithBucket, tags: EntryTagView[] = []): EntryView {
         return {
             Id: entry.id,
             StartTime: entry.start_time,
@@ -52,7 +53,23 @@ export class EntryService implements IEntryService {
             TimeBucketName: entry.time_bucket_name,
             TimeBucketCode: entry.time_bucket_code,
             TimeBucketColor: entry.time_bucket_color,
+            Tags: tags,
         };
+    }
+
+    /** Fetches the tags for a set of entries and groups them by entry id for display. */
+    private async getTagsByEntryId(entryIds: number[]): Promise<Map<number, EntryTagView[]>> {
+        const tagDetails = await this.tagRepository.getTagDetailsForEntryIds(entryIds);
+
+        const tagsByEntryId = new Map<number, EntryTagView[]>();
+        for (const tag of tagDetails) {
+            const view: EntryTagView = { Id: tag.tag_id, Name: tag.name, Code: tag.code, Color: tag.color };
+            const existing = tagsByEntryId.get(tag.entry_id);
+            if (existing) existing.push(view);
+            else tagsByEntryId.set(tag.entry_id, [view]);
+        }
+
+        return tagsByEntryId;
     }
 
     async getEntryById(entryId: number, userId: number): Promise<Entry | null> {
@@ -98,7 +115,8 @@ export class EntryService implements IEntryService {
             ? await this.entryRepository.getEntriesWithBucketAfterStartTime(userId, dayStart)
             : await this.entryRepository.getEntriesWithBucketAfterEndTime(userId, dayStart);
 
-        const views = entries.map((entry) => this.toEntryView(entry));
+        const tagsByEntryId = await this.getTagsByEntryId(entries.map((entry) => entry.id));
+        const views = entries.map((entry) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? []));
 
         if (fillType === "split_time" && views.length > 0 && views[0]!.StartTime < dayStart) {
             views[0]!.StartTime = dayStart;
@@ -137,11 +155,15 @@ export class EntryService implements IEntryService {
             input.minimumDuration ?? 0,
         );
 
-        const views = entries.map((entry) => this.toEntryView(entry));
+        const tagsByEntryId = await this.getTagsByEntryId(entries.map((entry) => entry.id));
+        const views = entries.map((entry) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? []));
 
         const current = await this.flowRepository.getCurrentFlowWithBucket(userId);
         if (current != null) {
             if (baseDate.toFormat("yyyy-MM-dd") == DateTime.now().setZone(finalTimeZone).toFormat("yyyy-MM-dd")) {
+                const flowTagRows = await this.tagRepository.getFlowTagsByFlowId(current.flow.id);
+                const flowTags = await this.tagRepository.getTagsByIds(flowTagRows.map((tag) => tag.tag_id), userId);
+
                 views.push({
                     Id: current.flow.id,
                     StartTime: current.flow.start_time,
@@ -151,6 +173,7 @@ export class EntryService implements IEntryService {
                     TimeBucketName: current.bucket?.name ?? null,
                     TimeBucketCode: current.bucket?.code ?? null,
                     TimeBucketColor: current.bucket?.color ?? null,
+                    Tags: flowTags.map((tag) => ({ Id: tag.id, Name: tag.name, Code: tag.code, Color: tag.color })),
                 });
             }
         }
@@ -161,7 +184,8 @@ export class EntryService implements IEntryService {
     async searchEntries(userId: number, filters: EntrySearchInput): Promise<QueryResultView> {
         const entries = await this.entryRepository.searchEntriesWithBucket(userId, filters);
 
-        const views = entries.map((entry) => this.toEntryView(entry));
+        const tagsByEntryId = await this.getTagsByEntryId(entries.map((entry) => entry.id));
+        const views = entries.map((entry) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? []));
         const totalDuration = views.reduce((accumulator, entry) => accumulator + (entry.EndTime - entry.StartTime), 0);
 
         return {

@@ -8,6 +8,14 @@
 					<div class="flex flex-col">
 						<div class="md:text-xl text-xs font-bold">{{ (data?.Description && data?.Description !== ''  ? data?.Description : data?.TimeBucketName) ?? '' }}</div>
 						<div class="text-xl font-bold">{{ displayTime }}</div>
+						<div v-if="flowTags.length" class="flex flex-wrap items-center gap-1 mt-0.5">
+							<span
+								v-for="tag in flowTags"
+								:key="tag.Id"
+								class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
+								:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
+							><Icon name="i-heroicons:tag-solid" class="shrink-0" />{{ tag.Code }}</span>
+						</div>
 					</div>
 					
 				</div>
@@ -155,6 +163,14 @@ useIntervalFn(() => {
 	if (open.value === false)
 		refresh();
 }, 30000);
+
+const flowTags = computed(() => {
+	const ids = data.value?.Tags ?? [];
+	const all = availableTags.value ?? [];
+	return ids
+		.map((id) => all.find((tag) => tag.Id === id))
+		.filter((tag): tag is Tag => tag != null);
+});
 
 const displayTime = computed(() => {
 	if (!data.value || data.value.StartTime == null) return "";

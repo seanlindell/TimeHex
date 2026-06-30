@@ -1,3 +1,5 @@
+import type { EntryTagView } from "./EntryTagView";
+
 /** An entry joined with its (nullable) time bucket columns, for display. */
 export type EntryView = {
     Id: number;
@@ -8,4 +10,5 @@ export type EntryView = {
     TimeBucketName: string | null;
     TimeBucketCode: string | null;
     TimeBucketColor: string | null;
+    Tags: EntryTagView[];
 };
