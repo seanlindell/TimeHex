@@ -168,6 +168,24 @@ const height = computed(() => (width.value > 768 ? 260 : 220));
 	--vis-tooltip-divider: var(--ui-border) !important;
 }
 
+/* On narrow screens the unovis tooltip (whose root has `min-width: max-content`)
+   can grow wider than the chart container. When that happens unovis stops
+   clamping it inside the container and the tooltip spills off the side of the
+   widget. Cap its width and let the labels wrap so it always fits — which lets
+   unovis keep it inside the chart again. The emotion class label suffix
+   ("-tooltip") is stable across builds. */
+@media (max-width: 768px) {
+	.goal-completion-chart [class*="-tooltip"] {
+		min-width: 0 !important;
+		max-width: 60vw !important;
+		white-space: normal !important;
+	}
+	/* The label/value cells set `white-space: nowrap` inline; allow them to wrap. */
+	.goal-completion-chart [class*="-tooltip"] span {
+		white-space: normal !important;
+	}
+}
+
 /* Repaint unovis's line stroke and area fill with our per-segment gradient. The
    emotion class label suffix ("-linePath" / "-area") is stable across builds. */
 .goal-completion-chart path[class*="-linePath"] {
