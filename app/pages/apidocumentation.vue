@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-06-29</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-06-30</div>
 		</div>
 
 		<UAlert
@@ -704,6 +704,12 @@ const entryViewShape = `{
   TimeBucketName: string | null
   TimeBucketCode: string | null
   TimeBucketColor: string | null
+  Tags: {
+    Id: number
+    Name: string
+    Code: string
+    Color: string
+  }[]                        // Tags attached to the entry
 }`;
 
 const entrySummaryQuery = `{

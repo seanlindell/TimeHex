@@ -1,7 +1,7 @@
 import { eq, and, inArray } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { tags, entryTags, flowTags } from "~~/shared/db/schema";
-import type { ITagRepository } from "./interfaces/ITagRepository";
+import type { ITagRepository, EntryTagDetail } from "./interfaces/ITagRepository";
 import type { Tag } from "~~/shared/types/repository/Tag";
 import type { EntryTag } from "~~/shared/types/repository/EntryTag";
 import type { FlowTag } from "~~/shared/types/repository/FlowTag";
@@ -96,6 +96,22 @@ export class TagRepository implements ITagRepository {
             .select()
             .from(entryTags)
             .where(eq(entryTags.entry_id, entryId));
+    }
+
+    async getTagDetailsForEntryIds(entryIds: number[]): Promise<EntryTagDetail[]> {
+        if (entryIds.length === 0) return [];
+
+        return await getDb()
+            .select({
+                entry_id: entryTags.entry_id,
+                tag_id: tags.id,
+                name: tags.name,
+                code: tags.code,
+                color: tags.color,
+            })
+            .from(entryTags)
+            .innerJoin(tags, eq(entryTags.tag_id, tags.id))
+            .where(inArray(entryTags.entry_id, entryIds));
     }
 
     async createEntryTags(entryId: number, tagIds: number[]): Promise<boolean> {

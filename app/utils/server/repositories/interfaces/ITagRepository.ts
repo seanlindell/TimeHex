@@ -2,6 +2,15 @@ import type { EntryTag } from "~~/shared/types/repository/EntryTag";
 import type { FlowTag } from "~~/shared/types/repository/FlowTag";
 import type { Tag } from "~~/shared/types/repository/Tag";
 
+/** An entry-tag join carrying the tag's display columns, keyed by entry. */
+export type EntryTagDetail = {
+    entry_id: number;
+    tag_id: number;
+    name: string;
+    code: string;
+    color: string;
+};
+
 export interface ITagRepository {
 
     getAllTags(userId: number): Promise<Tag[]>;
@@ -21,6 +30,8 @@ export interface ITagRepository {
     deleteTagById(tagId: number): Promise<boolean>;
 
     getEntryTagsByEntryId(entryId: number): Promise<EntryTag[]>;
+
+    getTagDetailsForEntryIds(entryIds: number[]): Promise<EntryTagDetail[]>;
 
     createEntryTags(entryId: number, tagIds: number[]): Promise<boolean>;
 
