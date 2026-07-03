@@ -1,0 +1,57 @@
+import { eq, and, inArray } from "drizzle-orm";
+import { getDb } from "~~/shared/db";
+import { timeGoalOverrides } from "~~/shared/db/schema";
+import type { IGoalOverrideRepository } from "./interfaces/IGoalOverrideRepository";
+import type { GoalOverride } from "~~/shared/types/repository/GoalOverride";
+
+export class GoalOverrideRepository implements IGoalOverrideRepository {
+
+    async createOverride(override: Omit<GoalOverride, "id">): Promise<number> {
+        const inserted = await getDb()
+            .insert(timeGoalOverrides)
+            .values(override)
+            .returning({ id: timeGoalOverrides.id });
+
+        return inserted[0]!.id;
+    }
+
+    async getOverrideById(overrideId: number): Promise<GoalOverride | null> {
+        const overrides = await getDb()
+            .select()
+            .from(timeGoalOverrides)
+            .where(eq(timeGoalOverrides.id, overrideId));
+
+        return overrides.length > 0 ? overrides[0]! : null;
+    }
+
+    async getOverridesByGoalIdsAndDate(goalIds: number[], date: string): Promise<GoalOverride[]> {
+        if (goalIds.length === 0) return [];
+
+        return await getDb()
+            .select()
+            .from(timeGoalOverrides)
+            .where(
+                and(
+                    inArray(timeGoalOverrides.time_goal_id, goalIds),
+                    eq(timeGoalOverrides.date, date),
+                ),
+            );
+    }
+
+    async updateOverride(overrideId: number, override: Omit<GoalOverride, "id">): Promise<boolean> {
+        await getDb()
+            .update(timeGoalOverrides)
+            .set(override)
+            .where(eq(timeGoalOverrides.id, overrideId));
+
+        return true;
+    }
+
+    async deleteOverride(overrideId: number): Promise<boolean> {
+        await getDb()
+            .delete(timeGoalOverrides)
+            .where(eq(timeGoalOverrides.id, overrideId));
+
+        return true;
+    }
+}

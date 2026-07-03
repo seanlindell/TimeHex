@@ -6,6 +6,7 @@ import type { IEmailVerificationTokenRepository } from "../../app/utils/server/r
 import type { IEntryRepository } from "../../app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../../app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IGoalRepository } from "../../app/utils/server/repositories/interfaces/IGoalRepository";
+import type { IGoalOverrideRepository } from "../../app/utils/server/repositories/interfaces/IGoalOverrideRepository";
 import type { IPasswordResetTokenRepository } from "../../app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
 import type { ISettingsRepository } from "../../app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { ITagRepository } from "../../app/utils/server/repositories/interfaces/ITagRepository";
@@ -16,6 +17,7 @@ import type { IApiKeyService } from "../../app/utils/server/services/interfaces/
 import type { IBucketService } from "../../app/utils/server/services/interfaces/IBucketService";
 import type { IFlowService } from "../../app/utils/server/services/interfaces/IFlowService";
 import type { IGoalService } from "../../app/utils/server/services/interfaces/IGoalService";
+import type { IGoalOverrideService } from "../../app/utils/server/services/interfaces/IGoalOverrideService";
 import type { ISettingsService } from "../../app/utils/server/services/interfaces/ISettingsService";
 import type { IUserService } from "../../app/utils/server/services/interfaces/IUserService";
 import type { IEmailService } from "../../app/utils/server/services/interfaces/IEmailService";
@@ -37,6 +39,7 @@ import { PasswordResetTokenRepository } from "../../app/utils/server/repositorie
 import { EntryRepository } from "../../app/utils/server/repositories/EntryRepository";
 import { FlowRepository } from "../../app/utils/server/repositories/FlowRepository";
 import { GoalRepository } from "../../app/utils/server/repositories/GoalRepository";
+import { GoalOverrideRepository } from "../../app/utils/server/repositories/GoalOverrideRepository";
 import { SettingsRepository } from "../../app/utils/server/repositories/SettingsRepository";
 import { TagRepository } from "../../app/utils/server/repositories/TagRepository";
 import { TimezoneRepository } from "../../app/utils/server/repositories/TimezoneRepository";
@@ -46,6 +49,7 @@ import { ApiKeyService } from "../../app/utils/server/services/ApiKeyService";
 import { BucketService } from "../../app/utils/server/services/BucketService";
 import { FlowService } from "../../app/utils/server/services/FlowService";
 import { GoalService } from "../../app/utils/server/services/GoalService";
+import { GoalOverrideService } from "../../app/utils/server/services/GoalOverrideService";
 import { SettingsService } from "../../app/utils/server/services/SettingsService";
 import { UserService } from "../../app/utils/server/services/UserService";
 import { EmailService } from "../../app/utils/server/services/EmailService";
@@ -70,6 +74,7 @@ export interface AppContainer {
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
   goalRepository: IGoalRepository;
+  goalOverrideRepository: IGoalOverrideRepository;
   settingsRepository: ISettingsRepository;
   tagRepository: ITagRepository;
   timezoneRepository: ITimezoneRepository;
@@ -79,6 +84,7 @@ export interface AppContainer {
   bucketService: IBucketService;
   flowService: IFlowService;
   goalService: IGoalService;
+  goalOverrideService: IGoalOverrideService;
   settingsService: ISettingsService;
   userService: IUserService;
   emailService: IEmailService;
@@ -113,6 +119,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     entryRepository: asClass(EntryRepository).singleton(),
     flowRepository: asClass(FlowRepository).singleton(),
     goalRepository: asClass(GoalRepository).singleton(),
+    goalOverrideRepository: asClass(GoalOverrideRepository).singleton(),
     settingsRepository: asClass(SettingsRepository).singleton(),
     tagRepository: asClass(TagRepository).singleton(),
     timezoneRepository: asClass(TimezoneRepository).singleton(),
@@ -122,6 +129,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     bucketService: asClass(BucketService).singleton(),
     flowService: asClass(FlowService).singleton(),
     goalService: asClass(GoalService).singleton(),
+    goalOverrideService: asClass(GoalOverrideService).singleton(),
     settingsService: asClass(SettingsService).singleton(),
     userService: asClass(UserService).singleton(),
     emailService: asClass(EmailService).singleton(),

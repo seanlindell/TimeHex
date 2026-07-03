@@ -7,14 +7,17 @@ import type { GoalProgressView } from "~~/shared/types/view/GoalProgressView";
 import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
 import type { IGoalService, GoalInput } from "./interfaces/IGoalService";
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
+import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import formatDuration from "../../formatDuration";
+import resolveGoalRange from "../resolveGoalRange";
 
 interface GoalServiceDependencies {
   goalRepository: IGoalRepository;
+  goalOverrideRepository: IGoalOverrideRepository;
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
   settingsRepository: ISettingsRepository;
@@ -24,13 +27,15 @@ interface GoalServiceDependencies {
 export class GoalService implements IGoalService {
 
     private goalRepository: IGoalRepository;
+    private goalOverrideRepository: IGoalOverrideRepository;
     private entryRepository: IEntryRepository;
     private flowRepository: IFlowRepository;
     private settingsRepository: ISettingsRepository;
     private transactionManager: ITransactionManager;
 
-    constructor({ goalRepository, entryRepository, flowRepository, settingsRepository, transactionManager }: GoalServiceDependencies) {
+    constructor({ goalRepository, goalOverrideRepository, entryRepository, flowRepository, settingsRepository, transactionManager }: GoalServiceDependencies) {
         this.goalRepository = goalRepository;
+        this.goalOverrideRepository = goalOverrideRepository;
         this.entryRepository = entryRepository;
         this.flowRepository = flowRepository;
         this.settingsRepository = settingsRepository;
@@ -67,9 +72,13 @@ export class GoalService implements IGoalService {
         }
 
         const dayOfWeek = dt.weekday;
-        const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
 
         const timeGoalData = await this.getActiveGoalsWithRelations(userId);
+        const overrides = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate(
+            timeGoalData.map((goal) => goal.id),
+            dt.toISODate() ?? "",
+        );
+        const overridesByGoalId = new Map(overrides.map((override) => [override.time_goal_id, override]));
 
         const goalStatuses: GoalProgressView[] = [];
 
@@ -84,30 +93,8 @@ export class GoalService implements IGoalService {
                 }
             }
 
-            let timeGoalMinRange: number | null = null;
-            let timeGoalMaxRange: number | null = null;
-
-            switch (timeGoal.timeGoalRanges[0]?.time_type) {
-                case "all_days":
-                    timeGoalMinRange = timeGoal.timeGoalRanges[0]!.minimum;
-                    timeGoalMaxRange = timeGoal.timeGoalRanges[0]!.maximum;
-                    break;
-                case "weekdays":
-                case "weekends":
-                    timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.minimum;
-                    timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.maximum;
-                    break;
-                case "monday":
-                case "tuesday":
-                case "wednesday":
-                case "thursday":
-                case "friday":
-                case "saturday":
-                case "sunday":
-                    timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.minimum;
-                    timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.maximum;
-                    break;
-            }
+            const override = overridesByGoalId.get(timeGoal.id);
+            const { minimum: timeGoalMinRange, maximum: timeGoalMaxRange } = resolveGoalRange(timeGoal, dayOfWeek, override);
 
             let goalStatus = "incomplete";
             if (
@@ -120,6 +107,7 @@ export class GoalService implements IGoalService {
             }
 
             goalStatuses.push({
+                GoalId: timeGoal.id,
                 Name: timeGoal.name,
                 Code: timeGoal.code,
                 Color: timeGoal.color,
@@ -128,6 +116,8 @@ export class GoalService implements IGoalService {
                 Status: goalStatus,
                 Duration: sum,
                 FormattedDuration: formatDuration(sum),
+                OverrideId: override?.id ?? null,
+                OverrideReason: override?.reason ?? null,
             });
         }
 

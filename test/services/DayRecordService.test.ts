@@ -65,6 +65,8 @@ describe("DayRecordService", () => {
 				status: "incomplete",
 				complete: false,
 				formattedDuration: "02:00",
+				overrideId: null,
+				overrideReason: null,
 			},
 		],
 	};
@@ -109,14 +111,14 @@ describe("DayRecordService", () => {
 		it("returns the cached percentage and goal statuses without recalculating", async () => {
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
 			vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([
-				{ name: "Goal", code: "G", color: "#fff", weight: "1", min: 100, max: 200, duration: 120 },
+				{ goal_id: 1, name: "Goal", code: "G", color: "#fff", weight: "1", min: 100, max: 200, duration: 120, override_id: 9, override_reason: "Sick day" },
 			]);
 
 			const result = await service.getDayRecord(7, day("2026-06-10"));
 
 			expect(result.totalPercentage).toBe(55.5);
 			expect(result.goalStatuses).toEqual([
-				{ name: "Goal", code: "G", color: "#fff", weight: "1", min: 100, max: 200, duration: 120 },
+				{ goalId: 1, name: "Goal", code: "G", color: "#fff", weight: "1", min: 100, max: 200, duration: 120, overrideId: 9, overrideReason: "Sick day" },
 			]);
 			expect(percentageService.calculateDayPercentageFromRange).not.toHaveBeenCalled();
 			expect(dayRecordRepository.createDayRecord).not.toHaveBeenCalled();
@@ -141,7 +143,6 @@ describe("DayRecordService", () => {
 				expect.objectContaining({
 					day_record_id: 500,
 					time_goal_id: 1,
-					time_goal_exception: false,
 					duration: 120,
 					cached_time_minimum: 100,
 					cached_time_maximum: 200,

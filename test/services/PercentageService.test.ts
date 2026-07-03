@@ -1,12 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { PercentageService } from "~~/app/utils/server/services/PercentageService";
-import { mockGoalService, mockSettingsRepository, mockEntryRepository, mockFlowRepository } from "../helpers/mocks";
-import { buildFullTimeGoal, buildEntryWithBucket } from "../helpers/fixtures";
+import { mockGoalService, mockSettingsRepository, mockEntryRepository, mockFlowRepository, mockGoalOverrideRepository } from "../helpers/mocks";
+import { buildFullTimeGoal, buildEntryWithBucket, buildGoalOverride } from "../helpers/fixtures";
 import type { IGoalService } from "~~/app/utils/server/services/interfaces/IGoalService";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
+import type { IGoalOverrideRepository } from "~~/app/utils/server/repositories/interfaces/IGoalOverrideRepository";
 import type { Settings } from "~~/shared/types/repository/Settings";
 import formatDuration from "~~/app/utils/formatDuration";
 
@@ -17,6 +18,7 @@ describe("PercentageService", () => {
 	let settingsRepository: ISettingsRepository;
 	let entryRepository: IEntryRepository;
 	let flowRepository: IFlowRepository;
+	let goalOverrideRepository: IGoalOverrideRepository;
 	let service: PercentageService;
 
 	beforeEach(() => {
@@ -26,7 +28,8 @@ describe("PercentageService", () => {
 		settingsRepository = mockSettingsRepository();
 		entryRepository = mockEntryRepository();
 		flowRepository = mockFlowRepository();
-		service = new PercentageService({ goalService, settingsRepository, entryRepository, flowRepository });
+		goalOverrideRepository = mockGoalOverrideRepository();
+		service = new PercentageService({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository });
 	});
 
 	afterEach(() => {
@@ -227,6 +230,67 @@ describe("PercentageService", () => {
 		});
 	});
 
+	describe("calculateDayPercentageFromRange — goal overrides", () => {
+		const date = DateTime.fromObject({ year: 2026, month: 6, day: 10 }, { zone: ZONE }); // Wednesday
+
+		beforeEach(() => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith("weight_per_goal"));
+			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 50 }),
+			]);
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, weight: "1", bucketIds: [10], ranges: [{ minimum: 100, maximum: 200, time_type: "all_days" }] }),
+			]);
+		});
+
+		it("uses the override's window in place of the goal range and surfaces the override", async () => {
+			// 50s logged would be "incomplete" against the goal's [100, 200] range, but
+			// the day's override lowers the window to [0, 60] → complete.
+			vi.mocked(goalOverrideRepository.getOverridesByGoalIdsAndDate).mockResolvedValue([
+				buildGoalOverride({ id: 9, time_goal_id: 1, date: "2026-06-10", minimum: 0, maximum: 60, reason: "Sick day" }),
+			]);
+
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, false);
+
+			expect(goalOverrideRepository.getOverridesByGoalIdsAndDate).toHaveBeenCalledWith([1], "2026-06-10");
+			expect(result.goalStatuses[0]).toMatchObject({
+				min: 0,
+				max: 60,
+				status: "complete",
+				complete: true,
+				overrideId: 9,
+				overrideReason: "Sick day",
+			});
+			expect(result.totalPercentage).toBe(100);
+		});
+
+		it("applies a null override window as an unconstrained goal", async () => {
+			vi.mocked(goalOverrideRepository.getOverridesByGoalIdsAndDate).mockResolvedValue([
+				buildGoalOverride({ id: 9, time_goal_id: 1, minimum: null, maximum: null }),
+			]);
+
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, false);
+
+			expect(result.goalStatuses[0]).toMatchObject({ min: null, max: null, status: "complete" });
+		});
+
+		it("leaves goals without an override on their normal range", async () => {
+			vi.mocked(goalOverrideRepository.getOverridesByGoalIdsAndDate).mockResolvedValue([
+				buildGoalOverride({ id: 9, time_goal_id: 999, minimum: 0, maximum: 60 }),
+			]);
+
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, false);
+
+			expect(result.goalStatuses[0]).toMatchObject({
+				min: 100,
+				max: 200,
+				status: "incomplete",
+				overrideId: null,
+				overrideReason: null,
+			});
+		});
+	});
+
 	describe("calculateDayPercentage", () => {
 		it("resolves the day range and flags incomplete-as-fail for a past day", async () => {
 			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
@@ -287,8 +351,8 @@ describe("PercentageService", () => {
 			// so an under-target goal stays "incomplete" (Day Summary behaviour) rather than "fail".
 			expect(result[0]!.status).toBe("incomplete");
 			expect(result[0]!.formattedDuration).toBe(formatDuration(50));
-			// The watch/percentage extras (goalId, weight) are dropped — it matches the day composite shape.
-			expect(result[0]).not.toHaveProperty("goalId");
+			expect(result[0]!.goalId).toBe(1);
+			// The percentage-internal weight is dropped — it matches the day composite shape.
 			expect(result[0]).not.toHaveProperty("weight");
 		});
 	});

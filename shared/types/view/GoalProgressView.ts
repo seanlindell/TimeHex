@@ -1,4 +1,5 @@
 export type GoalProgressView = {
+    GoalId: number;
     Name: string;
     Code: string;
     Color: string;
@@ -7,4 +8,7 @@ export type GoalProgressView = {
     Status: string;
     Duration: number;
     FormattedDuration: string;
+    /** Set when a one-off override replaced the goal's range for today. */
+    OverrideId: number | null;
+    OverrideReason: string | null;
 };

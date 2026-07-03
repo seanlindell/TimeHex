@@ -1,8 +1,12 @@
 import type { DayRecord } from "~~/shared/types/repository/DayRecord";
 import type { DayRecordGoalInstance } from "~~/shared/types/repository/DayRecordGoalInstance";
 
-/** A cached day-record goal instance joined with its (nullable) goal columns. */
+/**
+ * A cached day-record goal instance joined with its (nullable) goal columns and
+ * the (nullable) one-off override active for the goal on the record's date.
+ */
 export type DayRecordGoalInstanceWithGoal = {
+    goal_id: number;
     name: string | null;
     code: string | null;
     color: string | null;
@@ -10,6 +14,8 @@ export type DayRecordGoalInstanceWithGoal = {
     min: number | null;
     max: number | null;
     duration: number;
+    override_id: number | null;
+    override_reason: string | null;
 };
 
 export interface IDayRecordRepository {

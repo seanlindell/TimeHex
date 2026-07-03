@@ -1,6 +1,6 @@
 import { eq, and } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
-import { dayRecords, dayRecordGoalInstances, timeGoals } from "~~/shared/db/schema";
+import { dayRecords, dayRecordGoalInstances, timeGoals, timeGoalOverrides } from "~~/shared/db/schema";
 import type { IDayRecordRepository, DayRecordGoalInstanceWithGoal } from "./interfaces/IDayRecordRepository";
 import type { DayRecord } from "~~/shared/types/repository/DayRecord";
 import type { DayRecordGoalInstance } from "~~/shared/types/repository/DayRecordGoalInstance";
@@ -46,6 +46,7 @@ export class DayRecordRepository implements IDayRecordRepository {
     async getDayRecordGoalInstancesWithGoal(dayRecordId: number): Promise<DayRecordGoalInstanceWithGoal[]> {
         return await getDb()
             .select({
+                goal_id: dayRecordGoalInstances.time_goal_id,
                 name: timeGoals.name,
                 code: timeGoals.code,
                 color: timeGoals.color,
@@ -53,9 +54,19 @@ export class DayRecordRepository implements IDayRecordRepository {
                 min: dayRecordGoalInstances.cached_time_minimum,
                 max: dayRecordGoalInstances.cached_time_maximum,
                 duration: dayRecordGoalInstances.duration,
+                override_id: timeGoalOverrides.id,
+                override_reason: timeGoalOverrides.reason,
             })
             .from(dayRecordGoalInstances)
+            .innerJoin(dayRecords, eq(dayRecordGoalInstances.day_record_id, dayRecords.id))
             .leftJoin(timeGoals, eq(dayRecordGoalInstances.time_goal_id, timeGoals.id))
+            .leftJoin(
+                timeGoalOverrides,
+                and(
+                    eq(timeGoalOverrides.time_goal_id, dayRecordGoalInstances.time_goal_id),
+                    eq(timeGoalOverrides.date, dayRecords.date),
+                ),
+            )
             .where(eq(dayRecordGoalInstances.day_record_id, dayRecordId));
     }
 

@@ -50,6 +50,13 @@
       "when": 1782759697116,
       "tag": "0006_add_tag_code",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1783038350907,
+      "tag": "0007_calm_tarantula",
+      "breakpoints": true
     }
   ]
 }
