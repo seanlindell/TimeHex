@@ -13,8 +13,24 @@
 			variant="subtle"
 		/>
 
+		<!-- Table of Contents -->
+		<nav class="border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 space-y-2">
+			<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">On this page</div>
+			<div class="flex flex-wrap gap-x-4 gap-y-1">
+				<a
+					v-for="section in tocSections"
+					:key="section.id"
+					:href="`#${section.id}`"
+					class="text-sm text-primary hover:underline"
+					@click.prevent="scrollToSection(section.id)"
+				>
+					{{ section.label }}
+				</a>
+			</div>
+		</nav>
+
 		<!-- Authentication -->
-		<section class="space-y-4">
+		<section id="authentication" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Authentication</div>
 			<p>
 				API keys are managed on the <ULink href="/settings" class="text-primary underline">Settings</ULink> page
@@ -37,7 +53,7 @@
 		</section>
 
 		<!-- Buckets -->
-		<section class="space-y-4">
+		<section id="buckets" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Buckets</div>
 			<p class="text-sm text-gray-500 dark:text-gray-400">Categories for time entries. Each has a short code, a display name, and a color.</p>
 
@@ -133,7 +149,7 @@
 		</section>
 
 		<!-- Entries -->
-		<section class="space-y-4">
+		<section id="entries" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Entries</div>
 			<p class="text-sm text-gray-500 dark:text-gray-400">Completed time blocks with a start and end Unix timestamp (seconds).</p>
 
@@ -238,7 +254,7 @@
 		</section>
 
 		<!-- Flow -->
-		<section class="space-y-4">
+		<section id="flow" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Flow</div>
 			<p class="text-sm text-gray-500 dark:text-gray-400">The currently running timer session. Only one flow can be active at a time.</p>
 
@@ -337,7 +353,7 @@
 		</section>
 
 		<!-- Tags -->
-		<section class="space-y-4">
+		<section id="tags" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Tags</div>
 			<p class="text-sm text-gray-500 dark:text-gray-400">Tags can be applied to entries and flows. Pass tag IDs via the <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">newTags</code> field on entry/flow endpoints.</p>
 
@@ -408,7 +424,7 @@
 		</section>
 
 		<!-- Goals -->
-		<section class="space-y-4">
+		<section id="goals" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Goals</div>
 			<p class="text-sm text-gray-500 dark:text-gray-400">Time targets associated with one or more buckets. A goal carries a list of bucket IDs and a list of ranges (per-day-type minimum/maximum durations).</p>
 
@@ -504,7 +520,7 @@
 		</section>
 
 		<!-- Goal Overrides -->
-		<section class="space-y-4">
+		<section id="goal-overrides" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Goal Overrides</div>
 			<p class="text-sm text-gray-500 dark:text-gray-400">One-off replacements for a goal's minimum/maximum on a single day. When an override exists for a goal and date, it takes the place of the goal's range in every completion-percentage calculation for that day. At most one override may exist per goal per day.</p>
 
@@ -563,7 +579,7 @@
 		</section>
 
 		<!-- Query -->
-		<section class="space-y-4">
+		<section id="query" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Query</div>
 			<p class="text-sm text-gray-500 dark:text-gray-400">Search completed entries with combined filters.</p>
 
@@ -584,7 +600,7 @@
 		</section>
 
 		<!-- Day Records -->
-		<section class="space-y-4">
+		<section id="day-records" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Day Records</div>
 			<p class="text-sm text-gray-500 dark:text-gray-400">Daily summaries with cached goal percentages.</p>
 			<p class="text-sm text-gray-500 dark:text-gray-400">These reporting endpoints predate the PascalCase migration and intentionally return snake_case / camelCase shapes.</p>
@@ -619,7 +635,7 @@
 		</section>
 
 		<!-- Composite -->
-		<section class="space-y-4">
+		<section id="composite" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Composite</div>
 			<p class="text-sm text-gray-500 dark:text-gray-400">Combined reads that bundle several data shapes for a day.</p>
 			<p class="text-sm text-gray-500 dark:text-gray-400">These reporting endpoints predate the PascalCase migration and intentionally return snake_case / camelCase shapes.</p>
@@ -676,7 +692,7 @@
 		</section>
 
 		<!-- Watch -->
-		<section class="space-y-4">
+		<section id="watch" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Watch</div>
 			<p class="text-sm text-gray-500 dark:text-gray-400">Compact reads suited to watch / glanceable surfaces.</p>
 
@@ -699,6 +715,25 @@
 definePageMeta({
 	layout: "auth"
 });
+
+const tocSections = [
+	{ id: "authentication", label: "Authentication" },
+	{ id: "buckets", label: "Buckets" },
+	{ id: "entries", label: "Entries" },
+	{ id: "flow", label: "Flow" },
+	{ id: "tags", label: "Tags" },
+	{ id: "goals", label: "Goals" },
+	{ id: "goal-overrides", label: "Goal Overrides" },
+	{ id: "query", label: "Query" },
+	{ id: "day-records", label: "Day Records" },
+	{ id: "composite", label: "Composite" },
+	{ id: "watch", label: "Watch" }
+];
+
+function scrollToSection(id: string) {
+	document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+	history.replaceState(history.state, "", `#${id}`);
+}
 
 const actionResultShape = `{
   Success: boolean         // Whether the action happened
