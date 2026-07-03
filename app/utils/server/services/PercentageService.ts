@@ -5,15 +5,19 @@ import type { IGoalService } from "./interfaces/IGoalService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
+import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
+import type { GoalOverride } from "~~/shared/types/repository/GoalOverride";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
+import resolveGoalRange from "../resolveGoalRange";
 
 interface PercentageServiceDependencies {
   goalService: IGoalService;
   settingsRepository: ISettingsRepository;
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
+  goalOverrideRepository: IGoalOverrideRepository;
 }
 
 export class PercentageService implements IPercentageService {
@@ -22,12 +26,20 @@ export class PercentageService implements IPercentageService {
     private settingsRepository: ISettingsRepository;
     private entryRepository: IEntryRepository;
     private flowRepository: IFlowRepository;
+    private goalOverrideRepository: IGoalOverrideRepository;
 
-    constructor({ goalService, settingsRepository, entryRepository, flowRepository }: PercentageServiceDependencies) {
+    constructor({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository }: PercentageServiceDependencies) {
         this.goalService = goalService;
         this.settingsRepository = settingsRepository;
         this.entryRepository = entryRepository;
         this.flowRepository = flowRepository;
+        this.goalOverrideRepository = goalOverrideRepository;
+    }
+
+    /** One-off overrides for the given goals on the given day, keyed by goal id. */
+    private async getOverridesByGoalId(goalIds: number[], date: DateTime): Promise<Map<number, GoalOverride>> {
+        const overrides = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate(goalIds, date.toISODate() ?? "");
+        return new Map(overrides.map((override) => [override.time_goal_id, override]));
     }
 
     async calculateDayPercentage(userId: number, date: DateTime): Promise<number> {
@@ -55,9 +67,9 @@ export class PercentageService implements IPercentageService {
         const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, dayEnd, 0);
 
         const dayOfWeek = date.weekday;
-        const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
 
         const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, Math.floor(date.endOf("day").toSeconds()));
+        const overridesByGoalId = await this.getOverridesByGoalId(timeGoalData.map((goal) => goal.id), date);
 
         const goalStatuses: CalculatedDayPercentage["goalStatuses"] = [];
 
@@ -72,30 +84,8 @@ export class PercentageService implements IPercentageService {
                 }
             }
 
-            let timeGoalMinRange: number | null = null;
-            let timeGoalMaxRange: number | null = null;
-
-            switch (timeGoal.timeGoalRanges[0]?.time_type) {
-                case "all_days":
-                    timeGoalMinRange = timeGoal.timeGoalRanges[0]!.minimum;
-                    timeGoalMaxRange = timeGoal.timeGoalRanges[0]!.maximum;
-                    break;
-                case "weekdays":
-                case "weekends":
-                    timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.minimum;
-                    timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.maximum;
-                    break;
-                case "monday":
-                case "tuesday":
-                case "wednesday":
-                case "thursday":
-                case "friday":
-                case "saturday":
-                case "sunday":
-                    timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.minimum;
-                    timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.maximum;
-                    break;
-            }
+            const override = overridesByGoalId.get(timeGoal.id);
+            const { minimum: timeGoalMinRange, maximum: timeGoalMaxRange } = resolveGoalRange(timeGoal, dayOfWeek, override);
 
             let goalStatus = "incomplete";
             let goalComplete = false;
@@ -125,6 +115,8 @@ export class PercentageService implements IPercentageService {
                 complete: goalComplete,
                 duration: sum,
                 formattedDuration: formatDuration(sum),
+                overrideId: override?.id ?? null,
+                overrideReason: override?.reason ?? null,
             });
         }
 
@@ -192,6 +184,7 @@ export class PercentageService implements IPercentageService {
         const { goalStatuses } = await this.calculateDayPercentageFromRange(userId, date, dayStart, dayEnd, false);
 
         return goalStatuses.map((goal) => ({
+            goalId: goal.goalId,
             name: goal.name,
             code: goal.code,
             color: goal.color,
@@ -201,6 +194,8 @@ export class PercentageService implements IPercentageService {
             complete: goal.complete,
             duration: goal.duration,
             formattedDuration: goal.formattedDuration,
+            overrideId: goal.overrideId,
+            overrideReason: goal.overrideReason,
         }));
     }
 
@@ -243,37 +238,16 @@ export class PercentageService implements IPercentageService {
         }
 
         const dayOfWeek = date.weekday;
-        const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
+        const overridesByGoalId = await this.getOverridesByGoalId(timeGoalData.map((goal) => goal.id), date);
 
-        // Resolve each goal once: today's min/max range, its weight, and the
-        // entries whose bucket feeds it. The accumulated duration of those entries
-        // is the only thing that changes over the day, so everything else is fixed.
+        // Resolve each goal once: today's min/max range (or its one-off override),
+        // its weight, and the entries whose bucket feeds it. The accumulated
+        // duration of those entries is the only thing that changes over the day,
+        // so everything else is fixed.
         const goals: GoalSample[] = timeGoalData.map((timeGoal) => {
             const bucketIds = new Set(timeGoal.timeGoalBuckets.map((b) => b.timeBucket.id));
 
-            let min: number | null = null;
-            let max: number | null = null;
-            switch (timeGoal.timeGoalRanges[0]?.time_type) {
-                case "all_days":
-                    min = timeGoal.timeGoalRanges[0]?.minimum ?? null;
-                    max = timeGoal.timeGoalRanges[0]?.maximum ?? null;
-                    break;
-                case "weekdays":
-                case "weekends":
-                    min = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]?.minimum ?? null;
-                    max = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]?.maximum ?? null;
-                    break;
-                case "monday":
-                case "tuesday":
-                case "wednesday":
-                case "thursday":
-                case "friday":
-                case "saturday":
-                case "sunday":
-                    min = timeGoal.timeGoalRanges[dayOfWeek - 1]?.minimum ?? null;
-                    max = timeGoal.timeGoalRanges[dayOfWeek - 1]?.maximum ?? null;
-                    break;
-            }
+            const { minimum: min, maximum: max } = resolveGoalRange(timeGoal, dayOfWeek, overridesByGoalId.get(timeGoal.id));
 
             const contributingEntries = sourceEntries
                 .filter((entry) => entry.time_bucket_id != null && bucketIds.has(entry.time_bucket_id))

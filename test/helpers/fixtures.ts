@@ -1,5 +1,6 @@
 import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
 import type { EntryWithBucket } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { GoalOverride } from "~~/shared/types/repository/GoalOverride";
 
 type GoalRangeType = fullTimeGoalType["timeGoalRanges"][number]["time_type"];
 
@@ -50,6 +51,19 @@ export function buildFullTimeGoal(overrides: {
 			time_type: range.time_type,
 		})),
 		timeGoalPeriods: [{ id: 1, user_id: 1, time_goal_id: id, start_time: 0, end_time: null }],
+	};
+}
+
+/** Build a goal-override row in the shape the repository returns. */
+export function buildGoalOverride(overrides: Partial<GoalOverride> = {}): GoalOverride {
+	return {
+		id: 1,
+		time_goal_id: 1,
+		date: "2026-06-10",
+		minimum: null,
+		maximum: null,
+		reason: "One-off change",
+		...overrides,
 	};
 }
 

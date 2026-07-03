@@ -9,6 +9,9 @@
     <v-for v-for="goal in dayRecord.goalStatuses"  :key="goal.name">
       <span v-if="dayRecord?.goalStatuses" class="text-xs font-bold" :style="'color: ' + goal.color">
         {{ goal.code }} - {{ formatDuration(goal.duration) }}: {{ getGoalStatus(goal) }}
+        <UTooltip v-if="goal.overrideId != null" :text="goal.overrideReason ?? 'Goal override'">
+          <span class="text-base font-bold align-middle">*</span>
+        </UTooltip>
       </span>
     </v-for>
   </div>

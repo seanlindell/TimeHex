@@ -2,13 +2,15 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { GoalService } from "~~/app/utils/server/services/GoalService";
 import {
 	mockGoalRepository,
+	mockGoalOverrideRepository,
 	mockEntryRepository,
 	mockFlowRepository,
 	mockSettingsRepository,
 	mockTransactionManager,
 } from "../helpers/mocks";
-import { buildFullTimeGoal } from "../helpers/fixtures";
+import { buildFullTimeGoal, buildGoalOverride } from "../helpers/fixtures";
 import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
+import type { IGoalOverrideRepository } from "~~/app/utils/server/repositories/interfaces/IGoalOverrideRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
@@ -18,6 +20,7 @@ import type { GoalInput } from "~~/app/utils/server/services/interfaces/IGoalSer
 
 describe("GoalService", () => {
 	let goalRepository: IGoalRepository;
+	let goalOverrideRepository: IGoalOverrideRepository;
 	let entryRepository: IEntryRepository;
 	let flowRepository: IFlowRepository;
 	let settingsRepository: ISettingsRepository;
@@ -31,11 +34,12 @@ describe("GoalService", () => {
 		vi.useFakeTimers();
 		vi.setSystemTime(new Date(NOW_MS));
 		goalRepository = mockGoalRepository();
+		goalOverrideRepository = mockGoalOverrideRepository();
 		entryRepository = mockEntryRepository();
 		flowRepository = mockFlowRepository();
 		settingsRepository = mockSettingsRepository();
 		transactionManager = mockTransactionManager();
-		service = new GoalService({ goalRepository, entryRepository, flowRepository, settingsRepository, transactionManager });
+		service = new GoalService({ goalRepository, goalOverrideRepository, entryRepository, flowRepository, settingsRepository, transactionManager });
 	});
 
 	afterEach(() => {
@@ -128,6 +132,32 @@ describe("GoalService", () => {
 			const result = await service.getProgress(7);
 
 			expect(result[0]!.Status).toBe("incomplete");
+		});
+
+		it("uses a goal override's window for today and surfaces it on the view", async () => {
+			// 300s would be "over" the goal's [100, 200] range, but today's override
+			// widens the window to [100, 400] → complete.
+			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([
+				{ id: 1, time_bucket_id: 10, user_id: 7, start_time: 0, end_time: 300, description: null },
+			]);
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, bucketIds: [10], ranges: [{ minimum: 100, maximum: 200, time_type: "all_days" }] }),
+			]);
+			vi.mocked(goalOverrideRepository.getOverridesByGoalIdsAndDate).mockResolvedValue([
+				buildGoalOverride({ id: 9, time_goal_id: 1, date: "2026-06-10", minimum: 100, maximum: 400, reason: "Crunch day" }),
+			]);
+
+			const result = await service.getProgress(7);
+
+			expect(goalOverrideRepository.getOverridesByGoalIdsAndDate).toHaveBeenCalledWith([1], "2026-06-10");
+			expect(result[0]).toMatchObject({
+				GoalId: 1,
+				Status: "complete",
+				Min: 100,
+				Max: 400,
+				OverrideId: 9,
+				OverrideReason: "Crunch day",
+			});
 		});
 
 		it("includes the running flow's elapsed time in the goal sum", async () => {

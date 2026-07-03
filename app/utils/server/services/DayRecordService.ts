@@ -69,7 +69,18 @@ export class DayRecordService implements IDayRecordService {
 
         return {
             totalPercentage: Number(dayRecord.cached_percentage),
-            goalStatuses: goalStatuses,
+            goalStatuses: goalStatuses.map((status) => ({
+                goalId: status.goal_id,
+                name: status.name,
+                code: status.code,
+                color: status.color,
+                weight: status.weight,
+                min: status.min,
+                max: status.max,
+                duration: status.duration,
+                overrideId: status.override_id,
+                overrideReason: status.override_reason,
+            })),
         };
     }
 
@@ -99,7 +110,6 @@ export class DayRecordService implements IDayRecordService {
             newRecord.goalStatuses.map((goalStatus) => ({
                 day_record_id: newDayRecordId,
                 time_goal_id: goalStatus.goalId,
-                time_goal_exception: false,
                 last_updated: DateTime.now().toISO({ includeOffset: false }) ?? "",
                 duration: goalStatus.duration,
                 cached_time_minimum: goalStatus.min,

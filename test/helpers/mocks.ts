@@ -7,6 +7,7 @@ import type { IPasswordResetTokenRepository } from "~~/app/utils/server/reposito
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
+import type { IGoalOverrideRepository } from "~~/app/utils/server/repositories/interfaces/IGoalOverrideRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
@@ -120,6 +121,16 @@ export function mockGoalRepository(): IGoalRepository {
 	};
 }
 
+export function mockGoalOverrideRepository(): IGoalOverrideRepository {
+	return {
+		createOverride: vi.fn(),
+		getOverrideById: vi.fn(),
+		getOverridesByGoalIdsAndDate: vi.fn().mockResolvedValue([]),
+		updateOverride: vi.fn(),
+		deleteOverride: vi.fn(),
+	};
+}
+
 export function mockSettingsRepository(): ISettingsRepository {
 	return {
 		getSettingsByUserId: vi.fn(),
@@ -201,6 +212,8 @@ export function mockPercentageService(): IPercentageService {
 		calculateDayPercentage: vi.fn(),
 		calculateDayPercentageFromRange: vi.fn(),
 		getTodayPercentage: vi.fn(),
+		getTodayGoalStatuses: vi.fn(),
+		getTodayGoalCompletionSeries: vi.fn(),
 		getRecentDayPercentages: vi.fn(),
 	};
 }

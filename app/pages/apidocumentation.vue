@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-06-30</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-02</div>
 		</div>
 
 		<UAlert
@@ -503,6 +503,65 @@
 			</div>
 		</section>
 
+		<!-- Goal Overrides -->
+		<section class="space-y-4">
+			<div class="text-2xl font-semibold border-b pb-2">Goal Overrides</div>
+			<p class="text-sm text-gray-500 dark:text-gray-400">One-off replacements for a goal's minimum/maximum on a single day. When an override exists for a goal and date, it takes the place of the goal's range in every completion-percentage calculation for that day. At most one override may exist per goal per day.</p>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/goaloverride/[id]</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get a single goal override by ID</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ goalOverrideShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">POST</span>
+					<span class="font-mono text-sm font-medium">/api/goaloverride/create</span>
+					<span class="ml-auto text-xs text-amber-600 dark:text-amber-400 font-medium">edit key required</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Create a goal override</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Fails if an override already exists for the goal on that day. On failure, <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">ResponseObject</code> holds a user-facing reason. The affected day's cached record is refreshed.</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ goalOverrideCreateShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">POST</span>
+					<span class="font-mono text-sm font-medium">/api/goaloverride/edit</span>
+					<span class="ml-auto text-xs text-amber-600 dark:text-amber-400 font-medium">edit key required</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Edit a goal override</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Replaces the override's values. The affected day's cached record is refreshed (both days when the date changes).</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ goalOverrideEditShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">POST</span>
+					<span class="font-mono text-sm font-medium">/api/goaloverride/delete</span>
+					<span class="ml-auto text-xs text-amber-600 dark:text-amber-400 font-medium">edit key required</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Delete a goal override</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ idShape }}</pre>
+				</div>
+			</div>
+		</section>
+
 		<!-- Query -->
 		<section class="space-y-4">
 			<div class="text-2xl font-semibold border-b pb-2">Query</div>
@@ -848,6 +907,7 @@ const goalRangeShape = `{
 }`;
 
 const goalProgressShape = `{
+  GoalId: number
   Name: string
   Code: string
   Color: string
@@ -856,6 +916,34 @@ const goalProgressShape = `{
   Status: string             // "complete" | "incomplete" | "over"
   Duration: number           // Total seconds logged today
   FormattedDuration: string
+  OverrideId: number | null      // Set when a goal override applies today
+  OverrideReason: string | null
+}`;
+
+const goalOverrideShape = `{
+  Id: number
+  TimeGoalId: number
+  Date: string               // ISO date yyyy-MM-dd
+  Minimum: number | null     // Minimum duration in seconds
+  Maximum: number | null     // Maximum duration in seconds
+  Reason: string
+}`;
+
+const goalOverrideCreateShape = `{
+  timeGoalId: number
+  date: string               // ISO date yyyy-MM-dd
+  minimum: number | null     // Seconds
+  maximum: number | null     // Seconds
+  reason: string
+}`;
+
+const goalOverrideEditShape = `{
+  id: number
+  timeGoalId: number
+  date: string               // ISO date yyyy-MM-dd
+  minimum: number | null     // Seconds
+  maximum: number | null     // Seconds
+  reason: string
 }`;
 
 const goalRangeInputShape = `{
@@ -909,6 +997,7 @@ const queryResultShape = `{
 const dayRecordShape = `{
   totalPercentage: number | null
   goalStatuses: {
+    goalId: number | null
     name: string | null
     code: string | null
     color: string | null
@@ -916,6 +1005,8 @@ const dayRecordShape = `{
     max: number | null       // Seconds
     duration: number         // Seconds
     weight: string | number | null
+    overrideId: number | null      // Set when a goal override applies that day
+    overrideReason: string | null
   }[]
 }`;
 
@@ -937,6 +1028,7 @@ const compositeDayShape = `{
     tag_ids?: number[]
   }[]
   goalStatuses: {
+    goalId: number
     name: string
     code: string
     color: string
@@ -946,6 +1038,8 @@ const compositeDayShape = `{
     complete: boolean
     duration: number         // Seconds
     formattedDuration: string
+    overrideId: number | null      // Set when a goal override applies that day
+    overrideReason: string | null
   }[]
   dayPercentage: number
 }`;
@@ -960,6 +1054,7 @@ const compositeGoalCompletionSeriesShape = `{
 }[]`;
 
 const compositeGoalsShape = `{
+  goalId: number
   name: string
   code: string
   color: string
@@ -969,6 +1064,8 @@ const compositeGoalsShape = `{
   complete: boolean
   duration: number         // Seconds
   formattedDuration: string
+  overrideId: number | null      // Set when a goal override applies today
+  overrideReason: string | null
 }[]`;
 
 const percentagesShape = `{

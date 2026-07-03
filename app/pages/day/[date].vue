@@ -36,33 +36,18 @@
 		</div>
 		<div v-if="status === 'success' && data != null">
 			<div class="flex gap-2 flex-wrap justify-center">
-				<div v-for="goal in data.goalStatuses" :key="goal.name" class="flex flex-col items-center">
-					<div :style="{ borderColor: goal.color }" class="md:p-2 rounded-xl border-4 md:m-3">
-						<div class="flex items-center justify-between gap-1">
-							<div class="flex flex-col p-1 md:min-w-45 min-w-25">
-								<div class="lg:text-4xl md:text-xl text-lg font-bold text-center" :style="'color: ' + goal.color">
-									{{ goal.name }}
-								</div>
-								<div class="flex justify-around items-center">
-									<div class="md:text-2xl text-sm font-bold">
-										{{ goal.formattedDuration }}
-									</div>
-									<div>
-										<template v-if="goal.status === 'complete'">
-											<Icon name="i-heroicons:check" :size="iconSize" style="color: greenyellow"/>
-										</template>
-										<template v-if="goal.status === 'incomplete'">
-											<Icon name="i-heroicons:minus" :size="iconSize"/>
-										</template>
-										<template v-if="goal.status === 'over' || goal.status === 'fail'">
-											<Icon name="i-heroicons:x-mark" :size="iconSize" style="color: red"/>
-										</template>
-									</div>
-								</div>
-							</div>
-						</div>
-					</div>
-				</div>
+				<GoalStatusBlock v-for="goal in data.goalStatuses" :key="goal.name" :goal="goal" />
+			</div>
+			<div class="flex justify-center py-3">
+				<UButton
+					:to="{ path: '/goaloverride', query: { date: isoDate } }"
+					class="cursor-pointer"
+					label="Create Goal Override"
+					size="xl"
+					color="neutral"
+					variant="subtle"
+					icon="i-heroicons:adjustments-horizontal"
+				/>
 			</div>
 			<div class="flex flex-col md:flex-row items-center justify-center py-4 gap-20">
 				<div class="flex flex-col items-center justify-center space-y-2">
@@ -153,8 +138,10 @@ const calendar = ref(new CalendarDate(year!, month!, day!));
 
 const { width } = useWindowSize();
 
-const iconSize = computed(() => (width.value > 768 ? 50 : 25));
 const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
+
+// The route date may be unpadded (e.g. 2026-7-2); the override form needs ISO.
+const isoDate = DateTime.fromObject({ year, month, day }).toISODate() ?? undefined;
 
 watch(calendar, (newCalendar, _oldCalendar) => {
 	navigateTo(

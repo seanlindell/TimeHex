@@ -140,6 +140,20 @@ export const timeGoalPeriods = pgTable("time_goal_periods", {
 	end_time: bigint({ mode: "number" }) // null if the goal is currently active
 });
 
+// A one-off replacement for a goal's min/max window on a single day. When an
+// override exists for (goal, date), it takes the place of the goal's
+// time-range for that day in every percentage calculation.
+export const timeGoalOverrides = pgTable("time_goal_overrides", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	time_goal_id: integer()
+		.references(() => timeGoals.id)
+		.notNull(),
+	date: date().notNull(),
+	minimum: bigint({ mode: "number" }),
+	maximum: bigint({ mode: "number" }),
+	reason: varchar({ length: 255 }).notNull(),
+});
+
 export const timeZones = pgTable("time_zones", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	name: varchar({ length: 255 }).notNull(),
@@ -187,7 +201,6 @@ export const dayRecordGoalInstances = pgTable("day_record_goal_instances", {
 	time_goal_id: integer()
 		.references(() => timeGoals.id)
 		.notNull(),
-	time_goal_exception: boolean().notNull(),
 	last_updated: date().notNull(),
 	duration: bigint({ mode: "number" }).notNull(),
 	cached_time_minimum: bigint({ mode: "number" }),
@@ -287,6 +300,14 @@ export const timeGoalsRelations = relations(timeGoals, ({one, many}) => ({
 	timeGoalBuckets: many(timeGoalBuckets),
 	dayRecordGoalInstances: many(dayRecordGoalInstances),
 	timeGoalPeriods: many(timeGoalPeriods),
+	timeGoalOverrides: many(timeGoalOverrides),
+}));
+
+export const timeGoalOverridesRelations = relations(timeGoalOverrides, ({one}) => ({
+	timeGoal: one(timeGoals, {
+		fields: [timeGoalOverrides.time_goal_id],
+		references: [timeGoals.id]
+	}),
 }));
 
 export const dayRecordsRelations = relations(dayRecords, ({one, many}) => ({

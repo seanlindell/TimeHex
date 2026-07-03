@@ -1,16 +1,13 @@
 import { DateTime } from "luxon";
 import type { ICompositeService, DayCompositeView } from "./interfaces/ICompositeService";
-import type { IGoalService } from "./interfaces/IGoalService";
 import type { IPercentageService } from "./interfaces/IPercentageService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
-import formatDuration from "../../formatDuration";
 
 interface CompositeServiceDependencies {
-  goalService: IGoalService;
   percentageService: IPercentageService;
   settingsRepository: ISettingsRepository;
   entryRepository: IEntryRepository;
@@ -18,13 +15,11 @@ interface CompositeServiceDependencies {
 
 export class CompositeService implements ICompositeService {
 
-    private goalService: IGoalService;
     private percentageService: IPercentageService;
     private settingsRepository: ISettingsRepository;
     private entryRepository: IEntryRepository;
 
-    constructor({ goalService, percentageService, settingsRepository, entryRepository }: CompositeServiceDependencies) {
-        this.goalService = goalService;
+    constructor({ percentageService, settingsRepository, entryRepository }: CompositeServiceDependencies) {
         this.percentageService = percentageService;
         this.settingsRepository = settingsRepository;
         this.entryRepository = entryRepository;
@@ -55,87 +50,36 @@ export class CompositeService implements ICompositeService {
             formatted_duration: null,
         }));
 
-        const dayOfWeek = dt.weekday;
-        const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
+        const markIncompleteAsFail =
+            DateTime.now().setZone(finalTimeZone).startOf("day").toSeconds() > dt.startOf("day").toSeconds();
 
-        const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, Math.floor(dt.endOf("day").toSeconds()));
+        const dayPercentage = await this.percentageService.calculateDayPercentageFromRange(
+            userId,
+            dt,
+            dayStart,
+            dayEnd,
+            markIncompleteAsFail,
+        );
 
-        const goalStatuses: dataGoalStatusType[] = [];
-
-        for (const timeGoal of timeGoalData) {
-            let sum = 0;
-
-            for (const timeGoalBuckets of timeGoal.timeGoalBuckets) {
-                for (const timeEntry of entries) {
-                    if (timeEntry.time_bucket_id === timeGoalBuckets.timeBucket.id) {
-                        sum += timeEntry.end_time - timeEntry.start_time;
-                    }
-                }
-            }
-
-            let timeGoalMinRange: number | null = null;
-            let timeGoalMaxRange: number | null = null;
-
-            switch (timeGoal.timeGoalRanges[0]?.time_type) {
-                case "all_days":
-                    timeGoalMinRange = timeGoal.timeGoalRanges[0]!.minimum;
-                    timeGoalMaxRange = timeGoal.timeGoalRanges[0]!.maximum;
-                    break;
-                case "weekdays":
-                case "weekends":
-                    timeGoalMinRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.minimum;
-                    timeGoalMaxRange = timeGoal.timeGoalRanges[isWeekend ? 1 : 0]!.maximum;
-                    break;
-                case "monday":
-                case "tuesday":
-                case "wednesday":
-                case "thursday":
-                case "friday":
-                case "saturday":
-                case "sunday":
-                    timeGoalMinRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.minimum;
-                    timeGoalMaxRange = timeGoal.timeGoalRanges[dayOfWeek - 1]!.maximum;
-                    break;
-            }
-
-            let goalStatus = "incomplete";
-            let goalComplete = false;
-            if (
-                (timeGoalMaxRange == null || sum <= timeGoalMaxRange) &&
-                (timeGoalMinRange == null || sum >= timeGoalMinRange)
-            ) {
-                goalComplete = true;
-                goalStatus = "complete";
-            } else if (timeGoalMaxRange != null && sum > timeGoalMaxRange) {
-                goalStatus = "over";
-            }
-            if (
-                goalStatus === "incomplete" &&
-                DateTime.now().setZone(finalTimeZone).startOf("day").toSeconds() >
-                    dt.startOf("day").toSeconds()
-            ) {
-                goalStatus = "fail";
-            }
-
-            goalStatuses.push({
-                name: timeGoal.name,
-                code: timeGoal.code,
-                color: timeGoal.color,
-                min: timeGoalMinRange,
-                max: timeGoalMaxRange,
-                status: goalStatus,
-                complete: goalComplete,
-                duration: sum,
-                formattedDuration: formatDuration(sum),
-            });
-        }
-
-        const dayPercentage = await this.percentageService.calculateDayPercentage(userId, dt);
+        const goalStatuses: dataGoalStatusType[] = dayPercentage.goalStatuses.map((goal) => ({
+            goalId: goal.goalId,
+            name: goal.name,
+            code: goal.code,
+            color: goal.color,
+            min: goal.min,
+            max: goal.max,
+            status: goal.status,
+            complete: goal.complete,
+            duration: goal.duration,
+            formattedDuration: goal.formattedDuration,
+            overrideId: goal.overrideId,
+            overrideReason: goal.overrideReason,
+        }));
 
         return {
             entries: entries,
             goalStatuses: goalStatuses,
-            dayPercentage: dayPercentage,
+            dayPercentage: dayPercentage.totalPercentage,
         };
     }
 }
