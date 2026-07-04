@@ -87,6 +87,12 @@ export class PercentageService implements IPercentageService {
             const override = overridesByGoalId.get(timeGoal.id);
             const { minimum: timeGoalMinRange, maximum: timeGoalMaxRange } = resolveGoalRange(timeGoal, dayOfWeek, override);
 
+            // A goal is "added/updated" on the day its active period begins: both
+            // creating and updating a goal start a fresh period at that moment.
+            const goalAddedUpdated = timeGoal.timeGoalPeriods.some(
+                (period) => period.start_time >= dayStart && period.start_time <= dayEnd,
+            );
+
             let goalStatus = "incomplete";
             let goalComplete = false;
             if (
@@ -117,6 +123,7 @@ export class PercentageService implements IPercentageService {
                 formattedDuration: formatDuration(sum),
                 overrideId: override?.id ?? null,
                 overrideReason: override?.reason ?? null,
+                goalAddedUpdated,
             });
         }
 
@@ -196,6 +203,7 @@ export class PercentageService implements IPercentageService {
             formattedDuration: goal.formattedDuration,
             overrideId: goal.overrideId,
             overrideReason: goal.overrideReason,
+            goalAddedUpdated: goal.goalAddedUpdated,
         }));
     }
 

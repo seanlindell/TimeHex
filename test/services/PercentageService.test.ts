@@ -291,6 +291,35 @@ describe("PercentageService", () => {
 		});
 	});
 
+	describe("calculateDayPercentageFromRange — goal added/updated flag", () => {
+		const date = DateTime.fromObject({ year: 2026, month: 6, day: 10 }, { zone: ZONE });
+
+		beforeEach(() => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith("weight_per_goal"));
+			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
+		});
+
+		it("flags a goal whose active period starts within the day", async () => {
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, bucketIds: [10], periodStart: 1500 }),
+			]);
+
+			const result = await service.calculateDayPercentageFromRange(7, date, 1000, 2000, false);
+
+			expect(result.goalStatuses[0]!.goalAddedUpdated).toBe(true);
+		});
+
+		it("does not flag a goal whose period started before the day", async () => {
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, bucketIds: [10], periodStart: 500 }),
+			]);
+
+			const result = await service.calculateDayPercentageFromRange(7, date, 1000, 2000, false);
+
+			expect(result.goalStatuses[0]!.goalAddedUpdated).toBe(false);
+		});
+	});
+
 	describe("calculateDayPercentage", () => {
 		it("resolves the day range and flags incomplete-as-fail for a past day", async () => {
 			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });

@@ -9,7 +9,7 @@
     <v-for v-for="goal in dayRecord.goalStatuses"  :key="goal.name">
       <span v-if="dayRecord?.goalStatuses" class="text-xs font-bold" :style="'color: ' + goal.color">
         {{ goal.code }} - {{ formatDuration(goal.duration) }}: {{ getGoalStatus(goal) }}
-        <UTooltip v-if="goal.overrideId != null" :text="goal.overrideReason ?? 'Goal override'">
+        <UTooltip v-if="goal.overrideId != null || goal.goalAddedUpdated" :text="getAsteriskTooltip(goal)">
           <span class="text-base font-bold align-middle">*</span>
         </UTooltip>
       </span>
@@ -44,6 +44,13 @@ function getGoalStatus(goal: {
     return "❌";
   }
   return "✅";
+}
+
+function getAsteriskTooltip(goal: { overrideId: number | null, overrideReason: string | null, goalAddedUpdated: boolean }) {
+  if (goal.overrideId != null) {
+    return goal.overrideReason ?? "Goal override";
+  }
+  return "Goal added or updated this day";
 }
 </script>
 

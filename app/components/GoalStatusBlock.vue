@@ -38,6 +38,11 @@
 							(Goal Override Active)
 						</ULink>
 					</UTooltip>
+					<UTooltip v-else-if="goal.goalAddedUpdated" text="Goal added or updated this day">
+						<div class="w-full text-center md:text-sm text-xs font-semibold text-muted">
+							(Goal Added/Updated)
+						</div>
+					</UTooltip>
 				</div>
 			</div>
 		</div>

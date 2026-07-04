@@ -74,6 +74,7 @@ export class CompositeService implements ICompositeService {
             formattedDuration: goal.formattedDuration,
             overrideId: goal.overrideId,
             overrideReason: goal.overrideReason,
+            goalAddedUpdated: goal.goalAddedUpdated,
         }));
 
         return {
