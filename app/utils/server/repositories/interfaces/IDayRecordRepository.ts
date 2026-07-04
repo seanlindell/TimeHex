@@ -16,6 +16,8 @@ export type DayRecordGoalInstanceWithGoal = {
     duration: number;
     override_id: number | null;
     override_reason: string | null;
+    /** Start of the goal's active period (epoch seconds) — the day it was added/updated. */
+    period_start: number | null;
 };
 
 export interface IDayRecordRepository {

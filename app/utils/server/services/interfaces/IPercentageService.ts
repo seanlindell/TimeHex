@@ -27,6 +27,8 @@ export type CalculatedDayPercentage = {
     /** Set when a one-off override replaced the goal's range for this day. */
     overrideId: number | null;
     overrideReason: string | null;
+    /** True on the day the goal was added or updated (its active period starts that day). */
+    goalAddedUpdated: boolean;
   }[];
 };
 

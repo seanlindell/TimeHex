@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-02</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-03</div>
 		</div>
 
 		<UAlert
@@ -1042,6 +1042,7 @@ const dayRecordShape = `{
     weight: string | number | null
     overrideId: number | null      // Set when a goal override applies that day
     overrideReason: string | null
+    goalAddedUpdated: boolean       // True on the day the goal was added or updated
   }[]
 }`;
 
@@ -1075,6 +1076,7 @@ const compositeDayShape = `{
     formattedDuration: string
     overrideId: number | null      // Set when a goal override applies that day
     overrideReason: string | null
+    goalAddedUpdated: boolean       // True on the day the goal was added or updated
   }[]
   dayPercentage: number
 }`;
@@ -1101,6 +1103,7 @@ const compositeGoalsShape = `{
   formattedDuration: string
   overrideId: number | null      // Set when a goal override applies today
   overrideReason: string | null
+  goalAddedUpdated: boolean       // True on the day the goal was added or updated
 }[]`;
 
 const percentagesShape = `{

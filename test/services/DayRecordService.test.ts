@@ -67,6 +67,7 @@ describe("DayRecordService", () => {
 				formattedDuration: "02:00",
 				overrideId: null,
 				overrideReason: null,
+				goalAddedUpdated: false,
 			},
 		],
 	};
@@ -111,17 +112,28 @@ describe("DayRecordService", () => {
 		it("returns the cached percentage and goal statuses without recalculating", async () => {
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
 			vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([
-				{ goal_id: 1, name: "Goal", code: "G", color: "#fff", weight: "1", min: 100, max: 200, duration: 120, override_id: 9, override_reason: "Sick day" },
+				{ goal_id: 1, name: "Goal", code: "G", color: "#fff", weight: "1", min: 100, max: 200, duration: 120, override_id: 9, override_reason: "Sick day", period_start: day("2026-06-09").toSeconds() },
 			]);
 
 			const result = await service.getDayRecord(7, day("2026-06-10"));
 
 			expect(result.totalPercentage).toBe(55.5);
 			expect(result.goalStatuses).toEqual([
-				{ goalId: 1, name: "Goal", code: "G", color: "#fff", weight: "1", min: 100, max: 200, duration: 120, overrideId: 9, overrideReason: "Sick day" },
+				{ goalId: 1, name: "Goal", code: "G", color: "#fff", weight: "1", min: 100, max: 200, duration: 120, overrideId: 9, overrideReason: "Sick day", goalAddedUpdated: false },
 			]);
 			expect(percentageService.calculateDayPercentageFromRange).not.toHaveBeenCalled();
 			expect(dayRecordRepository.createDayRecord).not.toHaveBeenCalled();
+		});
+
+		it("flags a cached goal whose active period started on the record's day", async () => {
+			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
+			vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([
+				{ goal_id: 1, name: "Goal", code: "G", color: "#fff", weight: "1", min: 100, max: 200, duration: 120, override_id: null, override_reason: null, period_start: day("2026-06-10").plus({ hours: 9 }).toSeconds() },
+			]);
+
+			const result = await service.getDayRecord(7, day("2026-06-10"));
+
+			expect(result.goalStatuses[0]!.goalAddedUpdated).toBe(true);
 		});
 	});
 

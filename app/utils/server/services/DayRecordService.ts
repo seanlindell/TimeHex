@@ -67,6 +67,10 @@ export class DayRecordService implements IDayRecordService {
 
         const goalStatuses = await this.dayRecordRepository.getDayRecordGoalInstancesWithGoal(dayRecord.id);
 
+        // A goal is "added/updated" on this day if its active period began within the day.
+        const dayStart = date.startOf("day").toSeconds();
+        const dayEnd = date.endOf("day").toSeconds();
+
         return {
             totalPercentage: Number(dayRecord.cached_percentage),
             goalStatuses: goalStatuses.map((status) => ({
@@ -80,6 +84,8 @@ export class DayRecordService implements IDayRecordService {
                 duration: status.duration,
                 overrideId: status.override_id,
                 overrideReason: status.override_reason,
+                goalAddedUpdated:
+                    status.period_start != null && status.period_start >= dayStart && status.period_start <= dayEnd,
             })),
         };
     }

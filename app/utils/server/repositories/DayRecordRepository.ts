@@ -1,6 +1,6 @@
 import { eq, and } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
-import { dayRecords, dayRecordGoalInstances, timeGoals, timeGoalOverrides } from "~~/shared/db/schema";
+import { dayRecords, dayRecordGoalInstances, timeGoals, timeGoalOverrides, timeGoalPeriods } from "~~/shared/db/schema";
 import type { IDayRecordRepository, DayRecordGoalInstanceWithGoal } from "./interfaces/IDayRecordRepository";
 import type { DayRecord } from "~~/shared/types/repository/DayRecord";
 import type { DayRecordGoalInstance } from "~~/shared/types/repository/DayRecordGoalInstance";
@@ -56,6 +56,7 @@ export class DayRecordRepository implements IDayRecordRepository {
                 duration: dayRecordGoalInstances.duration,
                 override_id: timeGoalOverrides.id,
                 override_reason: timeGoalOverrides.reason,
+                period_start: timeGoalPeriods.start_time,
             })
             .from(dayRecordGoalInstances)
             .innerJoin(dayRecords, eq(dayRecordGoalInstances.day_record_id, dayRecords.id))
@@ -67,6 +68,9 @@ export class DayRecordRepository implements IDayRecordRepository {
                     eq(timeGoalOverrides.date, dayRecords.date),
                 ),
             )
+            // Each goal row has exactly one period (creating/updating a goal makes a new
+            // goal row + period), so this join is 1:1 and gives the added/updated day.
+            .leftJoin(timeGoalPeriods, eq(timeGoalPeriods.time_goal_id, dayRecordGoalInstances.time_goal_id))
             .where(eq(dayRecordGoalInstances.day_record_id, dayRecordId));
     }
 

@@ -17,6 +17,7 @@ export function buildFullTimeGoal(overrides: {
 	weight?: string;
 	bucketIds?: number[];
 	ranges?: { minimum: number | null; maximum: number | null; time_type: GoalRangeType }[];
+	periodStart?: number;
 }): fullTimeGoalType {
 	const id = overrides.id ?? 1;
 	const bucketIds = overrides.bucketIds ?? [10];
@@ -50,7 +51,7 @@ export function buildFullTimeGoal(overrides: {
 			maximum: range.maximum,
 			time_type: range.time_type,
 		})),
-		timeGoalPeriods: [{ id: 1, user_id: 1, time_goal_id: id, start_time: 0, end_time: null }],
+		timeGoalPeriods: [{ id: 1, user_id: 1, time_goal_id: id, start_time: overrides.periodStart ?? 0, end_time: null }],
 	};
 }
 

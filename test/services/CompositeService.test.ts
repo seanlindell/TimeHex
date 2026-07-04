@@ -31,6 +31,7 @@ describe("CompositeService", () => {
 				formattedDuration: "02:30",
 				overrideId: 9,
 				overrideReason: "Sick day",
+				goalAddedUpdated: false,
 			},
 		],
 	};
@@ -94,6 +95,7 @@ describe("CompositeService", () => {
 				formattedDuration: "02:30",
 				overrideId: 9,
 				overrideReason: "Sick day",
+				goalAddedUpdated: false,
 			},
 		]);
 		expect(result.dayPercentage).toBe(77);
