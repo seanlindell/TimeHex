@@ -227,4 +227,12 @@ export class EntryRepository implements IEntryRepository {
 
         return true;
     }
+
+    async deleteEntriesByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(timeEntries)
+            .where(eq(timeEntries.user_id, userId));
+
+        return true;
+    }
 }

@@ -11,4 +11,6 @@ export interface ITimezoneRepository {
     getMostRecentTimezoneNameBefore(userId: number, timestamp: number): Promise<string | null>;
 
     createTimezoneHistory(history: Omit<UserTimezoneHistory, "id">): Promise<boolean>;
+
+    deleteTimezoneHistoryByUserId(userId: number): Promise<boolean>;
 }

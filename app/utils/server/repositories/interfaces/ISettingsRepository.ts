@@ -30,4 +30,6 @@ export interface ISettingsRepository {
         userId: number,
         fields: Partial<Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type">>,
     ): Promise<boolean>;
+
+    deleteSettingsByUserId(userId: number): Promise<boolean>;
 }

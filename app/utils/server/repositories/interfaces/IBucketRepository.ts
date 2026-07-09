@@ -21,4 +21,6 @@ export interface IBucketRepository {
     updateBucket(bucketId: number, fields: Pick<Bucket, "name" | "code" | "color">): Promise<boolean>;
 
     softDeleteBucket(bucketId: number, userId: number): Promise<boolean>;
+
+    deleteBucketsByUserId(userId: number): Promise<boolean>;
 }

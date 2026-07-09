@@ -115,6 +115,14 @@ export class BucketRepository implements IBucketRepository {
         return true;
     }
 
+    async deleteBucketsByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(timeBuckets)
+            .where(eq(timeBuckets.user_id, userId));
+
+        return true;
+    }
+
     async softDeleteBucket(bucketId: number, userId: number): Promise<boolean> {
         await getDb()
             .update(timeBuckets)

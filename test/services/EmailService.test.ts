@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { EmailService } from "~~/app/utils/server/services/EmailService";
-import { mockEmailVerificationTokenRepository, mockUserRepository } from "../helpers/mocks";
+import { mockEmailVerificationTokenRepository, mockAccountDeletionTokenRepository, mockUserRepository } from "../helpers/mocks";
 import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
+import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
+import type { AccountDeletionToken } from "~~/shared/types/repository/AccountDeletionToken";
 import type { EmailVerificationToken } from "~~/shared/types/repository/EmailVerificationToken";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 
@@ -16,6 +18,7 @@ vi.mock("resend", () => ({
 
 describe("EmailService", () => {
 	let tokenRepository: IEmailVerificationTokenRepository;
+	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
 	let userRepository: IUserRepository;
 	let service: EmailService;
 
@@ -30,8 +33,9 @@ describe("EmailService", () => {
 		sendMock.mockReset();
 		sendMock.mockResolvedValue({ error: null });
 		tokenRepository = mockEmailVerificationTokenRepository();
+		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
 		userRepository = mockUserRepository();
-		service = new EmailService({ emailVerificationTokenRepository: tokenRepository, userRepository });
+		service = new EmailService({ emailVerificationTokenRepository: tokenRepository, accountDeletionTokenRepository, userRepository });
 	});
 
 	afterEach(() => {
@@ -130,6 +134,88 @@ describe("EmailService", () => {
 			expect(userRepository.setEmailVerified).toHaveBeenCalledWith(7, true);
 			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledTimes(1);
 			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledWith(1, NOW_S);
+		});
+	});
+
+	const deletionTokenRecord = (overrides: Partial<AccountDeletionToken> = {}): AccountDeletionToken => ({
+		id: 1,
+		user_id: 7,
+		token: "fixed-token-0000-0000-0000-000000000000",
+		expires_at: NOW_S + 3600,
+		...overrides,
+	});
+
+	describe("sendAccountDeletionEmail", () => {
+		it("creates a 1-hour token, emails the user, and returns true", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+
+			const result = await service.sendAccountDeletionEmail(7);
+
+			expect(result).toBe(true);
+			expect(accountDeletionTokenRepository.createToken).toHaveBeenCalledTimes(1);
+			expect(accountDeletionTokenRepository.createToken).toHaveBeenCalledWith({
+				user_id: 7,
+				token: "fixed-token-0000-0000-0000-000000000000",
+				expires_at: NOW_S + 60 * 60,
+			});
+			expect(sendMock).toHaveBeenCalledTimes(1);
+		});
+
+		it("returns false when the user does not exist", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
+
+			expect(await service.sendAccountDeletionEmail(7)).toBe(false);
+			expect(accountDeletionTokenRepository.createToken).not.toHaveBeenCalled();
+			expect(sendMock).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the email provider reports an error", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			sendMock.mockResolvedValue({ error: { message: "nope" } });
+
+			expect(await service.sendAccountDeletionEmail(7)).toBe(false);
+		});
+	});
+
+	describe("verifyAccountDeletionToken", () => {
+		it("fails when no token is provided", async () => {
+			const result = await service.verifyAccountDeletionToken(7, null);
+
+			expect(result).toEqual({ Success: false, Message: "Token not provided" });
+			expect(accountDeletionTokenRepository.getTokenByToken).not.toHaveBeenCalled();
+		});
+
+		it("fails when the token is not found", async () => {
+			vi.mocked(accountDeletionTokenRepository.getTokenByToken).mockResolvedValue(null);
+
+			const result = await service.verifyAccountDeletionToken(7, "abc");
+
+			expect(result.Success).toBe(false);
+		});
+
+		it("fails when the token belongs to a different user", async () => {
+			vi.mocked(accountDeletionTokenRepository.getTokenByToken).mockResolvedValue(deletionTokenRecord({ user_id: 8 }));
+
+			const result = await service.verifyAccountDeletionToken(7, "abc");
+
+			expect(result.Success).toBe(false);
+		});
+
+		it("fails when the token has expired", async () => {
+			vi.mocked(accountDeletionTokenRepository.getTokenByToken).mockResolvedValue(deletionTokenRecord({ expires_at: NOW_S - 1 }));
+
+			const result = await service.verifyAccountDeletionToken(7, "abc");
+
+			expect(result).toEqual({ Success: false, Message: "Token expired" });
+		});
+
+		it("succeeds for a live token owned by the user, trimming pasted whitespace", async () => {
+			vi.mocked(accountDeletionTokenRepository.getTokenByToken).mockResolvedValue(deletionTokenRecord());
+
+			const result = await service.verifyAccountDeletionToken(7, "  abc  ");
+
+			expect(result).toEqual({ Success: true, Message: "Token valid" });
+			expect(accountDeletionTokenRepository.getTokenByToken).toHaveBeenCalledWith("abc");
 		});
 	});
 });

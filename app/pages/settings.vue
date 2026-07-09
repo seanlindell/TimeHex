@@ -112,6 +112,37 @@
 				</div>
 			</div>
 		</div>
+		<div class="m-4 space-y-4">
+			<div class="text-3xl">Delete Account</div>
+			<div class="text-sm max-w-lg">
+				Permanently delete your account and all of its data — entries, buckets, goals, tags, reports, and API keys. This cannot be undone.
+			</div>
+			<div v-if="deleteError !== null" class="my-4">
+				<UAlert title="Delete Account Error" icon="mingcute:warning-line" :description="deleteError ?? ''" color="error" variant="subtle" />
+			</div>
+			<div v-if="loginMethods.password" class="space-y-4">
+				<UFormField label="Confirm your password" size="xl">
+					<UInput v-model="deletePassword" type="password" class="min-w-80" />
+				</UFormField>
+				<ConfirmationPopup title="Delete Account" body="Are you sure you want to permanently delete your account and all of its data?" @confirm="deleteAccount">
+					<UButton color="error" size="xl" class="cursor-pointer" :disabled="!deletePassword" :loading="deleting">Delete Account</UButton>
+				</ConfirmationPopup>
+			</div>
+			<div v-else class="space-y-4">
+				<div>
+					<UButton color="secondary" class="cursor-pointer" :disabled="deletionEmailSent" @click="startAccountDeletion">Email Me a Confirmation Code</UButton>
+				</div>
+				<div v-if="deletionEmailSent" class="text-sm text-yellow-500">
+					A confirmation code has been sent to your email. Paste it below to delete your account.
+				</div>
+				<UFormField label="Confirmation code" size="xl">
+					<UInput v-model="deleteToken" class="min-w-80" />
+				</UFormField>
+				<ConfirmationPopup title="Delete Account" body="Are you sure you want to permanently delete your account and all of its data?" @confirm="deleteAccount">
+					<UButton color="error" size="xl" class="cursor-pointer" :disabled="!deleteToken" :loading="deleting">Delete Account</UButton>
+				</ConfirmationPopup>
+			</div>
+		</div>
 	</div>
 </template>
 
@@ -280,6 +311,55 @@ async function startEmailVerification() {
 
 	if (response?.Success) {
 		emailVerificationSent.value = true;
+	}
+}
+
+const { clear } = useUserSession();
+
+const deleting = ref(false);
+const deletePassword = ref("");
+const deleteToken = ref("");
+const deletionEmailSent = ref(false);
+const deleteError = ref<string | null>(null);
+
+async function startAccountDeletion() {
+	const response = await run(
+		() => $fetch<IActionResult<string | null>>(`/api/email/startAccountDeletion`, {
+			method: "POST",
+		}),
+		{ errorTitle: "Couldn't send confirmation email" }
+	);
+
+	if (!response) return;
+
+	if (response.Success) {
+		deletionEmailSent.value = true;
+		deleteError.value = null;
+	}
+	else {
+		deleteError.value = response.ResponseObject ?? "Something went wrong sending the email.";
+	}
+}
+
+async function deleteAccount() {
+	const response = await run(
+		() => $fetch<IActionResult<string | null>>(`/api/user/deleteAccount`, {
+			method: "POST",
+			body: loginMethods.password
+				? { password: deletePassword.value }
+				: { token: deleteToken.value },
+		}),
+		{ pending: deleting, errorTitle: "Couldn't delete account" }
+	);
+
+	if (!response) return;
+
+	if (response.Success) {
+		await clear();
+		navigateTo("/login");
+	}
+	else {
+		deleteError.value = response.ResponseObject ?? response.Message;
 	}
 }
 

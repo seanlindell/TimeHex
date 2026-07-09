@@ -64,4 +64,12 @@ export class SettingsRepository implements ISettingsRepository {
 
         return true;
     }
+
+    async deleteSettingsByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(settings)
+            .where(eq(settings.user_id, userId));
+
+        return true;
+    }
 }

@@ -149,6 +149,54 @@ export class GoalRepository implements IGoalRepository {
         return rows.map((row) => row.id);
     }
 
+    async deleteGoalRangesByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(timeGoalRanges)
+            .where(
+                inArray(
+                    timeGoalRanges.time_goal_id,
+                    getDb()
+                        .select({ id: timeGoals.id })
+                        .from(timeGoals)
+                        .where(eq(timeGoals.user_id, userId)),
+                ),
+            );
+
+        return true;
+    }
+
+    async deleteGoalBucketsByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(timeGoalBuckets)
+            .where(
+                inArray(
+                    timeGoalBuckets.time_goal_id,
+                    getDb()
+                        .select({ id: timeGoals.id })
+                        .from(timeGoals)
+                        .where(eq(timeGoals.user_id, userId)),
+                ),
+            );
+
+        return true;
+    }
+
+    async deleteGoalPeriodsByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(timeGoalPeriods)
+            .where(eq(timeGoalPeriods.user_id, userId));
+
+        return true;
+    }
+
+    async deleteGoalsByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(timeGoals)
+            .where(eq(timeGoals.user_id, userId));
+
+        return true;
+    }
+
     async getGoalsWithRelationsByIds(goalIds: number[]): Promise<fullTimeGoalType[]> {
         return await getDb().query.timeGoals.findMany({
             where: inArray(timeGoals.id, goalIds),

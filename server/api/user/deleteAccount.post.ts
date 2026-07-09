@@ -1,0 +1,44 @@
+import { ActionResult } from "~~/shared/types/view/ActionResult";
+
+// Permanently deletes the signed-in user's account and all of their data.
+// Requires fresh confirmation: the account password, or — for OAuth-only
+// accounts with no password — an emailed confirmation code (see
+// /api/email/startAccountDeletion). User-facing copy lives in the
+// ResponseObject; Message stays developer/debug focused.
+export default defineEventHandler(async (event) => {
+	const { user: sessionUser } = await requireUserSession(event);
+	const { password, token } = await readBody(event);
+
+	const userService = event.context.container.resolve("userService");
+
+	const user = await userService.getUserById(sessionUser.id);
+	if (user == null) {
+		return new ActionResult<string>(false, "User not found", "Your account could not be found.");
+	}
+
+	if (user.Password != null) {
+		if (!password) {
+			return new ActionResult<string>(false, "Password is required", "Please enter your password to confirm.");
+		}
+
+		const validPassword = await verifyPassword(user.Password, password);
+		if (!validPassword) {
+			return new ActionResult<string>(false, "Invalid password", "The password you entered is incorrect.");
+		}
+	} else {
+		const emailService = event.context.container.resolve("emailService");
+		const tokenResult = await emailService.verifyAccountDeletionToken(user.Id, token ?? null);
+		if (!tokenResult.Success) {
+			return new ActionResult<string>(
+				false,
+				tokenResult.Message,
+				"The confirmation code is missing, invalid, or expired. Please request a new one.",
+			);
+		}
+	}
+
+	await userService.deleteAccount(user.Id);
+	await clearUserSession(event);
+
+	return new ActionResult<null>(true, "Account deleted", null);
+});

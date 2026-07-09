@@ -95,4 +95,12 @@ export class UserRepository implements IUserRepository {
 
         return true;
     }
+
+    async deleteUserById(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(users)
+            .where(eq(users.id, userId));
+
+        return true;
+    }
 }

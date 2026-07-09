@@ -17,6 +17,7 @@ const LIMITS: Record<RateLimitAction, { keyPrefix: string; points: number; durat
     forgotPasswordEmail: { keyPrefix: "fp_email", points: 3, duration: 60 * 60 },
     verificationEmail: { keyPrefix: "verify", points: 5, duration: 60 * 60 },
     passwordResetEmail: { keyPrefix: "reset", points: 5, duration: 60 * 60 },
+    accountDeletionEmail: { keyPrefix: "delete", points: 5, duration: 60 * 60 },
 };
 
 const TABLE_NAME = "rate_limits";

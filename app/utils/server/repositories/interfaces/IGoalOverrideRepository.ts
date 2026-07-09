@@ -12,4 +12,6 @@ export interface IGoalOverrideRepository {
     updateOverride(overrideId: number, override: Omit<GoalOverride, "id">): Promise<boolean>;
 
     deleteOverride(overrideId: number): Promise<boolean>;
+
+    deleteOverridesByUserId(userId: number): Promise<boolean>;
 }

@@ -35,4 +35,12 @@ export class PasswordResetTokenRepository implements IPasswordResetTokenReposito
 
         return true;
     }
+
+    async deleteTokensByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(passwordResetTokens)
+            .where(eq(passwordResetTokens.user_id, userId));
+
+        return true;
+    }
 }
