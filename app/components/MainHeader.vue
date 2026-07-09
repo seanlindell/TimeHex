@@ -17,11 +17,11 @@
             <div class="md:hidden flex flex-col gap-3">
               <UButton block size="xl" class="cursor-pointer" to="/dashboard" icon="heroicons:presentation-chart-bar-solid">Dashboard</UButton>
               <UButton block size="xl" class="cursor-pointer" to="/buckets" icon="heroicons:archive-box-solid">Buckets</UButton>
-              <UButton block size="xl" class="cursor-pointer" to="/tags" icon="heroicons:tag-solid">Tags</UButton>
               <UButton block size="xl" class="cursor-pointer" to="/goals" icon="heroicons:chart-bar-solid">Goals</UButton>
+              <UButton block size="xl" class="cursor-pointer" to="/tags" icon="heroicons:tag-solid">Tags</UButton>
+              <UButton block size="xl" class="cursor-pointer" to="/entryquery" icon="heroicons:magnifying-glass-solid">Entry Query</UButton>
               <UButton block size="xl" class="cursor-pointer" :to="daySummaryLink" icon="heroicons:sun-solid">Day Summary</UButton>
               <UButton block size="xl" class="cursor-pointer" to="/monthreport" icon="heroicons:calendar-days-solid">Month Report</UButton>
-              <UButton block size="xl" class="cursor-pointer" to="/customquery" icon="heroicons:magnifying-glass-solid">Custom Query</UButton>
               <hr>
             </div>
             <UButton block size="xl" class="cursor-pointer" to="/settings" icon="heroicons:cog-6-tooth-solid">Settings</UButton>

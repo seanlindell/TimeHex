@@ -141,14 +141,23 @@ export class EntryRepository implements IEntryRepository {
             conditions.push(inArray(entryTags.tag_id, filters.tagIds));
         }
 
-        return await getDb()
+        const query = getDb()
             .select(entryWithBucketColumns)
             .from(timeEntries)
             .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
             .leftJoin(entryTags, eq(timeEntries.id, entryTags.entry_id))
             .where(and(...conditions))
-            .groupBy(timeEntries.id, timeBuckets.id)
-            .orderBy(asc(timeEntries.start_time));
+            .groupBy(timeEntries.id, timeBuckets.id);
+
+        if (filters.requireAllTags && filters.tagIds.length > 0) {
+            // The join is already restricted to the requested tags, so an entry
+            // carrying all of them yields exactly tagIds.length distinct rows.
+            return await query
+                .having(sql`COUNT(DISTINCT ${entryTags.tag_id}) = ${filters.tagIds.length}`)
+                .orderBy(asc(timeEntries.start_time));
+        }
+
+        return await query.orderBy(asc(timeEntries.start_time));
     }
 
     async getBucketTotalsByEndTimeRange(

@@ -1,4 +1,4 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { timeBuckets } from "~~/shared/db/schema";
 import type { IBucketRepository } from "./interfaces/IBucketRepository";
@@ -52,6 +52,20 @@ export class BucketRepository implements IBucketRepository {
             );
 
         return buckets.length > 0 ? buckets[0]! : null;
+    }
+
+    async getBucketsByIds(bucketIds: number[], userId: number): Promise<Bucket[]> {
+        if (bucketIds.length === 0) return [];
+
+        return await getDb()
+            .select()
+            .from(timeBuckets)
+            .where(
+                and(
+                    inArray(timeBuckets.id, bucketIds),
+                    eq(timeBuckets.user_id, userId),
+                ),
+            );
     }
 
     async getActiveBucketById(bucketId: number, userId: number): Promise<Bucket | null> {

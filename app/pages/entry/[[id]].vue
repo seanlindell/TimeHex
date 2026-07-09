@@ -37,7 +37,7 @@
 				<div class="flex justify-between">
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 					<ConfirmationPopup :title="'Delete Entry'" :body="'Are you sure you want to delete this entry?'" @confirm="async () => await deleteEntry()">
-						<UButton size="xl" class="cursor-pointer" color="error">Delete</UButton>
+						<UButton v-if="isExistingEntry" size="xl" class="cursor-pointer" color="error">Delete</UButton>
 					</ConfirmationPopup>
 				</div>
 			</UForm>
@@ -83,6 +83,8 @@ const availableTags = ref<Tag[]>([]);
 const route = useRoute();
 const router = useRouter();
 
+const isExistingEntry = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
+
 const formState = reactive<{
 	id: number | undefined;
 	startTime: number;
@@ -105,6 +107,8 @@ function validate(state: Partial<Schema>): FormError[] {
   const errors = []
   if (!state.startTime) errors.push({ name: 'startTime', message: 'Required' })
   if (!state.endTime) errors.push({ name: 'endTime', message: 'Required' })
+  // Editing keeps the entry's existing (possibly absent) bucket, but a new entry needs one.
+  if (!isExistingEntry.value && !state.timeBucketId) errors.push({ name: 'bucket', message: 'Required' })
   if (errors.length > 0) return errors;
   // eslint-disable-next-line @typescript-eslint/ban-ts-comment
   // @ts-ignore
@@ -116,8 +120,20 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
-	const response = await run(
-		() => $fetch<IActionResult<null>>("/api/entry/edit", {
+	const response = await run(async () => {
+		if (!event.data.id) {
+			return await $fetch<IActionResult<number | null>>("/api/entry/create", {
+				method: "POST",
+				body: {
+					timeBucketId: event.data.timeBucketId,
+					startTime: event.data.startTime,
+					endTime: event.data.endTime,
+					description: event.data.description,
+					newTags: event.data.tags
+				},
+			});
+		}
+		return await $fetch<IActionResult<null>>("/api/entry/edit", {
 			method: "POST",
 			body: {
 				id: event.data.id,
@@ -127,11 +143,11 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				description: event.data.description,
 				newTags: event.data.tags
 			},
-		}),
-		{ pending: submitting, errorTitle: "Couldn't save entry" }
-	);
+		});
+	}, { pending: submitting, errorTitle: "Couldn't save entry" });
 
 	if (response?.Success) {
+		await refreshNuxtData();
 		router.back();
 	}
 }
@@ -153,11 +169,18 @@ async function deleteEntry() {
 }
 
 onMounted(() => run(async () => {
-	const existingEntry = await $fetch<EditEntryView>(`/api/entry/${route.params.id}`);
-
 	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
 	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
 	availableTags.value = await $fetch<Tag[]>("/api/tag/all");
+
+	if (!isExistingEntry.value) {
+		const now = Math.floor(Date.now() / 1000);
+		formState.startTime = now - 3600;
+		formState.endTime = now;
+		return;
+	}
+
+	const existingEntry = await $fetch<EditEntryView>(`/api/entry/${route.params.id}`);
 
 	formState.id = existingEntry.Id;
 	formState.startTime = existingEntry.StartTime;

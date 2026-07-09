@@ -1,0 +1,125 @@
+# TimeHex iOS App — Roadmap
+
+Status: active (2026-07-06). Covers the iOS client; Android is noted where a decision now affects it later.
+
+**Tracking:** all phases below are filed as GitHub issues [#62–#96](https://github.com/seanlindell/TimeHex/issues) under milestones "iOS M1" through "iOS M7", plus two backlog epics (offline sync, watchOS).
+
+## Approach
+
+**Recommendation: native SwiftUI**, targeting iOS 17+.
+
+- The stated goals — native feel, offline tracking, mobile-exclusive features — are exactly where native is strongest. A time tracker's killer iOS features (Live Activities in the Dynamic Island for the running flow, WidgetKit widgets, Siri/App Intents, a watchOS companion) are all first-party frameworks that work best from Swift.
+- The backend needs no rewrite: it is already a clean REST API with API-key auth (`authorizeRequest` accepts an `Authorization` header on every endpoint), so the iOS app is purely a new client.
+- Alternatives considered: **React Native/Expo or Flutter** would give both platforms from one codebase and are the right call if shipping Android fast matters more than platform polish. **Kotlin Multiplatform** (shared sync/data layer, native SwiftUI + Compose UIs) is worth revisiting when Android starts *if* the offline sync engine has grown complex — the sync engine is the one component that hurts to write twice. For now, plain SwiftUI keeps iOS simple.
+
+## Repo structure
+
+**Recommendation: monorepo.** Put the app in `ios/` (later `android/`) inside the TimeHex repo.
+
+- The API contract (endpoint shapes, `shared/types/view`, `shared/types/service`) lives here; a monorepo lets one PR change an endpoint and its mobile consumption together, and gives tooling/agents full-stack visibility.
+- Solo-maintainer project: no team-boundary reason to split repos.
+- Mechanics: Xcode project in `ios/` works fine (Xcode Cloud and GitHub Actions both support subdirectory projects); use path filters in CI so web CI doesn't run on iOS-only changes and vice versa; add `ios/` DerivedData etc. to `.gitignore`.
+
+---
+
+## Phase 0 — Decisions & setup
+
+- [ ] Apple Developer Program enrollment; bundle ID (e.g. `com.timehex.app`), App Store name check.
+- [ ] Minimum iOS version (recommend iOS 17: modern SwiftUI, Observation framework, SwiftData available for the later offline phase).
+- [ ] Create `ios/` Xcode project (SwiftUI lifecycle), SwiftLint/SwiftFormat config, and a GitHub Actions macOS job (build + unit tests) with path filtering.
+- [ ] Decide dependency posture (recommend near-zero: URLSession, Keychain Services, Swift Charts are all first-party).
+
+## Phase 1 — Backend prep for mobile clients
+
+The web app authenticates with session cookies; a native client should not. Work needed on the Nuxt side before the app can sign in:
+
+- [ ] **Token login endpoint** — e.g. `POST /api/auth/token`: verify email/password, mint a long-lived device token (reuse the API-key machinery in `ApiKeyService`, full-permission, labeled per device), return it for Keychain storage. Include a revoke endpoint / list devices in settings.
+- [ ] **Sign in with Apple** — App Store guideline 4.8: an app offering Google sign-in **must** also offer Sign in with Apple. Backend: verify Apple identity tokens, link/create accounts alongside the existing Google OAuth path in `UserService`.
+- [ ] **Bot mitigation direction** — Cloudflare Turnstile has no native SDK and we're not attached to it; it will be replaced with a mobile-friendly approach (App Attest/DeviceCheck, rate limiting + email verification, and/or web-only CAPTCHA) before in-app signup ships in Phase 6. Until then the token-login path is rate-limited rather than CAPTCHA'd, and early builds are login-only with signup on the web.
+- [ ] **Account deletion endpoint** — App Store guideline 5.1.1(v) requires in-app account deletion for apps with account creation/login. This doesn't exist yet (only API-key deletion). Needs `UserService` support + endpoint; benefits the web app too.
+- [ ] **Manual entry creation endpoint** — `POST /api/entry/create`. Wanted independently of the mobile app: today entries can only be produced by stopping/splitting flows or editing existing ones. Respect the entry-split setting, refresh day records, document it.
+- [ ] **API audit for client completeness** — confirm every roadmap read/write has an endpoint, note response shapes (PascalCase vs legacy) for the Swift models, check error-semantics consistency. Keep `app/pages/apidocumentation.vue` updated for anything added.
+
+## Phase 2 — iOS foundation
+
+- [ ] **API client**: thin URLSession wrapper; base URL config (dev vs prod); `Authorization` header injection; typed errors (401 → sign-out flow, `403` read-only key message).
+- [ ] **Models**: Swift `Codable` structs mirroring the view/service models. Note the API returns **PascalCase** members (`Id`, `TimeBucketId`, …) and some legacy reporting endpoints (`record/*`, `composite/*`, `watch/percentages`) return older camel/snake shapes — model each endpoint from `apidocumentation.vue`, don't assume one convention. Decode `ActionResult<T>` (`Success`/`Message`/`ResponseObject`) as the envelope for all POSTs.
+- [ ] **Auth/session layer**: Keychain storage for the device token; sign-in screen; sign-out (revoke + clear); launch-time auth state.
+- [ ] **Design system**: colors/typography matching TimeHex branding but with native components (no attempt to clone the web UI); dark mode from day one.
+- [ ] **Timezone semantics**: respect the per-user timezone setting (`user/timezone`) for day boundaries, and surface the mismatch prompt behavior the web has (`TimezoneMismatchPrompt`) when device TZ ≠ account TZ.
+
+## Phase 3 — Core tracking MVP
+
+The smallest app worth using daily: see what's running, start/stop/switch, review today.
+
+- [ ] **Current flow screen** (home): live elapsed timer; start a flow in a bucket (`flow/new`), stop (`flow/stop`), switch bucket (`flow/replace`), split (`flow/split`); add/clear tags on the running flow.
+- [ ] **Bucket picker**: `bucket/all`, colors, favorites/recents ordering for fast starts.
+- [ ] **Today view**: `entry/today` list, edit an entry (times, bucket, tags), delete, split.
+- [ ] **Manual entry creation**: add-entry form (bucket, start/end, tags) against the new `entry/create` endpoint.
+- [ ] **Tags**: list and assign existing tags (tag CRUD arrives in Phase 6).
+- [ ] **Pull-to-refresh + basic resilience**: retry on transient failures, offline *detection* with a clear "you're offline" state (true offline queuing is Phase 8).
+
+## Phase 4 — Goals & reporting
+
+- [ ] **Goal progress**: `goal/progress` — today's goal completion as the second tab; ring/bar visuals with Swift Charts.
+- [ ] **Day view**: `composite/day` / `record/[day]` — per-day breakdown, doughnut equivalent.
+- [ ] **History**: calendar month with day-percentage coloring (`record/days`), heatmap (`entry/heatmap`) later.
+- [ ] Goal/goal-override *editing* arrives in Phase 6; until then the app reads.
+
+## Phase 5 — Native platform features (the payoff)
+
+- [ ] **Live Activity**: running flow in the Dynamic Island / Lock Screen — elapsed time, bucket color, stop button. This alone justifies going native.
+- [ ] **WidgetKit widgets**: goal completion today, current flow, quick-start buttons (interactive widgets, iOS 17).
+- [ ] **App Intents / Siri / Shortcuts**: "Start a Deep Work flow", "Stop my flow" — also unlocks Action Button and automation triggers (e.g. start a flow on arriving at a location, via user-made Shortcuts, before any first-party geofencing).
+- [ ] **watchOS companion** (stretch): `watch/percentages` already exists server-side — start/stop from the wrist + complication.
+
+## Phase 6 — In-app signup & management
+
+Everything a user needs so the website is never required — must be complete before launch.
+
+- [ ] **Bot mitigation** (backend): pick and implement the Turnstile replacement (App Attest/DeviceCheck for app clients, rate limiting + email verification, web-only CAPTCHA if still wanted); apply to signup and token login.
+- [ ] **In-app signup**: email/password with email verification, Sign in with Apple as a signup path, honors `SIGNUPS_ENABLED`.
+- [ ] **Bucket management**: create/edit, soft-delete/restore.
+- [ ] **Tag management**: create/edit/delete.
+- [ ] **Goal & goal-override management**: goals with ranges/periods, overrides — the most complex management surface.
+
+## Phase 7 — TestFlight & App Store launch
+
+- [ ] Privacy policy page + App Privacy questionnaire (data collected: email, usage data).
+- [ ] App Store assets: screenshots, description, keywords.
+- [ ] Internal TestFlight → external beta → phased release.
+- [ ] Review-compliance checklist: Sign in with Apple present, in-app account deletion present, in-app signup working with the new bot mitigation.
+
+## Phase 8 — Offline tracking & sync (v2)
+
+True offline needs backend support; the current API is online-CRUD shaped. Scope this as its own project:
+
+- [ ] **Client-generated IDs** (UUIDs) for entries/flows so offline-created records are idempotent on upload; backend accepts them.
+- [ ] **Delta sync endpoint(s)**: `updated_at`/cursor-based "changes since X" per table, plus tombstones for deletes.
+- [ ] **Local store on iOS**: SwiftData (or GRDB if more control is needed); repository pattern in the app so screens don't care whether data came from network or disk.
+- [ ] **Write queue + conflict policy**: last-write-wins per field is likely sufficient for a single-user tracker; flows need a rule for "flow started offline while another was running server-side".
+- [ ] **Background sync**: BGAppRefreshTask + sync on foreground/network-regain.
+- [ ] Server-side cached aggregates (day records, goal percentages) recompute on sync ingest.
+
+## Later / Android
+
+- Android app (Kotlin/Compose) reusing all Phase 1/6/8 backend work; decide then whether to extract a KMP shared core for the sync engine.
+- Push notifications / reminders ("you haven't tracked anything today") — needs a backend notification service; mobile-exclusive candidate.
+- Mobile-exclusive triggers: NFC tags, geofenced auto-start.
+
+---
+
+## Suggested ordering & sizing
+
+| GitHub milestone | Contents | Rough size |
+|---|---|---|
+| iOS M1 — Foundations & backend prep | Phase 0 + 1 | ~1–2 weeks of sessions |
+| iOS M2 — App foundation | Phase 2 | ~1–2 weeks |
+| iOS M3 — Core tracking MVP | Phase 3 | ~2 weeks |
+| iOS M4 — Goals & reporting | Phase 4 | ~1–2 weeks |
+| iOS M5 — Native features | Phase 5 | ~2–3 weeks |
+| iOS M6 — Signup & in-app management | Phase 6 | ~2 weeks |
+| iOS M7 — App Store launch | Phase 7 | ~1 week + review time |
+| Backlog epic | Phase 8 (offline sync) | ~3–4 weeks (half of it backend) |
+
+Backend items in Phase 1 are the true starting line — they're small, testable within the existing repository/service architecture, and unblock everything else.

@@ -10,6 +10,8 @@ export interface IBucketRepository {
 
     getBucketById(bucketId: number, userId: number): Promise<Bucket | null>;
 
+    getBucketsByIds(bucketIds: number[], userId: number): Promise<Bucket[]>;
+
     getActiveBucketById(bucketId: number, userId: number): Promise<Bucket | null>;
 
     getBucketByIdUnscoped(bucketId: number): Promise<Bucket | null>;
