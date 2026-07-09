@@ -20,4 +20,8 @@ export default defineNuxtConfig({
 		"@nuxtjs/turnstile",
 	],
 	css: ["~/assets/css/main.css"],
+	routeRules: {
+		// The Custom Query page became Entry Query; keep old bookmarks working.
+		"/customquery": { redirect: "/entryquery" },
+	},
 });

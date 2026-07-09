@@ -28,6 +28,10 @@ describe("FlowService", () => {
 		tagRepository = mockTagRepository();
 		service = new FlowService({ flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager: mockTransactionManager() });
 		vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
+		// Ownership checks pass by default; individual tests override to exercise rejections.
+		vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) => bucket({ id: bucketId }));
+		vi.mocked(tagRepository.getTagsByIds).mockImplementation(async (tagIds: number[]) =>
+			tagIds.map((id) => ({ id, name: "t", code: "T", color: "#000", user_id: 7 })));
 	});
 
 	afterEach(() => {
@@ -104,6 +108,21 @@ describe("FlowService", () => {
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
 
+		it("returns false when the bucket id does not belong to the user", async () => {
+			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
+
+			expect(await service.newFlow(7, { timeBucketId: 10 })).toBe(false);
+			expect(bucketRepository.getBucketById).toHaveBeenCalledWith(10, 7);
+			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+		});
+
+		it("returns false when some requested tags do not belong to the user", async () => {
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]); // requested [9] but none resolved
+
+			expect(await service.newFlow(7, { timeBucketId: 10, newTags: [9] })).toBe(false);
+			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+		});
+
 		it("creates a brand new flow (with tags) when none is running", async () => {
 			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
 			vi.mocked(flowRepository.createFlow).mockResolvedValue(77);
@@ -152,6 +171,20 @@ describe("FlowService", () => {
 	describe("replaceFlow", () => {
 		it("returns false when neither a bucket id nor a code is provided", async () => {
 			expect(await service.replaceFlow(7, {})).toBe(false);
+		});
+
+		it("returns false when the bucket id does not belong to the user", async () => {
+			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
+
+			expect(await service.replaceFlow(7, { timeBucketId: 10 })).toBe(false);
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
+		});
+
+		it("returns false when some requested tags do not belong to the user", async () => {
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]); // requested [9] but none resolved
+
+			expect(await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] })).toBe(false);
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
 		});
 
 		it("returns true and skips tag work when there is no current flow to update", async () => {
@@ -212,6 +245,14 @@ describe("FlowService", () => {
 				start_time: 2000,
 				time_bucket_id: 10,
 			});
+		});
+
+		it("returns false when the bucket id does not belong to the user", async () => {
+			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
+
+			expect(await service.splitFlow(7, { splitTimestamp: 2000, timeBucketId: 10 })).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
 		});
 
 		it("derives the split point from splitTimeAgo when no timestamp is given", async () => {

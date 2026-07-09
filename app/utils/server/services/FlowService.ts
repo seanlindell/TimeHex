@@ -71,16 +71,32 @@ export class FlowService implements IFlowService {
         };
     }
 
+    /** Resolves an input bucket id or code to a bucket owned by the user, or null if neither resolves. */
+    private async resolveOwnedBucketId(userId: number, timeBucketId: number | undefined | null, code: string | undefined | null): Promise<number | null> {
+        const bucket = timeBucketId != null
+            ? await this.bucketRepository.getBucketById(timeBucketId, userId)
+            : code != null
+                ? await this.bucketRepository.getBucketByCode(userId, code)
+                : null;
+
+        return bucket?.id ?? null;
+    }
+
+    /** Returns false when any of the requested tag ids does not belong to the user. */
+    private async ownsAllTags(userId: number, tagIds: number[] | undefined | null): Promise<boolean> {
+        if (tagIds == null || tagIds.length === 0) return true;
+
+        const databaseTags = await this.tagRepository.getTagsByIds(tagIds, userId);
+        return databaseTags.length === tagIds.length;
+    }
+
     async newFlow(userId: number, input: FlowInput): Promise<boolean> {
-        let resolvedBucketId: number | null = input.timeBucketId ?? null;
+        if (input.timeBucketId == null && input.code == null) return false;
 
-        if (resolvedBucketId == null && input.code == null) return false;
+        const resolvedBucketId = await this.resolveOwnedBucketId(userId, input.timeBucketId, input.code);
+        if (resolvedBucketId == null) return false;
 
-        if (resolvedBucketId == null) {
-            const bucket = await this.bucketRepository.getBucketByCode(userId, input.code!);
-            if (bucket == null) return false;
-            resolvedBucketId = bucket.id;
-        }
+        if (!(await this.ownsAllTags(userId, input.newTags))) return false;
 
         const currentFlow = await this.flowRepository.getCurrentFlow(userId);
 
@@ -133,15 +149,12 @@ export class FlowService implements IFlowService {
     }
 
     async replaceFlow(userId: number, input: FlowInput): Promise<boolean> {
-        let resolvedBucketId: number | null = input.timeBucketId ?? null;
+        if (input.timeBucketId == null && input.code == null) return false;
 
-        if (resolvedBucketId == null && input.code == null) return false;
+        const resolvedBucketId = await this.resolveOwnedBucketId(userId, input.timeBucketId, input.code);
+        if (resolvedBucketId == null) return false;
 
-        if (resolvedBucketId == null) {
-            const bucket = await this.bucketRepository.getBucketByCode(userId, input.code!);
-            if (bucket == null) return false;
-            resolvedBucketId = bucket.id;
-        }
+        if (!(await this.ownsAllTags(userId, input.newTags))) return false;
 
         return await this.transactionManager.run(async () => {
             const updatedFlowId = await this.flowRepository.updateCurrentFlow(userId, {
@@ -170,9 +183,15 @@ export class FlowService implements IFlowService {
     }
 
     async splitFlow(userId: number, input: SplitFlowInput): Promise<boolean> {
-        let resolvedBucketId: number | null = input.timeBucketId ?? null;
+        let resolvedBucketId: number | null = null;
 
-        if (resolvedBucketId == null && input.code != null) {
+        if (input.timeBucketId != null) {
+            const bucket = await this.bucketRepository.getBucketById(input.timeBucketId, userId);
+            if (bucket == null) return false;
+            resolvedBucketId = bucket.id;
+        }
+        else if (input.code != null) {
+            // An unknown code intentionally falls back to the current flow's bucket.
             const bucket = await this.bucketRepository.getBucketByCode(userId, input.code);
             if (bucket != null) {
                 resolvedBucketId = bucket.id;

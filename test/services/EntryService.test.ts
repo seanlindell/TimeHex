@@ -4,6 +4,7 @@ import { EntryService } from "~~/app/utils/server/services/EntryService";
 import {
 	mockEntryRepository,
 	mockTagRepository,
+	mockBucketRepository,
 	mockSettingsRepository,
 	mockFlowRepository,
 	mockDayRecordService,
@@ -12,6 +13,7 @@ import {
 import { buildEntryWithBucket } from "../helpers/fixtures";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
+import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/IDayRecordService";
@@ -24,6 +26,7 @@ const ZONE = "America/New_York";
 describe("EntryService", () => {
 	let entryRepository: IEntryRepository;
 	let tagRepository: ITagRepository;
+	let bucketRepository: IBucketRepository;
 	let settingsRepository: ISettingsRepository;
 	let flowRepository: IFlowRepository;
 	let dayRecordService: IDayRecordService;
@@ -37,11 +40,12 @@ describe("EntryService", () => {
 		vi.setSystemTime(new Date(NOW_MS));
 		entryRepository = mockEntryRepository();
 		tagRepository = mockTagRepository();
+		bucketRepository = mockBucketRepository();
 		settingsRepository = mockSettingsRepository();
 		flowRepository = mockFlowRepository();
 		dayRecordService = mockDayRecordService();
 		transactionManager = mockTransactionManager();
-		service = new EntryService({ entryRepository, tagRepository, settingsRepository, flowRepository, dayRecordService, transactionManager });
+		service = new EntryService({ entryRepository, tagRepository, bucketRepository, settingsRepository, flowRepository, dayRecordService, transactionManager });
 
 		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 		vi.mocked(flowRepository.getCurrentFlowWithBucket).mockResolvedValue(null);
@@ -204,10 +208,112 @@ describe("EntryService", () => {
 			expect(result.FormattedDuration).toBe("02:30");
 			expect(result.Query).toHaveLength(2);
 		});
+
+		it("passes the filters through to the repository unchanged", async () => {
+			vi.mocked(entryRepository.searchEntriesWithBucket).mockResolvedValue([]);
+
+			const filters = {
+				startTime: 100,
+				endTime: 200,
+				minDuration: 5,
+				maxDuration: 500,
+				bucketIds: [1, 2],
+				description: "focus",
+				tagIds: [3, 4],
+				requireAllTags: true,
+			};
+
+			await service.searchEntries(7, filters);
+
+			expect(entryRepository.searchEntriesWithBucket).toHaveBeenCalledWith(7, filters);
+		});
+	});
+
+	describe("createEntry", () => {
+		const baseInput = { timeBucketId: 5, startTime: 500, endTime: 600, description: "manual", newTags: [9] };
+		const bucket = { id: 5, name: "Work", code: "WRK", color: "#00FF00", user_id: 7, deleted: false };
+
+		beforeEach(() => {
+			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(bucket);
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
+			vi.mocked(entryRepository.createEntry).mockResolvedValue(42);
+		});
+
+		it("returns null when the start time is not before the end time", async () => {
+			expect(await service.createEntry(7, { ...baseInput, startTime: 600, endTime: 600 })).toBeNull();
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
+		it("returns null when the bucket does not belong to the user", async () => {
+			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
+
+			expect(await service.createEntry(7, baseInput)).toBeNull();
+			expect(bucketRepository.getBucketById).toHaveBeenCalledWith(5, 7);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
+		it("returns null when some requested tags do not belong to the user", async () => {
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]); // requested [9] but none resolved
+
+			expect(await service.createEntry(7, baseInput)).toBeNull();
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
+		it("creates the entry with its tags and refreshes affected day records", async () => {
+			const result = await service.createEntry(7, baseInput);
+
+			expect(result).toBe(42);
+			expect(entryRepository.createEntry).toHaveBeenCalledWith({
+				user_id: 7,
+				time_bucket_id: 5,
+				description: "manual",
+				start_time: 500,
+				end_time: 600,
+			});
+			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(42, [9]);
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
+			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
+			// Every affected-day refresh forces an update.
+			for (const call of vi.mocked(dayRecordService.getDayRecord).mock.calls) {
+				expect(call[2]).toBe(true);
+			}
+		});
+
+		it("skips tag creation when newTags is empty", async () => {
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+
+			const result = await service.createEntry(7, { ...baseInput, description: undefined, newTags: [] });
+
+			expect(result).toBe(42);
+			expect(entryRepository.createEntry).toHaveBeenCalledWith({
+				user_id: 7,
+				time_bucket_id: 5,
+				description: null,
+				start_time: 500,
+				end_time: 600,
+			});
+			expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("editEntry", () => {
 		const baseInput = { id: 1, description: "new", timeBucketId: 11, startTime: 500, endTime: 600, newTags: [9] };
+
+		beforeEach(() => {
+			// Bucket ownership passes by default; individual tests override to exercise rejection.
+			vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) =>
+				({ id: bucketId, name: "Work", code: "WRK", color: "#0f0", user_id: 7, deleted: false }));
+		});
+
+		it("returns false when the bucket does not belong to the user", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
+			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
+
+			expect(await service.editEntry(7, baseInput)).toBe(false);
+			expect(bucketRepository.getBucketById).toHaveBeenCalledWith(11, 7);
+			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
+		});
 
 		it("returns false when the entry does not exist", async () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(null);
@@ -275,6 +381,21 @@ describe("EntryService", () => {
 
 	describe("splitEntry", () => {
 		const input = { id: 1, splitTimestamp: 60, firstTimeBucketId: 8, secondTimeBucketId: 9 };
+
+		beforeEach(() => {
+			// Bucket ownership passes by default; individual tests override to exercise rejection.
+			vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) =>
+				({ id: bucketId, name: "Work", code: "WRK", color: "#0f0", user_id: 7, deleted: false }));
+		});
+
+		it("returns false when a provided bucket does not belong to the user", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
+			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
+
+			expect(await service.splitEntry(7, input)).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(entryRepository.deleteEntryByIdUnscoped).not.toHaveBeenCalled();
+		});
 
 		it("returns false when the entry does not exist", async () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(null);

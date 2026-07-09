@@ -5,7 +5,7 @@ export default defineEventHandler(async (event) => {
 
   const user = await authorizeRequest(event);
   let { minDuration, maxDuration, bucketIds, description, tagIds } = getQuery(event);
-  const { start, end } = getQuery(event);
+  const { start, end, tagMatch } = getQuery(event);
 
   const startTime = Math.floor(start as number);
   const endTime = Math.floor(end as number);
@@ -46,6 +46,7 @@ export default defineEventHandler(async (event) => {
     bucketIds: bucketIds.map(Number),
     description: (description as string | null) || null,
     tagIds: tagIds.map(Number),
+    requireAllTags: tagMatch === "all",
   };
 
   const entryService = event.context.container.resolve("entryService");

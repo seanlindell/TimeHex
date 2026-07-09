@@ -5,8 +5,9 @@ import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
 import type { HourlyHeatmapView, HourlyHeatmapBucket } from "~~/shared/types/view/HourlyHeatmapView";
 import type { IEntryRepository, EntryWithBucket } from "../repositories/interfaces/IEntryRepository";
-import type { IEntryService, SummaryEntriesInput, EntrySearchInput, EditEntryInput, SplitEntryInput } from "./interfaces/IEntryService";
+import type { IEntryService, SummaryEntriesInput, EntrySearchInput, CreateEntryInput, EditEntryInput, SplitEntryInput } from "./interfaces/IEntryService";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
+import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
 import type { EntryTagView } from "~~/shared/types/view/EntryTagView";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
@@ -19,6 +20,7 @@ import getDaysAcrossTimezones from "../../getPotentiallyAffectedDays";
 interface EntryServiceDependencies {
   entryRepository: IEntryRepository;
   tagRepository: ITagRepository;
+  bucketRepository: IBucketRepository;
   settingsRepository: ISettingsRepository;
   flowRepository: IFlowRepository;
   dayRecordService: IDayRecordService;
@@ -29,14 +31,16 @@ export class EntryService implements IEntryService {
 
     private entryRepository: IEntryRepository;
     private tagRepository: ITagRepository;
+    private bucketRepository: IBucketRepository;
     private settingsRepository: ISettingsRepository;
     private flowRepository: IFlowRepository;
     private dayRecordService: IDayRecordService;
     private transactionManager: ITransactionManager;
 
-    constructor({ entryRepository, tagRepository, settingsRepository, flowRepository, dayRecordService, transactionManager }: EntryServiceDependencies) {
+    constructor({ entryRepository, tagRepository, bucketRepository, settingsRepository, flowRepository, dayRecordService, transactionManager }: EntryServiceDependencies) {
         this.entryRepository = entryRepository;
         this.tagRepository = tagRepository;
+        this.bucketRepository = bucketRepository;
         this.settingsRepository = settingsRepository;
         this.flowRepository = flowRepository;
         this.dayRecordService = dayRecordService;
@@ -196,6 +200,40 @@ export class EntryService implements IEntryService {
         };
     }
 
+    async createEntry(userId: number, input: CreateEntryInput): Promise<number | null> {
+        if (!(input.startTime < input.endTime)) return null;
+
+        // Deleted buckets are intentionally allowed (matching entry edit); only ownership is enforced.
+        const bucket = await this.bucketRepository.getBucketById(input.timeBucketId, userId);
+        if (bucket == null) return null;
+
+        const databaseTags = await this.tagRepository.getTagsByIds(input.newTags, userId);
+        if (input.newTags.length !== databaseTags.length) return null;
+
+        const newEntryId = await this.transactionManager.run(async () => {
+            const entryId = await this.entryRepository.createEntry({
+                user_id: userId,
+                time_bucket_id: input.timeBucketId,
+                description: input.description ?? null,
+                start_time: input.startTime,
+                end_time: input.endTime,
+            });
+
+            if (input.newTags.length > 0) {
+                await this.tagRepository.createEntryTags(entryId, input.newTags);
+            }
+
+            return entryId;
+        });
+
+        const affectedDays = getDaysAcrossTimezones(input.startTime, input.endTime);
+        for (const day of affectedDays) {
+            await this.dayRecordService.getDayRecord(userId, day, true);
+        }
+
+        return newEntryId;
+    }
+
     async editEntry(userId: number, input: EditEntryInput): Promise<boolean> {
         const entry = await this.entryRepository.getEntryByIdUnscoped(input.id);
         const databaseTags = await this.tagRepository.getTagsByIds(input.newTags, userId);
@@ -203,6 +241,11 @@ export class EntryService implements IEntryService {
         if (entry == null || entry.user_id !== userId) return false;
 
         if (input.newTags.length !== databaseTags.length) return false;
+
+        if (input.timeBucketId != null) {
+            const bucket = await this.bucketRepository.getBucketById(input.timeBucketId, userId);
+            if (bucket == null) return false;
+        }
 
         await this.transactionManager.run(async () => {
             await this.entryRepository.updateEntry(input.id, {
@@ -232,6 +275,13 @@ export class EntryService implements IEntryService {
 
         if (entry == null) return false;
         if (entry.user_id !== userId) return false;
+
+        const providedBucketIds = [input.firstTimeBucketId, input.secondTimeBucketId]
+            .filter((bucketId): bucketId is number => bucketId != null);
+        for (const bucketId of new Set(providedBucketIds)) {
+            const bucket = await this.bucketRepository.getBucketById(bucketId, userId);
+            if (bucket == null) return false;
+        }
 
         const existingEntryTags = await this.tagRepository.getEntryTagsByEntryId(input.id);
 

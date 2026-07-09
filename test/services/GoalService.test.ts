@@ -3,6 +3,7 @@ import { GoalService } from "~~/app/utils/server/services/GoalService";
 import {
 	mockGoalRepository,
 	mockGoalOverrideRepository,
+	mockBucketRepository,
 	mockEntryRepository,
 	mockFlowRepository,
 	mockSettingsRepository,
@@ -11,6 +12,7 @@ import {
 import { buildFullTimeGoal, buildGoalOverride } from "../helpers/fixtures";
 import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
 import type { IGoalOverrideRepository } from "~~/app/utils/server/repositories/interfaces/IGoalOverrideRepository";
+import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
@@ -21,6 +23,7 @@ import type { GoalInput } from "~~/app/utils/server/services/interfaces/IGoalSer
 describe("GoalService", () => {
 	let goalRepository: IGoalRepository;
 	let goalOverrideRepository: IGoalOverrideRepository;
+	let bucketRepository: IBucketRepository;
 	let entryRepository: IEntryRepository;
 	let flowRepository: IFlowRepository;
 	let settingsRepository: ISettingsRepository;
@@ -35,11 +38,15 @@ describe("GoalService", () => {
 		vi.setSystemTime(new Date(NOW_MS));
 		goalRepository = mockGoalRepository();
 		goalOverrideRepository = mockGoalOverrideRepository();
+		bucketRepository = mockBucketRepository();
 		entryRepository = mockEntryRepository();
 		flowRepository = mockFlowRepository();
 		settingsRepository = mockSettingsRepository();
 		transactionManager = mockTransactionManager();
-		service = new GoalService({ goalRepository, goalOverrideRepository, entryRepository, flowRepository, settingsRepository, transactionManager });
+		service = new GoalService({ goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, transactionManager });
+		// Bucket ownership passes by default; individual tests override to exercise rejection.
+		vi.mocked(bucketRepository.getBucketsByIds).mockImplementation(async (bucketIds: number[]) =>
+			bucketIds.map((id) => ({ id, name: "Work", code: "WRK", color: "#0f0", user_id: 7, deleted: false })));
 	});
 
 	afterEach(() => {
@@ -268,6 +275,14 @@ describe("GoalService", () => {
 	};
 
 	describe("createGoal", () => {
+		it("returns false when some requested buckets do not belong to the user", async () => {
+			vi.mocked(bucketRepository.getBucketsByIds).mockResolvedValue([]); // requested [10, 11] but none resolved
+
+			expect(await service.createGoal(7, goalInput)).toBe(false);
+			expect(bucketRepository.getBucketsByIds).toHaveBeenCalledWith([10, 11], 7);
+			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+		});
+
 		it("creates the goal, its buckets, ranges, and an open period", async () => {
 			vi.mocked(goalRepository.createGoal).mockResolvedValue(50);
 
@@ -299,6 +314,15 @@ describe("GoalService", () => {
 	describe("updateGoal", () => {
 		it("returns false when the goal is missing", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(null);
+
+			expect(await service.updateGoal(7, 1, goalInput)).toBe(false);
+			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
+		});
+
+		it("returns false when some requested buckets do not belong to the user", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal());
+			vi.mocked(bucketRepository.getBucketsByIds).mockResolvedValue([]); // requested [10, 11] but none resolved
 
 			expect(await service.updateGoal(7, 1, goalInput)).toBe(false);
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();

@@ -8,6 +8,7 @@ import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
 import type { IGoalService, GoalInput } from "./interfaces/IGoalService";
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
 import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
+import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
@@ -18,6 +19,7 @@ import resolveGoalRange from "../resolveGoalRange";
 interface GoalServiceDependencies {
   goalRepository: IGoalRepository;
   goalOverrideRepository: IGoalOverrideRepository;
+  bucketRepository: IBucketRepository;
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
   settingsRepository: ISettingsRepository;
@@ -28,18 +30,29 @@ export class GoalService implements IGoalService {
 
     private goalRepository: IGoalRepository;
     private goalOverrideRepository: IGoalOverrideRepository;
+    private bucketRepository: IBucketRepository;
     private entryRepository: IEntryRepository;
     private flowRepository: IFlowRepository;
     private settingsRepository: ISettingsRepository;
     private transactionManager: ITransactionManager;
 
-    constructor({ goalRepository, goalOverrideRepository, entryRepository, flowRepository, settingsRepository, transactionManager }: GoalServiceDependencies) {
+    constructor({ goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, transactionManager }: GoalServiceDependencies) {
         this.goalRepository = goalRepository;
         this.goalOverrideRepository = goalOverrideRepository;
+        this.bucketRepository = bucketRepository;
         this.entryRepository = entryRepository;
         this.flowRepository = flowRepository;
         this.settingsRepository = settingsRepository;
         this.transactionManager = transactionManager;
+    }
+
+    /** Returns false when any of the requested bucket ids does not belong to the user. */
+    private async ownsAllBuckets(userId: number, bucketIds: number[]): Promise<boolean> {
+        if (bucketIds.length === 0) return true;
+
+        const uniqueBucketIds = [...new Set(bucketIds)];
+        const databaseBuckets = await this.bucketRepository.getBucketsByIds(uniqueBucketIds, userId);
+        return databaseBuckets.length === uniqueBucketIds.length;
     }
 
     async getActiveGoalsWithRelations(userId: number, timestamp?: number): Promise<fullTimeGoalType[]> {
@@ -183,6 +196,8 @@ export class GoalService implements IGoalService {
     }
 
     async createGoal(userId: number, input: GoalInput): Promise<boolean> {
+        if (!(await this.ownsAllBuckets(userId, input.buckets))) return false;
+
         await this.transactionManager.run(async () => {
             const goalId = await this.goalRepository.createGoal({
                 user_id: userId,
@@ -218,6 +233,8 @@ export class GoalService implements IGoalService {
     async updateGoal(userId: number, goalId: number, input: GoalInput): Promise<boolean> {
         const existingGoal = await this.goalRepository.getGoalByIdUnscoped(goalId);
         if (existingGoal == null || existingGoal.user_id !== userId) return false;
+
+        if (!(await this.ownsAllBuckets(userId, input.buckets))) return false;
 
         await this.transactionManager.run(async () => {
             await this.goalRepository.endGoalPeriods(existingGoal.id, Math.floor(Date.now() / 1000));

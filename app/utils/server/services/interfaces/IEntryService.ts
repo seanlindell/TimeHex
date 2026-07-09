@@ -21,6 +21,17 @@ export type EntrySearchInput = {
   bucketIds: number[];
   description: string | null;
   tagIds: number[];
+  /** When true, entries must carry every tag in tagIds; otherwise any one suffices. */
+  requireAllTags?: boolean;
+};
+
+/** Body for creating an entry manually. */
+export type CreateEntryInput = {
+  timeBucketId: number;
+  startTime: number;
+  endTime: number;
+  description?: string | null;
+  newTags: number[];
 };
 
 /** Body for editing an entry. */
@@ -55,6 +66,8 @@ export interface IEntryService {
   getSummaryEntries(userId: number, input: SummaryEntriesInput): Promise<EntryView[]>;
 
   searchEntries(userId: number, filters: EntrySearchInput): Promise<QueryResultView>;
+
+  createEntry(userId: number, input: CreateEntryInput): Promise<number | null>;
 
   editEntry(userId: number, input: EditEntryInput): Promise<boolean>;
 

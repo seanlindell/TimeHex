@@ -22,6 +22,8 @@ export type EntrySearchFilters = {
     bucketIds: number[];
     description: string | null;
     tagIds: number[];
+    /** When true, entries must carry every tag in tagIds; otherwise any one suffices. */
+    requireAllTags?: boolean;
 };
 
 export interface IEntryRepository {

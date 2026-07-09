@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-03</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-08</div>
 		</div>
 
 		<UAlert
@@ -208,6 +208,20 @@
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dateRangeQuery }}</pre>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ heatmapShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">POST</span>
+					<span class="font-mono text-sm font-medium">/api/entry/create</span>
+					<span class="ml-auto text-xs text-amber-600 dark:text-amber-400 font-medium">edit key required</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Create an entry manually</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Creates a completed entry directly, without a flow. On success the <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">ResponseObject</code> is the new entry's ID.</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ entryCreateShape }}</pre>
 				</div>
 			</div>
 
@@ -813,6 +827,14 @@ const entrySummaryQuery = `{
   minimumDuration?: number  // Omit entries shorter than this (seconds)
 }`;
 
+const entryCreateShape = `{
+  timeBucketId: number
+  startTime: number          // Unix timestamp (seconds)
+  endTime: number            // Unix timestamp (seconds)
+  description?: string
+  newTags?: number[]         // Tag IDs
+}`;
+
 const entryEditShape = `{
   id: number
   description?: string
@@ -1019,6 +1041,7 @@ const queryCustomQuery = `{
   maxDuration: number       // Seconds
   bucketIds?: number[]      // Repeatable; omit for any bucket
   tagIds?: number[]         // Repeatable; omit for any tag
+  tagMatch?: "any" | "all"  // "all" requires every tag in tagIds; default "any"
   description?: string      // Substring match
 }`;
 
