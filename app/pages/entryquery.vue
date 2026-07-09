@@ -221,11 +221,12 @@ function toggleEntriesPanel() {
 }
 
 const sortOptions = [
-	{ label: "Start Time Ascending", value: "start_asc" },
 	{ label: "Start Time Descending", value: "start_desc" },
-	{ label: "Duration Ascending", value: "duration_asc" },
+	{ label: "Start Time Ascending", value: "start_asc" },
 	{ label: "Duration Descending", value: "duration_desc" },
+	{ label: "Duration Ascending", value: "duration_asc" },
 	{ label: "Bucket Name", value: "bucket_name" },
+	{ label: "Description", value: "description" },
 ];
 
 const sortBy = ref("start_asc");
@@ -257,6 +258,7 @@ const sortedEntries = computed<EntryView[]>(() => {
 		case "duration_asc": return entries.sort((a, b) => (a.EndTime - a.StartTime) - (b.EndTime - b.StartTime));
 		case "duration_desc": return entries.sort((a, b) => (b.EndTime - b.StartTime) - (a.EndTime - a.StartTime));
 		case "bucket_name": return entries.sort((a, b) => (a.TimeBucketName ?? "").localeCompare(b.TimeBucketName ?? ""));
+		case "description": return entries.sort((a, b) => (a.Description ?? "").localeCompare(b.Description ?? ""));
 		default: return entries.sort((a, b) => a.StartTime - b.StartTime);
 	}
 });
