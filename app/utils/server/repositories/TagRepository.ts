@@ -1,6 +1,6 @@
 import { eq, and, inArray } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
-import { tags, entryTags, flowTags } from "~~/shared/db/schema";
+import { tags, entryTags, flowTags, timeEntries, timeFlows } from "~~/shared/db/schema";
 import type { ITagRepository, EntryTagDetail } from "./interfaces/ITagRepository";
 import type { Tag } from "~~/shared/types/repository/Tag";
 import type { EntryTag } from "~~/shared/types/repository/EntryTag";
@@ -179,6 +179,46 @@ export class TagRepository implements ITagRepository {
         await getDb()
             .delete(flowTags)
             .where(eq(flowTags.tag_id, tagId));
+
+        return true;
+    }
+
+    async deleteEntryTagsByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(entryTags)
+            .where(
+                inArray(
+                    entryTags.entry_id,
+                    getDb()
+                        .select({ id: timeEntries.id })
+                        .from(timeEntries)
+                        .where(eq(timeEntries.user_id, userId)),
+                ),
+            );
+
+        return true;
+    }
+
+    async deleteFlowTagsByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(flowTags)
+            .where(
+                inArray(
+                    flowTags.flow_id,
+                    getDb()
+                        .select({ id: timeFlows.id })
+                        .from(timeFlows)
+                        .where(eq(timeFlows.user_id, userId)),
+                ),
+            );
+
+        return true;
+    }
+
+    async deleteTagsByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(tags)
+            .where(eq(tags.user_id, userId));
 
         return true;
     }

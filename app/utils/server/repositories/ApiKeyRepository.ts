@@ -50,4 +50,12 @@ export class ApiKeyRepository implements IApiKeyRepository {
 
         return true;
     }
+
+    async deleteApiKeysByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(apiKeys)
+            .where(eq(apiKeys.user_id, userId));
+
+        return true;
+    }
 }

@@ -1,6 +1,6 @@
 import { eq, and, inArray } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
-import { timeGoalOverrides } from "~~/shared/db/schema";
+import { timeGoalOverrides, timeGoals } from "~~/shared/db/schema";
 import type { IGoalOverrideRepository } from "./interfaces/IGoalOverrideRepository";
 import type { GoalOverride } from "~~/shared/types/repository/GoalOverride";
 
@@ -51,6 +51,22 @@ export class GoalOverrideRepository implements IGoalOverrideRepository {
         await getDb()
             .delete(timeGoalOverrides)
             .where(eq(timeGoalOverrides.id, overrideId));
+
+        return true;
+    }
+
+    async deleteOverridesByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(timeGoalOverrides)
+            .where(
+                inArray(
+                    timeGoalOverrides.time_goal_id,
+                    getDb()
+                        .select({ id: timeGoals.id })
+                        .from(timeGoals)
+                        .where(eq(timeGoals.user_id, userId)),
+                ),
+            );
 
         return true;
     }

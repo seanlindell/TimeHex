@@ -6,6 +6,17 @@ import type { IUserRepository } from "../repositories/interfaces/IUserRepository
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "../repositories/interfaces/IDashboardWidgetRepository";
+import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
+import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
+import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
+import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecordRepository";
+import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
+import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
+import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
+import type { IApiKeyRepository } from "../repositories/interfaces/IApiKeyRepository";
+import type { IEmailVerificationTokenRepository } from "../repositories/interfaces/IEmailVerificationTokenRepository";
+import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
+import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
 
@@ -14,6 +25,17 @@ interface UserServiceDependencies {
   timezoneRepository: ITimezoneRepository;
   settingsRepository: ISettingsRepository;
   dashboardWidgetRepository: IDashboardWidgetRepository;
+  tagRepository: ITagRepository;
+  flowRepository: IFlowRepository;
+  entryRepository: IEntryRepository;
+  dayRecordRepository: IDayRecordRepository;
+  goalRepository: IGoalRepository;
+  goalOverrideRepository: IGoalOverrideRepository;
+  bucketRepository: IBucketRepository;
+  apiKeyRepository: IApiKeyRepository;
+  emailVerificationTokenRepository: IEmailVerificationTokenRepository;
+  passwordResetTokenRepository: IPasswordResetTokenRepository;
+  accountDeletionTokenRepository: IAccountDeletionTokenRepository;
   transactionManager: ITransactionManager;
 }
 
@@ -23,13 +45,52 @@ export class UserService implements IUserService {
     private timezoneRepository: ITimezoneRepository;
     private settingsRepository: ISettingsRepository;
     private dashboardWidgetRepository: IDashboardWidgetRepository;
+    private tagRepository: ITagRepository;
+    private flowRepository: IFlowRepository;
+    private entryRepository: IEntryRepository;
+    private dayRecordRepository: IDayRecordRepository;
+    private goalRepository: IGoalRepository;
+    private goalOverrideRepository: IGoalOverrideRepository;
+    private bucketRepository: IBucketRepository;
+    private apiKeyRepository: IApiKeyRepository;
+    private emailVerificationTokenRepository: IEmailVerificationTokenRepository;
+    private passwordResetTokenRepository: IPasswordResetTokenRepository;
+    private accountDeletionTokenRepository: IAccountDeletionTokenRepository;
     private transactionManager: ITransactionManager;
 
-    constructor({ userRepository, timezoneRepository, settingsRepository, dashboardWidgetRepository, transactionManager }: UserServiceDependencies) {
+    constructor({
+        userRepository,
+        timezoneRepository,
+        settingsRepository,
+        dashboardWidgetRepository,
+        tagRepository,
+        flowRepository,
+        entryRepository,
+        dayRecordRepository,
+        goalRepository,
+        goalOverrideRepository,
+        bucketRepository,
+        apiKeyRepository,
+        emailVerificationTokenRepository,
+        passwordResetTokenRepository,
+        accountDeletionTokenRepository,
+        transactionManager,
+    }: UserServiceDependencies) {
         this.userRepository = userRepository;
         this.timezoneRepository = timezoneRepository;
         this.settingsRepository = settingsRepository;
         this.dashboardWidgetRepository = dashboardWidgetRepository;
+        this.tagRepository = tagRepository;
+        this.flowRepository = flowRepository;
+        this.entryRepository = entryRepository;
+        this.dayRecordRepository = dayRecordRepository;
+        this.goalRepository = goalRepository;
+        this.goalOverrideRepository = goalOverrideRepository;
+        this.bucketRepository = bucketRepository;
+        this.apiKeyRepository = apiKeyRepository;
+        this.emailVerificationTokenRepository = emailVerificationTokenRepository;
+        this.passwordResetTokenRepository = passwordResetTokenRepository;
+        this.accountDeletionTokenRepository = accountDeletionTokenRepository;
         this.transactionManager = transactionManager;
     }
 
@@ -111,5 +172,36 @@ export class UserService implements IUserService {
 
     async unlinkGoogleAccount(userId: number): Promise<boolean> {
         return await this.userRepository.updateUserGoogleId(userId, null);
+    }
+
+    async deleteAccount(userId: number): Promise<boolean> {
+        // Every row the user owns must disappear together — one transaction,
+        // deleting children before their parents to satisfy FK constraints.
+        await this.transactionManager.run(async () => {
+            await this.tagRepository.deleteEntryTagsByUserId(userId);
+            await this.tagRepository.deleteFlowTagsByUserId(userId);
+            await this.tagRepository.deleteTagsByUserId(userId);
+            // A user only ever has one flow, so this clears them all.
+            await this.flowRepository.deleteCurrentFlow(userId);
+            await this.entryRepository.deleteEntriesByUserId(userId);
+            await this.dayRecordRepository.deleteDayRecordGoalInstancesByUserId(userId);
+            await this.dayRecordRepository.deleteDayRecordsByUserId(userId);
+            await this.goalOverrideRepository.deleteOverridesByUserId(userId);
+            await this.goalRepository.deleteGoalRangesByUserId(userId);
+            await this.goalRepository.deleteGoalBucketsByUserId(userId);
+            await this.goalRepository.deleteGoalPeriodsByUserId(userId);
+            await this.goalRepository.deleteGoalsByUserId(userId);
+            await this.bucketRepository.deleteBucketsByUserId(userId);
+            await this.settingsRepository.deleteSettingsByUserId(userId);
+            await this.timezoneRepository.deleteTimezoneHistoryByUserId(userId);
+            await this.apiKeyRepository.deleteApiKeysByUserId(userId);
+            await this.emailVerificationTokenRepository.deleteTokensByUserId(userId);
+            await this.passwordResetTokenRepository.deleteTokensByUserId(userId);
+            await this.accountDeletionTokenRepository.deleteTokensByUserId(userId);
+            await this.dashboardWidgetRepository.deleteWidgetsByUserId(userId);
+            await this.userRepository.deleteUserById(userId);
+        });
+
+        return true;
     }
 }

@@ -31,4 +31,6 @@ export interface IUserRepository {
     setEmailVerified(userId: number, verified: boolean): Promise<boolean>;
 
     updatePassword(userId: number, password: string): Promise<boolean>;
+
+    deleteUserById(userId: number): Promise<boolean>;
 }

@@ -25,4 +25,7 @@ export interface IUserService {
   linkGoogleAccount(userId: number, googleId: string): Promise<boolean>;
 
   unlinkGoogleAccount(userId: number): Promise<boolean>;
+
+  /** Permanently deletes the user and every row they own, in one transaction. */
+  deleteAccount(userId: number): Promise<boolean>;
 }

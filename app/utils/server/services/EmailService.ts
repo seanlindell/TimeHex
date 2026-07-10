@@ -1,20 +1,24 @@
 import { Resend } from "resend";
 import type { IEmailService, EmailResult } from "./interfaces/IEmailService";
 import type { IEmailVerificationTokenRepository } from "../repositories/interfaces/IEmailVerificationTokenRepository";
+import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 
 interface EmailServiceDependencies {
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
+  accountDeletionTokenRepository: IAccountDeletionTokenRepository;
   userRepository: IUserRepository;
 }
 
 export class EmailService implements IEmailService {
 
     private emailVerificationTokenRepository: IEmailVerificationTokenRepository;
+    private accountDeletionTokenRepository: IAccountDeletionTokenRepository;
     private userRepository: IUserRepository;
 
-    constructor({ emailVerificationTokenRepository, userRepository }: EmailServiceDependencies) {
+    constructor({ emailVerificationTokenRepository, accountDeletionTokenRepository, userRepository }: EmailServiceDependencies) {
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
+        this.accountDeletionTokenRepository = accountDeletionTokenRepository;
         this.userRepository = userRepository;
     }
 
@@ -88,5 +92,60 @@ export class EmailService implements IEmailService {
         await this.emailVerificationTokenRepository.deleteExpiredOrById(tokenRecord.id, Math.floor(Date.now() / 1000));
 
         return { Success: true, Message: "Email verified" };
+    }
+
+    async sendAccountDeletionEmail(userId: number): Promise<boolean> {
+        const user = await this.userRepository.getUserById(userId);
+        if (user == null) return false;
+
+        const token = crypto.randomUUID();
+
+        await this.accountDeletionTokenRepository.createToken({
+            user_id: userId,
+            token: token,
+            expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 1,
+        });
+
+        const resend = new Resend(process.env.RESEND_API_KEY);
+
+        // The code is pasted back into the settings page rather than followed as
+        // a link, so the deletion is confirmed where it was started.
+        const response = await resend.emails.send({
+            from: "TimeHex <timehex@notifications.timehex.net>",
+            to: [user.email],
+            subject: "TimeHex.net Account Deletion Confirmation",
+            html:
+                "<p>You requested to permanently delete your TimeHex account.</p>" +
+                "<p>To confirm, paste the following confirmation code into the delete-account section of the settings page:</p>" +
+                `<p><strong>${token}</strong></p>` +
+                "<p>This code will expire in 1 hour.</p>" +
+                "<p>If you did not request this, please ignore this message — your account will not be deleted.</p>",
+        });
+
+        if (response.error) {
+            console.log(response.error);
+            return false;
+        }
+
+        return true;
+    }
+
+    async verifyAccountDeletionToken(userId: number, token: string | null): Promise<EmailResult> {
+        if (!token) {
+            return { Success: false, Message: "Token not provided" };
+        }
+
+        const tokenRecord = await this.accountDeletionTokenRepository.getTokenByToken(token.trim());
+        if (tokenRecord == null || tokenRecord.user_id !== userId) {
+            return { Success: false, Message: "Invalid account deletion token" };
+        }
+
+        if (tokenRecord.expires_at < Math.floor(Date.now() / 1000)) {
+            return { Success: false, Message: "Token expired" };
+        }
+
+        // The token is not consumed here; deleteAccount removes every token row
+        // the user owns as part of the wipe.
+        return { Success: true, Message: "Token valid" };
     }
 }

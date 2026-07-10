@@ -7,4 +7,6 @@ export interface IPasswordResetTokenRepository {
     createToken(token: Omit<PasswordResetToken, "id">): Promise<boolean>;
 
     deleteExpiredOrById(tokenId: number, currentTime: number): Promise<boolean>;
+
+    deleteTokensByUserId(userId: number): Promise<boolean>;
 }

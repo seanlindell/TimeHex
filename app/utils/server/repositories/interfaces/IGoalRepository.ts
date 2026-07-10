@@ -41,4 +41,12 @@ export interface IGoalRepository {
 
     /** Full goals (with ranges, buckets, and periods) for the given goal ids. */
     getGoalsWithRelationsByIds(goalIds: number[]): Promise<fullTimeGoalType[]>;
+
+    deleteGoalRangesByUserId(userId: number): Promise<boolean>;
+
+    deleteGoalBucketsByUserId(userId: number): Promise<boolean>;
+
+    deleteGoalPeriodsByUserId(userId: number): Promise<boolean>;
+
+    deleteGoalsByUserId(userId: number): Promise<boolean>;
 }

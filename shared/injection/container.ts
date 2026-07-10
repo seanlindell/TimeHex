@@ -8,6 +8,7 @@ import type { IFlowRepository } from "../../app/utils/server/repositories/interf
 import type { IGoalRepository } from "../../app/utils/server/repositories/interfaces/IGoalRepository";
 import type { IGoalOverrideRepository } from "../../app/utils/server/repositories/interfaces/IGoalOverrideRepository";
 import type { IPasswordResetTokenRepository } from "../../app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
+import type { IAccountDeletionTokenRepository } from "../../app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
 import type { ISettingsRepository } from "../../app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { ITagRepository } from "../../app/utils/server/repositories/interfaces/ITagRepository";
 import type { ITimezoneRepository } from "../../app/utils/server/repositories/interfaces/ITimezoneRepository";
@@ -36,6 +37,7 @@ import { BucketRepository } from "../../app/utils/server/repositories/BucketRepo
 import { DayRecordRepository } from "../../app/utils/server/repositories/DayRecordRepository";
 import { EmailVerificationTokenRepository } from "../../app/utils/server/repositories/EmailVerificationTokenRepository";
 import { PasswordResetTokenRepository } from "../../app/utils/server/repositories/PasswordResetTokenRepository";
+import { AccountDeletionTokenRepository } from "../../app/utils/server/repositories/AccountDeletionTokenRepository";
 import { EntryRepository } from "../../app/utils/server/repositories/EntryRepository";
 import { FlowRepository } from "../../app/utils/server/repositories/FlowRepository";
 import { GoalRepository } from "../../app/utils/server/repositories/GoalRepository";
@@ -71,6 +73,7 @@ export interface AppContainer {
   dayRecordRepository: IDayRecordRepository;
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
   passwordResetTokenRepository: IPasswordResetTokenRepository;
+  accountDeletionTokenRepository: IAccountDeletionTokenRepository;
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
   goalRepository: IGoalRepository;
@@ -116,6 +119,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     dayRecordRepository: asClass(DayRecordRepository).singleton(),
     emailVerificationTokenRepository: asClass(EmailVerificationTokenRepository).singleton(),
     passwordResetTokenRepository: asClass(PasswordResetTokenRepository).singleton(),
+    accountDeletionTokenRepository: asClass(AccountDeletionTokenRepository).singleton(),
     entryRepository: asClass(EntryRepository).singleton(),
     flowRepository: asClass(FlowRepository).singleton(),
     goalRepository: asClass(GoalRepository).singleton(),

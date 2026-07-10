@@ -19,4 +19,6 @@ export interface IApiKeyRepository {
     createApiKey(apiKey: Omit<ApiKey, "id">): Promise<number>;
 
     deleteApiKey(apiKeyId: number, userId: number): Promise<boolean>;
+
+    deleteApiKeysByUserId(userId: number): Promise<boolean>;
 }

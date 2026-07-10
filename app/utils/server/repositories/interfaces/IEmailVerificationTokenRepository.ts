@@ -7,4 +7,6 @@ export interface IEmailVerificationTokenRepository {
     createToken(token: Omit<EmailVerificationToken, "id">): Promise<boolean>;
 
     deleteExpiredOrById(tokenId: number, currentTime: number): Promise<boolean>;
+
+    deleteTokensByUserId(userId: number): Promise<boolean>;
 }

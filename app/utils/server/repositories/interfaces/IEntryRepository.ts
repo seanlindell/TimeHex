@@ -69,4 +69,6 @@ export interface IEntryRepository {
     deleteEntryById(entryId: number, userId: number): Promise<boolean>;
 
     deleteEntryByIdUnscoped(entryId: number): Promise<boolean>;
+
+    deleteEntriesByUserId(userId: number): Promise<boolean>;
 }

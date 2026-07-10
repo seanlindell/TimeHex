@@ -1,10 +1,38 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { UserService } from "~~/app/utils/server/services/UserService";
-import { mockUserRepository, mockTimezoneRepository, mockSettingsRepository, mockDashboardWidgetRepository, mockTransactionManager } from "../helpers/mocks";
+import {
+	mockUserRepository,
+	mockTimezoneRepository,
+	mockSettingsRepository,
+	mockDashboardWidgetRepository,
+	mockTagRepository,
+	mockFlowRepository,
+	mockEntryRepository,
+	mockDayRecordRepository,
+	mockGoalRepository,
+	mockGoalOverrideRepository,
+	mockBucketRepository,
+	mockApiKeyRepository,
+	mockEmailVerificationTokenRepository,
+	mockPasswordResetTokenRepository,
+	mockAccountDeletionTokenRepository,
+	mockTransactionManager,
+} from "../helpers/mocks";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
+import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
+import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
+import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
+import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
+import type { IGoalOverrideRepository } from "~~/app/utils/server/repositories/interfaces/IGoalOverrideRepository";
+import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
+import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfaces/IApiKeyRepository";
+import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
+import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
+import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 
@@ -13,6 +41,17 @@ describe("UserService", () => {
 	let timezoneRepository: ITimezoneRepository;
 	let settingsRepository: ISettingsRepository;
 	let dashboardWidgetRepository: IDashboardWidgetRepository;
+	let tagRepository: ITagRepository;
+	let flowRepository: IFlowRepository;
+	let entryRepository: IEntryRepository;
+	let dayRecordRepository: IDayRecordRepository;
+	let goalRepository: IGoalRepository;
+	let goalOverrideRepository: IGoalOverrideRepository;
+	let bucketRepository: IBucketRepository;
+	let apiKeyRepository: IApiKeyRepository;
+	let emailVerificationTokenRepository: IEmailVerificationTokenRepository;
+	let passwordResetTokenRepository: IPasswordResetTokenRepository;
+	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
 	let transactionManager: ITransactionManager;
 	let service: UserService;
 
@@ -23,8 +62,36 @@ describe("UserService", () => {
 		timezoneRepository = mockTimezoneRepository();
 		settingsRepository = mockSettingsRepository();
 		dashboardWidgetRepository = mockDashboardWidgetRepository();
+		tagRepository = mockTagRepository();
+		flowRepository = mockFlowRepository();
+		entryRepository = mockEntryRepository();
+		dayRecordRepository = mockDayRecordRepository();
+		goalRepository = mockGoalRepository();
+		goalOverrideRepository = mockGoalOverrideRepository();
+		bucketRepository = mockBucketRepository();
+		apiKeyRepository = mockApiKeyRepository();
+		emailVerificationTokenRepository = mockEmailVerificationTokenRepository();
+		passwordResetTokenRepository = mockPasswordResetTokenRepository();
+		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
 		transactionManager = mockTransactionManager();
-		service = new UserService({ userRepository, timezoneRepository, settingsRepository, dashboardWidgetRepository, transactionManager });
+		service = new UserService({
+			userRepository,
+			timezoneRepository,
+			settingsRepository,
+			dashboardWidgetRepository,
+			tagRepository,
+			flowRepository,
+			entryRepository,
+			dayRecordRepository,
+			goalRepository,
+			goalOverrideRepository,
+			bucketRepository,
+			apiKeyRepository,
+			emailVerificationTokenRepository,
+			passwordResetTokenRepository,
+			accountDeletionTokenRepository,
+			transactionManager,
+		});
 	});
 
 	afterEach(() => {
@@ -165,6 +232,57 @@ describe("UserService", () => {
 				timezone_id: 155,
 				entry_fill_type: "end_time",
 			});
+		});
+	});
+
+	describe("deleteAccount", () => {
+		it("deletes every row the user owns, then the user, inside one transaction", async () => {
+			const result = await service.deleteAccount(7);
+
+			expect(result).toBe(true);
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
+
+			// Tag joins for the user's entries and flows, then the tags themselves.
+			expect(tagRepository.deleteEntryTagsByUserId).toHaveBeenCalledWith(7);
+			expect(tagRepository.deleteFlowTagsByUserId).toHaveBeenCalledWith(7);
+			expect(tagRepository.deleteTagsByUserId).toHaveBeenCalledWith(7);
+			// Flows and entries.
+			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
+			expect(entryRepository.deleteEntriesByUserId).toHaveBeenCalledWith(7);
+			// Day records and their goal instances.
+			expect(dayRecordRepository.deleteDayRecordGoalInstancesByUserId).toHaveBeenCalledWith(7);
+			expect(dayRecordRepository.deleteDayRecordsByUserId).toHaveBeenCalledWith(7);
+			// Goals and their children.
+			expect(goalOverrideRepository.deleteOverridesByUserId).toHaveBeenCalledWith(7);
+			expect(goalRepository.deleteGoalRangesByUserId).toHaveBeenCalledWith(7);
+			expect(goalRepository.deleteGoalBucketsByUserId).toHaveBeenCalledWith(7);
+			expect(goalRepository.deleteGoalPeriodsByUserId).toHaveBeenCalledWith(7);
+			expect(goalRepository.deleteGoalsByUserId).toHaveBeenCalledWith(7);
+			// Buckets, settings, and timezone history.
+			expect(bucketRepository.deleteBucketsByUserId).toHaveBeenCalledWith(7);
+			expect(settingsRepository.deleteSettingsByUserId).toHaveBeenCalledWith(7);
+			expect(timezoneRepository.deleteTimezoneHistoryByUserId).toHaveBeenCalledWith(7);
+			// API keys, email tokens, and dashboard widgets.
+			expect(apiKeyRepository.deleteApiKeysByUserId).toHaveBeenCalledWith(7);
+			expect(emailVerificationTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+			expect(passwordResetTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+			expect(accountDeletionTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+			expect(dashboardWidgetRepository.deleteWidgetsByUserId).toHaveBeenCalledWith(7);
+			// Finally the user row itself.
+			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);
+		});
+
+		it("deletes child rows before their parents", async () => {
+			const order: string[] = [];
+			vi.mocked(tagRepository.deleteEntryTagsByUserId).mockImplementation(async () => { order.push("entryTags"); return true; });
+			vi.mocked(entryRepository.deleteEntriesByUserId).mockImplementation(async () => { order.push("entries"); return true; });
+			vi.mocked(goalRepository.deleteGoalsByUserId).mockImplementation(async () => { order.push("goals"); return true; });
+			vi.mocked(bucketRepository.deleteBucketsByUserId).mockImplementation(async () => { order.push("buckets"); return true; });
+			vi.mocked(userRepository.deleteUserById).mockImplementation(async () => { order.push("user"); return true; });
+
+			await service.deleteAccount(7);
+
+			expect(order).toEqual(["entryTags", "entries", "goals", "buckets", "user"]);
 		});
 	});
 

@@ -48,4 +48,12 @@ export class TimezoneRepository implements ITimezoneRepository {
 
         return true;
     }
+
+    async deleteTimezoneHistoryByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(userTimezoneHistory)
+            .where(eq(userTimezoneHistory.user_id, userId));
+
+        return true;
+    }
 }

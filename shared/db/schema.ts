@@ -226,6 +226,17 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
 	expires_at: bigint({ mode: "number" }).notNull(),
 });
 
+// Emailed confirmation codes that let OAuth-only accounts (no password to
+// re-enter) confirm account deletion.
+export const accountDeletionTokens = pgTable("account_deletion_tokens", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
+	token: varchar({ length: 255 }).notNull(),
+	expires_at: bigint({ mode: "number" }).notNull(),
+});
+
 // Storage table for rate-limiter-flexible (RateLimiterPostgres). The library
 // reads and writes this table directly, so it is NOT accessed through the
 // repository/service layer and intentionally has no row/service model. The
@@ -447,6 +458,13 @@ export const emailVerificationTokensRelations = relations(emailVerificationToken
 export const passwordResetTokensRelations = relations(passwordResetTokens, ({one}) => ({
 	user: one(users, {
 		fields: [passwordResetTokens.user_id],
+		references: [users.id]
+	}),
+}));
+
+export const accountDeletionTokensRelations = relations(accountDeletionTokens, ({one}) => ({
+	user: one(users, {
+		fields: [accountDeletionTokens.user_id],
 		references: [users.id]
 	}),
 }));

@@ -4,6 +4,7 @@ import type { IBucketRepository } from "~~/app/utils/server/repositories/interfa
 import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
 import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
+import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
@@ -32,6 +33,7 @@ export function mockApiKeyRepository(): IApiKeyRepository {
 		getApiKeyAuthByKeyHash: vi.fn(),
 		createApiKey: vi.fn(),
 		deleteApiKey: vi.fn(),
+		deleteApiKeysByUserId: vi.fn(),
 	};
 }
 
@@ -47,6 +49,7 @@ export function mockBucketRepository(): IBucketRepository {
 		getBucketByCode: vi.fn(),
 		updateBucket: vi.fn(),
 		softDeleteBucket: vi.fn(),
+		deleteBucketsByUserId: vi.fn(),
 	};
 }
 
@@ -58,6 +61,8 @@ export function mockDayRecordRepository(): IDayRecordRepository {
 		getDayRecordGoalInstancesWithGoal: vi.fn(),
 		createDayRecordGoalInstances: vi.fn(),
 		deleteDayRecordGoalInstances: vi.fn(),
+		deleteDayRecordGoalInstancesByUserId: vi.fn(),
+		deleteDayRecordsByUserId: vi.fn(),
 	};
 }
 
@@ -66,6 +71,7 @@ export function mockEmailVerificationTokenRepository(): IEmailVerificationTokenR
 		getTokenByToken: vi.fn(),
 		createToken: vi.fn(),
 		deleteExpiredOrById: vi.fn(),
+		deleteTokensByUserId: vi.fn(),
 	};
 }
 
@@ -74,6 +80,15 @@ export function mockPasswordResetTokenRepository(): IPasswordResetTokenRepositor
 		getTokenByToken: vi.fn(),
 		createToken: vi.fn(),
 		deleteExpiredOrById: vi.fn(),
+		deleteTokensByUserId: vi.fn(),
+	};
+}
+
+export function mockAccountDeletionTokenRepository(): IAccountDeletionTokenRepository {
+	return {
+		getTokenByToken: vi.fn(),
+		createToken: vi.fn(),
+		deleteTokensByUserId: vi.fn(),
 	};
 }
 
@@ -91,6 +106,7 @@ export function mockEntryRepository(): IEntryRepository {
 		updateEntry: vi.fn(),
 		deleteEntryById: vi.fn(),
 		deleteEntryByIdUnscoped: vi.fn(),
+		deleteEntriesByUserId: vi.fn(),
 	};
 }
 
@@ -119,6 +135,10 @@ export function mockGoalRepository(): IGoalRepository {
 		getActiveGoalIds: vi.fn(),
 		getActiveGoalIdsAt: vi.fn(),
 		getGoalsWithRelationsByIds: vi.fn(),
+		deleteGoalRangesByUserId: vi.fn(),
+		deleteGoalBucketsByUserId: vi.fn(),
+		deleteGoalPeriodsByUserId: vi.fn(),
+		deleteGoalsByUserId: vi.fn(),
 	};
 }
 
@@ -129,6 +149,7 @@ export function mockGoalOverrideRepository(): IGoalOverrideRepository {
 		getOverridesByGoalIdsAndDate: vi.fn().mockResolvedValue([]),
 		updateOverride: vi.fn(),
 		deleteOverride: vi.fn(),
+		deleteOverridesByUserId: vi.fn(),
 	};
 }
 
@@ -139,6 +160,7 @@ export function mockSettingsRepository(): ISettingsRepository {
 		getUserSettingsView: vi.fn(),
 		createSettings: vi.fn(),
 		updateSettings: vi.fn(),
+		deleteSettingsByUserId: vi.fn(),
 	};
 }
 
@@ -161,6 +183,9 @@ export function mockTagRepository(): ITagRepository {
 		createFlowTags: vi.fn(),
 		deleteFlowTagsByFlowId: vi.fn(),
 		deleteFlowTagsByTagId: vi.fn(),
+		deleteEntryTagsByUserId: vi.fn(),
+		deleteFlowTagsByUserId: vi.fn(),
+		deleteTagsByUserId: vi.fn(),
 	};
 }
 
@@ -170,6 +195,7 @@ export function mockTimezoneRepository(): ITimezoneRepository {
 		getTimezoneByName: vi.fn(),
 		getMostRecentTimezoneNameBefore: vi.fn(),
 		createTimezoneHistory: vi.fn(),
+		deleteTimezoneHistoryByUserId: vi.fn(),
 	};
 }
 
@@ -184,6 +210,7 @@ export function mockUserRepository(): IUserRepository {
 		updateUserGoogleId: vi.fn(),
 		setEmailVerified: vi.fn(),
 		updatePassword: vi.fn(),
+		deleteUserById: vi.fn(),
 	};
 }
 

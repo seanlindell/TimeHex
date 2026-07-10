@@ -1,4 +1,4 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { dayRecords, dayRecordGoalInstances, timeGoals, timeGoalOverrides, timeGoalPeriods } from "~~/shared/db/schema";
 import type { IDayRecordRepository, DayRecordGoalInstanceWithGoal } from "./interfaces/IDayRecordRepository";
@@ -88,6 +88,30 @@ export class DayRecordRepository implements IDayRecordRepository {
         await getDb()
             .delete(dayRecordGoalInstances)
             .where(eq(dayRecordGoalInstances.day_record_id, dayRecordId));
+
+        return true;
+    }
+
+    async deleteDayRecordGoalInstancesByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(dayRecordGoalInstances)
+            .where(
+                inArray(
+                    dayRecordGoalInstances.day_record_id,
+                    getDb()
+                        .select({ id: dayRecords.id })
+                        .from(dayRecords)
+                        .where(eq(dayRecords.user_id, userId)),
+                ),
+            );
+
+        return true;
+    }
+
+    async deleteDayRecordsByUserId(userId: number): Promise<boolean> {
+        await getDb()
+            .delete(dayRecords)
+            .where(eq(dayRecords.user_id, userId));
 
         return true;
     }

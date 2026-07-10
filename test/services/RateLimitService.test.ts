@@ -71,13 +71,13 @@ describe("RateLimitService", () => {
 	});
 
 	it("configures one limiter per action, all sharing the rate_limits table", () => {
-		expect(constructed).toHaveLength(4);
+		expect(constructed).toHaveLength(5);
 		for (const opts of constructed) {
 			expect(opts.tableName).toBe("rate_limits");
 			expect(opts.tableCreated).toBe(true);
 			expect(opts.storeType).toBe("pool");
 		}
 		const prefixes = constructed.map((o) => o.keyPrefix).sort();
-		expect(prefixes).toEqual(["fp_email", "fp_ip", "reset", "verify"]);
+		expect(prefixes).toEqual(["delete", "fp_email", "fp_ip", "reset", "verify"]);
 	});
 });
