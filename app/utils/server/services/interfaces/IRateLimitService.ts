@@ -4,7 +4,9 @@ export type RateLimitAction =
   | "forgotPasswordEmail"
   | "verificationEmail"
   | "passwordResetEmail"
-  | "accountDeletionEmail";
+  | "accountDeletionEmail"
+  | "deviceTokenIp"
+  | "deviceTokenEmail";
 
 /** The outcome of attempting to consume a point against a rate limit. */
 export type RateLimitOutcome = {
