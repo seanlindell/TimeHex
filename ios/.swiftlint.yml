@@ -1,0 +1,29 @@
+# SwiftLint configuration for the TimeHex iOS app.
+# Run from the ios/ directory: swiftlint
+# Install: brew install swiftlint
+
+included:
+  - TimeHex
+  - TimeHexTests
+  - TimeHexUITests
+
+opt_in_rules:
+  - closure_spacing
+  - contains_over_first_not_nil
+  - empty_count
+  - fatal_error_message
+  - first_where
+  - sorted_first_last
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+
+line_length:
+  warning: 140
+  ignores_comments: true
+  ignores_urls: true
+
+identifier_name:
+  min_length: 2
+
+trailing_whitespace:
+  ignores_empty_lines: true
