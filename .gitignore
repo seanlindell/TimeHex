@@ -38,3 +38,10 @@ keys
 
 # Claude
 .claude
+
+# Xcode (ios/)
+xcuserdata/
+*.xcuserstate
+*.xcresult
+ios/DerivedData/
+ios/build/

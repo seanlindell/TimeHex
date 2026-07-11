@@ -1,0 +1,13 @@
+# SwiftFormat configuration for the TimeHex iOS app.
+# Run from the ios/ directory: swiftformat .
+# Install: brew install swiftformat
+
+--swiftversion 5.10
+--indent 4
+--maxwidth 140
+
+# Keep MARK dividers and trailing commas as Xcode templates generate them.
+--commas always
+
+# Don't fight SwiftLint over these.
+--disable wrapMultilineStatementBraces
