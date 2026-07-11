@@ -1,0 +1,62 @@
+name: iOS CI
+
+# Path-filtered counterpart to ci.yml: this runs only when iOS code (or this
+# workflow) changes, and ci.yml ignores ios/** — so an iOS-only PR runs just
+# this job and a web-only PR runs just lint/typecheck/test.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-ci.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-ci.yml"
+
+# Cancel superseded runs on the same branch/PR.
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Checks-only workflow: read access is all it needs.
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Lint, build & test
+    # Xcode 26 is required (ios/README.md); it ships on the macOS 26 image.
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      # Both tools are preinstalled on GitHub macOS images; brew is a fallback
+      # in case an image update drops them.
+      - name: Install SwiftLint & SwiftFormat
+        run: |
+          which swiftlint || brew install swiftlint
+          which swiftformat || brew install swiftformat
+
+      - name: SwiftLint
+        run: swiftlint --strict
+
+      - name: SwiftFormat (lint only)
+        run: swiftformat --lint .
+
+      # Building and running the unit tests in one invocation; UI tests are
+      # skipped in CI (slow and flaky on simulators without a host app cache).
+      - name: Build & run unit tests
+        run: |
+          set -o pipefail
+          xcodebuild -project TimeHex.xcodeproj -scheme TimeHex \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -skip-testing:TimeHexUITests \
+            test | xcbeautify --renderer github-actions
