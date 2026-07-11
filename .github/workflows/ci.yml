@@ -1,9 +1,15 @@
 name: CI
 
+# iOS changes are covered by ios-ci.yml instead; an iOS-only PR skips these
+# web checks entirely.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "ios/**"
   pull_request:
+    paths-ignore:
+      - "ios/**"
 
 # Cancel superseded runs on the same branch/PR.
 concurrency:
