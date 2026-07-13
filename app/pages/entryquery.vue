@@ -63,7 +63,7 @@
 						:categories="chartData.labels"
 						:height="doughnutSize"
 						:legend-position="LegendPosition.BottomCenter"
-						:hide-legend="false"
+						:hide-legend="hideChartLegend"
 						:radius="0"
 						:arc-width="40"
 						:type="DonutType.Full"
@@ -83,7 +83,7 @@
 							</div>
 						</template>
 						<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
-							{{ chartGroupBy === 'tag' ? 'Tags' : 'Buckets' }}
+							{{ chartGroupLabels[chartGroupBy] }}
 						</div>
 					</DonutChart>
 					<div v-else class="w-full max-w-200">
@@ -98,7 +98,8 @@
 							:y-formatter="barYFormatter"
 							hide-x-axis
 							:legend-position="LegendPosition.BottomCenter"
-							:hide-legend="false"
+							:hide-legend="hideChartLegend"
+							:legend-style="{ flexWrap: 'wrap', justifyContent: 'center' }"
 						>
 							<template #tooltip="{ values }">
 								<div v-if="values" class="space-y-1">
@@ -388,7 +389,23 @@ const chartTypeOptions = [
 const chartGroupByOptions = [
 	{ label: "Bucket", value: "bucket" },
 	{ label: "Tag", value: "tag" },
+	{ label: "Day", value: "day" },
+	{ label: "Week", value: "week" },
+	{ label: "Month", value: "month" },
+	{ label: "Year", value: "year" },
 ];
+
+const timePeriods = ["day", "week", "month", "year"] as const;
+type TimePeriod = typeof timePeriods[number];
+
+const chartGroupLabels: Record<string, string> = {
+	bucket: "Buckets",
+	tag: "Tags",
+	day: "Days",
+	week: "Weeks",
+	month: "Months",
+	year: "Years",
+};
 
 const chartType = ref("donut");
 const chartGroupBy = ref("bucket");
@@ -401,9 +418,55 @@ watch(chartGroupBy, (newValue: string) => {
 	localStorage.setItem("entryQueryChartGroupBy", newValue);
 });
 
-/** Total seconds per bucket (or per tag), sorted largest first. An entry with several tags counts toward each of them. */
+function formatPeriodLabel(periodStart: DateTime, period: TimePeriod) {
+	switch (period) {
+		case "day": return periodStart.toLocaleString(DateTime.DATE_MED);
+		case "week": return "Week of " + periodStart.toLocaleString(DateTime.DATE_MED);
+		case "month": return periodStart.toFormat("LLL yyyy");
+		case "year": return periodStart.toFormat("yyyy");
+	}
+}
+
+/** Blends the color toward white (positive blend) or black (negative blend); blend is -1..1. */
+function shadeColor(hex: string, blend: number) {
+	const rgb = hexToRgb(hex);
+	if (rgb == null) return hex;
+
+	const target = blend >= 0 ? 255 : 0;
+	const amount = Math.abs(blend);
+	return rgbToHex(
+		Math.round(rgb.r + (target - rgb.r) * amount),
+		Math.round(rgb.g + (target - rgb.g) * amount),
+		Math.round(rgb.b + (target - rgb.b) * amount)
+	);
+}
+
+/** Total seconds per bucket (or per tag), sorted largest first. An entry with several tags counts toward each of them.
+ * Time-period groupings are sorted chronologically instead, each segment a different brightness of the average bucket color. */
 const chartAggregates = computed(() => {
 	if (queryResults.value == null) return [];
+
+	if (timePeriods.includes(chartGroupBy.value as TimePeriod)) {
+		const period = chartGroupBy.value as TimePeriod;
+
+		const periodTotals = new Map<number, number>();
+		for (const entry of queryResults.value.Query) {
+			const periodStart = DateTime.fromSeconds(entry.StartTime).startOf(period).toSeconds();
+			periodTotals.set(periodStart, (periodTotals.get(periodStart) ?? 0) + (entry.EndTime - entry.StartTime));
+		}
+
+		const sortedPeriods = Array.from(periodTotals.entries()).sort((a, b) => a[0] - b[0]);
+		const baseColor = customColor.value ?? "#888888";
+
+		return sortedPeriods.map(([periodStart, seconds], index) => ({
+			label: formatPeriodLabel(DateTime.fromSeconds(periodStart), period),
+			value: {
+				value: seconds,
+				// Earliest segment lightest, latest darkest; a single segment keeps the base color.
+				color: shadeColor(baseColor, sortedPeriods.length <= 1 ? 0 : 0.4 - (index / (sortedPeriods.length - 1)) * 0.8),
+			},
+		}));
+	}
 
 	const aggregatedMap = new Map<string, { value: number; color: string }>();
 	const addSeconds = (label: string, color: string, seconds: number) => {
@@ -477,6 +540,9 @@ const barChartData = computed(() => {
 });
 
 const barChartYAxis = computed(() => chartAggregates.value.map((entry) => entry.label));
+
+// The legend wraps onto multiple lines when needed; past this many chips even wrapping gets unwieldy, so hide it (tooltips still identify segments).
+const hideChartLegend = computed(() => chartAggregates.value.length > 30);
 
 function barYFormatter(tick: number | Date) {
 	return (Number(tick) / 3600).toFixed(1);
