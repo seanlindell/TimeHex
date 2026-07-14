@@ -4,6 +4,7 @@
       <Icon name="i-heroicons:plus-circle" :size="38" />
     </div>
     <BucketsList />
+    <DeletedBucketsList />
   </div>
 </template>
 
