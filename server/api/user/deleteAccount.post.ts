@@ -1,12 +1,14 @@
+import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 // Permanently deletes the signed-in user's account and all of their data.
-// Requires fresh confirmation: the account password, or — for OAuth-only
-// accounts with no password — an emailed confirmation code (see
-// /api/email/startAccountDeletion). User-facing copy lives in the
-// ResponseObject; Message stays developer/debug focused.
+// Accepts session or device-token auth (App Store guideline 5.1.1(v) requires
+// in-app deletion). Requires fresh confirmation either way: the account
+// password, or — for OAuth-only accounts with no password — an emailed
+// confirmation code (see /api/email/startAccountDeletion). User-facing copy
+// lives in the ResponseObject; Message stays developer/debug focused.
 export default defineEventHandler(async (event) => {
-	const { user: sessionUser } = await requireUserSession(event);
+	const sessionUser = await authorizeRequest(event);
 	const { password, token } = await readBody(event);
 
 	const userService = event.context.container.resolve("userService");

@@ -84,4 +84,11 @@ export class BucketService implements IBucketService {
 
         return await this.bucketRepository.softDeleteBucket(bucketId, userId);
     }
+
+    async restoreBucket(bucketId: number, userId: number): Promise<boolean> {
+        const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
+        if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return false;
+
+        return await this.bucketRepository.restoreBucket(bucketId, userId);
+    }
 }

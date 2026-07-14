@@ -1,11 +1,13 @@
+import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 // Emails the signed-in user a confirmation code for deleting their account.
 // Only needed for OAuth-only accounts, which have no password to re-enter.
-// User-facing copy lives in the ResponseObject; Message stays developer/debug
-// focused.
+// Accepts session or device-token auth so native clients can offer in-app
+// account deletion. User-facing copy lives in the ResponseObject; Message
+// stays developer/debug focused.
 export default defineEventHandler(async (event) => {
-	const { user } = await requireUserSession(event);
+	const user = await authorizeRequest(event);
 
 	const rateLimitService = event.context.container.resolve("rateLimitService");
 	const limit = await rateLimitService.consume("accountDeletionEmail", String(user.id));

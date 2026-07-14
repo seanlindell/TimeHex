@@ -22,5 +22,7 @@ export interface IBucketRepository {
 
     softDeleteBucket(bucketId: number, userId: number): Promise<boolean>;
 
+    restoreBucket(bucketId: number, userId: number): Promise<boolean>;
+
     deleteBucketsByUserId(userId: number): Promise<boolean>;
 }

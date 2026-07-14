@@ -15,4 +15,6 @@ export interface IBucketService {
   updateBucket(bucketId: number, userId: number, name: string, code: string, color: string): Promise<boolean>;
 
   deleteBucket(bucketId: number, userId: number): Promise<boolean>;
+
+  restoreBucket(bucketId: number, userId: number): Promise<boolean>;
 }

@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-08</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-14</div>
 		</div>
 
 		<UAlert
@@ -142,6 +142,19 @@
 				</div>
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Soft-delete a bucket</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ idShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">POST</span>
+					<span class="font-mono text-sm font-medium">/api/bucket/restore</span>
+					<span class="ml-auto text-xs text-amber-600 dark:text-amber-400 font-medium">edit key required</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Restore a soft-deleted bucket</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ idShape }}</pre>
 				</div>

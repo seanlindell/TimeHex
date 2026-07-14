@@ -144,4 +144,38 @@ describe("BucketService", () => {
 			expect(bucketRepository.softDeleteBucket).toHaveBeenCalledWith(1, 7);
 		});
 	});
+
+	describe("restoreBucket", () => {
+		it("returns false and does not restore when the bucket is missing", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(null);
+
+			expect(await service.restoreBucket(1, 7)).toBe(false);
+			expect(bucketRepository.restoreBucket).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the bucket belongs to another user", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1, 999), deleted: true });
+
+			expect(await service.restoreBucket(1, 7)).toBe(false);
+			expect(bucketRepository.restoreBucket).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the bucket is not deleted", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(repoBucket(1));
+
+			expect(await service.restoreBucket(1, 7)).toBe(false);
+			expect(bucketRepository.restoreBucket).not.toHaveBeenCalled();
+		});
+
+		it("restores the bucket when it is a deleted bucket owned by the user", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
+			vi.mocked(bucketRepository.restoreBucket).mockResolvedValue(true);
+
+			const result = await service.restoreBucket(1, 7);
+
+			expect(result).toBe(true);
+			expect(bucketRepository.restoreBucket).toHaveBeenCalledTimes(1);
+			expect(bucketRepository.restoreBucket).toHaveBeenCalledWith(1, 7);
+		});
+	});
 });

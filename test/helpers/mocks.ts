@@ -49,6 +49,7 @@ export function mockBucketRepository(): IBucketRepository {
 		getBucketByCode: vi.fn(),
 		updateBucket: vi.fn(),
 		softDeleteBucket: vi.fn(),
+		restoreBucket: vi.fn(),
 		deleteBucketsByUserId: vi.fn(),
 	};
 }

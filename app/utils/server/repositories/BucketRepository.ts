@@ -137,4 +137,19 @@ export class BucketRepository implements IBucketRepository {
 
         return true;
     }
+
+    async restoreBucket(bucketId: number, userId: number): Promise<boolean> {
+        await getDb()
+            .update(timeBuckets)
+            .set({ deleted: false })
+            .where(
+                and(
+                    eq(timeBuckets.id, bucketId),
+                    eq(timeBuckets.user_id, userId),
+                    eq(timeBuckets.deleted, true),
+                ),
+            );
+
+        return true;
+    }
 }
