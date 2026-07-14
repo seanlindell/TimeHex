@@ -392,10 +392,11 @@ const chartGroupByOptions = [
 	{ label: "Day", value: "day" },
 	{ label: "Week", value: "week" },
 	{ label: "Month", value: "month" },
+	{ label: "Quarter", value: "quarter" },
 	{ label: "Year", value: "year" },
 ];
 
-const timePeriods = ["day", "week", "month", "year"] as const;
+const timePeriods = ["day", "week", "month", "quarter", "year"] as const;
 type TimePeriod = typeof timePeriods[number];
 
 const chartGroupLabels: Record<string, string> = {
@@ -404,6 +405,7 @@ const chartGroupLabels: Record<string, string> = {
 	day: "Days",
 	week: "Weeks",
 	month: "Months",
+	quarter: "Quarters",
 	year: "Years",
 };
 
@@ -423,6 +425,7 @@ function formatPeriodLabel(periodStart: DateTime, period: TimePeriod) {
 		case "day": return periodStart.toLocaleString(DateTime.DATE_MED);
 		case "week": return "Week of " + periodStart.toLocaleString(DateTime.DATE_MED);
 		case "month": return periodStart.toFormat("LLL yyyy");
+		case "quarter": return periodStart.toFormat("'Q'q yyyy");
 		case "year": return periodStart.toFormat("yyyy");
 	}
 }
@@ -455,7 +458,23 @@ const chartAggregates = computed(() => {
 			periodTotals.set(periodStart, (periodTotals.get(periodStart) ?? 0) + (entry.EndTime - entry.StartTime));
 		}
 
-		const sortedPeriods = Array.from(periodTotals.entries()).sort((a, b) => a[0] - b[0]);
+		let sortedPeriods = Array.from(periodTotals.entries()).sort((a, b) => a[0] - b[0]);
+
+		// The bar chart shows a slot for every period between the first and last entry, empty ones included,
+		// so gaps in the data stay visible. The doughnut can't render a zero-size slice, so it skips them.
+		if (chartType.value === "bar" && sortedPeriods.length > 1) {
+			const lastPeriodStart = sortedPeriods[sortedPeriods.length - 1]![0];
+			const filledPeriods: [number, number][] = [];
+			for (
+				let cursor = DateTime.fromSeconds(sortedPeriods[0]![0]);
+				cursor.toSeconds() <= lastPeriodStart;
+				cursor = cursor.plus({ [period]: 1 })
+			) {
+				filledPeriods.push([cursor.toSeconds(), periodTotals.get(cursor.toSeconds()) ?? 0]);
+			}
+			sortedPeriods = filledPeriods;
+		}
+
 		const baseColor = customColor.value ?? "#888888";
 
 		return sortedPeriods.map(([periodStart, seconds], index) => ({
