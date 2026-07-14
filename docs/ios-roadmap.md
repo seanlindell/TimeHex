@@ -47,7 +47,7 @@ Every read/write named in Phases 2–6 was mapped to an endpoint. Results:
 **Gaps found and fixed in #69:**
 
 - **Session-only endpoints a device-token client couldn't reach** (they used `requireUserSession()` directly, so an `Authorization` header got a 401). Switched to `authorizeRequest()`: `GET user/settings` (entry-split + percentage-calc settings, needed in Phase 2), `GET user/apikeys` + `POST user/deleteApiKey` (sign-out must revoke the device token — the app has its key `Id` from `auth/token`'s `NewApiKeyView`), and `POST user/deleteAccount` + `POST email/startAccountDeletion` (guideline 5.1.1(v) requires deletion *in-app*; password/email-code confirmation still applies).
-- **No bucket restore.** `bucket/alldeleted` listed soft-deleted buckets but nothing could undelete one (web included). Added `POST /api/bucket/restore` through the repository/service layers, with tests and API docs. The web app has no restore UI yet — endpoint only.
+- **No bucket restore.** `bucket/alldeleted` listed soft-deleted buckets but nothing could undelete one (web included). Added `POST /api/bucket/restore` through the repository/service layers, with tests and API docs, plus a "Deleted Buckets" restore section on the web app's `/buckets` page.
 
 **Known gaps deliberately left open:**
 
