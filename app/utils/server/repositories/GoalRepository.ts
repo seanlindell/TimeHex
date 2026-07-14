@@ -165,6 +165,14 @@ export class GoalRepository implements IGoalRepository {
         return true;
     }
 
+    async deleteGoalBucketsByBucketId(bucketId: number): Promise<boolean> {
+        await getDb()
+            .delete(timeGoalBuckets)
+            .where(eq(timeGoalBuckets.time_bucket_id, bucketId));
+
+        return true;
+    }
+
     async deleteGoalBucketsByUserId(userId: number): Promise<boolean> {
         await getDb()
             .delete(timeGoalBuckets)

@@ -24,5 +24,7 @@ export interface IBucketRepository {
 
     restoreBucket(bucketId: number, userId: number): Promise<boolean>;
 
+    deleteBucketById(bucketId: number, userId: number): Promise<boolean>;
+
     deleteBucketsByUserId(userId: number): Promise<boolean>;
 }

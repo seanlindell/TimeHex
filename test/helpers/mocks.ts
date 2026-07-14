@@ -50,6 +50,7 @@ export function mockBucketRepository(): IBucketRepository {
 		updateBucket: vi.fn(),
 		softDeleteBucket: vi.fn(),
 		restoreBucket: vi.fn(),
+		deleteBucketById: vi.fn(),
 		deleteBucketsByUserId: vi.fn(),
 	};
 }
@@ -108,6 +109,8 @@ export function mockEntryRepository(): IEntryRepository {
 		deleteEntryById: vi.fn(),
 		deleteEntryByIdUnscoped: vi.fn(),
 		deleteEntriesByUserId: vi.fn(),
+		countEntriesByBucketId: vi.fn(),
+		deleteEntriesByBucketId: vi.fn(),
 	};
 }
 
@@ -137,6 +140,7 @@ export function mockGoalRepository(): IGoalRepository {
 		getActiveGoalIdsAt: vi.fn(),
 		getGoalsWithRelationsByIds: vi.fn(),
 		deleteGoalRangesByUserId: vi.fn(),
+		deleteGoalBucketsByBucketId: vi.fn(),
 		deleteGoalBucketsByUserId: vi.fn(),
 		deleteGoalPeriodsByUserId: vi.fn(),
 		deleteGoalsByUserId: vi.fn(),
@@ -184,6 +188,7 @@ export function mockTagRepository(): ITagRepository {
 		createFlowTags: vi.fn(),
 		deleteFlowTagsByFlowId: vi.fn(),
 		deleteFlowTagsByTagId: vi.fn(),
+		deleteEntryTagsByBucketId: vi.fn(),
 		deleteEntryTagsByUserId: vi.fn(),
 		deleteFlowTagsByUserId: vi.fn(),
 		deleteTagsByUserId: vi.fn(),

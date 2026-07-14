@@ -183,6 +183,27 @@ export class TagRepository implements ITagRepository {
         return true;
     }
 
+    async deleteEntryTagsByBucketId(bucketId: number, userId: number): Promise<boolean> {
+        await getDb()
+            .delete(entryTags)
+            .where(
+                inArray(
+                    entryTags.entry_id,
+                    getDb()
+                        .select({ id: timeEntries.id })
+                        .from(timeEntries)
+                        .where(
+                            and(
+                                eq(timeEntries.time_bucket_id, bucketId),
+                                eq(timeEntries.user_id, userId),
+                            ),
+                        ),
+                ),
+            );
+
+        return true;
+    }
+
     async deleteEntryTagsByUserId(userId: number): Promise<boolean> {
         await getDb()
             .delete(entryTags)

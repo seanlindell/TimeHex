@@ -1,23 +1,44 @@
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { Bucket as RepositoryBucket } from "~~/shared/types/repository/Bucket";
 import type { BucketTotalView } from "~~/shared/types/view/BucketTotalView";
+import type { BucketDeleteImpactView } from "~~/shared/types/view/BucketDeleteImpactView";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
+import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
+import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
+import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
+import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecordRepository";
+import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { IBucketService } from "./interfaces/IBucketService";
 
 interface BucketServiceDependencies {
   bucketRepository: IBucketRepository;
   entryRepository: IEntryRepository;
+  flowRepository: IFlowRepository;
+  goalRepository: IGoalRepository;
+  tagRepository: ITagRepository;
+  dayRecordRepository: IDayRecordRepository;
+  transactionManager: ITransactionManager;
 }
 
 export class BucketService implements IBucketService {
 
     private bucketRepository: IBucketRepository;
     private entryRepository: IEntryRepository;
+    private flowRepository: IFlowRepository;
+    private goalRepository: IGoalRepository;
+    private tagRepository: ITagRepository;
+    private dayRecordRepository: IDayRecordRepository;
+    private transactionManager: ITransactionManager;
 
-    constructor({ bucketRepository, entryRepository }: BucketServiceDependencies) {
+    constructor({ bucketRepository, entryRepository, flowRepository, goalRepository, tagRepository, dayRecordRepository, transactionManager }: BucketServiceDependencies) {
         this.bucketRepository = bucketRepository;
         this.entryRepository = entryRepository;
+        this.flowRepository = flowRepository;
+        this.goalRepository = goalRepository;
+        this.tagRepository = tagRepository;
+        this.dayRecordRepository = dayRecordRepository;
+        this.transactionManager = transactionManager;
     }
 
     private toServiceModel(bucket: RepositoryBucket): Bucket {
@@ -90,5 +111,43 @@ export class BucketService implements IBucketService {
         if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return false;
 
         return await this.bucketRepository.restoreBucket(bucketId, userId);
+    }
+
+    async getDeleteImpact(bucketId: number, userId: number): Promise<BucketDeleteImpactView | null> {
+        const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
+        if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return null;
+
+        return {
+            EntryCount: await this.entryRepository.countEntriesByBucketId(bucketId, userId),
+        };
+    }
+
+    // Only soft-deleted buckets can be permanently deleted; everything that
+    // references the bucket goes with it (entries and their tags, the running
+    // flow if it uses the bucket, goal-bucket links). Cached day records may
+    // include the deleted entries anywhere in history, so the user's day-record
+    // cache is wiped wholesale and rebuilt lazily by getDayRecord.
+    async permanentlyDeleteBucket(bucketId: number, userId: number): Promise<boolean> {
+        const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
+        if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return false;
+
+        const currentFlow = await this.flowRepository.getCurrentFlow(userId);
+
+        await this.transactionManager.run(async () => {
+            await this.tagRepository.deleteEntryTagsByBucketId(bucketId, userId);
+            await this.entryRepository.deleteEntriesByBucketId(bucketId, userId);
+
+            if (currentFlow != null && currentFlow.time_bucket_id === bucketId) {
+                await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
+                await this.flowRepository.deleteCurrentFlow(userId);
+            }
+
+            await this.goalRepository.deleteGoalBucketsByBucketId(bucketId);
+            await this.dayRecordRepository.deleteDayRecordGoalInstancesByUserId(userId);
+            await this.dayRecordRepository.deleteDayRecordsByUserId(userId);
+            await this.bucketRepository.deleteBucketById(bucketId, userId);
+        });
+
+        return true;
     }
 }

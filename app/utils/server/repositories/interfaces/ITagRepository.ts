@@ -47,6 +47,8 @@ export interface ITagRepository {
 
     deleteFlowTagsByTagId(tagId: number): Promise<boolean>;
 
+    deleteEntryTagsByBucketId(bucketId: number, userId: number): Promise<boolean>;
+
     deleteEntryTagsByUserId(userId: number): Promise<boolean>;
 
     deleteFlowTagsByUserId(userId: number): Promise<boolean>;

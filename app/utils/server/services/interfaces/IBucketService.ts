@@ -1,5 +1,6 @@
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { BucketTotalView } from "~~/shared/types/view/BucketTotalView";
+import type { BucketDeleteImpactView } from "~~/shared/types/view/BucketDeleteImpactView";
 
 export interface IBucketService {
   getActiveBuckets(userId: number): Promise<Bucket[]>;
@@ -17,4 +18,8 @@ export interface IBucketService {
   deleteBucket(bucketId: number, userId: number): Promise<boolean>;
 
   restoreBucket(bucketId: number, userId: number): Promise<boolean>;
+
+  getDeleteImpact(bucketId: number, userId: number): Promise<BucketDeleteImpactView | null>;
+
+  permanentlyDeleteBucket(bucketId: number, userId: number): Promise<boolean>;
 }

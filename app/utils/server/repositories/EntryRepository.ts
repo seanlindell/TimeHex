@@ -1,4 +1,4 @@
-import { eq, and, gt, lt, asc, ilike, inArray, sql } from "drizzle-orm";
+import { eq, and, gt, lt, asc, count, ilike, inArray, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { timeEntries, timeBuckets, entryTags } from "~~/shared/db/schema";
 import type { IEntryRepository, EntryWithBucket, EntrySearchFilters } from "./interfaces/IEntryRepository";
@@ -232,6 +232,33 @@ export class EntryRepository implements IEntryRepository {
         await getDb()
             .delete(timeEntries)
             .where(eq(timeEntries.user_id, userId));
+
+        return true;
+    }
+
+    async countEntriesByBucketId(bucketId: number, userId: number): Promise<number> {
+        const result = await getDb()
+            .select({ value: count() })
+            .from(timeEntries)
+            .where(
+                and(
+                    eq(timeEntries.time_bucket_id, bucketId),
+                    eq(timeEntries.user_id, userId),
+                ),
+            );
+
+        return result[0]!.value;
+    }
+
+    async deleteEntriesByBucketId(bucketId: number, userId: number): Promise<boolean> {
+        await getDb()
+            .delete(timeEntries)
+            .where(
+                and(
+                    eq(timeEntries.time_bucket_id, bucketId),
+                    eq(timeEntries.user_id, userId),
+                ),
+            );
 
         return true;
     }

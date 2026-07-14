@@ -1,19 +1,40 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { BucketService } from "~~/app/utils/server/services/BucketService";
-import { mockBucketRepository, mockEntryRepository } from "../helpers/mocks";
+import { mockBucketRepository, mockEntryRepository, mockFlowRepository, mockGoalRepository, mockTagRepository, mockDayRecordRepository, mockTransactionManager } from "../helpers/mocks";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
+import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
+import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
+import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
 import type { Bucket as RepositoryBucket } from "~~/shared/types/repository/Bucket";
+import type { Flow } from "~~/shared/types/repository/Flow";
 
 describe("BucketService", () => {
 	let bucketRepository: IBucketRepository;
 	let entryRepository: IEntryRepository;
+	let flowRepository: IFlowRepository;
+	let goalRepository: IGoalRepository;
+	let tagRepository: ITagRepository;
+	let dayRecordRepository: IDayRecordRepository;
 	let service: BucketService;
 
 	beforeEach(() => {
 		bucketRepository = mockBucketRepository();
 		entryRepository = mockEntryRepository();
-		service = new BucketService({ bucketRepository, entryRepository });
+		flowRepository = mockFlowRepository();
+		goalRepository = mockGoalRepository();
+		tagRepository = mockTagRepository();
+		dayRecordRepository = mockDayRecordRepository();
+		service = new BucketService({
+			bucketRepository,
+			entryRepository,
+			flowRepository,
+			goalRepository,
+			tagRepository,
+			dayRecordRepository,
+			transactionManager: mockTransactionManager(),
+		});
 	});
 
 	const repoBucket = (id: number, userId = 7): RepositoryBucket => ({
@@ -176,6 +197,98 @@ describe("BucketService", () => {
 			expect(result).toBe(true);
 			expect(bucketRepository.restoreBucket).toHaveBeenCalledTimes(1);
 			expect(bucketRepository.restoreBucket).toHaveBeenCalledWith(1, 7);
+		});
+	});
+
+	describe("getDeleteImpact", () => {
+		it("returns null when the bucket is missing", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(null);
+
+			expect(await service.getDeleteImpact(1, 7)).toBeNull();
+		});
+
+		it("returns null when the bucket belongs to another user", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1, 999), deleted: true });
+
+			expect(await service.getDeleteImpact(1, 7)).toBeNull();
+		});
+
+		it("returns null when the bucket is not soft-deleted", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(repoBucket(1));
+
+			expect(await service.getDeleteImpact(1, 7)).toBeNull();
+		});
+
+		it("returns the entry count for a deleted bucket owned by the user", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
+			vi.mocked(entryRepository.countEntriesByBucketId).mockResolvedValue(42);
+
+			expect(await service.getDeleteImpact(1, 7)).toEqual({ EntryCount: 42 });
+			expect(entryRepository.countEntriesByBucketId).toHaveBeenCalledWith(1, 7);
+		});
+	});
+
+	describe("permanentlyDeleteBucket", () => {
+		const currentFlow = (bucketId: number): Flow => ({
+			id: 55,
+			user_id: 7,
+			time_bucket_id: bucketId,
+			description: null,
+			start_time: 1000,
+		});
+
+		it("returns false and deletes nothing when the bucket is missing", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(null);
+
+			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(false);
+			expect(bucketRepository.deleteBucketById).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the bucket belongs to another user", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1, 999), deleted: true });
+
+			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(false);
+			expect(bucketRepository.deleteBucketById).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the bucket is not soft-deleted first", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(repoBucket(1));
+
+			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(false);
+			expect(bucketRepository.deleteBucketById).not.toHaveBeenCalled();
+		});
+
+		it("deletes the bucket and everything referencing it", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+
+			const result = await service.permanentlyDeleteBucket(1, 7);
+
+			expect(result).toBe(true);
+			expect(tagRepository.deleteEntryTagsByBucketId).toHaveBeenCalledWith(1, 7);
+			expect(entryRepository.deleteEntriesByBucketId).toHaveBeenCalledWith(1, 7);
+			expect(goalRepository.deleteGoalBucketsByBucketId).toHaveBeenCalledWith(1);
+			expect(dayRecordRepository.deleteDayRecordGoalInstancesByUserId).toHaveBeenCalledWith(7);
+			expect(dayRecordRepository.deleteDayRecordsByUserId).toHaveBeenCalledWith(7);
+			expect(bucketRepository.deleteBucketById).toHaveBeenCalledWith(1, 7);
+		});
+
+		it("leaves the current flow alone when it uses a different bucket", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(currentFlow(2));
+
+			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(true);
+			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
+			expect(flowRepository.deleteCurrentFlow).not.toHaveBeenCalled();
+		});
+
+		it("deletes the current flow and its tags when it uses the bucket", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(currentFlow(1));
+
+			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(true);
+			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(55);
+			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
 		});
 	});
 });
