@@ -23,6 +23,9 @@
 					<div class="text-center">
 						<GoogleSignupButton :button-text="'Sign In with Google'" />
 					</div>
+					<div class="text-center">
+						<AppleSignupButton :button-text="'Sign In with Apple'" />
+					</div>
 					<div class="text-center text-sm">
 						<ULink block class="cursor-pointer" to="/signup">Don't have an account? Sign Up</ULink>
 					</div>

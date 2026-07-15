@@ -1,7 +1,8 @@
 import type { User } from "~~/shared/types/service/User";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 import type { LoginMethodsView } from "~~/shared/types/view/LoginMethodsView";
-import type { IUserService, RegisterUserInput } from "./interfaces/IUserService";
+import type { IUserService, RegisterUserInput, AppleLoginOutcome } from "./interfaces/IUserService";
+import type { AppleIdentity } from "./interfaces/IAppleAuthService";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
@@ -193,6 +194,84 @@ export class UserService implements IUserService {
 
     async unlinkAppleAccount(userId: number): Promise<boolean> {
         return await this.userRepository.updateUserAppleId(userId, null);
+    }
+
+    async tryLinkAppleAccount(userId: number, appleId: string): Promise<"linked" | "already_linked_to_other"> {
+        const existingUser = await this.userRepository.getUserByAppleId(appleId);
+
+        if (existingUser != null && existingUser.id !== userId) {
+            return "already_linked_to_other";
+        }
+
+        if (existingUser == null) {
+            await this.userRepository.updateUserAppleId(userId, appleId);
+        }
+
+        return "linked";
+    }
+
+    async findOrCreateAppleUser(
+        identity: AppleIdentity,
+        fullName: string | undefined,
+        timezone: string,
+        allowSignup: boolean,
+    ): Promise<AppleLoginOutcome> {
+        // Match by Apple user id first, then by the Apple-verified email — the
+        // same implicit email linking the Google flow does. Relay emails won't
+        // match an existing account, so the Apple id is persisted on the first
+        // email match to keep future logins working.
+        const existingUsers = identity.Email != null
+            ? await this.userRepository.getUsersByEmailOrAppleId(identity.Email, identity.AppleUserId)
+            : [await this.userRepository.getUserByAppleId(identity.AppleUserId)].filter((user) => user != null);
+
+        const matchedUser =
+            existingUsers.find((user) => user.apple_id === identity.AppleUserId) ?? existingUsers[0];
+
+        if (matchedUser != null) {
+            if (matchedUser.apple_id == null) {
+                await this.userRepository.updateUserAppleId(matchedUser.id, identity.AppleUserId);
+            }
+
+            return {
+                Status: "ok",
+                UserId: matchedUser.id,
+                Username: matchedUser.username,
+                Email: matchedUser.email,
+                EmailVerified: matchedUser.email_verified,
+            };
+        }
+
+        if (!allowSignup) {
+            return { Status: "signups_disabled" };
+        }
+
+        if (identity.Email == null) {
+            // Apple omits the email claim in rare cases (e.g. a stale
+            // authorization); without it there is no account to create.
+            return { Status: "email_missing" };
+        }
+
+        // Apple only sends the name on first authorization; fall back to the
+        // email's local part (which for relay addresses is an opaque handle).
+        const providedName = fullName?.trim() ?? "";
+        const username = providedName.length > 0 ? providedName : identity.Email.split("@")[0]!;
+
+        const userId = await this.createUser({
+            username: username,
+            email: identity.Email,
+            appleId: identity.AppleUserId,
+            emailVerified: identity.EmailVerified,
+            password: undefined,
+            timezone: timezone,
+        });
+
+        return {
+            Status: "ok",
+            UserId: userId,
+            Username: username,
+            Email: identity.Email,
+            EmailVerified: identity.EmailVerified,
+        };
     }
 
     async deleteAccount(userId: number): Promise<boolean> {

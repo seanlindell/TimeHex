@@ -2,11 +2,11 @@ import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 
-// Sign in with Apple for native clients (iOS) and, later, the web app. The
-// client performs the Apple authorization ceremony (ASAuthorizationController)
-// and posts the resulting identity token here; the server verifies it against
-// Apple's JWKS and then mirrors the Google OAuth flow: link when a user is
-// already authenticated, log in or sign up otherwise.
+// Sign in with Apple for native clients (iOS). The client performs the Apple
+// authorization ceremony (ASAuthorizationController) and posts the resulting
+// identity token here; the server verifies it against Apple's JWKS and then
+// mirrors the Google OAuth flow: link when a user is already authenticated,
+// log in or sign up otherwise. The web app uses /api/auth/appleweb instead.
 //
 // Apple only provides the user's name on the very first authorization, so the
 // client passes it along as `fullName` when it has one. The email in the token
@@ -48,75 +48,33 @@ export default defineEventHandler(async (event) => {
 
 	if (currentLoggedInUser) {
 		// Link the Apple account to the already-authenticated user.
-		const alreadyLinkedUser = await userService.getUserByAppleId(identity.AppleUserId);
+		const linkOutcome = await userService.tryLinkAppleAccount(currentLoggedInUser.id, identity.AppleUserId);
 
-		if (alreadyLinkedUser != null && alreadyLinkedUser.Id !== currentLoggedInUser.id) {
+		if (linkOutcome === "already_linked_to_other") {
 			return new ActionResult<null>(false, "This Apple account is already linked to another user", null);
-		}
-
-		if (alreadyLinkedUser == null) {
-			await userService.linkAppleAccount(currentLoggedInUser.id, identity.AppleUserId);
 		}
 
 		return new ActionResult<null>(true, "Apple account linked", null);
 	}
 
-	// Not authenticated: find the account by Apple user id, falling back to the
-	// (Apple-verified) email — the same implicit email linking the Google flow
-	// does. Relay emails won't match an existing account, so the Apple user id
-	// is persisted on first login to keep future logins working.
-	const existingUsers = identity.Email != null
-		? await userService.getUsersByEmailOrAppleId(identity.Email, identity.AppleUserId)
-		: [await userService.getUserByAppleId(identity.AppleUserId)].filter((user) => user != null);
+	const loginOutcome = await userService.findOrCreateAppleUser(
+		identity,
+		typeof fullName === "string" ? fullName : undefined,
+		Intl.DateTimeFormat().resolvedOptions().timeZone,
+		process.env.SIGNUPS_ENABLED === "true",
+	);
 
-	const matchedUser =
-		existingUsers.find((user) => user.AppleId === identity.AppleUserId) ?? existingUsers[0];
+	if (loginOutcome.Status === "signups_disabled") {
+		return new ActionResult<null>(false, "Not accepting signups right now.", null);
+	}
 
-	let userId: number;
-	let username: string;
-	let email: string;
-	let emailVerified: boolean;
-
-	if (matchedUser != null) {
-		if (matchedUser.AppleId == null) {
-			await userService.linkAppleAccount(matchedUser.Id, identity.AppleUserId);
-		}
-
-		userId = matchedUser.Id;
-		username = matchedUser.Username;
-		email = matchedUser.Email;
-		emailVerified = matchedUser.EmailVerified;
-	} else {
-		if (process.env.SIGNUPS_ENABLED !== "true") {
-			return new ActionResult<null>(false, "Not accepting signups right now.", null);
-		}
-
-		if (identity.Email == null) {
-			// Apple omits the email claim in rare cases (e.g. a stale
-			// authorization); without it there is no account to create.
-			return new ActionResult<null>(false, "Apple did not provide an email for this account", null);
-		}
-
-		// Apple only sends the name on first authorization; fall back to the
-		// email's local part (which for relay addresses is an opaque handle).
-		const providedName = typeof fullName === "string" ? fullName.trim() : "";
-		username = providedName.length > 0 ? providedName : identity.Email.split("@")[0]!;
-		email = identity.Email;
-		emailVerified = identity.EmailVerified;
-
-		userId = await userService.createUser({
-			username: username,
-			email: email,
-			appleId: identity.AppleUserId,
-			emailVerified: emailVerified,
-			password: undefined,
-			timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-		});
+	if (loginOutcome.Status === "email_missing") {
+		return new ActionResult<null>(false, "Apple did not provide an email for this account", null);
 	}
 
 	if (deviceName) {
 		const apiKeyService = event.context.container.resolve("apiKeyService");
-		const newKey = await apiKeyService.createApiKey(userId, String(deviceName).trim(), "edit");
+		const newKey = await apiKeyService.createApiKey(loginOutcome.UserId, String(deviceName).trim(), "edit");
 
 		if (newKey == null) {
 			return new ActionResult<null>(false, "deviceName must not be empty", null);
@@ -129,13 +87,13 @@ export default defineEventHandler(async (event) => {
 		event,
 		{
 			user: {
-				id: userId,
-				username: username,
-				email: email,
-				emailVerified: emailVerified,
+				id: loginOutcome.UserId,
+				username: loginOutcome.Username,
+				email: loginOutcome.Email,
+				emailVerified: loginOutcome.EmailVerified,
 			},
 			secure: {
-				userId: userId,
+				userId: loginOutcome.UserId,
 			},
 			loggedInAt: new Date(),
 			loggedIn: true,

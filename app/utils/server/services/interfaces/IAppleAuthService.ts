@@ -22,4 +22,15 @@ export interface IAppleAuthService {
    * ASAuthorizationRequest).
    */
   verifyIdentityToken(identityToken: string, rawNonce?: string): Promise<AppleIdentity | null>;
+
+  /**
+   * Mint a short-lived signed token carrying `userId`, used to survive Apple's
+   * cross-site form_post callback during account linking (the session cookie
+   * is SameSite=Lax and isn't sent on that POST). Null when the session
+   * password isn't configured.
+   */
+  createLinkToken(userId: number): Promise<string | null>;
+
+  /** Verify a link token and return its user id, or null when invalid/expired. */
+  verifyLinkToken(linkToken: string): Promise<number | null>;
 }

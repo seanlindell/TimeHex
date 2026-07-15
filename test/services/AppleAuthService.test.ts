@@ -128,4 +128,37 @@ describe("AppleAuthService", () => {
 	it("rejects garbage that is not a JWT", async () => {
 		expect(await service.verifyIdentityToken("not-a-jwt")).toBeNull();
 	});
+
+	describe("link tokens", () => {
+		beforeEach(() => {
+			vi.stubEnv("NUXT_SESSION_PASSWORD", "a-test-session-password-32-chars!!");
+		});
+
+		it("round-trips a user id", async () => {
+			const token = await service.createLinkToken(7);
+
+			expect(token).not.toBeNull();
+			expect(await service.verifyLinkToken(token!)).toBe(7);
+		});
+
+		it("rejects a tampered or foreign token", async () => {
+			const token = await service.createLinkToken(7);
+			vi.stubEnv("NUXT_SESSION_PASSWORD", "a-different-session-password-32ch!");
+
+			expect(await service.verifyLinkToken(token!)).toBeNull();
+			expect(await service.verifyLinkToken("not-a-jwt")).toBeNull();
+		});
+
+		it("rejects an identity token passed as a link token (audience mismatch)", async () => {
+			expect(await service.verifyLinkToken(await signToken())).toBeNull();
+		});
+
+		it("refuses to mint or verify without a session password", async () => {
+			const token = await service.createLinkToken(7);
+			vi.stubEnv("NUXT_SESSION_PASSWORD", "");
+
+			expect(await service.createLinkToken(7)).toBeNull();
+			expect(await service.verifyLinkToken(token!)).toBeNull();
+		});
+	});
 });

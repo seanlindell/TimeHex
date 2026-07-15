@@ -73,6 +73,12 @@
 			<div v-else class="flex items-center gap-2" >
 				<GoogleSignupButton :button-text="'Link Google Account'" />
 			</div>
+			<div v-if="loginMethods.apple">
+				<AppleSignupButton :button-text="'Unlink Apple Account'" :link-url="null" @click="unlinkApple" />
+			</div>
+			<div v-else class="flex items-center gap-2" >
+				<AppleSignupButton :button-text="'Link Apple Account'" :link-url="'/api/auth/applelink'" />
+			</div>
 		</div>
 		<div class="m-4 space-y-4">
 			<div class="text-3xl">API Access</div>
@@ -196,11 +202,30 @@ const formState = reactive<{
 
 const loginMethods = reactive<{
 	google: boolean;
+	apple: boolean;
 	password: boolean;
 }>({
 	google: false,
+	apple: false,
 	password: false,
 });
+
+async function unlinkApple() {
+	const response = await run(
+		() => $fetch<IActionResult<null>>(`/api/auth/appleunlink`, { method: "POST" }),
+		{ errorTitle: "Couldn't unlink Apple account" }
+	);
+
+	if (!response) return;
+
+	if (response.Success) {
+		loginMethods.apple = false;
+		authError.value = null;
+	}
+	else {
+		authError.value = response.Message;
+	}
+}
 
 type Schema = typeof formState
 
@@ -259,6 +284,7 @@ onMounted(() => run(async () => {
 	const loginMethodsResponse = await $fetch<LoginMethodsView>(`/api/auth/methods`);
 
 	loginMethods.google = loginMethodsResponse.Google;
+	loginMethods.apple = loginMethodsResponse.Apple;
 	loginMethods.password = loginMethodsResponse.Password;
 
 	formState.username = currentUserSettings.Username;
