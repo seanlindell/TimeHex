@@ -45,6 +45,27 @@ export class UserRepository implements IUserRepository {
             );
     }
 
+    async getUsersByEmailOrAppleId(email: string, appleId: string): Promise<User[]> {
+        return await getDb()
+            .select()
+            .from(users)
+            .where(
+                or(
+                    eq(users.email, email),
+                    eq(users.apple_id, appleId),
+                ),
+            );
+    }
+
+    async getUserByAppleId(appleId: string): Promise<User | null> {
+        const result = await getDb()
+            .select()
+            .from(users)
+            .where(eq(users.apple_id, appleId));
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
     async getOtherUserByEmail(email: string, excludeUserId: number): Promise<User[]> {
         return await getDb()
             .select()
@@ -73,6 +94,15 @@ export class UserRepository implements IUserRepository {
         await getDb()
             .update(users)
             .set({ google_id: googleId })
+            .where(eq(users.id, userId));
+
+        return true;
+    }
+
+    async updateUserAppleId(userId: number, appleId: string | null): Promise<boolean> {
+        await getDb()
+            .update(users)
+            .set({ apple_id: appleId })
             .where(eq(users.id, userId));
 
         return true;

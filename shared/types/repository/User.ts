@@ -5,4 +5,5 @@ export type User = {
     email_verified: boolean;
     password: string | null;
     google_id: string | null;
+    apple_id: string | null;
 };

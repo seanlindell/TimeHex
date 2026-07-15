@@ -7,6 +7,7 @@ export type RegisterUserInput = {
   email: string;
   password?: string | null;
   googleId?: string | null;
+  appleId?: string | null;
   emailVerified: boolean;
   timezone: string;
 };
@@ -18,6 +19,10 @@ export interface IUserService {
 
   getUsersByEmailOrGoogleId(email: string, googleId: string): Promise<User[]>;
 
+  getUsersByEmailOrAppleId(email: string, appleId: string): Promise<User[]>;
+
+  getUserByAppleId(appleId: string): Promise<User | null>;
+
   getLoginMethods(userId: number): Promise<LoginMethodsView>;
 
   createUser(input: RegisterUserInput): Promise<number>;
@@ -25,6 +30,10 @@ export interface IUserService {
   linkGoogleAccount(userId: number, googleId: string): Promise<boolean>;
 
   unlinkGoogleAccount(userId: number): Promise<boolean>;
+
+  linkAppleAccount(userId: number, appleId: string): Promise<boolean>;
+
+  unlinkAppleAccount(userId: number): Promise<boolean>;
 
   /** Permanently deletes the user and every row they own, in one transaction. */
   deleteAccount(userId: number): Promise<boolean>;

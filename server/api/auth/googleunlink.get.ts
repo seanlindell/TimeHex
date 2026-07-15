@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 
     const databaseUser = await userService.getUserById(currentLoggedInUser.id);
 
-    if (databaseUser == null || databaseUser.Password == null) {
+    if (databaseUser == null || (databaseUser.Password == null && databaseUser.AppleId == null)) {
         return sendRedirect(event, '/settings?autherror=Cannot unlink only login method');
     }
 

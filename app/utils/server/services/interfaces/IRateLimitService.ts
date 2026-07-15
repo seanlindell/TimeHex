@@ -6,7 +6,8 @@ export type RateLimitAction =
   | "passwordResetEmail"
   | "accountDeletionEmail"
   | "deviceTokenIp"
-  | "deviceTokenEmail";
+  | "deviceTokenEmail"
+  | "appleAuthIp";
 
 /** The outcome of attempting to consume a point against a rate limit. */
 export type RateLimitOutcome = {

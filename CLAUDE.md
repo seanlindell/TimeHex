@@ -110,3 +110,4 @@ Dual auth: session-based (nuxt-auth-utils) for the browser app, API-key-based fo
 | `INVITATION_CODE` | Signup invitation code (invitation gating is currently commented out) |
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY` / `NUXT_TURNSTILE_SECRET_KEY` | Cloudflare CAPTCHA |
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth |
+| `APPLE_CLIENT_IDS` | Comma-separated audiences accepted for Sign in with Apple identity tokens (the iOS bundle ID, e.g. `net.timehex.app`; add a Services ID later for web) |

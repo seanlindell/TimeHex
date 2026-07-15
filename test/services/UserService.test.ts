@@ -105,6 +105,7 @@ describe("UserService", () => {
 		email_verified: true,
 		password: "hashed",
 		google_id: null,
+		apple_id: null,
 		...overrides,
 	});
 
@@ -115,6 +116,7 @@ describe("UserService", () => {
 		EmailVerified: true,
 		Password: "hashed",
 		GoogleId: null,
+		AppleId: null,
 	};
 
 	describe("getUserByEmail", () => {
@@ -161,22 +163,24 @@ describe("UserService", () => {
 	});
 
 	describe("getLoginMethods", () => {
-		it("reports both methods enabled when google id and password are present", async () => {
-			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ google_id: "g-1", password: "hash" }));
+		it("reports every method enabled when google id, apple id, and password are present", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(
+				repoUser({ google_id: "g-1", apple_id: "a-1", password: "hash" }),
+			);
 
-			expect(await service.getLoginMethods(7)).toEqual({ Google: true, Password: true });
+			expect(await service.getLoginMethods(7)).toEqual({ Google: true, Apple: true, Password: true });
 		});
 
-		it("reports both methods disabled when the user is missing", async () => {
+		it("reports every method disabled when the user is missing", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
 
-			expect(await service.getLoginMethods(7)).toEqual({ Google: false, Password: false });
+			expect(await service.getLoginMethods(7)).toEqual({ Google: false, Apple: false, Password: false });
 		});
 
 		it("reports only the configured method", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ google_id: null, password: "hash" }));
 
-			expect(await service.getLoginMethods(7)).toEqual({ Google: false, Password: true });
+			expect(await service.getLoginMethods(7)).toEqual({ Google: false, Apple: false, Password: true });
 		});
 	});
 
@@ -201,6 +205,7 @@ describe("UserService", () => {
 				email: "sean@example.com",
 				password: "hashed",
 				google_id: undefined,
+				apple_id: undefined,
 				email_verified: false,
 			});
 			expect(settingsRepository.createSettings).toHaveBeenCalledTimes(1);
@@ -299,6 +304,53 @@ describe("UserService", () => {
 
 			expect(await service.unlinkGoogleAccount(7)).toBe(true);
 			expect(userRepository.updateUserGoogleId).toHaveBeenCalledWith(7, null);
+		});
+	});
+
+	describe("getUsersByEmailOrAppleId", () => {
+		it("maps every returned user", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([
+				repoUser(),
+				repoUser({ id: 8, username: "other", apple_id: "a-1" }),
+			]);
+
+			const result = await service.getUsersByEmailOrAppleId("sean@example.com", "a-1");
+
+			expect(result).toHaveLength(2);
+			expect(result[1]!.Id).toBe(8);
+			expect(result[1]!.AppleId).toBe("a-1");
+			expect(userRepository.getUsersByEmailOrAppleId).toHaveBeenCalledWith("sean@example.com", "a-1");
+		});
+	});
+
+	describe("getUserByAppleId", () => {
+		it("maps the found user", async () => {
+			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(repoUser({ apple_id: "a-1" }));
+
+			expect(await service.getUserByAppleId("a-1")).toEqual({ ...expectedServiceUser, AppleId: "a-1" });
+			expect(userRepository.getUserByAppleId).toHaveBeenCalledWith("a-1");
+		});
+
+		it("returns null when no user matches", async () => {
+			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(null);
+
+			expect(await service.getUserByAppleId("a-1")).toBeNull();
+		});
+	});
+
+	describe("linkAppleAccount / unlinkAppleAccount", () => {
+		it("links by setting the apple id", async () => {
+			vi.mocked(userRepository.updateUserAppleId).mockResolvedValue(true);
+
+			expect(await service.linkAppleAccount(7, "a-1")).toBe(true);
+			expect(userRepository.updateUserAppleId).toHaveBeenCalledWith(7, "a-1");
+		});
+
+		it("unlinks by nulling the apple id", async () => {
+			vi.mocked(userRepository.updateUserAppleId).mockResolvedValue(true);
+
+			expect(await service.unlinkAppleAccount(7)).toBe(true);
+			expect(userRepository.updateUserAppleId).toHaveBeenCalledWith(7, null);
 		});
 	});
 });

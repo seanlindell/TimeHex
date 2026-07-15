@@ -102,6 +102,7 @@ export class UserService implements IUserService {
             EmailVerified: user.email_verified,
             Password: user.password,
             GoogleId: user.google_id,
+            AppleId: user.apple_id,
         };
     }
 
@@ -120,10 +121,21 @@ export class UserService implements IUserService {
         return users.map((user) => this.toServiceModel(user));
     }
 
+    async getUsersByEmailOrAppleId(email: string, appleId: string): Promise<User[]> {
+        const users = await this.userRepository.getUsersByEmailOrAppleId(email, appleId);
+        return users.map((user) => this.toServiceModel(user));
+    }
+
+    async getUserByAppleId(appleId: string): Promise<User | null> {
+        const user = await this.userRepository.getUserByAppleId(appleId);
+        return user == null ? null : this.toServiceModel(user);
+    }
+
     async getLoginMethods(userId: number): Promise<LoginMethodsView> {
         const user = await this.userRepository.getUserById(userId);
         return {
             Google: user?.google_id != null,
+            Apple: user?.apple_id != null,
             Password: user?.password != null,
         };
     }
@@ -142,6 +154,7 @@ export class UserService implements IUserService {
                 email: input.email,
                 password: input.password ?? undefined,
                 google_id: input.googleId ?? undefined,
+                apple_id: input.appleId ?? undefined,
                 email_verified: input.emailVerified,
             });
 
@@ -172,6 +185,14 @@ export class UserService implements IUserService {
 
     async unlinkGoogleAccount(userId: number): Promise<boolean> {
         return await this.userRepository.updateUserGoogleId(userId, null);
+    }
+
+    async linkAppleAccount(userId: number, appleId: string): Promise<boolean> {
+        return await this.userRepository.updateUserAppleId(userId, appleId);
+    }
+
+    async unlinkAppleAccount(userId: number): Promise<boolean> {
+        return await this.userRepository.updateUserAppleId(userId, null);
     }
 
     async deleteAccount(userId: number): Promise<boolean> {
