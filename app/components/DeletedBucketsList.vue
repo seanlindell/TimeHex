@@ -64,7 +64,7 @@ watch(deletedBuckets, async (buckets) => {
 function permanentDeleteBody(bucketId: number) {
 	const count = entryCounts.value[bucketId];
 	const entries = count === 1 ? "1 entry" : `${count ?? "?"} entries`;
-	return `Are you sure you want to permanently delete this bucket? This cannot be undone. Everything that relies on it will be deleted too: ${entries}, its goal links, a running flow using it, and cached day-record data.`;
+	return `Are you sure you want to permanently delete this bucket? This cannot be undone. Everything that relies on it will be deleted too including ${entries}.`;
 }
 
 async function restoreBucket(bucketId: number) {
