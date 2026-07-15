@@ -24,21 +24,40 @@ Status: active (2026-07-06). Covers the iOS client; Android is noted where a dec
 
 ## Phase 0 — Decisions & setup
 
-- [ ] Apple Developer Program enrollment; bundle ID (e.g. `com.timehex.app`), App Store name check.
+- [x] Apple Developer Program enrollment; bundle ID (e.g. `com.timehex.app`), App Store name check. (#62)
 - [ ] Minimum iOS version (recommend iOS 17: modern SwiftUI, Observation framework, SwiftData available for the later offline phase).
-- [ ] Create `ios/` Xcode project (SwiftUI lifecycle), SwiftLint/SwiftFormat config, and a GitHub Actions macOS job (build + unit tests) with path filtering.
+- [x] Create `ios/` Xcode project (SwiftUI lifecycle), SwiftLint/SwiftFormat config, and a GitHub Actions macOS job (build + unit tests) with path filtering. (#63, #64)
 - [ ] Decide dependency posture (recommend near-zero: URLSession, Keychain Services, Swift Charts are all first-party).
 
 ## Phase 1 — Backend prep for mobile clients
 
 The web app authenticates with session cookies; a native client should not. Work needed on the Nuxt side before the app can sign in:
 
-- [ ] **Token login endpoint** — e.g. `POST /api/auth/token`: verify email/password, mint a long-lived device token (reuse the API-key machinery in `ApiKeyService`, full-permission, labeled per device), return it for Keychain storage. Include a revoke endpoint / list devices in settings.
+- [x] **Token login endpoint** — e.g. `POST /api/auth/token`: verify email/password, mint a long-lived device token (reuse the API-key machinery in `ApiKeyService`, full-permission, labeled per device), return it for Keychain storage. Include a revoke endpoint / list devices in settings. (#65)
 - [ ] **Sign in with Apple** — App Store guideline 4.8: an app offering Google sign-in **must** also offer Sign in with Apple. Backend: verify Apple identity tokens, link/create accounts alongside the existing Google OAuth path in `UserService`.
 - [ ] **Bot mitigation direction** — Cloudflare Turnstile has no native SDK and we're not attached to it; it will be replaced with a mobile-friendly approach (App Attest/DeviceCheck, rate limiting + email verification, and/or web-only CAPTCHA) before in-app signup ships in Phase 6. Until then the token-login path is rate-limited rather than CAPTCHA'd, and early builds are login-only with signup on the web.
-- [ ] **Account deletion endpoint** — App Store guideline 5.1.1(v) requires in-app account deletion for apps with account creation/login. This doesn't exist yet (only API-key deletion). Needs `UserService` support + endpoint; benefits the web app too.
-- [ ] **Manual entry creation endpoint** — `POST /api/entry/create`. Wanted independently of the mobile app: today entries can only be produced by stopping/splitting flows or editing existing ones. Respect the entry-split setting, refresh day records, document it.
-- [ ] **API audit for client completeness** — confirm every roadmap read/write has an endpoint, note response shapes (PascalCase vs legacy) for the Swift models, check error-semantics consistency. Keep `app/pages/apidocumentation.vue` updated for anything added.
+- [x] **Account deletion endpoint** — App Store guideline 5.1.1(v) requires in-app account deletion for apps with account creation/login. This doesn't exist yet (only API-key deletion). Needs `UserService` support + endpoint; benefits the web app too. (#67)
+- [x] **Manual entry creation endpoint** — `POST /api/entry/create`. Wanted independently of the mobile app: today entries can only be produced by stopping/splitting flows or editing existing ones. Respect the entry-split setting, refresh day records, document it. (#68)
+- [x] **API audit for client completeness** — confirm every roadmap read/write has an endpoint, note response shapes (PascalCase vs legacy) for the Swift models, check error-semantics consistency. Keep `app/pages/apidocumentation.vue` updated for anything added. (#69 — findings below)
+
+### API audit — gap analysis (2026-07-14, #69)
+
+Every read/write named in Phases 2–6 was mapped to an endpoint. Results:
+
+**Gaps found and fixed in #69:**
+
+- **Session-only endpoints a device-token client couldn't reach** (they used `requireUserSession()` directly, so an `Authorization` header got a 401). Switched to `authorizeRequest()`: `GET user/settings` (entry-split + percentage-calc settings, needed in Phase 2), `GET user/apikeys` + `POST user/deleteApiKey` (sign-out must revoke the device token — the app has its key `Id` from `auth/token`'s `NewApiKeyView`), and `POST user/deleteAccount` + `POST email/startAccountDeletion` (guideline 5.1.1(v) requires deletion *in-app*; password/email-code confirmation still applies).
+- **No bucket restore.** `bucket/alldeleted` listed soft-deleted buckets but nothing could undelete one (web included). Added `POST /api/bucket/restore` and `POST /api/bucket/permanentdelete` (with `GET /api/bucket/deleteimpact/[id]` for the pre-delete warning) through the repository/service layers, with tests and API docs, plus a "Deleted Buckets" restore/purge section on the web app's `/buckets` page.
+
+**Known gaps deliberately left open:**
+
+- **Sign in with Apple** — tracked separately (#66); required before App Store review since Google sign-in is offered.
+- **In-app signup, email verification, bot mitigation** — `auth/signup` requires Turnstile and the `email/*` verification flows are session-based; deferred to Phase 6 (#87, #88) per the login-only-early-builds decision.
+- **`POST user/newApiKey` stays session-only** on purpose: a leaked device token shouldn't be able to mint new keys. Devices are created only via `auth/token` (credentials required).
+
+**Response shapes (input for the Swift models work, #71):** everything returns PascalCase view/service models **except** these legacy shapes — `record/[day]` + `record/days` (`dayRecordType`), `composite/day` (`dataTimeEntryType` pipeline), `composite/goals` (`dataGoalStatusType`), `composite/percentage` (`{ percentage: number }`), and `watch/percentages` (camelCase `{ date, day, percentage }[]`). `composite/goalcompletionseries` is already PascalCase (`GoalCompletionPointView`). All POSTs return the `ActionResult` envelope (`Success`/`Message`/`ResponseObject`).
+
+**Error semantics (verified consistent, no changes needed):** missing/invalid credentials → HTTP 401 (an invalid API key falls through to the session check, so native clients still see 401); read-only key on any POST → HTTP 403 (thrown centrally in `authorizeRequest`); domain failures → HTTP 200 with `ActionResult.Success=false` (`Message` is developer-facing; `goaloverride/*` and `deleteAccount` carry user-facing copy in `ResponseObject`). Two client-side notes: GET endpoints return `null`/`[]` with HTTP 200 for invalid params rather than 400 (Swift models should decode optionals), and rate limits (`auth/token`, `email/startAccountDeletion`) return `Success=false` with a "Rate limit exceeded" message rather than HTTP 429.
 
 ## Phase 2 — iOS foundation
 

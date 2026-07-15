@@ -44,6 +44,8 @@ export interface IGoalRepository {
 
     deleteGoalRangesByUserId(userId: number): Promise<boolean>;
 
+    deleteGoalBucketsByBucketId(bucketId: number): Promise<boolean>;
+
     deleteGoalBucketsByUserId(userId: number): Promise<boolean>;
 
     deleteGoalPeriodsByUserId(userId: number): Promise<boolean>;
