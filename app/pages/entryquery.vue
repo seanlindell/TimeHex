@@ -36,8 +36,8 @@
 				<UFormField label="Tags" name="tags" size="xl">
 					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-80" />
 				</UFormField>
-				<UFormField label="Tag Match" name="tagMatch" size="xl">
-					<USelect v-model="formState.tagMatch" :items="tagMatchOptions" class="w-40" />
+				<UFormField label="Matching Rules" name="matchRule" size="xl">
+					<USelect v-model="formState.matchRule" :items="matchRuleOptions" class="w-75" />
 				</UFormField>
 			</div>
 			<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="heroicons:magnifying-glass">Query</UButton>
@@ -281,9 +281,11 @@ function entryTimesLine(entry: EntryView) {
 	return start || end;
 }
 
-const tagMatchOptions = [
-	{ label: "Has Any", value: "any" },
-	{ label: "Has All", value: "all" },
+const matchRuleOptions = [
+	{ label: "Entry Bucket or All Tags Match", value: "bucket_or_all_tags" },
+	{ label: "Entry Bucket or Any Tags Match", value: "bucket_or_any_tags" },
+	{ label: "Entry Bucket and All Tags Match", value: "bucket_and_all_tags" },
+	{ label: "Entry Bucket and Any Tags Match", value: "bucket_and_any_tags" },
 ];
 
 const formState = reactive<{
@@ -294,7 +296,7 @@ const formState = reactive<{
 	minDuration: number;
 	maxDuration: number;
 	tagIds: number[];
-	tagMatch: string;
+	matchRule: string;
 }>({
 	startTime: DateTime.now().startOf("month").toSeconds(),
 	endTime: DateTime.now().endOf("month").toSeconds(),
@@ -303,7 +305,7 @@ const formState = reactive<{
 	minDuration: 0,
 	maxDuration: 23 * 60 * 60 + 59 * 60 + 59,
 	tagIds: [],
-	tagMatch: "any"
+	matchRule: "bucket_or_all_tags"
 })
 
 type Schema = typeof formState
@@ -336,7 +338,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				minDuration: event.data.minDuration,
 				maxDuration: event.data.maxDuration,
 				tagIds: event.data.tagIds,
-				tagMatch: event.data.tagMatch
+				matchRule: event.data.matchRule
 			}
 		}),
 		{ pending: submitting, errorTitle: "Couldn't run query" }
@@ -359,26 +361,33 @@ function rgbToHex(r: number, g: number, b: number) {
   return "#" + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1);
 }
 
+/** Color of the most common bucket in the results (most entries; total duration breaks ties). */
 const customColor = computed(() => {
 	if (queryResults.value == null || queryResults.value.Query.length === 0) {
 		return null;
 	}
 
-	const rgbTotals = queryResults.value.Query.reduce((acc, entry) => {
-		const currentRgb = hexToRgb(entry.TimeBucketColor);
-		if (currentRgb == null) return acc;
-		return {
-			r: acc.r + currentRgb.r,
-			g: acc.g + currentRgb.g,
-			b: acc.b + currentRgb.b
-		};
-	}, { r: 0, g: 0, b: 0 });
+	const bucketStats = new Map<number, { color: string; count: number; duration: number }>();
+	for (const entry of queryResults.value.Query) {
+		if (entry.TimeBucketId == null || entry.TimeBucketColor == null) continue;
+		const stats = bucketStats.get(entry.TimeBucketId) ?? { color: entry.TimeBucketColor, count: 0, duration: 0 };
+		stats.count += 1;
+		stats.duration += entry.EndTime - entry.StartTime;
+		bucketStats.set(entry.TimeBucketId, stats);
+	}
 
-	return rgbToHex(
-		rgbTotals.r / queryResults.value.Query.length,
-		rgbTotals.g / queryResults.value.Query.length,
-		rgbTotals.b / queryResults.value.Query.length
-	)
+	let mostCommon: { color: string; count: number; duration: number } | null = null;
+	for (const stats of bucketStats.values()) {
+		if (
+			mostCommon == null
+			|| stats.count > mostCommon.count
+			|| (stats.count === mostCommon.count && stats.duration > mostCommon.duration)
+		) {
+			mostCommon = stats;
+		}
+	}
+
+	return mostCommon?.color ?? null;
 });
 
 const chartTypeOptions = [
@@ -644,7 +653,9 @@ onMounted(() => run(async () => {
 		formState.tagIds = parsedFormstate.tagIds;
 		formState.tagIds = formState.tagIds.filter((tag) => activeTags.value.find((activeTag) => activeTag.Id === tag));
 
-		formState.tagMatch = parsedFormstate.tagMatch === "all" ? "all" : "any";
+		formState.matchRule = matchRuleOptions.some((option) => option.value === parsedFormstate.matchRule)
+			? parsedFormstate.matchRule
+			: "bucket_or_all_tags";
 	}
 }, { pending: loading, errorTitle: "Couldn't load custom query" }));
 

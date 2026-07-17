@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-14</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-17</div>
 		</div>
 
 		<UAlert
@@ -1083,7 +1083,10 @@ const queryCustomQuery = `{
   maxDuration: number       // Seconds
   bucketIds?: number[]      // Repeatable; omit for any bucket
   tagIds?: number[]         // Repeatable; omit for any tag
-  tagMatch?: "any" | "all"  // "all" requires every tag in tagIds; default "any"
+  matchRule?: "bucket_or_all_tags" | "bucket_or_any_tags"
+    | "bucket_and_all_tags" | "bucket_and_any_tags"
+                            // How bucketIds and tagIds combine; an empty list
+                            // drops its side. Default "bucket_or_all_tags"
   description?: string      // Substring match
 }`;
 

@@ -1,4 +1,4 @@
-import { eq, and, gt, lt, asc, count, ilike, inArray, sql } from "drizzle-orm";
+import { eq, and, or, gt, lt, asc, count, ilike, inArray, sql, type SQL } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { timeEntries, timeBuckets, entryTags } from "~~/shared/db/schema";
 import type { IEntryRepository, EntryWithBucket, EntrySearchFilters } from "./interfaces/IEntryRepository";
@@ -122,7 +122,7 @@ export class EntryRepository implements IEntryRepository {
     }
 
     async searchEntriesWithBucket(userId: number, filters: EntrySearchFilters): Promise<EntryWithBucket[]> {
-        const conditions = [
+        const conditions: SQL[] = [
             eq(timeEntries.user_id, userId),
             eq(timeBuckets.user_id, userId),
             gt(timeEntries.end_time, filters.startTime),
@@ -131,33 +131,43 @@ export class EntryRepository implements IEntryRepository {
             lt(sql`${timeEntries.end_time} - ${timeEntries.start_time}`, filters.maxDuration),
         ];
 
-        if (filters.bucketIds.length > 0) {
-            conditions.push(inArray(timeEntries.time_bucket_id, filters.bucketIds));
-        }
         if (filters.description) {
             conditions.push(ilike(timeEntries.description, `%${filters.description}%`));
         }
+
+        const bucketCondition = filters.bucketIds.length > 0
+            ? inArray(timeEntries.time_bucket_id, filters.bucketIds)
+            : undefined;
+
+        let tagCondition: SQL | undefined;
         if (filters.tagIds.length > 0) {
-            conditions.push(inArray(entryTags.tag_id, filters.tagIds));
+            const matchingTagCount = sql`(SELECT COUNT(DISTINCT ${entryTags.tag_id}) FROM ${entryTags} WHERE ${entryTags.entry_id} = ${timeEntries.id} AND ${inArray(entryTags.tag_id, filters.tagIds)})`;
+            tagCondition = filters.matchRule === "bucket_or_any_tags" || filters.matchRule === "bucket_and_any_tags"
+                ? sql`${matchingTagCount} > 0`
+                : sql`${matchingTagCount} = ${filters.tagIds.length}`;
         }
 
-        const query = getDb()
+        // An empty bucket or tag list drops its side of the rule entirely.
+        if (bucketCondition && tagCondition) {
+            conditions.push(
+                filters.matchRule === "bucket_or_all_tags" || filters.matchRule === "bucket_or_any_tags"
+                    ? or(bucketCondition, tagCondition)!
+                    : and(bucketCondition, tagCondition)!,
+            );
+        }
+        else if (bucketCondition) {
+            conditions.push(bucketCondition);
+        }
+        else if (tagCondition) {
+            conditions.push(tagCondition);
+        }
+
+        return await getDb()
             .select(entryWithBucketColumns)
             .from(timeEntries)
             .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
-            .leftJoin(entryTags, eq(timeEntries.id, entryTags.entry_id))
             .where(and(...conditions))
-            .groupBy(timeEntries.id, timeBuckets.id);
-
-        if (filters.requireAllTags && filters.tagIds.length > 0) {
-            // The join is already restricted to the requested tags, so an entry
-            // carrying all of them yields exactly tagIds.length distinct rows.
-            return await query
-                .having(sql`COUNT(DISTINCT ${entryTags.tag_id}) = ${filters.tagIds.length}`)
-                .orderBy(asc(timeEntries.start_time));
-        }
-
-        return await query.orderBy(asc(timeEntries.start_time));
+            .orderBy(asc(timeEntries.start_time));
     }
 
     async getBucketTotalsByEndTimeRange(
