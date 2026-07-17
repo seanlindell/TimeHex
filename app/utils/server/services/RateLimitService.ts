@@ -20,6 +20,7 @@ const LIMITS: Record<RateLimitAction, { keyPrefix: string; points: number; durat
     accountDeletionEmail: { keyPrefix: "delete", points: 5, duration: 60 * 60 },
     deviceTokenIp: { keyPrefix: "dt_ip", points: 10, duration: 60 * 60 },
     deviceTokenEmail: { keyPrefix: "dt_email", points: 5, duration: 60 * 60 },
+    appleAuthIp: { keyPrefix: "ap_ip", points: 20, duration: 60 * 60 },
 };
 
 const TABLE_NAME = "rate_limits";

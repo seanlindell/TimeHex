@@ -1,0 +1,107 @@
+import authorizeRequest from "~/utils/authorizeRequest";
+import { ActionResult } from "~~/shared/types/view/ActionResult";
+import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
+
+// Sign in with Apple for native clients (iOS). The client performs the Apple
+// authorization ceremony (ASAuthorizationController) and posts the resulting
+// identity token here; the server verifies it against Apple's JWKS and then
+// mirrors the Google OAuth flow: link when a user is already authenticated,
+// log in or sign up otherwise. The web app uses /api/auth/appleweb instead.
+//
+// Apple only provides the user's name on the very first authorization, so the
+// client passes it along as `fullName` when it has one. The email in the token
+// may be a private-relay address (@privaterelay.appleid.com); it is treated
+// like any other email.
+//
+// When `deviceName` is present the response carries a long-lived device token
+// (a full-permission API key, exactly like /api/auth/token); otherwise a
+// browser session is opened.
+export default defineEventHandler(async (event) => {
+	const { identityToken, nonce, fullName, deviceName } = await readBody(event);
+
+	if (!identityToken) {
+		return new ActionResult<null>(false, "identityToken is required", null);
+	}
+
+	// No CAPTCHA here (native clients can't render Turnstile); bound the JWKS
+	// and DB work per source IP instead. Consumed before verification so
+	// invalid tokens count too.
+	const rateLimitService = event.context.container.resolve("rateLimitService");
+	const ip = getRequestIP(event, { xForwardedFor: true }) ?? "unknown";
+	const ipLimit = await rateLimitService.consume("appleAuthIp", ip);
+	if (!ipLimit.Allowed) {
+		return new ActionResult<null>(false, "Rate limit exceeded (appleAuthIp)", null);
+	}
+
+	const appleAuthService = event.context.container.resolve("appleAuthService");
+	const identity = await appleAuthService.verifyIdentityToken(
+		String(identityToken),
+		nonce ? String(nonce) : undefined,
+	);
+
+	if (identity == null) {
+		return new ActionResult<null>(false, "Invalid Apple identity token", null);
+	}
+
+	const userService = event.context.container.resolve("userService");
+	const currentLoggedInUser = await authorizeRequest(event).catch(() => null);
+
+	if (currentLoggedInUser) {
+		// Link the Apple account to the already-authenticated user.
+		const linkOutcome = await userService.tryLinkAppleAccount(currentLoggedInUser.id, identity.AppleUserId);
+
+		if (linkOutcome === "already_linked_to_other") {
+			return new ActionResult<null>(false, "This Apple account is already linked to another user", null);
+		}
+
+		return new ActionResult<null>(true, "Apple account linked", null);
+	}
+
+	const loginOutcome = await userService.findOrCreateAppleUser(
+		identity,
+		typeof fullName === "string" ? fullName : undefined,
+		Intl.DateTimeFormat().resolvedOptions().timeZone,
+		process.env.SIGNUPS_ENABLED === "true",
+	);
+
+	if (loginOutcome.Status === "signups_disabled") {
+		return new ActionResult<null>(false, "Not accepting signups right now.", null);
+	}
+
+	if (loginOutcome.Status === "email_missing") {
+		return new ActionResult<null>(false, "Apple did not provide an email for this account", null);
+	}
+
+	if (deviceName) {
+		const apiKeyService = event.context.container.resolve("apiKeyService");
+		const newKey = await apiKeyService.createApiKey(loginOutcome.UserId, String(deviceName).trim(), "edit");
+
+		if (newKey == null) {
+			return new ActionResult<null>(false, "deviceName must not be empty", null);
+		}
+
+		return new ActionResult<NewApiKeyView>(true, "Device token created", newKey);
+	}
+
+	await setUserSession(
+		event,
+		{
+			user: {
+				id: loginOutcome.UserId,
+				username: loginOutcome.Username,
+				email: loginOutcome.Email,
+				emailVerified: loginOutcome.EmailVerified,
+			},
+			secure: {
+				userId: loginOutcome.UserId,
+			},
+			loggedInAt: new Date(),
+			loggedIn: true,
+		},
+		{
+			maxAge: 60 * 60 * 24 * 100,
+		},
+	);
+
+	return new ActionResult<null>(true, "Signed in with Apple", null);
+});

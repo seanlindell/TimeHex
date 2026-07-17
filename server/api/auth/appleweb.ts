@@ -1,0 +1,104 @@
+// Web Sign in with Apple. No method suffix on this file because the same URL
+// serves two requests: the initial same-site GET (redirects to Apple) and
+// Apple's cross-site form_post callback (a POST with the authorization code).
+// nuxt-auth-utils exchanges the code, verifies the id_token against Apple's
+// JWKS (audience = the Services ID in NUXT_OAUTH_APPLE_CLIENT_ID), and calls
+// onSuccess. Requires NUXT_OAUTH_APPLE_TEAM_ID / KEY_ID / PRIVATE_KEY /
+// CLIENT_ID / REDIRECT_URL.
+export default defineOAuthAppleEventHandler({
+	async onSuccess(event, { user, payload }) {
+		// payload holds the verified id_token claims; `user` is Apple's
+		// first-authorization-only form field with the chosen name.
+		if (typeof payload.sub !== "string" || payload.sub.length === 0) {
+			return sendRedirect(event, "/login?error=apple_oauth_failed");
+		}
+
+		// nuxt-auth-utils types these claims as booleans, but Apple sends
+		// booleans or the strings "true"/"false" depending on the flow.
+		const truthyClaim = (value: unknown) => value === true || value === "true";
+		const identity = {
+			AppleUserId: payload.sub,
+			Email: typeof payload.email === "string" ? payload.email : null,
+			EmailVerified: truthyClaim(payload.email_verified),
+			IsPrivateEmail: truthyClaim(payload.is_private_email),
+		};
+
+		const userService = event.context.container.resolve("userService");
+		const appleAuthService = event.context.container.resolve("appleAuthService");
+
+		// Link flow: /api/auth/applelink stashed a short-lived SameSite=None
+		// cookie carrying the user id, because the Lax session cookie is not
+		// sent on Apple's cross-site form_post.
+		const linkToken = getCookie(event, "apple_link");
+		if (linkToken) {
+			// Must match the path the cookie was set with or it won't clear.
+			deleteCookie(event, "apple_link", { path: "/api/auth/appleweb" });
+
+			const linkUserId = await appleAuthService.verifyLinkToken(linkToken);
+			if (linkUserId == null) {
+				return sendRedirect(event, "/settings?autherror=Apple link attempt expired, please try again");
+			}
+
+			const linkOutcome = await userService.tryLinkAppleAccount(linkUserId, identity.AppleUserId);
+			if (linkOutcome === "already_linked_to_other") {
+				return sendRedirect(event, "/settings?autherror=This Apple account is already linked to another user");
+			}
+
+			return sendRedirect(event, "/settings");
+		}
+
+		// Login or signup. Apple sends the name only on first authorization, as
+		// a JSON string in the `user` form field.
+		let fullName: string | undefined;
+		try {
+			const parsedUser = typeof user === "string" ? JSON.parse(user) : user;
+			const name = parsedUser?.name;
+			const joined = [name?.firstName, name?.lastName].filter(Boolean).join(" ");
+			fullName = joined.length > 0 ? joined : undefined;
+		} catch {
+			fullName = undefined;
+		}
+
+		const loginOutcome = await userService.findOrCreateAppleUser(
+			identity,
+			fullName,
+			Intl.DateTimeFormat().resolvedOptions().timeZone,
+			process.env.SIGNUPS_ENABLED === "true",
+		);
+
+		if (loginOutcome.Status === "signups_disabled") {
+			return sendRedirect(event, "/login?error=Not accepting signups right now.");
+		}
+
+		if (loginOutcome.Status === "email_missing") {
+			return sendRedirect(event, "/login?error=Apple did not provide an email for this account");
+		}
+
+		await setUserSession(
+			event,
+			{
+				user: {
+					id: loginOutcome.UserId,
+					username: loginOutcome.Username,
+					email: loginOutcome.Email,
+					emailVerified: loginOutcome.EmailVerified,
+				},
+				secure: {
+					userId: loginOutcome.UserId,
+				},
+				loggedInAt: new Date(),
+				loggedIn: true,
+			},
+			{
+				maxAge: 60 * 60 * 24 * 100,
+			},
+		);
+
+		return sendRedirect(event, "/dashboard");
+	},
+
+	async onError(event, error) {
+		console.error("Apple OAuth error:", error);
+		return sendRedirect(event, "/login?error=apple_oauth_failed");
+	},
+});

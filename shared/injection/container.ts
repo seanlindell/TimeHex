@@ -21,6 +21,7 @@ import type { IGoalService } from "../../app/utils/server/services/interfaces/IG
 import type { IGoalOverrideService } from "../../app/utils/server/services/interfaces/IGoalOverrideService";
 import type { ISettingsService } from "../../app/utils/server/services/interfaces/ISettingsService";
 import type { IUserService } from "../../app/utils/server/services/interfaces/IUserService";
+import type { IAppleAuthService } from "../../app/utils/server/services/interfaces/IAppleAuthService";
 import type { IEmailService } from "../../app/utils/server/services/interfaces/IEmailService";
 import type { IPasswordResetService } from "../../app/utils/server/services/interfaces/IPasswordResetService";
 import type { ITimezoneService } from "../../app/utils/server/services/interfaces/ITimezoneService";
@@ -54,6 +55,7 @@ import { GoalService } from "../../app/utils/server/services/GoalService";
 import { GoalOverrideService } from "../../app/utils/server/services/GoalOverrideService";
 import { SettingsService } from "../../app/utils/server/services/SettingsService";
 import { UserService } from "../../app/utils/server/services/UserService";
+import { AppleAuthService } from "../../app/utils/server/services/AppleAuthService";
 import { EmailService } from "../../app/utils/server/services/EmailService";
 import { PasswordResetService } from "../../app/utils/server/services/PasswordResetService";
 import { TimezoneService } from "../../app/utils/server/services/TimezoneService";
@@ -90,6 +92,7 @@ export interface AppContainer {
   goalOverrideService: IGoalOverrideService;
   settingsService: ISettingsService;
   userService: IUserService;
+  appleAuthService: IAppleAuthService;
   emailService: IEmailService;
   passwordResetService: IPasswordResetService;
   timezoneService: ITimezoneService;
@@ -136,6 +139,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     goalOverrideService: asClass(GoalOverrideService).singleton(),
     settingsService: asClass(SettingsService).singleton(),
     userService: asClass(UserService).singleton(),
+    appleAuthService: asClass(AppleAuthService).singleton(),
     emailService: asClass(EmailService).singleton(),
     passwordResetService: asClass(PasswordResetService).singleton(),
     timezoneService: asClass(TimezoneService).singleton(),

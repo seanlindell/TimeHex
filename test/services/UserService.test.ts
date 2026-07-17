@@ -105,6 +105,7 @@ describe("UserService", () => {
 		email_verified: true,
 		password: "hashed",
 		google_id: null,
+		apple_id: null,
 		...overrides,
 	});
 
@@ -115,6 +116,7 @@ describe("UserService", () => {
 		EmailVerified: true,
 		Password: "hashed",
 		GoogleId: null,
+		AppleId: null,
 	};
 
 	describe("getUserByEmail", () => {
@@ -161,22 +163,24 @@ describe("UserService", () => {
 	});
 
 	describe("getLoginMethods", () => {
-		it("reports both methods enabled when google id and password are present", async () => {
-			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ google_id: "g-1", password: "hash" }));
+		it("reports every method enabled when google id, apple id, and password are present", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(
+				repoUser({ google_id: "g-1", apple_id: "a-1", password: "hash" }),
+			);
 
-			expect(await service.getLoginMethods(7)).toEqual({ Google: true, Password: true });
+			expect(await service.getLoginMethods(7)).toEqual({ Google: true, Apple: true, Password: true });
 		});
 
-		it("reports both methods disabled when the user is missing", async () => {
+		it("reports every method disabled when the user is missing", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
 
-			expect(await service.getLoginMethods(7)).toEqual({ Google: false, Password: false });
+			expect(await service.getLoginMethods(7)).toEqual({ Google: false, Apple: false, Password: false });
 		});
 
 		it("reports only the configured method", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ google_id: null, password: "hash" }));
 
-			expect(await service.getLoginMethods(7)).toEqual({ Google: false, Password: true });
+			expect(await service.getLoginMethods(7)).toEqual({ Google: false, Apple: false, Password: true });
 		});
 	});
 
@@ -201,6 +205,7 @@ describe("UserService", () => {
 				email: "sean@example.com",
 				password: "hashed",
 				google_id: undefined,
+				apple_id: undefined,
 				email_verified: false,
 			});
 			expect(settingsRepository.createSettings).toHaveBeenCalledTimes(1);
@@ -299,6 +304,183 @@ describe("UserService", () => {
 
 			expect(await service.unlinkGoogleAccount(7)).toBe(true);
 			expect(userRepository.updateUserGoogleId).toHaveBeenCalledWith(7, null);
+		});
+	});
+
+	describe("getUsersByEmailOrAppleId", () => {
+		it("maps every returned user", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([
+				repoUser(),
+				repoUser({ id: 8, username: "other", apple_id: "a-1" }),
+			]);
+
+			const result = await service.getUsersByEmailOrAppleId("sean@example.com", "a-1");
+
+			expect(result).toHaveLength(2);
+			expect(result[1]!.Id).toBe(8);
+			expect(result[1]!.AppleId).toBe("a-1");
+			expect(userRepository.getUsersByEmailOrAppleId).toHaveBeenCalledWith("sean@example.com", "a-1");
+		});
+	});
+
+	describe("getUserByAppleId", () => {
+		it("maps the found user", async () => {
+			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(repoUser({ apple_id: "a-1" }));
+
+			expect(await service.getUserByAppleId("a-1")).toEqual({ ...expectedServiceUser, AppleId: "a-1" });
+			expect(userRepository.getUserByAppleId).toHaveBeenCalledWith("a-1");
+		});
+
+		it("returns null when no user matches", async () => {
+			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(null);
+
+			expect(await service.getUserByAppleId("a-1")).toBeNull();
+		});
+	});
+
+	describe("linkAppleAccount / unlinkAppleAccount", () => {
+		it("links by setting the apple id", async () => {
+			vi.mocked(userRepository.updateUserAppleId).mockResolvedValue(true);
+
+			expect(await service.linkAppleAccount(7, "a-1")).toBe(true);
+			expect(userRepository.updateUserAppleId).toHaveBeenCalledWith(7, "a-1");
+		});
+
+		it("unlinks by nulling the apple id", async () => {
+			vi.mocked(userRepository.updateUserAppleId).mockResolvedValue(true);
+
+			expect(await service.unlinkAppleAccount(7)).toBe(true);
+			expect(userRepository.updateUserAppleId).toHaveBeenCalledWith(7, null);
+		});
+	});
+
+	describe("tryLinkAppleAccount", () => {
+		it("links when the apple id is unclaimed", async () => {
+			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(null);
+
+			expect(await service.tryLinkAppleAccount(7, "a-1")).toBe("linked");
+			expect(userRepository.updateUserAppleId).toHaveBeenCalledWith(7, "a-1");
+		});
+
+		it("is a no-op when the apple id already belongs to this user", async () => {
+			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(repoUser({ apple_id: "a-1" }));
+
+			expect(await service.tryLinkAppleAccount(7, "a-1")).toBe("linked");
+			expect(userRepository.updateUserAppleId).not.toHaveBeenCalled();
+		});
+
+		it("refuses when the apple id belongs to a different user", async () => {
+			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(repoUser({ id: 8, apple_id: "a-1" }));
+
+			expect(await service.tryLinkAppleAccount(7, "a-1")).toBe("already_linked_to_other");
+			expect(userRepository.updateUserAppleId).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("findOrCreateAppleUser", () => {
+		const identity = {
+			AppleUserId: "a-1",
+			Email: "sean@example.com" as string | null,
+			EmailVerified: true,
+			IsPrivateEmail: false,
+		};
+
+		it("logs in the user matched by apple id", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([
+				repoUser({ id: 8, email: "other@example.com" }),
+				repoUser({ apple_id: "a-1" }),
+			]);
+
+			const outcome = await service.findOrCreateAppleUser(identity, undefined, "Europe/London", false);
+
+			expect(outcome).toEqual({
+				Status: "ok",
+				UserId: 7,
+				Username: "sean",
+				Email: "sean@example.com",
+				EmailVerified: true,
+			});
+			expect(userRepository.updateUserAppleId).not.toHaveBeenCalled();
+			expect(userRepository.createUser).not.toHaveBeenCalled();
+		});
+
+		it("logs in by email match and persists the apple id", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([repoUser()]);
+
+			const outcome = await service.findOrCreateAppleUser(identity, undefined, "Europe/London", false);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 7 });
+			expect(userRepository.updateUserAppleId).toHaveBeenCalledWith(7, "a-1");
+		});
+
+		it("looks up by apple id only when the token has no email", async () => {
+			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(repoUser({ apple_id: "a-1" }));
+
+			const outcome = await service.findOrCreateAppleUser(
+				{ ...identity, Email: null },
+				undefined,
+				"Europe/London",
+				true,
+			);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 7 });
+			expect(userRepository.getUsersByEmailOrAppleId).not.toHaveBeenCalled();
+		});
+
+		it("refuses to sign up when signups are disabled", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([]);
+
+			expect(await service.findOrCreateAppleUser(identity, "Sean L", "Europe/London", false)).toEqual({
+				Status: "signups_disabled",
+			});
+			expect(userRepository.createUser).not.toHaveBeenCalled();
+		});
+
+		it("refuses to sign up when the token has no email", async () => {
+			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(null);
+
+			expect(
+				await service.findOrCreateAppleUser({ ...identity, Email: null }, "Sean L", "Europe/London", true),
+			).toEqual({ Status: "email_missing" });
+		});
+
+		it("signs up with the provided full name", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([]);
+			vi.mocked(userRepository.createUser).mockResolvedValue(99);
+			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue({ id: 42, name: "Europe/London" });
+
+			const outcome = await service.findOrCreateAppleUser(identity, " Sean L ", "Europe/London", true);
+
+			expect(outcome).toEqual({
+				Status: "ok",
+				UserId: 99,
+				Username: "Sean L",
+				Email: "sean@example.com",
+				EmailVerified: true,
+			});
+			expect(userRepository.createUser).toHaveBeenCalledWith({
+				username: "Sean L",
+				email: "sean@example.com",
+				password: undefined,
+				google_id: undefined,
+				apple_id: "a-1",
+				email_verified: true,
+			});
+		});
+
+		it("falls back to the email local part when no name is provided", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([]);
+			vi.mocked(userRepository.createUser).mockResolvedValue(99);
+			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue(null);
+
+			const outcome = await service.findOrCreateAppleUser(
+				{ ...identity, Email: "relay-handle@privaterelay.appleid.com" },
+				undefined,
+				"Europe/London",
+				true,
+			);
+
+			expect(outcome).toMatchObject({ Status: "ok", Username: "relay-handle" });
 		});
 	});
 });
