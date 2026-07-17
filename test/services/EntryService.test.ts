@@ -201,6 +201,7 @@ describe("EntryService", () => {
 				bucketIds: [],
 				description: null,
 				tagIds: [],
+				matchRule: "bucket_or_all_tags",
 			});
 
 			expect(result.EntryCount).toBe(2);
@@ -220,7 +221,7 @@ describe("EntryService", () => {
 				bucketIds: [1, 2],
 				description: "focus",
 				tagIds: [3, 4],
-				requireAllTags: true,
+				matchRule: "bucket_and_all_tags" as const,
 			};
 
 			await service.searchEntries(7, filters);

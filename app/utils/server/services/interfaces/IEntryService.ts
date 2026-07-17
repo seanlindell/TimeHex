@@ -3,6 +3,7 @@ import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
 import type { HourlyHeatmapView } from "~~/shared/types/view/HourlyHeatmapView";
+import type { EntryMatchRule } from "~~/shared/types/entryMatchRule";
 
 /** Query parameters for the entry summary endpoint (any may be absent at runtime). */
 export type SummaryEntriesInput = {
@@ -21,8 +22,8 @@ export type EntrySearchInput = {
   bucketIds: number[];
   description: string | null;
   tagIds: number[];
-  /** When true, entries must carry every tag in tagIds; otherwise any one suffices. */
-  requireAllTags?: boolean;
+  /** How bucketIds and tagIds combine; an empty list drops its side of the rule. */
+  matchRule: EntryMatchRule;
 };
 
 /** Body for creating an entry manually. */

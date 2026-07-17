@@ -1,5 +1,6 @@
 import type { Entry } from "~~/shared/types/repository/Entry";
 import type { bucketTotalType } from "~~/shared/types/bucketTotal.interface";
+import type { EntryMatchRule } from "~~/shared/types/entryMatchRule";
 
 /** An entry joined with its (nullable) time bucket columns. */
 export type EntryWithBucket = {
@@ -22,8 +23,8 @@ export type EntrySearchFilters = {
     bucketIds: number[];
     description: string | null;
     tagIds: number[];
-    /** When true, entries must carry every tag in tagIds; otherwise any one suffices. */
-    requireAllTags?: boolean;
+    /** How bucketIds and tagIds combine; an empty list drops its side of the rule. */
+    matchRule: EntryMatchRule;
 };
 
 export interface IEntryRepository {
