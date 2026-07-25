@@ -53,8 +53,10 @@ pnpm ssl-dev
 ```
 
 This expects `localhost.pem` / `localhost-key.pem` in the project root. Generate
-them with [mkcert](https://github.com/FiloSottile/mkcert) — see
-[this guide](https://www.storyblok.com/faq/setting-up-https-on-localhost-in-nuxt-3).
+them with [mkcert](https://github.com/FiloSottile/mkcert) after installing it:
+```bash
+mkcert localhost
+```
 
 ## Commands
 
