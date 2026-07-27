@@ -41,6 +41,28 @@ swiftlint          # lint
 swiftformat .      # format in place
 ```
 
+## Layout
+
+```
+TimeHex/
+  App/           RootView (auth gate) and the tab shell
+  Auth/          Keychain device-token storage, SessionStore, sign-in screen
+  Models/        Codable mirrors of the API's view/service models
+  Networking/    APIClient, typed errors, environment config, endpoint methods
+  Timezone/      Account-timezone store, day-boundary math, mismatch prompt
+  DesignSystem/  Theme tokens, colour parsing, shared components
+```
+
+The Xcode project uses file-system-synchronized groups, so new `.swift` files
+under `TimeHex/` are picked up automatically — no `project.pbxproj` edits needed.
+
+## Talking to a local server
+
+Debug builds default to `http://localhost:3000`, so `pnpm dev` in the repo root
+is all a simulator needs (loopback requires no App Transport Security
+exception). A physical device can't reach the Mac's loopback — point
+`APIEnvironment.custom` at the Mac's LAN address instead.
+
 ## Identifiers
 
 - Bundle ID: `net.timehex.app` (registered in the Apple Developer portal; never change it)
@@ -50,3 +72,11 @@ swiftformat .      # format in place
 
 - The shared `TimeHex` scheme is checked in (`xcshareddata`); per-user `xcuserdata` is gitignored.
 - Backend API shapes are documented on the web app's `/apidocumentation` page — most models use PascalCase members (`Id`, `TimeBucketId`), and POST responses use the `ActionResult` envelope (`Success`/`Message`/`ResponseObject`).
+- The `Authorization` header carries the **raw** API key — no `Bearer` prefix.
+- Wire timestamps decode as `Double`, never `Int`: they are epoch seconds
+  (except `ApiKeyView.CreatedAt`, which is milliseconds) and some are fractional.
+  Use `Epoch` to convert. See the Phase 2 notes in the roadmap for why.
+- The app target defaults to `MainActor` isolation, so non-UI types (models,
+  networking, day math) are declared `nonisolated`.
+- SwiftLint and SwiftFormat both require trailing commas in multi-line
+  collection literals; `swiftformat .` fixes them for you.

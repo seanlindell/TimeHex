@@ -11,7 +11,7 @@ import SwiftUI
 struct TimeHexApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
         }
     }
 }

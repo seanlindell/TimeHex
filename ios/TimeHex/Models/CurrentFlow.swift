@@ -1,0 +1,74 @@
+//
+//  CurrentFlow.swift
+//  TimeHex
+//
+
+import Foundation
+
+/// The currently running time session, from `GET /api/flow/current`.
+///
+/// Mirrors `shared/types/view/CurrentFlowView.ts`. This endpoint always returns
+/// an object: when nothing is running every field is null and `IsRunning` is
+/// false, so check `isRunning` rather than testing `id` for nil.
+nonisolated struct CurrentFlow: Decodable, Hashable, Sendable {
+    let id: Int?
+    /// Epoch **seconds**.
+    let startTime: Double?
+    /// Seconds elapsed, computed server-side as `now - startTime`. Fractional,
+    /// and stale the moment it arrives — drive the on-screen timer from
+    /// `startDate` instead of counting up from this.
+    let duration: Double?
+    let description: String?
+    let timeBucketId: Int?
+    let timeBucketName: String?
+    let timeBucketCode: String?
+    let timeBucketColor: String?
+    /// Duplicate of `timeBucketCode` kept for the web app's older bindings.
+    let code: String?
+    /// Pre-formatted "Bucket: 1h 2m" summary built server-side.
+    let textVersion: String?
+    let isRunning: Bool
+    /// Tag *ids* only — unlike `Entry.tags`, this is not the expanded tag shape.
+    let tags: [Int]
+
+    enum CodingKeys: String, CodingKey {
+        case id = "Id"
+        case startTime = "StartTime"
+        case duration = "Duration"
+        case description = "Description"
+        case timeBucketId = "TimeBucketId"
+        case timeBucketName = "TimeBucketName"
+        case timeBucketCode = "TimeBucketCode"
+        case timeBucketColor = "TimeBucketColor"
+        case code = "Code"
+        case textVersion = "TextVersion"
+        case isRunning = "IsRunning"
+        case tags = "Tags"
+    }
+
+    var startDate: Date? {
+        startTime.map { Epoch.date(seconds: $0) }
+    }
+
+    /// Elapsed time recomputed against the device clock, so a view can tick
+    /// without refetching.
+    func elapsed(asOf now: Date = Date()) -> TimeInterval? {
+        startDate.map { now.timeIntervalSince($0) }
+    }
+
+    /// The "nothing is running" response, useful for previews and as a default.
+    static let idle = CurrentFlow(
+        id: nil,
+        startTime: nil,
+        duration: nil,
+        description: nil,
+        timeBucketId: nil,
+        timeBucketName: nil,
+        timeBucketCode: nil,
+        timeBucketColor: nil,
+        code: nil,
+        textVersion: nil,
+        isRunning: false,
+        tags: []
+    )
+}

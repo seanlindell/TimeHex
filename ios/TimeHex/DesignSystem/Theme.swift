@@ -1,0 +1,83 @@
+//
+//  Theme.swift
+//  TimeHex
+//
+
+import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
+
+/// Color and typography tokens for the app.
+///
+/// The web app runs Nuxt UI on its stock palette — `primary: green`,
+/// `neutral: slate`, with no overrides in `main.css` or `nuxt.config.ts` — so
+/// "matching TimeHex branding" means matching those defaults. The values below
+/// are Tailwind's green/slate scales, which is what Nuxt UI resolves to.
+///
+/// User-chosen colors (buckets, tags, goals) are *not* in here: those come from
+/// the API as hex strings and go through `Color.bucket(_:)`.
+enum Theme {
+    enum Colors {
+        /// Brand green. The darker 600 step in light mode keeps text legible on
+        /// white; the lighter 400 step avoids the muddiness green-600 has on black.
+        static let primary = adaptive(light: hex(0x16A34A), dark: hex(0x4ADE80))
+        /// For filled surfaces where the primary is the background, not the text.
+        static let primarySurface = adaptive(light: hex(0x22C55E), dark: hex(0x22C55E))
+
+        static let background = adaptive(light: hex(0xFFFFFF), dark: hex(0x020617))
+        /// Cards and rows lifted off the background.
+        static let elevated = adaptive(light: hex(0xF8FAFC), dark: hex(0x0F172A))
+        static let separator = adaptive(light: hex(0xE2E8F0), dark: hex(0x1E293B))
+
+        static let label = adaptive(light: hex(0x0F172A), dark: hex(0xF8FAFC))
+        static let secondaryLabel = adaptive(light: hex(0x475569), dark: hex(0x94A3B8))
+        static let tertiaryLabel = adaptive(light: hex(0x94A3B8), dark: hex(0x64748B))
+
+        static let success = adaptive(light: hex(0x16A34A), dark: hex(0x4ADE80))
+        /// Goals that ran past their maximum.
+        static let over = adaptive(light: hex(0xEA580C), dark: hex(0xFB923C))
+        static let danger = adaptive(light: hex(0xDC2626), dark: hex(0xF87171))
+
+        /// Stand-in for a bucket with no color, or whose stored color is not
+        /// valid CSS hex (see `Color(hex:)`).
+        static let unassignedBucket = adaptive(light: hex(0x94A3B8), dark: hex(0x64748B))
+
+        private static func hex(_ value: UInt32) -> Color {
+            Color(
+                .sRGB,
+                red: Double((value >> 16) & 0xFF) / 255.0,
+                green: Double((value >> 8) & 0xFF) / 255.0,
+                blue: Double(value & 0xFF) / 255.0,
+                opacity: 1
+            )
+        }
+
+        /// Resolves per-trait so light/dark both work without an asset catalog.
+        private static func adaptive(light: Color, dark: Color) -> Color {
+            #if canImport(UIKit)
+                Color(UIColor { traits in
+                    traits.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light)
+                })
+            #else
+                light
+            #endif
+        }
+    }
+
+    enum Typography {
+        /// Elapsed time and durations. Monospaced digits stop the layout from
+        /// jittering as a running timer ticks.
+        static let timer = Font.system(size: 56, weight: .bold, design: .rounded).monospacedDigit()
+        static let duration = Font.system(.body, design: .rounded).monospacedDigit()
+        /// Short bucket/goal codes, which the web renders large and bold.
+        static let code = Font.system(.title3, design: .rounded).weight(.bold)
+        static let sectionTitle = Font.headline
+    }
+
+    enum Metrics {
+        static let cornerRadius: CGFloat = 12
+        static let rowSpacing: CGFloat = 12
+        static let contentPadding: CGFloat = 16
+    }
+}
