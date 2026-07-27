@@ -61,11 +61,25 @@ Every read/write named in Phases 2–6 was mapped to an endpoint. Results:
 
 ## Phase 2 — iOS foundation
 
-- [ ] **API client**: thin URLSession wrapper; base URL config (dev vs prod); `Authorization` header injection; typed errors (401 → sign-out flow, `403` read-only key message).
-- [ ] **Models**: Swift `Codable` structs mirroring the view/service models. Note the API returns **PascalCase** members (`Id`, `TimeBucketId`, …) and some legacy reporting endpoints (`record/*`, `composite/*`, `watch/percentages`) return older camel/snake shapes — model each endpoint from `apidocumentation.vue`, don't assume one convention. Decode `ActionResult<T>` (`Success`/`Message`/`ResponseObject`) as the envelope for all POSTs.
-- [ ] **Auth/session layer**: Keychain storage for the device token; sign-in screen; sign-out (revoke + clear); launch-time auth state.
-- [ ] **Design system**: colors/typography matching TimeHex branding but with native components (no attempt to clone the web UI); dark mode from day one.
-- [ ] **Timezone semantics**: respect the per-user timezone setting (`user/timezone`) for day boundaries, and surface the mismatch prompt behavior the web has (`TimezoneMismatchPrompt`) when device TZ ≠ account TZ.
+- [x] **API client**: thin URLSession wrapper; base URL config (dev vs prod); `Authorization` header injection; typed errors (401 → sign-out flow, `403` read-only key message). (#70)
+- [x] **Models**: Swift `Codable` structs mirroring the view/service models. Note the API returns **PascalCase** members (`Id`, `TimeBucketId`, …) and some legacy reporting endpoints (`record/*`, `composite/*`, `watch/percentages`) return older camel/snake shapes — model each endpoint from `apidocumentation.vue`, don't assume one convention. Decode `ActionResult<T>` (`Success`/`Message`/`ResponseObject`) as the envelope for all POSTs. (#71)
+- [x] **Auth/session layer**: Keychain storage for the device token; sign-in screen; sign-out (revoke + clear); launch-time auth state. (#72)
+- [x] **Design system**: colors/typography matching TimeHex branding but with native components (no attempt to clone the web UI); dark mode from day one. (#73)
+- [x] **Timezone semantics**: respect the per-user timezone setting (`user/timezone`) for day boundaries, and surface the mismatch prompt behavior the web has (`TimezoneMismatchPrompt`) when device TZ ≠ account TZ. (#74)
+
+### Phase 2 notes (2026-07-27, #70–#74)
+
+Conventions the client layer settled on, and the API quirks that forced them:
+
+- **`Authorization` takes the raw key**, with no `Bearer` prefix — `authorizeRequest` SHA-256s the header value as-is. Verified against a dev server: both a missing header and an invalid key return **401** (an invalid key falls through to the session check), so `.unauthorized` is the only credential failure the client needs to model.
+- **Timestamps are not uniform.** Everything time-tracking related is epoch *seconds*; `ApiKeyView.CreatedAt` is epoch *milliseconds* (`Date.now()`). Worse, some seconds values are computed with Luxon's `toSeconds()` and arrive **fractional** — notably `entry/today`, which appends a synthetic entry for the running flow with `EndTime: DateTime.now().toSeconds()`. Swift models therefore decode all wire timestamps as `Double`; an `Int` would throw whenever a flow is running. `Epoch` centralizes the conversions.
+- **Retries are GET-only.** Every mutating endpoint is non-idempotent, so retrying `flow/new` or `entry/create` could duplicate a record.
+- **Rate limits are domain failures**, not HTTP 429 (`auth/token`, `email/startAccountDeletion`), so the client sniffs `ActionResult.Message` rather than the status code.
+- **Bucket/tag/goal colors are free-form CSS strings.** The web writes the color picker's output straight into `color:`, and its "Random Color" button (`Math.random().toString(16)`) drops leading zeros, so roughly 1 in 16 generated colors is an invalid 5-digit hex. `Color(hex:)` accepts the four valid CSS hex forms and returns nil otherwise, falling back to a theme color the way a browser falls back to the inherited one.
+- **No custom brand palette exists** — the web runs Nuxt UI on its stock `primary: green` / `neutral: slate`, so the iOS theme mirrors those Tailwind scales rather than inventing colors.
+- **`http://localhost:3000` needs no ATS exception** (verified with a live round-trip from the simulator), so debug builds point at `pnpm dev` out of the box.
+- **Sign in with Apple** posts the *raw* nonce while handing Apple its SHA-256 hex — `AppleAuthService` re-hashes to compare. The button still needs the **Sign in with Apple capability enabled** on the target before it will work at runtime.
+- The app target sets `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so the networking, model, and timezone-math types are explicitly `nonisolated`; only the stores and views are main-actor bound.
 
 ## Phase 3 — Core tracking MVP
 

@@ -1,0 +1,56 @@
+//
+//  RootView.swift
+//  TimeHex
+//
+
+import SwiftUI
+
+/// Chooses between the sign-in screen and the app shell.
+///
+/// `.restoring` renders a blank branded screen rather than the sign-in form:
+/// reading the Keychain is fast, but showing sign-in first would flash it at
+/// users who are already signed in.
+struct RootView: View {
+    @State private var session = SessionStore()
+    @State private var timeZoneStore = AccountTimeZoneStore()
+
+    var body: some View {
+        Group {
+            switch session.state {
+            case .restoring:
+                launchPlaceholder
+            case .signedOut:
+                SignInView(session: session)
+            case .signedIn:
+                AppShell(session: session, timeZoneStore: timeZoneStore)
+            }
+        }
+        .task(id: session.state) {
+            if session.state == .signedIn {
+                await timeZoneStore.refresh(using: session.client)
+            }
+        }
+        .onAppear {
+            session.restore()
+        }
+        .onChange(of: session.state) { _, newState in
+            // Don't let the next account inherit the previous one's day boundaries.
+            if newState == .signedOut {
+                timeZoneStore.clear()
+            }
+        }
+    }
+
+    private var launchPlaceholder: some View {
+        ZStack {
+            Theme.Colors.background.ignoresSafeArea()
+            Text("TimeHex")
+                .font(.largeTitle.bold())
+                .foregroundStyle(Theme.Colors.primary)
+        }
+    }
+}
+
+#Preview {
+    RootView()
+}

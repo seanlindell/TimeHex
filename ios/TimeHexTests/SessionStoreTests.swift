@@ -1,0 +1,169 @@
+//
+//  SessionStoreTests.swift
+//  TimeHexTests
+//
+
+import Foundation
+import Testing
+@testable import TimeHex
+
+/// #72 acceptance: cold launch routes by stored credentials, and sign-out
+/// revokes the token server-side.
+@Suite("Session store")
+@MainActor
+struct SessionStoreTests {
+    @Test("a cold launch with no stored token lands on sign-in")
+    func restoreSignedOut() {
+        let session = SessionStore(tokenStore: InMemoryDeviceTokenStore())
+
+        #expect(session.state == .restoring)
+        session.restore()
+        #expect(session.state == .signedOut)
+    }
+
+    @Test("a cold launch with a stored token lands signed in")
+    func restoreSignedIn() {
+        let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "abc", apiKeyId: 4))
+        let session = SessionStore(tokenStore: store)
+
+        session.restore()
+
+        #expect(session.state == .signedIn)
+    }
+
+    @Test("a successful sign-in persists both the key and its id")
+    func signInPersistsToken() async {
+        let store = InMemoryDeviceTokenStore()
+        let session = SessionStore(tokenStore: store)
+
+        await session.signIn(email: "sean@example.com", password: "hunter2")
+
+        // The id is what sign-out needs in order to revoke; losing it would
+        // strand the key on the account.
+        #expect(store.load() == DeviceToken(key: "6f1c2e...-uuid", apiKeyId: 4))
+        #expect(session.state == .signedIn)
+        #expect(session.signInError == nil)
+    }
+
+    @Test("bad credentials surface the message and store nothing")
+    func signInFailure() async {
+        let store = InMemoryDeviceTokenStore()
+        let session = SessionStore(tokenStore: store, responder: { _, _ in
+            (.stub(status: 200), Fixtures.data(Fixtures.deviceTokenBadCredentials))
+        })
+        // The sign-in screen is only reachable after restore, so start there.
+        session.restore()
+
+        await session.signIn(email: "sean@example.com", password: "wrong")
+
+        #expect(session.state == .signedOut)
+        #expect(session.signInError == "Invalid credentials")
+        #expect(store.load() == nil)
+    }
+
+    @Test("rate limiting gets its own copy, not the raw developer message")
+    func signInRateLimited() async {
+        let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { _, _ in
+            (.stub(status: 200), Fixtures.data(Fixtures.deviceTokenRateLimited))
+        })
+
+        await session.signIn(email: "sean@example.com", password: "hunter2")
+
+        #expect(session.signInError == "Too many attempts. Wait a minute and try again.")
+    }
+
+    @Test("empty fields are rejected without a network call")
+    func signInValidatesInput() async {
+        let recorder = RequestRecorder()
+        let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { request, _ in
+            _ = recorder.record(request)
+            return (.stub(status: 200), Fixtures.data(Fixtures.deviceTokenSuccess))
+        })
+
+        await session.signIn(email: "   ", password: "")
+
+        #expect(session.signInError == "Enter your email and password.")
+        #expect(recorder.requests.isEmpty)
+    }
+
+    @Test("sign-out revokes the token server-side and clears the Keychain")
+    func signOutRevokes() async {
+        let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "abc", apiKeyId: 4))
+        let recorder = RequestRecorder()
+        let session = SessionStore(tokenStore: store, responder: { request, _ in
+            _ = recorder.record(request)
+            return (.stub(status: 200), Fixtures.data(Fixtures.actionResultNull))
+        })
+        session.restore()
+
+        await session.signOut()
+
+        #expect(recorder.requests.count == 1)
+        #expect(recorder.requests[0].url?.path == "/api/user/deleteApiKey")
+        #expect(store.load() == nil)
+        #expect(session.state == .signedOut)
+    }
+
+    @Test("sign-out still clears locally when the revoke call fails")
+    func signOutWhenOffline() async {
+        let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "abc", apiKeyId: 4))
+        let session = SessionStore(tokenStore: store, responder: { _, _ in
+            throw URLError(.notConnectedToInternet)
+        })
+        session.restore()
+
+        await session.signOut()
+
+        // Otherwise an offline user would be stuck signed in on the device.
+        #expect(store.load() == nil)
+        #expect(session.state == .signedOut)
+    }
+
+    @Test("a 401 on any request drops the dead token and signs out")
+    func unauthorizedForcesSignOut() async {
+        let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "revoked", apiKeyId: 4))
+        let session = SessionStore(tokenStore: store, responder: { _, _ in
+            (.stub(status: 401), Fixtures.data(Fixtures.unauthorizedError))
+        })
+        session.restore()
+        #expect(session.state == .signedIn)
+
+        _ = try? await session.client.buckets()
+
+        #expect(session.state == .signedOut)
+        #expect(store.load() == nil)
+    }
+}
+
+// MARK: - Test seam
+
+extension SessionStore {
+    /// Builds a store whose client is backed by `StubURLProtocol`.
+    ///
+    /// The stub registration outlives the initializer, which is fine for a test
+    /// process: each `SessionStore` gets its own token, so parallel suites can't
+    /// cross-talk.
+    @MainActor
+    convenience init(
+        tokenStore: any DeviceTokenStoring,
+        responder: @escaping @Sendable (URLRequest, Int) throws -> (HTTPURLResponse, Data) = { _, _ in
+            (.stub(status: 200), Fixtures.data(Fixtures.deviceTokenSuccess))
+        }
+    ) {
+        let recorder = RequestRecorder()
+        let token = StubURLProtocol.register { request in
+            let attempt = recorder.record(request)
+            return try responder(request, attempt)
+        }
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubURLProtocol.self]
+        configuration.httpAdditionalHeaders = [StubURLProtocol.tokenHeader: token]
+
+        self.init(
+            tokenStore: tokenStore,
+            environment: .custom(URL(string: "https://stub.timehex.test")!),
+            session: URLSession(configuration: configuration)
+        )
+    }
+}
