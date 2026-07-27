@@ -19,6 +19,7 @@ struct SignInView: View {
     /// Held across the Apple ceremony so the raw value can be posted afterwards.
     @State private var appleRawNonce = ""
     @FocusState private var focusedField: Field?
+    @Environment(\.colorScheme) private var colorScheme
 
     private enum Field {
         case email
@@ -125,7 +126,15 @@ struct SignInView: View {
         } onCompletion: { result in
             handleAppleCompletion(result)
         }
-        .signInWithAppleButtonStyle(.black)
+        // Must invert with the background: a `.black` button on the dark-mode
+        // background is black-on-black and effectively invisible.
+        .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+        // The style is baked into the underlying ASAuthorizationAppleIDButton
+        // when it is created and is *not* re-applied on a trait change, so
+        // toggling appearance while this screen is open would otherwise leave
+        // the old style in place — an invisible button. Keying on the scheme
+        // forces SwiftUI to rebuild it.
+        .id(colorScheme)
         .frame(height: 48)
         .disabled(session.isSigningIn)
     }

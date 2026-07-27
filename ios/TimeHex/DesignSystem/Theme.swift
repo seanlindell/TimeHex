@@ -25,14 +25,20 @@ enum Theme {
         /// For filled surfaces where the primary is the background, not the text.
         static let primarySurface = adaptive(light: hex(0x22C55E), dark: hex(0x22C55E))
 
-        static let background = adaptive(light: hex(0xFFFFFF), dark: hex(0x020617))
+        /// Surfaces and text deliberately track the *system* colors rather than
+        /// Tailwind's slate scale. Native containers (List, NavigationStack, the
+        /// tab bar) paint themselves with system colors, so a hand-picked slate
+        /// put two different blacks in the same app — the sign-in screen on
+        /// slate-950 against a pure-black tab shell. Deferring to the system also
+        /// picks up Increase Contrast and future OS changes for free.
+        static let background = Color(.systemBackground)
         /// Cards and rows lifted off the background.
-        static let elevated = adaptive(light: hex(0xF8FAFC), dark: hex(0x0F172A))
-        static let separator = adaptive(light: hex(0xE2E8F0), dark: hex(0x1E293B))
+        static let elevated = Color(.secondarySystemGroupedBackground)
+        static let separator = Color(.separator)
 
-        static let label = adaptive(light: hex(0x0F172A), dark: hex(0xF8FAFC))
-        static let secondaryLabel = adaptive(light: hex(0x475569), dark: hex(0x94A3B8))
-        static let tertiaryLabel = adaptive(light: hex(0x94A3B8), dark: hex(0x64748B))
+        static let label = Color(.label)
+        static let secondaryLabel = Color(.secondaryLabel)
+        static let tertiaryLabel = Color(.tertiaryLabel)
 
         static let success = adaptive(light: hex(0x16A34A), dark: hex(0x4ADE80))
         /// Goals that ran past their maximum.
