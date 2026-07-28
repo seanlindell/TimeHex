@@ -51,7 +51,7 @@ struct ModelDecodingTests {
 
     // MARK: - Entries
 
-    @Test("entry/today decodes the running flow's fractional EndTime")
+    @Test("entry lists tolerate a fractional EndTime")
     func todayEntries() throws {
         let entries = try decode([Entry].self, Fixtures.todayEntries)
 
@@ -59,9 +59,9 @@ struct ModelDecodingTests {
         #expect(entries[0].tags.count == 1)
         #expect(entries[0].duration == 7200)
 
-        // The regression this fixture exists for: `entry/today` appends an entry
-        // for the running flow with `EndTime: DateTime.now().toSeconds()`, which
-        // is fractional. Decoding into Int would throw here.
+        // Entry timestamps are whole-second columns now that entry lists contain real
+        // entries only, but seconds computed with Luxon's `toSeconds()` are fractional
+        // elsewhere in the API, and decoding those into Int would throw.
         #expect(entries[1].endTime == 1_770_012_345.6789)
         #expect(entries[1].timeBucketId == nil)
         #expect(entries[1].tags.isEmpty)

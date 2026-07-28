@@ -42,9 +42,9 @@ enum Fixtures {
 
     // MARK: - Entries & flow
 
-    /// Second element is the synthetic entry `entry/today` appends for the
-    /// running flow — note the fractional `EndTime`, and that its `Id` is the
-    /// *flow's* id, which can collide with a real entry id.
+    /// Second element has a fractional `EndTime` and null bucket columns. The API no longer
+    /// emits fractional entry timestamps (entry lists used to include the running flow), but
+    /// the fixture is kept so `Entry` stays tolerant of Luxon-computed seconds.
     static let todayEntries = """
     [
       {
