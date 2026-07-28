@@ -8,18 +8,32 @@ import SwiftUI
 /// The signed-in tab shell.
 ///
 /// Tabs are the four surfaces the roadmap builds toward: Track (M3), Goals and
-/// History (M4), Settings (M6). Everything except Settings is a placeholder at
-/// this milestone — the shell, theming, and timezone plumbing are what M2 ships.
+/// History (M4), Settings (M6). Goals and History are still placeholders.
 struct AppShell: View {
     let session: SessionStore
     @Bindable var timeZoneStore: AccountTimeZoneStore
+    let monitor: NetworkMonitor
+
+    /// Owned here rather than inside `TrackView` so switching tabs doesn't throw
+    /// away the loaded day and refetch it.
+    @State private var trackingStore: TrackingStore
+
+    init(session: SessionStore, timeZoneStore: AccountTimeZoneStore, monitor: NetworkMonitor) {
+        self.session = session
+        self.timeZoneStore = timeZoneStore
+        self.monitor = monitor
+        _trackingStore = State(
+            initialValue: TrackingStore(client: session.client, connectivity: monitor)
+        )
+    }
 
     var body: some View {
         TabView {
-            PlaceholderTab(
-                title: "Track",
-                systemImage: "play.circle",
-                detail: "Start and stop flows here. Arriving in iOS M3."
+            TrackView(
+                store: trackingStore,
+                timeZoneStore: timeZoneStore,
+                monitor: monitor,
+                environment: session.client.environment
             )
             .tabItem { Label("Track", systemImage: "play.circle") }
 

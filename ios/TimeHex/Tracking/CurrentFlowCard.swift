@@ -1,0 +1,251 @@
+//
+//  CurrentFlowCard.swift
+//  TimeHex
+//
+
+import SwiftUI
+
+/// The home screen's headline: what's running, and the controls for it.
+///
+/// The three ways to change a running flow are genuinely different operations
+/// server-side, so they are three separate controls rather than one edit sheet:
+///
+/// - **Switch** (`flow/new`) banks the elapsed time as an entry and starts fresh.
+/// - **Adjust** (`flow/replace`) rewrites the flow in place — for a flow started
+///   in the wrong bucket, where the elapsed time should *not* be banked.
+/// - **Split** (`flow/split`) banks time up to a chosen moment and carries on.
+struct CurrentFlowCard: View {
+    let flow: CurrentFlow
+    /// The flow's tags, already expanded from ids by the store.
+    let tags: [Tag]
+    /// The account timezone, so "started at" reads the same as on the web.
+    let timeZone: TimeZone
+    /// Recently used buckets, for the one-tap starts on the idle card.
+    let quickStartBuckets: [Bucket]
+    /// False while a mutation is in flight or the device is offline.
+    let canEdit: Bool
+
+    var onStart: () -> Void
+    var onQuickStart: (Int) -> Void
+    var onSwitch: () -> Void
+    var onAdjust: () -> Void
+    var onSplit: () -> Void
+    var onStop: () -> Void
+    var onEditTags: () -> Void
+
+    var body: some View {
+        Group {
+            if flow.isRunning, let start = flow.startDate {
+                running(start: start)
+            } else {
+                idle
+            }
+        }
+        .padding(Theme.Metrics.contentPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.Colors.elevated, in: RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius)
+                .strokeBorder(borderColor, lineWidth: flow.isRunning ? 2 : 1)
+        )
+    }
+
+    private var borderColor: Color {
+        flow.isRunning ? .bucket(flow.timeBucketColor) : Theme.Colors.separator
+    }
+
+    // MARK: - Running
+
+    private func running(start: Date) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+            HStack(spacing: Theme.Metrics.rowSpacing) {
+                BucketChip(code: flow.timeBucketCode ?? "—", colorHex: flow.timeBucketColor)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(flow.timeBucketName ?? "No bucket")
+                        .font(Theme.Typography.sectionTitle)
+
+                    if let description = flow.description, !description.isEmpty {
+                        Text(description)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.Colors.secondaryLabel)
+                            .lineLimit(2)
+                    }
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            ElapsedTimerText(start: start)
+
+            Text("Started \(start.formatted(clockStyle))")
+                .font(.caption)
+                .foregroundStyle(Theme.Colors.tertiaryLabel)
+
+            tagRow
+
+            runningControls
+        }
+    }
+
+    private var tagRow: some View {
+        Button(action: onEditTags) {
+            HStack(spacing: 6) {
+                Image(systemName: "tag")
+                    .font(.caption)
+                    .foregroundStyle(Theme.Colors.secondaryLabel)
+
+                if tags.isEmpty {
+                    Text("Add tags")
+                        .font(.caption)
+                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) { tagChips }
+                        VStack(alignment: .leading, spacing: 4) { tagChips }
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(!canEdit)
+        .accessibilityLabel(Text(tags.isEmpty ? "Add tags" : "Edit tags"))
+    }
+
+    private var tagChips: some View {
+        ForEach(tags) { tag in
+            TagChip(code: tag.code, colorHex: tag.color)
+        }
+    }
+
+    private var runningControls: some View {
+        HStack(spacing: Theme.Metrics.rowSpacing) {
+            Button(role: .destructive, action: onStop) {
+                Label("Stop", systemImage: "stop.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.Colors.danger)
+
+            Button(action: onSwitch) {
+                Label("Switch", systemImage: "arrow.left.arrow.right")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(Theme.Colors.primary)
+
+            Menu {
+                Button("Adjust timer…", systemImage: "pencil", action: onAdjust)
+                Button("Split timer…", systemImage: "scissors", action: onSplit)
+                Button("Edit tags…", systemImage: "tag", action: onEditTags)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.title2)
+            }
+            .accessibilityLabel(Text("More timer actions"))
+        }
+        .disabled(!canEdit)
+    }
+
+    private var clockStyle: Date.FormatStyle {
+        // Set on the style, not with the `.timeZone()` builder, which appends an
+        // abbreviation instead of changing the zone.
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.timeZone = timeZone
+        return style
+    }
+
+    // MARK: - Idle
+
+    private var idle: some View {
+        VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+            Text("Nothing running")
+                .font(Theme.Typography.sectionTitle)
+                .foregroundStyle(Theme.Colors.secondaryLabel)
+
+            Button(action: onStart) {
+                Label("Start tracking", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .tint(Theme.Colors.primary)
+            .disabled(!canEdit)
+
+            if !quickStartBuckets.isEmpty {
+                Text("Recent")
+                    .font(.caption)
+                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+
+                // One tap, for the buckets this device actually uses.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(quickStartBuckets) { bucket in
+                            Button {
+                                onQuickStart(bucket.id)
+                            } label: {
+                                BucketChip(code: bucket.code, colorHex: bucket.color, size: .compact)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canEdit)
+                            .accessibilityLabel(Text("Start \(bucket.name)"))
+                        }
+                    }
+                }
+                .scrollClipDisabled()
+            }
+        }
+    }
+}
+
+#Preview("Running") {
+    CurrentFlowCard(
+        flow: CurrentFlow(
+            id: 12,
+            startTime: Date().addingTimeInterval(-3725).timeIntervalSince1970,
+            duration: 3725,
+            description: "Wrote the networking layer",
+            timeBucketId: 1,
+            timeBucketName: "Deep Work",
+            timeBucketCode: "DW",
+            timeBucketColor: "#22c55e",
+            code: "DW",
+            textVersion: nil,
+            isRunning: true,
+            tags: [3]
+        ),
+        tags: [Tag(id: 3, name: "focus", code: "focus", color: "#8b5cf6", userId: 7)],
+        timeZone: .current,
+        quickStartBuckets: [],
+        canEdit: true,
+        onStart: {},
+        onQuickStart: { _ in },
+        onSwitch: {},
+        onAdjust: {},
+        onSplit: {},
+        onStop: {},
+        onEditTags: {}
+    )
+    .padding()
+}
+
+#Preview("Idle") {
+    CurrentFlowCard(
+        flow: .idle,
+        tags: [],
+        timeZone: .current,
+        quickStartBuckets: [
+            Bucket(id: 1, name: "Deep Work", code: "DW", color: "#22c55e", userId: 7, deleted: false),
+            Bucket(id: 2, name: "Meetings", code: "MTG", color: "#3b82f6", userId: 7, deleted: false),
+        ],
+        canEdit: true,
+        onStart: {},
+        onQuickStart: { _ in },
+        onSwitch: {},
+        onAdjust: {},
+        onSplit: {},
+        onStop: {},
+        onEditTags: {}
+    )
+    .padding()
+}

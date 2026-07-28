@@ -13,6 +13,9 @@ import SwiftUI
 struct RootView: View {
     @State private var session = SessionStore()
     @State private var timeZoneStore = AccountTimeZoneStore()
+    /// One monitor for the whole app: `NWPathMonitor` reports a device-wide
+    /// condition, and a second instance would only duplicate its callbacks.
+    @State private var monitor = NetworkMonitor()
 
     var body: some View {
         Group {
@@ -22,7 +25,7 @@ struct RootView: View {
             case .signedOut:
                 SignInView(session: session)
             case .signedIn:
-                AppShell(session: session, timeZoneStore: timeZoneStore)
+                AppShell(session: session, timeZoneStore: timeZoneStore, monitor: monitor)
             }
         }
         .task(id: session.state) {
@@ -31,12 +34,15 @@ struct RootView: View {
             }
         }
         .onAppear {
+            monitor.start()
             session.restore()
         }
         .onChange(of: session.state) { _, newState in
-            // Don't let the next account inherit the previous one's day boundaries.
+            // Don't let the next account inherit the previous one's day
+            // boundaries, or its bucket ids in the picker's recents.
             if newState == .signedOut {
                 timeZoneStore.clear()
+                BucketRecents().clear()
             }
         }
     }

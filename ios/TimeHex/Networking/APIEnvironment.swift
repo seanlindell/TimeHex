@@ -35,6 +35,16 @@ nonisolated enum APIEnvironment: Hashable, Sendable {
         baseURL.appendingPathComponent("signup")
     }
 
+    /// Bucket and tag *management* (create, edit, delete) lands in iOS M6; until
+    /// then the pickers link out to the web pages that already do it.
+    var bucketsURL: URL {
+        baseURL.appendingPathComponent("buckets")
+    }
+
+    var tagsURL: URL {
+        baseURL.appendingPathComponent("tags")
+    }
+
     static var `default`: APIEnvironment {
         #if DEBUG
             .development

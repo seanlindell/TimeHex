@@ -70,16 +70,175 @@ extension APIClient {
         try await get("tag/all")
     }
 
-    // MARK: - Flow & entries
+    // MARK: - Flow reads
 
     func currentFlow() async throws -> CurrentFlow {
         try await get("flow/current")
     }
 
-    /// Today's entries in the *account* timezone, including a synthetic entry
-    /// for the running flow (see `Entry.endTime`).
+    // MARK: - Flow control
+
+    /// Starts a flow in `bucketId`.
+    ///
+    /// If a flow is already running the server **saves it as a completed entry
+    /// first**, moves its tags onto that entry, and restarts the same row in the
+    /// new bucket — so this is both "start" and "switch to another bucket".
+    /// Contrast `replaceFlow`, which discards the elapsed time.
+    @discardableResult
+    func startFlow(
+        bucketId: Int,
+        description: String? = nil,
+        tagIds: [Int] = [],
+        startTime: Date? = nil
+    ) async throws -> ActionResult<NoResponseObject> {
+        try await post(
+            "flow/new",
+            body: FlowRequest(
+                timeBucketId: bucketId,
+                description: description,
+                startTime: startTime.map(Epoch.seconds(from:)),
+                newTags: tagIds
+            )
+        )
+    }
+
+    /// Rewrites the running flow in place: the elapsed time carries over and
+    /// nothing is saved as an entry. Use it to fix a flow started in the wrong
+    /// bucket, or to change its description or tags.
+    ///
+    /// Two server-side quirks the caller has to respect: `description` is
+    /// written as-is, so passing nil **clears** the flow's description; and an
+    /// empty `tagIds` leaves the existing tags alone rather than removing them
+    /// (`clearFlowTags` is the only way to remove them all).
+    @discardableResult
+    func replaceFlow(
+        bucketId: Int,
+        description: String?,
+        tagIds: [Int],
+        startTime: Date? = nil
+    ) async throws -> ActionResult<NoResponseObject> {
+        try await post(
+            "flow/replace",
+            body: FlowRequest(
+                timeBucketId: bucketId,
+                description: description,
+                startTime: startTime.map(Epoch.seconds(from:)),
+                newTags: tagIds
+            )
+        )
+    }
+
+    /// Closes the running flow as an entry and starts nothing in its place.
+    @discardableResult
+    func stopFlow() async throws -> ActionResult<NoResponseObject> {
+        try await post("flow/stop")
+    }
+
+    /// Saves everything before `splitPoint` as an entry and keeps the flow
+    /// running from there.
+    ///
+    /// `bucketId` nil keeps the current bucket; unlike `startFlow`, the flow's
+    /// tags are *copied* onto the saved entry rather than moved off the flow.
+    @discardableResult
+    func splitFlow(
+        at splitPoint: Date,
+        bucketId: Int? = nil,
+        description: String? = nil
+    ) async throws -> ActionResult<NoResponseObject> {
+        try await post(
+            "flow/split",
+            body: SplitFlowRequest(
+                splitTimestamp: Epoch.seconds(from: splitPoint),
+                timeBucketId: bucketId,
+                description: description
+            )
+        )
+    }
+
+    /// Adds one tag to the running flow. A tag already on the flow is a no-op.
+    @discardableResult
+    func addTagToFlow(tagId: Int) async throws -> ActionResult<NoResponseObject> {
+        try await post("flow/add-tag", body: FlowTagRequest(tagId: tagId))
+    }
+
+    /// Removes every tag from the running flow.
+    @discardableResult
+    func clearFlowTags() async throws -> ActionResult<NoResponseObject> {
+        try await post("flow/clear-tags")
+    }
+
+    // MARK: - Entries
+
+    /// Today's entries in the *account* timezone.
+    ///
+    /// Real entries only — the running flow is **not** included. (`entry/summary`
+    /// is the endpoint that appends a synthetic entry for it, which matters
+    /// because that row's `Id` is a *flow* id and would address the wrong record
+    /// if it were passed to `entry/edit` or `entry/delete`.)
     func todayEntries() async throws -> [Entry] {
         try await get("entry/today")
+    }
+
+    /// Creates a manual entry. `ResponseObject` is the new entry's id.
+    ///
+    /// The server rejects a non-positive duration, a bucket the account doesn't
+    /// own, and any tag it doesn't own, all as `Success == false`.
+    @discardableResult
+    func createEntry(
+        bucketId: Int,
+        start: Date,
+        end: Date,
+        description: String? = nil,
+        tagIds: [Int] = []
+    ) async throws -> ActionResult<Int> {
+        try await post(
+            "entry/create",
+            body: CreateEntryRequest(
+                timeBucketId: bucketId,
+                startTime: Epoch.seconds(from: start),
+                endTime: Epoch.seconds(from: end),
+                description: description,
+                newTags: tagIds
+            ),
+            expecting: Int.self
+        )
+    }
+
+    /// Edits an entry. Every field except `id` and `tagIds` is optional and a
+    /// nil one leaves the stored value alone; `tagIds` always replaces the
+    /// entry's tags outright, so pass the full set you want.
+    @discardableResult
+    func editEntry(
+        id: Int,
+        bucketId: Int? = nil,
+        start: Date? = nil,
+        end: Date? = nil,
+        description: String? = nil,
+        tagIds: [Int]
+    ) async throws -> ActionResult<NoResponseObject> {
+        try await post(
+            "entry/edit",
+            body: EditEntryRequest(
+                id: id,
+                description: description,
+                timeBucketId: bucketId,
+                startTime: start.map(Epoch.seconds(from:)),
+                endTime: end.map(Epoch.seconds(from:)),
+                newTags: tagIds
+            )
+        )
+    }
+
+    @discardableResult
+    func deleteEntry(id: Int) async throws -> ActionResult<NoResponseObject> {
+        try await post("entry/delete", body: IdRequest(id: id))
+    }
+
+    /// Replaces an entry with two entries meeting at `splitPoint`, both carrying
+    /// the original's bucket, description, and tags.
+    @discardableResult
+    func splitEntry(id: Int, at splitPoint: Date) async throws -> ActionResult<NoResponseObject> {
+        try await post("entry/split", body: SplitEntryRequest(id: id, splitTimestamp: Epoch.seconds(from: splitPoint)))
     }
 
     // MARK: - Goals
@@ -130,4 +289,48 @@ private struct IdRequest: Encodable {
 
 private struct TimezoneRequest: Encodable {
     let timezoneName: String
+}
+
+/// Shared by `flow/new` and `flow/replace`, which take the same body.
+///
+/// Nil members are omitted from the JSON entirely (synthesized `Encodable` uses
+/// `encodeIfPresent`), which is what the endpoints' destructuring expects — an
+/// explicit `null` and a missing key are the same `undefined` to them.
+private struct FlowRequest: Encodable {
+    let timeBucketId: Int
+    let description: String?
+    let startTime: Int?
+    let newTags: [Int]
+}
+
+private struct SplitFlowRequest: Encodable {
+    let splitTimestamp: Int
+    let timeBucketId: Int?
+    let description: String?
+}
+
+private struct FlowTagRequest: Encodable {
+    let tagId: Int
+}
+
+private struct CreateEntryRequest: Encodable {
+    let timeBucketId: Int
+    let startTime: Int
+    let endTime: Int
+    let description: String?
+    let newTags: [Int]
+}
+
+private struct EditEntryRequest: Encodable {
+    let id: Int
+    let description: String?
+    let timeBucketId: Int?
+    let startTime: Int?
+    let endTime: Int?
+    let newTags: [Int]
+}
+
+private struct SplitEntryRequest: Encodable {
+    let id: Int
+    let splitTimestamp: Int
 }
