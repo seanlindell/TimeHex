@@ -410,12 +410,43 @@ describe("EntryService", () => {
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
 		});
 
-		it("creates two entries split at the timestamp, copies tags, and deletes the original", async () => {
+		it("gives each half its own provided bucket and description, copies tags, and deletes the original", async () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: 0, end_time: 100, time_bucket_id: 5, description: "old" }));
 			vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue([{ id: 1, entry_id: 1, tag_id: 3 }]);
 			vi.mocked(entryRepository.createEntry).mockResolvedValueOnce(201).mockResolvedValueOnce(202);
 
-			const result = await service.splitEntry(7, input);
+			const result = await service.splitEntry(7, { ...input, firstDescription: "first", secondDescription: "second" });
+
+			expect(result).toBe(true);
+			// Explicit per-half values win over the original entry's bucket/description.
+			expect(entryRepository.createEntry).toHaveBeenNthCalledWith(1, {
+				user_id: 7,
+				time_bucket_id: 8,
+				description: "first",
+				start_time: 0,
+				end_time: 60,
+			});
+			expect(entryRepository.createEntry).toHaveBeenNthCalledWith(2, {
+				user_id: 7,
+				time_bucket_id: 9,
+				description: "second",
+				start_time: 60,
+				end_time: 100,
+			});
+			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(201, [3]);
+			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(202, [3]);
+			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
+			expect(entryRepository.deleteEntryByIdUnscoped).toHaveBeenCalledWith(1);
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
+			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
+		});
+
+		it("falls back to the original bucket and description for the half that provides neither", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: 0, end_time: 100, time_bucket_id: 5, description: "old" }));
+			vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue([]);
+			vi.mocked(entryRepository.createEntry).mockResolvedValueOnce(201).mockResolvedValueOnce(202);
+
+			const result = await service.splitEntry(7, { id: 1, splitTimestamp: 60, secondTimeBucketId: 9, secondDescription: "second" });
 
 			expect(result).toBe(true);
 			expect(entryRepository.createEntry).toHaveBeenNthCalledWith(1, {
@@ -427,17 +458,11 @@ describe("EntryService", () => {
 			});
 			expect(entryRepository.createEntry).toHaveBeenNthCalledWith(2, {
 				user_id: 7,
-				time_bucket_id: 5,
-				description: "old",
+				time_bucket_id: 9,
+				description: "second",
 				start_time: 60,
 				end_time: 100,
 			});
-			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(201, [3]);
-			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(202, [3]);
-			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
-			expect(entryRepository.deleteEntryByIdUnscoped).toHaveBeenCalledWith(1);
-			expect(transactionManager.run).toHaveBeenCalledTimes(1);
-			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
 		});
 	});
 
