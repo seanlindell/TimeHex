@@ -10,7 +10,6 @@ import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
 import type { EntryTagView } from "~~/shared/types/view/EntryTagView";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
-import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IDayRecordService } from "./interfaces/IDayRecordService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
@@ -22,7 +21,6 @@ interface EntryServiceDependencies {
   tagRepository: ITagRepository;
   bucketRepository: IBucketRepository;
   settingsRepository: ISettingsRepository;
-  flowRepository: IFlowRepository;
   dayRecordService: IDayRecordService;
   transactionManager: ITransactionManager;
 }
@@ -33,16 +31,14 @@ export class EntryService implements IEntryService {
     private tagRepository: ITagRepository;
     private bucketRepository: IBucketRepository;
     private settingsRepository: ISettingsRepository;
-    private flowRepository: IFlowRepository;
     private dayRecordService: IDayRecordService;
     private transactionManager: ITransactionManager;
 
-    constructor({ entryRepository, tagRepository, bucketRepository, settingsRepository, flowRepository, dayRecordService, transactionManager }: EntryServiceDependencies) {
+    constructor({ entryRepository, tagRepository, bucketRepository, settingsRepository, dayRecordService, transactionManager }: EntryServiceDependencies) {
         this.entryRepository = entryRepository;
         this.tagRepository = tagRepository;
         this.bucketRepository = bucketRepository;
         this.settingsRepository = settingsRepository;
-        this.flowRepository = flowRepository;
         this.dayRecordService = dayRecordService;
         this.transactionManager = transactionManager;
     }
@@ -160,29 +156,11 @@ export class EntryService implements IEntryService {
         );
 
         const tagsByEntryId = await this.getTagsByEntryId(entries.map((entry) => entry.id));
-        const views = entries.map((entry) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? []));
 
-        const current = await this.flowRepository.getCurrentFlowWithBucket(userId);
-        if (current != null) {
-            if (baseDate.toFormat("yyyy-MM-dd") == DateTime.now().setZone(finalTimeZone).toFormat("yyyy-MM-dd")) {
-                const flowTagRows = await this.tagRepository.getFlowTagsByFlowId(current.flow.id);
-                const flowTags = await this.tagRepository.getTagsByIds(flowTagRows.map((tag) => tag.tag_id), userId);
-
-                views.push({
-                    Id: current.flow.id,
-                    StartTime: current.flow.start_time,
-                    EndTime: DateTime.now().toSeconds(),
-                    Description: current.flow.description,
-                    TimeBucketId: current.bucket?.id ?? null,
-                    TimeBucketName: current.bucket?.name ?? null,
-                    TimeBucketCode: current.bucket?.code ?? null,
-                    TimeBucketColor: current.bucket?.color ?? null,
-                    Tags: flowTags.map((tag) => ({ Id: tag.id, Name: tag.name, Code: tag.code, Color: tag.color })),
-                });
-            }
-        }
-
-        return views;
+        // Real entries only. The running flow is deliberately not appended here: its id is a
+        // flow id, and callers treat every Id in this list as an entry id (entry/edit,
+        // entry/delete, entry/split). Clients that want to show it fetch flow/current.
+        return entries.map((entry) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? []));
     }
 
     async searchEntries(userId: number, filters: EntrySearchInput): Promise<QueryResultView> {

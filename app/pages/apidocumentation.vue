@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-17</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-28</div>
 		</div>
 
 		<UAlert
@@ -225,7 +225,7 @@
 					<p class="text-sm text-gray-600 dark:text-gray-400">Get entries for a time range</p>
 					<p class="text-sm text-gray-500 dark:text-gray-400">
 						Priority: <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">date</code> → <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">startTime</code>/<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endTime</code> → current day.
-						Includes the running flow if the range covers today.
+						Returns completed entries only — the running flow is never included, even when the range covers today. Use <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">/api/flow/current</code> for that. Every <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">Id</code> is an entry id, safe to pass to the entry edit/split/delete endpoints.
 					</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ entrySummaryQuery }}</pre>

@@ -76,8 +76,8 @@ extension APIClient {
         try await get("flow/current")
     }
 
-    /// Today's entries in the *account* timezone, including a synthetic entry
-    /// for the running flow (see `Entry.endTime`).
+    /// Today's completed entries in the *account* timezone. The running flow is not
+    /// included — fetch it separately with `currentFlow()`.
     func todayEntries() async throws -> [Entry] {
         try await get("entry/today")
     }

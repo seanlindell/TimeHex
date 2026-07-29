@@ -6,7 +6,6 @@ import {
 	mockTagRepository,
 	mockBucketRepository,
 	mockSettingsRepository,
-	mockFlowRepository,
 	mockDayRecordService,
 	mockTransactionManager,
 } from "../helpers/mocks";
@@ -15,7 +14,6 @@ import type { IEntryRepository } from "~~/app/utils/server/repositories/interfac
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
-import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/IDayRecordService";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { Entry as RepositoryEntry } from "~~/shared/types/repository/Entry";
@@ -28,7 +26,6 @@ describe("EntryService", () => {
 	let tagRepository: ITagRepository;
 	let bucketRepository: IBucketRepository;
 	let settingsRepository: ISettingsRepository;
-	let flowRepository: IFlowRepository;
 	let dayRecordService: IDayRecordService;
 	let transactionManager: ITransactionManager;
 	let service: EntryService;
@@ -42,13 +39,11 @@ describe("EntryService", () => {
 		tagRepository = mockTagRepository();
 		bucketRepository = mockBucketRepository();
 		settingsRepository = mockSettingsRepository();
-		flowRepository = mockFlowRepository();
 		dayRecordService = mockDayRecordService();
 		transactionManager = mockTransactionManager();
-		service = new EntryService({ entryRepository, tagRepository, bucketRepository, settingsRepository, flowRepository, dayRecordService, transactionManager });
+		service = new EntryService({ entryRepository, tagRepository, bucketRepository, settingsRepository, dayRecordService, transactionManager });
 
 		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
-		vi.mocked(flowRepository.getCurrentFlowWithBucket).mockResolvedValue(null);
 	});
 
 	afterEach(() => {
@@ -168,21 +163,33 @@ describe("EntryService", () => {
 			expect(entryRepository.getEntriesWithBucketByEndTimeRange).toHaveBeenCalledWith(7, 0, 1000, 30);
 		});
 
-		it("appends the running flow when the base date is today", async () => {
+		it("returns an empty list for today when no entries have been logged", async () => {
+			const today = DateTime.fromMillis(NOW_MS).setZone(ZONE).toFormat("yyyy-MM-dd");
 			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
-			vi.mocked(flowRepository.getCurrentFlowWithBucket).mockResolvedValue({
-				flow: { id: 99, user_id: 7, time_bucket_id: 5, description: "live", start_time: 123 },
-				bucket: { id: 5, name: "Work", code: "W", color: "#f00", user_id: 7, deleted: false },
-			});
 
-			const result = await service.getSummaryEntries(7, {
-				startTime: 0,
-				endTime: 9_999_999_999,
-				minimumDuration: 0,
-			} as never);
+			const result = await service.getSummaryEntries(7, { date: today } as never);
 
-			expect(result).toHaveLength(1);
-			expect(result[0]).toMatchObject({ Id: 99, StartTime: 123, Description: "live", TimeBucketId: 5 });
+			expect(result).toEqual([]);
+		});
+
+		// Regression: the method used to append a synthetic entry for the running flow when the
+		// requested day was today. Its Id was a *flow* id in a list of EntryViews, so clients that
+		// passed it to entry/edit, entry/delete, or entry/split silently addressed an unrelated
+		// real entry. The service no longer reads flow data at all — clients use flow/current.
+		it("returns only real entries for today, never the running flow", async () => {
+			const today = DateTime.fromMillis(NOW_MS).setZone(ZONE).toFormat("yyyy-MM-dd");
+			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, start_time: 10, end_time: 70, time_bucket_id: 5 }),
+			]);
+
+			const result = await service.getSummaryEntries(7, { date: today } as never);
+
+			expect(result.map((entry) => entry.Id)).toEqual([1]);
+			// Every id maps to a row the entry repository returned, so it is safe to send to entry/*.
+			expect(result.every((entry) => entry.Id === 1)).toBe(true);
+			// Timestamps stay whole-second entry columns, never a fractional Luxon toSeconds() value.
+			expect(result.every((entry) => Number.isInteger(entry.EndTime))).toBe(true);
+			expect(tagRepository.getFlowTagsByFlowId).not.toHaveBeenCalled();
 		});
 	});
 
