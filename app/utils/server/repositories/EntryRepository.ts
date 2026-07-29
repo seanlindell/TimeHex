@@ -93,7 +93,7 @@ export class EntryRepository implements IEntryRepository {
             .orderBy(asc(timeEntries.start_time));
     }
 
-    async getEntriesWithBucketAfterEndTime(userId: number, endTime: number): Promise<EntryWithBucket[]> {
+    async getEntriesWithBucketEndingBetween(userId: number, rangeStart: number, rangeEnd: number): Promise<EntryWithBucket[]> {
         return await getDb()
             .select(entryWithBucketColumns)
             .from(timeEntries)
@@ -101,13 +101,14 @@ export class EntryRepository implements IEntryRepository {
             .where(
                 and(
                     eq(timeEntries.user_id, userId),
-                    gt(timeEntries.end_time, endTime),
+                    gt(timeEntries.end_time, rangeStart),
+                    lt(timeEntries.end_time, rangeEnd),
                 ),
             )
             .orderBy(asc(timeEntries.start_time));
     }
 
-    async getEntriesWithBucketAfterStartTime(userId: number, startTime: number): Promise<EntryWithBucket[]> {
+    async getEntriesWithBucketStartingBetween(userId: number, rangeStart: number, rangeEnd: number): Promise<EntryWithBucket[]> {
         return await getDb()
             .select(entryWithBucketColumns)
             .from(timeEntries)
@@ -115,7 +116,8 @@ export class EntryRepository implements IEntryRepository {
             .where(
                 and(
                     eq(timeEntries.user_id, userId),
-                    gt(timeEntries.start_time, startTime),
+                    gt(timeEntries.start_time, rangeStart),
+                    lt(timeEntries.start_time, rangeEnd),
                 ),
             )
             .orderBy(asc(timeEntries.start_time));

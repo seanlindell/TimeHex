@@ -48,9 +48,9 @@ export interface IEntryRepository {
         endTime: number,
     ): Promise<EntryWithBucket[]>;
 
-    getEntriesWithBucketAfterEndTime(userId: number, endTime: number): Promise<EntryWithBucket[]>;
+    getEntriesWithBucketEndingBetween(userId: number, rangeStart: number, rangeEnd: number): Promise<EntryWithBucket[]>;
 
-    getEntriesWithBucketAfterStartTime(userId: number, startTime: number): Promise<EntryWithBucket[]>;
+    getEntriesWithBucketStartingBetween(userId: number, rangeStart: number, rangeEnd: number): Promise<EntryWithBucket[]>;
 
     searchEntriesWithBucket(userId: number, filters: EntrySearchFilters): Promise<EntryWithBucket[]>;
 
