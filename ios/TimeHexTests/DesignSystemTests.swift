@@ -44,6 +44,38 @@ struct ColorHexTests {
     }
 }
 
+/// An entry that crosses midnight has to say so, or it reads as ending before
+/// it started — the common case under the `end_time` split setting.
+@Suite("Day offset marker")
+struct DayOffsetMarkerTests {
+    @Test("a range inside one day gets no marker")
+    func sameDay() {
+        #expect(DayOffsetMarker.text(offset: 0) == nil)
+        #expect(DayOffsetMarker.appended(to: "9:00 AM – 5:00 PM", offset: 0) == "9:00 AM – 5:00 PM")
+    }
+
+    @Test("crossing midnight is marked, signed", arguments: [
+        (1, "+1"), (2, "+2"), (-1, "-1"),
+    ])
+    func crossingMidnight(offset: Int, expected: String) {
+        #expect(DayOffsetMarker.text(offset: offset) == expected)
+    }
+
+    @Test("the marker is appended after the times, not folded into them")
+    func appendedForm() {
+        #expect(DayOffsetMarker.appended(to: "5:45 PM – 12:30 PM", offset: 1) == "5:45 PM – 12:30 PM +1")
+    }
+
+    @Test("VoiceOver hears words rather than a signed number")
+    func spokenForm() {
+        #expect(DayOffsetMarker.spoken("5:45 PM – 12:30 PM", offset: 0) == "5:45 PM – 12:30 PM")
+        #expect(DayOffsetMarker.spoken("5:45 PM – 12:30 PM", offset: 1) == "5:45 PM – 12:30 PM, next day")
+        #expect(DayOffsetMarker.spoken("a – b", offset: 3) == "a – b, 3 days later")
+        #expect(DayOffsetMarker.spoken("a – b", offset: -1) == "a – b, previous day")
+        #expect(DayOffsetMarker.spoken("a – b", offset: -2) == "a – b, 2 days earlier")
+    }
+}
+
 @Suite("Duration formatting")
 struct DurationFormatterTests {
     @Test("matches the web's formatDuration", arguments: [

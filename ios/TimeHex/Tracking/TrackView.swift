@@ -147,6 +147,9 @@ struct TrackView: View {
             } label: {
                 Label("Delete", systemImage: "trash")
             }
+            // The app-wide green accent otherwise wins over the destructive
+            // role's red, leaving Delete and Split identically coloured.
+            .tint(Theme.Colors.danger)
 
             Button {
                 sheet = .splitEntry(entry)
@@ -164,7 +167,7 @@ struct TrackView: View {
             if store.isMutating {
                 ProgressView()
             } else {
-                Button("Add entry", systemImage: "plus") {
+                Button("Add Entry", systemImage: "plus") {
                     sheet = .newEntry
                 }
                 .disabled(!canEdit || store.buckets.isEmpty)

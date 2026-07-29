@@ -82,14 +82,12 @@ struct SplitFlowSheet: View {
 
                 Section {
                     NavigationLink {
-                        BucketPickerView(
+                        BucketPickerDestination(
                             buckets: buckets,
                             selectedId: bucketId,
                             manageURL: manageBucketsURL,
                             onSelect: { bucketId = $0 }
                         )
-                        .navigationTitle("Bucket")
-                        .navigationBarTitleDisplayMode(.inline)
                     } label: {
                         BucketFieldLabel(bucket: selectedBucket)
                     }

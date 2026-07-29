@@ -126,6 +126,36 @@ private struct BucketTile: View {
     }
 }
 
+/// `BucketPickerView` as a pushed destination, for the "which bucket" row in a
+/// form.
+///
+/// Choosing pops back to the form on its own. Without that, the picker sets its
+/// checkmark and just sits there, which reads as nothing having happened — and
+/// it would behave differently from `BucketPickerSheet`, where a tap both
+/// chooses and dismisses.
+struct BucketPickerDestination: View {
+    let buckets: [Bucket]
+    var selectedId: Int?
+    var manageURL: URL?
+    var onSelect: (Int) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        BucketPickerView(
+            buckets: buckets,
+            selectedId: selectedId,
+            manageURL: manageURL,
+            onSelect: { bucketId in
+                onSelect(bucketId)
+                dismiss()
+            }
+        )
+        .navigationTitle("Bucket")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 /// `BucketPickerView` presented on its own, for the one-tap-to-open,
 /// one-tap-to-choose path off the home screen.
 struct BucketPickerSheet: View {

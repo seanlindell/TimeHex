@@ -67,6 +67,12 @@ struct EntryEditorSheet: View {
         tags.filter { draft.tagIds.contains($0.id) }
     }
 
+    /// Just the times — the half of `EntryDraft.isValid` the time section can
+    /// speak to.
+    private var hasValidRange: Bool {
+        draft.start < draft.end
+    }
+
     private var tagSelection: Binding<Set<Int>> {
         Binding(
             get: { Set(draft.tagIds) },
@@ -84,9 +90,13 @@ struct EntryEditorSheet: View {
 
                 if let onDelete {
                     Section {
-                        Button("Delete entry", systemImage: "trash", role: .destructive) {
+                        // `.tint` as well as the destructive role: the role
+                        // reddens the title but leaves the symbol on the app's
+                        // green accent, so delete doesn't read as delete.
+                        Button("Delete Entry", systemImage: "trash", role: .destructive) {
                             isConfirmingDelete = true
                         }
+                        .tint(Theme.Colors.danger)
                         .confirmationDialog(
                             "Delete this entry?",
                             isPresented: $isConfirmingDelete,
@@ -131,14 +141,12 @@ struct EntryEditorSheet: View {
     private var bucketSection: some View {
         Section {
             NavigationLink {
-                BucketPickerView(
+                BucketPickerDestination(
                     buckets: buckets,
                     selectedId: draft.bucketId,
                     manageURL: manageBucketsURL,
                     onSelect: { draft.bucketId = $0 }
                 )
-                .navigationTitle("Bucket")
-                .navigationBarTitleDisplayMode(.inline)
             } label: {
                 BucketFieldLabel(bucket: selectedBucket)
             }
@@ -153,12 +161,15 @@ struct EntryEditorSheet: View {
                 .environment(\.timeZone, timeZone)
 
             LabeledContent("Duration") {
-                Text(draft.isValid ? DurationFormatter.compact(seconds: draft.duration) : "—")
+                // Deliberately *not* `draft.isValid`, which also requires a
+                // bucket: on a new entry that would flag a perfectly good time
+                // range as an error just because nothing is picked yet.
+                Text(hasValidRange ? DurationFormatter.compact(seconds: draft.duration) : "—")
                     .font(Theme.Typography.duration)
-                    .foregroundStyle(draft.isValid ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
+                    .foregroundStyle(hasValidRange ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
             }
         } footer: {
-            if draft.start >= draft.end {
+            if !hasValidRange {
                 Text("An entry has to end after it starts.")
                     .foregroundStyle(Theme.Colors.danger)
             }

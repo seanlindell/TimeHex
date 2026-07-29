@@ -96,7 +96,7 @@ struct CurrentFlowCard: View {
                     .foregroundStyle(Theme.Colors.secondaryLabel)
 
                 if tags.isEmpty {
-                    Text("Add tags")
+                    Text("Add Tags")
                         .font(.caption)
                         .foregroundStyle(Theme.Colors.secondaryLabel)
                 } else {
@@ -109,7 +109,7 @@ struct CurrentFlowCard: View {
         }
         .buttonStyle(.plain)
         .disabled(!canEdit)
-        .accessibilityLabel(Text(tags.isEmpty ? "Add tags" : "Edit tags"))
+        .accessibilityLabel(Text(tags.isEmpty ? "Add Tags" : "Edit Tags"))
     }
 
     private var tagChips: some View {
@@ -123,6 +123,9 @@ struct CurrentFlowCard: View {
             Button(role: .destructive, action: onStop) {
                 Label("Stop", systemImage: "stop.fill")
                     .frame(maxWidth: .infinity)
+                    // Without this the symbol renders in the app's accent
+                    // colour — a green stop square on a red button.
+                    .foregroundStyle(.white)
             }
             .buttonStyle(.borderedProminent)
             .tint(Theme.Colors.danger)
@@ -135,9 +138,9 @@ struct CurrentFlowCard: View {
             .tint(Theme.Colors.primary)
 
             Menu {
-                Button("Adjust timer…", systemImage: "pencil", action: onAdjust)
-                Button("Split timer…", systemImage: "scissors", action: onSplit)
-                Button("Edit tags…", systemImage: "tag", action: onEditTags)
+                Button("Adjust Timer…", systemImage: "pencil", action: onAdjust)
+                Button("Split Timer…", systemImage: "scissors", action: onSplit)
+                Button("Edit Tags…", systemImage: "tag", action: onEditTags)
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.title2)
@@ -164,7 +167,11 @@ struct CurrentFlowCard: View {
                 .foregroundStyle(Theme.Colors.secondaryLabel)
 
             Button(action: onStart) {
-                Label("Start tracking", systemImage: "play.fill")
+                // Text alone, not a `Label`: a Label centres icon and text as
+                // one group, which leaves the words visibly off-centre in a
+                // full-width button. (The play symbol also inherited the accent
+                // colour here, rendering green-on-green.)
+                Text("Start Tracking")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
