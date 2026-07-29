@@ -288,16 +288,16 @@ export class EntryService implements IEntryService {
         await this.transactionManager.run(async () => {
             const newEntryOneId = await this.entryRepository.createEntry({
                 user_id: userId,
-                time_bucket_id: entry.time_bucket_id ?? input.firstTimeBucketId,
-                description: entry.description ?? input.firstDescription ?? null,
+                time_bucket_id: input.firstTimeBucketId ?? entry.time_bucket_id,
+                description: input.firstDescription ?? entry.description ?? null,
                 start_time: entry.start_time,
                 end_time: input.splitTimestamp,
             });
 
             const newEntryTwoId = await this.entryRepository.createEntry({
                 user_id: userId,
-                time_bucket_id: entry.time_bucket_id ?? input.secondTimeBucketId,
-                description: entry.description ?? input.secondDescription ?? null,
+                time_bucket_id: input.secondTimeBucketId ?? entry.time_bucket_id,
+                description: input.secondDescription ?? entry.description ?? null,
                 start_time: input.splitTimestamp,
                 end_time: entry.end_time,
             });
