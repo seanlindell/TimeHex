@@ -169,12 +169,11 @@ extension APIClient {
 
     // MARK: - Entries
 
-    /// Today's entries in the *account* timezone.
+    /// Today's completed entries in the *account* timezone.
     ///
-    /// Real entries only — the running flow is **not** included. (`entry/summary`
-    /// is the endpoint that appends a synthetic entry for it, which matters
-    /// because that row's `Id` is a *flow* id and would address the wrong record
-    /// if it were passed to `entry/edit` or `entry/delete`.)
+    /// Real entries only — no entry endpoint includes the running flow any more,
+    /// so every `Id` here is safe to pass to `entry/edit`, `entry/delete`, and
+    /// `entry/split`. Fetch the flow separately with `currentFlow()`.
     func todayEntries() async throws -> [Entry] {
         try await get("entry/today")
     }

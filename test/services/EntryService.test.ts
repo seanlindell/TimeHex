@@ -6,7 +6,6 @@ import {
 	mockTagRepository,
 	mockBucketRepository,
 	mockSettingsRepository,
-	mockFlowRepository,
 	mockDayRecordService,
 	mockTransactionManager,
 } from "../helpers/mocks";
@@ -15,7 +14,6 @@ import type { IEntryRepository } from "~~/app/utils/server/repositories/interfac
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
-import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/IDayRecordService";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { Entry as RepositoryEntry } from "~~/shared/types/repository/Entry";
@@ -28,7 +26,6 @@ describe("EntryService", () => {
 	let tagRepository: ITagRepository;
 	let bucketRepository: IBucketRepository;
 	let settingsRepository: ISettingsRepository;
-	let flowRepository: IFlowRepository;
 	let dayRecordService: IDayRecordService;
 	let transactionManager: ITransactionManager;
 	let service: EntryService;
@@ -42,13 +39,11 @@ describe("EntryService", () => {
 		tagRepository = mockTagRepository();
 		bucketRepository = mockBucketRepository();
 		settingsRepository = mockSettingsRepository();
-		flowRepository = mockFlowRepository();
 		dayRecordService = mockDayRecordService();
 		transactionManager = mockTransactionManager();
-		service = new EntryService({ entryRepository, tagRepository, bucketRepository, settingsRepository, flowRepository, dayRecordService, transactionManager });
+		service = new EntryService({ entryRepository, tagRepository, bucketRepository, settingsRepository, dayRecordService, transactionManager });
 
 		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
-		vi.mocked(flowRepository.getCurrentFlowWithBucket).mockResolvedValue(null);
 	});
 
 	afterEach(() => {
@@ -168,21 +163,33 @@ describe("EntryService", () => {
 			expect(entryRepository.getEntriesWithBucketByEndTimeRange).toHaveBeenCalledWith(7, 0, 1000, 30);
 		});
 
-		it("appends the running flow when the base date is today", async () => {
+		it("returns an empty list for today when no entries have been logged", async () => {
+			const today = DateTime.fromMillis(NOW_MS).setZone(ZONE).toFormat("yyyy-MM-dd");
 			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
-			vi.mocked(flowRepository.getCurrentFlowWithBucket).mockResolvedValue({
-				flow: { id: 99, user_id: 7, time_bucket_id: 5, description: "live", start_time: 123 },
-				bucket: { id: 5, name: "Work", code: "W", color: "#f00", user_id: 7, deleted: false },
-			});
 
-			const result = await service.getSummaryEntries(7, {
-				startTime: 0,
-				endTime: 9_999_999_999,
-				minimumDuration: 0,
-			} as never);
+			const result = await service.getSummaryEntries(7, { date: today } as never);
 
-			expect(result).toHaveLength(1);
-			expect(result[0]).toMatchObject({ Id: 99, StartTime: 123, Description: "live", TimeBucketId: 5 });
+			expect(result).toEqual([]);
+		});
+
+		// Regression: the method used to append a synthetic entry for the running flow when the
+		// requested day was today. Its Id was a *flow* id in a list of EntryViews, so clients that
+		// passed it to entry/edit, entry/delete, or entry/split silently addressed an unrelated
+		// real entry. The service no longer reads flow data at all — clients use flow/current.
+		it("returns only real entries for today, never the running flow", async () => {
+			const today = DateTime.fromMillis(NOW_MS).setZone(ZONE).toFormat("yyyy-MM-dd");
+			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, start_time: 10, end_time: 70, time_bucket_id: 5 }),
+			]);
+
+			const result = await service.getSummaryEntries(7, { date: today } as never);
+
+			expect(result.map((entry) => entry.Id)).toEqual([1]);
+			// Every id maps to a row the entry repository returned, so it is safe to send to entry/*.
+			expect(result.every((entry) => entry.Id === 1)).toBe(true);
+			// Timestamps stay whole-second entry columns, never a fractional Luxon toSeconds() value.
+			expect(result.every((entry) => Number.isInteger(entry.EndTime))).toBe(true);
+			expect(tagRepository.getFlowTagsByFlowId).not.toHaveBeenCalled();
 		});
 	});
 
@@ -410,12 +417,43 @@ describe("EntryService", () => {
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
 		});
 
-		it("creates two entries split at the timestamp, copies tags, and deletes the original", async () => {
+		it("gives each half its own provided bucket and description, copies tags, and deletes the original", async () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: 0, end_time: 100, time_bucket_id: 5, description: "old" }));
 			vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue([{ id: 1, entry_id: 1, tag_id: 3 }]);
 			vi.mocked(entryRepository.createEntry).mockResolvedValueOnce(201).mockResolvedValueOnce(202);
 
-			const result = await service.splitEntry(7, input);
+			const result = await service.splitEntry(7, { ...input, firstDescription: "first", secondDescription: "second" });
+
+			expect(result).toBe(true);
+			// Explicit per-half values win over the original entry's bucket/description.
+			expect(entryRepository.createEntry).toHaveBeenNthCalledWith(1, {
+				user_id: 7,
+				time_bucket_id: 8,
+				description: "first",
+				start_time: 0,
+				end_time: 60,
+			});
+			expect(entryRepository.createEntry).toHaveBeenNthCalledWith(2, {
+				user_id: 7,
+				time_bucket_id: 9,
+				description: "second",
+				start_time: 60,
+				end_time: 100,
+			});
+			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(201, [3]);
+			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(202, [3]);
+			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
+			expect(entryRepository.deleteEntryByIdUnscoped).toHaveBeenCalledWith(1);
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
+			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
+		});
+
+		it("falls back to the original bucket and description for the half that provides neither", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: 0, end_time: 100, time_bucket_id: 5, description: "old" }));
+			vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue([]);
+			vi.mocked(entryRepository.createEntry).mockResolvedValueOnce(201).mockResolvedValueOnce(202);
+
+			const result = await service.splitEntry(7, { id: 1, splitTimestamp: 60, secondTimeBucketId: 9, secondDescription: "second" });
 
 			expect(result).toBe(true);
 			expect(entryRepository.createEntry).toHaveBeenNthCalledWith(1, {
@@ -427,17 +465,11 @@ describe("EntryService", () => {
 			});
 			expect(entryRepository.createEntry).toHaveBeenNthCalledWith(2, {
 				user_id: 7,
-				time_bucket_id: 5,
-				description: "old",
+				time_bucket_id: 9,
+				description: "second",
 				start_time: 60,
 				end_time: 100,
 			});
-			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(201, [3]);
-			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(202, [3]);
-			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
-			expect(entryRepository.deleteEntryByIdUnscoped).toHaveBeenCalledWith(1);
-			expect(transactionManager.run).toHaveBeenCalledTimes(1);
-			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
 		});
 	});
 

@@ -16,10 +16,10 @@ nonisolated struct Entry: Decodable, Identifiable, Hashable, Sendable {
     let id: Int
     /// Epoch **seconds**. `Double` rather than `Int` on purpose — see `endTime`.
     let startTime: Double
-    /// Epoch **seconds**, and genuinely fractional in one case: `entry/today`
-    /// appends a synthetic entry for the *currently running* flow whose end time
-    /// is `DateTime.now().toSeconds()`. Decoding that into `Int` throws, so any
-    /// response that can include a running flow must use a floating-point type.
+    /// Epoch **seconds**. `Double` is defensive: the entry endpoints return whole-second
+    /// database columns (they no longer append the running flow with a fractional
+    /// `DateTime.now().toSeconds()` end time), but other endpoints still compute seconds
+    /// with Luxon, and decoding a fractional value into `Int` throws.
     let endTime: Double
     let description: String?
     let timeBucketId: Int?

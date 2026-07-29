@@ -7,12 +7,13 @@ import SwiftUI
 
 /// Cuts one entry into two that meet at a chosen moment.
 ///
-/// Only the split point is editable. `entry/split` copies the original's
-/// bucket, description, and tags onto **both** halves and ignores the per-half
-/// bucket fields whenever the entry already has a bucket
-/// (`EntryService.splitEntry` reads `entry.time_bucket_id ?? input.…`), so
-/// offering per-half pickers here would show a choice the server discards. Edit
-/// either half afterwards instead.
+/// Only the split point is editable: both halves inherit the original's bucket,
+/// description, and tags, and editing one afterwards is how you change it.
+///
+/// That was originally forced — `entry/split` discarded per-half buckets when
+/// the entry already had one, so offering pickers would have shown a choice the
+/// server threw away. #110 fixed the precedence, so per-half pickers are now
+/// possible; they're left out here to keep the sheet to one decision.
 struct SplitEntrySheet: View {
     let entry: Entry
     let timeZone: TimeZone
