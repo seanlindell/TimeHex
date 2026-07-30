@@ -217,11 +217,7 @@ struct APIClientTests {
         let request = try #require(api.requests.first)
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
-
-        // URLProtocol exposes a streamed body rather than httpBody.
-        let body = try #require(request.httpBodyStream.map(Data.init(reading:)))
-        let json = try JSONSerialization.jsonObject(with: body) as? [String: Any]
-        #expect(json?["timezoneName"] as? String == "America/Chicago")
+        #expect(request.jsonBody?["timezoneName"] as? String == "America/Chicago")
     }
 
     @Test("user/timezone decodes a bare null body as nil")
@@ -267,24 +263,5 @@ final class Flag: @unchecked Sendable {
 
     var isSet: Bool {
         lock.withLock { value }
-    }
-}
-
-private extension Data {
-    /// Drains a request body stream, which is how `URLProtocol` exposes it.
-    init(reading stream: InputStream) {
-        self.init()
-        stream.open()
-        defer { stream.close() }
-
-        let size = 4096
-        var buffer = [UInt8](repeating: 0, count: size)
-        while stream.hasBytesAvailable {
-            let read = stream.read(&buffer, maxLength: size)
-            if read <= 0 {
-                break
-            }
-            append(buffer, count: read)
-        }
     }
 }

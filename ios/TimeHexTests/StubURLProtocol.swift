@@ -137,3 +137,38 @@ extension HTTPURLResponse {
         HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
     }
 }
+
+extension URLRequest {
+    /// The path a request was sent to, e.g. `/api/flow/new`.
+    var stubPath: String {
+        url?.path ?? ""
+    }
+
+    /// The decoded JSON body.
+    ///
+    /// Reads `httpBodyStream` rather than `httpBody`, because `URLProtocol`
+    /// hands the body over as a stream and leaves `httpBody` nil.
+    var jsonBody: [String: Any]? {
+        guard let stream = httpBodyStream else { return nil }
+        return try? JSONSerialization.jsonObject(with: Data(reading: stream)) as? [String: Any]
+    }
+}
+
+extension Data {
+    /// Drains a request body stream, which is how `URLProtocol` exposes it.
+    init(reading stream: InputStream) {
+        self.init()
+        stream.open()
+        defer { stream.close() }
+
+        let size = 4096
+        var buffer = [UInt8](repeating: 0, count: size)
+        while stream.hasBytesAvailable {
+            let read = stream.read(&buffer, maxLength: size)
+            if read <= 0 {
+                break
+            }
+            append(buffer, count: read)
+        }
+    }
+}

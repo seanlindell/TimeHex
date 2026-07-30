@@ -5,6 +5,40 @@
 
 import SwiftUI
 
+/// Marks a time range whose two ends fall on different days.
+///
+/// Clock times alone make an overnight entry look like a data error — a block
+/// running 5:45 PM to 12:30 PM the next day reads as ending before it started.
+/// That is not an edge case: under the `end_time` split setting an entry is
+/// filed under the day it *ended*, so today's list routinely opens with one
+/// that began yesterday.
+nonisolated enum DayOffsetMarker {
+    /// `+1` for the following day, `-1` for the previous one, nothing for a
+    /// range that stays inside one day. Signed rather than a bare "+1" badge so
+    /// a backwards range (an entry edited to end before it started) is visible
+    /// instead of silently looking normal.
+    static func text(offset: Int) -> String? {
+        guard offset != 0 else { return nil }
+        return offset > 0 ? "+\(offset)" : "\(offset)"
+    }
+
+    static func appended(to range: String, offset: Int) -> String {
+        guard let marker = text(offset: offset) else { return range }
+        return "\(range) \(marker)"
+    }
+
+    /// The same thing in words — "+1" is compact on screen but opaque read out.
+    static func spoken(_ range: String, offset: Int) -> String {
+        switch offset {
+        case 0: range
+        case 1: "\(range), next day"
+        case -1: "\(range), previous day"
+        case let offset where offset > 1: "\(range), \(offset) days later"
+        default: "\(range), \(-offset) days earlier"
+        }
+    }
+}
+
 /// One logged entry: bucket, description, clock range, duration, tags.
 ///
 /// Times are rendered in the **account** timezone passed in, not the device's,
@@ -36,6 +70,8 @@ struct EntryRow: View {
                 Text(timeRange)
                     .font(.caption)
                     .foregroundStyle(Theme.Colors.tertiaryLabel)
+                    // "+1" is compact but opaque read aloud.
+                    .accessibilityLabel(Text(spokenTimeRange))
 
                 if !entry.tags.isEmpty {
                     // Wraps rather than clipping when an entry carries several tags.
@@ -63,12 +99,27 @@ struct EntryRow: View {
     }
 
     private var timeRange: String {
+        DayOffsetMarker.appended(to: clockRange, offset: dayOffset)
+    }
+
+    private var spokenTimeRange: String {
+        DayOffsetMarker.spoken(clockRange, offset: dayOffset)
+    }
+
+    private var clockRange: String {
         // `.timeZone` must be set on the style; the `.timeZone()` *builder*
         // method appends a zone abbreviation instead of changing the zone.
         // `.shortened` keeps the user's 12h/24h locale preference.
         var style = Date.FormatStyle(date: .omitted, time: .shortened)
         style.timeZone = timeZone
         return "\(entry.startDate.formatted(style)) – \(entry.endDate.formatted(style))"
+    }
+
+    /// Calendar days between the two ends, in the **account** timezone — an
+    /// entry crosses midnight where the *user's* day boundary is, not where the
+    /// device's is.
+    private var dayOffset: Int {
+        DayBoundary(timeZone: timeZone).dayOffset(from: entry.startDate, to: entry.endDate)
     }
 }
 

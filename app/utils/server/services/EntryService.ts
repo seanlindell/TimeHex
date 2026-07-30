@@ -107,19 +107,40 @@ export class EntryService implements IEntryService {
         const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
 
         const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
-        const { dayStart } = singleDayTimeStamps(DateTime.now().setZone(finalTimeZone), finalTimeZone);
+        const boundaries = singleDayTimeStamps(DateTime.now().setZone(finalTimeZone), finalTimeZone);
+        // Floored to whole seconds to match the entry columns; `endOf("day")` is
+        // 23:59:59.999, and clamping against it would write a fractional
+        // timestamp into a response whose values are otherwise integers.
+        const dayStart = Math.floor(boundaries.dayStart);
+        const dayEnd = Math.floor(boundaries.dayEnd);
 
         const fillType = userSettings?.entry_fill_type;
 
+        // Bounded at both ends. These queries used to have a lower bound only,
+        // so "today" meant every entry from this morning onwards — a manually
+        // created future entry showed up in today's list and never left it.
         const entries = fillType === "start_time"
-            ? await this.entryRepository.getEntriesWithBucketAfterStartTime(userId, dayStart)
-            : await this.entryRepository.getEntriesWithBucketAfterEndTime(userId, dayStart);
+            ? await this.entryRepository.getEntriesWithBucketStartingBetween(userId, dayStart, dayEnd)
+            // `split_time` splits an entry across the days it touches, so it
+            // wants everything *overlapping* today rather than everything that
+            // ended in it — an entry running past midnight still has time that
+            // belongs to today.
+            : fillType === "split_time"
+                ? await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, dayEnd)
+                : await this.entryRepository.getEntriesWithBucketEndingBetween(userId, dayStart, dayEnd);
 
         const tagsByEntryId = await this.getTagsByEntryId(entries.map((entry) => entry.id));
         const views = entries.map((entry) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? []));
 
-        if (fillType === "split_time" && views.length > 0 && views[0]!.StartTime < dayStart) {
-            views[0]!.StartTime = dayStart;
+        if (fillType === "split_time") {
+            // Clamp both edges, so an entry spanning either midnight is
+            // reported as the part that falls inside today. Only the first and
+            // last rows can be out of range, but clamping all of them costs
+            // nothing and can't miss one.
+            for (const view of views) {
+                if (view.StartTime < dayStart) view.StartTime = dayStart;
+                if (view.EndTime > dayEnd) view.EndTime = dayEnd;
+            }
         }
 
         return views;

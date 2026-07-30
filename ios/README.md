@@ -48,9 +48,12 @@ TimeHex/
   App/           RootView (auth gate) and the tab shell
   Auth/          Keychain device-token storage, SessionStore, sign-in screen
   Models/        Codable mirrors of the API's view/service models
-  Networking/    APIClient, typed errors, environment config, endpoint methods
+  Networking/    APIClient, typed errors, environment config, endpoint methods,
+                 reachability
   Timezone/      Account-timezone store, day-boundary math, mismatch prompt
   DesignSystem/  Theme tokens, colour parsing, shared components
+  Tracking/      The Track tab: TrackingStore, the current-flow screen, today's
+                 entries, and the bucket/tag/entry pickers and editors
 ```
 
 The Xcode project uses file-system-synchronized groups, so new `.swift` files

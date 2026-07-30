@@ -1,0 +1,145 @@
+//
+//  TrackSheet.swift
+//  TimeHex
+//
+
+import SwiftUI
+
+/// Everything the Track tab can present modally.
+///
+/// One enum driving one `.sheet(item:)` rather than a boolean per sheet: on iOS
+/// only one sheet can be up at a time, and separate flags let two of them be
+/// "true" at once, which silently drops the second.
+enum TrackSheet: Identifiable {
+    /// Pick a bucket and start tracking in it.
+    case startFlow
+    /// Pick a bucket to move to — banks the running flow as an entry first.
+    case switchFlow
+    /// Rewrite the running flow in place, keeping its elapsed time.
+    case adjustFlow
+    case splitFlow
+    case flowTags
+    case newEntry
+    case editEntry(Entry)
+    case splitEntry(Entry)
+
+    var id: String {
+        switch self {
+        case .startFlow: "startFlow"
+        case .switchFlow: "switchFlow"
+        case .adjustFlow: "adjustFlow"
+        case .splitFlow: "splitFlow"
+        case .flowTags: "flowTags"
+        case .newEntry: "newEntry"
+        case let .editEntry(entry): "editEntry-\(entry.id)"
+        case let .splitEntry(entry): "splitEntry-\(entry.id)"
+        }
+    }
+}
+
+extension TrackView {
+    @ViewBuilder
+    func sheetContent(for sheet: TrackSheet) -> some View {
+        switch sheet {
+        case .startFlow:
+            // Both go through `flow/new`: with nothing running it starts a
+            // flow, and with one running the server banks it as an entry first.
+            bucketPicker(title: "Start tracking")
+
+        case .switchFlow:
+            bucketPicker(title: "Switch bucket")
+
+        case .adjustFlow:
+            adjustFlowSheet
+
+        case .splitFlow:
+            splitFlowSheet
+
+        case .flowTags:
+            flowTagsSheet
+
+        case .newEntry:
+            entryEditor(mode: .create, draft: .newEntry(previousEnd: store.lastEntryEnd), entry: nil)
+
+        case let .editEntry(entry):
+            entryEditor(mode: .edit, draft: EntryDraft(entry: entry), entry: entry)
+
+        case let .splitEntry(entry):
+            SplitEntrySheet(entry: entry, timeZone: timeZoneStore.timeZone) { splitPoint in
+                Task { await store.splitEntry(id: entry.id, at: splitPoint) }
+            }
+        }
+    }
+
+    private func bucketPicker(title: String) -> some View {
+        BucketPickerSheet(
+            title: title,
+            buckets: store.orderedBuckets,
+            selectedId: store.flow.timeBucketId,
+            manageURL: environment.bucketsURL,
+            onSelect: { bucketId in
+                Task { await store.startFlow(bucketId: bucketId) }
+            }
+        )
+    }
+
+    private var adjustFlowSheet: some View {
+        AdjustFlowSheet(
+            flow: store.flow,
+            buckets: store.orderedBuckets,
+            tags: store.tags,
+            manageBucketsURL: environment.bucketsURL,
+            manageTagsURL: environment.tagsURL,
+            onSave: { bucketId, description, tagIds in
+                Task { await store.adjustFlow(bucketId: bucketId, description: description, tagIds: tagIds) }
+            }
+        )
+    }
+
+    private var splitFlowSheet: some View {
+        SplitFlowSheet(
+            flow: store.flow,
+            buckets: store.orderedBuckets,
+            timeZone: timeZoneStore.timeZone,
+            manageBucketsURL: environment.bucketsURL,
+            onSplit: { splitPoint, bucketId, description in
+                Task { await store.splitFlow(at: splitPoint, bucketId: bucketId, description: description) }
+            }
+        )
+    }
+
+    private var flowTagsSheet: some View {
+        TagPickerSheet(
+            tags: store.tags,
+            initialSelection: store.flow.tags,
+            manageURL: environment.tagsURL,
+            onSave: { tagIds in
+                Task { await store.setFlowTags(tagIds) }
+            }
+        )
+    }
+
+    /// `entry` is nil when adding, which is also what decides whether the form
+    /// offers Delete.
+    private func entryEditor(mode: EntryEditorSheet.Mode, draft: EntryDraft, entry: Entry?) -> some View {
+        EntryEditorSheet(
+            mode: mode,
+            draft: draft,
+            buckets: store.orderedBuckets,
+            tags: store.tags,
+            timeZone: timeZoneStore.timeZone,
+            manageBucketsURL: environment.bucketsURL,
+            manageTagsURL: environment.tagsURL,
+            onSave: { draft in
+                if let entry {
+                    Task { await store.updateEntry(id: entry.id, to: draft) }
+                } else {
+                    Task { await store.createEntry(draft) }
+                }
+            },
+            onDelete: entry.map { entry in
+                { Task { await store.deleteEntry(id: entry.id) } }
+            }
+        )
+    }
+}

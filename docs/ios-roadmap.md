@@ -85,12 +85,25 @@ Conventions the client layer settled on, and the API quirks that forced them:
 
 The smallest app worth using daily: see what's running, start/stop/switch, review today.
 
-- [ ] **Current flow screen** (home): live elapsed timer; start a flow in a bucket (`flow/new`), stop (`flow/stop`), switch bucket (`flow/replace`), split (`flow/split`); add/clear tags on the running flow.
-- [ ] **Bucket picker**: `bucket/all`, colors, favorites/recents ordering for fast starts.
-- [ ] **Today view**: `entry/today` list, edit an entry (times, bucket, tags), delete, split. Entry endpoints return completed entries only, so every row is safely editable; render the running flow from `flow/current` as its own non-editable element, never as a list row. (The web keeps it out of the day list entirely — `CurrentFlow` in `MainHeader` is on every page.)
-- [ ] **Manual entry creation**: add-entry form (bucket, start/end, tags) against the new `entry/create` endpoint.
-- [ ] **Tags**: list and assign existing tags (tag CRUD arrives in Phase 6).
-- [ ] **Pull-to-refresh + basic resilience**: retry on transient failures, offline *detection* with a clear "you're offline" state (true offline queuing is Phase 8).
+- [x] **Current flow screen** (home): live elapsed timer; start a flow in a bucket (`flow/new`), stop (`flow/stop`), switch bucket (`flow/replace`), split (`flow/split`); add/clear tags on the running flow. (#75)
+- [x] **Bucket picker**: `bucket/all`, colors, favorites/recents ordering for fast starts. (#76)
+- [x] **Today view**: `entry/today` list, edit an entry (times, bucket, tags), delete, split. (#77)
+- [x] **Manual entry creation**: add-entry form (bucket, start/end, tags) against the new `entry/create` endpoint. (#78)
+- [x] **Tags**: list and assign existing tags (tag CRUD arrives in Phase 6). (#79)
+- [x] **Pull-to-refresh + basic resilience**: retry on transient failures, offline *detection* with a clear "you're offline" state (true offline queuing is Phase 8). (#80)
+
+### Phase 3 notes (2026-07-28, #75–#80)
+
+Everything lives under `ios/TimeHex/Tracking/`, with one `TrackingStore` behind the Track tab: the running flow, today's entries, buckets, and tags move together, so splitting them per screen would only add cache-invalidation work.
+
+- **No entry endpoint includes the running flow** (as of #112). It used to be appended to `entry/summary`, with the *flow's* id in a list where every other `Id` is an entry id — so a tap-to-edit on that row addressed an unrelated record. Today's list is therefore safe to edit row-by-row, and the flow is rendered from `flow/current` as its own non-editable card. The web does the same, via `CurrentFlow` in `MainHeader`.
+- **Three different "change the running flow" operations**, kept as three controls because they are not interchangeable server-side. **Switch** (`flow/new`) banks the elapsed time as an entry and restarts in the new bucket; **Adjust** (`flow/replace`) rewrites the flow in place and banks nothing; **Split** (`flow/split`) banks up to a chosen moment and carries on. The web draws the same distinction as its "New Timer" / "Adjust Timer" tabs.
+- **Setting a tag selection needs all three tag endpoints.** `flow/add-tag` can only add; `flow/clear-tags` can only remove everything; `flow/replace` can set an arbitrary non-empty set but rewrites the flow's bucket and description on the way through, so the current values have to be sent back with it. `TrackingStore.setFlowTags` picks by delta: empty → clear, pure additions → add-tag per tag, anything with a removal → replace. Note also that `flow/replace` treats an empty `newTags` as "leave them alone", so adjusting a flow down to no tags takes an extra `clear-tags` call.
+- **`entry/edit` replaces tags rather than merging them**, and `description` is `input.description ?? entry.description` — so an empty string is the only way to clear a description, and an omitted `newTags` is a silent "remove every tag". The client always sends both.
+- **`entry/split` used to ignore the per-half bucket and description fields** when the entry already had a bucket, which is why the iOS split sheet offers only a split point and lets both halves inherit the original. #110 fixed the precedence, so per-half pickers are now possible — a small follow-up for whoever wants them.
+- **The elapsed timer is a `TimelineView(.periodic(from: startDate, by: 1))`** that recomputes `now - startTime` every tick rather than incrementing a counter. SwiftUI stops refreshing it in the background and the first frame after returning is already correct, so background/foreground needs no scene-phase handling for the *timer* — the scene-phase hook exists only to re-read what the flow is, in case it changed on the web.
+- **Recents are device-local** (`BucketRecents`, `UserDefaults`), seeded from today's entries on a device that has never started a flow, and cleared at sign-out so the next account doesn't inherit the previous one's bucket ids. There is no recents endpoint, and ordering from `entry/today` alone would leave the picker unordered every morning.
+- **Offline (#80) is detection, not queuing.** `NetworkMonitor` (`NWPathMonitor`) drives a banner and a resync-on-reconnect trigger; a failed load keeps the last good data on screen read-only instead of collapsing to an empty list, and writes are refused outright rather than dropped. **Idempotence audit:** unchanged from Phase 2 — retries stay GET-only, because every write M3 added (`flow/new`, `flow/split`, `entry/create`, `entry/split`) creates a record, and `flow/stop` would bank a second entry. The reconnect trigger is a counter, not the `isOnline` boolean, so two disconnections in a row both fire.
 
 ## Phase 4 — Goals & reporting
 

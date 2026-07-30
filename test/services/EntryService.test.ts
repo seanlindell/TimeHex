@@ -113,36 +113,85 @@ describe("EntryService", () => {
 	});
 
 	describe("getTodayEntries", () => {
+		const dayStart = Math.floor(DateTime.fromMillis(NOW_MS).setZone(ZONE).startOf("day").toSeconds());
+		const dayEnd = Math.floor(DateTime.fromMillis(NOW_MS).setZone(ZONE).endOf("day").toSeconds());
+
 		it("queries by end time when the fill type is end_time", async () => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("end_time"));
-			vi.mocked(entryRepository.getEntriesWithBucketAfterEndTime).mockResolvedValue([]);
+			vi.mocked(entryRepository.getEntriesWithBucketEndingBetween).mockResolvedValue([]);
 
 			await service.getTodayEntries(7);
 
-			expect(entryRepository.getEntriesWithBucketAfterEndTime).toHaveBeenCalledTimes(1);
-			expect(entryRepository.getEntriesWithBucketAfterStartTime).not.toHaveBeenCalled();
+			expect(entryRepository.getEntriesWithBucketEndingBetween).toHaveBeenCalledTimes(1);
+			expect(entryRepository.getEntriesWithBucketStartingBetween).not.toHaveBeenCalled();
 		});
 
 		it("queries by start time when the fill type is start_time", async () => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("start_time"));
-			vi.mocked(entryRepository.getEntriesWithBucketAfterStartTime).mockResolvedValue([]);
+			vi.mocked(entryRepository.getEntriesWithBucketStartingBetween).mockResolvedValue([]);
 
 			await service.getTodayEntries(7);
 
-			expect(entryRepository.getEntriesWithBucketAfterStartTime).toHaveBeenCalledTimes(1);
-			expect(entryRepository.getEntriesWithBucketAfterEndTime).not.toHaveBeenCalled();
+			expect(entryRepository.getEntriesWithBucketStartingBetween).toHaveBeenCalledTimes(1);
+			expect(entryRepository.getEntriesWithBucketEndingBetween).not.toHaveBeenCalled();
 		});
 
-		it("clamps the first entry's start time to the day start when the fill type is split_time", async () => {
-			const dayStart = DateTime.fromMillis(NOW_MS).setZone(ZONE).startOf("day").toSeconds();
+		// The bug: these queries were bounded below only, so "today" meant
+		// everything from this morning onwards and a future-dated entry stayed
+		// in the list permanently.
+		it("bounds the query at both ends of the day, so future entries can't appear", async () => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("end_time"));
+			vi.mocked(entryRepository.getEntriesWithBucketEndingBetween).mockResolvedValue([]);
+
+			await service.getTodayEntries(7);
+
+			expect(entryRepository.getEntriesWithBucketEndingBetween).toHaveBeenCalledWith(7, dayStart, dayEnd);
+		});
+
+		it("bounds the start_time query at both ends too", async () => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("start_time"));
+			vi.mocked(entryRepository.getEntriesWithBucketStartingBetween).mockResolvedValue([]);
+
+			await service.getTodayEntries(7);
+
+			expect(entryRepository.getEntriesWithBucketStartingBetween).toHaveBeenCalledWith(7, dayStart, dayEnd);
+		});
+
+		// split_time attributes an entry to every day it touches, so bounding it
+		// by end time would drop the part of tonight's entry that belongs today.
+		it("asks for everything overlapping the day when the fill type is split_time", async () => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("split_time"));
-			vi.mocked(entryRepository.getEntriesWithBucketAfterEndTime).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
+
+			await service.getTodayEntries(7);
+
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, dayStart, dayEnd);
+			expect(entryRepository.getEntriesWithBucketEndingBetween).not.toHaveBeenCalled();
+		});
+
+		it("clamps an entry that began yesterday to the day start when the fill type is split_time", async () => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("split_time"));
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, start_time: 0, end_time: dayStart + 500, time_bucket_id: 5 }),
 			]);
 
 			const result = await service.getTodayEntries(7);
 
 			expect(result[0]!.StartTime).toBe(dayStart);
+		});
+
+		it("clamps an entry running past midnight to the day end when the fill type is split_time", async () => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("split_time"));
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, start_time: dayEnd - 500, end_time: dayEnd + 5000, time_bucket_id: 5 }),
+			]);
+
+			const result = await service.getTodayEntries(7);
+
+			// Previously only the leading edge was clamped, so tonight's entry
+			// was reported with tomorrow's end time.
+			expect(result[0]!.EndTime).toBe(dayEnd);
+			expect(result[0]!.StartTime).toBe(dayEnd - 500);
 		});
 	});
 

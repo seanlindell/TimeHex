@@ -1,0 +1,201 @@
+//
+//  TrackView.swift
+//  TimeHex
+//
+
+import SwiftUI
+
+/// The Track tab: what's running now, and everything logged today.
+///
+/// Both live on one screen because they are the same question asked twice —
+/// starting or stopping a flow immediately changes today's list, and having to
+/// switch tabs to see the result would make every action feel unconfirmed.
+struct TrackView: View {
+    let store: TrackingStore
+    let timeZoneStore: AccountTimeZoneStore
+    let monitor: NetworkMonitor
+    let environment: APIEnvironment
+
+    @State private var sheet: TrackSheet?
+    @State private var entryPendingDeletion: Entry?
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var timeZone: TimeZone {
+        timeZoneStore.timeZone
+    }
+
+    /// Writes are refused while offline (there is no queue until Phase 8) and
+    /// while another one is in flight, so a double tap can't stop a flow twice.
+    private var canEdit: Bool {
+        !store.isOffline && !store.isMutating
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    statusBanner
+                    flowCard
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+
+                todaySection
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Track")
+            .toolbar { toolbarContent }
+            .refreshable { await store.refresh() }
+            .task { await store.load() }
+            .onChange(of: scenePhase) { _, phase in
+                // The flow may have been started or stopped on the web while the
+                // app was away; the on-screen timer is right either way, but what
+                // it's timing may not be.
+                if phase == .active {
+                    Task { await store.refresh() }
+                }
+            }
+            .onChange(of: monitor.reconnectCount) { _, _ in
+                Task { await store.refresh() }
+            }
+            .sheet(item: $sheet) { sheet in
+                sheetContent(for: sheet)
+            }
+            .alert("Couldn't do that", isPresented: errorAlertBinding) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(store.actionError ?? "")
+            }
+            .confirmationDialog(
+                "Delete this entry?",
+                isPresented: deleteConfirmationBinding,
+                titleVisibility: .visible,
+                presenting: entryPendingDeletion
+            ) { entry in
+                Button("Delete", role: .destructive) {
+                    Task { await store.deleteEntry(id: entry.id) }
+                }
+            } message: { _ in
+                Text("The time it recorded is removed from today's totals and your goals.")
+            }
+        }
+    }
+
+    // MARK: - Sections
+
+    @ViewBuilder
+    private var statusBanner: some View {
+        if store.isOffline {
+            OfflineBanner(hasCachedData: store.hasLoaded)
+        } else if let error = store.loadError {
+            LoadErrorBanner(error: error) { await store.refresh() }
+        }
+    }
+
+    private var flowCard: some View {
+        CurrentFlowCard(
+            flow: store.flow,
+            tags: store.flowTags,
+            timeZone: timeZone,
+            quickStartBuckets: Array(store.orderedBuckets.prefix(4)),
+            canEdit: canEdit,
+            onStart: { sheet = .startFlow },
+            onQuickStart: { bucketId in Task { await store.startFlow(bucketId: bucketId) } },
+            onSwitch: { sheet = .switchFlow },
+            onAdjust: { sheet = .adjustFlow },
+            onSplit: { sheet = .splitFlow },
+            onStop: { Task { await store.stopFlow() } },
+            onEditTags: { sheet = .flowTags }
+        )
+    }
+
+    private var todaySection: some View {
+        Section {
+            if store.entries.isEmpty {
+                Text(store.hasLoaded ? "Nothing tracked yet today." : "Loading today…")
+                    .foregroundStyle(Theme.Colors.secondaryLabel)
+            } else {
+                ForEach(store.entries) { entry in
+                    entryRow(entry)
+                }
+            }
+        } header: {
+            HStack {
+                Text("Today")
+                Spacer()
+                // Ticks once a minute rather than once a second: the total is
+                // rendered to the minute, so a faster cadence would redraw the
+                // header sixty times for every change it can show.
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    Text(DurationFormatter.compact(seconds: store.trackedToday(asOf: context.date)))
+                        .font(Theme.Typography.duration)
+                }
+            }
+        }
+    }
+
+    private func entryRow(_ entry: Entry) -> some View {
+        Button {
+            sheet = .editEntry(entry)
+        } label: {
+            EntryRow(entry: entry, timeZone: timeZone)
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                entryPendingDeletion = entry
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+            // The app-wide green accent otherwise wins over the destructive
+            // role's red, leaving Delete and Split identically coloured.
+            .tint(Theme.Colors.danger)
+
+            Button {
+                sheet = .splitEntry(entry)
+            } label: {
+                Label("Split", systemImage: "scissors")
+            }
+            .tint(Theme.Colors.primary)
+        }
+        .disabled(!canEdit)
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            if store.isMutating {
+                ProgressView()
+            } else {
+                Button("Add Entry", systemImage: "plus") {
+                    sheet = .newEntry
+                }
+                .disabled(!canEdit || store.buckets.isEmpty)
+            }
+        }
+    }
+
+    // MARK: - Bindings
+
+    private var errorAlertBinding: Binding<Bool> {
+        Binding(
+            get: { store.actionError != nil },
+            set: {
+                if !$0 {
+                    store.actionError = nil
+                }
+            }
+        )
+    }
+
+    private var deleteConfirmationBinding: Binding<Bool> {
+        Binding(
+            get: { entryPendingDeletion != nil },
+            set: {
+                if !$0 {
+                    entryPendingDeletion = nil
+                }
+            }
+        )
+    }
+}

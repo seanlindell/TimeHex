@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-28</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-29</div>
 		</div>
 
 		<UAlert
@@ -210,7 +210,7 @@
 				</div>
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Get today's completed entries</p>
-					<p class="text-sm text-gray-500 dark:text-gray-400">Based on your timezone setting. Does not include the running flow.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Bounded to the current day in your timezone setting — entries dated in the future are not included. Which end of an entry decides the day comes from your entry-split setting: <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">end_time</code> and <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">start_time</code> match on that end, while <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">split_time</code> returns anything overlapping today with its <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">StartTime</code>/<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">EndTime</code> clamped to the day. Does not include the running flow.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ entryViewShape }}[]</pre>
 				</div>
