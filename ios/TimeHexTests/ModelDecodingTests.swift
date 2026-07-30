@@ -141,6 +141,132 @@ struct ModelDecodingTests {
         #expect(goals[0].fractionOfMinimum == 1)
     }
 
+    @Test("the asterisk names an override ahead of an added/updated goal")
+    func goalAsteriskPrecedence() throws {
+        let goals = try decode([GoalProgress].self, Fixtures.goalProgress)
+
+        #expect(goals[0].asteriskReason == nil)
+        // The second goal carries both flags; the override wins.
+        #expect(goals[1].goalAddedUpdated)
+        #expect(goals[1].asteriskReason == "Offsite")
+    }
+
+    @Test("a goal added today gets the asterisk with no override")
+    func goalAddedUpdatedAsterisk() throws {
+        let json = Fixtures.goalProgress
+            .replacingOccurrences(of: "\"OverrideId\": null, \"OverrideReason\": null, \"GoalAddedUpdated\": false",
+                                  with: "\"OverrideId\": null, \"OverrideReason\": null, \"GoalAddedUpdated\": true")
+        let goals = try decode([GoalProgress].self, json)
+
+        #expect(goals[0].asteriskReason == "Goal added or updated this day")
+    }
+
+    @Test("a response without GoalAddedUpdated still decodes")
+    func goalProgressFromOlderServer() throws {
+        let goals = try decode([GoalProgress].self, Fixtures.goalProgressWithoutAddedUpdated)
+
+        #expect(goals.count == 1)
+        #expect(goals[0].goalAddedUpdated == false)
+        #expect(goals[0].asteriskReason == nil)
+    }
+
+    // MARK: - Reporting
+
+    @Test("composite/day")
+    func dayComposite() throws {
+        let day = try decode(DayComposite.self, Fixtures.dayComposite)
+
+        #expect(day.entries.count == 3)
+        #expect(day.dayPercentage == 50)
+        #expect(day.trackedTotal == 7200 + 1800 + 900)
+
+        // Only a finished day can produce "fail" — the live endpoints never do.
+        #expect(day.goalStatuses[0].status == .fail)
+        #expect(day.goalStatuses[0].asteriskReason == "Goal added or updated this day")
+    }
+
+    @Test("entries sharing a bucket merge into one doughnut slice, largest first")
+    func dayBucketSlices() throws {
+        let slices = try decode(DayComposite.self, Fixtures.dayComposite).bucketTotals
+
+        #expect(slices.count == 2)
+        #expect(slices[0].bucketId == 1)
+        #expect(slices[0].duration == 9000)
+        // The hard-deleted bucket keeps its time under one "No bucket" slice.
+        #expect(slices[1].bucketId == nil)
+        #expect(slices[1].name == "No bucket")
+        #expect(slices[1].duration == 900)
+    }
+
+    @Test("composite/percentage")
+    func dayPercentage() throws {
+        #expect(try decode(DayPercentage.self, Fixtures.dayPercentage).percentage == 63.4375)
+    }
+
+    @Test("record/days decodes cached, recalculated, and empty days alike")
+    func dayRecords() throws {
+        let records = try decode([DayRecord].self, Fixtures.dayRecords)
+
+        #expect(records.count == 3)
+
+        // Cached rows carry no status, so met/missed is derived from the bounds.
+        #expect(records[0].totalPercentage == 100)
+        #expect(records[0].goalStatuses[0].isMet)
+        #expect(records[0].goalStatuses[0].asteriskReason == nil)
+
+        #expect(records[1].goalStatuses[0].isMet == false)
+        #expect(records[1].goalStatuses[0].asteriskReason == "Travel day")
+
+        // A future day, or one with no goals: nothing to colour a cell with.
+        #expect(records[2].totalPercentage == nil)
+        #expect(records[2].hasData == false)
+    }
+
+    @Test("a goal with neither bound counts as met")
+    func unboundedGoalIsMet() {
+        let goal = DayRecordGoal(
+            goalId: 1, name: "Anything", code: "ANY", color: "#fff",
+            min: nil, max: nil, duration: 0
+        )
+
+        #expect(goal.isMet)
+    }
+
+    @Test("a deleted goal keeps its duration and loses its detail")
+    func deletedGoalInDayRecord() throws {
+        let json = Fixtures.dayRecords
+            .replacingOccurrences(of: "\"name\": \"Focus time\"", with: "\"name\": null")
+            .replacingOccurrences(of: "\"code\": \"FOCUS\"", with: "\"code\": null")
+        let records = try decode([DayRecord].self, json)
+
+        #expect(records[0].goalStatuses[0].name == nil)
+        #expect(records[0].goalStatuses[0].duration == 7800)
+    }
+
+    @Test("entry/heatmap")
+    func hourlyHeatmap() throws {
+        let heatmap = try decode(HourlyHeatmap.self, Fixtures.hourlyHeatmap)
+
+        #expect(heatmap.hasData)
+        #expect(heatmap.bucket(hour: 0)?.name == "Deep Work")
+        #expect(heatmap.bucket(hour: 2)?.name == "Meetings")
+        // Sunday (dayIndex 0), hour 1.
+        #expect(heatmap.bucket(hour: 1, dayIndex: 0)?.id == 1)
+        // Nothing logged in that slot.
+        #expect(heatmap.bucket(hour: 0, dayIndex: 0) == nil)
+        // Out of bounds rather than crashing: the grid isn't always full.
+        #expect(heatmap.bucket(hour: 23) == nil)
+        #expect(heatmap.bucket(hour: 0, dayIndex: 9) == nil)
+    }
+
+    @Test("an untracked range decodes as an empty heatmap, not an error")
+    func emptyHeatmap() throws {
+        let heatmap = try decode(HourlyHeatmap.self, Fixtures.hourlyHeatmapEmpty)
+
+        #expect(heatmap.hasData == false)
+        #expect(heatmap.bucket(hour: 0) == nil)
+    }
+
     // MARK: - Settings & timezone
 
     @Test("user/settings maps both server enums")

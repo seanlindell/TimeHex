@@ -13,7 +13,7 @@ import SwiftUI
 struct ProgressRing: View {
     /// 0...1. Values outside the range are clamped.
     let progress: Double
-    var status: GoalProgress.Status = .incomplete
+    var status: GoalStatusValue = .incomplete
     var colorHex: String?
     var lineWidth: CGFloat = 10
     var label: String?
@@ -25,6 +25,10 @@ struct ProgressRing: View {
     private var tint: Color {
         switch status {
         case .over: Theme.Colors.over
+        // A finished day that never met the goal — a miss, like `.over`, but in
+        // the other direction, so it gets the danger colour rather than the
+        // goal's own.
+        case .fail: Theme.Colors.danger
         case .complete: Color(hex: colorHex) ?? Theme.Colors.success
         case .incomplete: Color(hex: colorHex) ?? Theme.Colors.primary
         }
@@ -57,6 +61,7 @@ struct ProgressRing: View {
     private var accessibilityDescription: String {
         switch status {
         case .over: "Over goal"
+        case .fail: "Goal missed"
         case .complete: "Goal complete"
         case .incomplete: "\(Int(clamped * 100)) percent of goal"
         }

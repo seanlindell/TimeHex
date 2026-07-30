@@ -174,4 +174,87 @@ struct DayBoundaryTests {
         #expect(boundary.dayOffset(from: start, to: date(2026, 3, 9, 12, 0, in: chicago)) == 2)
         #expect(boundary.dayOffset(from: start, to: date(2026, 3, 6, 12, 0, in: chicago)) == -1)
     }
+
+    // MARK: - Day keys (M4 reporting)
+
+    @Test("a day key round-trips back to the same day")
+    func dayKeyRoundTrip() {
+        let boundary = DayBoundary(timeZone: chicago)
+        let instant = date(2026, 7, 30, 23, 30, in: chicago)
+
+        let key = boundary.dayKey(for: instant)
+        let parsed = boundary.date(fromKey: key)
+
+        #expect(parsed == boundary.startOfDay(for: instant))
+        #expect(parsed.map(boundary.dayKey(for:)) == "2026-07-30")
+    }
+
+    @Test("a key on a day that has no midnight still parses")
+    func dayKeyWithoutMidnight() throws {
+        let santiago = try #require(TimeZone(identifier: "America/Santiago"))
+        let boundary = DayBoundary(timeZone: santiago)
+
+        let parsed = try #require(boundary.date(fromKey: "2026-09-06"))
+
+        #expect(boundary.dayKey(for: parsed) == "2026-09-06")
+    }
+
+    @Test("a malformed or impossible key is rejected rather than rolled over")
+    func invalidDayKeys() {
+        let boundary = DayBoundary(timeZone: chicago)
+
+        #expect(boundary.date(fromKey: "not-a-date") == nil)
+        #expect(boundary.date(fromKey: "2026-07") == nil)
+        // Foundation would happily roll this to March 3rd.
+        #expect(boundary.date(fromKey: "2026-02-31") == nil)
+        #expect(boundary.date(fromKey: "2026-13-01") == nil)
+    }
+
+    @Test("shifting a key crosses months and DST correctly")
+    func shiftingDayKeys() {
+        let boundary = DayBoundary(timeZone: chicago)
+
+        #expect(boundary.key("2026-07-31", shiftedBy: 1) == "2026-08-01")
+        #expect(boundary.key("2026-01-01", shiftedBy: -1) == "2025-12-31")
+        // Across the 23-hour spring-forward day.
+        #expect(boundary.key("2026-03-07", shiftedBy: 2) == "2026-03-09")
+        #expect(boundary.key("nonsense", shiftedBy: 1) == nil)
+    }
+
+    // MARK: - Month grid
+
+    @Test("the month grid starts on a Sunday and runs whole weeks")
+    func monthGrid() {
+        let boundary = DayBoundary(timeZone: chicago)
+        // July 2026 starts on a Wednesday and has 31 days: 3 leading + 31 = 34,
+        // padded to 35 cells.
+        let days = boundary.monthGridDays(containing: date(2026, 7, 15, 12, 0, in: chicago))
+
+        #expect(days.count == 35)
+        #expect(boundary.dayKey(for: days[0]) == "2026-06-28")
+        #expect(boundary.dayKey(for: days[34]) == "2026-08-01")
+    }
+
+    @Test("a month starting on a Sunday needs no leading padding")
+    func monthGridStartingSunday() {
+        let boundary = DayBoundary(timeZone: chicago)
+        // February 2026 starts on a Sunday and has 28 days: exactly 4 weeks.
+        let days = boundary.monthGridDays(containing: date(2026, 2, 10, 12, 0, in: chicago))
+
+        #expect(days.count == 28)
+        #expect(boundary.dayKey(for: days[0]) == "2026-02-01")
+        #expect(boundary.dayKey(for: days[27]) == "2026-02-28")
+    }
+
+    @Test("month arithmetic clamps rather than overflowing a short month")
+    func monthShifting() {
+        let boundary = DayBoundary(timeZone: chicago)
+        let july = boundary.startOfMonth(for: date(2026, 7, 31, 12, 0, in: chicago))
+
+        #expect(boundary.dayKey(for: july) == "2026-07-01")
+        #expect(boundary.dayKey(for: boundary.month(containing: july, shiftedBy: -5)) == "2026-02-01")
+        #expect(boundary.dayKey(for: boundary.month(containing: july, shiftedBy: 6)) == "2027-01-01")
+        #expect(boundary.isSameMonth(july, date(2026, 7, 20, 3, 0, in: chicago)))
+        #expect(boundary.isSameMonth(july, date(2026, 8, 1, 3, 0, in: chicago)) == false)
+    }
 }

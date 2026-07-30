@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-29</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-30</div>
 		</div>
 
 		<UAlert
@@ -1017,6 +1017,7 @@ const goalProgressShape = `{
   FormattedDuration: string
   OverrideId: number | null      // Set when a goal override applies today
   OverrideReason: string | null
+  GoalAddedUpdated: boolean      // True when the goal was added or updated today
 }`;
 
 const goalOverrideShape = `{
