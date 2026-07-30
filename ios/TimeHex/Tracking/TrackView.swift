@@ -15,9 +15,13 @@ struct TrackView: View {
     let timeZoneStore: AccountTimeZoneStore
     let monitor: NetworkMonitor
     let environment: APIEnvironment
+    /// Only needed to build a `DayDetailStore` for the day-summary push.
+    let session: SessionStore
 
     @State private var sheet: TrackSheet?
     @State private var entryPendingDeletion: Entry?
+    /// The day whose summary is pushed, as a `yyyy-MM-dd` key.
+    @State private var selectedDay: String?
     @Environment(\.scenePhase) private var scenePhase
 
     private var timeZone: TimeZone {
@@ -77,6 +81,16 @@ struct TrackView: View {
                 }
             } message: { _ in
                 Text("The time it recorded is removed from today's totals and your goals.")
+            }
+            .navigationDestination(item: $selectedDay) { day in
+                DayDetailView(
+                    dayKey: day,
+                    client: session.client,
+                    connectivity: monitor,
+                    timeZone: timeZone,
+                    onSelectDay: { selectedDay = $0 }
+                )
+                .id(day)
             }
         }
     }
@@ -163,6 +177,15 @@ struct TrackView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
+        // Today's own detail screen — the same one History pushes, so goal
+        // outcomes and the bucket split are one tap away from where the user
+        // already is rather than two tabs over.
+        ToolbarItem(placement: .topBarLeading) {
+            Button("Day summary", systemImage: "chart.pie") {
+                selectedDay = DayBoundary(timeZone: timeZone).dayKey(for: Date())
+            }
+        }
+
         ToolbarItem(placement: .topBarTrailing) {
             if store.isMutating {
                 ProgressView()

@@ -65,6 +65,81 @@ nonisolated struct DayBoundary: Equatable, Sendable {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
+    /// Parses a `yyyy-MM-dd` key back into the first instant of that day.
+    ///
+    /// The inverse of `dayKey(for:)`, and built from components for the same
+    /// reasons. Returns nil for a key that isn't three numeric parts or doesn't
+    /// name a real date.
+    func date(fromKey key: String) -> Date? {
+        let parts = key.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2])
+        else {
+            return nil
+        }
+
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = day
+        // Midday, not midnight: on a spring-forward day midnight may not exist
+        // in this zone, and `startOfDay` then walks it to the real first instant.
+        components.hour = 12
+
+        guard let noon = calendar.date(from: components),
+              // Rejects a rolled-over date like 2026-02-31 → 2026-03-03.
+              calendar.component(.month, from: noon) == month,
+              calendar.component(.day, from: noon) == day
+        else {
+            return nil
+        }
+        return startOfDay(for: noon)
+    }
+
+    /// The key `days` days away from `key`, or nil when `key` is unparseable.
+    func key(_ key: String, shiftedBy days: Int) -> String? {
+        guard let date = date(fromKey: key),
+              let shifted = calendar.date(byAdding: .day, value: days, to: date)
+        else {
+            return nil
+        }
+        return dayKey(for: shifted)
+    }
+
+    /// Every day the month containing `date` occupies in a Sunday-first grid,
+    /// padded out with the neighbouring months' days to whole weeks.
+    ///
+    /// Matches the web calendar's shape, which always starts on the Sunday on
+    /// or before the 1st and runs whole weeks.
+    func monthGridDays(containing date: Date) -> [Date] {
+        let firstOfMonth = startOfMonth(for: date)
+        // `weekday` is 1-based from Sunday, so this is the offset back to it.
+        let leading = calendar.component(.weekday, from: firstOfMonth) - 1
+        guard let gridStart = calendar.date(byAdding: .day, value: -leading, to: firstOfMonth) else { return [] }
+
+        let daysInMonth = calendar.range(of: .day, in: .month, for: firstOfMonth)?.count ?? 31
+        let cellCount = Int((Double(daysInMonth + leading) / 7).rounded(.up)) * 7
+
+        return (0 ..< cellCount).compactMap {
+            calendar.date(byAdding: .day, value: $0, to: gridStart)
+        }
+    }
+
+    /// First instant of the month containing `date`.
+    func startOfMonth(for date: Date) -> Date {
+        let parts = calendar.dateComponents([.year, .month], from: date)
+        return calendar.date(from: parts).map(startOfDay(for:)) ?? startOfDay(for: date)
+    }
+
+    /// The month `months` months away from the one containing `date`.
+    func month(containing date: Date, shiftedBy months: Int) -> Date {
+        calendar.date(byAdding: .month, value: months, to: startOfMonth(for: date)) ?? date
+    }
+
+    func isSameMonth(_ lhs: Date, _ rhs: Date) -> Bool {
+        calendar.isDate(lhs, equalTo: rhs, toGranularity: .month)
+    }
+
     func isSameDay(_ lhs: Date, _ rhs: Date) -> Bool {
         calendar.isDate(lhs, inSameDayAs: rhs)
     }

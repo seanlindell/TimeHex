@@ -115,15 +115,136 @@ enum Fixtures {
         "GoalId": 5, "Name": "Focus time", "Code": "FOCUS", "Color": "#22c55e",
         "Min": 7200, "Max": null, "Status": "incomplete",
         "Duration": 3600, "FormattedDuration": "1:00:00",
-        "OverrideId": null, "OverrideReason": null
+        "OverrideId": null, "OverrideReason": null, "GoalAddedUpdated": false
       },
       {
         "GoalId": 6, "Name": "Meetings cap", "Code": "MTG", "Color": "#3b82f6",
         "Min": null, "Max": 3600, "Status": "over",
         "Duration": 5400, "FormattedDuration": "1:30:00",
-        "OverrideId": 2, "OverrideReason": "Offsite"
+        "OverrideId": 2, "OverrideReason": "Offsite", "GoalAddedUpdated": true
       }
     ]
+    """
+
+    /// What a server predating `GoalAddedUpdated` answers with — the field has
+    /// to default rather than fail the whole response.
+    static let goalProgressWithoutAddedUpdated = """
+    [
+      {
+        "GoalId": 5, "Name": "Focus time", "Code": "FOCUS", "Color": "#22c55e",
+        "Min": 7200, "Max": null, "Status": "incomplete",
+        "Duration": 3600, "FormattedDuration": "1:00:00",
+        "OverrideId": null, "OverrideReason": null
+      }
+    ]
+    """
+
+    // MARK: - Reporting
+
+    /// `composite/day`. Members are camelCase and entries snake_case here,
+    /// unlike the PascalCase view models — see `DayComposite`. Two entries
+    /// share a bucket so the doughnut has something to merge, and one has null
+    /// bucket columns (its bucket was hard-deleted).
+    static let dayComposite = """
+    {
+      "entries": [
+        {
+          "id": 41, "start_time": 1770000000, "end_time": 1770007200,
+          "description": "Wrote the networking layer",
+          "time_bucket_id": 1, "time_bucket_name": "Deep Work",
+          "time_bucket_code": "DW", "time_bucket_color": "#22c55e",
+          "formatted_duration": null
+        },
+        {
+          "id": 42, "start_time": 1770010000, "end_time": 1770011800,
+          "description": null,
+          "time_bucket_id": 1, "time_bucket_name": "Deep Work",
+          "time_bucket_code": "DW", "time_bucket_color": "#22c55e",
+          "formatted_duration": null
+        },
+        {
+          "id": 43, "start_time": 1770012000, "end_time": 1770012900,
+          "description": null,
+          "time_bucket_id": null, "time_bucket_name": null,
+          "time_bucket_code": null, "time_bucket_color": null,
+          "formatted_duration": null
+        }
+      ],
+      "goalStatuses": [
+        {
+          "goalId": 5, "name": "Focus time", "code": "FOCUS", "color": "#22c55e",
+          "min": 7200, "max": null, "status": "fail", "complete": false,
+          "duration": 3600, "formattedDuration": "1:00:00",
+          "overrideId": null, "overrideReason": null, "goalAddedUpdated": true
+        }
+      ],
+      "dayPercentage": 50
+    }
+    """
+
+    static let dayPercentage = """
+    { "percentage": 63.4375 }
+    """
+
+    /// `record/days`, three days: one cached (no `status`/`formattedDuration`,
+    /// and a `weight` that arrives as a string), one recalculated (the full
+    /// superset), and one with nothing to report.
+    static let dayRecords = """
+    [
+      {
+        "totalPercentage": 100,
+        "goalStatuses": [
+          {
+            "goalId": 5, "name": "Focus time", "code": "FOCUS", "color": "#22c55e",
+            "weight": "1", "min": 7200, "max": null, "duration": 7800,
+            "overrideId": null, "overrideReason": null, "goalAddedUpdated": false
+          }
+        ]
+      },
+      {
+        "totalPercentage": 41.66,
+        "goalStatuses": [
+          {
+            "goalId": 5, "name": "Focus time", "code": "FOCUS", "color": "#22c55e",
+            "weight": 1, "min": 7200, "max": null, "status": "fail", "complete": false,
+            "duration": 3000, "formattedDuration": "50:00",
+            "overrideId": 9, "overrideReason": "Travel day", "goalAddedUpdated": false
+          }
+        ]
+      },
+      { "totalPercentage": null, "goalStatuses": [] }
+    ]
+    """
+
+    /// `entry/heatmap`, trimmed to three hours per row for readability — the
+    /// real response is always 24. Decoding must not assume a full grid.
+    static let hourlyHeatmap = """
+    {
+      "Buckets": [
+        { "Id": 1, "Name": "Deep Work", "Color": "#22c55e" },
+        { "Id": 2, "Name": "Meetings", "Color": "#3b82f6" }
+      ],
+      "Weekly": [
+        [null, 1, 2],
+        [1, 1, null],
+        [null, null, null],
+        [2, null, 1],
+        [null, 1, 1],
+        [1, null, null],
+        [null, null, null]
+      ],
+      "Combined": [1, 1, 2]
+    }
+    """
+
+    /// An untracked range: a full grid of nulls and no buckets, which is what
+    /// the endpoint answers with rather than an error.
+    static let hourlyHeatmapEmpty = """
+    {
+      "Buckets": [],
+      "Weekly": [[null],[null],[null],[null],[null],[null],[null]],
+      "Combined": [null]
+    }
     """
 
     // MARK: - Settings & timezone

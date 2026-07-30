@@ -8,15 +8,18 @@ import SwiftUI
 /// The signed-in tab shell.
 ///
 /// Tabs are the four surfaces the roadmap builds toward: Track (M3), Goals and
-/// History (M4), Settings (M6). Goals and History are still placeholders.
+/// History (M4), Settings (M6, still minimal).
 struct AppShell: View {
     let session: SessionStore
     @Bindable var timeZoneStore: AccountTimeZoneStore
     let monitor: NetworkMonitor
 
-    /// Owned here rather than inside `TrackView` so switching tabs doesn't throw
-    /// away the loaded day and refetch it.
+    /// Stores are owned here rather than inside their screens so switching tabs
+    /// doesn't throw away loaded data and refetch it — `record/days` in
+    /// particular is expensive enough that a tab switch shouldn't trigger it.
     @State private var trackingStore: TrackingStore
+    @State private var goalStore: GoalProgressStore
+    @State private var historyStore: HistoryStore
 
     init(session: SessionStore, timeZoneStore: AccountTimeZoneStore, monitor: NetworkMonitor) {
         self.session = session
@@ -24,6 +27,16 @@ struct AppShell: View {
         self.monitor = monitor
         _trackingStore = State(
             initialValue: TrackingStore(client: session.client, connectivity: monitor)
+        )
+        _goalStore = State(
+            initialValue: GoalProgressStore(client: session.client, connectivity: monitor)
+        )
+        _historyStore = State(
+            initialValue: HistoryStore(
+                client: session.client,
+                connectivity: monitor,
+                timeZone: timeZoneStore.timeZone
+            )
         )
     }
 
@@ -33,21 +46,19 @@ struct AppShell: View {
                 store: trackingStore,
                 timeZoneStore: timeZoneStore,
                 monitor: monitor,
-                environment: session.client.environment
+                environment: session.client.environment,
+                session: session
             )
             .tabItem { Label("Track", systemImage: "play.circle") }
 
-            PlaceholderTab(
-                title: "Goals",
-                systemImage: "target",
-                detail: "Today's goal progress. Arriving in iOS M4."
-            )
-            .tabItem { Label("Goals", systemImage: "target") }
+            GoalsView(store: goalStore, timeZoneStore: timeZoneStore, monitor: monitor)
+                .tabItem { Label("Goals", systemImage: "target") }
 
-            PlaceholderTab(
-                title: "History",
-                systemImage: "calendar",
-                detail: "Past days and totals. Arriving in iOS M4."
+            HistoryView(
+                store: historyStore,
+                session: session,
+                timeZoneStore: timeZoneStore,
+                monitor: monitor
             )
             .tabItem { Label("History", systemImage: "calendar") }
 
@@ -56,24 +67,6 @@ struct AppShell: View {
         }
         .tint(Theme.Colors.primary)
         .timezoneMismatchPrompt(store: timeZoneStore, client: session.client)
-    }
-}
-
-/// Stand-in for a tab whose screen lands in a later milestone.
-private struct PlaceholderTab: View {
-    let title: String
-    let systemImage: String
-    let detail: String
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView {
-                Label(title, systemImage: systemImage)
-            } description: {
-                Text(detail)
-            }
-            .navigationTitle(title)
-        }
     }
 }
 

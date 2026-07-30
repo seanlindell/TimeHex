@@ -240,10 +240,60 @@ extension APIClient {
         try await post("entry/split", body: SplitEntryRequest(id: id, splitTimestamp: Epoch.seconds(from: splitPoint)))
     }
 
+    /// Entries for one day (`yyyy-MM-dd` in the **account** timezone), with
+    /// tags — the same shape as `todayEntries()`.
+    ///
+    /// Which day an entry lands in is decided by the account's entry-split
+    /// setting server-side, so this is not simply "entries whose start time is
+    /// that day".
+    func entries(onDay day: String) async throws -> [Entry] {
+        try await get("entry/summary", query: [URLQueryItem(name: "date", value: day)])
+    }
+
     // MARK: - Goals
 
+    /// Today's per-goal progress, **including** the running flow's elapsed time.
     func goalProgress() async throws -> [GoalProgress] {
         try await get("goal/progress")
+    }
+
+    // MARK: - Reporting
+
+    /// One day's report: its entries, per-goal statuses, and overall percentage.
+    ///
+    /// `day` is `yyyy-MM-dd` in the account timezone. An unparseable date comes
+    /// back as a bare `null` with HTTP 200, hence the optional.
+    func dayComposite(day: String) async throws -> DayComposite? {
+        try await get(
+            "composite/day",
+            query: [URLQueryItem(name: "date", value: day)],
+            as: DayComposite?.self
+        )
+    }
+
+    /// Today's overall goal-completion percentage — the number the web
+    /// dashboard's "Goal Progress" circle shows.
+    func todayPercentage() async throws -> Double {
+        try await get("composite/percentage", as: DayPercentage.self).percentage
+    }
+
+    /// Cached goal summaries for every day from `start` to `end` inclusive.
+    ///
+    /// The response carries no dates: it is one element per day in order, so
+    /// the caller has to pair it back up with the days it asked for.
+    func dayRecords(from start: String, to end: String) async throws -> [DayRecord] {
+        try await get("record/days", query: [
+            URLQueryItem(name: "startDate", value: start),
+            URLQueryItem(name: "endDate", value: end),
+        ])
+    }
+
+    /// The most-tracked bucket per hour across a date range.
+    func hourlyHeatmap(from start: String, to end: String) async throws -> HourlyHeatmap {
+        try await get("entry/heatmap", query: [
+            URLQueryItem(name: "startDate", value: start),
+            URLQueryItem(name: "endDate", value: end),
+        ])
     }
 
     // MARK: - Settings & timezone

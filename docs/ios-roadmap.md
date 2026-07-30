@@ -107,10 +107,19 @@ Everything lives under `ios/TimeHex/Tracking/`, with one `TrackingStore` behind 
 
 ## Phase 4 — Goals & reporting
 
-- [ ] **Goal progress**: `goal/progress` — today's goal completion as the second tab; ring/bar visuals with Swift Charts.
-- [ ] **Day view**: `composite/day` / `record/[day]` — per-day breakdown, doughnut equivalent.
-- [ ] **History**: calendar month with day-percentage coloring (`record/days`), heatmap (`entry/heatmap`) later.
-- [ ] Goal/goal-override *editing* arrives in Phase 6; until then the app reads.
+- [x] **Goal progress**: `goal/progress` — today's goal completion as the second tab; ring visuals, with the day's headline percentage from `composite/percentage`.
+- [x] **Day view**: `composite/day` + `entry/summary` — per-day breakdown, Swift Charts doughnut, reachable from History and from Track.
+- [x] **History**: calendar month with day-percentage coloring (`record/days`), plus the hourly heatmap (`entry/heatmap`).
+- [x] Goal/goal-override *editing* arrives in Phase 6; until then the app reads.
+
+**Phase 4 notes (what a reviewer should know):**
+
+- **`GoalAddedUpdated` was added to `goal/progress`** (`GoalProgressView`, `GoalService.getProgress`). The web's asterisk convention (#61) covers both an active override *and* a goal added or updated that day, but the public goal endpoint only carried the override half, so it couldn't be reproduced client-side. `composite/day` and `record/days` already had the flag.
+- **Two endpoints feed the Goals tab, on purpose.** `goal/progress` folds the running flow into each goal's total; `composite/percentage` (the number the web dashboard shows) does not. The client can't compute the overall percentage itself — the formula weights each goal and the view model carries no weight — so the per-goal rings run slightly ahead of the headline figure while a flow is running, and catch up when it stops. Same lag the web has.
+- **`record/days` returns no dates.** It is one element per day from `startDate` to `endDate` inclusive, positional; `HistoryStore` zips it back onto the days it asked for, which also absorbs a short response instead of shifting every day by one.
+- **The completion gradient is ported stop-for-stop** from `app/utils/getGradientColor.ts` (`CompletionGradient`), including its `Math.round`, because "month colors match the web calendar" is the acceptance criterion. It's used as a cell *fill* rather than text colour — at phone size that's the only version that reads as a heat map — with the percentage printed inside so colour isn't carrying the meaning alone.
+- **Day-detail stores are `@State`-owned by the screen.** A `navigationDestination` closure re-runs on every redraw of the presenting view, so a store constructed there and passed in is a fresh, empty store each time; `.id(dayKey)` is what gives a different day a different store.
+- **`GoalStatusValue` gained `.fail`**, which only a *finished* day produces — while the day is still running, an unmet goal stays `incomplete`.
 
 ## Phase 5 — Native platform features (the payoff)
 

@@ -68,6 +68,7 @@ export class GoalService implements IGoalService {
 
         const dt = DateTime.now().setZone(userTimezone?.timezoneName ?? "America/New_York");
         const dtStart = dt.startOf("day").toSeconds();
+        const dtEnd = dt.endOf("day").toSeconds();
 
         const userTimeEntries = await this.entryRepository.getEntriesAfterEndTime(userId, dtStart);
 
@@ -109,6 +110,13 @@ export class GoalService implements IGoalService {
             const override = overridesByGoalId.get(timeGoal.id);
             const { minimum: timeGoalMinRange, maximum: timeGoalMaxRange } = resolveGoalRange(timeGoal, dayOfWeek, override);
 
+            // A goal is "added/updated" on the day its active period begins: both
+            // creating and updating a goal start a fresh period at that moment.
+            // Matches the flag `PercentageService` computes for the day reports.
+            const goalAddedUpdated = timeGoal.timeGoalPeriods.some(
+                (period) => period.start_time >= dtStart && period.start_time <= dtEnd,
+            );
+
             let goalStatus = "incomplete";
             if (
                 (timeGoalMaxRange == null || sum <= timeGoalMaxRange) &&
@@ -131,6 +139,7 @@ export class GoalService implements IGoalService {
                 FormattedDuration: formatDuration(sum),
                 OverrideId: override?.id ?? null,
                 OverrideReason: override?.reason ?? null,
+                GoalAddedUpdated: goalAddedUpdated,
             });
         }
 

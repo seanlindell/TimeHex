@@ -186,6 +186,28 @@ describe("GoalService", () => {
 			expect(result[0]!.Duration).toBe(120);
 			expect(result[0]!.Status).toBe("complete");
 		});
+
+		it("flags a goal whose active period began today as added/updated", async () => {
+			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([]);
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, bucketIds: [10], periodStart: NOW_S }),
+			]);
+
+			const result = await service.getProgress(7);
+
+			expect(result[0]!.GoalAddedUpdated).toBe(true);
+		});
+
+		it("leaves a goal whose period began on an earlier day unflagged", async () => {
+			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([]);
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, bucketIds: [10], periodStart: NOW_S - 86_400 }),
+			]);
+
+			const result = await service.getProgress(7);
+
+			expect(result[0]!.GoalAddedUpdated).toBe(false);
+		});
 	});
 
 	describe("getActiveGoals", () => {

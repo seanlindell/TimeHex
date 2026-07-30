@@ -54,6 +54,9 @@ TimeHex/
   DesignSystem/  Theme tokens, colour parsing, shared components
   Tracking/      The Track tab: TrackingStore, the current-flow screen, today's
                  entries, and the bucket/tag/entry pickers and editors
+  Reporting/     The Goals and History tabs and the day-detail screen: goal
+                 rings, the month calendar, the bucket doughnut, and the
+                 hourly heatmap
 ```
 
 The Xcode project uses file-system-synchronized groups, so new `.swift` files
