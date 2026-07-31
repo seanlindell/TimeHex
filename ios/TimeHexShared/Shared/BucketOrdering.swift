@@ -12,6 +12,11 @@ import Foundation
 /// picker unordered every morning. Storing ids (not buckets) keeps the list
 /// valid when a bucket is renamed or recolored on the web; ids that no longer
 /// resolve are simply skipped when the order is applied.
+///
+/// Stored in the App Group rather than `UserDefaults.standard` so the widget's
+/// quick-start buttons offer the same buckets, in the same order, as the
+/// in-app picker. A device upgrading from an earlier build starts with an empty
+/// list and re-seeds itself from today's entries on the next load.
 nonisolated struct BucketRecents {
     /// Enough to fill the top row or two of the picker without the list turning
     /// into "every bucket, in a surprising order".
@@ -21,7 +26,7 @@ nonisolated struct BucketRecents {
 
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = AppGroup.defaults) {
         self.defaults = defaults
     }
 

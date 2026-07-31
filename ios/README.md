@@ -43,24 +43,47 @@ swiftformat .      # format in place
 
 ## Layout
 
+Three source folders, two products: the app, and a widget extension that ships
+inside it.
+
 ```
-TimeHex/
-  App/           RootView (auth gate) and the tab shell
-  Auth/          Keychain device-token storage, SessionStore, sign-in screen
-  Models/        Codable mirrors of the API's view/service models
-  Networking/    APIClient, typed errors, environment config, endpoint methods,
-                 reachability
+TimeHex/                 the app target
+  App/           RootView (auth gate), the tab shell, the Siri phrase list
+  Auth/          SessionStore, sign-in screen, Sign in with Apple
+  Intents/       BucketEntity and the intents Siri and Shortcuts use
+  Networking/    Reachability (NetworkMonitor)
   Timezone/      Account-timezone store, day-boundary math, mismatch prompt
-  DesignSystem/  Theme tokens, colour parsing, shared components
+  DesignSystem/  App-only components (entry rows, bucket chips, offline banner)
   Tracking/      The Track tab: TrackingStore, the current-flow screen, today's
                  entries, and the bucket/tag/entry pickers and editors
   Reporting/     The Goals and History tabs and the day-detail screen: goal
                  rings, the month calendar, the bucket doughnut, and the
                  hourly heatmap
+
+TimeHexShared/           compiled into BOTH targets
+  Models/        Codable mirrors of the API's view/service models
+  Networking/    APIClient, typed errors, environment config, endpoint methods
+  Auth/          Keychain device-token storage (shared access group)
+  DesignSystem/  Theme tokens, colour parsing, duration/gradient formatting
+  Intents/       The intents widget buttons run
+  LiveActivity/  ActivityKit attributes and the start/update/end controller
+  Shared/        App Group access, the cached TrackingSnapshot, bucket recents,
+                 the widget refresh policy
+
+TimeHexWidgets/          the widget extension target
+                 The two Home Screen widgets, the Live Activity views, and the
+                 timeline provider that feeds them
 ```
 
 The Xcode project uses file-system-synchronized groups, so new `.swift` files
-under `TimeHex/` are picked up automatically — no `project.pbxproj` edits needed.
+under any of the three are picked up automatically — no `project.pbxproj` edits
+needed. A file in `TimeHexShared/` is compiled into both modules, so it must not
+depend on anything app-only.
+
+**One thing that must stay app-only:** `AppEntity` types (`BucketEntity`).
+Compiling one into both bundles stops the system registering it at all, and
+every intent that takes it fails with "could not run because an internal error
+occurred". Widget buttons use intents whose parameters are primitives.
 
 ## Talking to a local server
 
@@ -69,10 +92,18 @@ is all a simulator needs (loopback requires no App Transport Security
 exception). A physical device can't reach the Mac's loopback — point
 `APIEnvironment.custom` at the Mac's LAN address instead.
 
-## Identifiers
+## Identifiers & capabilities
 
 - Bundle ID: `net.timehex.app` (registered in the Apple Developer portal; never change it)
-- App Group (for widgets/Live Activities, later): `group.net.timehex.app`
+- Widget extension bundle ID: `net.timehex.app.widgets`
+- App Group: `group.net.timehex.app` — the widgets' cached snapshot and the bucket recents
+- Keychain access group: `$(AppIdentifierPrefix)net.timehex.app` — the device token, so the widget can authenticate as the same device
+
+The last three are entitlements on both targets. Simulator builds don't need
+anything set up for them, but the **first device build** requires the App ID to
+carry App Groups and Keychain Sharing and the group itself to exist; Xcode's
+automatic signing does all of that on its own the first time you run on a
+device.
 
 ## Conventions
 
@@ -86,3 +117,22 @@ exception). A physical device can't reach the Mac's loopback — point
   networking, day math) are declared `nonisolated`.
 - SwiftLint and SwiftFormat both require trailing commas in multi-line
   collection literals; `swiftformat .` fixes them for you.
+- Nothing counts seconds on a timer. Elapsed time in a widget, on the Lock
+  Screen, or in the Dynamic Island is `Text(timerInterval:)`, which the system
+  advances — a timeline entry or Live Activity update per second would blow
+  WidgetKit's daily budget in under a minute.
+
+## Simulator caveats
+
+Two App Intents paths can't be tested in the Simulator, because `linkd` can't
+derive a bundle identity for an ad-hoc-signed build (`Unable to get teamId from
+net.timehex.app` in the device log):
+
+- running an intent from an **App Shortcut tile or a Siri phrase** — fails with
+  "Unable to run App Shortcut" for every intent, with or without parameters;
+- resolving an **`AppEntity` parameter** — no entity is registered, so "Start
+  Flow" reports an internal error after you pick a bucket.
+
+Both work on a device. Everything else does work in the Simulator, including
+the widgets, their interactive buttons, and the Live Activity's Stop button —
+which run the same `perform()` as the Siri path.

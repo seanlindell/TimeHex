@@ -4,6 +4,8 @@
 
 included:
   - TimeHex
+  - TimeHexShared
+  - TimeHexWidgets
   - TimeHexTests
   - TimeHexUITests
 
