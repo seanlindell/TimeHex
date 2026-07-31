@@ -1,0 +1,188 @@
+//
+//  TrackingSnapshotTests.swift
+//  TimeHexTests
+//
+
+import Foundation
+import Testing
+@testable import TimeHex
+
+/// The snapshot is what the widgets fall back to and what the Live Activity is
+/// built from, so these cover the two things that would be invisible until a
+/// user complained: a flow that shouldn't be drawn as running, and a partial
+/// refresh wiping the half it didn't fetch.
+@Suite("Tracking snapshot")
+struct TrackingSnapshotTests {
+    private func store() -> TrackingSnapshotStore {
+        let name = "timehex.tests.\(UUID().uuidString)"
+        UserDefaults().removePersistentDomain(forName: name)
+        return TrackingSnapshotStore(defaults: UserDefaults(suiteName: name)!)
+    }
+
+    private func flow(
+        isRunning: Bool = true,
+        startTime: Double? = 1_770_010_000,
+        bucketName: String? = "Deep Work",
+        description: String? = nil
+    ) -> CurrentFlow {
+        CurrentFlow(
+            id: 12,
+            startTime: startTime,
+            duration: 60,
+            description: description,
+            timeBucketId: 1,
+            timeBucketName: bucketName,
+            timeBucketCode: "DW",
+            timeBucketColor: "#22c55e",
+            code: "DW",
+            textVersion: nil,
+            isRunning: isRunning,
+            tags: []
+        )
+    }
+
+    // MARK: - Flow
+
+    @Test("A running flow becomes a drawable snapshot flow")
+    func runningFlowMaps() throws {
+        let mapped = try #require(TrackingSnapshot.Flow(flow()))
+
+        #expect(mapped.bucketName == "Deep Work")
+        #expect(mapped.colorHex == "#22c55e")
+        #expect(mapped.startedAt == Date(timeIntervalSince1970: 1_770_010_000))
+    }
+
+    @Test("An idle flow has nothing to draw")
+    func idleFlowIsNil() {
+        #expect(TrackingSnapshot.Flow(flow(isRunning: false)) == nil)
+        #expect(TrackingSnapshot.Flow(.idle) == nil)
+    }
+
+    /// Everything on these surfaces counts up from the start time, so a flow
+    /// without one can't be rendered at all — better no card than a timer
+    /// counting from 1970.
+    @Test("A running flow with no start time is refused")
+    func missingStartTimeIsNil() {
+        #expect(TrackingSnapshot.Flow(flow(startTime: nil)) == nil)
+    }
+
+    @Test("A flow with no bucket name still renders")
+    func unnamedBucketFallsBack() throws {
+        let mapped = try #require(TrackingSnapshot.Flow(flow(bucketName: nil)))
+        #expect(mapped.bucketName == "Tracking")
+    }
+
+    /// `flow/current` returns "" rather than null for a cleared description,
+    /// and an empty line on the Lock Screen just eats space.
+    @Test("An empty description is dropped rather than drawn blank")
+    func emptyDescriptionIsDropped() throws {
+        #expect(try #require(TrackingSnapshot.Flow(flow(description: ""))).description == nil)
+        #expect(try #require(TrackingSnapshot.Flow(flow(description: "Notes"))).description == "Notes")
+    }
+
+    // MARK: - Storage
+
+    @Test("A snapshot survives a round trip through the App Group")
+    func roundTrips() throws {
+        let store = store()
+        store.save(.preview)
+
+        let loaded = try #require(store.load())
+        #expect(loaded == .preview)
+    }
+
+    @Test("Nothing stored reads as nothing, not as an empty snapshot")
+    func emptyStoreIsNil() {
+        #expect(store().load() == nil)
+    }
+
+    /// The Track tab and the Goals tab each refresh their own half; whichever
+    /// runs second must not blank the other's data.
+    @Test("Merging one half keeps the other")
+    func mergeKeepsUntouchedHalves() throws {
+        let store = store()
+        store.save(.preview)
+
+        store.merge { $0.flow = nil }
+
+        let loaded = try #require(store.load())
+        #expect(loaded.flow == nil)
+        #expect(loaded.goals == TrackingSnapshot.preview.goals)
+        #expect(loaded.overallPercentage == TrackingSnapshot.preview.overallPercentage)
+    }
+
+    @Test("Merging into an empty store starts from the empty snapshot")
+    func mergeWithoutExistingSnapshot() throws {
+        let store = store()
+        store.merge { $0.overallPercentage = 42 }
+
+        let loaded = try #require(store.load())
+        #expect(loaded.overallPercentage == 42)
+        #expect(loaded.goals.isEmpty)
+    }
+
+    @Test("Merging records when the app last heard from the server")
+    func mergeStampsCapturedAt() throws {
+        let store = store()
+        let now = Date(timeIntervalSince1970: 1_770_100_000)
+
+        store.merge(now: now) { $0.overallPercentage = 10 }
+
+        #expect(try #require(store.load()).capturedAt == now)
+    }
+
+    @Test("Signing out leaves nothing behind")
+    func clearRemovesEverything() {
+        let store = store()
+        store.save(.preview)
+        store.clear()
+
+        #expect(store.load() == nil)
+    }
+
+    // MARK: - Staleness
+
+    @Test("Staleness is measured from the capture, not the render")
+    func staleness() {
+        let captured = Date(timeIntervalSince1970: 1_770_000_000)
+        var snapshot = TrackingSnapshot.preview
+        snapshot.capturedAt = captured
+
+        #expect(!snapshot.isStale(asOf: captured.addingTimeInterval(59 * 60)))
+        #expect(snapshot.isStale(asOf: captured.addingTimeInterval(61 * 60)))
+    }
+}
+
+/// The reload cadence is a budget decision, so it gets pinned down rather than
+/// left to whatever the provider happened to write.
+@Suite("Widget refresh policy")
+struct WidgetRefreshPolicyTests {
+    @Test("A running flow is refreshed most often, a signed-out one least")
+    func ordering() {
+        let running = WidgetRefreshPolicy.interval(isSignedOut: false, isRunning: true)
+        let idle = WidgetRefreshPolicy.interval(isSignedOut: false, isRunning: false)
+        let signedOut = WidgetRefreshPolicy.interval(isSignedOut: true, isRunning: false)
+
+        #expect(running < idle)
+        #expect(idle < signedOut)
+    }
+
+    /// Signed out means nothing can change until the app is opened — and that
+    /// reloads the timeline itself — so a running-looking cache mustn't buy a
+    /// faster cadence.
+    @Test("Signed out wins over a cached running flow")
+    func signedOutWins() {
+        #expect(
+            WidgetRefreshPolicy.interval(isSignedOut: true, isRunning: true)
+                == WidgetRefreshPolicy.signedOut
+        )
+    }
+
+    @Test("The next reload is the interval past the entry's date")
+    func nextReload() {
+        let now = Date(timeIntervalSince1970: 1_770_000_000)
+        let next = WidgetRefreshPolicy.nextReload(after: now, isSignedOut: false, isRunning: true)
+
+        #expect(next == now.addingTimeInterval(WidgetRefreshPolicy.running))
+    }
+}

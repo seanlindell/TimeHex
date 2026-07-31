@@ -28,6 +28,41 @@ struct TrackingStoreTests {
         #expect(harness.store.loadError == nil)
     }
 
+    /// The widgets and the Live Activity only ever see what a load publishes,
+    /// so a load that fills the screen but not the snapshot would leave the
+    /// Home Screen quietly wrong.
+    @Test("#84/#85: a load publishes the flow and buckets to the shared snapshot")
+    func loadPublishesSnapshot() async throws {
+        let harness = TrackingHarness(flowJSON: Fixtures.currentFlowRunning)
+        defer { harness.finish() }
+
+        await harness.store.load()
+
+        let snapshot = try #require(harness.snapshots.load())
+        #expect(snapshot.flow?.bucketName == "Deep Work")
+        #expect(snapshot.quickStartBuckets.map(\.id) == harness.store.orderedBuckets.map(\.id))
+    }
+
+    @Test("#84: stopping the flow clears it from the shared snapshot")
+    func stopClearsPublishedFlow() async throws {
+        let mode = ResponseMode()
+        let harness = TrackingHarness { request, _ in
+            let flow = mode.isFailing ? Fixtures.currentFlowIdle : Fixtures.currentFlowRunning
+            return TrackingStub.read(request, flowJSON: flow)
+        }
+        defer { harness.finish() }
+
+        await harness.store.load()
+        #expect(harness.snapshots.load()?.flow != nil)
+
+        // The stop succeeds and the re-read that follows it finds nothing
+        // running — the same sequence a stop on the web produces.
+        mode.startFailing()
+        await harness.store.stopFlow()
+
+        #expect(try #require(harness.snapshots.load()).flow == nil)
+    }
+
     @Test("#80: a failed refresh keeps the last good data on screen")
     func failedRefreshKeepsData() async {
         let mode = ResponseMode()

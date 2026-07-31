@@ -34,10 +34,16 @@ final class GoalProgressStore {
 
     private let client: APIClient
     private let connectivity: any ConnectivityReporting
+    private let snapshotStore: TrackingSnapshotStore
 
-    init(client: APIClient, connectivity: any ConnectivityReporting) {
+    init(
+        client: APIClient,
+        connectivity: any ConnectivityReporting,
+        snapshotStore: TrackingSnapshotStore = TrackingSnapshotStore()
+    ) {
         self.client = client
         self.connectivity = connectivity
+        self.snapshotStore = snapshotStore
     }
 
     var isOffline: Bool {
@@ -60,6 +66,10 @@ final class GoalProgressStore {
 
             loadError = nil
             hasLoaded = true
+
+            // The goal-completion widget draws from the App Group cache when it
+            // can't reach the server, so every successful load refills it.
+            TrackingSync.publish(goals: goals, overallPercentage: dayPercentage, store: snapshotStore)
         } catch let error as APIError {
             loadError = error
         } catch {

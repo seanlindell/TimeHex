@@ -39,10 +39,12 @@ struct RootView: View {
         }
         .onChange(of: session.state) { _, newState in
             // Don't let the next account inherit the previous one's day
-            // boundaries, or its bucket ids in the picker's recents.
+            // boundaries, its bucket ids in the picker's recents, or — now that
+            // TimeHex is on the Home Screen and the Lock Screen — its goals and
+            // running flow.
             if newState == .signedOut {
                 timeZoneStore.clear()
-                BucketRecents().clear()
+                Task { await TrackingSync.signOut() }
             }
         }
     }

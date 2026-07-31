@@ -15,8 +15,9 @@ import Foundation
 ///
 /// Decoded leniently — an unrecognized value maps to `.incomplete` rather than
 /// failing the whole response, so adding a status server-side can't break
-/// older builds.
-nonisolated enum GoalStatusValue: String, Decodable, Sendable, CaseIterable {
+/// older builds. `Encodable` as well because it is re-serialized into the
+/// widgets' App Group snapshot.
+nonisolated enum GoalStatusValue: String, Codable, Sendable, CaseIterable {
     case incomplete
     case complete
     case over

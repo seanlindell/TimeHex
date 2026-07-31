@@ -1,0 +1,142 @@
+//
+//  FlowIntents.swift
+//  TimeHex
+//
+
+import AppIntents
+import Foundation
+
+// The flow actions TimeHex exposes to the rest of the system.
+//
+// This file is compiled into the app **and** the widget extension, which is
+// Apple's guidance for interactive widgets: the extension needs the type to put
+// in `Button(intent:)`, the app needs it to run. Duplicating an `AppEntity`
+// that way does *not* work — see `BucketEntity`, which is app-only — so the
+// intents here take primitives.
+//
+// Both are `LiveActivityIntent`, which is what makes them run **in the app's
+// process** even when they were tapped in a widget. That matters because only
+// an app may start a Live Activity: an intent running in the widget extension
+// could stop a flow but would leave the Dynamic Island showing it forever.
+
+// MARK: - Start
+
+/// The widgets' quick-start button: `StartFlowIntent` with its bucket spelled
+/// out rather than referenced as an entity.
+///
+/// A widget button serializes its intent and hands it to the system, which
+/// resolves an `AppEntity` parameter back through the registry before running
+/// it. An entity type compiled into two bundles isn't in that registry under
+/// either name, so the tap does nothing at all — the id and name here are
+/// primitives, which serialize literally and need no lookup.
+///
+/// Hidden from Shortcuts: `StartFlowIntent` is the one people should build
+/// shortcuts from, and two near-identical "Start Flow" actions in the picker
+/// would be a worse list for no benefit.
+nonisolated struct QuickStartFlowIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Quick Start Flow"
+    static let description = IntentDescription("Starts tracking a specific bucket from a widget.")
+
+    static let openAppWhenRun = false
+    static let isDiscoverable = false
+
+    @Parameter(title: "Bucket ID")
+    var bucketId: Int
+    /// Carried so the confirmation can name the bucket without another request.
+    @Parameter(title: "Bucket")
+    var bucketName: String
+
+    init() {}
+
+    init(bucket: TrackingSnapshot.QuickStartBucket) {
+        bucketId = bucket.id
+        bucketName = bucket.name
+    }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        try await FlowIntentSupport.start(bucketId: bucketId, bucketName: bucketName)
+    }
+}
+
+// MARK: - Stop
+
+nonisolated struct StopFlowIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Stop Flow"
+    static let description = IntentDescription(
+        "Stops the running flow and saves it as a completed entry.",
+        categoryName: "Tracking"
+    )
+
+    static let openAppWhenRun = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let client = try FlowIntentSupport.client()
+
+        // Checked first so "stop" on an already-stopped flow reports the truth
+        // instead of `flow/stop`'s developer-facing failure message.
+        let flow = try await client.currentFlow()
+        guard flow.isRunning else {
+            await TrackingSync.refresh(client: client)
+            return .result(dialog: "Nothing is running.")
+        }
+
+        let result = try await client.stopFlow()
+        try FlowIntentSupport.check(result)
+        await TrackingSync.refresh(client: client)
+
+        let elapsed = flow.elapsed().map { DurationFormatter.compact(seconds: $0) }
+        let bucket = flow.timeBucketName ?? "your flow"
+        return .result(dialog: elapsed.map { "Stopped \(bucket) after \($0)." } ?? "Stopped \(bucket).")
+    }
+}
+
+// MARK: - Shared plumbing
+
+/// The two things every flow intent has to do the same way: get a client, and
+/// turn a domain failure into something Siri can say out loud.
+nonisolated enum FlowIntentSupport {
+    /// The body both start intents share.
+    static func start(bucketId: Int, bucketName: String) async throws -> some IntentResult & ProvidesDialog {
+        let client = try client()
+        try await check(client.startFlow(bucketId: bucketId))
+
+        BucketRecents().record(bucketId)
+        await TrackingSync.refresh(client: client)
+
+        return .result(dialog: "Tracking \(bucketName).")
+    }
+
+    static func client() throws -> APIClient {
+        guard let client = SharedAPIClient.make() else {
+            throw needsSignIn
+        }
+        return client
+    }
+
+    /// `ActionResult.Message` is developer-facing on most endpoints, but it is
+    /// the only detail the API gives about *why* an action was refused, so it is
+    /// preferred over a generic apology when the server sent one.
+    static func check(_ result: ActionResult<some Decodable>) throws {
+        guard !result.success else { return }
+
+        throw IntentFailure(
+            message: result.message.isEmpty ? "TimeHex couldn't complete that." : result.message
+        )
+    }
+
+    /// Not `openAppWhenRun`: an intent that silently launches the app to a
+    /// sign-in screen is worse than one that says what's wrong.
+    private static var needsSignIn: IntentFailure {
+        IntentFailure(message: "Open TimeHex and sign in first.")
+    }
+}
+
+/// A failure with copy worth showing, since `AppIntentError` has no case for
+/// "the server said no, and here's why".
+nonisolated struct IntentFailure: Error, CustomLocalizedStringResourceConvertible {
+    let message: String
+
+    var localizedStringResource: LocalizedStringResource {
+        "\(message)"
+    }
+}

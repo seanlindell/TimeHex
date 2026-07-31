@@ -61,15 +61,18 @@ final class TrackingStore {
     private let client: APIClient
     private let connectivity: any ConnectivityReporting
     private let recents: BucketRecents
+    private let snapshotStore: TrackingSnapshotStore
 
     init(
         client: APIClient,
         connectivity: any ConnectivityReporting,
-        recents: BucketRecents = BucketRecents()
+        recents: BucketRecents = BucketRecents(),
+        snapshotStore: TrackingSnapshotStore = TrackingSnapshotStore()
     ) {
         self.client = client
         self.connectivity = connectivity
         self.recents = recents
+        self.snapshotStore = snapshotStore
     }
 
     // MARK: - Derived state
@@ -127,6 +130,10 @@ final class TrackingStore {
                 async let bucketsRequest = client.buckets()
                 async let tagsRequest = client.tags()
                 (buckets, tags) = try await (bucketsRequest, tagsRequest)
+
+                // Buckets are a spoken parameter ("start a *reading* flow"), and
+                // Siri only offers the phrase once it has been handed the list.
+                TimeHexShortcuts.refreshParameters()
             }
 
             (flow, entries) = try await (flowRequest, entriesRequest)
@@ -137,6 +144,16 @@ final class TrackingStore {
 
             loadError = nil
             hasLoaded = true
+
+            // Every read of the flow is also the moment to reconcile the
+            // surfaces that can't read it for themselves: the Live Activity
+            // ends here when the flow was stopped on the web, and the widgets
+            // get a fresh cache to fall back on.
+            await TrackingSync.publish(
+                flow: TrackingSnapshot.Flow(flow),
+                orderedBuckets: orderedBuckets,
+                store: snapshotStore
+            )
         } catch let error as APIError {
             // Deliberately keeps `flow`, `entries`, `buckets`, and `tags`.
             loadError = error

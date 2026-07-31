@@ -75,9 +75,12 @@ struct TrackingHarness {
     let store: TrackingStore
     let api: StubbedAPI
     let connectivity: StubConnectivity
-    /// A throwaway suite, since these tests run in parallel and the recents list
-    /// is a single shared key.
+    /// A throwaway suite, since these tests run in parallel and both the recents
+    /// list and the widgets' snapshot are single shared keys — and the real ones
+    /// live in the App Group, which a test must not scribble on.
     let defaults: UserDefaults
+    /// What the widgets and the Live Activity would see.
+    let snapshots: TrackingSnapshotStore
 
     init(
         online: Bool = true,
@@ -86,13 +89,15 @@ struct TrackingHarness {
         let name = "timehex.tests.\(UUID().uuidString)"
         UserDefaults().removePersistentDomain(forName: name)
         defaults = UserDefaults(suiteName: name)!
+        snapshots = TrackingSnapshotStore(defaults: defaults)
 
         api = StubbedAPI(respond: respond)
         connectivity = StubConnectivity(isOnline: online)
         store = TrackingStore(
             client: api.client,
             connectivity: connectivity,
-            recents: BucketRecents(defaults: defaults)
+            recents: BucketRecents(defaults: defaults),
+            snapshotStore: snapshots
         )
     }
 
