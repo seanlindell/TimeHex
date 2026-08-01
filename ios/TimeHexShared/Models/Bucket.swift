@@ -28,6 +28,21 @@ nonisolated struct Bucket: Decodable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// What a permanent bucket delete would take with it, from
+/// `GET /api/bucket/deleteimpact/[id]`.
+///
+/// Mirrors `shared/types/view/BucketDeleteImpactView.ts`. The endpoint answers
+/// `null` for a bucket that is not soft-deleted, so decode it as an optional —
+/// only a soft-deleted bucket can be permanently deleted.
+nonisolated struct BucketDeleteImpact: Decodable, Hashable, Sendable {
+    /// Entries that would be deleted along with the bucket.
+    let entryCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case entryCount = "EntryCount"
+    }
+}
+
 /// Per-bucket totals from `GET /api/bucket/totals`.
 ///
 /// Mirrors `shared/types/view/BucketTotalView.ts`. The name/code/color columns

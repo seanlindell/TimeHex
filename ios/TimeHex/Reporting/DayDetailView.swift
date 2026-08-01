@@ -11,10 +11,16 @@ import SwiftUI
 /// The counterpart of the web's `/day/[date]` page, and reachable from the same
 /// two places the web reaches it from — the history calendar, and today.
 ///
-/// Read-only: entries are editable on the Track tab for today, and editing a
-/// past day's entries is not part of M4.
+/// Entries here are read-only — they are editable on the Track tab for today,
+/// and editing a past day's entries was never part of M4. The one thing this
+/// screen *can* change is a goal's window for the day it is showing: an
+/// override is per-day, and this is the only screen that knows an existing
+/// override's id (`composite/day` reports it), so there is nowhere else in the
+/// app a past day's override could be reached from.
 struct DayDetailView: View {
     let timeZone: TimeZone
+    /// Drives the per-goal override editor.
+    let goalStore: GoalManagementStore
     /// Lets the user step through days without going back to the calendar.
     var onSelectDay: ((String) -> Void)?
 
@@ -32,9 +38,11 @@ struct DayDetailView: View {
         client: APIClient,
         connectivity: any ConnectivityReporting,
         timeZone: TimeZone,
+        goalStore: GoalManagementStore,
         onSelectDay: ((String) -> Void)? = nil
     ) {
         self.timeZone = timeZone
+        self.goalStore = goalStore
         self.onSelectDay = onSelectDay
         _store = State(
             initialValue: DayDetailStore(dayKey: dayKey, client: client, connectivity: connectivity)
@@ -80,6 +88,11 @@ struct DayDetailView: View {
         .toolbar { toolbarContent }
         .refreshable { await store.load() }
         .task { await store.load() }
+        // An override rewrites this day's goal windows and its percentage, so
+        // the report has to be re-read once one is saved.
+        .onChange(of: goalStore.catalog.value) { _, _ in
+            Task { await store.load() }
+        }
     }
 
     // MARK: - Sections
@@ -115,7 +128,18 @@ struct DayDetailView: View {
             Section("Goals") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     ForEach(store.composite.goalStatuses) { goal in
-                        GoalStatusCard(goal: goal)
+                        NavigationLink {
+                            GoalOverrideEditorView(
+                                store: goalStore,
+                                goalId: goal.goalId,
+                                dayKey: store.dayKey,
+                                overrideId: goal.overrideId,
+                                timeZone: timeZone
+                            )
+                        } label: {
+                            GoalStatusCard(goal: goal)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.vertical, 4)

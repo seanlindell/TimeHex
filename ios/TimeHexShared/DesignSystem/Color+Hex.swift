@@ -4,6 +4,9 @@
 //
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 extension Color {
     /// Parses a bucket/tag/goal color exactly as a browser would.
@@ -69,5 +72,36 @@ extension Color {
     /// stored value is missing or malformed.
     static func bucket(_ hex: String?) -> Color {
         Color(hex: hex) ?? Theme.Colors.unassignedBucket
+    }
+
+    /// Lower-case `#rrggbb`, which is what the management forms store.
+    ///
+    /// Always six digits and always prefixed, so the value round-trips through
+    /// `Color(hex:)` and through the web's color input — unlike the web's own
+    /// "Random Color" button, which can emit an invalid five-digit string.
+    /// Colors from a `ColorPicker` can be outside sRGB (the wheel works in
+    /// extended sRGB), so each component is clamped rather than wrapped.
+    var hexString: String {
+        #if canImport(UIKit)
+            var red: CGFloat = 0
+            var green: CGFloat = 0
+            var blue: CGFloat = 0
+            var alpha: CGFloat = 0
+            UIColor(self).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+
+            let channels = [red, green, blue].map { Int((Swift.min(Swift.max($0, 0), 1) * 255).rounded()) }
+            return String(format: "#%02x%02x%02x", channels[0], channels[1], channels[2])
+        #else
+            return "#000000"
+        #endif
+    }
+
+    /// A random `#rrggbb`, for the form's "Random" button.
+    ///
+    /// Generated in HSB with the saturation and brightness pinned high, so what
+    /// comes out is always a usable chip color — the web's version picks a raw
+    /// 24-bit integer and regularly lands on near-black.
+    static func randomBucketHex() -> String {
+        Color(hue: Double.random(in: 0 ..< 1), saturation: 0.65, brightness: 0.85).hexString
     }
 }

@@ -16,7 +16,7 @@ struct SplitFlowSheet: View {
     let flow: CurrentFlow
     let buckets: [Bucket]
     let timeZone: TimeZone
-    var manageBucketsURL: URL?
+    var bucketStore: BucketManagementStore?
     var onSplit: (_ splitPoint: Date, _ bucketId: Int?, _ description: String) -> Void
 
     /// Captured once so the picker's upper bound doesn't move under the user
@@ -33,13 +33,13 @@ struct SplitFlowSheet: View {
         flow: CurrentFlow,
         buckets: [Bucket],
         timeZone: TimeZone,
-        manageBucketsURL: URL? = nil,
+        bucketStore: BucketManagementStore? = nil,
         onSplit: @escaping (_ splitPoint: Date, _ bucketId: Int?, _ description: String) -> Void
     ) {
         self.flow = flow
         self.buckets = buckets
         self.timeZone = timeZone
-        self.manageBucketsURL = manageBucketsURL
+        self.bucketStore = bucketStore
         self.onSplit = onSplit
 
         let started = flow.startDate ?? Date()
@@ -85,7 +85,7 @@ struct SplitFlowSheet: View {
                         BucketPickerDestination(
                             buckets: buckets,
                             selectedId: bucketId,
-                            manageURL: manageBucketsURL,
+                            manageStore: bucketStore,
                             onSelect: { bucketId = $0 }
                         )
                     } label: {

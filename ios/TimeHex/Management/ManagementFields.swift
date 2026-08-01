@@ -1,0 +1,210 @@
+//
+//  ManagementFields.swift
+//  TimeHex
+//
+
+import SwiftUI
+
+/// The name/code/color trio every bucket, tag, and goal form starts with.
+///
+/// Codes are 3–4 characters and upper-cased as you type, matching the web's
+/// validation — they are what the pickers, chips, and rings render, so a
+/// lower-case or ten-letter one would break the layout everywhere it appears.
+struct IdentityFields: View {
+    let namePrompt: String
+    @Binding var name: String
+    @Binding var code: String
+    @Binding var colorHex: String
+
+    var body: some View {
+        Section {
+            TextField(namePrompt, text: $name)
+                .textInputAutocapitalization(.words)
+
+            TextField("Code", text: $code)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .onChange(of: code) { _, new in
+                    let upper = new.uppercased()
+                    if upper != new {
+                        code = upper
+                    }
+                }
+
+            ColorField(colorHex: $colorHex)
+        } footer: {
+            Text(CodeRules.requirement)
+                .foregroundStyle(CodeRules.isValid(code) ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
+        }
+    }
+}
+
+/// What the server and the web agree a bucket/tag/goal code is.
+nonisolated enum CodeRules {
+    static let requirement = "A code is 3 or 4 capital letters or digits — it's what appears on chips and rings."
+
+    static func isValid(_ code: String) -> Bool {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (3 ... 4).contains(trimmed.count)
+            && trimmed == trimmed.uppercased()
+            && trimmed.allSatisfy { $0.isLetter || $0.isNumber }
+    }
+}
+
+/// A color well bound to the stored hex string, with the web's "Random Color"
+/// escape hatch next to it.
+///
+/// The stored value stays a string rather than becoming a `Color` because that
+/// is what the API round-trips, and because a color the web wrote may not parse
+/// at all (see `Color(hex:)`) — in that case the well shows the fallback and
+/// picking anything replaces the bad value.
+struct ColorField: View {
+    @Binding var colorHex: String
+
+    private var color: Binding<Color> {
+        Binding(
+            get: { .bucket(colorHex) },
+            set: { colorHex = $0.hexString }
+        )
+    }
+
+    var body: some View {
+        HStack {
+            ColorPicker("Color", selection: color, supportsOpacity: false)
+
+            Button("Random") {
+                colorHex = Color.randomBucketHex()
+            }
+            .buttonStyle(.bordered)
+            .font(.footnote)
+        }
+    }
+}
+
+/// One optional duration bound (a goal's minimum or maximum).
+///
+/// Off is a real value, not an empty field: a goal can bound one end, both, or
+/// neither, and "no maximum" is different from "a maximum of zero". The wheel
+/// stays collapsed behind the summary because a goal can have seven ranges, and
+/// fourteen expanded pickers would be unusable.
+struct DurationField: View {
+    let title: String
+    @Binding var seconds: Int?
+
+    @State private var isExpanded = false
+
+    private var isEnabled: Binding<Bool> {
+        Binding(
+            get: { seconds != nil },
+            set: { enabled in
+                seconds = enabled ? (seconds ?? 0) : nil
+                isExpanded = enabled
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Toggle(title, isOn: isEnabled)
+                    .toggleStyle(.switch)
+
+                if let seconds {
+                    Button {
+                        isExpanded.toggle()
+                    } label: {
+                        Text(DurationFormatter.string(seconds: Double(seconds), alwaysShowHours: true))
+                            .font(Theme.Typography.duration)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+
+            if isExpanded, seconds != nil {
+                DurationWheel(seconds: Binding(get: { seconds ?? 0 }, set: { seconds = $0 }))
+            }
+        }
+    }
+}
+
+/// Hours/minutes/seconds wheels. Seconds are offered because the web's duration
+/// input has them, so a goal set up there can be edited here without silently
+/// rounding its bounds.
+struct DurationWheel: View {
+    @Binding var seconds: Int
+
+    var body: some View {
+        HStack(spacing: 0) {
+            wheel("Hours", selection: hourBinding, count: 24, unit: "h")
+            wheel("Minutes", selection: minuteBinding, count: 60, unit: "m")
+            wheel("Seconds", selection: secondBinding, count: 60, unit: "s")
+        }
+        .frame(height: 140)
+    }
+
+    /// The three wheels are a view onto one seconds count rather than three
+    /// pieces of state, so they can't drift from the value being edited.
+    ///
+    /// Hours are clamped rather than wrapped: a bound above 24h is not
+    /// something these wheels can express, and 25h reading as "1 h" would be a
+    /// lie about what is stored.
+    private var hourBinding: Binding<Int> {
+        Binding(get: { min(seconds / 3600, 23) }, set: { recompose(hours: $0) })
+    }
+
+    private var minuteBinding: Binding<Int> {
+        Binding(get: { (seconds / 60) % 60 }, set: { recompose(minutes: $0) })
+    }
+
+    private var secondBinding: Binding<Int> {
+        Binding(get: { seconds % 60 }, set: { recompose(secs: $0) })
+    }
+
+    private func recompose(hours: Int? = nil, minutes: Int? = nil, secs: Int? = nil) {
+        let hour = hours ?? min(seconds / 3600, 23)
+        let minute = minutes ?? (seconds / 60) % 60
+        let second = secs ?? seconds % 60
+        seconds = hour * 3600 + minute * 60 + second
+    }
+
+    private func wheel(_ label: String, selection: Binding<Int>, count: Int, unit: String) -> some View {
+        Picker(label, selection: selection) {
+            ForEach(0 ..< count, id: \.self) { value in
+                Text("\(value) \(unit)").tag(value)
+            }
+        }
+        .pickerStyle(.wheel)
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .accessibilityLabel(Text(label))
+    }
+}
+
+/// The destructive row every editor ends with, behind a confirmation.
+struct DeleteButton: View {
+    let title: String
+    let confirmationTitle: String
+    let message: String
+    let action: () -> Void
+
+    @State private var isConfirming = false
+
+    var body: some View {
+        // `.tint` as well as the destructive role: the role reddens the title
+        // but leaves the symbol on the app's green accent.
+        Button(role: .destructive) {
+            isConfirming = true
+        } label: {
+            // The role reddens the *title* but leaves the symbol on the app's
+            // green accent, and `.tint` on the button doesn't reach it either —
+            // so the label colours itself, or delete doesn't read as delete.
+            Label(title, systemImage: "trash")
+                .foregroundStyle(Theme.Colors.danger)
+        }
+        .confirmationDialog(confirmationTitle, isPresented: $isConfirming, titleVisibility: .visible) {
+            Button("Delete", role: .destructive, action: action)
+        } message: {
+            Text(message)
+        }
+    }
+}

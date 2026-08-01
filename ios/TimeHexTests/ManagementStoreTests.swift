@@ -1,0 +1,281 @@
+//
+//  ManagementStoreTests.swift
+//  TimeHexTests
+//
+
+import Foundation
+import Testing
+@testable import TimeHex
+
+/// Canned responses for every read the management stores make.
+nonisolated enum ManagementStub {
+    static func read(_ request: URLRequest) -> (HTTPURLResponse, Data) {
+        switch request.stubPath {
+        case "/api/bucket/all": (.stub(status: 200), Fixtures.data(Fixtures.buckets))
+        case "/api/bucket/alldeleted": (.stub(status: 200), Fixtures.data(Fixtures.deletedBuckets))
+        case "/api/tag/all": (.stub(status: 200), Fixtures.data(Fixtures.tags))
+        case "/api/goal/all": (.stub(status: 200), Fixtures.data(Fixtures.goals))
+        case "/api/goal/5": (.stub(status: 200), Fixtures.data(Fixtures.editGoal))
+        case "/api/goal/ranges/5": (.stub(status: 200), Fixtures.data(Fixtures.goalRanges))
+        case "/api/goaloverride/2": (.stub(status: 200), Fixtures.data(Fixtures.goalOverride))
+        default:
+            request.stubPath.hasPrefix("/api/bucket/deleteimpact")
+                ? (.stub(status: 200), Fixtures.data(Fixtures.bucketDeleteImpact))
+                : (.stub(status: 200), Fixtures.data(Fixtures.actionResultNull))
+        }
+    }
+
+    /// The default responder, spelled out so each harness can default to it.
+    static let everything: @Sendable (URLRequest, Int) throws -> (HTTPURLResponse, Data) = { request, _ in
+        read(request)
+    }
+}
+
+/// A management store wired to a stubbed server, plus the catalog counter the
+/// rest of the app watches for bucket/tag/goal changes.
+@MainActor
+struct ManagementHarness<Store> {
+    let store: Store
+    let api: StubbedAPI
+    let catalog: CatalogRevision
+
+    /// - Parameter make: builds the store out of the pieces the harness owns.
+    init(
+        online: Bool = true,
+        respond: @escaping @Sendable (URLRequest, Int) throws -> (HTTPURLResponse, Data) = ManagementStub.everything,
+        make: (APIClient, any ConnectivityReporting, CatalogRevision) -> Store
+    ) {
+        let api = StubbedAPI(respond: respond)
+        let catalog = CatalogRevision()
+        self.api = api
+        self.catalog = catalog
+        store = make(api.client, StubConnectivity(isOnline: online), catalog)
+    }
+
+    var requestPaths: [String] {
+        api.requests.map(\.stubPath)
+    }
+
+    func finish() {
+        api.finish()
+    }
+}
+
+@Suite("Bucket management store")
+@MainActor
+struct BucketManagementStoreTests {
+    private func harness(
+        online: Bool = true,
+        respond: @escaping @Sendable (URLRequest, Int) throws -> (HTTPURLResponse, Data) = ManagementStub.everything
+    ) -> ManagementHarness<BucketManagementStore> {
+        ManagementHarness(online: online, respond: respond) { client, connectivity, catalog in
+            BucketManagementStore(client: client, connectivity: connectivity, catalog: catalog)
+        }
+    }
+
+    @Test("a load fills both lists and every deleted bucket's entry count")
+    func load() async {
+        let harness = harness()
+        defer { harness.finish() }
+
+        await harness.store.load()
+
+        #expect(harness.store.active.map(\.id) == [1, 2])
+        #expect(harness.store.deleted.map(\.id) == [9])
+        // Fetched up front so the permanent-delete confirmation can name a
+        // number without starting a request from inside a dialog.
+        #expect(harness.store.deleteImpacts[9] == 12)
+        #expect(harness.store.hasLoaded)
+        #expect(harness.store.loadError == nil)
+    }
+
+    @Test("a successful write re-reads and bumps the catalog")
+    func writeRefreshes() async {
+        let harness = harness()
+        defer { harness.finish() }
+
+        let created = await harness.store.create(name: "Reading", code: "READ", colorHex: "#f59e0b")
+
+        #expect(created)
+        #expect(harness.requestPaths.contains("/api/bucket/create"))
+        // The lists reload rather than being patched: a delete moves a bucket
+        // between them, and only the server knows what happened.
+        #expect(harness.requestPaths.contains("/api/bucket/all"))
+        #expect(harness.catalog.value == 1)
+    }
+
+    @Test("a rejected write surfaces the server's message and doesn't bump")
+    func rejectedWrite() async {
+        let harness = harness { request, _ in
+            request.stubPath == "/api/bucket/edit"
+                ? TrackingStub.rejection("Bucket not found or not authorized")
+                : ManagementStub.read(request)
+        }
+        defer { harness.finish() }
+
+        let saved = await harness.store.update(id: 4, name: "Gone", code: "GONE", colorHex: "#000000")
+
+        #expect(!saved)
+        #expect(harness.store.actionError == "Bucket not found or not authorized")
+        #expect(harness.catalog.value == 0)
+    }
+
+    @Test("writes are refused offline rather than dropped")
+    func offlineWrite() async {
+        let harness = harness(online: false)
+        defer { harness.finish() }
+
+        let deleted = await harness.store.delete(id: 1)
+
+        #expect(!deleted)
+        #expect(harness.store.actionError?.contains("offline") == true)
+        #expect(harness.api.requests.isEmpty)
+        #expect(harness.catalog.value == 0)
+        #expect(!harness.store.canEdit)
+    }
+
+    @Test("a failed load keeps the last good lists on screen")
+    func failedLoadKeepsData() async {
+        let mode = ResponseMode()
+        let harness = harness { request, _ in
+            if mode.isFailing {
+                throw URLError(.notConnectedToInternet)
+            }
+            return ManagementStub.read(request)
+        }
+        defer { harness.finish() }
+
+        await harness.store.load()
+        mode.startFailing()
+        await harness.store.load()
+
+        #expect(harness.store.active.map(\.id) == [1, 2])
+        #expect(harness.store.loadError?.isOffline == true)
+        #expect(harness.store.isOffline)
+    }
+}
+
+@Suite("Tag management store")
+@MainActor
+struct TagManagementStoreTests {
+    @Test("deleting a tag reloads the list and bumps the catalog")
+    func deleteTag() async {
+        let harness = ManagementHarness { client, connectivity, catalog in
+            TagManagementStore(client: client, connectivity: connectivity, catalog: catalog)
+        }
+        defer { harness.finish() }
+
+        await harness.store.load()
+        #expect(harness.store.tags.map(\.id) == [3])
+
+        let deleted = await harness.store.delete(id: 3)
+
+        #expect(deleted)
+        #expect(harness.requestPaths.filter { $0 == "/api/tag/all" }.count == 2)
+        #expect(harness.catalog.value == 1)
+    }
+}
+
+@Suite("Goal management store")
+@MainActor
+struct GoalManagementStoreTests {
+    private func harness(
+        respond: @escaping @Sendable (URLRequest, Int) throws -> (HTTPURLResponse, Data) = ManagementStub.everything
+    ) -> ManagementHarness<GoalManagementStore> {
+        ManagementHarness(respond: respond) { client, connectivity, catalog in
+            GoalManagementStore(client: client, connectivity: connectivity, catalog: catalog)
+        }
+    }
+
+    @Test("a load brings the goals and both bucket lists")
+    func load() async {
+        let harness = harness()
+        defer { harness.finish() }
+
+        await harness.store.load()
+
+        #expect(harness.store.goals.map(\.id) == [5, 6])
+        // Deleted buckets are offered too: a goal may still count time from one.
+        #expect(harness.store.selectableBuckets.map(\.id) == [1, 2, 9])
+        #expect(harness.store.bucket(id: 9)?.deleted == true)
+    }
+
+    @Test("a goal's draft merges its fields with its ranges")
+    func draft() async throws {
+        let harness = harness()
+        defer { harness.finish() }
+
+        let draft = try #require(await harness.store.draft(forGoal: 5))
+
+        #expect(draft.name == "Focus time")
+        #expect(draft.weight == 1.5)
+        #expect(draft.buckets == [1, 2])
+        #expect(draft.shape == .weekdayWeekend)
+        #expect(draft.ranges.map(\.minimum) == [7200, 1800])
+    }
+
+    @Test("a goal that no longer exists gives no draft rather than an error")
+    func missingGoal() async throws {
+        // Editing a goal replaces it with a new id, so a stale id is routine.
+        let harness = harness { request, _ in
+            request.stubPath == "/api/goal/99"
+                ? (.stub(status: 200), Data("null".utf8))
+                : ManagementStub.read(request)
+        }
+        defer { harness.finish() }
+
+        #expect(try await harness.store.draft(forGoal: 99) == nil)
+    }
+
+    @Test("a rejected override shows the reason from ResponseObject")
+    func rejectedOverride() async {
+        let harness = harness { request, _ in
+            request.stubPath == "/api/goaloverride/create"
+                ? (.stub(status: 200), Fixtures.data(Fixtures.goalOverrideRejected))
+                : ManagementStub.read(request)
+        }
+        defer { harness.finish() }
+
+        let created = await harness.store.createOverride(
+            GoalOverrideInput(timeGoalId: 5, date: "2026-08-01", minimum: nil, maximum: nil, reason: "Trip")
+        )
+
+        #expect(!created)
+        // Not "Could not create goal override", which is the developer-facing
+        // `Message` every other endpoint would have surfaced.
+        #expect(harness.store.actionError == "An override already exists for this goal on this day.")
+        #expect(harness.catalog.value == 0)
+    }
+
+    @Test("an override's goal name is fetched when the active list doesn't have it")
+    func goalNameForRetiredVersion() async {
+        let harness = harness()
+        defer { harness.finish() }
+
+        await harness.store.load()
+
+        // In the list: answered without a request.
+        let requestsBefore = harness.api.requestCount
+        #expect(await harness.store.goalName(id: 5) == "Focus time")
+        #expect(harness.api.requestCount == requestsBefore)
+
+        // Not in the list — an override outlives the goal version it was made
+        // for, so this has to fall back to `goal/[id]`.
+        _ = await harness.store.goalName(id: 99)
+        #expect(harness.requestPaths.contains("/api/goal/99"))
+    }
+
+    @Test("saving a goal reloads the list, because the id changes server-side")
+    func saveReloads() async {
+        let harness = harness()
+        defer { harness.finish() }
+
+        let draft = GoalDraft(name: "Focus", code: "FOCU", colorHex: "#22c55e", buckets: [1])
+        let saved = await harness.store.update(id: 5, to: draft)
+
+        #expect(saved)
+        #expect(harness.requestPaths.contains("/api/goal/edit"))
+        #expect(harness.requestPaths.contains("/api/goal/all"))
+        #expect(harness.catalog.value == 1)
+    }
+}

@@ -42,6 +42,42 @@ struct ColorHexTests {
         #expect(Color.bucket(nil) == Theme.Colors.unassignedBucket)
         #expect(Color.bucket("#22c55e") != Theme.Colors.unassignedBucket)
     }
+
+    @Test("what the management forms write parses back to the same color")
+    func hexStringRoundTrips() {
+        for value in ["#22c55e", "#000000", "#ffffff", "#3b82f6"] {
+            #expect(Color(hex: value)?.hexString == value)
+        }
+    }
+
+    @Test("a hex string is always six lower-case digits with a hash")
+    func hexStringShape() {
+        // Shorthand and upper case both normalize, so nothing the picker writes
+        // can land in the 5-digit form `Color(hex:)` rejects.
+        #expect(Color(hex: "#F80")?.hexString == "#ff8800")
+
+        for _ in 0 ..< 32 {
+            let random = Color.randomBucketHex()
+            #expect(random.count == 7)
+            #expect(random.hasPrefix("#"))
+            #expect(Color(hex: random) != nil)
+        }
+    }
+}
+
+/// The 3–4 capital-character rule the web enforces on bucket, tag, and goal
+/// codes. Matched here so a code created in the app is one the web can edit.
+@Suite("Code rules")
+struct CodeRulesTests {
+    @Test("accepts what the web accepts", arguments: ["DW1", "FOCU", "ABC", "1234"])
+    func accepts(code: String) {
+        #expect(CodeRules.isValid(code))
+    }
+
+    @Test("rejects what the web rejects", arguments: ["", "DW", "TOOLONG", "focu", "Focu", "A B", "AB-C"])
+    func rejects(code: String) {
+        #expect(!CodeRules.isValid(code))
+    }
 }
 
 /// An entry that crosses midnight has to say so, or it reads as ending before

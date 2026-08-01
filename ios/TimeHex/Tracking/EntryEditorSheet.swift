@@ -21,8 +21,8 @@ struct EntryEditorSheet: View {
     let buckets: [Bucket]
     let tags: [Tag]
     let timeZone: TimeZone
-    var manageBucketsURL: URL?
-    var manageTagsURL: URL?
+    var bucketStore: BucketManagementStore?
+    var tagStore: TagManagementStore?
     var onSave: (EntryDraft) -> Void
     var onDelete: (() -> Void)?
 
@@ -36,8 +36,8 @@ struct EntryEditorSheet: View {
         buckets: [Bucket],
         tags: [Tag],
         timeZone: TimeZone,
-        manageBucketsURL: URL? = nil,
-        manageTagsURL: URL? = nil,
+        bucketStore: BucketManagementStore? = nil,
+        tagStore: TagManagementStore? = nil,
         onSave: @escaping (EntryDraft) -> Void,
         onDelete: (() -> Void)? = nil
     ) {
@@ -45,8 +45,8 @@ struct EntryEditorSheet: View {
         self.buckets = buckets
         self.tags = tags
         self.timeZone = timeZone
-        self.manageBucketsURL = manageBucketsURL
-        self.manageTagsURL = manageTagsURL
+        self.bucketStore = bucketStore
+        self.tagStore = tagStore
         self.onSave = onSave
         self.onDelete = onDelete
         _draft = State(initialValue: draft)
@@ -144,7 +144,7 @@ struct EntryEditorSheet: View {
                 BucketPickerDestination(
                     buckets: buckets,
                     selectedId: draft.bucketId,
-                    manageURL: manageBucketsURL,
+                    manageStore: bucketStore,
                     onSelect: { draft.bucketId = $0 }
                 )
             } label: {
@@ -186,7 +186,7 @@ struct EntryEditorSheet: View {
     private var tagSection: some View {
         Section {
             NavigationLink {
-                TagPickerView(tags: tags, selection: tagSelection, manageURL: manageTagsURL)
+                TagPickerView(tags: tags, selection: tagSelection, manageStore: tagStore)
                     .navigationTitle("Tags")
                     .navigationBarTitleDisplayMode(.inline)
             } label: {

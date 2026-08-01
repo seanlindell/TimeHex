@@ -7,12 +7,13 @@ import SwiftUI
 
 /// Multi-select list of the account's tags.
 ///
-/// Selection only — creating, renaming, and deleting tags arrives with iOS M6,
-/// so the footer links out to the web page that already does it.
+/// Selection is the job; the footer pushes tag management for the times the tag
+/// you want doesn't exist yet.
 struct TagPickerView: View {
     let tags: [Tag]
     @Binding var selection: Set<Int>
-    var manageURL: URL?
+    /// Supplied wherever the picker sits inside a navigation stack.
+    var manageStore: TagManagementStore?
 
     var body: some View {
         List {
@@ -41,10 +42,12 @@ struct TagPickerView: View {
                 }
             }
 
-            if let manageURL {
+            if let manageStore {
                 Section {
-                    Link("Manage tags on the web", destination: manageURL)
-                        .font(.footnote)
+                    NavigationLink("Manage tags") {
+                        TagManagementView(store: manageStore)
+                    }
+                    .font(.footnote)
                 }
             }
         }
@@ -75,23 +78,23 @@ struct TagPickerView: View {
 struct TagPickerSheet: View {
     let tags: [Tag]
     let initialSelection: [Int]
-    var manageURL: URL?
+    var manageStore: TagManagementStore?
     var onSave: ([Int]) -> Void
 
     @State private var selection: Set<Int>
     @Environment(\.dismiss) private var dismiss
 
-    init(tags: [Tag], initialSelection: [Int], manageURL: URL? = nil, onSave: @escaping ([Int]) -> Void) {
+    init(tags: [Tag], initialSelection: [Int], manageStore: TagManagementStore? = nil, onSave: @escaping ([Int]) -> Void) {
         self.tags = tags
         self.initialSelection = initialSelection
-        self.manageURL = manageURL
+        self.manageStore = manageStore
         self.onSave = onSave
         _selection = State(initialValue: Set(initialSelection))
     }
 
     var body: some View {
         NavigationStack {
-            TagPickerView(tags: tags, selection: $selection, manageURL: manageURL)
+            TagPickerView(tags: tags, selection: $selection, manageStore: manageStore)
                 .navigationTitle("Tags")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -143,7 +146,6 @@ struct TagSummary: View {
             Tag(id: 4, name: "urgent", code: "urgent", color: "#ef4444", userId: 7),
         ],
         initialSelection: [3],
-        manageURL: URL(string: "https://timehex.net/tags"),
         onSave: { _ in }
     )
 }

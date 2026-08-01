@@ -16,8 +16,9 @@ struct BucketPickerView: View {
     /// Drawn with a checkmark, for the pickers that are editing an assignment
     /// rather than starting something new.
     var selectedId: Int?
-    /// Bucket management lands in iOS M6; until then the footer links out.
-    var manageURL: URL?
+    /// Supplied wherever the picker sits inside a navigation stack, so the
+    /// footer can push bucket management instead of sending the user to the web.
+    var manageStore: BucketManagementStore?
     var onSelect: (Int) -> Void
 
     @State private var query = ""
@@ -55,10 +56,12 @@ struct BucketPickerView: View {
                 }
             }
 
-            if let manageURL {
-                Link("Manage buckets on the web", destination: manageURL)
-                    .font(.footnote)
-                    .padding(.bottom, Theme.Metrics.contentPadding)
+            if let manageStore {
+                NavigationLink("Manage buckets") {
+                    BucketManagementView(store: manageStore)
+                }
+                .font(.footnote)
+                .padding(.bottom, Theme.Metrics.contentPadding)
             }
         }
         .searchable(text: $query, prompt: "Find a bucket")
@@ -69,10 +72,12 @@ struct BucketPickerView: View {
         ContentUnavailableView {
             Label("No buckets yet", systemImage: "square.grid.2x2")
         } description: {
-            Text("Buckets are the categories you track time against. Create your first one on the web.")
+            Text("Buckets are the categories you track time against.")
         } actions: {
-            if let manageURL {
-                Link("Open TimeHex on the web", destination: manageURL)
+            if let manageStore {
+                NavigationLink("Add a bucket") {
+                    BucketManagementView(store: manageStore)
+                }
             }
         }
         .padding(.top, 40)
@@ -136,7 +141,7 @@ private struct BucketTile: View {
 struct BucketPickerDestination: View {
     let buckets: [Bucket]
     var selectedId: Int?
-    var manageURL: URL?
+    var manageStore: BucketManagementStore?
     var onSelect: (Int) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -145,7 +150,7 @@ struct BucketPickerDestination: View {
         BucketPickerView(
             buckets: buckets,
             selectedId: selectedId,
-            manageURL: manageURL,
+            manageStore: manageStore,
             onSelect: { bucketId in
                 onSelect(bucketId)
                 dismiss()
@@ -162,7 +167,7 @@ struct BucketPickerSheet: View {
     let title: String
     let buckets: [Bucket]
     var selectedId: Int?
-    var manageURL: URL?
+    var manageStore: BucketManagementStore?
     var onSelect: (Int) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -172,7 +177,7 @@ struct BucketPickerSheet: View {
             BucketPickerView(
                 buckets: buckets,
                 selectedId: selectedId,
-                manageURL: manageURL,
+                manageStore: manageStore,
                 onSelect: { bucketId in
                     dismiss()
                     onSelect(bucketId)
@@ -197,7 +202,6 @@ struct BucketPickerSheet: View {
             Bucket(id: 2, name: "Meetings", code: "MTG", color: "#3b82f6", userId: 7, deleted: false),
             Bucket(id: 3, name: "Admin", code: "ADM", color: "#a3f2c", userId: 7, deleted: false),
         ],
-        manageURL: URL(string: "https://timehex.net/buckets"),
         onSelect: { _ in }
     )
 }

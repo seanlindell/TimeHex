@@ -76,7 +76,7 @@ extension TrackView {
             title: title,
             buckets: store.orderedBuckets,
             selectedId: store.flow.timeBucketId,
-            manageURL: environment.bucketsURL,
+            manageStore: bucketStore,
             onSelect: { bucketId in
                 Task { await store.startFlow(bucketId: bucketId) }
             }
@@ -88,8 +88,8 @@ extension TrackView {
             flow: store.flow,
             buckets: store.orderedBuckets,
             tags: store.tags,
-            manageBucketsURL: environment.bucketsURL,
-            manageTagsURL: environment.tagsURL,
+            bucketStore: bucketStore,
+            tagStore: tagStore,
             onSave: { bucketId, description, tagIds in
                 Task { await store.adjustFlow(bucketId: bucketId, description: description, tagIds: tagIds) }
             }
@@ -101,7 +101,7 @@ extension TrackView {
             flow: store.flow,
             buckets: store.orderedBuckets,
             timeZone: timeZoneStore.timeZone,
-            manageBucketsURL: environment.bucketsURL,
+            bucketStore: bucketStore,
             onSplit: { splitPoint, bucketId, description in
                 Task { await store.splitFlow(at: splitPoint, bucketId: bucketId, description: description) }
             }
@@ -112,7 +112,7 @@ extension TrackView {
         TagPickerSheet(
             tags: store.tags,
             initialSelection: store.flow.tags,
-            manageURL: environment.tagsURL,
+            manageStore: tagStore,
             onSave: { tagIds in
                 Task { await store.setFlowTags(tagIds) }
             }
@@ -128,8 +128,8 @@ extension TrackView {
             buckets: store.orderedBuckets,
             tags: store.tags,
             timeZone: timeZoneStore.timeZone,
-            manageBucketsURL: environment.bucketsURL,
-            manageTagsURL: environment.tagsURL,
+            bucketStore: bucketStore,
+            tagStore: tagStore,
             onSave: { draft in
                 if let entry {
                     Task { await store.updateEntry(id: entry.id, to: draft) }
