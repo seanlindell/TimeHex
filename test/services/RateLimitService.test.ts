@@ -71,13 +71,43 @@ describe("RateLimitService", () => {
 	});
 
 	it("configures one limiter per action, all sharing the rate_limits table", () => {
-		expect(constructed).toHaveLength(8);
+		expect(constructed).toHaveLength(12);
 		for (const opts of constructed) {
 			expect(opts.tableName).toBe("rate_limits");
 			expect(opts.tableCreated).toBe(true);
 			expect(opts.storeType).toBe("pool");
 		}
 		const prefixes = constructed.map((o) => o.keyPrefix).sort();
-		expect(prefixes).toEqual(["ap_ip", "delete", "dt_email", "dt_ip", "fp_email", "fp_ip", "reset", "verify"]);
+		expect(prefixes).toEqual([
+			"ap_ip",
+			"crp_ip",
+			"delete",
+			"dt_email",
+			"dt_ip",
+			"fp_email",
+			"fp_ip",
+			"li_email",
+			"li_ip",
+			"reset",
+			"su_ip",
+			"verify",
+		]);
+	});
+
+	// Every prefix namespaces its keys inside the one shared rate_limits table,
+	// so a collision would silently merge two unrelated limits.
+	it("gives every limiter a distinct key prefix", () => {
+		const prefixes = constructed.map((o) => o.keyPrefix);
+		expect(new Set(prefixes).size).toBe(prefixes.length);
+	});
+
+	it("throttles signup by IP rather than deferring to a CAPTCHA", async () => {
+		consumeMock.mockRejectedValue({ msBeforeNext: 60_000 });
+
+		expect(await service.consume("signupIp", "1.2.3.4")).toEqual({
+			Allowed: false,
+			RetryAfterSeconds: 60,
+		});
+		expect(consumeMock).toHaveBeenCalledWith("1.2.3.4", 1);
 	});
 });

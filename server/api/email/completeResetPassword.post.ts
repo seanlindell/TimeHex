@@ -3,6 +3,17 @@ import { ActionResult } from "~~/shared/types/view/ActionResult";
 export default defineEventHandler(async (event) => {
     const { token, password, retypePassword, turnstileToken } = await readBody(event);
 
+    // Reset tokens are UUIDs, so guessing one is not the threat; this just
+    // bounds the work a flood can cause. Consumed before the Turnstile
+    // round-trip so it also caps outbound requests to Cloudflare.
+    const rateLimitService = event.context.container.resolve("rateLimitService");
+
+    const ip = getRequestIP(event, { xForwardedFor: true }) ?? "unknown";
+    const ipLimit = await rateLimitService.consume("completeResetPasswordIp", ip);
+    if (!ipLimit.Allowed) {
+        return new ActionResult<null>(false, "Rate limit exceeded (completeResetPasswordIp)", null);
+    }
+
     const turnstileResponse = await verifyTurnstileToken(turnstileToken);
 
     if (turnstileResponse.success === false) {
