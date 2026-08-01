@@ -21,6 +21,16 @@ const LIMITS: Record<RateLimitAction, { keyPrefix: string; points: number; durat
     deviceTokenIp: { keyPrefix: "dt_ip", points: 10, duration: 60 * 60 },
     deviceTokenEmail: { keyPrefix: "dt_email", points: 5, duration: 60 * 60 },
     appleAuthIp: { keyPrefix: "ap_ip", points: 20, duration: 60 * 60 },
+    // Signup is the only unauthenticated account-creating endpoint, and the
+    // native path deliberately carries no CAPTCHA, so this limit — not
+    // Turnstile — is the actual ceiling on bulk account creation. Deliberately
+    // low: a household behind one NAT will never make five accounts an hour.
+    signupIp: { keyPrefix: "su_ip", points: 5, duration: 60 * 60 },
+    // Web session login, mirroring the device-token limits: per IP for
+    // credential stuffing, per email for targeted guessing.
+    loginIp: { keyPrefix: "li_ip", points: 20, duration: 60 * 60 },
+    loginEmail: { keyPrefix: "li_email", points: 10, duration: 60 * 60 },
+    completeResetPasswordIp: { keyPrefix: "crp_ip", points: 10, duration: 60 * 60 },
 };
 
 const TABLE_NAME = "rate_limits";

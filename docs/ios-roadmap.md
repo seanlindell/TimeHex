@@ -35,7 +35,7 @@ The web app authenticates with session cookies; a native client should not. Work
 
 - [x] **Token login endpoint** — e.g. `POST /api/auth/token`: verify email/password, mint a long-lived device token (reuse the API-key machinery in `ApiKeyService`, full-permission, labeled per device), return it for Keychain storage. Include a revoke endpoint / list devices in settings. (#65)
 - [ ] **Sign in with Apple** — App Store guideline 4.8: an app offering Google sign-in **must** also offer Sign in with Apple. Backend: verify Apple identity tokens, link/create accounts alongside the existing Google OAuth path in `UserService`.
-- [ ] **Bot mitigation direction** — Cloudflare Turnstile has no native SDK and we're not attached to it; it will be replaced with a mobile-friendly approach (App Attest/DeviceCheck, rate limiting + email verification, and/or web-only CAPTCHA) before in-app signup ships in Phase 6. Until then the token-login path is rate-limited rather than CAPTCHA'd, and early builds are login-only with signup on the web.
+- [x] **Bot mitigation direction** — decided and implemented in #87: **rate limiting + a verification email are the security boundary for every client; Turnstile stays on the web forms only, as an advisory filter.** See the decision note below.
 - [x] **Account deletion endpoint** — App Store guideline 5.1.1(v) requires in-app account deletion for apps with account creation/login. This doesn't exist yet (only API-key deletion). Needs `UserService` support + endpoint; benefits the web app too. (#67)
 - [x] **Manual entry creation endpoint** — `POST /api/entry/create`. Wanted independently of the mobile app: today entries can only be produced by stopping/splitting flows or editing existing ones. Respect the entry-split setting, refresh day records, document it. (#68)
 - [x] **API audit for client completeness** — confirm every roadmap read/write has an endpoint, note response shapes (PascalCase vs legacy) for the Swift models, check error-semantics consistency. Keep `app/pages/apidocumentation.vue` updated for anything added. (#69 — findings below)
@@ -52,12 +52,30 @@ Every read/write named in Phases 2–6 was mapped to an endpoint. Results:
 **Known gaps deliberately left open:**
 
 - **Sign in with Apple** — tracked separately (#66); required before App Store review since Google sign-in is offered.
-- **In-app signup, email verification, bot mitigation** — `auth/signup` requires Turnstile and the `email/*` verification flows are session-based; deferred to Phase 6 (#87, #88) per the login-only-early-builds decision.
+- **In-app signup, email verification, bot mitigation** — `auth/signup` required Turnstile and the `email/*` verification flows are session-based; deferred to Phase 6 (#87, #88) per the login-only-early-builds decision. *Resolved for the backend half in #87: `auth/signup` now takes a native `deviceName` path with no CAPTCHA and mints a device token — see the bot mitigation decision above.*
 - **`POST user/newApiKey` stays session-only** on purpose: a leaked device token shouldn't be able to mint new keys. Devices are created only via `auth/token` (credentials required).
 
 **Response shapes (input for the Swift models work, #71):** everything returns PascalCase view/service models **except** these legacy shapes — `record/[day]` + `record/days` (`dayRecordType`), `composite/day` (`dataTimeEntryType` pipeline), `composite/goals` (`dataGoalStatusType`), `composite/percentage` (`{ percentage: number }`), and `watch/percentages` (camelCase `{ date, day, percentage }[]`). `composite/goalcompletionseries` is already PascalCase (`GoalCompletionPointView`). All POSTs return the `ActionResult` envelope (`Success`/`Message`/`ResponseObject`).
 
 **Error semantics (verified consistent, no changes needed):** missing/invalid credentials → HTTP 401 (an invalid API key falls through to the session check, so native clients still see 401); read-only key on any POST → HTTP 403 (thrown centrally in `authorizeRequest`); domain failures → HTTP 200 with `ActionResult.Success=false` (`Message` is developer-facing; `goaloverride/*` and `deleteAccount` carry user-facing copy in `ResponseObject`). Two client-side notes: GET endpoints return `null`/`[]` with HTTP 200 for invalid params rather than 400 (Swift models should decode optionals), and rate limits (`auth/token`, `email/startAccountDeletion`) return `Success=false` with a "Rate limit exceeded" message rather than HTTP 429.
+
+### Bot mitigation decision (2026-07-31, #87)
+
+**Decision: per-IP/per-email rate limiting plus a verification email sent at signup are the defense, applied uniformly to web and native. Cloudflare Turnstile is kept on the three web forms only and is explicitly *not* a security boundary.**
+
+What drove it:
+
+- **The public API reframes the threat.** TimeHex deliberately offers a documented REST API with user-issued keys, so device attestation on `auth/token` would buy almost nothing — anyone who wants to script the API can just get a key. The only genuinely unauthenticated abuse surfaces are **signup** (bulk account creation) and the **email-sending** endpoints (inbox spam on someone else's address, billed to our Resend account). Both are shaped exactly like rate-limiting problems.
+- **App Attest was assessed and rejected as disproportionate.** It would need an `app_attest_keys` table, CBOR + X.509 chain verification against Apple's root (a small community npm package or ~400 lines of hand-rolled crypto), a nonce endpoint and per-request assertions with counter/replay handling — and `DCAppAttestService.isSupported` is **false in the Simulator**, so the whole Phase 6 signup flow would become device-only to test, behind a dev bypass flag that must never ship enabled. It is also Apple-only, so Android would repeat all of it with Play Integrity. Revisit only if signup abuse actually materializes.
+- **Turnstile is honestly labelled.** `auth/signup` skips the CAPTCHA when the request carries a `deviceName` (the native path), so an attacker can bypass the widget by sending that field. It is retained because most real-world signup spam is naive form-fill that never reads the API, but the rate limit is what actually bounds account creation. Removing Turnstile entirely was the alternative considered and is still a reasonable future cleanup.
+
+What changed on the server:
+
+- **`auth/signup` is now usable by native clients.** With `deviceName` present it skips Turnstile and returns a device token (`NewApiKeyView`) instead of opening a session, matching `auth/apple`. Without it, the web path is unchanged. It also now sends the verification email itself (best effort — a mail failure is logged, never fails the signup) and returns a clean `Email already in use` result instead of a 500 from the unique constraint.
+- **New limits** in `RateLimitService`: `signupIp` (5/hr — the real ceiling on bulk signup), `loginIp` (20/hr) + `loginEmail` (10/hr), and `completeResetPasswordIp` (10/hr). `auth/login` had **no CAPTCHA and no rate limit at all** before this; that was the largest gap found.
+- **Email verification stays optional** (it still only gates password reset). Hard-gating unverified accounts was considered and rejected as a behavior change for existing web users; purging stale unverified accounts is deferred to #116.
+
+Two things that can only be checked in production, because dev can't exercise them: `@nuxtjs/turnstile` injects Cloudflare's always-pass test secret (`1x0000…AA`) whenever `nuxt.options.dev` is true, so **`verifyTurnstileToken` succeeds for any token, including an empty one, on a dev server** — the web-path rejection is unverifiable locally. And `RESEND_API_KEY` is unset in dev, so `sendVerificationEmail` throws from the `Resend` constructor; that is what exercised the best-effort catch during verification, but a real send has never run through the signup path.
 
 ## Phase 2 — iOS foundation
 
@@ -74,7 +92,7 @@ Conventions the client layer settled on, and the API quirks that forced them:
 - **`Authorization` takes the raw key**, with no `Bearer` prefix — `authorizeRequest` SHA-256s the header value as-is. Verified against a dev server: both a missing header and an invalid key return **401** (an invalid key falls through to the session check), so `.unauthorized` is the only credential failure the client needs to model.
 - **Timestamps are not uniform.** Everything time-tracking related is epoch *seconds*; `ApiKeyView.CreatedAt` is epoch *milliseconds* (`Date.now()`). Some seconds values are also computed with Luxon's `toSeconds()` and can arrive **fractional** (e.g. `CurrentFlowView.Duration`), so Swift models decode all wire timestamps as `Double` and `Epoch` centralizes the conversions. This note originally blamed `entry/today` for appending a synthetic entry for the running flow with a fractional `EndTime` — that was never true of `entry/today`; it was `entry/summary`, and that behavior has since been removed. **Entry lists now contain real entries only**, so every `Id` in them is an entry id and their timestamps are whole-second entry columns.
 - **Retries are GET-only.** Every mutating endpoint is non-idempotent, so retrying `flow/new` or `entry/create` could duplicate a record.
-- **Rate limits are domain failures**, not HTTP 429 (`auth/token`, `email/startAccountDeletion`), so the client sniffs `ActionResult.Message` rather than the status code.
+- **Rate limits are domain failures**, not HTTP 429 (`auth/token`, `auth/apple`, `email/startAccountDeletion`, and as of #87 also `auth/signup` and `auth/login`), so the client sniffs `ActionResult.Message` rather than the status code. Every one of them is the string `Rate limit exceeded (<action>)`.
 - **Bucket/tag/goal colors are free-form CSS strings.** The web writes the color picker's output straight into `color:`, and its "Random Color" button (`Math.random().toString(16)`) drops leading zeros, so roughly 1 in 16 generated colors is an invalid 5-digit hex. `Color(hex:)` accepts the four valid CSS hex forms and returns nil otherwise, falling back to a theme color the way a browser falls back to the inherited one.
 - **No custom brand palette exists** — the web runs Nuxt UI on its stock `primary: green` / `neutral: slate`, so the iOS theme mirrors those Tailwind scales rather than inventing colors.
 - **`http://localhost:3000` needs no ATS exception** (verified with a live round-trip from the simulator), so debug builds point at `pnpm dev` out of the box.
@@ -147,8 +165,8 @@ M5 is the first milestone with **more than one process running TimeHex code**: t
 
 Everything a user needs so the website is never required — must be complete before launch.
 
-- [ ] **Bot mitigation** (backend): pick and implement the Turnstile replacement (App Attest/DeviceCheck for app clients, rate limiting + email verification, web-only CAPTCHA if still wanted); apply to signup and token login.
-- [ ] **In-app signup**: email/password with email verification, Sign in with Apple as a signup path, honors `SIGNUPS_ENABLED`.
+- [x] **Bot mitigation** (backend): rate limiting + verification email as the uniform boundary, Turnstile web-only; `auth/signup` gained a CAPTCHA-free native path that mints a device token. (#87 — decision recorded under Phase 1)
+- [ ] **In-app signup**: email/password with email verification, Sign in with Apple as a signup path, honors `SIGNUPS_ENABLED`. The backend is ready — `POST auth/signup` with `deviceName` returns a `NewApiKeyView` exactly like `auth/token`, and sends the verification email itself.
 - [ ] **Bucket management**: create/edit, soft-delete/restore.
 - [ ] **Tag management**: create/edit/delete.
 - [ ] **Goal & goal-override management**: goals with ranges/periods, overrides — the most complex management surface.
