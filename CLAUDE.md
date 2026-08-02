@@ -99,6 +99,10 @@ Key domain concepts:
 
 Dual auth: session-based (nuxt-auth-utils) for the browser app, API-key-based for programmatic access. Google OAuth is also supported. Email verification and password reset use token tables. Account/auth DB logic lives in `UserService`; email-token flows in `EmailService`; the session/turnstile/OAuth handling itself stays in the endpoints (see the endpoint conventions above).
 
+### Pull request review gate
+
+Before handing a pull request to the user for review, request an independent review of the complete PR diff from Claude Opus 5 (or the newest available Opus model if that exact version is unavailable). Address every well-supported finding, rerun the relevant checks, and update the PR before declaring it ready. If a finding should not be implemented because it conflicts with project requirements or introduces a worse tradeoff, stop and explain the disagreement to the user for a decision. Record the Claude review outcome in the PR description or a PR comment so the gate is auditable.
+
 ### Environment Variables
 
 | Variable | Purpose |

@@ -61,11 +61,12 @@ final nonisolated class APIClient: @unchecked Sendable {
     func get<Response: Decodable>(
         _ path: String,
         query: [URLQueryItem] = [],
+        retryPolicy: RetryPolicy? = nil,
         // Only there so call sites can pin the type (`as: UserTimezone?.self`).
         as _: Response.Type = Response.self
     ) async throws -> Response {
         let request = try makeRequest(path: path, method: "GET", query: query, body: nil)
-        return try await send(request, path: path, allowRetry: true)
+        return try await send(request, path: path, retryPolicy: retryPolicy ?? self.retryPolicy)
     }
 
     /// POST and decode the `ActionResult` envelope every mutating endpoint returns.
@@ -80,7 +81,7 @@ final nonisolated class APIClient: @unchecked Sendable {
     ) async throws -> ActionResult<Response> {
         let data = try body.map { try JSONEncoder().encode($0) }
         let request = try makeRequest(path: path, method: "POST", query: [], body: data)
-        return try await send(request, path: path, allowRetry: false)
+        return try await send(request, path: path, retryPolicy: .none)
     }
 
     // MARK: - Plumbing
@@ -115,7 +116,11 @@ final nonisolated class APIClient: @unchecked Sendable {
         return request
     }
 
-    private func send<Response: Decodable>(_ request: URLRequest, path: String, allowRetry: Bool) async throws -> Response {
+    private func send<Response: Decodable>(
+        _ request: URLRequest,
+        path: String,
+        retryPolicy: RetryPolicy
+    ) async throws -> Response {
         var attempt = 0
 
         while true {
@@ -123,7 +128,7 @@ final nonisolated class APIClient: @unchecked Sendable {
                 let data = try await perform(request)
                 return try decode(data, path: path)
             } catch let error as APIError {
-                let retriesLeft = allowRetry && attempt < retryPolicy.maxRetries
+                let retriesLeft = attempt < retryPolicy.maxRetries
                 guard error.isTransient, retriesLeft else { throw error }
 
                 // Exponential backoff: 400ms, 800ms, ...

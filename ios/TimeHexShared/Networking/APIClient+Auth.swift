@@ -49,6 +49,7 @@ extension APIClient {
         identityToken: String,
         nonce: String,
         fullName: String?,
+        timezone: String,
         deviceName: String
     ) async throws -> ActionResult<NewApiKey> {
         try await post(
@@ -57,6 +58,7 @@ extension APIClient {
                 identityToken: identityToken,
                 nonce: nonce,
                 fullName: fullName,
+                timezone: timezone,
                 deviceName: deviceName
             ),
             expecting: NewApiKey.self
@@ -81,7 +83,8 @@ extension APIClient {
     func completeEmailVerification(token: String) async throws -> ActionResult<NoResponseObject> {
         try await get(
             "email/completeVerification",
-            query: [URLQueryItem(name: "token", value: token)]
+            query: [URLQueryItem(name: "token", value: token)],
+            retryPolicy: RetryPolicy.none
         )
     }
 }
@@ -105,6 +108,7 @@ private struct AppleSignInRequest: Encodable {
     let identityToken: String
     let nonce: String
     let fullName: String?
+    let timezone: String
     let deviceName: String
 }
 

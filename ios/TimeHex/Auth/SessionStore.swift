@@ -9,23 +9,6 @@ import Observation
     import UIKit
 #endif
 
-/// Lets `APIClient` call back into the session without the two having to be
-/// constructed in a cycle: the client is built first with a relay, and the
-/// session installs its handler immediately afterwards.
-final nonisolated class UnauthorizedRelay: @unchecked Sendable {
-    private let lock = NSLock()
-    private var handler: (@Sendable () async -> Void)?
-
-    func setHandler(_ handler: @escaping @Sendable () async -> Void) {
-        lock.withLock { self.handler = handler }
-    }
-
-    func fire() async {
-        let handler = lock.withLock { self.handler }
-        await handler?()
-    }
-}
-
 /// Owns authentication state for the whole app.
 ///
 /// The device token is the only thing that persists; everything else is derived
@@ -63,6 +46,9 @@ final class SessionStore {
     private(set) var isSigningUp = false
     private(set) var verificationError: String?
     private(set) var verificationNotice: String?
+    /// Changes after each successful verification so views can react without
+    /// coupling account state to user-facing copy.
+    private(set) var emailVerificationRevision = 0
     private(set) var isVerifyingEmail = false
     private(set) var isResendingVerification = false
 
@@ -70,6 +56,7 @@ final class SessionStore {
 
     private let tokenStore: any DeviceTokenStoring
     private let relay = UnauthorizedRelay()
+    private var lastCompletedVerificationToken: String?
 
     /// - Parameter session: injected so tests can supply a `URLProtocol`-stubbed
     ///   session; production uses the shared one.
@@ -132,20 +119,6 @@ final class SessionStore {
         }
     }
 
-    /// Completes Sign in with Apple. `rawNonce` is the *unhashed* nonce — the
-    /// server hashes it itself to compare against the identity token's claim,
-    /// while Apple was given the SHA-256 of the same value.
-    func signInWithApple(identityToken: String, rawNonce: String, fullName: String?) async {
-        await performSignIn {
-            try await self.client.signInWithApple(
-                identityToken: identityToken,
-                nonce: rawNonce,
-                fullName: fullName,
-                deviceName: Self.deviceName
-            )
-        }
-    }
-
     // MARK: - Signup
 
     func signUp(
@@ -154,10 +127,12 @@ final class SessionStore {
         password: String,
         passwordConfirmation: String
     ) async {
+        guard !isSigningUp else { return }
+
         let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let email = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
-        if let validationError = Self.signupValidationError(
+        if let validationError = SignupValidation.error(
             username: username,
             email: email,
             password: password,
@@ -183,11 +158,18 @@ final class SessionStore {
             guard result.success, let newKey = result.responseObject else {
                 if result.isRateLimited {
                     signupError = "Too many accounts have been created from this network. Please try again later."
-                } else if result.message.localizedCaseInsensitiveContains("not accepting signups") {
-                    signupAvailability = .disabled
-                    signupError = "TimeHex isn't accepting new accounts right now."
                 } else {
-                    signupError = result.message
+                    // `Message` is developer-facing and may be reworded. Ask
+                    // the capability endpoint whether the rejection came from
+                    // the signup gate instead of coupling UI state to that text.
+                    let availability = try? await client.signupAvailability()
+                    if let availability {
+                        signupAvailability = availability.enabled ? .enabled : .disabled
+                    }
+
+                    signupError = availability?.enabled == false
+                        ? "TimeHex isn't accepting new accounts right now."
+                        : result.message
                 }
                 return
             }
@@ -208,24 +190,6 @@ final class SessionStore {
         signInError = nil
         verificationError = nil
         verificationNotice = nil
-    }
-
-    private static func signupValidationError(
-        username: String,
-        email: String,
-        password: String,
-        passwordConfirmation: String
-    ) -> String? {
-        guard !username.isEmpty else { return "Enter your name." }
-
-        let emailPattern = #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#
-        guard email.range(of: emailPattern, options: .regularExpression) != nil else {
-            return "Enter a valid email address."
-        }
-
-        guard password.count >= 8 else { return "Use at least 8 characters for your password." }
-        guard password == passwordConfirmation else { return "Passwords don't match." }
-        return nil
     }
 
     // MARK: - Email verification
@@ -257,6 +221,7 @@ final class SessionStore {
             verificationError = "Paste the verification link or token from your email."
             return
         }
+        guard !isVerifyingEmail, token != lastCompletedVerificationToken else { return }
 
         isVerifyingEmail = true
         verificationError = nil
@@ -271,6 +236,8 @@ final class SessionStore {
             }
 
             verificationNotice = "Your email has been verified."
+            emailVerificationRevision &+= 1
+            lastCompletedVerificationToken = token
             state = tokenStore.load() == nil ? .signedOut : .signedIn
         } catch let error as APIError {
             verificationError = error.userMessage
@@ -284,27 +251,32 @@ final class SessionStore {
         await completeEmailVerification(from: url.absoluteString)
     }
 
-    func continueWithoutVerification() {
-        verificationError = nil
-        state = .signedIn
-    }
-
     private static func verificationToken(from input: String) -> String? {
         let input = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { return nil }
 
-        if let components = URLComponents(string: input),
-           let token = components.queryItems?.first(where: { $0.name == "token" })?.value,
-           !token.isEmpty {
-            return token
+        if let components = URLComponents(string: input) {
+            if let token = components.queryItems?.first(where: { $0.name == "token" })?.value,
+               !token.isEmpty {
+                return token
+            }
+            if components.scheme != nil || components.host != nil {
+                return nil
+            }
         }
 
         return input
     }
 
-    private func performSignIn(_ request: @escaping () async throws -> ActionResult<NewApiKey>) async {
+    private func performSignIn(
+        checkSignupAvailabilityOnFailure: Bool = false,
+        _ request: @escaping () async throws -> ActionResult<NewApiKey>
+    ) async {
+        guard !isSigningIn else { return }
+
         isSigningIn = true
         signInError = nil
+        verificationNotice = nil
         defer { isSigningIn = false }
 
         do {
@@ -313,9 +285,19 @@ final class SessionStore {
             guard result.success, let newKey = result.responseObject else {
                 // Throttling arrives as a domain failure, not HTTP 429, and the
                 // raw message is developer-facing.
-                signInError = result.isRateLimited
-                    ? "Too many attempts. Wait a minute and try again."
-                    : result.message
+                if result.isRateLimited {
+                    signInError = "Too many attempts. Wait a minute and try again."
+                } else if checkSignupAvailabilityOnFailure {
+                    let availability = try? await client.signupAvailability()
+                    if let availability {
+                        signupAvailability = availability.enabled ? .enabled : .disabled
+                    }
+                    signInError = availability?.enabled == false
+                        ? "TimeHex isn't accepting new accounts right now."
+                        : result.message
+                } else {
+                    signInError = result.message
+                }
                 return
             }
 
@@ -349,6 +331,7 @@ final class SessionStore {
         signupError = nil
         verificationError = nil
         verificationNotice = nil
+        lastCompletedVerificationToken = nil
         state = .signedOut
     }
 
@@ -360,5 +343,56 @@ final class SessionStore {
         #else
             return "iOS device"
         #endif
+    }
+}
+
+extension SessionStore {
+    func continueWithoutVerification() {
+        verificationError = nil
+        verificationNotice = nil
+        state = .signedIn
+    }
+
+    func clearVerificationFeedback() {
+        verificationError = nil
+        verificationNotice = nil
+    }
+
+    /// Completes Sign in with Apple. `rawNonce` is the *unhashed* nonce — the
+    /// server hashes it itself to compare against the identity token's claim,
+    /// while Apple was given the SHA-256 of the same value.
+    func signInWithApple(identityToken: String, rawNonce: String, fullName: String?) async {
+        await performAppleSignIn(
+            identityToken: identityToken,
+            rawNonce: rawNonce,
+            fullName: fullName,
+            isSignup: false
+        )
+    }
+
+    func signUpWithApple(identityToken: String, rawNonce: String, fullName: String?) async {
+        await performAppleSignIn(
+            identityToken: identityToken,
+            rawNonce: rawNonce,
+            fullName: fullName,
+            isSignup: true
+        )
+    }
+
+    private func performAppleSignIn(
+        identityToken: String,
+        rawNonce: String,
+        fullName: String?,
+        isSignup: Bool
+    ) async {
+        await performSignIn(checkSignupAvailabilityOnFailure: isSignup) {
+            try await self.client.signInWithApple(
+                identityToken: identityToken,
+                nonce: rawNonce,
+                fullName: fullName,
+                timezone: TimeZone.current.identifier,
+                deviceName: Self.deviceName
+            )
+        }
     }
 }

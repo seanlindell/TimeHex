@@ -21,12 +21,16 @@ extension Fixtures {
     { "Enabled": true }
     """
 
+    static let signupAvailabilityDisabled = """
+    { "Enabled": false }
+    """
+
     static let signupSuccess = """
     { "Success": true, "Message": "Signup successful", "ResponseObject": { "Id": 8, "Key": "signup-device-key" } }
     """
 
     static let signupDisabled = """
-    { "Success": false, "Message": "Not accepting signups right now.", "ResponseObject": null }
+    { "Success": false, "Message": "Registration has been closed by the administrator.", "ResponseObject": null }
     """
 
     static let verificationSent = """

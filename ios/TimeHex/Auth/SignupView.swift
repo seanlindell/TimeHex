@@ -169,7 +169,7 @@ struct SignupView: View {
         let rawNonce = appleRawNonce
         let fullName = AppleSignIn.fullName(from: credential)
         Task {
-            await session.signInWithApple(identityToken: identityToken, rawNonce: rawNonce, fullName: fullName)
+            await session.signUpWithApple(identityToken: identityToken, rawNonce: rawNonce, fullName: fullName)
         }
     }
 }

@@ -9,8 +9,14 @@ import SwiftUI
 /// universal links; the paste field is also useful on Simulator/local servers
 /// where Associated Domains cannot claim a localhost URL.
 struct EmailVerificationView: View {
+    enum PresentationContext {
+        case signup
+        case settings
+    }
+
     let session: SessionStore
     let email: String
+    var context: PresentationContext = .signup
 
     @State private var verificationInput = ""
     @FocusState private var isInputFocused: Bool
@@ -26,10 +32,17 @@ struct EmailVerificationView: View {
                 VStack(spacing: 8) {
                     Text("Verify your email")
                         .font(.title2.bold())
-                    Text("We sent a verification link to **\(email)**. Open it on this device to return to TimeHex.")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
-                        .multilineTextAlignment(.center)
+                    Group {
+                        switch context {
+                        case .signup:
+                            Text("We sent a verification link to **\(email)**. Open it on this device to return to TimeHex.")
+                        case .settings:
+                            Text("Open the verification link sent to **\(email)**, or paste it below.")
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .multilineTextAlignment(.center)
                 }
 
                 if let notice = session.verificationNotice {
@@ -86,19 +99,21 @@ struct EmailVerificationView: View {
                 }
                 .disabled(session.isVerifyingEmail || session.isResendingVerification)
 
-                Button("Continue for now") {
-                    session.continueWithoutVerification()
-                }
-                .font(.footnote.weight(.semibold))
-                .disabled(session.isVerifyingEmail || session.isResendingVerification)
+                if context == .signup {
+                    Button("Continue for now") {
+                        session.continueWithoutVerification()
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .disabled(session.isVerifyingEmail || session.isResendingVerification)
 
-                Button("Sign out", role: .destructive) {
-                    Task { await session.signOut() }
+                    Button("Sign out", role: .destructive) {
+                        Task { await session.signOut() }
+                    }
+                    .font(.footnote)
+                    .disabled(session.isVerifyingEmail || session.isResendingVerification)
                 }
-                .font(.footnote)
-                .disabled(session.isVerifyingEmail || session.isResendingVerification)
 
-                Text("You can use TimeHex before verification, but verifying now keeps account recovery available.")
+                Text(verificationFootnote)
                     .font(.caption)
                     .foregroundStyle(Theme.Colors.tertiaryLabel)
                     .multilineTextAlignment(.center)
@@ -115,6 +130,15 @@ struct EmailVerificationView: View {
     private func verify() {
         isInputFocused = false
         Task { await session.completeEmailVerification(from: verificationInput) }
+    }
+
+    private var verificationFootnote: String {
+        switch context {
+        case .signup:
+            "You can use TimeHex before verification, but verifying now keeps account recovery available."
+        case .settings:
+            "Verifying your email keeps account recovery available."
+        }
     }
 }
 

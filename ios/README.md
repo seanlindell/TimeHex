@@ -95,6 +95,11 @@ is all a simulator needs (loopback requires no App Transport Security
 exception). A physical device can't reach the Mac's loopback — point
 `APIEnvironment.custom` at the Mac's LAN address instead.
 
+Development verification emails use an `https://localhost:3000` link because
+the browser auth flow is normally tested with `pnpm ssl-dev`. When the iOS app
+is pointed at the plain-HTTP `pnpm dev` server, paste that complete link into
+the verification screen; the app extracts the token without opening the URL.
+
 ## Identifiers & capabilities
 
 - Bundle ID: `net.timehex.app` (registered in the Apple Developer portal; never change it)

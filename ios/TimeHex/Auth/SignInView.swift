@@ -34,6 +34,14 @@ struct SignInView: View {
                     passwordField
                 }
 
+                if let notice = session.verificationNotice {
+                    Label(notice, systemImage: "checkmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.Colors.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isStaticText)
+                }
+
                 if let error = session.signInError {
                     Text(error)
                         .font(.footnote)
