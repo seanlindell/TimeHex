@@ -22,11 +22,13 @@ nonisolated enum GoalShape: String, CaseIterable, Identifiable, Sendable {
         rawValue
     }
 
+    /// Phrased so the three read as distinct choices — "Every day" and "Each
+    /// day", the obvious labels, are almost the same sentence.
     var label: String {
         switch self {
-        case .allDays: "Every day"
-        case .weekdayWeekend: "Weekday / weekend"
-        case .perDay: "Each day"
+        case .allDays: "Same every day"
+        case .weekdayWeekend: "Weekdays vs weekends"
+        case .perDay: "Different each day"
         }
     }
 

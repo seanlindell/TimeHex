@@ -140,7 +140,10 @@ struct GoalEditorView: View {
                     Text(shape.label).tag(shape)
                 }
             }
-            .pickerStyle(.segmented)
+            // Deliberately the Form's default (menu) style rather than
+            // segmented: three segments can't fit "Weekdays vs weekends" on a
+            // phone, and the abbreviation that would fit stops explaining what
+            // the option does.
         } header: {
             Text("Daily limits")
         } footer: {
