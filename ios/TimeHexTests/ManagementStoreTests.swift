@@ -227,6 +227,21 @@ struct GoalManagementStoreTests {
         #expect(try await harness.store.draft(forGoal: 99) == nil)
     }
 
+    @Test("the catalog loads on demand for screens that skipped the goal list")
+    func loadIfNeeded() async {
+        let harness = harness()
+        defer { harness.finish() }
+
+        // The Goals tab pushes the editor without ever loading this store, and
+        // an editor with no buckets can't save a goal — a goal needs one.
+        await harness.store.loadIfNeeded()
+        #expect(harness.store.selectableBuckets.map(\.id) == [1, 2, 9])
+
+        let requestsAfterFirst = harness.api.requestCount
+        await harness.store.loadIfNeeded()
+        #expect(harness.api.requestCount == requestsAfterFirst)
+    }
+
     @Test("a rejected override shows the reason from ResponseObject")
     func rejectedOverride() async {
         let harness = harness { request, _ in
@@ -263,6 +278,37 @@ struct GoalManagementStoreTests {
         // for, so this has to fall back to `goal/[id]`.
         _ = await harness.store.goalName(id: 99)
         #expect(harness.requestPaths.contains("/api/goal/99"))
+    }
+
+    @Test("a failed override read is an error, not an empty override")
+    func failedOverrideRead() async {
+        let harness = harness { request, _ in
+            if request.stubPath == "/api/goaloverride/2" {
+                throw URLError(.notConnectedToInternet)
+            }
+            return ManagementStub.read(request)
+        }
+        defer { harness.finish() }
+
+        // The editor has to be able to tell this apart from "there is nothing
+        // to load". The override exists — its id came from the day report — so
+        // a form that fell back to defaults would overwrite its date and limits
+        // on the next save.
+        await #expect(throws: APIError.self) {
+            try await harness.store.override(id: 2)
+        }
+    }
+
+    @Test("an override the account doesn't own reads as nil, not a blank one")
+    func missingOverride() async throws {
+        let harness = harness { request, _ in
+            request.stubPath == "/api/goaloverride/99"
+                ? (.stub(status: 200), Data("null".utf8))
+                : ManagementStub.read(request)
+        }
+        defer { harness.finish() }
+
+        #expect(try await harness.store.override(id: 99) == nil)
     }
 
     @Test("saving a goal reloads the list, because the id changes server-side")

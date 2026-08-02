@@ -48,12 +48,24 @@ struct GoalEditorView: View {
         .navigationTitle(isCreating ? "New goal" : "Edit goal")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
-        .task { await loadDraft() }
+        .task { await load() }
         .alert("Couldn't do that", isPresented: store.actionErrorBinding) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(store.actionError ?? "")
         }
+    }
+
+    /// The form needs two things: this goal, and the bucket lists it picks
+    /// from. They come from different requests and neither waits on the other.
+    ///
+    /// The catalog is loaded here rather than assumed, because the Goals tab
+    /// pushes this screen without ever having loaded it — see
+    /// `GoalManagementStore.loadIfNeeded`.
+    private func load() async {
+        async let catalog: Void = store.loadIfNeeded()
+        await loadDraft()
+        await catalog
     }
 
     private func loadDraft() async {

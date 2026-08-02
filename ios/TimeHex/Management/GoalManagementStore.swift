@@ -58,6 +58,19 @@ final class GoalManagementStore: CatalogMutating {
 
     // MARK: - Loading
 
+    /// Loads once, for screens that need the bucket lists but weren't reached
+    /// through the goal list.
+    ///
+    /// The Goals *tab* pushes the editor straight from a ring or its empty
+    /// state, and that tab only ever loads `GoalProgressStore` — so without
+    /// this the editor's bucket picker is empty, which makes a new goal
+    /// impossible to save (a goal needs a bucket) and makes an existing one
+    /// look as though it has none.
+    func loadIfNeeded() async {
+        guard !hasLoaded else { return }
+        await load()
+    }
+
     func load() async {
         do {
             async let goalsRequest = client.goals()

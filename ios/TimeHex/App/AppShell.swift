@@ -108,10 +108,16 @@ struct AppShell: View {
         // Buckets, tags, and goals are read once per launch by the tabs above,
         // so a change made in Settings has to be pushed at them — otherwise a
         // renamed bucket keeps its old name on the Track tab all session.
+        //
+        // History is in that list because these writes reach further back than
+        // today: an override rewrites one past day's percentage, and a
+        // permanent bucket delete removes its entries from every day in the
+        // calendar and the heatmap.
         .onChange(of: catalog.value) { _, _ in
             Task {
                 await trackingStore.load()
                 await goalStore.load()
+                await historyStore.reload()
             }
         }
     }

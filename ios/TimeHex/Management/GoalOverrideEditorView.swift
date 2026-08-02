@@ -27,8 +27,19 @@ struct GoalOverrideEditorView: View {
     @State private var maximum: Int?
     @State private var reason = ""
     @State private var goalName: String?
-    @State private var hasLoaded: Bool
+    @State private var loadState: LoadState
     @Environment(\.dismiss) private var dismiss
+
+    /// Whether the override this screen is editing has actually been read.
+    ///
+    /// A third case rather than a bool, because "we tried and failed" must not
+    /// look like "there is nothing to load": a blank form over a real override
+    /// would let Save overwrite its date and limits with defaults.
+    private enum LoadState {
+        case loading
+        case ready
+        case failed
+    }
 
     init(store: GoalManagementStore, goalId: Int, dayKey: String, overrideId: Int?, timeZone: TimeZone) {
         self.store = store
@@ -39,7 +50,7 @@ struct GoalOverrideEditorView: View {
         _date = State(initialValue: DayBoundary(timeZone: timeZone).date(fromKey: dayKey) ?? Date())
         // Only an existing override has anything to fetch before the form is
         // meaningful; a new one is ready as soon as it appears.
-        _hasLoaded = State(initialValue: overrideId == nil)
+        _loadState = State(initialValue: overrideId == nil ? .ready : .loading)
     }
 
     private var isCreating: Bool {
@@ -63,7 +74,8 @@ struct GoalOverrideEditorView: View {
 
     var body: some View {
         Form {
-            if hasLoaded {
+            switch loadState {
+            case .ready:
                 detailSection
                 limitSection
                 reasonSection
@@ -71,8 +83,10 @@ struct GoalOverrideEditorView: View {
                 if let overrideId {
                     deleteSection(overrideId: overrideId)
                 }
-            } else {
+            case .loading:
                 ProgressView()
+            case .failed:
+                failureSection
             }
         }
         .navigationTitle(isCreating ? "New override" : "Edit override")
@@ -86,21 +100,51 @@ struct GoalOverrideEditorView: View {
         }
     }
 
+    /// Reads the override being edited.
+    ///
+    /// A failure here is *not* recoverable by carrying on with an empty form:
+    /// the override exists (its id came from the day report), so saving a blank
+    /// one would replace its date and limits with this screen's defaults. Both
+    /// a thrown error and a nil body therefore land in `.failed`, which offers
+    /// a retry and no Save.
     private func load() async {
         goalName = await store.goalName(id: goalId)
 
-        guard let overrideId, !hasLoaded else { return }
+        guard let overrideId, loadState != .ready else { return }
+        loadState = .loading
 
-        if let override = try? await store.override(id: overrideId) {
+        do {
+            guard let override = try await store.override(id: overrideId) else {
+                loadState = .failed
+                return
+            }
+
             date = DayBoundary(timeZone: timeZone).date(fromKey: override.date) ?? date
             minimum = override.minimum
             maximum = override.maximum
             reason = override.reason
+            loadState = .ready
+        } catch {
+            loadState = .failed
         }
-        hasLoaded = true
     }
 
     // MARK: - Sections
+
+    private var failureSection: some View {
+        Section {
+            ContentUnavailableView {
+                Label("Couldn't load this override", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text("It may have been deleted, or the server couldn't be reached.")
+            } actions: {
+                Button("Try Again") {
+                    Task { await load() }
+                }
+            }
+        }
+        .listRowBackground(Color.clear)
+    }
 
     private var detailSection: some View {
         Section {
@@ -161,7 +205,7 @@ struct GoalOverrideEditorView: View {
                 ProgressView()
             } else {
                 Button("Save") { save() }
-                    .disabled(!isValid || !hasLoaded || !store.canEdit)
+                    .disabled(!isValid || loadState != .ready || !store.canEdit)
             }
         }
     }
