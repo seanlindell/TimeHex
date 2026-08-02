@@ -118,6 +118,10 @@ struct AppShell: View {
                 await trackingStore.load()
                 await goalStore.load()
                 await historyStore.reload()
+                // The goal editor picks buckets out of this store, and it
+                // loads once — so without this a bucket added or renamed
+                // elsewhere never reaches the picker.
+                await goalManagementStore.load()
             }
         }
     }

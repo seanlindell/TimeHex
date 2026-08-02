@@ -199,8 +199,11 @@ struct GoalEditorView: View {
                 confirmationTitle: "Delete this goal?",
                 message: "It stops counting from now on. Days you have already recorded keep reporting against it."
             ) {
-                dismiss()
-                Task { await store.delete(id: goalId) }
+                Task {
+                    if await store.delete(id: goalId) {
+                        dismiss()
+                    }
+                }
             }
         }
     }
@@ -217,15 +220,24 @@ struct GoalEditorView: View {
         }
     }
 
+    /// Saves, and only leaves the screen once the write actually landed.
+    ///
+    /// Dismissing first would throw the draft away on a rejection — and when
+    /// this editor was pushed from the Goals tab there is no alert behind it to
+    /// report the failure, so the save would appear to have worked. The
+    /// toolbar's spinner covers the wait.
     private func save() {
         guard let draft else { return }
-        dismiss()
 
         Task {
-            if let goalId {
+            let saved: Bool = if let goalId {
                 await store.update(id: goalId, to: draft)
             } else {
                 await store.create(draft)
+            }
+
+            if saved {
+                dismiss()
             }
         }
     }

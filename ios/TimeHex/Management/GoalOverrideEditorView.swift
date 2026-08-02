@@ -192,8 +192,11 @@ struct GoalOverrideEditorView: View {
                 confirmationTitle: "Delete this override?",
                 message: "The goal goes back to its normal limits for that day, and the day's percentage is recalculated."
             ) {
-                dismiss()
-                Task { await store.deleteOverride(id: overrideId) }
+                Task {
+                    if await store.deleteOverride(id: overrideId) {
+                        dismiss()
+                    }
+                }
             }
         }
     }
@@ -218,13 +221,19 @@ struct GoalOverrideEditorView: View {
             maximum: maximum,
             reason: trimmedReason
         )
-        dismiss()
-
         Task {
-            if let overrideId {
+            // Only leave once the write landed. "An override already exists for
+            // this goal on this day" is a routine rejection, and both screens
+            // that push this one lack an alert to show it — dismissing first
+            // would lose the reason and the limits with no explanation.
+            let saved: Bool = if let overrideId {
                 await store.updateOverride(id: overrideId, to: input)
             } else {
                 await store.createOverride(input)
+            }
+
+            if saved {
+                dismiss()
             }
         }
     }

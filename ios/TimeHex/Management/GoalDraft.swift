@@ -111,19 +111,26 @@ nonisolated struct GoalDraft: Hashable, Sendable {
 
     /// Rebuilds the ranges for a different shape.
     ///
-    /// Bounds carry over from the range that covered the same days where one
-    /// exists, and otherwise from the first range — switching "every day" to
-    /// "each day" should give seven copies of what was there, not seven empty
-    /// windows. The web resets them to a zero minimum instead, which throws the
-    /// user's numbers away.
+    /// Bounds carry over rather than resetting — switching "same every day" to
+    /// "different each day" should give seven copies of what was there, not
+    /// seven empty windows. The web resets them to a zero minimum instead,
+    /// which throws the user's numbers away.
+    ///
+    /// Each new range looks for its bounds in three places, in order: a range
+    /// of exactly that type, a range covering the same **day group**, and
+    /// finally whatever came first. The middle step is what keeps a
+    /// weekday/weekend pair intact in both directions — without it, expanding
+    /// to named days would hand Saturday the weekday bound, silently rewriting
+    /// the weekend half of the goal.
     mutating func apply(shape: GoalShape) {
         guard shape != self.shape else { return }
 
-        let existing = Dictionary(ranges.map { ($0.timeType, $0) }, uniquingKeysWith: { first, _ in first })
+        let byType = Dictionary(ranges.map { ($0.timeType, $0) }, uniquingKeysWith: { first, _ in first })
+        let byGroup = Dictionary(ranges.map { ($0.timeType.group, $0) }, uniquingKeysWith: { first, _ in first })
         let template = ranges.first
 
         ranges = shape.timeTypes.map { timeType in
-            let source = existing[timeType] ?? template
+            let source = byType[timeType] ?? byGroup[timeType.group] ?? template
             return GoalRange(minimum: source?.minimum, maximum: source?.maximum, timeType: timeType)
         }
     }

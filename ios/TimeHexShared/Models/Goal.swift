@@ -166,6 +166,19 @@ nonisolated enum GoalTimeType: String, Codable, CaseIterable, Identifiable, Send
         }
     }
 
+    /// The weekday/weekend group this type belongs to.
+    ///
+    /// Used to carry a goal's bounds across a shape change: going from a
+    /// weekday/weekend pair to seven named days should give Saturday the
+    /// *weekend* bound, not whichever range happened to be first.
+    var group: GoalTimeType {
+        switch self {
+        case .saturday, .sunday, .weekends: .weekends
+        case .monday, .tuesday, .wednesday, .thursday, .friday, .weekdays: .weekdays
+        case .allDays: .allDays
+        }
+    }
+
     /// The seven named days, Monday first — the order the web lists them in.
     static let namedDays: [GoalTimeType] = [
         .monday, .tuesday, .wednesday, .thursday, .friday, .saturday, .sunday,

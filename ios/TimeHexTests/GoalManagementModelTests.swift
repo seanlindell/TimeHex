@@ -116,6 +116,40 @@ struct GoalDraftTests {
         #expect(draft.ranges.allSatisfy { $0.minimum == 3600 && $0.maximum == 7200 })
     }
 
+    @Test("expanding a weekday/weekend pair keeps each group's own bounds")
+    func expandingKeepsWeekendBounds() {
+        var draft = draft(ranges: [
+            GoalRange(minimum: 7200, maximum: nil, timeType: .weekdays),
+            GoalRange(minimum: 1800, maximum: 3600, timeType: .weekends),
+        ])
+
+        draft.apply(shape: .perDay)
+
+        // Saturday and Sunday must keep the *weekend* window. Falling back to
+        // the first range would hand them the weekday minimum and silently
+        // rewrite half the goal.
+        let byDay = Dictionary(uniqueKeysWithValues: draft.ranges.map { ($0.timeType, $0) })
+        #expect(byDay[.monday]?.minimum == 7200)
+        #expect(byDay[.friday]?.minimum == 7200)
+        #expect(byDay[.saturday]?.minimum == 1800)
+        #expect(byDay[.saturday]?.maximum == 3600)
+        #expect(byDay[.sunday]?.minimum == 1800)
+    }
+
+    @Test("collapsing named days back to a pair takes each group's bounds")
+    func collapsingToWeekdayWeekend() {
+        var draft = draft(ranges: GoalTimeType.namedDays.map { day in
+            let isWeekend = day == .saturday || day == .sunday
+            return GoalRange(minimum: isWeekend ? 1800 : 7200, maximum: nil, timeType: day)
+        })
+
+        draft.apply(shape: .weekdayWeekend)
+
+        #expect(draft.ranges.map(\.timeType) == [.weekdays, .weekends])
+        #expect(draft.ranges[0].minimum == 7200)
+        #expect(draft.ranges[1].minimum == 1800)
+    }
+
     @Test("a shape keeps the bounds of a range that already covered those days")
     func shapeReusesMatchingRange() {
         var draft = draft(ranges: [
