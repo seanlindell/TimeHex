@@ -15,6 +15,9 @@ struct HistoryView: View {
     let session: SessionStore
     @Bindable var timeZoneStore: AccountTimeZoneStore
     let monitor: NetworkMonitor
+    /// Handed to the day screen, which is where a past day's goal override is
+    /// edited.
+    let goalStore: GoalManagementStore
 
     /// The day whose detail screen is pushed, as a `yyyy-MM-dd` key.
     @State private var selectedDay: String?
@@ -67,6 +70,7 @@ struct HistoryView: View {
                     client: session.client,
                     connectivity: monitor,
                     timeZone: timeZone,
+                    goalStore: goalStore,
                     onSelectDay: { selectedDay = $0 }
                 )
                 // A new key means a different day and a different store, so the

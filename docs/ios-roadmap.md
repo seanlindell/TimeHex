@@ -128,7 +128,7 @@ Everything lives under `ios/TimeHex/Tracking/`, with one `TrackingStore` behind 
 - [x] **Goal progress**: `goal/progress` — today's goal completion as the second tab; ring visuals, with the day's headline percentage from `composite/percentage`.
 - [x] **Day view**: `composite/day` + `entry/summary` — per-day breakdown, Swift Charts doughnut, reachable from History and from Track.
 - [x] **History**: calendar month with day-percentage coloring (`record/days`), plus the hourly heatmap (`entry/heatmap`).
-- [x] Goal/goal-override *editing* arrives in Phase 6; until then the app reads.
+- [x] Goal/goal-override *editing* arrives in Phase 6; M4 only reads. (Shipped in #91 — the day screen's goal cards are now the way into a past day's override.)
 
 **Phase 4 notes (what a reviewer should know):**
 
@@ -167,9 +167,62 @@ Everything a user needs so the website is never required — must be complete be
 
 - [x] **Bot mitigation** (backend): rate limiting + verification email as the uniform boundary, Turnstile web-only; `auth/signup` gained a CAPTCHA-free native path that mints a device token. (#87 — decision recorded under Phase 1)
 - [ ] **In-app signup**: email/password with email verification, Sign in with Apple as a signup path, honors `SIGNUPS_ENABLED`. The backend is ready — `POST auth/signup` with `deviceName` returns a `NewApiKeyView` exactly like `auth/token`, and sends the verification email itself.
-- [ ] **Bucket management**: create/edit, soft-delete/restore.
-- [ ] **Tag management**: create/edit/delete.
-- [ ] **Goal & goal-override management**: goals with ranges/periods, overrides — the most complex management surface.
+- [x] **Bucket management**: create/edit, soft-delete/restore. (#89)
+- [x] **Tag management**: create/edit/delete. (#90)
+- [x] **Goal & goal-override management**: goals with ranges/periods, overrides — the most complex management surface. (#91)
+
+### Phase 6 notes (2026-08-01, #89–#91)
+
+Everything lives under `ios/TimeHex/Management/`, one store per kind
+(`BucketManagementStore`, `TagManagementStore`, `GoalManagementStore`) sharing
+`CatalogMutating` for the write path. No backend change was needed: every
+endpoint these screens use already existed and is already documented.
+
+- **Cached lists needed an invalidation signal.** `AppShell` owns the tracking
+  and goal-progress stores so a tab switch doesn't refetch, which means a bucket
+  renamed in Settings would have kept its old name on the Track tab all session.
+  One shared `CatalogRevision` counter, bumped by every successful write and
+  watched on the `TabView`, was enough — the writers don't need to know who is
+  listening. The day-detail screen watches it too, because an override changes
+  that day's percentage.
+- **Editing a goal changes its id.** `goal/edit` ends the current period and
+  writes a *new* `time_goals` row so past days keep reporting against the bounds
+  that were in force then. So the editor pops and the list refetches rather than
+  patching in place, and a stale id is a routine outcome, not an error — the
+  form says the goal "may have been changed on another device" instead of
+  showing a failure.
+- **That is also why a past override is reached from the day screen.** An
+  override outlives the goal version it was made for, and there is no
+  "list overrides" endpoint — `composite/day` is the only thing that reports an
+  existing override's id. Tapping a goal ring on the day screen opens it;
+  `GoalManagementStore.goalName` falls back to `goal/[id]` for the versions
+  `goal/all` no longer lists. The Goals tab covers today (long-press a ring),
+  and the goal form itself offers a fresh override for any date.
+- **`goaloverride/*` is the one family whose failures are user-facing**, and it
+  puts them in `ResponseObject` while `Message` stays developer-facing —
+  `ActionResult.userFacingOutcome` is the one place that inverts the usual
+  preference.
+- **Deleted buckets stay selectable in the goal form.** A goal can legitimately
+  still count time from a soft-deleted bucket, and hiding them would silently
+  drop them from the goal on the next save (the endpoints rewrite the whole
+  bucket set every time).
+- **Delete impacts are fetched with the list, not from the dialog.** A permanent
+  bucket delete has to say how many entries go with it, so `bucket/deleteimpact`
+  runs for every deleted bucket up front and the Delete Forever button stays
+  disabled until its count lands — the same rule the web's list follows.
+- **Colours are written as `#rrggbb` and never as the web's random value.**
+  `Color.hexString` clamps and formats six digits (a `ColorPicker` works in
+  extended sRGB and can hand back out-of-range components), and
+  `randomBucketHex` generates in HSB with saturation and brightness pinned, so
+  the app cannot produce the invalid five-digit hex the web's "Random Color"
+  button emits roughly one time in sixteen.
+- **The 3–4 capital-character code rule is client-side on both clients** — the
+  column accepts anything. It is matched here (`CodeRules`) so a code created in
+  the app is one the web's form can save, which does mean a legacy two-letter
+  code has to be lengthened before that bucket can be edited on either client.
+- **Duration bounds are hours/minutes/seconds wheels, not just h/m.** The web's
+  input has second granularity, and rounding a stored bound on open would be a
+  silent edit of the user's goal.
 
 ## Phase 7 — TestFlight & App Store launch
 

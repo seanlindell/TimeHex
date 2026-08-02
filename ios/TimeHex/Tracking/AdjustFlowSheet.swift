@@ -15,8 +15,8 @@ struct AdjustFlowSheet: View {
     let flow: CurrentFlow
     let buckets: [Bucket]
     let tags: [Tag]
-    var manageBucketsURL: URL?
-    var manageTagsURL: URL?
+    var bucketStore: BucketManagementStore?
+    var tagStore: TagManagementStore?
     var onSave: (_ bucketId: Int, _ description: String, _ tagIds: [Int]) -> Void
 
     @State private var bucketId: Int?
@@ -28,15 +28,15 @@ struct AdjustFlowSheet: View {
         flow: CurrentFlow,
         buckets: [Bucket],
         tags: [Tag],
-        manageBucketsURL: URL? = nil,
-        manageTagsURL: URL? = nil,
+        bucketStore: BucketManagementStore? = nil,
+        tagStore: TagManagementStore? = nil,
         onSave: @escaping (_ bucketId: Int, _ description: String, _ tagIds: [Int]) -> Void
     ) {
         self.flow = flow
         self.buckets = buckets
         self.tags = tags
-        self.manageBucketsURL = manageBucketsURL
-        self.manageTagsURL = manageTagsURL
+        self.bucketStore = bucketStore
+        self.tagStore = tagStore
         self.onSave = onSave
         _bucketId = State(initialValue: flow.timeBucketId)
         _description = State(initialValue: flow.description ?? "")
@@ -59,7 +59,7 @@ struct AdjustFlowSheet: View {
                         BucketPickerDestination(
                             buckets: buckets,
                             selectedId: bucketId,
-                            manageURL: manageBucketsURL,
+                            manageStore: bucketStore,
                             onSelect: { bucketId = $0 }
                         )
                     } label: {
@@ -74,7 +74,7 @@ struct AdjustFlowSheet: View {
 
                 Section {
                     NavigationLink {
-                        TagPickerView(tags: tags, selection: $selectedTagIds, manageURL: manageTagsURL)
+                        TagPickerView(tags: tags, selection: $selectedTagIds, manageStore: tagStore)
                             .navigationTitle("Tags")
                             .navigationBarTitleDisplayMode(.inline)
                     } label: {

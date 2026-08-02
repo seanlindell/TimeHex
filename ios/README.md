@@ -59,6 +59,9 @@ TimeHex/                 the app target
   Reporting/     The Goals and History tabs and the day-detail screen: goal
                  rings, the month calendar, the bucket doughnut, and the
                  hourly heatmap
+  Management/    Bucket, tag, goal, and goal-override lifecycles: one store per
+                 kind, their list and form screens, and the shared form fields
+                 (code/colour, duration wheels)
 
 TimeHexShared/           compiled into BOTH targets
   Models/        Codable mirrors of the API's view/service models
@@ -115,6 +118,10 @@ device.
   Use `Epoch` to convert. See the Phase 2 notes in the roadmap for why.
 - The app target defaults to `MainActor` isolation, so non-UI types (models,
   networking, day math) are declared `nonisolated`.
+- Anything that changes a bucket, tag, or goal goes through a management store
+  and `CatalogMutating.perform`, which bumps `CatalogRevision`. The Track and
+  Goals tabs cache those lists for the life of the session, so a write that
+  skips it leaves a renamed bucket showing its old name until the next launch.
 - SwiftLint and SwiftFormat both require trailing commas in multi-line
   collection literals; `swiftformat .` fixes them for you.
 - Nothing counts seconds on a timer. Elapsed time in a widget, on the Lock

@@ -1,0 +1,205 @@
+//
+//  TagManagementView.swift
+//  TimeHex
+//
+
+import SwiftUI
+
+/// Create, rename, and delete tags.
+///
+/// Replaces the "Manage tags on the web" link the tag picker used to carry.
+struct TagManagementView: View {
+    let store: TagManagementStore
+
+    @State private var editing: TagEditorTarget?
+
+    var body: some View {
+        List {
+            if store.isOffline || store.loadError != nil {
+                Section { statusBanner }
+                    .listRowBackground(Color.clear)
+            }
+
+            tagSection
+        }
+        .navigationTitle("Tags")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbarContent }
+        .refreshable { await store.load() }
+        .task { await store.load() }
+        .sheet(item: $editing) { target in
+            editor(for: target)
+        }
+        .alert("Couldn't do that", isPresented: store.actionErrorBinding) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(store.actionError ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var statusBanner: some View {
+        if store.isOffline {
+            OfflineBanner(hasCachedData: store.hasLoaded)
+        } else if let error = store.loadError {
+            LoadErrorBanner(error: error) { await store.load() }
+        }
+    }
+
+    private var tagSection: some View {
+        Section {
+            if store.tags.isEmpty {
+                Text(store.hasLoaded ? "No tags yet." : "Loading…")
+                    .foregroundStyle(Theme.Colors.secondaryLabel)
+            } else {
+                ForEach(store.tags) { tag in
+                    Button {
+                        editing = .existing(tag)
+                    } label: {
+                        HStack(spacing: Theme.Metrics.rowSpacing) {
+                            TagChip(code: tag.code, colorHex: tag.color)
+                            Text(tag.name)
+                                .foregroundStyle(Theme.Colors.label)
+                                .lineLimit(1)
+                            Spacer(minLength: 8)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!store.canEdit)
+                }
+            }
+        } footer: {
+            Text("""
+            Tags add a second dimension to an entry — what you were doing, on top of which bucket it counts toward. \
+            Deleting one removes it from every entry it was on.
+            """)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            if store.isMutating {
+                ProgressView()
+            } else {
+                Button("New tag", systemImage: "plus") {
+                    editing = .new
+                }
+                .disabled(!store.canEdit)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func editor(for target: TagEditorTarget) -> some View {
+        switch target {
+        case .new:
+            TagEditorSheet(tag: nil) { name, code, colorHex in
+                Task { await store.create(name: name, code: code, colorHex: colorHex) }
+            }
+        case let .existing(tag):
+            TagEditorSheet(
+                tag: tag,
+                onSave: { name, code, colorHex in
+                    Task { await store.update(id: tag.id, name: name, code: code, colorHex: colorHex) }
+                },
+                onDelete: { Task { await store.delete(id: tag.id) } }
+            )
+        }
+    }
+}
+
+/// Which tag the editor sheet is open on, if any.
+enum TagEditorTarget: Identifiable {
+    case new
+    case existing(Tag)
+
+    var id: Int {
+        switch self {
+        case .new: 0
+        case let .existing(tag): tag.id
+        }
+    }
+}
+
+/// Create or rename a tag. Same three fields as a bucket, minus the soft-delete
+/// story — a deleted tag is gone.
+struct TagEditorSheet: View {
+    let tag: Tag?
+    var onSave: (String, String, String) -> Void
+    var onDelete: (() -> Void)?
+
+    @State private var name: String
+    @State private var code: String
+    @State private var colorHex: String
+    @Environment(\.dismiss) private var dismiss
+
+    init(tag: Tag?, onSave: @escaping (String, String, String) -> Void, onDelete: (() -> Void)? = nil) {
+        self.tag = tag
+        self.onSave = onSave
+        self.onDelete = onDelete
+        _name = State(initialValue: tag?.name ?? "")
+        _code = State(initialValue: tag?.code ?? "")
+        _colorHex = State(initialValue: tag?.color ?? Color.randomBucketHex())
+    }
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var trimmedCode: String {
+        code.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isValid: Bool {
+        !trimmedName.isEmpty && CodeRules.isValid(trimmedCode)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                IdentityFields(namePrompt: "Tag name", name: $name, code: $code, colorHex: $colorHex)
+
+                Section {
+                    LabeledContent("Preview") {
+                        TagChip(code: trimmedCode.isEmpty ? "—" : trimmedCode, colorHex: colorHex)
+                    }
+                }
+
+                if let onDelete {
+                    Section {
+                        DeleteButton(
+                            title: "Delete Tag",
+                            confirmationTitle: "Delete this tag?",
+                            message: "It is removed from every entry and flow it was attached to. This cannot be undone."
+                        ) {
+                            dismiss()
+                            onDelete()
+                        }
+                    }
+                }
+            }
+            .navigationTitle(tag == nil ? "New tag" : "Edit tag")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tag == nil ? "Add" : "Save") {
+                        dismiss()
+                        onSave(trimmedName, trimmedCode, colorHex)
+                    }
+                    .disabled(!isValid)
+                }
+            }
+        }
+    }
+}
+
+#Preview("Tags") {
+    NavigationStack {
+        TagEditorSheet(tag: Tag(id: 3, name: "focus", code: "FOCU", color: "#8b5cf6", userId: 7), onSave: { _, _, _ in }, onDelete: {})
+    }
+}

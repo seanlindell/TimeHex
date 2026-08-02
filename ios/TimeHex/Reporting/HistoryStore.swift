@@ -143,6 +143,26 @@ final class HistoryStore {
         }
     }
 
+    /// Re-reads the month after something *outside* this tab changed the data
+    /// underneath it — a goal override rewrites a day's percentage, and a
+    /// permanently deleted bucket takes its entries out of every day it
+    /// appeared in.
+    ///
+    /// Unlike `load()` this also refreshes the heatmap, which `loadHeatmap()`
+    /// otherwise refuses to refetch once it has a value: the section's task is
+    /// keyed on the month, so clearing the cache alone would leave an open
+    /// heatmap section empty until the month changed.
+    func reload() async {
+        let wasShowingHeatmap = heatmap != nil
+        heatmap = nil
+
+        await load()
+
+        if wasShowingHeatmap {
+            await loadHeatmap()
+        }
+    }
+
     /// Fetches the heatmap for the displayed month. No-op once it's loaded, so
     /// re-expanding the section doesn't refetch.
     func loadHeatmap() async {

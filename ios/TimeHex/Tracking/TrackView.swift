@@ -14,7 +14,12 @@ struct TrackView: View {
     let store: TrackingStore
     let timeZoneStore: AccountTimeZoneStore
     let monitor: NetworkMonitor
-    let environment: APIEnvironment
+    /// Passed to the bucket and tag pickers so their footers can push
+    /// management instead of linking out to the web.
+    let bucketStore: BucketManagementStore
+    let tagStore: TagManagementStore
+    /// Reached from the day summary, for editing a past day's goal overrides.
+    let goalStore: GoalManagementStore
     /// Only needed to build a `DayDetailStore` for the day-summary push.
     let session: SessionStore
 
@@ -88,6 +93,7 @@ struct TrackView: View {
                     client: session.client,
                     connectivity: monitor,
                     timeZone: timeZone,
+                    goalStore: goalStore,
                     onSelectDay: { selectedDay = $0 }
                 )
                 .id(day)
