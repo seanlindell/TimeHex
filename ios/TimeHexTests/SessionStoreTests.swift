@@ -198,9 +198,14 @@ struct SessionStoreTests {
     @Test("signup ignores a second submission while the first is in flight")
     func signupIgnoresConcurrentSubmission() async {
         let recorder = RequestRecorder()
+        let requestStarted = DispatchSemaphore(value: 0)
+        let responseGate = DispatchSemaphore(value: 0)
         let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { request, _ in
             _ = recorder.record(request)
-            Thread.sleep(forTimeInterval: 0.1)
+            requestStarted.signal()
+            guard responseGate.wait(timeout: .now() + 5) == .success else {
+                throw URLError(.timedOut)
+            }
             return (.stub(status: 200), Fixtures.data(Fixtures.signupSuccess))
         })
 
@@ -212,10 +217,15 @@ struct SessionStoreTests {
                 passwordConfirmation: "hunter22"
             )
         }
-        for _ in 0 ..< 100 where !session.isSigningUp {
-            await Task.yield()
+        let didStart = await Task.detached {
+            requestStarted.wait(timeout: .now() + 5) == .success
+        }.value
+        #expect(didStart)
+        guard didStart else {
+            responseGate.signal()
+            await firstSignup.value
+            return
         }
-        #expect(session.isSigningUp)
 
         await session.signUp(
             username: "Sean",
@@ -223,6 +233,7 @@ struct SessionStoreTests {
             password: "hunter22",
             passwordConfirmation: "hunter22"
         )
+        responseGate.signal()
         await firstSignup.value
 
         #expect(recorder.requests.count == 1)

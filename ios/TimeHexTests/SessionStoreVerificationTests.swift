@@ -74,25 +74,32 @@ struct SessionStoreVerificationTests {
     func ignoresConcurrentVerification() async {
         let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "signup-device-key", apiKeyId: 8))
         let recorder = RequestRecorder()
+        let requestStarted = DispatchSemaphore(value: 0)
+        let responseGate = DispatchSemaphore(value: 0)
         let session = SessionStore(tokenStore: store, responder: { request, _ in
             _ = recorder.record(request)
-            Thread.sleep(forTimeInterval: 0.1)
+            requestStarted.signal()
+            guard responseGate.wait(timeout: .now() + 5) == .success else {
+                throw URLError(.timedOut)
+            }
             return (.stub(status: 200), Fixtures.data(Fixtures.verificationComplete))
         })
 
         let firstVerification = Task {
             await session.completeEmailVerification(from: "verify-once")
         }
-        for _ in 0 ..< 100 where !session.isVerifyingEmail {
-            await Task.yield()
-        }
-        #expect(session.isVerifyingEmail)
-        guard session.isVerifyingEmail else {
+        let didStart = await Task.detached {
+            requestStarted.wait(timeout: .now() + 5) == .success
+        }.value
+        #expect(didStart)
+        guard didStart else {
+            responseGate.signal()
             await firstVerification.value
             return
         }
 
         await session.completeEmailVerification(from: "verify-once")
+        responseGate.signal()
         await firstVerification.value
         await session.completeEmailVerification(from: "verify-once")
 
