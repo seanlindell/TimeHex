@@ -6,11 +6,8 @@
 import AuthenticationServices
 import SwiftUI
 
-/// Email/password and Sign in with Apple.
-///
-/// There is no signup path here on purpose: in-app signup needs the Turnstile
-/// replacement that is scheduled for iOS M6, so early builds send people to the
-/// web to create an account and say so plainly.
+/// Email/password and Sign in with Apple, with the native signup flow presented
+/// from the footer when the server allows self-serve account creation.
 struct SignInView: View {
     let session: SessionStore
 
@@ -18,6 +15,7 @@ struct SignInView: View {
     @State private var password = ""
     /// Held across the Apple ceremony so the raw value can be posted afterwards.
     @State private var appleRawNonce = ""
+    @State private var isShowingSignup = false
     @FocusState private var focusedField: Field?
     @Environment(\.colorScheme) private var colorScheme
 
@@ -55,6 +53,14 @@ struct SignInView: View {
         }
         .background(Theme.Colors.background)
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: $isShowingSignup) {
+            SignupView(session: session)
+        }
+        .task {
+            if session.signupAvailability == .checking {
+                await session.loadSignupAvailability()
+            }
+        }
     }
 
     private var header: some View {
@@ -144,12 +150,24 @@ struct SignInView: View {
             Text("Don't have an account?")
                 .font(.footnote)
                 .foregroundStyle(Theme.Colors.secondaryLabel)
-            Link("Create one at timehex.net", destination: session.client.environment.signupURL)
+
+            switch session.signupAvailability {
+            case .checking:
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("Checking signup availability")
+            case .enabled, .unavailable:
+                Button("Create an account") {
+                    session.resetSignup()
+                    isShowingSignup = true
+                }
                 .font(.footnote.weight(.semibold))
                 .tint(Theme.Colors.primary)
-            Text("Account creation isn't in the app yet.")
-                .font(.caption)
-                .foregroundStyle(Theme.Colors.tertiaryLabel)
+            case .disabled:
+                Text("New account signup is currently closed.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+            }
         }
         .multilineTextAlignment(.center)
         .padding(.top, 8)

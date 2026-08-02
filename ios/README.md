@@ -101,12 +101,21 @@ exception). A physical device can't reach the Mac's loopback — point
 - Widget extension bundle ID: `net.timehex.app.widgets`
 - App Group: `group.net.timehex.app` — the widgets' cached snapshot and the bucket recents
 - Keychain access group: `$(AppIdentifierPrefix)net.timehex.app` — the device token, so the widget can authenticate as the same device
+- Associated Domain: `applinks:timehex.net` — opens `/verifyemail` links from signup emails in the app
 
-The last three are entitlements on both targets. Simulator builds don't need
-anything set up for them, but the **first device build** requires the App ID to
-carry App Groups and Keychain Sharing and the group itself to exist; Xcode's
-automatic signing does all of that on its own the first time you run on a
-device.
+The App Group and Keychain Sharing entitlements are on both targets; Associated
+Domains is app-only. Simulator builds don't need anything set up for them, but
+the **first device build** requires the App ID to carry App Groups, Keychain
+Sharing, Sign in with Apple, and Associated Domains, and the group itself to
+exist. Xcode's automatic signing normally updates these on the first device
+run; confirm the capabilities on `net.timehex.app` in the Apple Developer portal
+if profile generation reports a mismatch.
+
+The server exposes the universal-link association at
+`/.well-known/apple-app-site-association`. Production email links open the app
+after that route is deployed and Apple's CDN has refreshed it. Localhost cannot
+be an Associated Domain, so the verification screen also accepts a pasted link
+or token for simulator testing.
 
 ## Conventions
 

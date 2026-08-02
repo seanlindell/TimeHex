@@ -29,12 +29,6 @@ nonisolated enum APIEnvironment: Hashable, Sendable {
         }
     }
 
-    /// Where the sign-in screen sends people to create an account, until
-    /// in-app signup ships in iOS M6.
-    var signupURL: URL {
-        baseURL.appendingPathComponent("signup")
-    }
-
     static var `default`: APIEnvironment {
         #if DEBUG
             .development

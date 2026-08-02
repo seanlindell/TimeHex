@@ -1,0 +1,113 @@
+//
+//  APIClient+Auth.swift
+//  TimeHex
+//
+
+import Foundation
+
+extension APIClient {
+    /// Whether the server currently accepts self-serve account creation.
+    func signupAvailability() async throws -> SignupAvailability {
+        try await get("auth/signup")
+    }
+
+    /// Creates an email/password account and returns its long-lived device
+    /// token. Supplying `deviceName` selects the native, CAPTCHA-free path.
+    func signUp(
+        username: String,
+        email: String,
+        password: String,
+        timezone: String,
+        deviceName: String
+    ) async throws -> ActionResult<NewApiKey> {
+        try await post(
+            "auth/signup",
+            body: SignupRequest(
+                username: username,
+                email: email,
+                password: password,
+                retypePassword: password,
+                timezone: timezone,
+                deviceName: deviceName
+            ),
+            expecting: NewApiKey.self
+        )
+    }
+
+    /// Exchanges credentials for a long-lived device token.
+    func createDeviceToken(email: String, password: String, deviceName: String) async throws -> ActionResult<NewApiKey> {
+        try await post(
+            "auth/token",
+            body: DeviceTokenRequest(email: email, password: password, deviceName: deviceName),
+            expecting: NewApiKey.self
+        )
+    }
+
+    /// Exchanges a verified Apple identity token for a device token. `nonce`
+    /// is raw; the server compares its SHA-256 with the token claim.
+    func signInWithApple(
+        identityToken: String,
+        nonce: String,
+        fullName: String?,
+        deviceName: String
+    ) async throws -> ActionResult<NewApiKey> {
+        try await post(
+            "auth/apple",
+            body: AppleSignInRequest(
+                identityToken: identityToken,
+                nonce: nonce,
+                fullName: fullName,
+                deviceName: deviceName
+            ),
+            expecting: NewApiKey.self
+        )
+    }
+
+    /// Revokes a device token by its id. Used at sign-out.
+    func deleteApiKey(id: Int) async throws -> ActionResult<NoResponseObject> {
+        try await post("user/deleteApiKey", body: DeviceTokenIdRequest(id: id))
+    }
+
+    func apiKeys() async throws -> [ApiKey] {
+        try await get("user/apikeys")
+    }
+
+    /// Sends a fresh verification email to the authenticated account.
+    func startEmailVerification() async throws -> ActionResult<String> {
+        try await post("email/startVerification", expecting: String.self)
+    }
+
+    /// Consumes the token carried by the email's `/verifyemail` universal link.
+    func completeEmailVerification(token: String) async throws -> ActionResult<NoResponseObject> {
+        try await get(
+            "email/completeVerification",
+            query: [URLQueryItem(name: "token", value: token)]
+        )
+    }
+}
+
+private struct DeviceTokenRequest: Encodable {
+    let email: String
+    let password: String
+    let deviceName: String
+}
+
+private struct SignupRequest: Encodable {
+    let username: String
+    let email: String
+    let password: String
+    let retypePassword: String
+    let timezone: String
+    let deviceName: String
+}
+
+private struct AppleSignInRequest: Encodable {
+    let identityToken: String
+    let nonce: String
+    let fullName: String?
+    let deviceName: String
+}
+
+private struct DeviceTokenIdRequest: Encodable {
+    let id: Int
+}

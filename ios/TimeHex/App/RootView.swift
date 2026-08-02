@@ -24,6 +24,8 @@ struct RootView: View {
                 launchPlaceholder
             case .signedOut:
                 SignInView(session: session)
+            case let .awaitingEmailVerification(email):
+                EmailVerificationView(session: session, email: email)
             case .signedIn:
                 AppShell(session: session, timeZoneStore: timeZoneStore, monitor: monitor)
             }
@@ -36,6 +38,9 @@ struct RootView: View {
         .onAppear {
             monitor.start()
             session.restore()
+        }
+        .onOpenURL { url in
+            Task { await session.handleIncomingURL(url) }
         }
         .onChange(of: session.state) { _, newState in
             // Don't let the next account inherit the previous one's day

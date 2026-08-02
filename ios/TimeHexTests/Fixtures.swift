@@ -288,19 +288,6 @@ enum Fixtures {
     ]
     """
 
-    static let deviceTokenSuccess = """
-    { "Success": true, "Message": "Device token created", "ResponseObject": { "Id": 4, "Key": "6f1c2e...-uuid" } }
-    """
-
-    static let deviceTokenBadCredentials = """
-    { "Success": false, "Message": "Invalid credentials", "ResponseObject": null }
-    """
-
-    /// Throttling is a domain failure, not HTTP 429.
-    static let deviceTokenRateLimited = """
-    { "Success": false, "Message": "Rate limit exceeded (deviceTokenEmail)", "ResponseObject": null }
-    """
-
     static let actionResultNull = """
     { "Success": true, "Message": "API key deleted", "ResponseObject": null }
     """
