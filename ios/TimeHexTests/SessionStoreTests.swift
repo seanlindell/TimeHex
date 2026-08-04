@@ -86,6 +86,191 @@ struct SessionStoreTests {
         #expect(recorder.requests.isEmpty)
     }
 
+    @Test("Sign in with Apple posts the nonce and stores the returned token")
+    func appleSignInPersistsToken() async throws {
+        let store = InMemoryDeviceTokenStore()
+        let recorder = RequestRecorder()
+        let session = SessionStore(tokenStore: store, responder: { request, _ in
+            _ = recorder.record(request)
+            return (.stub(status: 200), Fixtures.data(Fixtures.deviceTokenSuccess))
+        })
+
+        await session.signUpWithApple(
+            identityToken: "apple-identity-token",
+            rawNonce: "raw-nonce",
+            fullName: "Sean Lindell"
+        )
+
+        let request = try #require(recorder.requests.first)
+        #expect(request.url?.path == "/api/auth/apple")
+        #expect(request.jsonBody?["identityToken"] as? String == "apple-identity-token")
+        #expect(request.jsonBody?["nonce"] as? String == "raw-nonce")
+        #expect(request.jsonBody?["fullName"] as? String == "Sean Lindell")
+        #expect(request.jsonBody?["timezone"] as? String == TimeZone.current.identifier)
+        #expect(request.jsonBody?["deviceName"] is String)
+        #expect(store.load() == DeviceToken(key: "6f1c2e...-uuid", apiKeyId: 4))
+        #expect(session.state == .signedIn)
+    }
+
+    @Test("Apple signup refreshes a disabled signup gate")
+    func appleSignupDisabled() async {
+        let recorder = RequestRecorder()
+        let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { request, _ in
+            _ = recorder.record(request)
+            let fixture = request.httpMethod == "GET"
+                ? Fixtures.signupAvailabilityDisabled
+                : Fixtures.signupDisabled
+            return (.stub(status: 200), Fixtures.data(fixture))
+        })
+
+        await session.signUpWithApple(
+            identityToken: "apple-identity-token",
+            rawNonce: "raw-nonce",
+            fullName: nil
+        )
+
+        #expect(recorder.requests.map(\.httpMethod) == ["POST", "GET"])
+        #expect(session.signupAvailability == .disabled)
+        #expect(session.signInError == "TimeHex isn't accepting new accounts right now.")
+    }
+
+    @Test("signup availability mirrors the server flag")
+    func signupAvailability() async {
+        let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { request, _ in
+            #expect(request.url?.path == "/api/auth/signup")
+            #expect(request.httpMethod == "GET")
+            return (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityEnabled))
+        })
+
+        await session.loadSignupAvailability()
+
+        #expect(session.signupAvailability == .enabled)
+    }
+
+    @Test("signup validates locally without spending a rate-limited request")
+    func signupValidatesInput() async {
+        let recorder = RequestRecorder()
+        let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { request, _ in
+            _ = recorder.record(request)
+            return (.stub(status: 200), Fixtures.data(Fixtures.signupSuccess))
+        })
+
+        await session.signUp(
+            username: "Sean",
+            email: "not-an-email",
+            password: "short",
+            passwordConfirmation: "different"
+        )
+
+        #expect(session.signupError == "Enter a valid email address.")
+        #expect(recorder.requests.isEmpty)
+    }
+
+    @Test("successful signup stores the token and waits for verification")
+    func signupPersistsToken() async throws {
+        let store = InMemoryDeviceTokenStore()
+        let recorder = RequestRecorder()
+        let session = SessionStore(tokenStore: store, responder: { request, _ in
+            _ = recorder.record(request)
+            return (.stub(status: 200), Fixtures.data(Fixtures.signupSuccess))
+        })
+
+        await session.signUp(
+            username: "  Sean  ",
+            email: "  SEAN@example.com ",
+            password: "hunter22",
+            passwordConfirmation: "hunter22"
+        )
+
+        let request = try #require(recorder.requests.first)
+        #expect(request.url?.path == "/api/auth/signup")
+        #expect(request.httpMethod == "POST")
+        #expect(request.jsonBody?["username"] as? String == "Sean")
+        #expect(request.jsonBody?["email"] as? String == "sean@example.com")
+        #expect(request.jsonBody?["password"] as? String == "hunter22")
+        #expect(request.jsonBody?["retypePassword"] as? String == "hunter22")
+        #expect(request.jsonBody?["deviceName"] is String)
+        #expect(request.jsonBody?["timezone"] as? String == TimeZone.current.identifier)
+        #expect(store.load() == DeviceToken(key: "signup-device-key", apiKeyId: 8))
+        #expect(session.state == .awaitingEmailVerification(email: "sean@example.com"))
+    }
+
+    @Test("signup ignores a second submission while the first is in flight")
+    func signupIgnoresConcurrentSubmission() async {
+        let recorder = RequestRecorder()
+        let requestStarted = DispatchSemaphore(value: 0)
+        let responseGate = DispatchSemaphore(value: 0)
+        let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { request, _ in
+            _ = recorder.record(request)
+            requestStarted.signal()
+            guard responseGate.wait(timeout: .now() + 5) == .success else {
+                throw URLError(.timedOut)
+            }
+            return (.stub(status: 200), Fixtures.data(Fixtures.signupSuccess))
+        })
+
+        let firstSignup = Task {
+            await session.signUp(
+                username: "Sean",
+                email: "sean@example.com",
+                password: "hunter22",
+                passwordConfirmation: "hunter22"
+            )
+        }
+        let didStart = await Task.detached {
+            requestStarted.wait(timeout: .now() + 5) == .success
+        }.value
+        #expect(didStart)
+        guard didStart else {
+            responseGate.signal()
+            await firstSignup.value
+            return
+        }
+
+        await session.signUp(
+            username: "Sean",
+            email: "sean@example.com",
+            password: "hunter22",
+            passwordConfirmation: "hunter22"
+        )
+        responseGate.signal()
+        await firstSignup.value
+
+        #expect(recorder.requests.count == 1)
+        #expect(session.state == .awaitingEmailVerification(email: "sean@example.com"))
+    }
+
+    @Test("disabled signup is reflected in state and stores no token")
+    func disabledSignup() async {
+        let store = InMemoryDeviceTokenStore()
+        let recorder = RequestRecorder()
+        let session = SessionStore(tokenStore: store, responder: { request, _ in
+            _ = recorder.record(request)
+            let fixture = request.httpMethod == "GET"
+                ? Fixtures.signupAvailabilityDisabled
+                : Fixtures.signupDisabled
+            return (.stub(status: 200), Fixtures.data(fixture))
+        })
+        session.restore()
+
+        await session.signUp(
+            username: "Sean",
+            email: "sean@example.com",
+            password: "hunter22",
+            passwordConfirmation: "hunter22"
+        )
+
+        #expect(session.signupAvailability == .disabled)
+        #expect(session.signupError == "TimeHex isn't accepting new accounts right now.")
+        #expect(recorder.requests.map(\.httpMethod) == ["POST", "GET"])
+        #expect(store.load() == nil)
+        #expect(session.state == .signedOut)
+    }
+}
+
+@Suite("Session store sign-out")
+@MainActor
+struct SessionStoreSignOutTests {
     @Test("sign-out revokes the token server-side and clears the Keychain")
     func signOutRevokes() async {
         let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "abc", apiKeyId: 4))

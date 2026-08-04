@@ -166,12 +166,36 @@ M5 is the first milestone with **more than one process running TimeHex code**: t
 Everything a user needs so the website is never required — must be complete before launch.
 
 - [x] **Bot mitigation** (backend): rate limiting + verification email as the uniform boundary, Turnstile web-only; `auth/signup` gained a CAPTCHA-free native path that mints a device token. (#87 — decision recorded under Phase 1)
-- [ ] **In-app signup**: email/password with email verification, Sign in with Apple as a signup path, honors `SIGNUPS_ENABLED`. The backend is ready — `POST auth/signup` with `deviceName` returns a `NewApiKeyView` exactly like `auth/token`, and sends the verification email itself.
+- [x] **In-app signup**: email/password with email verification, Sign in with Apple as a signup path, honors `SIGNUPS_ENABLED`. The backend is ready — `POST auth/signup` with `deviceName` returns a `NewApiKeyView` exactly like `auth/token`, and sends the verification email itself. (#88)
 - [x] **Bucket management**: create/edit, soft-delete/restore. (#89)
 - [x] **Tag management**: create/edit/delete. (#90)
 - [x] **Goal & goal-override management**: goals with ranges/periods, overrides — the most complex management surface. (#91)
 
-### Phase 6 notes (2026-08-01, #89–#91)
+### Phase 6 notes (2026-08-02, #88–#91)
+
+Signup now stays native from first launch through the first flow. The sign-in
+screen checks the public `GET auth/signup` capability before offering account
+creation (the POST remains authoritative), and the form validates name, email,
+password length, and confirmation locally before consuming the signup rate
+limit. A successful email/password signup stores the returned device token
+immediately and moves to an in-app verification step; Sign in with Apple uses
+the same existing token exchange and enters the app directly because Apple has
+already verified the address.
+
+Verification emails keep their existing `https://timehex.net/verifyemail`
+links. The app claims that path as a Universal Link, while the Nuxt server
+publishes the Apple association document from
+`/.well-known/apple-app-site-association`. The screen also accepts a pasted link
+or raw token and can call `email/startVerification` to resend, which makes the
+flow testable against localhost where Universal Links cannot work. Email
+verification remains optional, matching the server decision in #87; the user
+can continue and verify later without losing the device token.
+
+Production/device follow-up: enable Associated Domains for the
+`net.timehex.app` App ID (alongside the existing Sign in with Apple capability),
+deploy the association route, and verify one real signup email on a signed
+device build. Apple's association CDN and real Resend delivery cannot be tested
+on the Simulator.
 
 Everything lives under `ios/TimeHex/Management/`, one store per kind
 (`BucketManagementStore`, `TagManagementStore`, `GoalManagementStore`) sharing

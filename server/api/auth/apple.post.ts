@@ -17,7 +17,8 @@ import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 // (a full-permission API key, exactly like /api/auth/token); otherwise a
 // browser session is opened.
 export default defineEventHandler(async (event) => {
-	const { identityToken, nonce, fullName, deviceName } = await readBody(event);
+	const { identityToken, nonce, fullName, timezone, deviceName } =
+		await readBody(event);
 
 	if (!identityToken) {
 		return new ActionResult<null>(false, "identityToken is required", null);
@@ -30,7 +31,11 @@ export default defineEventHandler(async (event) => {
 	const ip = getRequestIP(event, { xForwardedFor: true }) ?? "unknown";
 	const ipLimit = await rateLimitService.consume("appleAuthIp", ip);
 	if (!ipLimit.Allowed) {
-		return new ActionResult<null>(false, "Rate limit exceeded (appleAuthIp)", null);
+		return new ActionResult<null>(
+			false,
+			"Rate limit exceeded (appleAuthIp)",
+			null,
+		);
 	}
 
 	const appleAuthService = event.context.container.resolve("appleAuthService");
@@ -48,39 +53,77 @@ export default defineEventHandler(async (event) => {
 
 	if (currentLoggedInUser) {
 		// Link the Apple account to the already-authenticated user.
-		const linkOutcome = await userService.tryLinkAppleAccount(currentLoggedInUser.id, identity.AppleUserId);
+		const linkOutcome = await userService.tryLinkAppleAccount(
+			currentLoggedInUser.id,
+			identity.AppleUserId,
+		);
 
 		if (linkOutcome === "already_linked_to_other") {
-			return new ActionResult<null>(false, "This Apple account is already linked to another user", null);
+			return new ActionResult<null>(
+				false,
+				"This Apple account is already linked to another user",
+				null,
+			);
 		}
 
 		return new ActionResult<null>(true, "Apple account linked", null);
 	}
 
+	let signupTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	if (typeof timezone === "string" && timezone.trim().length > 0) {
+		try {
+			// Validate the IANA identifier before handing it to account creation.
+			new Intl.DateTimeFormat("en-US", { timeZone: timezone.trim() }).format();
+			signupTimezone = timezone.trim();
+		} catch {
+			// Fall back to the server timezone for malformed non-native requests.
+		}
+	}
+
 	const loginOutcome = await userService.findOrCreateAppleUser(
 		identity,
 		typeof fullName === "string" ? fullName : undefined,
-		Intl.DateTimeFormat().resolvedOptions().timeZone,
+		signupTimezone,
 		process.env.SIGNUPS_ENABLED === "true",
 	);
 
 	if (loginOutcome.Status === "signups_disabled") {
-		return new ActionResult<null>(false, "Not accepting signups right now.", null);
+		return new ActionResult<null>(
+			false,
+			"Not accepting signups right now.",
+			null,
+		);
 	}
 
 	if (loginOutcome.Status === "email_missing") {
-		return new ActionResult<null>(false, "Apple did not provide an email for this account", null);
+		return new ActionResult<null>(
+			false,
+			"Apple did not provide an email for this account",
+			null,
+		);
 	}
 
 	if (deviceName) {
 		const apiKeyService = event.context.container.resolve("apiKeyService");
-		const newKey = await apiKeyService.createApiKey(loginOutcome.UserId, String(deviceName).trim(), "edit");
+		const newKey = await apiKeyService.createApiKey(
+			loginOutcome.UserId,
+			String(deviceName).trim(),
+			"edit",
+		);
 
 		if (newKey == null) {
-			return new ActionResult<null>(false, "deviceName must not be empty", null);
+			return new ActionResult<null>(
+				false,
+				"deviceName must not be empty",
+				null,
+			);
 		}
 
-		return new ActionResult<NewApiKeyView>(true, "Device token created", newKey);
+		return new ActionResult<NewApiKeyView>(
+			true,
+			"Device token created",
+			newKey,
+		);
 	}
 
 	await setUserSession(

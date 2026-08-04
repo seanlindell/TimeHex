@@ -29,6 +29,7 @@ struct AppShell: View {
     @State private var bucketStore: BucketManagementStore
     @State private var tagStore: TagManagementStore
     @State private var goalManagementStore: GoalManagementStore
+    @State private var isVerificationScreenVisible = false
 
     init(session: SessionStore, timeZoneStore: AccountTimeZoneStore, monitor: NetworkMonitor) {
         self.session = session
@@ -99,12 +100,18 @@ struct AppShell: View {
                 timeZoneStore: timeZoneStore,
                 bucketStore: bucketStore,
                 tagStore: tagStore,
-                goalStore: goalManagementStore
+                goalStore: goalManagementStore,
+                isVerificationScreenVisible: $isVerificationScreenVisible
             )
             .tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .tint(Theme.Colors.primary)
         .timezoneMismatchPrompt(store: timeZoneStore, client: session.client)
+        .alert("Email verification", isPresented: verificationFeedbackIsPresented) {
+            Button("OK") { session.clearVerificationFeedback() }
+        } message: {
+            Text(session.verificationError ?? session.verificationNotice ?? "")
+        }
         // Buckets, tags, and goals are read once per launch by the tabs above,
         // so a change made in Settings has to be pushed at them — otherwise a
         // renamed bucket keeps its old name on the Track tab all session.
@@ -125,6 +132,20 @@ struct AppShell: View {
             }
         }
     }
+
+    private var verificationFeedbackIsPresented: Binding<Bool> {
+        Binding(
+            get: {
+                !isVerificationScreenVisible
+                    && (session.verificationError != nil || session.verificationNotice != nil)
+            },
+            set: { isPresented in
+                if !isPresented {
+                    session.clearVerificationFeedback()
+                }
+            }
+        )
+    }
 }
 
 /// Settings, and the home of the M6 management screens: everything that
@@ -135,8 +156,16 @@ private struct SettingsTab: View {
     let bucketStore: BucketManagementStore
     let tagStore: TagManagementStore
     let goalStore: GoalManagementStore
+    @Binding var isVerificationScreenVisible: Bool
 
     @State private var isSigningOut = false
+    @State private var accountStatus: AccountStatus = .loading
+
+    private enum AccountStatus {
+        case loading
+        case loaded(email: String, isVerified: Bool)
+        case failed
+    }
 
     var body: some View {
         NavigationStack {
@@ -171,6 +200,35 @@ private struct SettingsTab: View {
                     }
                 }
 
+                Section("Account") {
+                    switch accountStatus {
+                    case let .loaded(email, false):
+                        NavigationLink {
+                            EmailVerificationView(session: session, email: email, context: .settings)
+                                .onAppear { isVerificationScreenVisible = true }
+                                .onDisappear {
+                                    isVerificationScreenVisible = false
+                                    session.clearVerificationFeedback()
+                                    Task { await loadAccountStatus(showLoading: false) }
+                                }
+                        } label: {
+                            Label("Verify email", systemImage: "envelope.badge")
+                        }
+                    case .loaded(_, true):
+                        Label("Email verified", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.Colors.primary)
+                    case .loading:
+                        ProgressView()
+                            .accessibilityLabel("Loading account status")
+                    case .failed:
+                        Button {
+                            Task { await loadAccountStatus() }
+                        } label: {
+                            Label("Retry account status", systemImage: "arrow.clockwise")
+                        }
+                    }
+                }
+
                 Section {
                     Button(role: .destructive) {
                         isSigningOut = true
@@ -193,6 +251,26 @@ private struct SettingsTab: View {
                 }
             }
             .navigationTitle("Settings")
+            .task { await loadAccountStatus() }
+            .onChange(of: session.emailVerificationRevision) { _, _ in
+                guard !isVerificationScreenVisible else { return }
+                if case let .loaded(email, _) = accountStatus {
+                    accountStatus = .loaded(email: email, isVerified: true)
+                } else {
+                    Task { await loadAccountStatus() }
+                }
+            }
         }
+    }
+
+    private func loadAccountStatus(showLoading: Bool = true) async {
+        if showLoading {
+            accountStatus = .loading
+        }
+        guard let settings = try? await session.client.settings() else {
+            accountStatus = .failed
+            return
+        }
+        accountStatus = .loaded(email: settings.email, isVerified: settings.emailVerified)
     }
 }
