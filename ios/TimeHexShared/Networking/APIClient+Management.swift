@@ -115,6 +115,10 @@ extension APIClient {
     /// Two consequences for callers: refetch the list rather than patching the
     /// edited goal in place, and expect a goal override to stay attached to the
     /// version it was created for.
+    ///
+    /// Posting a superseded id — a form opened before the goal was edited on
+    /// another device — comes back as `Success == false` with a reload message
+    /// in `Message` rather than forking the goal into two live versions.
     @discardableResult
     func editGoal(id: Int, _ input: GoalInput) async throws -> ActionResult<NoResponseObject> {
         try await post("goal/edit", body: GoalRequest(id: id, input: input))

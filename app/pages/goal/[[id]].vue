@@ -96,7 +96,7 @@ import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 const loading = ref(true);
 const submitting = ref(false);
 
-const { run } = useApi();
+const { run, notifyError } = useApi();
 
 const route = useRoute();
 const router = useRouter();
@@ -225,6 +225,10 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 
 	if (response?.Success) {
 		router.back();
+	} else if (response != null) {
+		// A rejected save is an HTTP 200, so surface the reason here — this is
+		// how a form holding a superseded goal id learns to reload.
+		notifyError(new Error(response.Message || "Please try again."), "Couldn't save goal");
 	}
 }
 

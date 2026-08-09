@@ -5,7 +5,7 @@ import type { GoalRange } from "~~/shared/types/service/GoalRange";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { GoalProgressView } from "~~/shared/types/view/GoalProgressView";
 import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
-import type { IGoalService, GoalInput } from "./interfaces/IGoalService";
+import type { IGoalService, GoalInput, GoalUpdateResult } from "./interfaces/IGoalService";
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
 import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
@@ -239,11 +239,22 @@ export class GoalService implements IGoalService {
         return true;
     }
 
-    async updateGoal(userId: number, goalId: number, input: GoalInput): Promise<boolean> {
+    async updateGoal(userId: number, goalId: number, input: GoalInput): Promise<GoalUpdateResult> {
         const existingGoal = await this.goalRepository.getGoalByIdUnscoped(goalId);
-        if (existingGoal == null || existingGoal.user_id !== userId) return false;
+        if (existingGoal == null || existingGoal.user_id !== userId)
+            return { success: false, error: "Goal not found or not authorized." };
 
-        if (!(await this.ownsAllBuckets(userId, input.buckets))) return false;
+        // Editing versions the goal, and superseded versions stay queryable for
+        // historical reports — so a client holding a stale id (a form opened
+        // before the goal was edited elsewhere) can still post it. Editing that
+        // id would fork the goal into two live versions, both counted by
+        // `goal/progress` and the day percentages. Reject it and let the client
+        // tell the user to reload.
+        if (!(await this.goalRepository.hasOpenPeriod(existingGoal.id)))
+            return { success: false, error: "This goal was changed somewhere else. Reload and try again." };
+
+        if (!(await this.ownsAllBuckets(userId, input.buckets)))
+            return { success: false, error: "Goal not found or not authorized." };
 
         await this.transactionManager.run(async () => {
             await this.goalRepository.endGoalPeriods(existingGoal.id, Math.floor(Date.now() / 1000));
@@ -276,7 +287,7 @@ export class GoalService implements IGoalService {
             });
         });
 
-        return true;
+        return { success: true, error: null };
     }
 
     async deleteGoal(goalId: number, userId: number): Promise<boolean> {
