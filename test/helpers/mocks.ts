@@ -136,7 +136,6 @@ export function mockGoalRepository(): IGoalRepository {
 		createGoalRanges: vi.fn(),
 		createGoalPeriod: vi.fn(),
 		endGoalPeriods: vi.fn(),
-		hasOpenPeriod: vi.fn(),
 		getGoalRangesByGoalId: vi.fn(),
 		getActiveGoalIds: vi.fn(),
 		getActiveGoalIdsAt: vi.fn(),

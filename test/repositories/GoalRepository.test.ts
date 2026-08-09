@@ -19,15 +19,8 @@ vi.mock("~~/shared/db", () => ({
 			set: () => ({
 				where: (condition: SQL) => {
 					capturedWhere = condition;
-					return Promise.resolve([]);
-				},
-			}),
-		}),
-		select: () => ({
-			from: () => ({
-				where: (condition: SQL) => {
-					capturedWhere = condition;
-					return { limit: () => Promise.resolve([]) };
+					// One row closed, so the caller's "did I claim it?" check passes.
+					return { returning: () => Promise.resolve([{ id: 1 }]) };
 				},
 			}),
 		}),
@@ -58,15 +51,9 @@ describe("GoalRepository", () => {
 			expect(sql).toContain(`"time_goal_id" = `);
 			expect(sql).toContain(`"end_time" is null`);
 		});
-	});
 
-	describe("hasOpenPeriod", () => {
-		it("looks for a period of this goal with no end time", async () => {
-			expect(await repository.hasOpenPeriod(1)).toBe(false);
-
-			const sql = capturedSql();
-			expect(sql).toContain(`"time_goal_id" = `);
-			expect(sql).toContain(`"end_time" is null`);
+		it("reports how many periods it closed, so callers can treat it as a claim", async () => {
+			expect(await repository.endGoalPeriods(1, 1_700_000_000)).toBe(1);
 		});
 	});
 });

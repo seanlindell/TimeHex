@@ -335,8 +335,9 @@ describe("GoalService", () => {
 
 	describe("updateGoal", () => {
 		beforeEach(() => {
-			// The submitted id is the live version by default; staleness tests override.
-			vi.mocked(goalRepository.hasOpenPeriod).mockResolvedValue(true);
+			// The submitted id is the live version by default (one period closed);
+			// staleness tests override with 0.
+			vi.mocked(goalRepository.endGoalPeriods).mockResolvedValue(1);
 		});
 
 		it("rejects a missing goal", async () => {
@@ -361,22 +362,24 @@ describe("GoalService", () => {
 
 			expect(await service.updateGoal(7, 1, goalInput)).toEqual({ success: false, error: "Goal not found or not authorized." });
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
-			expect(goalRepository.hasOpenPeriod).not.toHaveBeenCalled();
+			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
 		});
 
-		it("rejects a stale id — a superseded version has no open period", async () => {
+		it("rejects a stale id — closing a superseded version's period matches nothing", async () => {
 			// The goal row is still queryable (past days report against it), but
 			// another client already replaced it, so editing it would fork the goal.
+			// The same path covers the loser of two concurrent edits: its update
+			// serializes behind the winner's and then matches no open period.
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 1 }));
-			vi.mocked(goalRepository.hasOpenPeriod).mockResolvedValue(false);
+			vi.mocked(goalRepository.endGoalPeriods).mockResolvedValue(0);
 
 			const result = await service.updateGoal(7, 1, goalInput);
 
 			expect(result).toEqual({ success: false, error: "This goal was changed somewhere else. Reload and try again." });
-			expect(goalRepository.hasOpenPeriod).toHaveBeenCalledWith(1);
-			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
+			expect(goalRepository.endGoalPeriods).toHaveBeenCalledWith(1, NOW_S);
+			// Nothing is written once the claim fails — no second live version.
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
-			expect(transactionManager.run).not.toHaveBeenCalled();
+			expect(goalRepository.createGoalPeriod).not.toHaveBeenCalled();
 		});
 
 		it("ends the old period and re-creates the goal as a new version", async () => {

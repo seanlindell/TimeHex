@@ -244,20 +244,22 @@ export class GoalService implements IGoalService {
         if (existingGoal == null || existingGoal.user_id !== userId)
             return { success: false, error: "Goal not found or not authorized." };
 
+        if (!(await this.ownsAllBuckets(userId, input.buckets)))
+            return { success: false, error: "Goal not found or not authorized." };
+
         // Editing versions the goal, and superseded versions stay queryable for
         // historical reports — so a client holding a stale id (a form opened
         // before the goal was edited elsewhere) can still post it. Editing that
         // id would fork the goal into two live versions, both counted by
-        // `goal/progress` and the day percentages. Reject it and let the client
-        // tell the user to reload.
-        if (!(await this.goalRepository.hasOpenPeriod(existingGoal.id)))
-            return { success: false, error: "This goal was changed somewhere else. Reload and try again." };
-
-        if (!(await this.ownsAllBuckets(userId, input.buckets)))
-            return { success: false, error: "Goal not found or not authorized." };
-
-        await this.transactionManager.run(async () => {
-            await this.goalRepository.endGoalPeriods(existingGoal.id, Math.floor(Date.now() / 1000));
+        // `goal/progress` and the day percentages.
+        //
+        // Closing the period *is* the check: the update matches only an open
+        // period, so a stale id — or the loser of two concurrent edits, which
+        // serializes on the same row — closes nothing and writes nothing. A read
+        // beforehand could not do this; both racers would pass it.
+        const versioned = await this.transactionManager.run(async () => {
+            const closedPeriods = await this.goalRepository.endGoalPeriods(existingGoal.id, Math.floor(Date.now() / 1000));
+            if (closedPeriods === 0) return false;
 
             const newGoalId = await this.goalRepository.createGoal({
                 user_id: userId,
@@ -285,7 +287,12 @@ export class GoalService implements IGoalService {
                 start_time: Math.floor(Date.now() / 1000),
                 end_time: null,
             });
+
+            return true;
         });
+
+        if (!versioned)
+            return { success: false, error: "This goal was changed somewhere else. Reload and try again." };
 
         return { success: true, error: null };
     }
