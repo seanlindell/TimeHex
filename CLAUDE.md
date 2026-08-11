@@ -101,7 +101,12 @@ Dual auth: session-based (nuxt-auth-utils) for the browser app, API-key-based fo
 
 ### Pull request review gate
 
-Before handing a pull request to the user for review, request an independent review of the complete PR diff from Claude Opus 5 (or the newest available Opus model if that exact version is unavailable). Address every well-supported finding, rerun the relevant checks, and update the PR before declaring it ready. If a finding should not be implemented because it conflicts with project requirements or introduces a worse tradeoff, stop and explain the disagreement to the user for a decision. Record the Claude review outcome in the PR description or a PR comment so the gate is auditable.
+Before handing a pull request to the user for review, get an independent review of the complete PR diff **from a model built by the other vendor**. A model reviewing its own work shares the blind spots that produced it, so the reviewer always comes from across the aisle:
+
+- **Anthropic models** (Claude Code, Claude Opus/Sonnet/Haiku) request the review from **OpenAI's Codex** — `codex review --base main`. The binary is usually at `/Applications/ChatGPT.app/Contents/Resources/codex` rather than on `PATH`, and a run takes roughly 5–15 minutes.
+- **OpenAI models** (Codex, GPT) request the review from **Claude Opus 5**, or the newest available Opus model if that exact version is unavailable.
+
+Whoever reviews, verify every finding against the code before acting on it — a review comment is a hypothesis about the code, not a fact about it. Address every well-supported finding, rerun `pnpm lint`, `pnpm typecheck`, and `pnpm test`, and update the PR before declaring it ready. If a finding should not be implemented because it misreads the code, conflicts with project requirements, or introduces a worse tradeoff, stop and explain the disagreement to the user for a decision rather than dropping it silently. Record the review outcome — which model reviewed, and the disposition of each finding — in the PR description or a PR comment so the gate is auditable.
 
 ### Environment Variables
 
