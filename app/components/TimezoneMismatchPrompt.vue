@@ -27,7 +27,6 @@
 </template>
 
 <script setup lang="ts">
-import type { UserTimezoneView } from "~~/shared/types/view/UserTimezoneView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
 // Browser timezone the user last declined updating to; we stay quiet until the
@@ -37,6 +36,10 @@ const DISMISSED_KEY = "timehex.dismissedTimezone";
 const { loggedIn } = useUserSession();
 const { run } = useApi();
 const toast = useToast();
+
+// Shares the app-wide timezone fetch rather than issuing a second identical
+// request on every page load.
+const { timezoneView, status } = useAccountTimezone();
 
 const open = ref(false);
 const submitting = ref(false);
@@ -49,20 +52,30 @@ const description = computed(
 		`Update your saved timezone to ${browserTimezone.value}?`,
 );
 
-onMounted(async () => {
+onMounted(() => {
 	if (!loggedIn.value) return;
 
 	const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	if (!detected) return;
 	browserTimezone.value = detected;
 
-	// Background check — stay silent if it fails (don't toast on every load).
-	let timezone: UserTimezoneView | null;
-	try {
-		timezone = await $fetch<UserTimezoneView | null>("/api/user/timezone");
-	} catch {
-		return;
-	}
+	// The shared fetch may already have resolved (from the SSR payload) or may
+	// still be in flight, so decide once it settles either way. A failure stays
+	// silent — this is a background check, not something the user asked for.
+	let checked = false;
+	watch(
+		status,
+		(value) => {
+			if (checked || value === "idle" || value === "pending") return;
+			checked = true;
+			promptIfMismatched(detected);
+		},
+		{ immediate: true },
+	);
+});
+
+function promptIfMismatched(detected: string) {
+	const timezone = timezoneView.value;
 	if (!timezone) return;
 
 	savedTimezone.value = timezone.TimezoneName;
@@ -79,7 +92,7 @@ onMounted(async () => {
 	if (getDismissed() === detected) return;
 
 	open.value = true;
-});
+}
 
 function getDismissed(): string | null {
 	try {

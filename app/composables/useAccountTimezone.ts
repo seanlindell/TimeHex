@@ -1,0 +1,81 @@
+import { DateTime } from "luxon";
+import type { UserTimezoneView } from "~~/shared/types/view/UserTimezoneView";
+
+/** Shared `useFetch` key, so every caller reuses one request per app load. */
+const ACCOUNT_TIMEZONE_KEY = "account-timezone";
+
+/**
+ * The account's saved IANA timezone, and helpers for resolving dates in it.
+ *
+ * The server defines a "day" in the account's timezone (`EntryService`), so any
+ * component deriving a date from `DateTime.now()` or `DateTime.fromSeconds()`
+ * silently uses the *browser's* zone instead and can disagree with the data it
+ * is labelling. Go through this composable rather than reaching for Luxon's
+ * defaults.
+ *
+ * The fetch is keyed, so components sharing a page issue one request between
+ * them, and it resolves during SSR — the first paint is already correct rather
+ * than correcting itself after hydration. Callers that only render client-side
+ * (anything inside `<ClientOnly>`) read the value straight from the payload.
+ *
+ * If the timezone is unknown — logged out, not yet loaded, or the request
+ * failed — the helpers fall back to the browser's zone, which is the current
+ * behaviour and the closest available guess. Failures stay silent: this is
+ * background context for other components, not an action the user took.
+ */
+export function useAccountTimezone() {
+	const { loggedIn } = useUserSession();
+
+	const { data, status, refresh } = useFetch<UserTimezoneView | null>("/api/user/timezone", {
+		key: ACCOUNT_TIMEZONE_KEY,
+		// The endpoint requires auth; asking while logged out is a guaranteed 401.
+		immediate: loggedIn.value,
+		default: () => null,
+	});
+
+	// A session can begin after the first render (logging in without a full page
+	// load), which is the one case where the skipped fetch above needs redoing.
+	watch(loggedIn, (isLoggedIn) => {
+		if (isLoggedIn && data.value == null) refresh();
+	});
+
+	/** The saved IANA name, or `null` while unknown. */
+	const timezone = computed(() => data.value?.TimezoneName ?? null);
+
+	/**
+	 * Re-resolves `dateTime` in the account's zone, keeping the same instant.
+	 * Returns it untouched when the zone is unknown, or when the saved name
+	 * isn't a zone Luxon accepts — a bad value in the database should not turn
+	 * every timestamp on the page into "Invalid DateTime".
+	 */
+	function inAccountZone(dateTime: DateTime): DateTime {
+		if (timezone.value == null) return dateTime;
+
+		const zoned = dateTime.setZone(timezone.value);
+		return zoned.isValid ? zoned : dateTime;
+	}
+
+	/** "Now", in the account's zone. */
+	function now(): DateTime {
+		return inAccountZone(DateTime.now());
+	}
+
+	/** A unix-seconds timestamp from the API, in the account's zone. */
+	function fromSeconds(seconds: number): DateTime {
+		return inAccountZone(DateTime.fromSeconds(seconds));
+	}
+
+	/** Today's `yyyy-MM-dd` in the account's zone, as the `/day/:date` routes expect. */
+	const todayDateString = computed(() => now().toFormat("yyyy-MM-dd"));
+
+	return {
+		/** The raw view, for callers that need to distinguish "no record" from "no name". */
+		timezoneView: data,
+		status,
+		timezone,
+		todayDateString,
+		inAccountZone,
+		now,
+		fromSeconds,
+	};
+}
