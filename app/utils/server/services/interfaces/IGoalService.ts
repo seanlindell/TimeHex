@@ -15,6 +15,12 @@ export type GoalInput = {
   goalRanges: GoalRange[];
 };
 
+/** Outcome of a goal edit; `error` is user-facing copy for rejections. */
+export type GoalUpdateResult = {
+  success: boolean;
+  error: string | null;
+};
+
 export interface IGoalService {
   getActiveGoals(userId: number): Promise<Goal[]>;
 
@@ -24,7 +30,7 @@ export interface IGoalService {
 
   createGoal(userId: number, input: GoalInput): Promise<boolean>;
 
-  updateGoal(userId: number, goalId: number, input: GoalInput): Promise<boolean>;
+  updateGoal(userId: number, goalId: number, input: GoalInput): Promise<GoalUpdateResult>;
 
   deleteGoal(goalId: number, userId: number): Promise<boolean>;
 

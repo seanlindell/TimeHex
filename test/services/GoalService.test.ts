@@ -334,28 +334,52 @@ describe("GoalService", () => {
 	});
 
 	describe("updateGoal", () => {
-		it("returns false when the goal is missing", async () => {
+		beforeEach(() => {
+			// The submitted id is the live version by default (one period closed);
+			// staleness tests override with 0.
+			vi.mocked(goalRepository.endGoalPeriods).mockResolvedValue(1);
+		});
+
+		it("rejects a missing goal", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(null);
 
-			expect(await service.updateGoal(7, 1, goalInput)).toBe(false);
+			expect(await service.updateGoal(7, 1, goalInput)).toEqual({ success: false, error: "Goal not found or not authorized." });
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
 			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
 		});
 
-		it("returns false when some requested buckets do not belong to the user", async () => {
+		it("rejects the edit when some requested buckets do not belong to the user", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal());
 			vi.mocked(bucketRepository.getBucketsByIds).mockResolvedValue([]); // requested [10, 11] but none resolved
 
-			expect(await service.updateGoal(7, 1, goalInput)).toBe(false);
+			expect(await service.updateGoal(7, 1, goalInput)).toEqual({ success: false, error: "Goal not found or not authorized." });
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
 			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
 		});
 
-		it("returns false when the goal belongs to another user", async () => {
+		it("rejects a goal that belongs to another user", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ user_id: 999 }));
 
-			expect(await service.updateGoal(7, 1, goalInput)).toBe(false);
+			expect(await service.updateGoal(7, 1, goalInput)).toEqual({ success: false, error: "Goal not found or not authorized." });
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
+		});
+
+		it("rejects a stale id — closing a superseded version's period matches nothing", async () => {
+			// The goal row is still queryable (past days report against it), but
+			// another client already replaced it, so editing it would fork the goal.
+			// The same path covers the loser of two concurrent edits: its update
+			// serializes behind the winner's and then matches no open period.
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 1 }));
+			vi.mocked(goalRepository.endGoalPeriods).mockResolvedValue(0);
+
+			const result = await service.updateGoal(7, 1, goalInput);
+
+			expect(result).toEqual({ success: false, error: "This goal was changed somewhere else. Reload and try again." });
+			expect(goalRepository.endGoalPeriods).toHaveBeenCalledWith(1, NOW_S);
+			// Nothing is written once the claim fails — no second live version.
+			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+			expect(goalRepository.createGoalPeriod).not.toHaveBeenCalled();
 		});
 
 		it("ends the old period and re-creates the goal as a new version", async () => {
@@ -364,7 +388,7 @@ describe("GoalService", () => {
 
 			const result = await service.updateGoal(7, 1, goalInput);
 
-			expect(result).toBe(true);
+			expect(result).toEqual({ success: true, error: null });
 			expect(goalRepository.endGoalPeriods).toHaveBeenCalledWith(1, NOW_S);
 			expect(goalRepository.createGoal).toHaveBeenCalledTimes(1);
 			expect(goalRepository.createGoalBuckets).toHaveBeenCalledWith(60, [10, 11]);
@@ -381,7 +405,7 @@ describe("GoalService", () => {
 		it("does not open a transaction when validation fails", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(null);
 
-			expect(await service.updateGoal(7, 1, goalInput)).toBe(false);
+			expect(await service.updateGoal(7, 1, goalInput)).toEqual({ success: false, error: "Goal not found or not authorized." });
 			expect(transactionManager.run).not.toHaveBeenCalled();
 		});
 	});

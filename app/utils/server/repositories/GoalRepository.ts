@@ -99,13 +99,26 @@ export class GoalRepository implements IGoalRepository {
         return true;
     }
 
-    async endGoalPeriods(goalId: number, endTime: number): Promise<boolean> {
-        await getDb()
+    async endGoalPeriods(goalId: number, endTime: number): Promise<number> {
+        // Only open periods are closed: a period that already ended keeps its
+        // original end time, so re-ending a superseded goal version can never
+        // widen the window `getActiveGoalIdsAt` uses to report past days.
+        //
+        // The row count is what makes this a claim rather than a read: two
+        // concurrent edits of the same goal serialize on the period row, and the
+        // one that arrives second matches nothing.
+        const closed = await getDb()
             .update(timeGoalPeriods)
             .set({ end_time: endTime })
-            .where(eq(timeGoalPeriods.time_goal_id, goalId));
+            .where(
+                and(
+                    eq(timeGoalPeriods.time_goal_id, goalId),
+                    isNull(timeGoalPeriods.end_time),
+                ),
+            )
+            .returning({ id: timeGoalPeriods.id });
 
-        return true;
+        return closed.length;
     }
 
     async getGoalRangesByGoalId(goalId: number): Promise<GoalRange[]> {

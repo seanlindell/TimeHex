@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-07-30</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-09</div>
 		</div>
 
 		<UAlert
@@ -551,7 +551,7 @@
 				</div>
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Edit a goal</p>
-					<p class="text-sm text-gray-500 dark:text-gray-400">Replaces the goal's buckets and ranges with the submitted values.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Replaces the goal's buckets and ranges with the submitted values. Editing ends the current version and creates a new goal with a new ID, so refetch the goal list afterwards. Only the current version can be edited: submitting the ID of a version that has already been replaced is rejected with <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">Success: false</code>.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ goalEditShape }}</pre>
 				</div>

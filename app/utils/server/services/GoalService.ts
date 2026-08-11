@@ -5,7 +5,7 @@ import type { GoalRange } from "~~/shared/types/service/GoalRange";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { GoalProgressView } from "~~/shared/types/view/GoalProgressView";
 import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
-import type { IGoalService, GoalInput } from "./interfaces/IGoalService";
+import type { IGoalService, GoalInput, GoalUpdateResult } from "./interfaces/IGoalService";
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
 import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
@@ -239,14 +239,27 @@ export class GoalService implements IGoalService {
         return true;
     }
 
-    async updateGoal(userId: number, goalId: number, input: GoalInput): Promise<boolean> {
+    async updateGoal(userId: number, goalId: number, input: GoalInput): Promise<GoalUpdateResult> {
         const existingGoal = await this.goalRepository.getGoalByIdUnscoped(goalId);
-        if (existingGoal == null || existingGoal.user_id !== userId) return false;
+        if (existingGoal == null || existingGoal.user_id !== userId)
+            return { success: false, error: "Goal not found or not authorized." };
 
-        if (!(await this.ownsAllBuckets(userId, input.buckets))) return false;
+        if (!(await this.ownsAllBuckets(userId, input.buckets)))
+            return { success: false, error: "Goal not found or not authorized." };
 
-        await this.transactionManager.run(async () => {
-            await this.goalRepository.endGoalPeriods(existingGoal.id, Math.floor(Date.now() / 1000));
+        // Editing versions the goal, and superseded versions stay queryable for
+        // historical reports — so a client holding a stale id (a form opened
+        // before the goal was edited elsewhere) can still post it. Editing that
+        // id would fork the goal into two live versions, both counted by
+        // `goal/progress` and the day percentages.
+        //
+        // Closing the period *is* the check: the update matches only an open
+        // period, so a stale id — or the loser of two concurrent edits, which
+        // serializes on the same row — closes nothing and writes nothing. A read
+        // beforehand could not do this; both racers would pass it.
+        const versioned = await this.transactionManager.run(async () => {
+            const closedPeriods = await this.goalRepository.endGoalPeriods(existingGoal.id, Math.floor(Date.now() / 1000));
+            if (closedPeriods === 0) return false;
 
             const newGoalId = await this.goalRepository.createGoal({
                 user_id: userId,
@@ -274,9 +287,14 @@ export class GoalService implements IGoalService {
                 start_time: Math.floor(Date.now() / 1000),
                 end_time: null,
             });
+
+            return true;
         });
 
-        return true;
+        if (!versioned)
+            return { success: false, error: "This goal was changed somewhere else. Reload and try again." };
+
+        return { success: true, error: null };
     }
 
     async deleteGoal(goalId: number, userId: number): Promise<boolean> {

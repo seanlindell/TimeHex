@@ -29,7 +29,13 @@ export interface IGoalRepository {
 
     createGoalPeriod(period: Omit<GoalPeriod, "id">): Promise<boolean>;
 
-    endGoalPeriods(goalId: number, endTime: number): Promise<boolean>;
+    /**
+     * Closes the goal's currently-open period(s) at `endTime` and returns how many
+     * it closed. Periods that have already ended are left alone, so their
+     * historical bounds never move; a count of 0 means the goal was not live —
+     * either it was already ended or a concurrent write got there first.
+     */
+    endGoalPeriods(goalId: number, endTime: number): Promise<number>;
 
     getGoalRangesByGoalId(goalId: number): Promise<GoalRange[]>;
 
