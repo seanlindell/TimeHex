@@ -79,34 +79,15 @@
 				"
 				class="p-5"
 			>
-				<DonutChart
-					:data="chartData.dataset"
-					:categories="chartData.labels"
-					:height="doughnutSize"
-					:legend-position="LegendPosition.BottomCenter"
-					:hide-legend="false"
-					:radius="0"
+				<ChartsDurationDonutChart
+					:categories="chartCategories"
+					:size="doughnutSize"
 					:arc-width="40"
-					:type="DonutType.Full"
-					:pad-angle="0.02"
 				>
-					<template #tooltip="{ values }">
-						<div class="flex items-center gap-2">
-							<div
-								class="size-3 rounded-full"
-								:style="{
-									backgroundColor: getCategoryColor(values?.label)
-								}"
-							/>
-							<div v-if="values">
-								{{ values?.label ?? '' }}: {{ formatDuration((values[values?.label] ?? 0) * 3600) }}
-							</div>
-						</div>
-					</template>
 					<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
 						Buckets
 					</div>
-				</DonutChart>
+				</ChartsDurationDonutChart>
 			</div>
 			<ClientOnly>
 				<EntryList :date="dateString" />
@@ -125,6 +106,7 @@ import { CalendarDate } from "@internationalized/date";
 import { DateTime } from "luxon";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
+import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
 
 const route = useRoute();
 const dateString = route.params.date as string;
@@ -190,20 +172,8 @@ const timeTracked = computed(() => {
 });
 
 
-const chartData = computed(() => {
-	const defaultData = {
-		labels: {
-			'default': {
-				name: 'Default Label',
-				color: '#FFFFFF',
-			},
-		},
-		dataset: [
-			0
-		],
-	};
-
-	if (data.value == null) return defaultData;
+const chartCategories = computed<ChartCategory[]>(() => {
+	if (data.value == null) return [];
 
 	const aggregatedMap = new Map<string, { value: number, color: string }>();
 
@@ -222,23 +192,12 @@ const chartData = computed(() => {
 	}));
 
 	result.sort((a, b) => b.value.value - a.value.value);
-	const chartData = [];
 
-	for (const entry of result) {
-		chartData.push(Math.round(entry.value.value / 36) / 100);
-	}
-
-	const labels: Record<string, BulletLegendItemInterface> = Object.fromEntries(
-		result.map((entry) => [entry.label, { 
-			name: entry.label, 
-			color: entry.value.color
-		}])
-	);
-
-	return {
-		labels: labels,
-		dataset: chartData,
-	};
+	return result.map((entry) => ({
+		Label: entry.label,
+		Color: entry.value.color,
+		Seconds: entry.value.value,
+	}));
 });
 
 const goalCategories = computed(() => {
@@ -268,21 +227,4 @@ const timeTrackedTrend = computed(() => {
 	};
 });
 
-function getCategoryColor(label?: string | string[]) {
-  const color = Object.values(chartData.value.labels).find(c => c.name === label)?.color
-  return Array.isArray(color) ? color[0] : color
-}
-
 </script>
-
-<style>
-:root {
-  --vis-donut-background-color: transparent !important;
-  --vis-tooltip-box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important;
-  --vis-tooltip-border-radius: 8px !important;
-  --vis-tooltip-border-color: var(--ui-border) !important;
-  --vis-tooltip-background-color: var(--ui-bg) !important;
-  --vis-tooltip-text-color: var(--ui-text) !important;
-  --vis-tooltip-divider: var(--ui-border) !important;
-}
-</style>

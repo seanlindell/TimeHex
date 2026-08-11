@@ -30,23 +30,22 @@
 		"@vueuse/integrations": "^11.3.0",
 		"@vueuse/nuxt": "^11.3.0",
 		"awilix": "^13.0.3",
-		"chart.js": "^4.5.1",
 		"dotenv": "^16.6.1",
 		"drizzle-orm": "^0.35.3",
+		"echarts": "^6.1.0",
 		"eslint": "^9.39.4",
 		"jose": "6.2.2",
 		"luxon": "^3.7.2",
 		"nuxt": "^4.5.1",
 		"nuxt-auth-utils": "^0.5.29",
 		"nuxt-authorization": "^0.3.5",
-		"nuxt-charts": "^2.1.4",
 		"pg": "^8.20.0",
 		"rate-limiter-flexible": "^11.2.0",
 		"resend": "^6.10.0",
 		"sortablejs": "^1.15.6",
 		"tailwindcss": "4.1.18",
 		"vue": "latest",
-		"vue-chartjs": "^5.3.3",
+		"vue-echarts": "^8.1.0",
 		"vue-router": "latest"
 	},
 	"devDependencies": {
@@ -61,10 +60,5 @@
 		"typescript": "^5.9.3",
 		"vitest": "^4.1.8",
 		"vue-tsc": "^3.3.3"
-	},
-	"pnpm": {
-		"patchedDependencies": {
-			"vue-chrts@2.1.4": "patches/vue-chrts@2.1.4.patch"
-		}
 	}
 }
