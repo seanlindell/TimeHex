@@ -71,7 +71,8 @@
 					<div v-else class="w-full max-w-200">
 						<ChartsDurationBarChart
 							:categories="chartCategories"
-							:height="barChartHeight"
+							:height="doughnutSize"
+							:hide-legend="hideChartLegend"
 						/>
 					</div>
 				</div>
@@ -495,12 +496,6 @@ const chartCategories = computed<ChartCategory[]>(() =>
 		Color: entry.value.color,
 		Seconds: entry.value.value,
 	}))
-);
-
-// One horizontal bar per category, so the chart has to grow with the category count
-// instead of sitting at the donut's fixed size.
-const barChartHeight = computed(() =>
-	Math.max(doughnutSize.value, chartAggregates.value.length * 28 + 60)
 );
 
 // The legend wraps onto multiple lines when needed; past this many chips even wrapping gets unwieldy, so hide it (tooltips still identify segments).

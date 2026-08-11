@@ -1,23 +1,36 @@
 <template>
-	<ChartsBaseChart :option="option" :height="height" />
+	<div class="flex flex-col items-center gap-3">
+		<div class="w-full">
+			<ChartsBaseChart :option="option" :height="height" />
+		</div>
+		<ChartsChartLegend v-if="!hideLegend" :categories="categories" />
+	</div>
 </template>
 
 <script setup lang="ts">
 import type { EChartsOption } from "echarts";
 import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
 
-const props = defineProps<{
-	categories: ChartCategory[];
-	height: number;
-}>();
+const props = withDefaults(
+	defineProps<{
+		categories: ChartCategory[];
+		/** Fixed, so the canvas never scales with the category count. */
+		height: number;
+		hideLegend?: boolean;
+	}>(),
+	{ hideLegend: false },
+);
 
 const { mutedColor, borderColor } = useChartTheme();
 
-// One horizontal bar per category, each in its own colour. The old chart faked this
-// with a stacked series and a zero-filled row per category; echarts colours bars
-// per-item, so the data is just the aggregates.
+// One vertical bar per category, left to right in the order given, each in its own
+// colour. Categories can number in the thousands (Entry Query fills every empty
+// period between the first and last entry when grouping by day/week), so the bars
+// get thinner rather than the canvas getting taller — a canvas that grows per
+// category blows past the browser's max backing-store size and renders blank.
+// Labels are hidden for the same reason; the legend and tooltip identify segments.
 const option = computed<EChartsOption>(() => ({
-	grid: { left: 8, right: 16, top: 8, bottom: 28, containLabel: true },
+	grid: { left: 8, right: 8, top: 12, bottom: 8, containLabel: true },
 	tooltip: {
 		trigger: "item",
 		formatter: (params: unknown) => {
@@ -30,10 +43,17 @@ const option = computed<EChartsOption>(() => ({
 		},
 	},
 	xAxis: {
+		type: "category",
+		data: props.categories.map((category) => category.Label),
+		axisLabel: { show: false },
+		axisTick: { show: false },
+		axisLine: { lineStyle: { color: borderColor.value } },
+	},
+	yAxis: {
 		type: "value",
 		name: "Hours",
 		nameLocation: "middle",
-		nameGap: 26,
+		nameGap: 34,
 		nameTextStyle: { color: mutedColor.value },
 		axisLabel: {
 			color: mutedColor.value,
@@ -41,24 +61,14 @@ const option = computed<EChartsOption>(() => ({
 		},
 		splitLine: { lineStyle: { color: borderColor.value } },
 	},
-	yAxis: {
-		type: "category",
-		// echarts draws the category axis bottom-up; reverse so the largest
-		// aggregate (first in the sorted input) stays at the top.
-		data: props.categories.map((category) => category.Label).reverse(),
-		axisLabel: { color: mutedColor.value },
-		axisLine: { lineStyle: { color: borderColor.value } },
-	},
 	series: [
 		{
 			type: "bar",
-			data: props.categories
-				.map((category) => ({
-					name: category.Label,
-					value: category.Seconds,
-					itemStyle: { color: category.Color, borderRadius: [0, 4, 4, 0] },
-				}))
-				.reverse(),
+			data: props.categories.map((category) => ({
+				name: category.Label,
+				value: category.Seconds,
+				itemStyle: { color: category.Color, borderRadius: [4, 4, 0, 0] },
+			})),
 		},
 	],
 }));

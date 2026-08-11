@@ -11,22 +11,7 @@
 			</div>
 		</div>
 
-		<div
-			v-if="!hideLegend"
-			class="flex flex-wrap justify-center gap-x-4 gap-y-1 max-w-full"
-		>
-			<span
-				v-for="category in categories"
-				:key="category.Label"
-				class="flex items-center gap-1.5 text-sm"
-			>
-				<span
-					class="size-2.5 rounded-full shrink-0"
-					:style="{ backgroundColor: category.Color }"
-				/>
-				{{ category.Label }}
-			</span>
-		</div>
+		<ChartsChartLegend v-if="!hideLegend" :categories="categories" />
 	</div>
 </template>
 
