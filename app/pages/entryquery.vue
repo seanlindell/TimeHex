@@ -57,65 +57,22 @@
 					</UFormField>
 				</div>
 				<div v-if="queryResults.Query.length > 0" class="flex justify-center p-3">
-					<DonutChart
+					<ChartsDurationDonutChart
 						v-if="chartType === 'donut'"
-						:data="chartData.dataset"
-						:categories="chartData.labels"
-						:height="doughnutSize"
-						:legend-position="LegendPosition.BottomCenter"
-						:hide-legend="hideChartLegend"
-						:radius="0"
+						:categories="chartCategories"
+						:size="doughnutSize"
 						:arc-width="40"
-						:type="DonutType.Full"
-						:pad-angle="0.02"
+						:hide-legend="hideChartLegend"
 					>
-						<template #tooltip="{ values }">
-							<div class="flex items-center gap-2">
-								<div
-									class="size-3 rounded-full"
-									:style="{
-										backgroundColor: getCategoryColor(values?.label)
-									}"
-								/>
-								<div v-if="values">
-									{{ values?.label ?? '' }}: {{ formatDuration((values[values?.label] ?? 0) * 3600) }}
-								</div>
-							</div>
-						</template>
 						<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
 							{{ chartGroupLabels[chartGroupBy] }}
 						</div>
-					</DonutChart>
+					</ChartsDurationDonutChart>
 					<div v-else class="w-full max-w-200">
-						<BarChart
-							:data="barChartData"
-							:height="doughnutSize"
-							:categories="chartData.labels"
-							:y-axis="barChartYAxis"
-							stacked
-							:radius="4"
-							y-label="Hours"
-							:y-formatter="barYFormatter"
-							hide-x-axis
-							:legend-position="LegendPosition.BottomCenter"
-							:hide-legend="hideChartLegend"
-							:legend-style="{ flexWrap: 'wrap', justifyContent: 'center' }"
-						>
-							<template #tooltip="{ values }">
-								<div v-if="values" class="space-y-1">
-									<div class="flex items-center gap-2">
-										<div
-											class="size-3 rounded-full"
-											:style="{
-												backgroundColor: getCategoryColor(hoveredBarLabel(values))
-											}"
-										/>
-										<div class="font-bold">{{ hoveredBarLabel(values) }}</div>
-									</div>
-									<div>Total: {{ formatDuration(hoveredBarSeconds(values)) }}</div>
-								</div>
-							</template>
-						</BarChart>
+						<ChartsDurationBarChart
+							:categories="chartCategories"
+							:height="barChartHeight"
+						/>
 					</div>
 				</div>
 				<div
@@ -186,6 +143,7 @@ import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
+import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
 
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
@@ -531,75 +489,22 @@ const chartAggregates = computed(() => {
 	return result;
 });
 
-const chartData = computed(() => {
-	const defaultData = {
-		labels: {
-			default: {
-				name: 'Default Label',
-				color: '#FFFFFF',
-			},
-		} as Record<string, BulletLegendItemInterface>,
-		dataset: [0],
-	};
+const chartCategories = computed<ChartCategory[]>(() =>
+	chartAggregates.value.map((entry) => ({
+		Label: entry.label,
+		Color: entry.value.color,
+		Seconds: entry.value.value,
+	}))
+);
 
-	if (chartAggregates.value.length === 0) return defaultData;
-
-	const dataset = chartAggregates.value.map((entry) => Math.round(entry.value.value / 36) / 100);
-
-	const labels: Record<string, BulletLegendItemInterface> = Object.fromEntries(
-		chartAggregates.value.map((entry) => [entry.label, {
-			name: entry.label,
-			color: entry.value.color,
-		}])
-	);
-
-	return {
-		labels: labels,
-		dataset: dataset,
-	};
-});
-
-// One row per category, zero except its own series (a stacked chart then draws one
-// full-width bar per row, each in its own category color). Values stay in seconds so
-// the tooltip can format exact durations; the axis converts to hours for its ticks.
-const barChartData = computed(() => {
-	const zeroRow = Object.fromEntries(chartAggregates.value.map((entry) => [entry.label, 0]));
-	return chartAggregates.value.map((entry) => ({ ...zeroRow, [entry.label]: entry.value.value }));
-});
-
-const barChartYAxis = computed(() => chartAggregates.value.map((entry) => entry.label));
+// One horizontal bar per category, so the chart has to grow with the category count
+// instead of sitting at the donut's fixed size.
+const barChartHeight = computed(() =>
+	Math.max(doughnutSize.value, chartAggregates.value.length * 28 + 60)
+);
 
 // The legend wraps onto multiple lines when needed; past this many chips even wrapping gets unwieldy, so hide it (tooltips still identify segments).
 const hideChartLegend = computed(() => chartAggregates.value.length > 30);
-
-function barYFormatter(tick: number | Date) {
-	return (Number(tick) / 3600).toFixed(1);
-}
-
-/** Unovis binds each stacked bar to a wrapper — the data row sits in `datum` and `stackIndex` is the hovered series. */
-type StackedBarHoverDatum = {
-	datum?: Record<string, number>;
-	stackIndex?: number;
-};
-
-function hoveredBarLabel(values: Record<string, unknown>) {
-	const hover = values as StackedBarHoverDatum;
-	if (typeof hover.stackIndex === "number") {
-		return barChartYAxis.value[hover.stackIndex] ?? "";
-	}
-
-	return "";
-}
-
-function hoveredBarSeconds(values: Record<string, unknown>) {
-	const hover = values as StackedBarHoverDatum;
-	return Number(hover.datum?.[hoveredBarLabel(values)] ?? 0);
-}
-
-function getCategoryColor(label?: string | string[]) {
-	const color = Object.values(chartData.value.labels).find(c => c.name === label)?.color;
-	return Array.isArray(color) ? color[0] : color;
-}
 
 watch(formState, (newValue: Schema) => {
 	sessionStorage.setItem("customQuery", JSON.stringify(newValue));
@@ -660,15 +565,3 @@ onMounted(() => run(async () => {
 }, { pending: loading, errorTitle: "Couldn't load custom query" }));
 
 </script>
-
-<style>
-:root {
-  --vis-donut-background-color: transparent !important;
-  --vis-tooltip-box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important;
-  --vis-tooltip-border-radius: 8px !important;
-  --vis-tooltip-border-color: var(--ui-border) !important;
-  --vis-tooltip-background-color: var(--ui-bg) !important;
-  --vis-tooltip-text-color: var(--ui-text) !important;
-  --vis-tooltip-divider: var(--ui-border) !important;
-}
-</style>

@@ -10,7 +10,6 @@ export default defineNuxtConfig({
 	modules: [
 		"nuxt-auth-utils",
 		"nuxt-authorization",
-		"nuxt-charts",
 		"@vueuse/nuxt",
 		"@nuxt/icon",
 		"@nuxt/ui",
