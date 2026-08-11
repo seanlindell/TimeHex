@@ -31,6 +31,10 @@ export function useAccountTimezone() {
 		// The endpoint requires auth; asking while logged out is a guaranteed 401.
 		immediate: loggedIn.value,
 		default: () => null,
+		// Several components in the default layout call this during one SSR pass.
+		// Nuxt's default `cancel` would have each one abort the in-flight request
+		// and start its own; `defer` makes them await the first instead.
+		dedupe: "defer",
 	});
 
 	// A session can begin after the first render (logging in without a full page
@@ -77,5 +81,11 @@ export function useAccountTimezone() {
 		inAccountZone,
 		now,
 		fromSeconds,
+		/**
+		 * Re-reads the saved timezone. Call this after changing it, since the
+		 * cached value outlives a client-side navigation and every consumer would
+		 * otherwise keep rendering the old zone until a full reload.
+		 */
+		refresh,
 	};
 }

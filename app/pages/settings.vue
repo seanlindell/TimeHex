@@ -176,6 +176,7 @@ const loading = ref(true);
 const submitting = ref(false);
 
 const { run } = useApi();
+const { refresh: refreshAccountTimezone } = useAccountTimezone();
 
 const emailVerified = ref(false);
 const emailVerificationSent = ref(false);
@@ -253,6 +254,10 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	if (!response) return;
 
 	if (response.Success) {
+		// The saved timezone is cached app-wide and survives this client-side
+		// navigation, so re-read it before leaving — otherwise the dashboard
+		// renders the old zone until a full reload.
+		await refreshAccountTimezone();
 		navigateTo("/dashboard");
 	}
 	else {
