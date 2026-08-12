@@ -75,8 +75,6 @@
 
 <script lang="ts" setup>
 
-// TODO: Breakout timer into separate component to avoid the rest re-rendering each second
-
 import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 import type { Tag } from "~~/shared/types/service/Tag";
@@ -95,7 +93,9 @@ function formatTwoDigits(number: number) {
 	return number.toString().padStart(2, "0");
 }
 
-const timeStamp = useTimestamp();
+// The readout only shows whole seconds, so tick once a second rather than on
+// every animation frame (VueUse's default).
+const timeStamp = useTimestamp({ interval: 1000 });
 const currentTab = ref("");
 
 const { data, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current");
