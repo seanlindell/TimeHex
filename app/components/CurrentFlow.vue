@@ -75,8 +75,6 @@
 
 <script lang="ts" setup>
 
-// TODO: Breakout timer into separate component to avoid the rest re-rendering each second
-
 import type { TabsItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 import type { Tag } from "~~/shared/types/service/Tag";
@@ -91,11 +89,9 @@ watchFetchError(bucketsError, "Couldn't load buckets");
 const { data: availableTags, error: tagsError } = useFetch<Tag[]>("/api/tag/all");
 watchFetchError(tagsError, "Couldn't load tags");
 
-function formatTwoDigits(number: number) {
-	return number.toString().padStart(2, "0");
-}
-
-const timeStamp = useTimestamp();
+// The readout only shows whole seconds, so tick once a second rather than on
+// every animation frame (VueUse's default).
+const timeStamp = useTimestamp({ interval: 1000 });
 const currentTab = ref("");
 
 const { data, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current");
@@ -175,14 +171,7 @@ const flowTags = computed(() => {
 const displayTime = computed(() => {
 	if (!data.value || data.value.StartTime == null) return "";
 
-	const secondsDuration = timeStamp.value / 1000 - data.value.StartTime;
-	const hoursDuration = secondsDuration / 3600;
-	const minutesDuration = secondsDuration / 60;
-	const hours = Math.floor(hoursDuration);
-	const minutes = Math.floor(minutesDuration % 60);
-	const seconds = Math.floor(secondsDuration % 60);
-
-	return `${hours}:${formatTwoDigits(minutes)}:${formatTwoDigits(seconds)}`;
+	return formatFlowDuration(timeStamp.value, data.value.StartTime);
 });
 
 async function startNewTimer(bucketId: number) {
