@@ -38,13 +38,11 @@
 </template>
 
 <script lang="ts" setup>
-import { DateTime } from 'luxon';
-
 const { loggedIn, user, clear } = useUserSession();
 
-const date = DateTime.now();
-const currentDate = ref(date.toFormat("yyyy-MM-dd"));
-const daySummaryLink = ref(`/day/${currentDate.value}`);
+// "Today" is the account's day, not the device's — see useAccountTimezone.
+const { todayDateString } = useAccountTimezone();
+const daySummaryLink = computed(() => `/day/${todayDateString.value}`);
 
 const router = useRouter();
 

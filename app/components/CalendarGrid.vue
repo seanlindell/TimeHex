@@ -74,7 +74,11 @@ const props = defineProps<{
 }>();
 
 // Reactive state
-const today = DateTime.now(); // TODO: This should be in the user's saved timezone
+// Computed, not a one-off const: the account timezone resolves asynchronously,
+// so "today" has to re-evaluate once it lands or the highlight sticks to
+// whatever the device clock said first.
+const { now } = useAccountTimezone();
+const today = computed(() => now());
 
 const { run } = useApi();
 
@@ -137,7 +141,7 @@ const calendarDays = computed(() => {
   
   for (let i = 0; i < totalDays.value; i++) {
     const isCurrentMonth = currentDate.get('month') === month && currentDate.get('year') === year;
-    const isToday = isSameDay(currentDate, today);
+    const isToday = isSameDay(currentDate, today.value);
     
     const dayRecord = currentDayRecords != null && ((currentDayRecords.length ?? -1) >= i) ? currentDayRecords[i] : undefined
 

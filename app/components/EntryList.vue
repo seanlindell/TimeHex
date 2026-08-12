@@ -1,4 +1,11 @@
 <template>
+	<!--
+		Client-only by design: the minimum-duration filter below is seeded from
+		localStorage in setup, and both call sites (day/[date].vue, the dashboard
+		widget grid) already wrap this component in ClientOnly of their own. Kept
+		deliberately rather than made SSR-safe — this list is behind auth and
+		below the fold, so it gains nothing from server rendering.
+	-->
 	<ClientOnly>
 		<div>
 			<div class="flex justify-center">
@@ -15,10 +22,10 @@
 						color: entry.TimeBucketColor ?? '#000000',
 						description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
 						duration: formatDuration(entry.EndTime - entry.StartTime) ?? '',
-						start: DateTime.fromSeconds(entry.StartTime)
+						start: fromSeconds(entry.StartTime)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
-						end: DateTime.fromSeconds(entry.EndTime)
+						end: fromSeconds(entry.EndTime)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
 						tags: entry.Tags.map((tag) => ({ id: tag.Id, code: tag.Code, color: tag.Color })),
@@ -30,12 +37,15 @@
 </template>
 
 <script setup lang="ts">
-// TODO: Adjust .toLocaleString() use because it is causing hydration errors
 import { DateTime } from "luxon";
 import formatDuration from "~/utils/formatDuration";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 
 const { date = undefined } = defineProps<{ date?: string }>();
+
+// Entry times are rendered in the account's timezone, matching the day the
+// server grouped them into — see useAccountTimezone.
+const { fromSeconds } = useAccountTimezone();
 
 const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";
 const { watchFetchError } = useApi();
