@@ -25,8 +25,10 @@ describe("PasswordResetService", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		vi.setSystemTime(new Date(NOW_MS));
+		vi.stubEnv("RESEND_API_KEY", "re_test_key");
 		vi.spyOn(crypto, "randomUUID").mockReturnValue("fixed-token-0000-0000-0000-000000000000");
 		vi.spyOn(console, "log").mockImplementation(() => {});
+		vi.spyOn(console, "warn").mockImplementation(() => {});
 		sendMock.mockReset();
 		sendMock.mockResolvedValue({ error: null });
 		tokenRepository = mockPasswordResetTokenRepository();
@@ -36,6 +38,7 @@ describe("PasswordResetService", () => {
 
 	afterEach(() => {
 		vi.useRealTimers();
+		vi.unstubAllEnvs();
 		vi.restoreAllMocks();
 	});
 
@@ -92,6 +95,15 @@ describe("PasswordResetService", () => {
 			sendMock.mockResolvedValue({ error: { message: "nope" } });
 
 			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(false);
+		});
+
+		it("reports failure without writing a token when no API key is configured", async () => {
+			vi.stubEnv("RESEND_API_KEY", "");
+			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
+
+			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(false);
+			expect(tokenRepository.createToken).not.toHaveBeenCalled();
+			expect(sendMock).not.toHaveBeenCalled();
 		});
 	});
 

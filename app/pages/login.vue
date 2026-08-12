@@ -19,17 +19,17 @@
 						<UAlert title="Login Error" icon="mingcute:warning-line" :description="signInError ?? ''" color="error" variant="subtle" />
 					</div>
 					<UButton size="xl" block class="cursor-pointer" @click="login">Login</UButton>
-					<div class="text-center text-sm">or</div>
-					<div class="text-center">
+					<div v-if="providers.Google || providers.Apple" class="text-center text-sm">or</div>
+					<div v-if="providers.Google" class="text-center">
 						<GoogleSignupButton :button-text="'Sign In with Google'" />
 					</div>
-					<div class="text-center">
+					<div v-if="providers.Apple" class="text-center">
 						<AppleSignupButton :button-text="'Sign In with Apple'" />
 					</div>
 					<div class="text-center text-sm">
 						<ULink block class="cursor-pointer" to="/signup">Don't have an account? Sign Up</ULink>
 					</div>
-					<div class="text-center text-sm">
+					<div v-if="providers.Email" class="text-center text-sm">
 						<ULink block class="cursor-pointer" to="/forgotpassword">Forgot Password?</ULink>
 					</div>
 				</div>
@@ -48,8 +48,10 @@ definePageMeta({
 
 const route = useRoute();
 const query = route.query;
-console.log(route);
-console.log(route.query);
+
+// Google/Apple sign-in and the password-reset link are only offered when this
+// instance has the integration behind them configured.
+const { providers } = useAuthProviders();
 
 const email = ref("");
 const password = ref("");

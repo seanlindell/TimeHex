@@ -110,10 +110,14 @@ Whoever reviews, verify every finding against the code before acting on it — a
 
 ### Environment Variables
 
+Only `DATABASE_URL` and `NUXT_SESSION_PASSWORD` are required. Every integration
+below is optional and degrades when unset rather than erroring — see *Optional
+integrations* after the table.
+
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
-| `NUXT_SESSION_PASSWORD` | Session encryption key |
+| `DATABASE_URL` | PostgreSQL connection string (required) |
+| `NUXT_SESSION_PASSWORD` | Session encryption key (required) |
 | `RESEND_API_KEY` | Transactional email |
 | `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them |
 | `INVITATION_CODE` | Signup invitation code (invitation gating is currently commented out) |
@@ -121,3 +125,26 @@ Whoever reviews, verify every finding against the code before acting on it — a
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth |
 | `APPLE_CLIENT_IDS` | Comma-separated audiences accepted for Sign in with Apple identity tokens posted by native clients (the iOS bundle ID, e.g. `net.timehex.app`) |
 | `NUXT_OAUTH_APPLE_TEAM_ID` / `NUXT_OAUTH_APPLE_KEY_ID` / `NUXT_OAUTH_APPLE_PRIVATE_KEY` / `NUXT_OAUTH_APPLE_CLIENT_ID` / `NUXT_OAUTH_APPLE_REDIRECT_URL` | Web Sign in with Apple (nuxt-auth-utils): Services ID as client ID, `.p8` key contents, and the absolute `https://…/api/auth/appleweb` redirect URL |
+
+### Optional integrations
+
+`server/utils/integrations.ts` is the single place that decides whether an
+optional integration is configured (`isEmailDeliveryConfigured`,
+`isGoogleOAuthConfigured`, `isAppleWebOAuthConfigured`, `isTurnstileConfigured`,
+plus `verifyTurnstileIfConfigured`). It lives in `server/utils` so Nitro
+auto-imports it and none of it reaches the browser. Use those helpers instead of
+reading the environment variables directly, and extend them when a new optional
+integration is added.
+
+- **Email (`RESEND_API_KEY`)** — endpoints check `isEmailDeliveryConfigured()`
+  and return an `ActionResult` explaining that email isn't configured; the two
+  mail services also guard internally, because Resend's constructor throws
+  without a key. Signup still succeeds, leaving the account unverified.
+- **Turnstile** — treated as configured only when *both* keys are present.
+  Endpoints call `verifyTurnstileIfConfigured()`, which passes when it isn't,
+  so the forms stay submittable. Turnstile is an advisory filter; the rate
+  limits are the boundary.
+- **Google / Apple** — `GET /api/auth/providers` (public, `AuthProvidersView`)
+  reports which integrations this instance has, and the frontend's
+  `useAuthProviders()` hides the buttons and email-driven controls accordingly.
+  Unlink buttons stay visible for already-linked accounts.

@@ -13,15 +13,23 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<string>(false, "Email is required", "Please enter your email address.");
     }
 
-    if (!turnstileToken) {
+    // Not account-specific, so saying so leaks nothing: without an email
+    // provider there is no reset flow to run at all.
+    if (!isEmailDeliveryConfigured()) {
+        return new ActionResult<string>(
+            false,
+            "Email delivery is not configured (RESEND_API_KEY)",
+            "Password reset is unavailable on this server because email delivery is not configured.",
+        );
+    }
+
+    // Both checks are skipped when Turnstile is not configured, so the form
+    // stays usable on an instance without Cloudflare keys.
+    if (isTurnstileConfigured(event) && !turnstileToken) {
         return new ActionResult<string>(false, "Turnstile token is required", "Please complete the verification challenge.");
     }
 
-    const turnstile = await verifyTurnstileToken(turnstileToken);
-
-    // verifyTurnstileToken resolves to an object with a `.success` flag (always
-    // truthy), so the rejection must check `.success`, not the object itself.
-    if (turnstile.success === false) {
+    if (!(await verifyTurnstileIfConfigured(turnstileToken, event))) {
         return new ActionResult<string>(false, "Invalid turnstile token", "Verification failed. Please try again.");
     }
 

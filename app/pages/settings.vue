@@ -15,7 +15,10 @@
 					<div class="flex gap-4">
 						<UInput v-model="formState.email" class="min-w-80" />
 					</div>
-					<div v-if="!emailVerificationSent &&!emailVerified" class="text-sm text-red-500">
+					<div v-if="!emailVerified && !providers.Email" class="text-sm text-yellow-500">
+						This server has no email provider configured, so your email can't be verified and password reset is unavailable.
+					</div>
+					<div v-else-if="!emailVerificationSent && !emailVerified" class="text-sm text-red-500">
 						Your email is not verified, you will not be able to change or reset your password.
 					</div>
 					<div v-if="emailVerificationSent" class="text-sm text-yellow-500">
@@ -34,9 +37,9 @@
 
 				<div class="flex gap-4">
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<UButton 
-						v-if="!emailVerified" 
-						:disabled="emailVerificationSent || (originalEmail != formState.email)" 
+					<UButton
+						v-if="!emailVerified && providers.Email"
+						:disabled="emailVerificationSent || (originalEmail != formState.email)"
 						class="cursor-pointer" 
 						color="secondary" 
 						@click="startEmailVerification"
@@ -58,7 +61,12 @@
 			<div v-if="authError !== null" class="my-4">
 				<UAlert title="Authentication Settings Error" icon="mingcute:warning-line" :description="authError ?? ''" color="error" variant="subtle" />
 			</div>
-			<div v-if="loginMethods.password">
+			<!-- Both the reset and the "add a password" flows are driven by an
+			     emailed link, so neither is offered without an email provider. -->
+			<div v-if="!providers.Email" class="text-sm text-yellow-500">
+				{{ loginMethods.password ? "Password reset" : "Adding password login" }} needs an email provider, which this server doesn't have configured.
+			</div>
+			<div v-else-if="loginMethods.password">
 				<UButton class="cursor-pointer" size="xl" color="error" :disabled="!emailVerified" @click="startPasswordReset" >Reset Password</UButton>
 			</div>
 			<div v-else>
@@ -67,16 +75,18 @@
 			<div v-if="passwordResetSent" class="text-sm text-yellow-500">
 				{{ passwordResetMessage || "You have been sent a password reset email. Please check your inbox and spam folder." }}
 			</div>
+			<!-- Unlinking stays available even if the provider was later
+			     unconfigured, so an account is never stuck linked to it. -->
 			<div v-if="loginMethods.google">
 				<GoogleSignupButton :button-text="'Unlink Google Account'" :link-url="'/api/auth/googleunlink'" />
 			</div>
-			<div v-else class="flex items-center gap-2" >
+			<div v-else-if="providers.Google" class="flex items-center gap-2" >
 				<GoogleSignupButton :button-text="'Link Google Account'" />
 			</div>
 			<div v-if="loginMethods.apple">
 				<AppleSignupButton :button-text="'Unlink Apple Account'" :link-url="null" @click="unlinkApple" />
 			</div>
-			<div v-else class="flex items-center gap-2" >
+			<div v-else-if="providers.Apple" class="flex items-center gap-2" >
 				<AppleSignupButton :button-text="'Link Apple Account'" :link-url="'/api/auth/applelink'" />
 			</div>
 		</div>
@@ -134,6 +144,11 @@
 					<UButton color="error" size="xl" class="cursor-pointer" :disabled="!deletePassword" :loading="deleting">Delete Account</UButton>
 				</ConfirmationPopup>
 			</div>
+			<!-- A password-less account is confirmed by an emailed code, so
+			     without an email provider there is nothing to offer here. -->
+			<div v-else-if="!providers.Email" class="text-sm text-yellow-500">
+				Deleting an account that has no password is confirmed with an emailed code, and this server has no email provider configured. Ask its administrator to remove the account.
+			</div>
 			<div v-else class="space-y-4">
 				<div>
 					<UButton color="secondary" class="cursor-pointer" :disabled="deletionEmailSent" @click="startAccountDeletion">Email Me a Confirmation Code</UButton>
@@ -174,6 +189,10 @@ const isDark = computed({
 
 const loading = ref(true);
 const submitting = ref(false);
+
+// Instance-wide capabilities: linking a provider and every email-driven flow
+// on this page are hidden when the integration behind them is unconfigured.
+const { providers } = useAuthProviders();
 
 const { run } = useApi();
 const { refresh: refreshAccountTimezone } = useAccountTimezone();

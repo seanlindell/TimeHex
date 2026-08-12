@@ -6,6 +6,14 @@ import { ActionResult } from "~~/shared/types/view/ActionResult";
 export default defineEventHandler(async (event) => {
     const user = await authorizeRequest(event);
 
+    if (!isEmailDeliveryConfigured()) {
+        return new ActionResult<string>(
+            false,
+            "Email delivery is not configured (RESEND_API_KEY)",
+            "This server has no email provider configured, so password reset emails can't be sent.",
+        );
+    }
+
     if (!user.emailVerified) {
         return new ActionResult<string>(false, "Email not verified", "Your email address is not verified.");
     }

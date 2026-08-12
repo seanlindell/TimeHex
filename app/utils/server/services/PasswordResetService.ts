@@ -18,6 +18,21 @@ export class PasswordResetService implements IPasswordResetService {
         this.userRepository = userRepository;
     }
 
+    /**
+     * Resend's constructor throws when no API key is set, so the send reports
+     * failure instead of blowing up the caller on an instance without email
+     * configured. /api/email/forgotPassword and /api/email/startResetPassword
+     * check the same condition (isEmailDeliveryConfigured) to explain it.
+     */
+    private createResendClient(): Resend | null {
+        if ((process.env.RESEND_API_KEY ?? "").trim().length === 0) {
+            console.warn("PasswordResetService: RESEND_API_KEY is not configured, no email will be sent");
+            return null;
+        }
+
+        return new Resend(process.env.RESEND_API_KEY);
+    }
+
     private getAppDomain(): string {
         if (process.env.NODE_ENV === "development") {
             return "https://localhost:3000";
@@ -26,11 +41,13 @@ export class PasswordResetService implements IPasswordResetService {
     }
 
     async sendPasswordResetEmail(email: string): Promise<boolean> {
+        const resend = this.createResendClient();
+        if (resend == null) return false;
+
         const user = await this.userRepository.getUserByEmail(email);
         if (user == null) return false;
         if (!user.email_verified) return false;
 
-        const resend = new Resend(process.env.RESEND_API_KEY);
         const appDomain = this.getAppDomain();
 
         const token = crypto.randomUUID();
