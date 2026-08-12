@@ -247,6 +247,18 @@ const matchRuleOptions = [
 	{ label: "Entry Bucket and Any Tags Match", value: "bucket_and_any_tags" },
 ];
 
+// The range fields are edited in the account's timezone (see InputTimestamp), so
+// the default month has to be the account's month too — otherwise "this month"
+// opens showing the browser month's boundary shifted by the offset between them.
+const { now: accountNow } = useAccountTimezone();
+
+function defaultRange() {
+	return {
+		startTime: accountNow().startOf("month").toSeconds(),
+		endTime: accountNow().endOf("month").toSeconds(),
+	};
+}
+
 const formState = reactive<{
 	startTime: number;
 	endTime: number;
@@ -257,8 +269,7 @@ const formState = reactive<{
 	tagIds: number[];
 	matchRule: string;
 }>({
-	startTime: DateTime.now().startOf("month").toSeconds(),
-	endTime: DateTime.now().endOf("month").toSeconds(),
+	...defaultRange(),
 	description: undefined,
 	timeBucketIds: undefined,
 	minDuration: 0,
@@ -540,8 +551,15 @@ onMounted(() => run(async () => {
 		}
 	}
 
-	if (sessionStorage.getItem("customQuery") != null) {
-		const parsedFormstate = JSON.parse(sessionStorage.getItem("customQuery") ?? "") as Schema;
+	const storedQuery = sessionStorage.getItem("customQuery");
+	if (storedQuery == null) {
+		// Re-seeded here rather than trusted from setup: the zone may still have
+		// been in flight then, and this runs after three awaited API calls, by
+		// which point it has landed.
+		Object.assign(formState, defaultRange());
+	}
+	else {
+		const parsedFormstate = JSON.parse(storedQuery) as Schema;
 		formState.startTime = parsedFormstate.startTime;
 		formState.endTime = parsedFormstate.endTime;
 		formState.timeBucketIds = parsedFormstate.timeBucketIds;

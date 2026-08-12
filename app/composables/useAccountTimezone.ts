@@ -1,4 +1,4 @@
-import { DateTime } from "luxon";
+import { DateTime, type DateObjectUnits } from "luxon";
 import type { UserTimezoneView } from "~~/shared/types/view/UserTimezoneView";
 
 /** Shared `useFetch` key, so every caller reuses one request per app load. */
@@ -14,9 +14,9 @@ const ACCOUNT_TIMEZONE_KEY = "account-timezone";
  * defaults.
  *
  * The fetch is keyed, so components sharing a page issue one request between
- * them, and it resolves during SSR — the first paint is already correct rather
- * than correcting itself after hydration. Callers that only render client-side
- * (anything inside `<ClientOnly>`) read the value straight from the payload.
+ * them. When the SSR pass renders these components the value arrives in the
+ * payload and the first paint is already correct; otherwise it is fetched once
+ * on the client and the helpers fall back to the browser's zone until it lands.
  *
  * If the timezone is unknown — logged out, not yet loaded, or the request
  * failed — the helpers fall back to the browser's zone, which is the current
@@ -30,7 +30,13 @@ export function useAccountTimezone() {
 		key: ACCOUNT_TIMEZONE_KEY,
 		// The endpoint requires auth; asking while logged out is a guaranteed 401.
 		immediate: loggedIn.value,
-		default: () => null,
+		// Deliberately no `default`: while hydrating, Nuxt skips the initial fetch
+		// for any key whose data is already something other than `undefined`, and a
+		// default counts. With one, a page whose SSR pass never populated the
+		// payload (this component tree renders client-side only) hydrated to the
+		// default and then never asked the server at all — every caller silently
+		// fell back to the browser's zone. `undefined` and `null` both mean
+		// "unknown" to the readers below, so nothing else needs the distinction.
 		// Several components in the default layout call this during one SSR pass.
 		// Nuxt's default `cancel` would have each one abort the in-flight request
 		// and start its own; `defer` makes them await the first instead.
@@ -69,6 +75,18 @@ export function useAccountTimezone() {
 		return inAccountZone(DateTime.fromSeconds(seconds));
 	}
 
+	/**
+	 * A wall clock the user typed — year/month/day/hour/… — read as a time in the
+	 * account's zone. The write-side counterpart to `fromSeconds`: the same units
+	 * that came out of it go back in and produce the instant they were read from.
+	 */
+	function fromObject(values: DateObjectUnits): DateTime {
+		if (timezone.value == null) return DateTime.fromObject(values);
+
+		const zoned = DateTime.fromObject(values, { zone: timezone.value });
+		return zoned.isValid ? zoned : DateTime.fromObject(values);
+	}
+
 	/** Today's `yyyy-MM-dd` in the account's zone, as the `/day/:date` routes expect. */
 	const todayDateString = computed(() => now().toFormat("yyyy-MM-dd"));
 
@@ -81,6 +99,7 @@ export function useAccountTimezone() {
 		inAccountZone,
 		now,
 		fromSeconds,
+		fromObject,
 		/**
 		 * Re-reads the saved timezone. Call this after changing it, since the
 		 * cached value outlives a client-side navigation and every consumer would
