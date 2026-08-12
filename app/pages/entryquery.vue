@@ -172,6 +172,15 @@ const loading = ref(true);
 
 const { run } = useApi();
 
+// Everything on this page — the range being edited, the times on each result,
+// and the day/week/month buckets the chart groups into — is the account's
+// timezone, matching the days the server grouped these entries into.
+const {
+	now: accountNow,
+	fromSeconds: accountFromSeconds,
+	whenLoaded: whenTimezoneLoaded,
+} = useAccountTimezone();
+
 const { width } = useWindowSize();
 const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
 
@@ -226,7 +235,9 @@ const sortedEntries = computed<EntryView[]>(() => {
 function formatEntryTimestamp(seconds: number, withDate: boolean, withTime: boolean) {
 	if (!withDate && !withTime) return "";
 
-	const dateTime = DateTime.fromSeconds(seconds).setLocale("en-US");
+	// Same zone the range fields above are edited in, so a result and the editor
+	// it opens agree about what time the entry is at.
+	const dateTime = accountFromSeconds(seconds).setLocale("en-US");
 	if (withDate && withTime) return dateTime.toLocaleString(DateTime.DATETIME_MED);
 	if (withDate) return dateTime.toLocaleString(DateTime.DATE_MED);
 	return dateTime.toLocaleString(DateTime.TIME_SIMPLE);
@@ -247,6 +258,16 @@ const matchRuleOptions = [
 	{ label: "Entry Bucket and Any Tags Match", value: "bucket_and_any_tags" },
 ];
 
+// The range fields are edited in the account's timezone (see InputTimestamp), so
+// the default month has to be the account's month too — otherwise "this month"
+// opens showing the browser month's boundary shifted by the offset between them.
+function defaultRange() {
+	return {
+		startTime: accountNow().startOf("month").toSeconds(),
+		endTime: accountNow().endOf("month").toSeconds(),
+	};
+}
+
 const formState = reactive<{
 	startTime: number;
 	endTime: number;
@@ -257,8 +278,7 @@ const formState = reactive<{
 	tagIds: number[];
 	matchRule: string;
 }>({
-	startTime: DateTime.now().startOf("month").toSeconds(),
-	endTime: DateTime.now().endOf("month").toSeconds(),
+	...defaultRange(),
 	description: undefined,
 	timeBucketIds: undefined,
 	minDuration: 0,
@@ -422,7 +442,9 @@ const chartAggregates = computed(() => {
 
 		const periodTotals = new Map<number, number>();
 		for (const entry of queryResults.value.Query) {
-			const periodStart = DateTime.fromSeconds(entry.StartTime).startOf(period).toSeconds();
+			// Grouped in the account's zone: a "day" here has to be the same day the
+			// day view and goal calculations use, not the device's.
+			const periodStart = accountFromSeconds(entry.StartTime).startOf(period).toSeconds();
 			periodTotals.set(periodStart, (periodTotals.get(periodStart) ?? 0) + (entry.EndTime - entry.StartTime));
 		}
 
@@ -434,7 +456,9 @@ const chartAggregates = computed(() => {
 			const lastPeriodStart = sortedPeriods[sortedPeriods.length - 1]![0];
 			const filledPeriods: [number, number][] = [];
 			for (
-				let cursor = DateTime.fromSeconds(sortedPeriods[0]![0]);
+				// Stepped in the account's zone, so each step lands exactly on the
+				// period starts computed above even across a DST change.
+				let cursor = accountFromSeconds(sortedPeriods[0]![0]);
 				cursor.toSeconds() <= lastPeriodStart;
 				cursor = cursor.plus({ [period]: 1 })
 			) {
@@ -446,7 +470,7 @@ const chartAggregates = computed(() => {
 		const baseColor = customColor.value ?? "#888888";
 
 		return sortedPeriods.map(([periodStart, seconds], index) => ({
-			label: formatPeriodLabel(DateTime.fromSeconds(periodStart), period),
+			label: formatPeriodLabel(accountFromSeconds(periodStart), period),
 			value: {
 				value: seconds,
 				// Earliest segment lightest, latest darkest; a single segment keeps the base color.
@@ -540,8 +564,17 @@ onMounted(() => run(async () => {
 		}
 	}
 
-	if (sessionStorage.getItem("customQuery") != null) {
-		const parsedFormstate = JSON.parse(sessionStorage.getItem("customQuery") ?? "") as Schema;
+	const storedQuery = sessionStorage.getItem("customQuery");
+	if (storedQuery == null) {
+		// Re-seeded here rather than trusted from setup, where the zone may still
+		// have been in flight. Awaited rather than assumed to have landed by now:
+		// the watcher on `formState` persists this range to sessionStorage, so a
+		// browser-zone month seeded early would outlive the zone arriving.
+		await whenTimezoneLoaded();
+		Object.assign(formState, defaultRange());
+	}
+	else {
+		const parsedFormstate = JSON.parse(storedQuery) as Schema;
 		formState.startTime = parsedFormstate.startTime;
 		formState.endTime = parsedFormstate.endTime;
 		formState.timeBucketIds = parsedFormstate.timeBucketIds;
