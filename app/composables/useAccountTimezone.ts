@@ -1,4 +1,5 @@
 import { DateTime, type DateObjectUnits } from "luxon";
+import fromObjectInZone from "~/utils/fromObjectInZone";
 import type { UserTimezoneView } from "~~/shared/types/view/UserTimezoneView";
 
 /** Shared `useFetch` key, so every caller reuses one request per app load. */
@@ -79,12 +80,36 @@ export function useAccountTimezone() {
 	 * A wall clock the user typed — year/month/day/hour/… — read as a time in the
 	 * account's zone. The write-side counterpart to `fromSeconds`: the same units
 	 * that came out of it go back in and produce the instant they were read from.
+	 *
+	 * `preferredOffset` disambiguates the hour a zone repeats when its clocks go
+	 * back; callers editing an existing timestamp should pass its offset. See
+	 * `fromObjectInZone`.
 	 */
-	function fromObject(values: DateObjectUnits): DateTime {
+	function fromObject(values: DateObjectUnits, preferredOffset?: number): DateTime {
 		if (timezone.value == null) return DateTime.fromObject(values);
 
-		const zoned = DateTime.fromObject(values, { zone: timezone.value });
+		const zoned = fromObjectInZone(values, timezone.value, preferredOffset);
 		return zoned.isValid ? zoned : DateTime.fromObject(values);
+	}
+
+	/**
+	 * Resolves once the zone is known — or once it is known that it will not be,
+	 * because the request failed or nobody is logged in to ask about. Callers
+	 * that *seed* a value from the zone rather than re-deriving it when the zone
+	 * lands should await this first; seeding early and correcting late writes the
+	 * browser's answer into state that outlives the correction.
+	 */
+	async function whenLoaded(): Promise<void> {
+		// "idle" means the fetch was never started, so there is nothing to await.
+		if (status.value !== "pending") return;
+
+		await new Promise<void>((resolve) => {
+			const stop = watch(status, (value) => {
+				if (value === "pending") return;
+				stop();
+				resolve();
+			});
+		});
 	}
 
 	/** Today's `yyyy-MM-dd` in the account's zone, as the `/day/:date` routes expect. */
@@ -100,6 +125,7 @@ export function useAccountTimezone() {
 		now,
 		fromSeconds,
 		fromObject,
+		whenLoaded,
 		/**
 		 * Re-reads the saved timezone. Call this after changing it, since the
 		 * cached value outlives a client-side navigation and every consumer would

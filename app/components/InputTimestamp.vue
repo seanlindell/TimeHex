@@ -53,13 +53,19 @@ watch(timezone, showTimestamp);
 watch([calendarValue, timeValue], () => {
 	if (showingTimestamp) return;
 
+	// The instant being edited settles which side of a fall-back transition its
+	// wall clock means, so an edit inside the repeated hour keeps its offset
+	// instead of silently jumping an hour.
+	const editedOffset = fromSeconds(timestamp.value).offset;
+
 	timestamp.value = fromObject({
         year: calendarValue.value.year,
         month: calendarValue.value.month,
         day: calendarValue.value.day,
         hour: timeValue.value.hour,
         minute: timeValue.value.minute,
-        second: timeValue.value.second })
+        second: timeValue.value.second },
+        editedOffset)
         .toSeconds();
 });
 
