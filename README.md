@@ -32,7 +32,21 @@ repository/service/DI layering, domain model, and conventions) live in
 
    See [`.env.example`](./.env.example) for every variable and what it's for; the
    same list is documented in the table in [`CLAUDE.md`](./CLAUDE.md). At minimum
-   you need `DATABASE_URL` and `NUXT_SESSION_PASSWORD`.
+   you need `DATABASE_URL` and `NUXT_SESSION_PASSWORD` (plus `SIGNUPS_ENABLED="true"`
+   to create your first account through the web form).
+
+   Everything else is optional, and leaving a section unset switches that feature
+   off rather than breaking the app:
+
+   | Unset | What happens |
+   |---|---|
+   | `RESEND_API_KEY` | Accounts are created unverified. Email verification, forgot/reset password and the emailed account-deletion code are hidden and report that email is not configured. |
+   | Turnstile keys | The CAPTCHA widget isn't rendered and isn't required; the signup and password forms still submit. |
+   | Google OAuth | The "Sign in with Google" buttons are hidden. |
+   | Apple (`APPLE_CLIENT_IDS`, `NUXT_OAUTH_APPLE_*`) | The "Sign in with Apple" buttons are hidden; `/api/auth/apple` rejects native identity tokens. |
+
+   Accounts already linked to Google or Apple keep their unlink button even if the
+   provider is later unconfigured.
 
 3. Start the dev server on `http://localhost:3000`:
 

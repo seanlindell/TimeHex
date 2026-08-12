@@ -14,9 +14,8 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<null>(false, "Rate limit exceeded (completeResetPasswordIp)", null);
     }
 
-    const turnstileResponse = await verifyTurnstileToken(turnstileToken);
-
-    if (turnstileResponse.success === false) {
+    // Passes when Turnstile is not configured on this instance.
+    if (!(await verifyTurnstileIfConfigured(turnstileToken, event))) {
         return new ActionResult<null>(false, "Invalid Cloudflare Turnstile Attempt", null);
     }
 

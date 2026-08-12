@@ -22,6 +22,21 @@ export class EmailService implements IEmailService {
         this.userRepository = userRepository;
     }
 
+    /**
+     * Resend's constructor throws when no API key is set, so every send goes
+     * through this: on an instance without email configured the send reports
+     * failure instead of blowing up the caller. Endpoints check the same
+     * condition (isEmailDeliveryConfigured) to explain it to the user.
+     */
+    private createResendClient(): Resend | null {
+        if ((process.env.RESEND_API_KEY ?? "").trim().length === 0) {
+            console.warn("EmailService: RESEND_API_KEY is not configured, no email will be sent");
+            return null;
+        }
+
+        return new Resend(process.env.RESEND_API_KEY);
+    }
+
     private getAppDomain(): string {
         if (process.env.NODE_ENV === "development") {
             return "https://localhost:3000";
@@ -30,6 +45,11 @@ export class EmailService implements IEmailService {
     }
 
     async sendVerificationEmail(userId: number, email: string): Promise<boolean> {
+        // Checked before the token row is written so an unconfigured instance
+        // doesn't accumulate tokens that can never be delivered.
+        const resend = this.createResendClient();
+        if (resend == null) return false;
+
         const token = crypto.randomUUID();
 
         await this.emailVerificationTokenRepository.createToken({
@@ -39,7 +59,6 @@ export class EmailService implements IEmailService {
             expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 6,
         });
 
-        const resend = new Resend(process.env.RESEND_API_KEY);
         const appDomain = this.getAppDomain();
 
         const response = await resend.emails.send({
@@ -95,6 +114,9 @@ export class EmailService implements IEmailService {
     }
 
     async sendAccountDeletionEmail(userId: number): Promise<boolean> {
+        const resend = this.createResendClient();
+        if (resend == null) return false;
+
         const user = await this.userRepository.getUserById(userId);
         if (user == null) return false;
 
@@ -105,8 +127,6 @@ export class EmailService implements IEmailService {
             token: token,
             expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 1,
         });
-
-        const resend = new Resend(process.env.RESEND_API_KEY);
 
         // The code is pasted back into the settings page rather than followed as
         // a link, so the deletion is confirmed where it was started.

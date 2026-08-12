@@ -17,18 +17,18 @@
 					<UInput v-model="password" type="password" placeholder="Password" />
 					<UInput v-model="retypePassword" type="password" placeholder="Retype Password" />
 					<!-- <UInput v-model="invitationCode" type="password" placeholder="Invitation Code" /> -->
-					<div class="flex justify-center">
+					<div v-if="providers.Turnstile" class="flex justify-center">
 						<NuxtTurnstile v-model="turnstileToken" />
 					</div>
 					<div v-if="signupError !== null" class="my-4">
 						<UAlert title="Signup Error" icon="mingcute:warning-line" :description="signupError ?? ''" color="error" variant="subtle" />
 					</div>
 					<UButton size="xl" block class="cursor-pointer" @click.prevent="onSubmit">Sign Up</UButton>
-					<div class="text-center text-sm">or</div>
-					<div class="text-center">
+					<div v-if="providers.Google || providers.Apple" class="text-center text-sm">or</div>
+					<div v-if="providers.Google" class="text-center">
 						<GoogleSignupButton :button-text="'Sign Up with Google'" />
 					</div>
-					<div class="text-center">
+					<div v-if="providers.Apple" class="text-center">
 						<AppleSignupButton :button-text="'Sign Up with Apple'" />
 					</div>
 					<div class="text-center text-sm">
@@ -57,6 +57,10 @@ const retypePassword = ref("");
 const turnstileToken = ref("");
 const signupError = ref<string | null>(null);
 
+// The CAPTCHA and the OAuth buttons are only rendered when this instance has
+// them configured; the server skips the checks behind them to match.
+const { providers } = useAuthProviders();
+
 const { run } = useApi();
 
 async function onSubmit() {
@@ -82,7 +86,10 @@ async function onSubmit() {
 		signupError.value = response.Message ?? "A signup error occurred";
 	}
 	else {
-		navigateTo("/dashboard");
+		// A full page load, like /login does: the signup response sets the
+		// session cookie, but a client-side navigation would carry the stale
+		// "logged out" session state and bounce straight back to /login.
+		window.location.href = "/dashboard";
 	}
 }
 </script>

@@ -11,9 +11,21 @@
 				<div class="flex justify-center gap-3 mb-6">
 					<div class="text-4xl font-bold">Forgot Password</div>
 				</div>
-				<div class="flex flex-col gap-2">
+				<div v-if="!providers.Email" class="flex flex-col gap-2">
+					<UAlert
+						title="Password reset unavailable"
+						icon="mingcute:warning-line"
+						description="This server has no email provider configured, so reset emails can't be sent. Ask its administrator to reset your password."
+						color="warning"
+						variant="subtle"
+					/>
+					<div class="text-center text-sm">
+						<ULink block class="cursor-pointer" to="/login">Back to sign in</ULink>
+					</div>
+				</div>
+				<div v-else class="flex flex-col gap-2">
 					<UInput v-model="email" type="email" placeholder="Email" />
-					<div class="flex justify-center">
+					<div v-if="providers.Turnstile" class="flex justify-center">
 						<NuxtTurnstile v-model="turnstileToken" />
 					</div>
 					<div v-if="forgotError !== null" class="my-4">
@@ -35,6 +47,10 @@ definePageMeta({
 
 const forgotError = ref<string | null>(null);
 const turnstileToken = ref("");
+
+// Without an email provider there is no reset flow to offer, and the CAPTCHA
+// only renders when this instance has Turnstile configured.
+const { providers } = useAuthProviders();
 
 const email = ref("");
 

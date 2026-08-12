@@ -37,12 +37,10 @@ export default defineEventHandler(async (event) => {
 
 	const isNativeClient = typeof deviceName === "string" && deviceName.trim().length > 0;
 
-	if (!isNativeClient) {
-		const turnstileResponse = await verifyTurnstileToken(turnstileToken);
-
-		if (turnstileResponse.success === false) {
-			return new ActionResult<null>(false, "Invalid Cloudflare Turnstile Attempt", null);
-		}
+	// Passes when Turnstile is not configured — an instance without Cloudflare
+	// keys must still be able to accept signups.
+	if (!isNativeClient && !(await verifyTurnstileIfConfigured(turnstileToken, event))) {
+		return new ActionResult<null>(false, "Invalid Cloudflare Turnstile Attempt", null);
 	}
 
 	// if (invitationCode != process.env.INVITATION_CODE) {
@@ -73,15 +71,22 @@ export default defineEventHandler(async (event) => {
 	});
 
 	// Best effort: the account exists either way and the user can resend from
-	// settings, so a mail failure must not fail the signup.
-	const emailService = event.context.container.resolve("emailService");
-	const verificationSent = await emailService.sendVerificationEmail(userId, email).catch((error) => {
-		console.error("signup: failed to send verification email", error);
-		return false;
-	});
+	// settings, so a mail failure must not fail the signup. With no email
+	// provider configured there is nothing to send and the account simply
+	// stays unverified, which only costs the user password reset.
+	if (isEmailDeliveryConfigured()) {
+		const emailService = event.context.container.resolve("emailService");
+		const verificationSent = await emailService.sendVerificationEmail(userId, email).catch((error) => {
+			console.error("signup: failed to send verification email", error);
+			return false;
+		});
 
-	if (!verificationSent) {
-		console.error(`signup: verification email not sent for user ${userId}`);
+		if (!verificationSent) {
+			console.error(`signup: verification email not sent for user ${userId}`);
+		}
+	}
+	else {
+		console.warn(`signup: email delivery is not configured, user ${userId} created without a verification email`);
 	}
 
 	if (isNativeClient) {

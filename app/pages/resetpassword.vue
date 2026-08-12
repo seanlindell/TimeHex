@@ -14,7 +14,7 @@
 				<div class="flex flex-col gap-2">
 					<UInput v-model="password" type="password" placeholder="Password" />
 					<UInput v-model="retypePassword" type="password" placeholder="Retype Password" />
-					<div class="flex justify-center">
+					<div v-if="providers.Turnstile" class="flex justify-center">
 						<NuxtTurnstile v-model="turnstileToken" />
 					</div>
 					<div v-if="resetError !== null" class="my-4">
@@ -36,6 +36,10 @@ definePageMeta({
 
 const resetError = ref<string | null>(null);
 const turnstileToken = ref("");
+
+// The CAPTCHA only renders when this instance has Turnstile configured; the
+// endpoint skips verification to match.
+const { providers } = useAuthProviders();
 
 const password = ref("");
 const retypePassword = ref("");
