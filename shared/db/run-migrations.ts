@@ -1,5 +1,4 @@
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { db } from "./index";
+import { runMigrations } from "./migrate";
 
-await migrate(db, { migrationsFolder: "./drizzle" });
+await runMigrations();
 process.exit(0);

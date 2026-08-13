@@ -14,11 +14,12 @@
 -- `name`, hence the NOT EXISTS rather than ON CONFLICT). The ordinal keeps id
 -- assignment deterministic.
 --
--- Concurrently booting instances each run this migration in their own
--- transaction, and the unique constraint on `name` only arrives in 0011, so
--- nothing here stops both from passing the NOT EXISTS check and inserting the
--- whole list twice. The advisory lock serializes them; it is released when the
--- migration transaction ends, and the INSERT that follows it re-reads the table.
+-- The unique constraint on `name` only arrives in 0011, so nothing here stops
+-- two concurrent runs from both passing the NOT EXISTS check and inserting the
+-- whole list. `runMigrations` already serializes instances of this app, so this
+-- lock is for anything that applies migrations by other means (drizzle-kit
+-- directly, say). It is released when the migration transaction ends, and the
+-- INSERT that follows it re-reads the table.
 SELECT pg_advisory_xact_lock(hashtext('time_zones_seed'));--> statement-breakpoint
 INSERT INTO "time_zones" ("name")
 SELECT "seed"."name"

@@ -1,9 +1,8 @@
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { db } from "#shared/db/index";
+import { runMigrations } from "#shared/db/migrate";
 
 export default defineNitroPlugin(async () => {
 	try {
-		await migrate(db, { migrationsFolder: "./drizzle" });
+		await runMigrations();
 	} catch (error) {
 		// Without the schema every request fails at its first query, and the
 		// original unhandled rejection was easy to miss because the server kept
