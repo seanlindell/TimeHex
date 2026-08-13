@@ -5,9 +5,8 @@ RUN corepack enable
 
 WORKDIR /app
 
-# Copy package files (patches/ is referenced by patchedDependencies, needed at install time)
+# Copy package files
 COPY package.json pnpm-lock.yaml ./
-COPY patches ./patches
 
 # Install dependencies with build scripts enabled
 RUN pnpm config set ignore-scripts false && \
