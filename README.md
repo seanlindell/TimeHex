@@ -97,7 +97,14 @@ migrations live in [`drizzle/`](./drizzle) and are committed to the repo.
 
 Migrations are applied automatically when the server boots
 ([`server/plugins/00.migrate.ts`](./server/plugins/00.migrate.ts)), both in dev
-and on production deploys — you normally never run them by hand.
+and on production deploys — you normally never run them by hand. If they fail,
+the server logs the error and exits rather than serving requests it can't
+answer.
+
+Point `DATABASE_URL` at an empty database and the first boot sets it up for you:
+`0000_baseline.sql` creates the schema, the later migrations bring it up to
+date, and `0010_seed_time_zones.sql` fills the `time_zones` reference table that
+account settings point at. There is no seeding step to run yourself.
 
 ### Changing the schema
 

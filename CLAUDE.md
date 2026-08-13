@@ -79,6 +79,8 @@ PostgreSQL + Drizzle ORM. Connection via `DATABASE_URL` env var. Schema defined 
 
 **Data-only migrations** (e.g. backfilling a column): run `pnpm db:generate --custom --name <description>` to create an empty SQL file in `drizzle/`. Write the DML inside it; it will be applied by the same plugin on next boot.
 
+**Bootstrapping an empty database:** `0000_baseline.sql` creates the schema as it stood when the migration system was introduced, and `0010_seed_time_zones.sql` seeds the `time_zones` reference table (`settings.timezone_id` is a foreign key into it, so signup fails without it). Existing deployments already have both migrations recorded, and drizzle only applies migrations newer than the latest recorded `created_at`, so they never re-run there; both are written to be no-ops anyway. Don't edit `0000_baseline.sql` to reflect later schema changes — migrations 0001 and up apply on top of it, and a fresh database replays the whole chain.
+
 When you add a table, also add its repository row model (`shared/types/repository/`) and, where it's surfaced, its service model (`shared/types/service/`).
 
 Key domain concepts:

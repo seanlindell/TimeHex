@@ -20,6 +20,7 @@ import type { IPasswordResetTokenRepository } from "../repositories/interfaces/I
 import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
+import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 
 interface UserServiceDependencies {
   userRepository: IUserRepository;
@@ -143,9 +144,19 @@ export class UserService implements IUserService {
 
     async createUser(input: RegisterUserInput): Promise<number> {
         // Look up the timezone before opening the transaction (a read, no need to
-        // hold a transaction for it).
-        const matchingTimezone = await this.timezoneRepository.getTimezoneByName(input.timezone);
-        const userTimezoneId = matchingTimezone != null ? matchingTimezone.id : 155;
+        // hold a transaction for it). Resolving the default by name rather than by
+        // a hard-coded id keeps this working on any correctly seeded database.
+        const timezone =
+            (await this.timezoneRepository.getTimezoneByName(input.timezone))
+            ?? (await this.timezoneRepository.getTimezoneByName(DEFAULT_TIMEZONE_NAME));
+
+        if (timezone == null) {
+            throw new Error(
+                `Cannot create an account: the time_zones table has no "${DEFAULT_TIMEZONE_NAME}" row. The database is not seeded.`,
+            );
+        }
+
+        const userTimezoneId = timezone.id;
 
         // The user, their settings, and their default dashboard are dependent
         // writes — commit them together or not at all.

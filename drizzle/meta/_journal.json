@@ -71,6 +71,13 @@
       "when": 1784142253921,
       "tag": "0009_worthless_doomsday",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1786654763642,
+      "tag": "0010_seed_time_zones",
+      "breakpoints": true
     }
   ]
 }

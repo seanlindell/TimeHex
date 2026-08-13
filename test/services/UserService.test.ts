@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { UserService } from "~~/app/utils/server/services/UserService";
+import { DEFAULT_TIMEZONE_NAME } from "~~/app/utils/server/services/TimezoneService";
 import {
 	mockUserRepository,
 	mockTimezoneRepository,
@@ -60,6 +61,11 @@ describe("UserService", () => {
 		vi.setSystemTime(new Date("2026-06-13T12:00:00.000Z"));
 		userRepository = mockUserRepository();
 		timezoneRepository = mockTimezoneRepository();
+		// A seeded database always knows the default zone; individual tests
+		// override this when they care about the requested one.
+		vi.mocked(timezoneRepository.getTimezoneByName).mockImplementation(async (name) =>
+			name === DEFAULT_TIMEZONE_NAME ? { id: 155, name } : null,
+		);
 		settingsRepository = mockSettingsRepository();
 		dashboardWidgetRepository = mockDashboardWidgetRepository();
 		tagRepository = mockTagRepository();
@@ -221,9 +227,8 @@ describe("UserService", () => {
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 		});
 
-		it("falls back to timezone id 155 when the timezone name is unknown", async () => {
+		it("falls back to the default timezone when the timezone name is unknown", async () => {
 			vi.mocked(userRepository.createUser).mockResolvedValue(99);
-			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue(null);
 
 			await service.createUser({
 				username: "sean",
@@ -232,11 +237,27 @@ describe("UserService", () => {
 				timezone: "Mars/Olympus",
 			});
 
+			expect(timezoneRepository.getTimezoneByName).toHaveBeenCalledWith(DEFAULT_TIMEZONE_NAME);
 			expect(settingsRepository.createSettings).toHaveBeenCalledWith({
 				user_id: 99,
 				timezone_id: 155,
 				entry_fill_type: "end_time",
 			});
+		});
+
+		it("throws instead of writing a dangling timezone id when the timezone table is empty", async () => {
+			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue(null);
+
+			await expect(
+				service.createUser({
+					username: "sean",
+					email: "sean@example.com",
+					emailVerified: true,
+					timezone: "Europe/London",
+				}),
+			).rejects.toThrow(/not seeded/);
+
+			expect(userRepository.createUser).not.toHaveBeenCalled();
 		});
 	});
 
@@ -471,7 +492,6 @@ describe("UserService", () => {
 		it("falls back to the email local part when no name is provided", async () => {
 			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([]);
 			vi.mocked(userRepository.createUser).mockResolvedValue(99);
-			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue(null);
 
 			const outcome = await service.findOrCreateAppleUser(
 				{ ...identity, Email: "relay-handle@privaterelay.appleid.com" },

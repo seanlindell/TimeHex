@@ -6,6 +6,12 @@ interface TimezoneServiceDependencies {
   timezoneRepository: ITimezoneRepository;
 }
 
+/**
+ * The zone used when a user has no timezone we recognise — an unknown name at
+ * signup, or a day that predates their timezone history.
+ */
+export const DEFAULT_TIMEZONE_NAME = "America/New_York";
+
 export class TimezoneService implements ITimezoneService {
 
     private timezoneRepository: ITimezoneRepository;
@@ -31,8 +37,8 @@ export class TimezoneService implements ITimezoneService {
         const endTimeZoneName = await this.timezoneRepository.getMostRecentTimezoneNameBefore(userId, dayEndUTC);
 
         return {
-            StartTimeZoneName: startTimeZoneName ?? "America/New_York",
-            EndTimeZoneName: endTimeZoneName ?? "America/New_York",
+            StartTimeZoneName: startTimeZoneName ?? DEFAULT_TIMEZONE_NAME,
+            EndTimeZoneName: endTimeZoneName ?? DEFAULT_TIMEZONE_NAME,
         };
     }
 }
