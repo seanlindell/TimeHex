@@ -1,15 +1,25 @@
 -- Seed the `time_zones` reference table.
 --
 -- Nothing else populates it, so a brand new database could not create an
--- account: `settings.timezone_id` is a foreign key into this table. The rows
--- are the IANA zone list this app has always shipped with, in the order the
--- existing deployments hold them, so a fresh database ends up with the same ids
--- as an existing one.
+-- account: `settings.timezone_id` is a foreign key into this table. The first
+-- 429 rows are the zone list existing deployments hold, in the order they hold
+-- it, so a fresh database ends up with the same ids as an existing one.
+-- `America/Coyhaique` is appended last: current runtimes report it for Chile's
+-- Aysen region, and a zone missing from this table cannot be saved at all
+-- (`SettingsService.updateTimezoneByName` rejects unknown names). Add later
+-- zones the same way — at the end, so existing ids don't shift.
 --
 -- Only names that are not already present are inserted, so this is a no-op
 -- against a database that is already seeded (the table has no unique index on
 -- `name`, hence the NOT EXISTS rather than ON CONFLICT). The ordinal keeps id
 -- assignment deterministic.
+--
+-- Concurrently booting instances each run this migration in their own
+-- transaction, and without a unique index nothing stops both from passing the
+-- NOT EXISTS check and inserting the whole list twice. The advisory lock
+-- serializes them; it is released when the migration transaction ends, and the
+-- INSERT that follows it re-reads the table.
+SELECT pg_advisory_xact_lock(hashtext('time_zones_seed'));--> statement-breakpoint
 INSERT INTO "time_zones" ("name")
 SELECT "seed"."name"
 FROM (
@@ -442,7 +452,8 @@ FROM (
 		('Pacific/Tongatapu', 426),
 		('Pacific/Truk', 427),
 		('Pacific/Wake', 428),
-		('Pacific/Wallis', 429)
+		('Pacific/Wallis', 429),
+		('America/Coyhaique', 430)
 ) AS "seed" ("name", "ordinal")
 WHERE NOT EXISTS (
 	SELECT 1 FROM "time_zones" WHERE "time_zones"."name" = "seed"."name"
