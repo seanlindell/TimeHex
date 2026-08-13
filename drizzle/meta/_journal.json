@@ -78,6 +78,13 @@
       "when": 1786654763642,
       "tag": "0010_seed_time_zones",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1786656202097,
+      "tag": "0011_unique_timezone_name",
+      "breakpoints": true
     }
   ]
 }
