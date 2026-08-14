@@ -30,6 +30,22 @@ BEGIN
 			'User % already has buckets. Seed a freshly created account instead.',
 			current_setting('timehex.seed_user_id');
 	END IF;
+
+	-- Everything below dates its rows against the account's own timezone, read
+	-- from `settings`. Signup always writes that row, so its absence means the
+	-- account was made some other way — worth stopping for, because without this
+	-- check the entry and goal-period inserts would simply match nothing and
+	-- leave a half-seeded account behind with no error.
+	IF NOT EXISTS (
+		SELECT 1
+		FROM settings
+		JOIN time_zones ON time_zones.id = settings.timezone_id
+		WHERE settings.user_id = current_setting('timehex.seed_user_id')::int
+	) THEN
+		RAISE EXCEPTION
+			'User % has no settings row with a valid timezone; cannot place entries on a calendar.',
+			current_setting('timehex.seed_user_id');
+	END IF;
 END $$;
 
 -- Buckets. `code` is what every later statement joins on, so these values are
