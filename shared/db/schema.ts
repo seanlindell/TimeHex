@@ -156,9 +156,12 @@ export const timeGoalOverrides = pgTable("time_goal_overrides", {
 	reason: varchar({ length: 255 }).notNull(),
 });
 
+// The IANA zone reference table, seeded by migration. Names are unique: they are
+// how the app looks a zone up (`getTimezoneByName`), so a duplicate would make
+// the lookup ambiguous.
 export const timeZones = pgTable("time_zones", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
-	name: varchar({ length: 255 }).notNull(),
+	name: varchar({ length: 255 }).notNull().unique(),
 });
 
 export const settings = pgTable("settings", {
