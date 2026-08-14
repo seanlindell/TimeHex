@@ -88,6 +88,7 @@ included. No dump, no manual seeding.
 
 ```bash
 createdb timehex_agent_<slug>
+
 DATABASE_URL=postgres://localhost:5432/timehex_agent_<slug> \
   NUXT_SESSION_PASSWORD=<any 32+ character string> \
   SIGNUPS_ENABLED=true \
@@ -97,8 +98,14 @@ DATABASE_URL=postgres://localhost:5432/timehex_agent_<slug> \
 Name it `timehex_agent_<slug>`, where `<slug>` is your worktree or branch, so
 that anyone listing the databases can see whose it is.
 
-An exported `DATABASE_URL` wins over `.env`: `shared/db/index.ts` loads dotenv,
-and dotenv never overwrites a variable that is already set.
+**`DATABASE_URL` has to be set on every single command that touches the
+database** — the server, the seeder, `psql`, anything. Most agent harnesses give
+each command its own shell, so an `export` in one does not survive into the
+next, and a command that inherits nothing does not fail: `shared/db/index.ts`
+loads dotenv, so it silently connects to whatever `.env` names, which is the
+human's shared dev database. (An explicitly set `DATABASE_URL` does win over
+`.env` — dotenv never overwrites a variable that is already set — which is
+exactly why setting it every time is enough.)
 
 Then give yourself an account and some data to look at:
 
@@ -108,17 +115,27 @@ Then give yourself an account and some data to look at:
    possible; posting a `deviceName` to `/api/auth/signup` takes the native path,
    which skips Turnstile and hands back an API key instead of a session. Choose
    your own password and report it if the human needs to sign in later.
-2. **Seed it** — `pnpm db:seed` adds buckets, tags, three goals and three days
-   of entries to the account; `pnpm db:seed --full` makes it ninety days, and
-   `--days N` any other span. The generated history deliberately falls short of
-   some goals and overruns others, so completion percentages vary rather than
-   sitting at 100%. It refuses to run twice against one account and refuses to
-   guess when a database holds more than one (`--email` picks).
+2. **Seed it** — this adds buckets, tags, three goals and three days of entries
+   to the account:
+   ```bash
+   DATABASE_URL=postgres://localhost:5432/timehex_agent_<slug> pnpm db:seed
+   ```
+   `--full` makes it ninety days and `--days N` any other span. The generated
+   history deliberately falls short of some goals and overruns others, so
+   completion percentages vary rather than sitting at 100%. It refuses to run
+   twice against one account and refuses to guess when a database holds more
+   than one (`--email` picks). It reports which database it wrote to; check that
+   line if you are unsure the variable was picked up.
 
 Do not hand-write `day_records` or `day_record_goal_instances`. They are a
 derived cache that `DayRecordService.getDayRecord` recomputes whenever a day's
-cached percentage is missing, so an empty table is correct and self-healing,
-whereas invented percentages hide real bugs in the percentage math.
+cached percentage is *missing*, so an empty table is correct and self-healing,
+whereas invented percentages hide real bugs in the percentage math. Note the
+strength of "missing": a row holding `0.00` reads back as the number zero, which
+is not null, so it is served from cache rather than recomputed. That is why
+`pnpm db:seed` deletes the account's cache rows instead of assuming there are
+none — merely opening the month report before seeding writes a 0% row for every
+past day on screen.
 
 ### Clean up before you report the work finished
 

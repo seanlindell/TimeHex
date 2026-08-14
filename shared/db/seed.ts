@@ -141,12 +141,14 @@ async function main(): Promise<void> {
 		}
 
 		const { rows } = await client.query<{
+			database: string;
 			entries: string;
 			buckets: string;
 			goals: string;
 			tags: string;
 		}>(
 			`SELECT
+				current_database() AS database,
 				(SELECT count(*) FROM time_entries WHERE user_id = $1) AS entries,
 				(SELECT count(*) FROM time_buckets WHERE user_id = $1) AS buckets,
 				(SELECT count(*) FROM time_goals WHERE user_id = $1) AS goals,
@@ -154,9 +156,12 @@ async function main(): Promise<void> {
 			[user.id],
 		);
 
+		// Naming the database is the cheapest protection against the one mistake
+		// that matters: a missing DATABASE_URL silently falls back to `.env`, and
+		// the reader should be able to see which database this actually hit.
 		const counts = rows[0]!;
 		console.log(
-			`Seeded ${user.email} with ${counts.buckets} buckets, ${counts.tags} tags, ${counts.goals} goals and ${counts.entries} entries across ${options.days} days.`,
+			`Seeded ${user.email} in "${counts.database}" with ${counts.buckets} buckets, ${counts.tags} tags, ${counts.goals} goals and ${counts.entries} entries across ${options.days} days.`,
 		);
 	} finally {
 		await client.end();

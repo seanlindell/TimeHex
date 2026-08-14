@@ -16,6 +16,10 @@
 -- bake in percentages the app never calculated and hide real regressions in the
 -- percentage math.
 --
+-- It does, however, *delete* them — see the bottom of this file. "Missing"
+-- means no row at all: a row holding 0.00 reads back as the number zero, which
+-- is not null, so `getDayRecord` serves it from cache instead of recomputing.
+--
 -- It also skips `settings` and `dashboard_widgets`: signup already creates both
 -- (`UserService.createUser`), so the account this runs against has them.
 
@@ -217,3 +221,18 @@ FROM (
 	WHERE settings.user_id = current_setting('timehex.seed_user_id')::int
 ) AS ctx
 JOIN time_goals goal ON goal.user_id = ctx.user_id;
+
+-- Drop any day-record cache the account has already accumulated. A brand new
+-- account is not necessarily a blank one here: simply opening the month report
+-- between signing up and running this makes `DayRecordService` write a 0.00 row
+-- for every past day on screen. Those rows are not "missing", so `getDayRecord`
+-- would keep serving 0% from cache and none of the history below would ever
+-- show up. Deleting them puts the account back on the recompute path.
+--
+-- Children first — `day_record_goal_instances` references `day_records`.
+DELETE FROM day_record_goal_instances
+WHERE day_record_id IN (
+	SELECT id FROM day_records WHERE user_id = current_setting('timehex.seed_user_id')::int
+);
+
+DELETE FROM day_records WHERE user_id = current_setting('timehex.seed_user_id')::int;
