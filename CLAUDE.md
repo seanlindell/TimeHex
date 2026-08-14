@@ -18,9 +18,132 @@ pnpm prettier . --write  # Format all files
 pnpm db:generate          # Generate a migration file from schema changes
 pnpm db:generate --custom # Generate an empty SQL migration for data backfills
 pnpm db:migrate           # Manually apply pending migrations (rarely needed; the server applies them on boot)
+pnpm db:seed              # Fill a scratch database with sample data (see Testing and local environments)
 ```
 
 The checks are `pnpm lint`, `pnpm typecheck`, and `pnpm test` (a Vitest suite covering the service layer, under `test/`) — CI runs all three (`.github/workflows/ci.yml`), so run them before considering a change done. When you change a service, update or add its `test/services/*.test.ts` spec.
+
+## Testing and local environments
+
+Several agents frequently work in this repository at once, on one machine and
+often across several worktrees. The rules below exist so that two of them cannot
+end up sharing a port, a database, or each other's results. Follow them even
+when you believe you are working alone: an agent cannot tell from the inside
+whether it is the only one running, and the failure is silent — you get someone
+else's numbers and no error.
+
+If the repository contains a `.claude/local-env.md`, read it too. This section is
+the policy; that file records where this particular machine keeps things.
+
+### Pick the cheapest level that proves the change
+
+1. **The checks** — `pnpm lint`, `pnpm typecheck`, `pnpm test`. Required for
+   every change, and for most service-layer work they are the whole story: the
+   Vitest suite mocks every repository (`test/helpers/mocks.ts`), so it needs
+   neither a database nor a port and collides with nothing.
+2. **A dev server** — when the change is only observable over HTTP or in a
+   browser: pages, components, routing, or an endpoint you want to call for
+   real. Needs a port and a database; allocate both as described below.
+3. **A production build** — `pnpm build`, then `node .output/server/index.mjs`.
+   Only when dev and production genuinely differ, because this costs minutes
+   where the dev server costs seconds. The cases that actually require it:
+   - **Turnstile.** `@nuxtjs/turnstile` substitutes Cloudflare's always-pass
+     test keys whenever `nuxt.options.dev` is true, so no CAPTCHA behaviour is
+     real under `pnpm dev` — including the unconfigured-instance path.
+   - Anything gated on `import.meta.dev`, and anything about the Nitro output
+     itself: the boot-time migration plugin, the preset, tree-shaken code.
+
+### Ports
+
+- **3000 and 3001 belong to the human**, for `pnpm dev` and `pnpm ssl-dev`.
+  Never take them.
+- **Agents use 3100 and up**, scanning for the first free port before starting:
+  ```bash
+  lsof -nP -iTCP:3100 -sTCP:LISTEN
+  ```
+- **Never trust the port you asked for.** `nuxt dev --port 3100` does not fail
+  when 3100 is busy — it quietly increments and serves on 3101 instead. Read the
+  actual URL out of the startup banner and use that one.
+- **Never reuse a server you did not start**, however convenient it looks. It
+  may be serving a different worktree, in which case every result you get is
+  about someone else's branch. To find out who owns one:
+  ```bash
+  lsof -nP -iTCP:3000 -sTCP:LISTEN    # the PID listening there
+  ps -o pid=,ppid=,command= -p <PID>  # what it is running
+  lsof -a -p <PID> -d cwd -Fn         # which worktree it is serving
+  ```
+- The built server reads its port from the environment (`NITRO_PORT`, then
+  `PORT`): `PORT=3100 node .output/server/index.mjs`.
+
+### Databases
+
+**Create your own whenever you need to run the app.** Not "when you plan to
+write" — the boundary between a read-only check and an accidental write is not
+visible in advance, and the shared dev database is the human's working data.
+
+Since a fresh database now initializes itself, this is cheap: `createdb`, point
+`DATABASE_URL` at it, and the boot-time migration plugin
+(`server/plugins/00.migrate.ts`) applies the whole chain, time-zone seed
+included. No dump, no manual seeding.
+
+```bash
+createdb timehex_agent_<slug>
+DATABASE_URL=postgres://localhost:5432/timehex_agent_<slug> \
+  NUXT_SESSION_PASSWORD=<any 32+ character string> \
+  SIGNUPS_ENABLED=true \
+  pnpm dev --port 3100
+```
+
+Name it `timehex_agent_<slug>`, where `<slug>` is your worktree or branch, so
+that anyone listing the databases can see whose it is.
+
+An exported `DATABASE_URL` wins over `.env`: `shared/db/index.ts` loads dotenv,
+and dotenv never overwrites a variable that is already set.
+
+Then give yourself an account and some data to look at:
+
+1. **Sign up through the running app** rather than writing a user row by hand —
+   password hashing lives behind `hashPassword`, a Nitro-only auto-import that a
+   standalone script cannot call. `SIGNUPS_ENABLED=true` is what makes this
+   possible; posting a `deviceName` to `/api/auth/signup` takes the native path,
+   which skips Turnstile and hands back an API key instead of a session. Choose
+   your own password and report it if the human needs to sign in later.
+2. **Seed it** — `pnpm db:seed` adds buckets, tags, three goals and three days
+   of entries to the account; `pnpm db:seed --full` makes it ninety days, and
+   `--days N` any other span. The generated history deliberately falls short of
+   some goals and overruns others, so completion percentages vary rather than
+   sitting at 100%. It refuses to run twice against one account and refuses to
+   guess when a database holds more than one (`--email` picks).
+
+Do not hand-write `day_records` or `day_record_goal_instances`. They are a
+derived cache that `DayRecordService.getDayRecord` recomputes whenever a day's
+cached percentage is missing, so an empty table is correct and self-healing,
+whereas invented percentages hide real bugs in the percentage math.
+
+### Clean up before you report the work finished
+
+- **Stop every server you started.** Always.
+- **Revert local-only config you touched**, including any entry you added to
+  `.claude/launch.json` — that file is gitignored, so it is shared by every agent
+  on the machine and never shows up in a diff to remind you.
+- **Drop your scratch database when the work succeeded**: `dropdb
+  timehex_agent_<slug>`. When something failed, keep it so the failure can be
+  examined, and say so explicitly in your final report, naming the database.
+- **Leave `.env`, ports 3000/3001, and the shared dev database exactly as you
+  found them.**
+
+### Environment quirks, so nobody rediscovers them
+
+- **`.env` is unreadable to you**, by both the sandbox and
+  `.claude/settings.json`. Don't try; pass what you need on the command line, and
+  ask the human for anything you genuinely cannot supply yourself.
+- **`pnpm`, `gh` and the PostgreSQL client tools are not on the harness `PATH`.**
+  See `.claude/local-env.md` for where this machine keeps them.
+- **`curl` and `wget` are denied.** Use `node -e` with `fetch` for HTTP calls.
+- **Don't rely on `.env` reaching the built server.** It is loaded as a side
+  effect of `shared/db/index.ts` rather than by the framework, which makes the
+  ordering against Nitro's own runtime config an implementation detail. Export
+  what a minimal-environment test needs, explicitly.
 
 ## Architecture
 
