@@ -5,9 +5,6 @@
 
 import Foundation
 import Observation
-#if canImport(UIKit)
-    import UIKit
-#endif
 
 /// Owns authentication state for the whole app.
 ///
@@ -17,26 +14,6 @@ import Observation
 @MainActor
 @Observable
 final class SessionStore {
-    enum State: Equatable {
-        /// Reading the Keychain at launch. Brief, but it must not flash the
-        /// sign-in screen at an already-signed-in user.
-        case restoring
-        case signedOut
-        /// A native email/password signup has a stored device token, but the
-        /// user is still on the optional verification step.
-        case awaitingEmailVerification(email: String)
-        case signedIn
-    }
-
-    enum SignupAvailabilityState: Equatable {
-        case checking
-        case enabled
-        case disabled
-        /// The POST is still authoritative; this only means the advisory GET
-        /// could not be reached.
-        case unavailable
-    }
-
     private(set) var state: State = .restoring
     /// Set when a sign-in attempt fails, for display on the sign-in screen.
     private(set) var signInError: String?
@@ -52,9 +29,21 @@ final class SessionStore {
     private(set) var isVerifyingEmail = false
     private(set) var isResendingVerification = false
 
-    let client: APIClient
+    /// Rebuilt, not mutated, when the user points the app at another server —
+    /// see `changeServer(to:)`. Everything downstream is handed this object at
+    /// init, so the replacement only reaches them because switching servers
+    /// signs out and tears the signed-in view tree down with it.
+    private(set) var client: APIClient
+
+    /// Which server `client` is talking to. Shown on the sign-in screen and in
+    /// Settings, so nobody has to guess whose data they're looking at.
+    private(set) var environment: APIEnvironment
 
     private let tokenStore: any DeviceTokenStoring
+    private let session: URLSession
+    /// Where `changeServer(to:)` records the choice. Injected so tests can
+    /// point it at their own defaults suite instead of the real App Group.
+    private let serverSelection: ServerSelection
     private let relay = UnauthorizedRelay()
     private var lastCompletedVerificationToken: String?
 
@@ -63,9 +52,13 @@ final class SessionStore {
     init(
         tokenStore: any DeviceTokenStoring = KeychainDeviceTokenStore(),
         environment: APIEnvironment = .default,
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        serverSelection: ServerSelection = ServerSelection()
     ) {
         self.tokenStore = tokenStore
+        self.session = session
+        self.serverSelection = serverSelection
+        self.environment = environment
 
         let relay = relay
         client = APIClient(
@@ -80,6 +73,48 @@ final class SessionStore {
         relay.setHandler { [weak self] in
             await self?.discardCredentials()
         }
+    }
+
+    // MARK: - Server
+
+    /// Points the app at a different TimeHex instance.
+    ///
+    /// This always signs out first, and not out of caution: the device token
+    /// was minted by the *old* server and means nothing to the new one, while
+    /// the cached snapshot, the Live Activity, and the widgets are all showing
+    /// the old account's day. Revoking the token needs the old client, so the
+    /// order here matters.
+    func changeServer(to environment: APIEnvironment) async {
+        // Someone who types the default address into the picker means "use the
+        // default", so collapse the two spellings before comparing — otherwise
+        // this would sign them out to arrive where they already were.
+        let target: APIEnvironment = environment.baseURL == APIEnvironment.builtIn.baseURL
+            ? .builtIn
+            : environment
+        guard target != self.environment else { return }
+
+        await signOut()
+        await TrackingSync.signOut()
+
+        if case let .custom(url) = target {
+            serverSelection.select(url)
+        } else {
+            serverSelection.clear()
+        }
+
+        self.environment = target
+        let tokenStore = tokenStore
+        let relay = relay
+        client = APIClient(
+            environment: target,
+            session: session,
+            tokenProvider: { tokenStore.load()?.key },
+            onUnauthorized: { await relay.fire() }
+        )
+
+        // The new server has its own answer, and it gates the signup button.
+        signupAvailability = .checking
+        await loadSignupAvailability()
     }
 
     // MARK: - Lifecycle
@@ -115,7 +150,7 @@ final class SessionStore {
         }
 
         await performSignIn {
-            try await self.client.createDeviceToken(email: email, password: password, deviceName: Self.deviceName)
+            try await self.client.createDeviceToken(email: email, password: password, deviceName: DeviceName.current)
         }
     }
 
@@ -152,7 +187,7 @@ final class SessionStore {
                 email: email,
                 password: password,
                 timezone: TimeZone.current.identifier,
-                deviceName: Self.deviceName
+                deviceName: DeviceName.current
             )
 
             guard result.success, let newKey = result.responseObject else {
@@ -217,7 +252,7 @@ final class SessionStore {
     }
 
     func completeEmailVerification(from input: String) async {
-        guard let token = Self.verificationToken(from: input) else {
+        guard let token = EmailVerificationLink.token(from: input) else {
             verificationError = "Paste the verification link or token from your email."
             return
         }
@@ -251,24 +286,11 @@ final class SessionStore {
         await completeEmailVerification(from: url.absoluteString)
     }
 
-    private static func verificationToken(from input: String) -> String? {
-        let input = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !input.isEmpty else { return nil }
-
-        if let components = URLComponents(string: input) {
-            if let token = components.queryItems?.first(where: { $0.name == "token" })?.value,
-               !token.isEmpty {
-                return token
-            }
-            if components.scheme != nil || components.host != nil {
-                return nil
-            }
-        }
-
-        return input
-    }
-
-    private func performSignIn(
+    /// The one path that turns a minted device token into a signed-in session,
+    /// whatever produced it. Internal rather than private only because the
+    /// Apple half lives in `SessionStore+Apple.swift`; nothing outside the
+    /// session layer should call it.
+    func performSignIn(
         checkSignupAvailabilityOnFailure: Bool = false,
         _ request: @escaping () async throws -> ActionResult<NewApiKey>
     ) async {
@@ -334,16 +356,6 @@ final class SessionStore {
         lastCompletedVerificationToken = nil
         state = .signedOut
     }
-
-    /// Label the token is filed under in the account's API-key list.
-    private static var deviceName: String {
-        #if canImport(UIKit)
-            let name = UIDevice.current.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            return name.isEmpty ? "iPhone" : name
-        #else
-            return "iOS device"
-        #endif
-    }
 }
 
 extension SessionStore {
@@ -356,43 +368,5 @@ extension SessionStore {
     func clearVerificationFeedback() {
         verificationError = nil
         verificationNotice = nil
-    }
-
-    /// Completes Sign in with Apple. `rawNonce` is the *unhashed* nonce — the
-    /// server hashes it itself to compare against the identity token's claim,
-    /// while Apple was given the SHA-256 of the same value.
-    func signInWithApple(identityToken: String, rawNonce: String, fullName: String?) async {
-        await performAppleSignIn(
-            identityToken: identityToken,
-            rawNonce: rawNonce,
-            fullName: fullName,
-            isSignup: false
-        )
-    }
-
-    func signUpWithApple(identityToken: String, rawNonce: String, fullName: String?) async {
-        await performAppleSignIn(
-            identityToken: identityToken,
-            rawNonce: rawNonce,
-            fullName: fullName,
-            isSignup: true
-        )
-    }
-
-    private func performAppleSignIn(
-        identityToken: String,
-        rawNonce: String,
-        fullName: String?,
-        isSignup: Bool
-    ) async {
-        await performSignIn(checkSignupAvailabilityOnFailure: isSignup) {
-            try await self.client.signInWithApple(
-                identityToken: identityToken,
-                nonce: rawNonce,
-                fullName: fullName,
-                timezone: TimeZone.current.identifier,
-                deviceName: Self.deviceName
-            )
-        }
     }
 }

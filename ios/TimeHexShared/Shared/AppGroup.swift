@@ -13,8 +13,18 @@ import Foundation
 /// anything they share has to live somewhere all three can reach. That is the
 /// App Group for cached data and the keychain access group for the device
 /// token; nothing shared may use `UserDefaults.standard`, which is per-process.
+///
+/// Both identifiers are read from the bundle rather than hardcoded, because
+/// they also appear in the entitlements files and the two spellings have to
+/// agree: `Config/TimeHex.xcconfig` is the single source, and it reaches the
+/// entitlements as a build-setting substitution and this file as an
+/// `INFOPLIST_KEY_` entry in the generated Info.plist. A fork that changes its
+/// bundle-ID prefix therefore changes both together.
 nonisolated enum AppGroup {
-    static let identifier = "group.net.timehex.app"
+    static let identifier = bundleValue(
+        forKey: "TimeHexAppGroupIdentifier",
+        default: "group.net.timehex.app"
+    )
 
     /// Falls back to `.standard` rather than trapping: a missing App Group
     /// entitlement should degrade to a widget with no cached data, not a crash
@@ -26,5 +36,24 @@ nonisolated enum AppGroup {
     ///
     /// The team prefix is spelled out because the `$(AppIdentifierPrefix)`
     /// substitution the entitlements file uses only exists at build time.
-    static let keychainAccessGroup = "37M9PR6SUF.net.timehex.app"
+    static let keychainAccessGroup = bundleValue(
+        forKey: "TimeHexKeychainAccessGroup",
+        default: "37M9PR6SUF.net.timehex.app"
+    )
+
+    /// Reads a non-empty string from the main bundle's Info.plist.
+    ///
+    /// The default keeps the shipping identifiers working if the key is ever
+    /// dropped from the build settings — a wrong group id would sign every user
+    /// out and blank every widget, which is far worse than an unnoticed
+    /// mis-edit of the xcconfig.
+    private static func bundleValue(forKey key: String, default fallback: String) -> String {
+        guard
+            let value = Bundle.main.object(forInfoDictionaryKey: key) as? String,
+            !value.trimmingCharacters(in: .whitespaces).isEmpty
+        else {
+            return fallback
+        }
+        return value
+    }
 }

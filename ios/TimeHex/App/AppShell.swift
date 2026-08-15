@@ -159,6 +159,7 @@ private struct SettingsTab: View {
     @Binding var isVerificationScreenVisible: Bool
 
     @State private var isSigningOut = false
+    @State private var isShowingServerPicker = false
     @State private var accountStatus: AccountStatus = .loading
 
     private enum AccountStatus {
@@ -198,6 +199,23 @@ private struct SettingsTab: View {
                         }
                         .disabled(timeZoneStore.isUpdating)
                     }
+                }
+
+                Section {
+                    Button {
+                        isShowingServerPicker = true
+                    } label: {
+                        LabeledContent("Server", value: session.environment.displayName)
+                    }
+                    .tint(Theme.Colors.label)
+                } header: {
+                    Text("Server")
+                } footer: {
+                    Text(
+                        session.environment.isCustom
+                            ? "\(session.environment.summary) This account and everything on these tabs live there."
+                            : "\(session.environment.summary) Tap to point the app at an instance you run."
+                    )
                 }
 
                 Section("Account") {
@@ -251,6 +269,9 @@ private struct SettingsTab: View {
                 }
             }
             .navigationTitle("Settings")
+            .sheet(isPresented: $isShowingServerPicker) {
+                ServerPickerView(session: session)
+            }
             .task { await loadAccountStatus() }
             .onChange(of: session.emailVerificationRevision) { _, _ in
                 guard !isVerificationScreenVisible else { return }

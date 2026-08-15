@@ -1,0 +1,124 @@
+//
+//  SessionStoreServerTests.swift
+//  TimeHexTests
+//
+
+import Foundation
+import Testing
+@testable import TimeHex
+
+/// #130 acceptance: pointing the app at another TimeHex instance signs out of
+/// the one being left, persists the choice, and re-points every later request.
+@Suite("Session store: choosing a server")
+@MainActor
+struct SessionStoreServerTests {
+    @Test("switching servers revokes the old token and signs out")
+    func changingServerSignsOut() async {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "old-server-key", apiKeyId: 4))
+        let revoked = RequestRecorder()
+        let session = SessionStore(
+            tokenStore: store,
+            serverSelection: ServerSelection(defaults: defaults.suite),
+            responder: { request, _ in
+                if request.stubPath == "/api/user/deleteApiKey" {
+                    _ = revoked.record(request)
+                }
+                return (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityEnabled))
+            }
+        )
+        session.restore()
+        #expect(session.state == .signedIn)
+
+        await session.changeServer(to: .custom(Self.otherServer))
+
+        // The token belongs to the server being left, so it has to be revoked
+        // there — after the switch there is no client that could.
+        #expect(revoked.requests.count == 1)
+        #expect(store.load() == nil)
+        #expect(session.state == .signedOut)
+    }
+
+    @Test("switching servers persists the choice and re-points the client")
+    func changingServerRepointsTheClient() async {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let requests = RequestRecorder()
+        let session = SessionStore(
+            tokenStore: InMemoryDeviceTokenStore(),
+            serverSelection: ServerSelection(defaults: defaults.suite),
+            responder: { request, _ in
+                _ = requests.record(request)
+                return (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityEnabled))
+            }
+        )
+        session.restore()
+
+        await session.changeServer(to: .custom(Self.otherServer))
+
+        #expect(session.environment == .custom(Self.otherServer))
+        #expect(ServerSelection(defaults: defaults.suite).url == Self.otherServer)
+        // The widget and the App Intents read the same selection, so the
+        // persisted value is what points them at the new server too.
+        #expect(requests.requests.last?.url?.host == Self.otherServer.host)
+    }
+
+    @Test("the new server's signup availability replaces the old one's")
+    func changingServerRechecksSignupAvailability() async {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let session = SessionStore(
+            tokenStore: InMemoryDeviceTokenStore(),
+            serverSelection: ServerSelection(defaults: defaults.suite),
+            responder: { _, _ in
+                (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityDisabled))
+            }
+        )
+        session.restore()
+
+        await session.changeServer(to: .custom(Self.otherServer))
+
+        #expect(session.signupAvailability == .disabled)
+    }
+
+    @Test("going back to the built-in server clears the stored selection")
+    func changingBackToTheDefaultClearsTheSelection() async {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let selection = ServerSelection(defaults: defaults.suite)
+        let session = SessionStore(
+            tokenStore: InMemoryDeviceTokenStore(),
+            serverSelection: selection,
+            responder: { _, _ in
+                (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityEnabled))
+            }
+        )
+        session.restore()
+        await session.changeServer(to: .custom(Self.otherServer))
+
+        await session.changeServer(to: .builtIn)
+
+        #expect(session.environment == .builtIn)
+        #expect(selection.url == nil)
+    }
+
+    @Test("re-choosing the server already in use doesn't sign anyone out")
+    func changingToTheSameServerIsANoOp() async {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "still-valid", apiKeyId: 4))
+        let session = SessionStore(
+            tokenStore: store,
+            serverSelection: ServerSelection(defaults: defaults.suite)
+        )
+        session.restore()
+
+        await session.changeServer(to: session.environment)
+
+        #expect(session.state == .signedIn)
+        #expect(store.load() != nil)
+    }
+
+    private static let otherServer = URL(string: "https://self.timehex.test")!
+}

@@ -7,5 +7,18 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
+
+	<!-- The extension makes its own requests, so it needs the same local-network
+	     exception and the same shared-container identifiers as the app. See
+	     TimeHex/Info.plist. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>TimeHexAppGroupIdentifier</key>
+	<string>$(TIMEHEX_APP_GROUP)</string>
+	<key>TimeHexKeychainAccessGroup</key>
+	<string>$(TIMEHEX_KEYCHAIN_ACCESS_GROUP)</string>
 </dict>
 </plist>

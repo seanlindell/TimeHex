@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Everything Xcode can generate from build settings still is; this file
+	     carries only the keys GENERATE_INFOPLIST_FILE cannot express. -->
+
+	<!-- Self-hosters run TimeHex on a LAN box as often as on a public domain.
+	     App Transport Security blocks plain HTTP by default, and this exception
+	     narrows that to the local network only — loopback, .local, and the
+	     private IPv4 ranges. Public hosts still have to be HTTPS. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+
+	<!-- The App Group and keychain group, so `AppGroup` can read at runtime the
+	     same values the entitlements were signed with. Both come from
+	     Config/TimeHex.xcconfig. -->
+	<key>TimeHexAppGroupIdentifier</key>
+	<string>$(TIMEHEX_APP_GROUP)</string>
+	<key>TimeHexKeychainAccessGroup</key>
+	<string>$(TIMEHEX_KEYCHAIN_ACCESS_GROUP)</string>
+</dict>
+</plist>

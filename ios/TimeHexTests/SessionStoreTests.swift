@@ -331,6 +331,7 @@ extension SessionStore {
     @MainActor
     convenience init(
         tokenStore: any DeviceTokenStoring,
+        serverSelection: ServerSelection = ServerSelection(),
         responder: @escaping @Sendable (URLRequest, Int) throws -> (HTTPURLResponse, Data) = { _, _ in
             (.stub(status: 200), Fixtures.data(Fixtures.deviceTokenSuccess))
         }
@@ -348,7 +349,8 @@ extension SessionStore {
         self.init(
             tokenStore: tokenStore,
             environment: .custom(URL(string: "https://stub.timehex.test")!),
-            session: URLSession(configuration: configuration)
+            session: URLSession(configuration: configuration),
+            serverSelection: serverSelection
         )
     }
 }

@@ -1,0 +1,24 @@
+// Copy this file to Local.xcconfig (same directory) to build TimeHex under your
+// own Apple Developer account. Local.xcconfig is gitignored, so your values stay
+// out of the repository and out of everyone else's diffs.
+//
+// Two values matter:
+//
+//   1. Your team ID — Apple Developer portal → Membership, a 10-character
+//      string like A1B2C3D4E5.
+//   2. A bundle-ID prefix nobody else has claimed. Bundle identifiers are
+//      globally unique on the App Store, so `net.timehex` will not register
+//      under your team.
+//
+// Everything else (widget extension, tests, App Group, keychain group) is
+// derived from these in TimeHex.xcconfig.
+//
+// After changing them, the first *device* build also needs the App Group
+// `group.<your prefix>.app` to exist in the developer portal; see
+// "Identifiers & capabilities" in ios/README.md.
+
+TIMEHEX_DEVELOPMENT_TEAM = ABCDE12345
+TIMEHEX_BUNDLE_ID_PREFIX = com.example.timehex
+
+// Only if your app also serves universal links from its own domain.
+// TIMEHEX_ASSOCIATED_DOMAIN = timehex.example.com
