@@ -102,6 +102,16 @@ nonisolated enum ServerAddress {
             return isLocalIPv6(host)
         }
 
+        // An address written in any other spelling is still an address, and the
+        // digits don't show where it points: `getaddrinfo` reads `134744072`
+        // and `0x8080808` as 8.8.8.8. Treating either as an unqualified LAN
+        // name — they contain no dot — would send a password to a public host
+        // in the clear, so only a canonical dotted quad is range-checked and
+        // every other numeric spelling is refused.
+        if isNumericAddress(host) {
+            return isPrivateIPv4(host)
+        }
+
         if host == "localhost" || host.hasSuffix(".local") {
             return true
         }
@@ -111,13 +121,35 @@ nonisolated enum ServerAddress {
             return true
         }
 
-        return isPrivateIPv4(host)
+        // A qualified name that isn't `.local` is somewhere on the internet.
+        return false
+    }
+
+    /// Whether every dot-separated component is a number — decimal or `0x`
+    /// hex — which is what makes a host an IPv4 literal rather than a name.
+    private static func isNumericAddress(_ host: String) -> Bool {
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard !parts.isEmpty else { return false }
+
+        return parts.allSatisfy { part in
+            if part.hasPrefix("0x") {
+                let digits = part.dropFirst(2)
+                return !digits.isEmpty && digits.allSatisfy(\.isHexDigit)
+            }
+            return !part.isEmpty && part.allSatisfy { $0.isASCII && $0.isNumber }
+        }
     }
 
     private static func isPrivateIPv4(_ host: String) -> Bool {
         let octets = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard octets.count == 4, let first = Int(octets[0]), let second = Int(octets[1]),
-              octets.allSatisfy({ Int($0).map { 0 ... 255 ~= $0 } == true })
+        guard octets.count == 4,
+              // Canonical decimal only. A leading zero is octal to some
+              // resolvers, which would read `010.x` as private 10.x here and
+              // then connect to public 8.x — and a short form like `10.1`
+              // expands to 10.0.0.1 without saying so. Both are rare enough to
+              // reject outright rather than reimplement `inet_aton` and hope.
+              octets.allSatisfy({ isCanonicalOctet($0) }),
+              let first = Int(octets[0]), let second = Int(octets[1])
         else {
             return false
         }
@@ -134,6 +166,19 @@ nonisolated enum ServerAddress {
         default:
             return false
         }
+    }
+
+    /// A plain decimal 0–255 with no leading zeros, which is the only octet
+    /// spelling that means the same thing to every resolver.
+    private static func isCanonicalOctet(_ octet: Substring) -> Bool {
+        guard !octet.isEmpty, octet.count <= 3,
+              octet.allSatisfy({ $0.isASCII && $0.isNumber }),
+              octet == "0" || !octet.hasPrefix("0"),
+              let value = Int(octet)
+        else {
+            return false
+        }
+        return 0 ... 255 ~= value
     }
 
     /// Loopback (`::1`), link-local (`fe80::/10`), and unique-local

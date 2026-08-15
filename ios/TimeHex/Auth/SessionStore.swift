@@ -29,22 +29,19 @@ final class SessionStore {
     private(set) var isVerifyingEmail = false
     private(set) var isResendingVerification = false
 
-    /// Rebuilt, not mutated, when the user points the app at another server —
-    /// see `changeServer(to:)`. Everything downstream is handed this object at
-    /// init, so the replacement only reaches them because switching servers
-    /// signs out and tears the signed-in view tree down with it.
+    /// Rebuilt, never mutated, by `changeServer(to:)`.
     private(set) var client: APIClient
 
-    /// Which server `client` is talking to. Shown on the sign-in screen and in
-    /// Settings, so nobody has to guess whose data they're looking at.
+    /// Which server `client` talks to. On screen in both places you can sign
+    /// in, so nobody has to guess whose data they are looking at.
     private(set) var environment: APIEnvironment
 
     private let tokenStore: any DeviceTokenStoring
     private let session: URLSession
-    /// Where `changeServer(to:)` records the choice. Injected so tests can
-    /// point it at their own defaults suite instead of the real App Group.
+    /// Injected so tests get their own defaults suite, not the App Group.
     private let serverSelection: ServerSelection
-    private let relay = UnauthorizedRelay()
+    /// Belongs to whichever client is current; see `changeServer(to:)`.
+    private var relay: UnauthorizedRelay
     private var lastCompletedVerificationToken: String?
 
     /// - Parameter session: injected so tests can supply a `URLProtocol`-stubbed
@@ -60,11 +57,14 @@ final class SessionStore {
         self.serverSelection = serverSelection
         self.environment = environment
 
+        // Captured locally: `self` is off limits until every property is set.
+        let relay = UnauthorizedRelay()
+        self.relay = relay
         client = APIClient(
             environment: environment,
             session: session,
             tokenProvider: { tokenStore.load()?.key },
-            onUnauthorized: { [relay] in await relay.fire() }
+            onUnauthorized: { await relay.fire() }
         )
 
         // A 401 means the stored token is dead — there is nothing to revoke, so
@@ -78,11 +78,11 @@ final class SessionStore {
 
     /// Points the app at a different TimeHex instance.
     ///
-    /// This always signs out first, and not out of caution: the device token
-    /// was minted by the *old* server and means nothing to the new one, while
-    /// the cached snapshot, the Live Activity, and the widgets are all showing
-    /// the old account's day. Revoking the token needs the old client, so the
-    /// order here matters.
+    /// Always signs out, and not out of caution: the device token was minted by
+    /// the *old* server and means nothing to the new one. Revoking it needs the
+    /// old client, and the client and its relay are both replaced here, so work
+    /// still in flight against the old server can no longer touch this session
+    /// — see the identity checks in `performSignIn` and `signUp`.
     func changeServer(to environment: APIEnvironment) async {
         // Someone who types the default address into the picker means "use the
         // default", so collapse the two spellings before comparing — otherwise
@@ -98,12 +98,10 @@ final class SessionStore {
             _ = try? await client.deleteApiKey(id: token.apiKeyId)
         }
 
-        // From here to the end of this block there must be no `await`.
-        // `state = .signedOut` puts an interactive sign-in screen on the
-        // display, and if the repoint could be suspended part-way through it,
-        // a sign-in started in that window would post the user's password to
-        // the server they just left and store the token it returned against
-        // the server they moved to.
+        // No `await` from here to `state = .signedOut`: that line puts an
+        // interactive sign-in screen on the display, and a suspension part-way
+        // through the repoint would let a sign-in started in that window post
+        // the password to the server being left.
         discardCredentialsLocally()
         if case let .custom(url) = target {
             serverSelection.select(url)
@@ -111,45 +109,24 @@ final class SessionStore {
             serverSelection.clear()
         }
         self.environment = target
+        relay.setHandler {} // the outgoing client's 401s no longer mean anything
+        let relay = UnauthorizedRelay()
+        self.relay = relay
+        relay.setHandler { [weak self] in await self?.discardCredentials() }
         client = APIClient(
             environment: target,
             session: session,
             tokenProvider: { [tokenStore] in tokenStore.load()?.key },
-            onUnauthorized: { [relay] in await relay.fire() }
+            onUnauthorized: { await relay.fire() }
         )
         state = .signedOut
 
-        // Safe to suspend again: the session now belongs entirely to `target`.
-        // The cached snapshot, the Live Activity, and the widgets are still
-        // showing the old account's day.
+        // Safe to suspend again; these still show the old account's day.
         await TrackingSync.signOut()
 
         // The new server has its own answer, and it gates the signup button.
         signupAvailability = .checking
         await loadSignupAvailability()
-    }
-
-    // MARK: - Lifecycle
-
-    /// Resolves launch-time auth state from the Keychain.
-    ///
-    /// Deliberately does *not* validate the token against the server: that would
-    /// put a network round-trip on the launch path, and the first real request
-    /// will surface a revoked token as a 401 anyway.
-    func restore() {
-        state = tokenStore.load() == nil ? .signedOut : .signedIn
-    }
-
-    func loadSignupAvailability() async {
-        signupAvailability = .checking
-        do {
-            let availability = try await client.signupAvailability()
-            signupAvailability = availability.enabled ? .enabled : .disabled
-        } catch {
-            // Do not turn a transient status-check failure into a false claim
-            // that signup is disabled. The POST still enforces the flag.
-            signupAvailability = .unavailable
-        }
     }
 
     // MARK: - Sign in
@@ -192,6 +169,7 @@ final class SessionStore {
         isSigningUp = true
         signupError = nil
         defer { isSigningUp = false }
+        let client = client
 
         do {
             let result = try await client.signUp(
@@ -201,6 +179,10 @@ final class SessionStore {
                 timezone: TimeZone.current.identifier,
                 deviceName: DeviceName.current
             )
+
+            // As in `performSignIn`: an account created on the server we just
+            // left is not this session's account.
+            guard client === self.client else { return }
 
             guard result.success, let newKey = result.responseObject else {
                 if result.isRateLimited {
@@ -293,11 +275,6 @@ final class SessionStore {
         }
     }
 
-    func handleIncomingURL(_ url: URL) async {
-        guard url.path == "/verifyemail" else { return }
-        await completeEmailVerification(from: url.absoluteString)
-    }
-
     /// The one path that turns a minted device token into a signed-in session,
     /// whatever produced it. Internal rather than private only because the
     /// Apple half lives in `SessionStore+Apple.swift`; nothing outside the
@@ -313,8 +290,16 @@ final class SessionStore {
         verificationNotice = nil
         defer { isSigningIn = false }
 
+        let client = client
+
         do {
             let result = try await request()
+
+            // Servers changed while this was in flight, so the key came from
+            // the one being left: storing it would leave the app "signed in"
+            // with a credential the current server never issued. It stays on
+            // the old account, as it would if the app were killed here.
+            guard client === self.client else { return }
 
             guard result.success, let newKey = result.responseObject else {
                 // Throttling arrives as a domain failure, not HTTP 429, and the
@@ -342,6 +327,31 @@ final class SessionStore {
             signInError = error.userMessage
         } catch {
             signInError = "Couldn't sign in. Please try again."
+        }
+    }
+}
+
+extension SessionStore {
+    // MARK: - Lifecycle
+
+    /// Resolves launch-time auth state from the Keychain.
+    ///
+    /// Deliberately does *not* validate the token against the server: that would
+    /// put a network round-trip on the launch path, and the first real request
+    /// will surface a revoked token as a 401 anyway.
+    func restore() {
+        state = tokenStore.load() == nil ? .signedOut : .signedIn
+    }
+
+    func loadSignupAvailability() async {
+        signupAvailability = .checking
+        do {
+            let availability = try await client.signupAvailability()
+            signupAvailability = availability.enabled ? .enabled : .disabled
+        } catch {
+            // Do not turn a transient status-check failure into a false claim
+            // that signup is disabled. The POST still enforces the flag.
+            signupAvailability = .unavailable
         }
     }
 
@@ -376,9 +386,7 @@ final class SessionStore {
         verificationNotice = nil
         lastCompletedVerificationToken = nil
     }
-}
 
-extension SessionStore {
     func continueWithoutVerification() {
         verificationError = nil
         verificationNotice = nil

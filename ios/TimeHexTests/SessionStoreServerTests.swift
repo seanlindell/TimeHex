@@ -173,5 +173,67 @@ struct SessionStoreServerTests {
         #expect(store.load() == nil)
     }
 
+    @Test("a sign-in that lands after a switch does not sign you in")
+    func lateSignInAgainstTheOldServerIsDiscarded() async throws {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let store = InMemoryDeviceTokenStore()
+        let session = SessionStore(
+            tokenStore: store,
+            serverSelection: ServerSelection(defaults: defaults.suite),
+            responder: { _, _ in
+                (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityEnabled))
+            }
+        )
+        session.restore()
+        let minted = try JSONDecoder().decode(
+            ActionResult<NewApiKey>.self,
+            from: Fixtures.data(Fixtures.deviceTokenSuccess)
+        )
+
+        // Switching *from inside the request* is what a slow sign-in over a
+        // changing server looks like, and unlike racing two tasks it lands in
+        // the same order every run.
+        await session.performSignIn {
+            await session.changeServer(to: .custom(Self.otherServer))
+            return minted
+        }
+
+        // The key came from the server that was left, so it is not this
+        // session's credential and must not be stored or acted on.
+        #expect(store.load() == nil)
+        #expect(session.state == .signedOut)
+        #expect(session.environment == .custom(Self.otherServer))
+    }
+
+    @Test("a 401 from the previous server doesn't sign you out of the new one")
+    func lateUnauthorizedFromTheOldServerIsIgnored() async {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "old", apiKeyId: 4))
+        let session = SessionStore(
+            tokenStore: store,
+            serverSelection: ServerSelection(defaults: defaults.suite),
+            responder: { request, _ in
+                // Everything the *old* client asks for after the switch is dead.
+                request.stubPath == "/api/bucket/all"
+                    ? (.stub(status: 401), Data())
+                    : (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityEnabled))
+            }
+        )
+        session.restore()
+        let oldClient = session.client
+
+        await session.changeServer(to: .custom(Self.otherServer))
+        // The new server has since issued its own token.
+        try? store.save(DeviceToken(key: "new-server-token", apiKeyId: 9))
+
+        _ = try? await oldClient.buckets()
+
+        // Acting on that 401 would drop a credential the old server never saw.
+        #expect(store.load()?.key == "new-server-token")
+        #expect(session.state != .signedOut || store.load() != nil)
+    }
+
     private static let otherServer = URL(string: "https://self.timehex.test")!
 }

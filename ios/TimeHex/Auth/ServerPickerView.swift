@@ -94,6 +94,12 @@ struct ServerPickerView: View {
             }
             .navigationTitle("Server")
             .navigationBarTitleDisplayMode(.inline)
+            // Disabling Done is not enough on its own: a sheet can also be
+            // swiped away, and this screen's work outlives its view. Someone
+            // who flicked the sheet down mid-probe would be moved to another
+            // server — and signed out of this one — with nothing on screen
+            // that explains it.
+            .interactiveDismissDisabled(isBusy)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }

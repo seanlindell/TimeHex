@@ -70,6 +70,16 @@ nonisolated enum EmailVerificationLink {
     }
 }
 
+@MainActor
+extension SessionStore {
+    /// Entry point for the universal link in a verification email. Anything
+    /// else the app is asked to open is not ours to act on.
+    func handleIncomingURL(_ url: URL) async {
+        guard url.path == "/verifyemail" else { return }
+        await completeEmailVerification(from: url.absoluteString)
+    }
+}
+
 /// Label a minted device token is filed under in the account's API-key list.
 nonisolated enum DeviceName {
     static var current: String {

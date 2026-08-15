@@ -129,6 +129,46 @@ struct ServerAddressTests {
         #expect(url.scheme == "http")
     }
 
+    @Test(
+        "an address written in another base is not mistaken for a LAN name",
+        arguments: [
+            "http://134744072",
+            "http://0x8080808",
+        ]
+    )
+    func rejectsAlternateIPv4Spellings(_ input: String) {
+        // Both of these resolve to 8.8.8.8, and neither contains a dot — so the
+        // unqualified-hostname rule would otherwise wave a public address
+        // through as "a machine on the LAN" and send the password in clear.
+        #expect(throws: ServerAddress.Invalid.insecureRemoteHost) {
+            try ServerAddress.normalize(input)
+        }
+    }
+
+    @Test(
+        "a non-canonical dotted quad is refused rather than guessed at",
+        arguments: [
+            "http://010.010.010.010",
+            "http://10.1",
+        ]
+    )
+    func rejectsNonCanonicalIPv4(_ input: String) {
+        // A leading zero is octal to some resolvers and decimal to others, and
+        // a short form expands in a way the digits don't show. Reading either
+        // as private when the connection lands somewhere else is the failure
+        // that matters, so neither spelling counts as local.
+        #expect(throws: ServerAddress.Invalid.insecureRemoteHost) {
+            try ServerAddress.normalize(input)
+        }
+    }
+
+    @Test("hostnames that merely start with a digit are still hostnames")
+    func numericLookingHostnames() {
+        #expect(!ServerAddress.isLocalNetworkHost("1password.com"))
+        #expect(ServerAddress.isLocalNetworkHost("nas-01"))
+        #expect(ServerAddress.isLocalNetworkHost("timehex.local"))
+    }
+
     @Test("a public IPv6 host is still fine over https")
     func allowsPublicIPv6OverHTTPS() throws {
         let url = try ServerAddress.normalize("https://[2606:4700:4700::1111]:8443")
