@@ -129,6 +129,16 @@
 			</div>
 		</div>
 		<div class="m-4 space-y-4">
+			<div class="text-3xl">Export Data</div>
+			<div class="text-sm max-w-lg">
+				Download all of your entries, buckets (including deleted buckets), tags, goals and their history, and settings.
+			</div>
+			<div class="flex gap-2 flex-wrap">
+				<UButton class="cursor-pointer" size="xl" icon="heroicons:arrow-down-tray" @click="downloadExport('json')">Download JSON</UButton>
+				<UButton class="cursor-pointer" size="xl" color="secondary" icon="heroicons:arrow-down-tray" @click="downloadExport('csv')">Download CSV</UButton>
+			</div>
+		</div>
+		<div class="m-4 space-y-4">
 			<div class="text-3xl">Delete Account</div>
 			<div class="text-sm max-w-lg">
 				Permanently delete your account and all of its data — entries, buckets, goals, tags, reports, and API keys. This cannot be undone.
@@ -294,6 +304,10 @@ const permissionOptions = [
 	{ label: "Full Access", value: "edit" },
 ];
 const apiKeyList = ref<ApiKeyView[]>([]);
+
+function downloadExport(format: "json" | "csv") {
+	window.location.assign(`/api/export?format=${format}`);
+}
 
 const entryBelongingOptions = 
 [

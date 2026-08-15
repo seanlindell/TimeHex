@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { drizzle } from "drizzle-orm/node-postgres";
-import type { PgDatabase } from "drizzle-orm/pg-core";
+import type { PgDatabase, PgTransactionConfig } from "drizzle-orm/pg-core";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import * as schema from "./schema";
 
@@ -13,6 +13,7 @@ export const db = drizzle(process.env.DATABASE_URL!, { schema });
  * repository method works inside or outside a transaction.
  */
 export type DbExecutor = PgDatabase<NodePgQueryResultHKT, typeof schema>;
+export type TransactionOptions = Pick<PgTransactionConfig, "isolationLevel">;
 
 // Holds the transaction that is currently open on this async call stack, if any.
 const transactionStorage = new AsyncLocalStorage<DbExecutor>();
@@ -35,10 +36,16 @@ export function getDb(): DbExecutor {
  * if `work` throws. If a transaction is already open on this call stack, the
  * existing one is reused rather than nesting a savepoint.
  */
-export async function runInTransaction<T>(work: () => Promise<T>): Promise<T> {
+export async function runInTransaction<T>(
+	work: () => Promise<T>,
+	options?: TransactionOptions,
+): Promise<T> {
 	if (transactionStorage.getStore() != null) {
 		return await work();
 	}
 
-	return await db.transaction((tx) => transactionStorage.run(tx, work));
+	return await db.transaction(
+		(tx) => transactionStorage.run(tx, work),
+		options,
+	);
 }

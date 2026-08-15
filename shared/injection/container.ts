@@ -14,6 +14,7 @@ import type { ITagRepository } from "../../app/utils/server/repositories/interfa
 import type { ITimezoneRepository } from "../../app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { IUserRepository } from "../../app/utils/server/repositories/interfaces/IUserRepository";
 import type { IDashboardWidgetRepository } from "../../app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
+import type { IDataExportRepository } from "../../app/utils/server/repositories/interfaces/IDataExportRepository";
 import type { IApiKeyService } from "../../app/utils/server/services/interfaces/IApiKeyService";
 import type { IBucketService } from "../../app/utils/server/services/interfaces/IBucketService";
 import type { IFlowService } from "../../app/utils/server/services/interfaces/IFlowService";
@@ -32,6 +33,7 @@ import type { IEntryService } from "../../app/utils/server/services/interfaces/I
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
 import type { IRateLimitService } from "../../app/utils/server/services/interfaces/IRateLimitService";
 import type { IDashboardWidgetService } from "../../app/utils/server/services/interfaces/IDashboardWidgetService";
+import type { IDataExportService } from "../../app/utils/server/services/interfaces/IDataExportService";
 import type { ITransactionManager } from "../../app/utils/server/interfaces/ITransactionManager";
 import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepository";
 import { BucketRepository } from "../../app/utils/server/repositories/BucketRepository";
@@ -48,6 +50,7 @@ import { TagRepository } from "../../app/utils/server/repositories/TagRepository
 import { TimezoneRepository } from "../../app/utils/server/repositories/TimezoneRepository";
 import { UserRepository } from "../../app/utils/server/repositories/UserRepository";
 import { DashboardWidgetRepository } from "../../app/utils/server/repositories/DashboardWidgetRepository";
+import { DataExportRepository } from "../../app/utils/server/repositories/DataExportRepository";
 import { ApiKeyService } from "../../app/utils/server/services/ApiKeyService";
 import { BucketService } from "../../app/utils/server/services/BucketService";
 import { FlowService } from "../../app/utils/server/services/FlowService";
@@ -66,6 +69,7 @@ import { EntryService } from "../../app/utils/server/services/EntryService";
 import { TagService } from "../../app/utils/server/services/TagService";
 import { RateLimitService } from "../../app/utils/server/services/RateLimitService";
 import { DashboardWidgetService } from "../../app/utils/server/services/DashboardWidgetService";
+import { DataExportService } from "../../app/utils/server/services/DataExportService";
 import { TransactionManager } from "../../app/utils/server/TransactionManager";
 
 // Type map so container.resolve() is fully typed
@@ -85,6 +89,7 @@ export interface AppContainer {
   timezoneRepository: ITimezoneRepository;
   userRepository: IUserRepository;
   dashboardWidgetRepository: IDashboardWidgetRepository;
+  dataExportRepository: IDataExportRepository;
   apiKeyService: IApiKeyService;
   bucketService: IBucketService;
   flowService: IFlowService;
@@ -103,6 +108,7 @@ export interface AppContainer {
   tagService: ITagService;
   rateLimitService: IRateLimitService;
   dashboardWidgetService: IDashboardWidgetService;
+  dataExportService: IDataExportService;
   transactionManager: ITransactionManager;
 }
 
@@ -132,6 +138,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     timezoneRepository: asClass(TimezoneRepository).singleton(),
     userRepository: asClass(UserRepository).singleton(),
     dashboardWidgetRepository: asClass(DashboardWidgetRepository).singleton(),
+    dataExportRepository: asClass(DataExportRepository).singleton(),
     apiKeyService: asClass(ApiKeyService).singleton(),
     bucketService: asClass(BucketService).singleton(),
     flowService: asClass(FlowService).singleton(),
@@ -150,6 +157,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     tagService: asClass(TagService).singleton(),
     rateLimitService: asClass(RateLimitService).singleton(),
     dashboardWidgetService: asClass(DashboardWidgetService).singleton(),
+    dataExportService: asClass(DataExportService).singleton(),
     transactionManager: asClass(TransactionManager).singleton(),
   });
 
