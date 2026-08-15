@@ -96,6 +96,46 @@ struct ServerAddressTests {
         #expect(!ServerAddress.isLocalNetworkHost("8.8.8.8"))
     }
 
+    @Test(
+        "a public IPv6 literal is not treated as local",
+        arguments: [
+            "http://[2606:4700:4700::1111]",
+            "http://[2001:4860:4860::8888]:8443",
+            "http://[::ffff:8.8.8.8]",
+        ]
+    )
+    func rejectsPublicIPv6OverHTTP(_ input: String) {
+        // `URLComponents` returns IPv6 literals still bracketed, so they carry
+        // no dot — which the unqualified-hostname rule would otherwise read as
+        // "a machine on the LAN", sending a password to a public host in the
+        // clear.
+        #expect(throws: ServerAddress.Invalid.insecureRemoteHost) {
+            try ServerAddress.normalize(input)
+        }
+    }
+
+    @Test(
+        "loopback, link-local and unique-local IPv6 stay reachable over http",
+        arguments: [
+            "http://[::1]:3000",
+            "http://[fe80::1]",
+            "http://[fd00:1234::5]",
+            "http://[::ffff:192.168.1.10]",
+        ]
+    )
+    func allowsLocalIPv6(_ input: String) throws {
+        let url = try ServerAddress.normalize(input)
+
+        #expect(url.scheme == "http")
+    }
+
+    @Test("a public IPv6 host is still fine over https")
+    func allowsPublicIPv6OverHTTPS() throws {
+        let url = try ServerAddress.normalize("https://[2606:4700:4700::1111]:8443")
+
+        #expect(url.port == 8443)
+    }
+
     @Test("the display name is the host, with a port when there is one")
     func displayName() throws {
         #expect(try ServerAddress.displayName(for: #require(URL(string: "https://timehex.net"))) == "timehex.net")

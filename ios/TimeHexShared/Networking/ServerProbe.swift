@@ -42,16 +42,19 @@ nonisolated struct ServerProbe: Sendable {
     /// - Parameter session: injected for tests; the default is short-timeout and
     ///   uncached, because a wrong address should fail while the user is still
     ///   looking at the field.
-    init(session: URLSession = ServerProbe.makeSession()) {
+    init(session: URLSession = ServerProbe.probeSession) {
         self.session = session
     }
 
-    static func makeSession() -> URLSession {
+    /// One session for every probe. A `URLSession` keeps itself alive until it
+    /// is invalidated, so building a new one per attempt would leak one for
+    /// each address the user tries.
+    static let probeSession: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 10
         configuration.waitsForConnectivity = false
         return URLSession(configuration: configuration)
-    }
+    }()
 
     func check(_ url: URL) async -> Outcome {
         // No token and no retries: this is a liveness check, and a wrong

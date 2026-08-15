@@ -16,6 +16,11 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Declared here too, though the grant is the containing app's: a widget
+	     can't present the permission prompt, so by the time a timeline refresh
+	     reaches a LAN server the user has already answered it in the app. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>TimeHex needs local network access to reach a self-hosted TimeHex server running on your network.</string>
 	<key>TimeHexAppGroupIdentifier</key>
 	<string>$(TIMEHEX_APP_GROUP)</string>
 	<key>TimeHexKeychainAccessGroup</key>

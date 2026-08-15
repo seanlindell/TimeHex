@@ -60,12 +60,11 @@ final class SessionStore {
         self.serverSelection = serverSelection
         self.environment = environment
 
-        let relay = relay
         client = APIClient(
             environment: environment,
             session: session,
             tokenProvider: { tokenStore.load()?.key },
-            onUnauthorized: { await relay.fire() }
+            onUnauthorized: { [relay] in await relay.fire() }
         )
 
         // A 401 means the stored token is dead — there is nothing to revoke, so
@@ -93,24 +92,37 @@ final class SessionStore {
             : environment
         guard target != self.environment else { return }
 
-        await signOut()
-        await TrackingSync.signOut()
+        // Revoke on the way out, while `client` still points at the server that
+        // minted the token — afterwards there is nothing that could.
+        if let token = tokenStore.load() {
+            _ = try? await client.deleteApiKey(id: token.apiKeyId)
+        }
 
+        // From here to the end of this block there must be no `await`.
+        // `state = .signedOut` puts an interactive sign-in screen on the
+        // display, and if the repoint could be suspended part-way through it,
+        // a sign-in started in that window would post the user's password to
+        // the server they just left and store the token it returned against
+        // the server they moved to.
+        discardCredentialsLocally()
         if case let .custom(url) = target {
             serverSelection.select(url)
         } else {
             serverSelection.clear()
         }
-
         self.environment = target
-        let tokenStore = tokenStore
-        let relay = relay
         client = APIClient(
             environment: target,
             session: session,
-            tokenProvider: { tokenStore.load()?.key },
-            onUnauthorized: { await relay.fire() }
+            tokenProvider: { [tokenStore] in tokenStore.load()?.key },
+            onUnauthorized: { [relay] in await relay.fire() }
         )
+        state = .signedOut
+
+        // Safe to suspend again: the session now belongs entirely to `target`.
+        // The cached snapshot, the Live Activity, and the widgets are still
+        // showing the old account's day.
+        await TrackingSync.signOut()
 
         // The new server has its own answer, and it gates the signup button.
         signupAvailability = .checking
@@ -348,13 +360,21 @@ final class SessionStore {
     }
 
     private func discardCredentials() async {
+        discardCredentialsLocally()
+        state = .signedOut
+    }
+
+    /// Everything sign-out clears that doesn't need to await anything.
+    ///
+    /// Split out so `changeServer(to:)` can clear and re-point in one
+    /// uninterrupted step; it publishes `.signedOut` itself, afterwards.
+    private func discardCredentialsLocally() {
         try? tokenStore.clear()
         signInError = nil
         signupError = nil
         verificationError = nil
         verificationNotice = nil
         lastCompletedVerificationToken = nil
-        state = .signedOut
     }
 }
 

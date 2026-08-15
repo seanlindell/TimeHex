@@ -85,11 +85,24 @@ nonisolated enum ServerAddress {
     /// host, i.e. whether plain HTTP can reach it at all.
     ///
     /// Mirrors what `NSAllowsLocalNetworking` permits: loopback, `.local`,
-    /// unqualified names, and the private IPv4 ranges.
+    /// unqualified names, and the private IPv4 and IPv6 ranges. Anything else
+    /// has to be HTTPS, because the alternative is posting a password and a
+    /// long-lived device token over the open internet in the clear.
     static func isLocalNetworkHost(_ host: String) -> Bool {
         let host = host.lowercased()
 
-        if host == "localhost" || host == "::1" || host.hasSuffix(".local") {
+        // `URLComponents` hands IPv6 literals back still wrapped in brackets,
+        // and an address is not a hostname: without this, every IPv6 literal
+        // falls through to the "no dot, so it's unqualified" rule below and a
+        // public address is mistaken for a machine on the LAN.
+        if host.hasPrefix("["), host.hasSuffix("]") {
+            return isLocalIPv6(String(host.dropFirst().dropLast()))
+        }
+        if host.contains(":") {
+            return isLocalIPv6(host)
+        }
+
+        if host == "localhost" || host.hasSuffix(".local") {
             return true
         }
         // An unqualified name ("nas", "timehex-box") is resolved on the local
@@ -98,6 +111,10 @@ nonisolated enum ServerAddress {
             return true
         }
 
+        return isPrivateIPv4(host)
+    }
+
+    private static func isPrivateIPv4(_ host: String) -> Bool {
         let octets = host.split(separator: ".", omittingEmptySubsequences: false)
         guard octets.count == 4, let first = Int(octets[0]), let second = Int(octets[1]),
               octets.allSatisfy({ Int($0).map { 0 ... 255 ~= $0 } == true })
@@ -117,6 +134,34 @@ nonisolated enum ServerAddress {
         default:
             return false
         }
+    }
+
+    /// Loopback (`::1`), link-local (`fe80::/10`), and unique-local
+    /// (`fc00::/7`) — the IPv6 equivalents of the ranges above. Everything
+    /// else, including a bare `2606:…`, is a public address.
+    private static func isLocalIPv6(_ address: String) -> Bool {
+        // A scope id ("fe80::1%en0") says nothing about reachability.
+        let address = String(address.split(separator: "%", maxSplits: 1)[0])
+
+        if address == "::1" {
+            return true
+        }
+        // An IPv4-mapped address (`::ffff:192.168.1.10`) is an IPv4 host
+        // wearing IPv6 syntax, so judge it as one.
+        if address.contains("."), let mapped = address.split(separator: ":").last {
+            return isPrivateIPv4(String(mapped))
+        }
+
+        let prefix = address.prefix(4)
+        // fc00::/7 — the first two hex digits are the whole test.
+        if prefix.hasPrefix("fc") || prefix.hasPrefix("fd") {
+            return true
+        }
+        // fe80::/10 — "fe" plus a third nibble of 8 through b.
+        if prefix.hasPrefix("fe"), let third = prefix.dropFirst(2).first {
+            return "89ab".contains(third)
+        }
+        return false
     }
 
     /// Short label for a base URL — the host, with the port when there is one.

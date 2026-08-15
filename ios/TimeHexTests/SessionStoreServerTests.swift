@@ -120,5 +120,58 @@ struct SessionStoreServerTests {
         #expect(store.load() != nil)
     }
 
+    @Test("the token is revoked on the server being left, not the one arrived at")
+    func revokesOnTheOldServer() async {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "old-server-key", apiKeyId: 4))
+        let hosts = RequestRecorder()
+        let session = SessionStore(
+            tokenStore: store,
+            serverSelection: ServerSelection(defaults: defaults.suite),
+            responder: { request, _ in
+                if request.stubPath == "/api/user/deleteApiKey" {
+                    _ = hosts.record(request)
+                }
+                return (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityEnabled))
+            }
+        )
+        session.restore()
+
+        await session.changeServer(to: .custom(Self.otherServer))
+
+        // Re-pointing the client before revoking would hand the *new* server an
+        // api key id that means something else entirely on it.
+        #expect(hosts.requests.first?.url?.host == "stub.timehex.test")
+    }
+
+    @Test("the sign-in screen is never published while the client is still the old one")
+    func repointsBeforePublishingSignedOut() async {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "old-server-key", apiKeyId: 4))
+        let session = SessionStore(
+            tokenStore: store,
+            serverSelection: ServerSelection(defaults: defaults.suite),
+            responder: { _, _ in
+                (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityEnabled))
+            }
+        )
+        session.restore()
+
+        await session.changeServer(to: .custom(Self.otherServer))
+
+        // `state`, `environment` and the stored selection have to agree by the
+        // time anyone can observe them: `RootView` puts an interactive
+        // SignInView on screen the moment state becomes `.signedOut`, and a
+        // sign-in from there must reach the new server. `changeServer` keeps
+        // them consistent by doing the whole swap without an intervening
+        // suspension point — this test pins the outcome, not the timing.
+        #expect(session.state == .signedOut)
+        #expect(session.environment == .custom(Self.otherServer))
+        #expect(ServerSelection(defaults: defaults.suite).url == Self.otherServer)
+        #expect(store.load() == nil)
+    }
+
     private static let otherServer = URL(string: "https://self.timehex.test")!
 }

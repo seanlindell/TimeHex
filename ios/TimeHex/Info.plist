@@ -15,6 +15,13 @@
 		<true/>
 	</dict>
 
+	<!-- The ATS exception above is only half of it: on a device, reaching a LAN
+	     address also needs Local Network permission, and iOS refuses the
+	     connection outright when this string is missing. The prompt can only be
+	     raised by the app, which is where the server picker lives. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>TimeHex needs local network access to reach a self-hosted TimeHex server running on your network.</string>
+
 	<!-- The App Group and keychain group, so `AppGroup` can read at runtime the
 	     same values the entitlements were signed with. Both come from
 	     Config/TimeHex.xcconfig. -->
