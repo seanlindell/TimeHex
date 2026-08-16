@@ -56,7 +56,7 @@
 		<section id="data-export" class="space-y-4 scroll-mt-6">
 			<div class="text-2xl font-semibold border-b pb-2">Data Export</div>
 			<p class="text-sm text-gray-500 dark:text-gray-400">
-				Download the complete history for the authenticated account. The export includes completed time entries and their tags, active and deleted buckets, tags, every historical goal version with its bucket links, ranges, active periods and overrides, current settings, and timezone history.
+				Download the full history of the account's entries, buckets, tags, goals, and settings. The export includes completed time entries and their tags, active and deleted buckets, tags, every historical goal version with its bucket links, ranges, active periods and overrides, current settings, and timezone history.
 			</p>
 
 			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
@@ -65,7 +65,7 @@
 					<span class="font-mono text-sm font-medium">/api/export/data</span>
 				</div>
 				<div class="px-4 py-3 space-y-3">
-					<p class="text-sm text-gray-600 dark:text-gray-400">Export all account data as JSON or a ZIP containing separate CSV files. This endpoint has no date window or pagination.</p>
+					<p class="text-sm text-gray-600 dark:text-gray-400">Export all data covered above as JSON or a ZIP containing separate CSV files. This endpoint has no date window or pagination and allows up to 10 exports per account per hour.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dataExportQuery }}</pre>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">JSON Response</div>

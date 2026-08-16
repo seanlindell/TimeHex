@@ -93,7 +93,7 @@
 		<div class="m-4 space-y-4">
 			<div class="text-3xl">Data Export</div>
 			<div class="text-sm max-w-lg">
-				Download your complete TimeHex history, including entries, buckets, tags, goals, and settings.
+				Download all of your entries, buckets, tags, goals, and settings from TimeHex.
 			</div>
 			<div class="flex gap-2 flex-wrap">
 				<UButton to="/api/export/data?format=json" external download class="cursor-pointer" size="xl">

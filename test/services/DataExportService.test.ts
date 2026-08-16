@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { strFromU8, unzipSync } from "fflate";
 import { DataExportService } from "~~/app/utils/server/services/DataExportService";
 import type { IDataExportRepository } from "~~/app/utils/server/repositories/interfaces/IDataExportRepository";
 import { mockDataExportRepository } from "../helpers/mocks";
@@ -126,7 +127,8 @@ describe("DataExportService", () => {
 
 	it("creates separate, escaped CSV files and keeps headers for empty tables", async () => {
 		vi.mocked(dataExportRepository.getEntries).mockResolvedValue([
-			{ id: 10, time_bucket_id: 2, user_id: 7, start_time: 100, end_time: 200, description: "Planning, \"deep work\"" },
+			{ id: 10, time_bucket_id: 2, user_id: 7, start_time: 100, end_time: 200, description: "=1+1" },
+			{ id: 11, time_bucket_id: 2, user_id: 7, start_time: 300, end_time: 400, description: "Planning, \"deep work\"\r\ncontinued" },
 		]);
 		vi.mocked(dataExportRepository.getEntryTags).mockResolvedValue([
 			{ id: 1, entry_id: 10, tag_id: 5 },
@@ -141,7 +143,8 @@ describe("DataExportService", () => {
 		vi.mocked(dataExportRepository.getSettings).mockResolvedValue(null);
 		vi.mocked(dataExportRepository.getTimezoneHistory).mockResolvedValue([]);
 
-		const files = service.getCsvFiles(await service.getDataExport(7));
+		const data = await service.getDataExport(7);
+		const files = service.getCsvFiles(data);
 
 		expect(Object.keys(files)).toEqual([
 			"export_metadata.csv",
@@ -155,8 +158,20 @@ describe("DataExportService", () => {
 			"settings.csv",
 			"timezone_history.csv",
 		]);
-		expect(files["time_entries.csv"]).toContain('10,2,100,200,"Planning, ""deep work""",5\r\n');
-		expect(files["buckets.csv"]).toBe("Id,Name,Code,Color,Deleted\r\n");
-		expect(files["settings.csv"]).toBe("Username,Email,EmailVerified,TimezoneId,Timezone,EntryFillType,GoalPercentageCalculationType\r\n");
+		expect(files["time_entries.csv"]).toContain("10,2,100,200,'=1+1,5\r\n");
+		expect(files["time_entries.csv"]).toContain('11,2,300,400,"Planning, ""deep work""\r\ncontinued",\r\n');
+		expect(files["buckets.csv"]).toBe("\uFEFFId,Name,Code,Color,Deleted\r\n");
+		expect(files["settings.csv"]).toBe("\uFEFFUsername,Email,EmailVerified,TimezoneId,Timezone,EntryFillType,GoalPercentageCalculationType\r\n");
+
+		// fflate's asynchronous worker callback needs real timers; ExportedAt was
+		// already captured above under the fixed clock.
+		vi.useRealTimers();
+		const archive = unzipSync(await service.getCsvZip(data));
+		expect(Object.keys(archive)).toEqual(Object.keys(files));
+		for (const [filename, contents] of Object.entries(files)) {
+			expect(Array.from(archive[filename]!.slice(0, 3))).toEqual([0xEF, 0xBB, 0xBF]);
+			// TextDecoder consumes the BOM, so compare the decoded body separately.
+			expect(strFromU8(archive[filename]!)).toBe(contents.slice(1));
+		}
 	});
 });

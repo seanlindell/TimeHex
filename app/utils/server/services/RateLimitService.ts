@@ -31,6 +31,9 @@ const LIMITS: Record<RateLimitAction, { keyPrefix: string; points: number; durat
     loginIp: { keyPrefix: "li_ip", points: 20, duration: 60 * 60 },
     loginEmail: { keyPrefix: "li_email", points: 10, duration: 60 * 60 },
     completeResetPasswordIp: { keyPrefix: "crp_ip", points: 10, duration: 60 * 60 },
+    // Exports read the user's full history and compress it, so keep a leaked
+    // read-only API key from repeatedly consuming database and CPU capacity.
+    dataExport: { keyPrefix: "export", points: 10, duration: 60 * 60 },
 };
 
 const TABLE_NAME = "rate_limits";

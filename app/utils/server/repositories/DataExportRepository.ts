@@ -106,10 +106,17 @@ export class DataExportRepository implements IDataExportRepository {
 
 	async getGoalPeriods(userId: number): Promise<GoalPeriod[]> {
 		return await getDb()
-			.select()
+			.select({
+				id: timeGoalPeriods.id,
+				time_goal_id: timeGoalPeriods.time_goal_id,
+				user_id: timeGoalPeriods.user_id,
+				start_time: timeGoalPeriods.start_time,
+				end_time: timeGoalPeriods.end_time,
+			})
 			.from(timeGoalPeriods)
-			.where(eq(timeGoalPeriods.user_id, userId))
-			.orderBy(asc(timeGoalPeriods.time_goal_id), asc(timeGoalPeriods.start_time));
+			.innerJoin(timeGoals, eq(timeGoalPeriods.time_goal_id, timeGoals.id))
+			.where(eq(timeGoals.user_id, userId))
+			.orderBy(asc(timeGoalPeriods.time_goal_id), asc(timeGoalPeriods.start_time), asc(timeGoalPeriods.id));
 	}
 
 	async getGoalOverrides(userId: number): Promise<GoalOverride[]> {
@@ -125,7 +132,7 @@ export class DataExportRepository implements IDataExportRepository {
 			.from(timeGoalOverrides)
 			.innerJoin(timeGoals, eq(timeGoalOverrides.time_goal_id, timeGoals.id))
 			.where(eq(timeGoals.user_id, userId))
-			.orderBy(asc(timeGoalOverrides.time_goal_id), asc(timeGoalOverrides.date));
+			.orderBy(asc(timeGoalOverrides.time_goal_id), asc(timeGoalOverrides.date), asc(timeGoalOverrides.id));
 	}
 
 	async getSettings(userId: number): Promise<DataExportSettingsRow | null> {

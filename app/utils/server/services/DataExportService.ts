@@ -1,3 +1,4 @@
+import { strToU8, zip } from "fflate";
 import type { IDataExportRepository } from "../repositories/interfaces/IDataExportRepository";
 import type { IDataExportService } from "./interfaces/IDataExportService";
 import type {
@@ -21,27 +22,26 @@ export class DataExportService implements IDataExportService {
 	}
 
 	async getDataExport(userId: number): Promise<DataExportView> {
-		const [
-			entries,
-			entryTags,
-			buckets,
-			tags,
-			goals,
-			goalBuckets,
-			goalRanges,
-			goalPeriods,
-			goalOverrides,
-			settings,
-			timezoneHistory,
-		] = await Promise.all([
+		// Keep each batch below pg.Pool's default connection limit. A single
+		// export should leave capacity for the rest of the application.
+		const [entries, entryTags, buckets, tags] = await Promise.all([
 			this.dataExportRepository.getEntries(userId),
 			this.dataExportRepository.getEntryTags(userId),
 			this.dataExportRepository.getBuckets(userId),
 			this.dataExportRepository.getTags(userId),
+		]);
+		const [
+			goals,
+			goalBuckets,
+			goalRanges,
+			goalPeriods,
+		] = await Promise.all([
 			this.dataExportRepository.getGoals(userId),
 			this.dataExportRepository.getGoalBuckets(userId),
 			this.dataExportRepository.getGoalRanges(userId),
 			this.dataExportRepository.getGoalPeriods(userId),
+		]);
+		const [goalOverrides, settings, timezoneHistory] = await Promise.all([
 			this.dataExportRepository.getGoalOverrides(userId),
 			this.dataExportRepository.getSettings(userId),
 			this.dataExportRepository.getTimezoneHistory(userId),
@@ -246,6 +246,19 @@ export class DataExportService implements IDataExportService {
 			),
 		};
 	}
+
+	async getCsvZip(data: DataExportView): Promise<Uint8Array> {
+		const files = Object.fromEntries(
+			Object.entries(this.getCsvFiles(data)).map(([filename, contents]) => [filename, strToU8(contents)]),
+		);
+
+		return await new Promise((resolve, reject) => {
+			zip(files, { level: 6 }, (error, archive) => {
+				if (error) reject(error);
+				else resolve(archive);
+			});
+		});
+	}
 }
 
 function groupByGoalId<T>(items: { goalId: number; value: T }[]): Map<number, T[]> {
@@ -259,13 +272,16 @@ function groupByGoalId<T>(items: { goalId: number; value: T }[]): Map<number, T[
 }
 
 function toCsv(headers: string[], rows: CsvValue[][]): string {
-	return [headers, ...rows]
+	return "\uFEFF" + [headers, ...rows]
 		.map((row) => row.map(escapeCsvValue).join(","))
 		.join("\r\n") + "\r\n";
 }
 
 function escapeCsvValue(value: CsvValue): string {
 	if (value === null) return "";
-	const text = String(value);
+	let text = String(value);
+	// Spreadsheet applications execute cells beginning with these characters
+	// as formulas. Preserve the visible value while forcing a text cell.
+	if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
 	return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
