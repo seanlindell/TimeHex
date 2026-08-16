@@ -104,7 +104,7 @@
 				</UButton>
 			</div>
 			<div class="text-xs text-gray-500 max-w-lg">
-				The CSV download contains separate files for each kind of data and its relationships.
+				The CSV download contains separate files for each kind of data and its relationships. Up to 10 exports can be downloaded per hour.
 			</div>
 		</div>
 		<div class="m-4 space-y-4">

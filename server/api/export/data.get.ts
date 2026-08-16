@@ -26,16 +26,22 @@ export default defineEventHandler(async (event) => {
 	const date = data.ExportedAt.slice(0, 10);
 
 	if (format === "json") {
+		const payload = JSON.stringify(data);
 		setResponseHeaders(event, {
 			"Content-Type": "application/json; charset=utf-8",
 			"Content-Disposition": `attachment; filename="timehex-export-${date}.json"`,
+			"Cache-Control": "no-store",
+			"X-Content-Type-Options": "nosniff",
 		});
-		return JSON.stringify(data);
+		return payload;
 	}
 
+	const archive = await dataExportService.getCsvZip(data);
 	setResponseHeaders(event, {
 		"Content-Type": "application/zip",
 		"Content-Disposition": `attachment; filename="timehex-export-${date}-csv.zip"`,
+		"Cache-Control": "no-store",
+		"X-Content-Type-Options": "nosniff",
 	});
-	return await dataExportService.getCsvZip(data);
+	return archive;
 });

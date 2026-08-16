@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { drizzle } from "drizzle-orm/node-postgres";
-import type { PgDatabase } from "drizzle-orm/pg-core";
+import type { PgDatabase, PgTransactionConfig } from "drizzle-orm/pg-core";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import * as schema from "./schema";
 
@@ -33,12 +33,13 @@ export function getDb(): DbExecutor {
  * (directly or transitively) inside `work` automatically uses the transaction
  * connection via `getDb()`, so the writes commit together or roll back together
  * if `work` throws. If a transaction is already open on this call stack, the
- * existing one is reused rather than nesting a savepoint.
+ * existing one is reused rather than nesting a savepoint. Transaction config
+ * applies only when this call opens the outermost transaction.
  */
-export async function runInTransaction<T>(work: () => Promise<T>): Promise<T> {
+export async function runInTransaction<T>(work: () => Promise<T>, config?: PgTransactionConfig): Promise<T> {
 	if (transactionStorage.getStore() != null) {
 		return await work();
 	}
 
-	return await db.transaction((tx) => transactionStorage.run(tx, work));
+	return await db.transaction((tx) => transactionStorage.run(tx, work), config);
 }

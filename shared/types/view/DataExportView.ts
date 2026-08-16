@@ -1,6 +1,3 @@
-import type { Settings } from "../repository/Settings";
-import type { GoalRange } from "../repository/GoalRange";
-
 export type DataExportEntryView = {
 	Id: number;
 	TimeBucketId: number;
@@ -29,7 +26,17 @@ export type DataExportGoalRangeView = {
 	Id: number;
 	Minimum: number | null;
 	Maximum: number | null;
-	TimeType: GoalRange["time_type"];
+	TimeType:
+		| "all_days"
+		| "monday"
+		| "tuesday"
+		| "wednesday"
+		| "thursday"
+		| "friday"
+		| "saturday"
+		| "sunday"
+		| "weekdays"
+		| "weekends";
 };
 
 export type DataExportGoalPeriodView = {
@@ -66,8 +73,8 @@ export type DataExportSettingsView = {
 	EmailVerified: boolean;
 	TimezoneId: number;
 	Timezone: string;
-	EntryFillType: Settings["entry_fill_type"];
-	GoalPercentageCalculationType: Settings["goal_percentage_calculation_type"];
+	EntryFillType: "end_time" | "start_time" | "split_time";
+	GoalPercentageCalculationType: "weight_per_goal" | "weight_per_minute";
 };
 
 export type DataExportTimezoneHistoryView = {

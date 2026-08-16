@@ -1,4 +1,5 @@
 import { strToU8, zip } from "fflate";
+import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { IDataExportRepository } from "../repositories/interfaces/IDataExportRepository";
 import type { IDataExportService } from "./interfaces/IDataExportService";
 import type {
@@ -10,42 +11,70 @@ import type {
 
 type DataExportServiceDependencies = {
 	dataExportRepository: IDataExportRepository;
+	transactionManager: ITransactionManager;
 };
 
 type CsvValue = string | number | boolean | null;
 
 export class DataExportService implements IDataExportService {
 	private dataExportRepository: IDataExportRepository;
+	private transactionManager: ITransactionManager;
+	private inFlightExports = new Map<number, Promise<DataExportView>>();
 
-	constructor({ dataExportRepository }: DataExportServiceDependencies) {
+	constructor({ dataExportRepository, transactionManager }: DataExportServiceDependencies) {
 		this.dataExportRepository = dataExportRepository;
+		this.transactionManager = transactionManager;
 	}
 
 	async getDataExport(userId: number): Promise<DataExportView> {
-		// Keep each batch below pg.Pool's default connection limit. A single
-		// export should leave capacity for the rest of the application.
-		const [entries, entryTags, buckets, tags] = await Promise.all([
-			this.dataExportRepository.getEntries(userId),
-			this.dataExportRepository.getEntryTags(userId),
-			this.dataExportRepository.getBuckets(userId),
-			this.dataExportRepository.getTags(userId),
-		]);
-		const [
+		const existingExport = this.inFlightExports.get(userId);
+		if (existingExport !== undefined) return await existingExport;
+
+		const exportPromise = this.buildDataExport(userId);
+		this.inFlightExports.set(userId, exportPromise);
+
+		try {
+			return await exportPromise;
+		} finally {
+			if (this.inFlightExports.get(userId) === exportPromise) {
+				this.inFlightExports.delete(userId);
+			}
+		}
+	}
+
+	private async buildDataExport(userId: number): Promise<DataExportView> {
+		// A read-only repeatable-read transaction gives every table the same
+		// snapshot while using just one pool connection. Sequential reads keep a
+		// single export from competing with ordinary requests for the whole pool.
+		const rows = await this.transactionManager.run(async () => ({
+			entries: await this.dataExportRepository.getEntries(userId),
+			entryTags: await this.dataExportRepository.getEntryTags(userId),
+			buckets: await this.dataExportRepository.getBuckets(userId),
+			tags: await this.dataExportRepository.getTags(userId),
+			goals: await this.dataExportRepository.getGoals(userId),
+			goalBuckets: await this.dataExportRepository.getGoalBuckets(userId),
+			goalRanges: await this.dataExportRepository.getGoalRanges(userId),
+			goalPeriods: await this.dataExportRepository.getGoalPeriods(userId),
+			goalOverrides: await this.dataExportRepository.getGoalOverrides(userId),
+			settings: await this.dataExportRepository.getSettings(userId),
+			timezoneHistory: await this.dataExportRepository.getTimezoneHistory(userId),
+		}), {
+			isolationLevel: "repeatable read",
+			accessMode: "read only",
+		});
+		const {
+			entries,
+			entryTags,
+			buckets,
+			tags,
 			goals,
 			goalBuckets,
 			goalRanges,
 			goalPeriods,
-		] = await Promise.all([
-			this.dataExportRepository.getGoals(userId),
-			this.dataExportRepository.getGoalBuckets(userId),
-			this.dataExportRepository.getGoalRanges(userId),
-			this.dataExportRepository.getGoalPeriods(userId),
-		]);
-		const [goalOverrides, settings, timezoneHistory] = await Promise.all([
-			this.dataExportRepository.getGoalOverrides(userId),
-			this.dataExportRepository.getSettings(userId),
-			this.dataExportRepository.getTimezoneHistory(userId),
-		]);
+			goalOverrides,
+			settings,
+			timezoneHistory,
+		} = rows;
 
 		const tagIdsByEntryId = new Map<number, number[]>();
 		for (const entryTag of entryTags) {
@@ -252,6 +281,8 @@ export class DataExportService implements IDataExportService {
 			Object.entries(this.getCsvFiles(data)).map(([filename, contents]) => [filename, strToU8(contents)]),
 		);
 
+		// fflate moves sufficiently large inputs to workers; small exports may
+		// complete inline, where their compression cost is correspondingly small.
 		return await new Promise((resolve, reject) => {
 			zip(files, { level: 6 }, (error, archive) => {
 				if (error) reject(error);

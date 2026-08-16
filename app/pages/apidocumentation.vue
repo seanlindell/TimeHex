@@ -73,6 +73,9 @@
 					<p class="text-sm text-gray-500 dark:text-gray-400">
 						For <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">format=csv</code>, the response is a ZIP containing metadata, entries, buckets, tags, goals, goal ranges, goal periods, goal overrides, settings, and timezone-history CSV files. Relationship IDs are preserved; lists of IDs use semicolons within a CSV cell.
 					</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">
+						CSV cells beginning with spreadsheet formula characters are prefixed with an apostrophe for safe opening in Excel and Google Sheets. Use JSON when exact, lossless text values are required.
+					</p>
 				</div>
 			</div>
 		</section>
