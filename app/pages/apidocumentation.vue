@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-09</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-16</div>
 		</div>
 
 		<UAlert
@@ -50,6 +50,31 @@
 				<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">ActionResult</code>:
 			</p>
 			<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ actionResultShape }}</pre>
+		</section>
+
+		<!-- Data Export -->
+		<section id="data-export" class="space-y-4 scroll-mt-6">
+			<div class="text-2xl font-semibold border-b pb-2">Data Export</div>
+			<p class="text-sm text-gray-500 dark:text-gray-400">
+				Download the complete history for the authenticated account. The export includes completed time entries and their tags, active and deleted buckets, tags, every historical goal version with its bucket links, ranges, active periods and overrides, current settings, and timezone history.
+			</p>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/export/data</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Export all account data as JSON or a ZIP containing separate CSV files. This endpoint has no date window or pagination.</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dataExportQuery }}</pre>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">JSON Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dataExportShape }}</pre>
+					<p class="text-sm text-gray-500 dark:text-gray-400">
+						For <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">format=csv</code>, the response is a ZIP containing metadata, entries, buckets, tags, goals, goal ranges, goal periods, goal overrides, settings, and timezone-history CSV files. Relationship IDs are preserved; lists of IDs use semicolons within a CSV cell.
+					</p>
+				</div>
+			</div>
 		</section>
 
 		<!-- Buckets -->
@@ -770,6 +795,7 @@ definePageMeta({
 
 const tocSections = [
 	{ id: "authentication", label: "Authentication" },
+	{ id: "data-export", label: "Data Export" },
 	{ id: "buckets", label: "Buckets" },
 	{ id: "entries", label: "Entries" },
 	{ id: "flow", label: "Flow" },
@@ -791,6 +817,79 @@ const actionResultShape = `{
   Success: boolean         // Whether the action happened
   Message: string          // Developer-facing feedback
   ResponseObject: T | null  // Any data the frontend needs (often null)
+}`;
+
+const dataExportQuery = `{
+  format?: "json" | "csv"   // Defaults to "json"
+}`;
+
+const dataExportShape = `{
+  ExportedAt: string          // ISO-8601 timestamp
+  TimeEntries: {
+    Id: number
+    TimeBucketId: number
+    StartTime: number         // Unix timestamp (seconds)
+    EndTime: number           // Unix timestamp (seconds)
+    Description: string | null
+    TagIds: number[]
+  }[]
+  Buckets: {
+    Id: number
+    Name: string
+    Code: string
+    Color: string
+    Deleted: boolean
+  }[]
+  Tags: {
+    Id: number
+    Name: string
+    Code: string
+    Color: string
+  }[]
+  Goals: {
+    Id: number
+    Name: string
+    Code: string
+    Color: string
+    Favorite: boolean
+    Weight: string
+    Hash: string | null
+    BucketIds: number[]
+    Ranges: {
+      Id: number
+      Minimum: number | null
+      Maximum: number | null
+      TimeType: string
+    }[]
+    Periods: {
+      Id: number
+      StartTime: number
+      EndTime: number | null
+    }[]
+    Overrides: {
+      Id: number
+      Date: string
+      Minimum: number | null
+      Maximum: number | null
+      Reason: string
+    }[]
+  }[]
+  Settings: {
+    Username: string
+    Email: string
+    EmailVerified: boolean
+    TimezoneId: number
+    Timezone: string
+    EntryFillType: "end_time" | "start_time" | "split_time"
+    GoalPercentageCalculationType: "weight_per_goal" | "weight_per_minute"
+  } | null
+  TimezoneHistory: {
+    Id: number
+    TimezoneId: number
+    Timezone: string
+    ChangedAt: number
+    ChangedBy: string
+  }[]
 }`;
 
 const bucketShape = `{

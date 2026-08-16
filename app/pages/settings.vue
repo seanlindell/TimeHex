@@ -91,6 +91,23 @@
 			</div>
 		</div>
 		<div class="m-4 space-y-4">
+			<div class="text-3xl">Data Export</div>
+			<div class="text-sm max-w-lg">
+				Download your complete TimeHex history, including entries, buckets, tags, goals, and settings.
+			</div>
+			<div class="flex gap-2 flex-wrap">
+				<UButton to="/api/export/data?format=json" external download class="cursor-pointer" size="xl">
+					Download JSON
+				</UButton>
+				<UButton to="/api/export/data?format=csv" external download class="cursor-pointer" size="xl" color="neutral" variant="outline">
+					Download CSV ZIP
+				</UButton>
+			</div>
+			<div class="text-xs text-gray-500 max-w-lg">
+				The CSV download contains separate files for each kind of data and its relationships.
+			</div>
+		</div>
+		<div class="m-4 space-y-4">
 			<div class="text-3xl">API Access</div>
 			<ULink href="/apidocumentation">
 				API Documentation

@@ -14,6 +14,7 @@ import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
+import type { IDataExportRepository } from "~~/app/utils/server/repositories/interfaces/IDataExportRepository";
 import type { IGoalService } from "~~/app/utils/server/services/interfaces/IGoalService";
 import type { IPercentageService } from "~~/app/utils/server/services/interfaces/IPercentageService";
 import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
@@ -229,6 +230,22 @@ export function mockDashboardWidgetRepository(): IDashboardWidgetRepository {
 		getWidgetsByUserId: vi.fn(),
 		deleteWidgetsByUserId: vi.fn(),
 		insertWidgets: vi.fn(),
+	};
+}
+
+export function mockDataExportRepository(): IDataExportRepository {
+	return {
+		getEntries: vi.fn(),
+		getEntryTags: vi.fn(),
+		getBuckets: vi.fn(),
+		getTags: vi.fn(),
+		getGoals: vi.fn(),
+		getGoalBuckets: vi.fn(),
+		getGoalRanges: vi.fn(),
+		getGoalPeriods: vi.fn(),
+		getGoalOverrides: vi.fn(),
+		getSettings: vi.fn(),
+		getTimezoneHistory: vi.fn(),
 	};
 }
 
