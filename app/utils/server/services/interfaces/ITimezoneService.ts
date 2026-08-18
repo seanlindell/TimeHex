@@ -10,4 +10,7 @@ export interface ITimezoneService {
   getAllTimezones(): Promise<Timezone[]>;
 
   getTimezonesForDay(userId: number, date: string): Promise<DayTimezones>;
+
+  /** The timezone name in effect for the user at a given epoch-seconds instant. */
+  getTimezoneNameAt(userId: number, timestamp: number): Promise<string>;
 }

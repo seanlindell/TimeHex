@@ -85,6 +85,13 @@
       "when": 1786656202097,
       "tag": "0011_unique_timezone_name",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1787088452246,
+      "tag": "0012_index_entries_by_user_and_end_time",
+      "breakpoints": true
     }
   ]
 }

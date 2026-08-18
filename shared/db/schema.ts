@@ -8,6 +8,7 @@ import {
 	pgTable,
 	varchar,
 	decimal,
+	index,
 	text,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm/relations";
@@ -95,7 +96,14 @@ export const timeEntries = pgTable("time_entries", {
 	start_time: bigint({ mode: "number" }).notNull(),
 	end_time: bigint({ mode: "number" }).notNull(),
 	description: varchar({ length: 255 }),
-});
+}, (table) => ({
+	// Nearly every read of this table is "one user's entries, by end time": the
+	// per-day percentage ranges, the bucket totals, and the earliest-entry
+	// lookup behind the calendar's first-entry cutoff. Postgres does not index
+	// foreign keys on its own, so without this each of those is a sequential
+	// scan of every user's entries.
+	userIdEndTimeIdx: index("time_entries_user_id_end_time_idx").on(table.user_id, table.end_time),
+}));
 
 export const timeGoals = pgTable("time_goals", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),

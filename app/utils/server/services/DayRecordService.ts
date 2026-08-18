@@ -118,7 +118,14 @@ export class DayRecordService implements IDayRecordService {
             return now.toISODate();
         }
 
-        return DateTime.fromSeconds(firstEntryEnd, { zone: now.zoneName ?? DEFAULT_TIMEZONE_NAME }).toISODate();
+        // Bucketed with the zone in effect when that entry ended, which is the
+        // zone calculateDayRecord() draws the same day's boundaries with. Read
+        // in the account's *current* zone instead, the cutoff slides across
+        // midnight for anyone who has since travelled, blanking — and deleting
+        // the cache for — the very day their first entry landed on.
+        const zoneName = await this.timezoneService.getTimezoneNameAt(userId, firstEntryEnd);
+
+        return DateTime.fromSeconds(firstEntryEnd, { zone: zoneName }).toISODate();
     }
 
     /**

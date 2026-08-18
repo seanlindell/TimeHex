@@ -261,6 +261,7 @@ export function mockTimezoneService(): ITimezoneService {
 	return {
 		getAllTimezones: vi.fn(),
 		getTimezonesForDay: vi.fn(),
+		getTimezoneNameAt: vi.fn(),
 	};
 }
 

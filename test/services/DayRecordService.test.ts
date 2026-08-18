@@ -39,6 +39,7 @@ describe("DayRecordService", () => {
 
 		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 		vi.mocked(timezoneService.getTimezonesForDay).mockResolvedValue({ StartTimeZoneName: ZONE, EndTimeZoneName: ZONE });
+		vi.mocked(timezoneService.getTimezoneNameAt).mockResolvedValue(ZONE);
 		// Long before every day these tests ask about, so the first-entry cutoff
 		// stays out of the way unless a test moves it.
 		vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(day("2026-01-01").toSeconds());
@@ -225,6 +226,25 @@ describe("DayRecordService", () => {
 
 			expect(result).toEqual({ totalPercentage: null, goalStatuses: [] });
 			expect(percentageService.calculateDayPercentageFromRange).not.toHaveBeenCalled();
+		});
+
+		it("places the cutoff with the zone in effect when the first entry ended, not today's", async () => {
+			// 01:00 UTC on the 10th: still the 9th in Los Angeles, where the entry
+			// was logged, but already the 10th in Tokyo, where the account is now.
+			// The day it actually landed on must survive.
+			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 2, timezoneName: "Asia/Tokyo" });
+			vi.mocked(timezoneService.getTimezoneNameAt).mockResolvedValue("America/Los_Angeles");
+			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(
+				DateTime.fromISO("2026-06-10T01:00:00.000Z", { zone: "utc" }).toSeconds(),
+			);
+			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
+			vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
+			vi.mocked(dayRecordRepository.createDayRecord).mockResolvedValue(700);
+
+			const result = await service.getDayRecord(7, DateTime.fromISO("2026-06-09", { zone: "Asia/Tokyo" }));
+
+			expect(result).toEqual(calcResult);
+			expect(dayRecordRepository.deleteDayRecord).not.toHaveBeenCalled();
 		});
 
 		it("blanks the whole past for an account with no entries at all", async () => {
