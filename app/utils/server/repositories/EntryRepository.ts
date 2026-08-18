@@ -1,4 +1,4 @@
-import { eq, and, or, gt, lt, asc, count, ilike, inArray, sql, type SQL } from "drizzle-orm";
+import { eq, and, or, gt, lt, asc, count, min, ilike, inArray, sql, type SQL } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { timeEntries, timeBuckets, entryTags } from "~~/shared/db/schema";
 import type { IEntryRepository, EntryWithBucket, EntrySearchFilters } from "./interfaces/IEntryRepository";
@@ -246,6 +246,17 @@ export class EntryRepository implements IEntryRepository {
             .where(eq(timeEntries.user_id, userId));
 
         return true;
+    }
+
+    async getFirstEntryEndTime(userId: number): Promise<number | null> {
+        const result = await getDb()
+            .select({ value: min(timeEntries.end_time) })
+            .from(timeEntries)
+            .where(eq(timeEntries.user_id, userId));
+
+        const firstEndTime = result[0]?.value;
+
+        return firstEndTime == null ? null : Number(firstEndTime);
     }
 
     async countEntriesByBucketId(bucketId: number, userId: number): Promise<number> {

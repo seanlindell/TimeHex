@@ -217,7 +217,8 @@ struct ModelDecodingTests {
         #expect(records[1].goalStatuses[0].isMet == false)
         #expect(records[1].goalStatuses[0].asteriskReason == "Travel day")
 
-        // A future day, or one with no goals: nothing to colour a cell with.
+        // A future day, one with no goals, or one before the first entry:
+        // nothing to colour a cell with.
         #expect(records[2].totalPercentage == nil)
         #expect(records[2].hasData == false)
     }

@@ -73,6 +73,9 @@ export interface IEntryRepository {
 
     deleteEntriesByUserId(userId: number): Promise<boolean>;
 
+    /** The earliest `end_time` the user has ever logged, or null when they have no entries. */
+    getFirstEntryEndTime(userId: number): Promise<number | null>;
+
     countEntriesByBucketId(bucketId: number, userId: number): Promise<number>;
 
     deleteEntriesByBucketId(bucketId: number, userId: number): Promise<boolean>;
