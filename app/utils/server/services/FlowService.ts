@@ -7,6 +7,7 @@ import type { IEntryRepository } from "../repositories/interfaces/IEntryReposito
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import formatDuration from "../../formatDuration";
+import { haveSameTagIds, normalizeTagIds } from "../../tagIds";
 
 interface FlowServiceDependencies {
   flowRepository: IFlowRepository;
@@ -86,8 +87,9 @@ export class FlowService implements IFlowService {
     private async ownsAllTags(userId: number, tagIds: number[] | undefined | null): Promise<boolean> {
         if (tagIds == null || tagIds.length === 0) return true;
 
-        const databaseTags = await this.tagRepository.getTagsByIds(tagIds, userId);
-        return databaseTags.length === tagIds.length;
+        const normalizedTagIds = normalizeTagIds(tagIds);
+        const databaseTags = await this.tagRepository.getTagsByIds(normalizedTagIds, userId);
+        return databaseTags.length === normalizedTagIds.length;
     }
 
     async newFlow(userId: number, input: FlowInput): Promise<boolean> {
@@ -96,7 +98,8 @@ export class FlowService implements IFlowService {
         const resolvedBucketId = await this.resolveOwnedBucketId(userId, input.timeBucketId, input.code);
         if (resolvedBucketId == null) return false;
 
-        if (!(await this.ownsAllTags(userId, input.newTags))) return false;
+        const newTagIds = input.newTags == null ? null : normalizeTagIds(input.newTags);
+        if (!(await this.ownsAllTags(userId, newTagIds))) return false;
 
         const currentFlow = await this.flowRepository.getCurrentFlow(userId);
 
@@ -124,8 +127,8 @@ export class FlowService implements IFlowService {
                     time_bucket_id: resolvedBucketId,
                 });
 
-                if (input.newTags != null && input.newTags.length > 0) {
-                    await this.tagRepository.createFlowTags(currentFlow.id, input.newTags);
+                if (newTagIds != null && newTagIds.length > 0) {
+                    await this.tagRepository.createFlowTags(currentFlow.id, newTagIds);
                 }
             });
 
@@ -140,8 +143,8 @@ export class FlowService implements IFlowService {
                 start_time: input.startTime ?? Math.floor(Date.now() / 1000),
             });
 
-            if (input.newTags != null && input.newTags.length > 0) {
-                await this.tagRepository.createFlowTags(newFlowId, input.newTags);
+            if (newTagIds != null && newTagIds.length > 0) {
+                await this.tagRepository.createFlowTags(newFlowId, newTagIds);
             }
         });
 
@@ -154,7 +157,8 @@ export class FlowService implements IFlowService {
         const resolvedBucketId = await this.resolveOwnedBucketId(userId, input.timeBucketId, input.code);
         if (resolvedBucketId == null) return false;
 
-        if (!(await this.ownsAllTags(userId, input.newTags))) return false;
+        const replacementTagIds = input.newTags == null ? null : normalizeTagIds(input.newTags);
+        if (!(await this.ownsAllTags(userId, replacementTagIds))) return false;
 
         return await this.transactionManager.run(async () => {
             const updatedFlowId = await this.flowRepository.updateCurrentFlow(userId, {
@@ -165,16 +169,17 @@ export class FlowService implements IFlowService {
 
             if (updatedFlowId == null) return true;
 
-            if (input.startTime == null) {
-                if (input.newTags != null && input.newTags.length > 0) {
+            if (replacementTagIds != null) {
+                const currentFlowTags = await this.tagRepository.getFlowTagsByFlowId(updatedFlowId);
+                const currentTagIds = currentFlowTags.map((flowTag) => flowTag.tag_id);
+                const hasDuplicateCurrentTags = normalizeTagIds(currentTagIds).length !== currentTagIds.length;
+
+                if (hasDuplicateCurrentTags || !haveSameTagIds(currentTagIds, replacementTagIds)) {
                     await this.tagRepository.deleteFlowTagsByFlowId(updatedFlowId);
-                    await this.tagRepository.createFlowTags(updatedFlowId, input.newTags);
-                }
-            }
-            else {
-                if (input.newTags != null) {
-                    await this.tagRepository.deleteFlowTagsByFlowId(updatedFlowId);
-                    await this.tagRepository.createFlowTags(updatedFlowId, input.newTags);
+
+                    if (replacementTagIds.length > 0) {
+                        await this.tagRepository.createFlowTags(updatedFlowId, replacementTagIds);
+                    }
                 }
             }
 

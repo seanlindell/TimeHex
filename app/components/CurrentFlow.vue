@@ -81,8 +81,9 @@ import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import { haveSameTagIds } from "~/utils/tagIds";
 
-const { run, watchFetchError } = useApi();
+const { run, watchFetchError, notifyError } = useApi();
 
 const { data: buckets, error: bucketsError } = useFetch<Bucket[]>("/api/bucket/all");
 watchFetchError(bucketsError, "Couldn't load buckets");
@@ -100,11 +101,13 @@ watchFetchError(flowError, "Couldn't load current timer");
 const open = ref(false);
 const description = ref("");
 const updateSubmitted = ref(false);
+const suppressNextCloseUpdate = ref(false);
+const stopSubmitted = ref(false);
 const chosenTagIds = ref<number[]>([]);
 
 watch(data, (newData, _oldData) => {
 	description.value = newData?.Description ?? "";
-	chosenTagIds.value = newData?.Tags ?? [];
+	chosenTagIds.value = [...(newData?.Tags ?? [])];
 });
 
 watch(currentTab, (newTab, _oldTab) => {
@@ -114,18 +117,25 @@ watch(currentTab, (newTab, _oldTab) => {
 	}
 	else {
 		description.value = data.value?.Description ?? "";
-		chosenTagIds.value = data.value?.Tags ?? [];
+		chosenTagIds.value = [...(data.value?.Tags ?? [])];
 	}
 });
+
+watch([description, chosenTagIds], () => {
+	if (open.value && suppressNextCloseUpdate.value) {
+		suppressNextCloseUpdate.value = false;
+	}
+}, { deep: true });
 
 watch(open, (newOpen, _oldOpen) => {
 	if (
 		newOpen === false 
 		&& (
-			description.value !== data.value?.Description
-			|| chosenTagIds.value.length !== data.value?.Tags.length
+			description.value !== (data.value?.Description ?? "")
+			|| !haveSameTagIds(chosenTagIds.value, data.value?.Tags ?? [])
 		)
 		&& updateSubmitted.value === false
+		&& suppressNextCloseUpdate.value === false
 		&& currentTab.value == "1"
 	) {
 		updateTimerDescriptionOrTags(description.value, chosenTagIds.value);
@@ -134,6 +144,7 @@ watch(open, (newOpen, _oldOpen) => {
 		chosenTagIds.value = [];
 		description.value = "";
 		updateSubmitted.value = false;
+		suppressNextCloseUpdate.value = false;
 		currentTab.value = "0";
 	}
 });
@@ -177,70 +188,108 @@ const displayTime = computed(() => {
 async function startNewTimer(bucketId: number) {
 	updateSubmitted.value = true;
 
-	await run(async () => {
-		await $fetch<IActionResult<null>>("/api/flow/new", {
-			method: "POST",
-			body: {
-				timeBucketId: bucketId,
-				description: description.value,
-				newTags: chosenTagIds.value,
-			},
-		});
+	const success = await submitFlowAction(
+		"/api/flow/new",
+		{
+			timeBucketId: bucketId,
+			description: description.value,
+			newTags: chosenTagIds.value,
+		},
+		"Couldn't start timer",
+	);
 
+	if (success) {
 		open.value = false;
-
 		await refreshNuxtData();
-	}, { errorTitle: "Couldn't start timer" });
+	}
+	else {
+		updateSubmitted.value = false;
+	}
 }
 
 async function replaceTimerBucket(bucketId: number) {
 	updateSubmitted.value = true;
 
-	await run(async () => {
-		await $fetch<IActionResult<null>>("/api/flow/replace", {
-			method: "POST",
-			body: {
-				timeBucketId: bucketId,
-				description: description.value,
-				newTags: chosenTagIds.value,
-			},
-		});
+	const success = await submitFlowAction(
+		"/api/flow/replace",
+		{
+			timeBucketId: bucketId,
+			description: description.value,
+			newTags: chosenTagIds.value,
+		},
+		"Couldn't update timer",
+	);
 
+	if (success) {
 		open.value = false;
-
 		await refreshNuxtData();
-	}, { errorTitle: "Couldn't update timer" });
+	}
+	else {
+		updateSubmitted.value = false;
+		suppressNextCloseUpdate.value = true;
+	}
 }
 
 async function updateTimerDescriptionOrTags(description: string, tags: number[]) {
 	updateSubmitted.value = true;
 
-	await run(async () => {
-		await $fetch<IActionResult<null>>("/api/flow/replace", {
-			method: "POST",
-			body: {
-				timeBucketId: data?.value?.TimeBucketId,
-				description: description,
-				newTags: tags,
-			},
-		});
+	const success = await submitFlowAction(
+		"/api/flow/replace",
+		{
+			timeBucketId: data.value?.TimeBucketId,
+			description,
+			newTags: tags,
+		},
+		"Couldn't update timer",
+	);
 
+	if (success) {
 		await refreshNuxtData();
-	}, { errorTitle: "Couldn't update timer" });
+	}
+	else {
+		updateSubmitted.value = false;
+	}
+}
+
+async function submitFlowAction(
+	endpoint: string,
+	body: Record<string, unknown> | undefined,
+	errorTitle: string,
+): Promise<boolean | undefined> {
+	const response = await run(async () => {
+		return await $fetch<IActionResult<null>>(endpoint, {
+			method: "POST",
+			...(body == null ? {} : { body }),
+		});
+	}, { errorTitle });
+
+	if (response == null) return undefined;
+
+	if (!response.Success) {
+		notifyError(new Error(response.Message || "Please try again."), errorTitle);
+		return false;
+	}
+
+	return true;
 }
 
 async function stopFlow() {
+	if (stopSubmitted.value) return;
+
+	stopSubmitted.value = true;
 	updateSubmitted.value = true;
 
-	await run(async () => {
-		await $fetch<IActionResult<null>>("/api/flow/stop", {
-			method: "POST",
-		});
+	try {
+		const success = await submitFlowAction("/api/flow/stop", undefined, "Couldn't stop timer");
 
-		await refreshNuxtData();
-	}, { errorTitle: "Couldn't stop timer" });
-
-	updateSubmitted.value = false;
+		if (success !== undefined) {
+			await refreshNuxtData();
+		}
+	}
+	finally {
+		stopSubmitted.value = false;
+		updateSubmitted.value = false;
+	}
 }
 
 const borderStyle = computed(() => ({

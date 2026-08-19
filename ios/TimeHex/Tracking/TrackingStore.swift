@@ -194,21 +194,12 @@ final class TrackingStore {
     /// bucket, or whose description or tags need fixing. Nothing is saved as an
     /// entry and the elapsed time carries over.
     func adjustFlow(bucketId: Int, description: String, tagIds: [Int]) async {
-        let hadTags = !flow.tags.isEmpty
-
         let updated = await run(fallback: "Couldn't update the timer.") {
-            let result = try await self.client.replaceFlow(
+            try await self.client.replaceFlow(
                 bucketId: bucketId,
                 description: description,
                 tagIds: tagIds
-            )
-
-            // `flow/replace` ignores an empty `newTags` rather than treating it
-            // as "remove them all", so clearing needs its own call.
-            if result.success, tagIds.isEmpty, hadTags {
-                return try await self.client.clearFlowTags().outcome
-            }
-            return result.outcome
+            ).outcome
         }
 
         if updated {
@@ -234,10 +225,10 @@ final class TrackingStore {
 
     /// Applies a whole tag selection to the running flow.
     ///
-    /// Which endpoint does it depends on the delta, because none of them can do
-    /// every case: `flow/add-tag` can only add, `flow/clear-tags` can only
-    /// remove everything, and `flow/replace` can set an arbitrary non-empty set
-    /// but rewrites the flow's bucket and description on the way through.
+    /// Which endpoint it uses depends on the delta: `flow/add-tag` and
+    /// `flow/clear-tags` handle their focused cases without disturbing other
+    /// fields, while `flow/replace` sets an exact tag set but also rewrites the
+    /// flow's bucket and description.
     func setFlowTags(_ tagIds: [Int]) async {
         guard flow.isRunning else { return }
 

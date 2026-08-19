@@ -58,10 +58,9 @@ extension APIClient {
     /// nothing is saved as an entry. Use it to fix a flow started in the wrong
     /// bucket, or to change its description or tags.
     ///
-    /// Two server-side quirks the caller has to respect: `description` is
-    /// written as-is, so passing nil **clears** the flow's description; and an
-    /// empty `tagIds` leaves the existing tags alone rather than removing them
-    /// (`clearFlowTags` is the only way to remove them all).
+    /// `description` is written as-is, so passing nil **clears** the flow's
+    /// description. `tagIds` replaces the complete tag set, including when the
+    /// array is empty.
     @discardableResult
     func replaceFlow(
         bucketId: Int,

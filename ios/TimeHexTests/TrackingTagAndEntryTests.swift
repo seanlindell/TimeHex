@@ -9,11 +9,10 @@ import Testing
 
 /// Tag assignment on the running flow — #79.
 ///
-/// Worth its own suite because no single endpoint can set an arbitrary tag
-/// selection: `flow/add-tag` only adds, `flow/clear-tags` only removes
-/// everything, and `flow/replace` can set a non-empty set but rewrites the
-/// flow's bucket and description on the way through. These pin which one the
-/// store picks for each shape of change.
+/// Worth its own suite because the store picks the least disruptive endpoint
+/// for each delta: `flow/add-tag` only adds, `flow/clear-tags` only removes
+/// everything, and exact replacement also rewrites the flow's bucket and
+/// description. These pin which one it picks for each shape of change.
 @MainActor
 @Suite("Flow tags")
 struct FlowTagTests {
@@ -84,7 +83,7 @@ struct FlowTagTests {
         #expect(harness.api.requestCount == afterLoad)
     }
 
-    @Test("#75: clearing an adjusted flow's tags needs the extra clear-tags call")
+    @Test("clearing an adjusted flow's tags uses the exact replacement")
     func adjustWithNoTagsClearsThem() async {
         let harness = TrackingHarness(flowJSON: TrackingStub.runningFlow(tagIds: [3]))
         defer { harness.finish() }
@@ -92,9 +91,8 @@ struct FlowTagTests {
         await harness.store.load()
         await harness.store.adjustFlow(bucketId: 1, description: "Fixed", tagIds: [])
 
-        // `flow/replace` treats an empty `newTags` as "leave them alone".
         #expect(harness.requestPaths.contains("/api/flow/replace"))
-        #expect(harness.requestPaths.contains("/api/flow/clear-tags"))
+        #expect(!harness.requestPaths.contains("/api/flow/clear-tags"))
     }
 
     @Test("#75: adjusting with tags doesn't need the extra call")
