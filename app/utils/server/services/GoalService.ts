@@ -242,12 +242,14 @@ export class GoalService implements IGoalService {
     }
 
     async updateGoal(userId: number, goalId: number, input: GoalInput): Promise<GoalUpdateResult> {
-        if (!isHexColor(input.color))
-            return { success: false, error: "Color must be a hex value such as #4f46e5." };
-
         const existingGoal = await this.goalRepository.getGoalByIdUnscoped(goalId);
         if (existingGoal == null || existingGoal.user_id !== userId)
             return { success: false, error: "Goal not found or not authorized." };
+
+        // The goal's own color is allowed back unchanged; see
+        // BucketService.updateBucket for why old rows keep working.
+        if (!isHexColor(input.color) && input.color !== existingGoal.color)
+            return { success: false, error: "Color must be a hex value such as #4f46e5." };
 
         if (!(await this.ownsAllBuckets(userId, input.buckets)))
             return { success: false, error: "Goal not found or not authorized." };

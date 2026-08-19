@@ -107,6 +107,16 @@ describe("TagService", () => {
 			expect(tagRepository.updateTag).not.toHaveBeenCalled();
 		});
 
+		// Rows written before the check are not rewritten, so renaming one has to
+		// keep working even though its stored color would be refused today.
+		it("accepts the stored color back unchanged", async () => {
+			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue({ ...repoTag(1), color: "#f4a2b" });
+			vi.mocked(tagRepository.updateTag).mockResolvedValue(true);
+
+			expect(await service.updateTag(1, 7, "New", "NEW", "#f4a2b")).toBe(true);
+			expect(tagRepository.updateTag).toHaveBeenCalledWith(1, { name: "New", code: "NEW", color: "#f4a2b" });
+		});
+
 		// The edit endpoint's fields are all optional; an omitted color means
 		// "leave it alone", not "store nothing".
 		it("keeps the stored color when none is sent", async () => {

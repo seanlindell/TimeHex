@@ -94,11 +94,14 @@ export class BucketService implements IBucketService {
         });
     }
 
+    // The color already in the row is allowed back unchanged: rows written
+    // before the format was checked are not rewritten, so a client that reads
+    // one and posts it back alongside a new name is renaming, not writing a bad
+    // color, and refusing it would strand the record.
     async updateBucket(bucketId: number, userId: number, name: string, code: string, color: string): Promise<boolean> {
-        if (!isHexColor(color)) return false;
-
         const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
         if (existingBucket == null || existingBucket.user_id !== userId) return false;
+        if (!isHexColor(color) && color !== existingBucket.color) return false;
 
         return await this.bucketRepository.updateBucket(bucketId, {
             name: name,

@@ -366,6 +366,16 @@ describe("GoalService", () => {
 			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
 		});
 
+		// Rows written before the check are not rewritten, so editing one has to
+		// keep working even though its stored color would be refused today.
+		it("accepts the goal's own color back unchanged", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ color: "#f4a2b" }));
+			vi.mocked(goalRepository.createGoal).mockResolvedValue(60);
+
+			expect(await service.updateGoal(7, 1, { ...goalInput, color: "#f4a2b" })).toEqual({ success: true, error: null });
+			expect(goalRepository.createGoal).toHaveBeenCalledWith(expect.objectContaining({ color: "#f4a2b" }));
+		});
+
 		it("rejects the edit when some requested buckets do not belong to the user", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal());
 			vi.mocked(bucketRepository.getBucketsByIds).mockResolvedValue([]); // requested [10, 11] but none resolved

@@ -55,9 +55,10 @@ nonisolated enum CodeRules {
 /// escape hatch next to it.
 ///
 /// The stored value stays a string rather than becoming a `Color` because that
-/// is what the API round-trips, and because a color the web wrote may not parse
-/// at all (see `Color(hex:)`) — in that case the well shows the fallback and
-/// picking anything replaces the bad value.
+/// is what the API round-trips. A color the web wrote before it padded its
+/// random hex may not parse at all (see `Color(hex:)`); the field swaps that
+/// for a readable one on appear, so the well shows a real color and the save
+/// carries one the API accepts rather than handing the bad string back.
 struct ColorField: View {
     @Binding var colorHex: String
 
@@ -77,6 +78,11 @@ struct ColorField: View {
             }
             .buttonStyle(.bordered)
             .font(.footnote)
+        }
+        .onAppear {
+            if Color(hex: colorHex) == nil {
+                colorHex = Color.randomBucketHex()
+            }
         }
     }
 }

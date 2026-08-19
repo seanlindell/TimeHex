@@ -158,6 +158,16 @@ describe("BucketService", () => {
 			expect(await service.updateBucket(1, 7, "New", "N", "#f4a2b")).toBe(false);
 			expect(bucketRepository.updateBucket).not.toHaveBeenCalled();
 		});
+
+		// Rows written before the check are not rewritten, so renaming one has to
+		// keep working even though its stored color would be refused today.
+		it("accepts the stored color back unchanged", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), color: "#f4a2b" });
+			vi.mocked(bucketRepository.updateBucket).mockResolvedValue(true);
+
+			expect(await service.updateBucket(1, 7, "New", "N", "#f4a2b")).toBe(true);
+			expect(bucketRepository.updateBucket).toHaveBeenCalledWith(1, { name: "New", code: "N", color: "#f4a2b" });
+		});
 	});
 
 	describe("deleteBucket", () => {
