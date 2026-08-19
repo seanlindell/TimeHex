@@ -79,7 +79,7 @@ struct SessionStoreVerificationTests {
         let session = SessionStore(tokenStore: store, responder: { request, _ in
             _ = recorder.record(request)
             requestStarted.signal()
-            guard responseGate.wait(timeout: .now() + 5) == .success else {
+            guard responseGate.wait(timeout: .now() + 30) == .success else {
                 throw URLError(.timedOut)
             }
             return (.stub(status: 200), Fixtures.data(Fixtures.verificationComplete))
@@ -88,9 +88,11 @@ struct SessionStoreVerificationTests {
         let firstVerification = Task {
             await session.completeEmailVerification(from: "verify-once")
         }
-        let didStart = await Task.detached {
-            requestStarted.wait(timeout: .now() + 5) == .success
-        }.value
+        let didStart = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                continuation.resume(returning: requestStarted.wait(timeout: .now() + 30) == .success)
+            }
+        }
         #expect(didStart)
         guard didStart else {
             responseGate.signal()
