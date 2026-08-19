@@ -33,7 +33,7 @@ import type { Tag } from '~~/shared/types/service/Tag';
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 import { UColorPicker, UFormField } from '#components'
-import { randomHexColor } from '~~/shared/utils/color'
+import { isHexColor, randomHexColor } from '~~/shared/utils/color'
 
 const loading = ref(false);
 const submitting = ref(false);
@@ -132,7 +132,10 @@ onMounted(async () => {
 		formState.id = rawData.Id;
 		formState.name = rawData.Name;
 		formState.code = rawData.Code;
-		formState.color = rawData.Color;
+		// A color stored before the random one was padded can be too short to be
+		// a color at all. Nothing rewrote those rows, but the form has to open on
+		// something the picker can show and the API will take back.
+		formState.color = isHexColor(rawData.Color) ? rawData.Color : randomHexColor();
 	}, { pending: loading, errorTitle: "Couldn't load tag" });
 });
 
