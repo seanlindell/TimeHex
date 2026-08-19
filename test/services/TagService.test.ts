@@ -67,6 +67,11 @@ describe("TagService", () => {
 			expect(tagRepository.createTag).toHaveBeenCalledTimes(1);
 			expect(tagRepository.createTag).toHaveBeenCalledWith({ name: "Work", code: "WOR", color: "#f00", user_id: 7 });
 		});
+
+		it("rejects a color CSS cannot read", async () => {
+			expect(await service.createTag(7, "Work", "WOR", "#f4a2b")).toBe(false);
+			expect(tagRepository.createTag).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("updateTag", () => {
@@ -93,6 +98,33 @@ describe("TagService", () => {
 			expect(result).toBe(true);
 			expect(tagRepository.updateTag).toHaveBeenCalledTimes(1);
 			expect(tagRepository.updateTag).toHaveBeenCalledWith(1, { name: "New", code: "NEW", color: "#0f0" });
+		});
+
+		it("rejects a color CSS cannot read", async () => {
+			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue(repoTag(1));
+
+			expect(await service.updateTag(1, 7, "New", "NEW", "#f4a2b")).toBe(false);
+			expect(tagRepository.updateTag).not.toHaveBeenCalled();
+		});
+
+		// Rows written before the check are not rewritten, so renaming one has to
+		// keep working even though its stored color would be refused today.
+		it("accepts the stored color back unchanged", async () => {
+			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue({ ...repoTag(1), color: "#f4a2b" });
+			vi.mocked(tagRepository.updateTag).mockResolvedValue(true);
+
+			expect(await service.updateTag(1, 7, "New", "NEW", "#f4a2b")).toBe(true);
+			expect(tagRepository.updateTag).toHaveBeenCalledWith(1, { name: "New", code: "NEW", color: "#f4a2b" });
+		});
+
+		// The edit endpoint's fields are all optional; an omitted color means
+		// "leave it alone", not "store nothing".
+		it("keeps the stored color when none is sent", async () => {
+			vi.mocked(tagRepository.getTagByIdUnscoped).mockResolvedValue(repoTag(1));
+			vi.mocked(tagRepository.updateTag).mockResolvedValue(true);
+
+			expect(await service.updateTag(1, 7, "New", "NEW")).toBe(true);
+			expect(tagRepository.updateTag).toHaveBeenCalledWith(1, { name: "New", code: "NEW", color: repoTag(1).color });
 		});
 	});
 

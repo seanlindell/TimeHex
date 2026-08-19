@@ -117,6 +117,13 @@ describe("BucketService", () => {
 			expect(result).toBe(true);
 			expect(bucketRepository.createBucket).toHaveBeenCalledWith({ name: "Work", code: "W", color: "#f00", user_id: 7 });
 		});
+
+		// A five-digit hex is what the web forms used to generate; CSS ignores
+		// it, so it is rejected rather than stored.
+		it("rejects a color CSS cannot read", async () => {
+			expect(await service.createBucket(7, "Work", "W", "#f4a2b")).toBe(false);
+			expect(bucketRepository.createBucket).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("updateBucket", () => {
@@ -143,6 +150,23 @@ describe("BucketService", () => {
 			expect(result).toBe(true);
 			expect(bucketRepository.updateBucket).toHaveBeenCalledTimes(1);
 			expect(bucketRepository.updateBucket).toHaveBeenCalledWith(1, { name: "New", code: "N", color: "#0f0" });
+		});
+
+		it("rejects a color CSS cannot read", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(repoBucket(1));
+
+			expect(await service.updateBucket(1, 7, "New", "N", "#f4a2b")).toBe(false);
+			expect(bucketRepository.updateBucket).not.toHaveBeenCalled();
+		});
+
+		// Rows written before the check are not rewritten, so renaming one has to
+		// keep working even though its stored color would be refused today.
+		it("accepts the stored color back unchanged", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), color: "#f4a2b" });
+			vi.mocked(bucketRepository.updateBucket).mockResolvedValue(true);
+
+			expect(await service.updateBucket(1, 7, "New", "N", "#f4a2b")).toBe(true);
+			expect(bucketRepository.updateBucket).toHaveBeenCalledWith(1, { name: "New", code: "N", color: "#f4a2b" });
 		});
 	});
 

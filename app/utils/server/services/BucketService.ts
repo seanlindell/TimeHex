@@ -10,6 +10,7 @@ import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecordRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { IBucketService } from "./interfaces/IBucketService";
+import { isHexColor } from "~~/shared/utils/color";
 
 interface BucketServiceDependencies {
   bucketRepository: IBucketRepository;
@@ -79,7 +80,12 @@ export class BucketService implements IBucketService {
         return bucket == null ? null : this.toServiceModel(bucket);
     }
 
+    // Colors reach a stylesheet unparsed, so their format is the server's
+    // business rather than each client's: a value CSS cannot read is rejected
+    // at the door instead of being stored and silently rendering as nothing.
     async createBucket(userId: number, name: string, code: string, color: string): Promise<boolean> {
+        if (!isHexColor(color)) return false;
+
         return await this.bucketRepository.createBucket({
             name: name,
             code: code,
@@ -88,9 +94,14 @@ export class BucketService implements IBucketService {
         });
     }
 
+    // The color already in the row is allowed back unchanged: rows written
+    // before the format was checked are not rewritten, so a client that reads
+    // one and posts it back alongside a new name is renaming, not writing a bad
+    // color, and refusing it would strand the record.
     async updateBucket(bucketId: number, userId: number, name: string, code: string, color: string): Promise<boolean> {
         const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
         if (existingBucket == null || existingBucket.user_id !== userId) return false;
+        if (!isHexColor(color) && color !== existingBucket.color) return false;
 
         return await this.bucketRepository.updateBucket(bucketId, {
             name: name,

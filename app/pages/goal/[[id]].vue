@@ -92,6 +92,7 @@ import type { GoalRange } from "~~/shared/types/service/GoalRange";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
+import { isHexColor, randomHexColor } from "~~/shared/utils/color";
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -280,7 +281,7 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 });
 
 function setRandomColor() {
-	formState.color = "#" + Math.floor(Math.random() * 16777215).toString(16);
+	formState.color = randomHexColor();
 }
 
 async function deleteGoal() {
@@ -322,7 +323,10 @@ onMounted(() => run(async () => {
 	formState.id = currentGoal.Id;
 	formState.name = currentGoal.Name;
 	formState.code = currentGoal.Code;
-	formState.color = currentGoal.Color;
+	// A color stored before the random one was padded can be too short to be a
+	// color at all. Nothing rewrote those rows, but the form has to open on
+	// something the picker can show and the API will take back.
+	formState.color = isHexColor(currentGoal.Color) ? currentGoal.Color : randomHexColor();
 	formState.weight = currentGoal.Weight;
 	formState.favorite = currentGoal.Favorite;
 	formState.buckets = currentGoal.Buckets;
