@@ -13,6 +13,7 @@ import type { IEntryRepository } from "../repositories/interfaces/IEntryReposito
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
+import { isHexColor } from "~~/shared/utils/color";
 import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
 
@@ -205,6 +206,7 @@ export class GoalService implements IGoalService {
     }
 
     async createGoal(userId: number, input: GoalInput): Promise<boolean> {
+        if (!isHexColor(input.color)) return false;
         if (!(await this.ownsAllBuckets(userId, input.buckets))) return false;
 
         await this.transactionManager.run(async () => {
@@ -240,6 +242,9 @@ export class GoalService implements IGoalService {
     }
 
     async updateGoal(userId: number, goalId: number, input: GoalInput): Promise<GoalUpdateResult> {
+        if (!isHexColor(input.color))
+            return { success: false, error: "Color must be a hex value such as #4f46e5." };
+
         const existingGoal = await this.goalRepository.getGoalByIdUnscoped(goalId);
         if (existingGoal == null || existingGoal.user_id !== userId)
             return { success: false, error: "Goal not found or not authorized." };

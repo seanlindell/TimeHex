@@ -33,6 +33,7 @@ import type { Tag } from '~~/shared/types/service/Tag';
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 import { UColorPicker, UFormField } from '#components'
+import { randomHexColor } from '~~/shared/utils/color'
 
 const loading = ref(false);
 const submitting = ref(false);
@@ -98,7 +99,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 }
 
 function setRandomColor() {
-	formState.color = "#" + Math.floor(Math.random() * 16777215).toString(16);
+	formState.color = randomHexColor();
 }
 
 async function deleteTag() {

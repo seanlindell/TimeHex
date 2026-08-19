@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-09</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-18</div>
 		</div>
 
 		<UAlert
@@ -813,14 +813,14 @@ const bucketTotalShape = `{
 const bucketCreateShape = `{
   name: string
   code: string
-  color: string
+  color: string           // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
 }`;
 
 const bucketEditShape = `{
   id: number
   name: string
   code: string
-  color: string
+  color: string           // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
 }`;
 
 const idShape = `{
@@ -958,14 +958,14 @@ const tagShape = `{
 const tagCreateShape = `{
   name: string
   code: string
-  color: string
+  color: string           // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
 }`;
 
 const tagEditShape = `{
   id: number
   name?: string
   code?: string
-  color?: string
+  color?: string          // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
 }`;
 
 const flowAddTagShape = `{
@@ -1057,7 +1057,7 @@ const goalRangeInputShape = `{
 const goalCreateShape = `{
   name: string
   code: string
-  color: string
+  color: string              // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
   weight: number
   favorite: boolean
   buckets: number[]          // Bucket IDs
@@ -1070,7 +1070,7 @@ const goalEditShape = `{
   id: number
   name: string
   code: string
-  color: string
+  color: string              // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
   weight: number
   favorite: boolean
   buckets: number[]          // Bucket IDs

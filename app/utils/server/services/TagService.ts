@@ -2,6 +2,7 @@ import type { Tag } from "~~/shared/types/service/Tag";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ITagService } from "./interfaces/ITagService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
+import { isHexColor } from "~~/shared/utils/color";
 
 interface TagServiceDependencies {
   tagRepository: ITagRepository;
@@ -44,6 +45,8 @@ export class TagService implements ITagService {
     }
 
     async createTag(userId: number, name: string, code: string, color: string): Promise<boolean> {
+        if (!isHexColor(color)) return false;
+
         return await this.tagRepository.createTag({
             name: name,
             code: code,
@@ -52,7 +55,11 @@ export class TagService implements ITagService {
         });
     }
 
-    async updateTag(tagId: number, userId: number, name: string, code: string, color: string): Promise<boolean> {
+    // An omitted color keeps the stored one, like the other two fields, so only
+    // a color the caller actually sent is checked.
+    async updateTag(tagId: number, userId: number, name?: string, code?: string, color?: string): Promise<boolean> {
+        if (color != null && !isHexColor(color)) return false;
+
         const existingTag = await this.tagRepository.getTagByIdUnscoped(tagId);
         if (existingTag == null || existingTag.user_id !== userId) return false;
 

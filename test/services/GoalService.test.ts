@@ -331,6 +331,13 @@ describe("GoalService", () => {
 			});
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 		});
+
+		// A five-digit hex is what the web forms used to generate; CSS ignores
+		// it, so it is rejected rather than stored.
+		it("rejects a color CSS cannot read", async () => {
+			expect(await service.createGoal(7, { ...goalInput, color: "#f4a2b" })).toBe(false);
+			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("updateGoal", () => {
@@ -344,6 +351,17 @@ describe("GoalService", () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(null);
 
 			expect(await service.updateGoal(7, 1, goalInput)).toEqual({ success: false, error: "Goal not found or not authorized." });
+			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
+		});
+
+		it("rejects a color CSS cannot read, and says so", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal());
+
+			expect(await service.updateGoal(7, 1, { ...goalInput, color: "#f4a2b" })).toEqual({
+				success: false,
+				error: "Color must be a hex value such as #4f46e5.",
+			});
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
 			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
 		});

@@ -7,7 +7,8 @@ export interface ITagService {
 
   createTag(userId: number, name: string, code: string, color: string): Promise<boolean>;
 
-  updateTag(tagId: number, userId: number, name: string, code: string, color: string): Promise<boolean>;
+  /** Every field is optional; an omitted one keeps the stored value. */
+  updateTag(tagId: number, userId: number, name?: string, code?: string, color?: string): Promise<boolean>;
 
   deleteTag(tagId: number, userId: number): Promise<boolean>;
 }

@@ -19,11 +19,13 @@ extension Color {
     ///
     /// Returns nil for anything else, which is what CSS does too: an invalid
     /// hex is simply ignored and the element keeps its inherited color. That
-    /// case is reachable in real data — the "Random Color" button on the web
-    /// bucket form builds a string with
+    /// case is still reachable in real data: the web's "Random Color" button
+    /// used to build its string with
     /// `Math.floor(Math.random() * 16777215).toString(16)`, which drops leading
-    /// zeros and so produces a 5-digit (invalid) hex roughly one time in 16.
-    /// Callers should fall back to a theme color rather than showing black.
+    /// zeros and so produced a 5-digit (invalid) hex roughly one time in 16.
+    /// New colors are padded and the API now rejects unreadable ones, but rows
+    /// written before that were never rewritten. Callers should fall back to a
+    /// theme color rather than showing black.
     init?(hex: String?) {
         guard let hex else { return nil }
 
@@ -77,8 +79,8 @@ extension Color {
     /// Lower-case `#rrggbb`, which is what the management forms store.
     ///
     /// Always six digits and always prefixed, so the value round-trips through
-    /// `Color(hex:)` and through the web's color input — unlike the web's own
-    /// "Random Color" button, which can emit an invalid five-digit string.
+    /// `Color(hex:)`, through the web's color input, and past the API's own
+    /// check on the format.
     /// Colors from a `ColorPicker` can be outside sRGB (the wheel works in
     /// extended sRGB), so each component is clamped rather than wrapped.
     var hexString: String {

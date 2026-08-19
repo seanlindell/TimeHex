@@ -92,6 +92,7 @@ import type { GoalRange } from "~~/shared/types/service/GoalRange";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
+import { randomHexColor } from "~~/shared/utils/color";
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -280,7 +281,7 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 });
 
 function setRandomColor() {
-	formState.color = "#" + Math.floor(Math.random() * 16777215).toString(16);
+	formState.color = randomHexColor();
 }
 
 async function deleteGoal() {
