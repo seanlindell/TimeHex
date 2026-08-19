@@ -49,7 +49,8 @@ inside it.
 ```
 TimeHex/                 the app target
   App/           RootView (auth gate), the tab shell, the Siri phrase list
-  Auth/          SessionStore, sign-in screen, Sign in with Apple
+  Auth/          SessionStore, sign-in screen, Sign in with Apple, the server
+                 picker
   Intents/       BucketEntity and the intents Siri and Shortcuts use
   Networking/    Reachability (NetworkMonitor)
   Timezone/      Account-timezone store, day-boundary math, mismatch prompt
@@ -65,7 +66,8 @@ TimeHex/                 the app target
 
 TimeHexShared/           compiled into BOTH targets
   Models/        Codable mirrors of the API's view/service models
-  Networking/    APIClient, typed errors, environment config, endpoint methods
+  Networking/    APIClient, typed errors, the server picker's address parsing,
+                 reachability probe and stored selection, endpoint methods
   Auth/          Keychain device-token storage (shared access group)
   DesignSystem/  Theme tokens, colour parsing, duration/gradient formatting
   Intents/       The intents widget buttons run
@@ -88,25 +90,88 @@ Compiling one into both bundles stops the system registering it at all, and
 every intent that takes it fails with "could not run because an internal error
 occurred". Widget buttons use intents whose parameters are primitives.
 
-## Talking to a local server
+## Choosing a server
 
-Debug builds default to `http://localhost:3000`, so `pnpm dev` in the repo root
-is all a simulator needs (loopback requires no App Transport Security
-exception). A physical device can't reach the Mac's loopback — point
-`APIEnvironment.custom` at the Mac's LAN address instead.
+TimeHex is self-hostable, so the server is a user setting rather than a build
+constant — **in release builds too**. The picker is on the sign-in screen (under
+"Server: …") and in Settings, and both show the current address, because on a
+self-hosted instance "wrong password" and "right password, wrong server" look
+identical from the sign-in form.
+
+- **The default is `https://timehex.net`** — nothing is stored until someone
+  chooses otherwise, so the hosted app keeps following it, and so would a future
+  change of address.
+- **The address is validated, then probed** before anything is saved: a bare
+  host gets `https://`, trailing slashes and query strings are trimmed, and
+  `GET /api/auth/signup` has to answer as TimeHex. Unreachable hosts and hosts
+  that answer with something else are reported differently, because only one of
+  them is worth retrying.
+- **HTTPS is required off the local network.** `NSAllowsLocalNetworking`
+  (`TimeHex/Info.plist`) lets plain HTTP reach loopback, `.local`, unqualified
+  names, and the private IPv4 ranges, which covers a LAN box; App Transport
+  Security still refuses `http://` to a public host, and the picker says so
+  rather than letting it time out.
+- **Switching servers signs you out**, after a confirmation. The device token
+  was minted by the server being left, and the cached widget snapshot and Live
+  Activity belong to that account.
+- The choice lives in the App Group (`ServerSelection`), so the widget
+  extension and the App Intents follow the app rather than keeping their own
+  idea of where the account is.
+
+`APIEnvironment.default` resolves all of that; nothing should hardcode a base
+URL.
+
+### Local development
+
+Debug builds fall back to `http://localhost:3000` when no server has been
+chosen, so `pnpm dev` in the repo root is all a simulator needs. A physical
+device can't reach the Mac's loopback — enter the Mac's LAN address in the
+picker instead.
 
 Development verification emails use an `https://localhost:3000` link because
 the browser auth flow is normally tested with `pnpm ssl-dev`. When the iOS app
 is pointed at the plain-HTTP `pnpm dev` server, paste that complete link into
 the verification screen; the app extracts the token without opening the URL.
 
+## Building a fork
+
+Signing identity lives in [`Config/TimeHex.xcconfig`](Config/TimeHex.xcconfig),
+not in `project.pbxproj`. To build under your own Apple Developer account, copy
+the example and change **two values**:
+
+```bash
+cd ios
+cp Config/Local.xcconfig.example Config/Local.xcconfig
+```
+
+| Value | What to put there |
+|---|---|
+| `TIMEHEX_DEVELOPMENT_TEAM` | Your 10-character team ID (Apple Developer portal → Membership) |
+| `TIMEHEX_BUNDLE_ID_PREFIX` | A reverse-DNS prefix you own, e.g. `com.example.timehex` — bundle IDs are globally unique, so `net.timehex` won't register under your team |
+
+`Config/Local.xcconfig` is gitignored and is included at the end of
+`TimeHex.xcconfig`, so its assignments win without touching a tracked file. The
+widget extension, both test targets, the App Group, and the keychain access
+group are all derived from those two values — nothing else needs editing.
+
+A fork pointing the app at its own server also wants `TIMEHEX_ASSOCIATED_DOMAIN`
+(see "Choosing a server" above for the runtime half of that).
+
 ## Identifiers & capabilities
 
-- Bundle ID: `net.timehex.app` (registered in the Apple Developer portal; never change it)
+Every identifier below is derived from the two xcconfig values; the defaults are:
+
+- Bundle ID: `net.timehex.app` (registered in the Apple Developer portal; never change it for the shipping app)
 - Widget extension bundle ID: `net.timehex.app.widgets`
 - App Group: `group.net.timehex.app` — the widgets' cached snapshot and the bucket recents
 - Keychain access group: `$(AppIdentifierPrefix)net.timehex.app` — the device token, so the widget can authenticate as the same device
 - Associated Domain: `applinks:timehex.net` — opens `/verifyemail` links from signup emails in the app
+
+The App Group and the keychain group reach Swift through `Info.plist` entries
+(`TimeHexAppGroupIdentifier`, `TimeHexKeychainAccessGroup`) that `AppGroup` reads
+at runtime, because the same strings have to be signed into the entitlements and
+a build setting isn't readable from code. Change them in the xcconfig and both
+sides move together.
 
 The App Group and Keychain Sharing entitlements are on both targets; Associated
 Domains is app-only. Simulator builds don't need anything set up for them, but

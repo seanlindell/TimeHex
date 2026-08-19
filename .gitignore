@@ -45,3 +45,7 @@ xcuserdata/
 *.xcresult
 ios/DerivedData/
 ios/build/
+
+# Per-developer signing identity (team ID, bundle-ID prefix); see
+# ios/Config/Local.xcconfig.example
+ios/Config/Local.xcconfig

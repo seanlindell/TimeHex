@@ -16,6 +16,7 @@ struct SignInView: View {
     /// Held across the Apple ceremony so the raw value can be posted afterwards.
     @State private var appleRawNonce = ""
     @State private var isShowingSignup = false
+    @State private var isShowingServerPicker = false
     @FocusState private var focusedField: Field?
     @Environment(\.colorScheme) private var colorScheme
 
@@ -54,6 +55,7 @@ struct SignInView: View {
                 divider
                 appleButton
                 signupFooter
+                serverFooter
             }
             .padding(Theme.Metrics.contentPadding)
             .frame(maxWidth: 420)
@@ -64,7 +66,7 @@ struct SignInView: View {
         .sheet(isPresented: $isShowingSignup) {
             SignupView(session: session)
         }
-        .task {
+        .task(id: session.environment) {
             if session.signupAvailability == .checking {
                 await session.loadSignupAvailability()
             }
@@ -179,6 +181,29 @@ struct SignInView: View {
         }
         .multilineTextAlignment(.center)
         .padding(.top, 8)
+    }
+
+    /// Which server these credentials will be sent to. Always visible, because
+    /// on a self-hosted instance "wrong password" and "right password, wrong
+    /// server" look identical from here.
+    private var serverFooter: some View {
+        Button {
+            session.resetSignup()
+            isShowingServerPicker = true
+        } label: {
+            Label("Server: \(session.environment.displayName)", systemImage: "server.rack")
+                .font(.caption)
+                .foregroundStyle(Theme.Colors.tertiaryLabel)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
+        .accessibilityHint("Change which TimeHex server the app connects to")
+        // Attached here rather than beside the signup sheet: SwiftUI honours
+        // only the last `.sheet` applied to a given view, so two on the same
+        // one would leave this button doing nothing.
+        .sheet(isPresented: $isShowingServerPicker) {
+            ServerPickerView(session: session)
+        }
     }
 
     private func submit() {

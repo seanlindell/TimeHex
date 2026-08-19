@@ -49,6 +49,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A6C0F1600000000000000001 /* TimeHex.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = TimeHex.xcconfig; sourceTree = "<group>"; };
+		A6C0F1600000000000000002 /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = Local.xcconfig.example; sourceTree = "<group>"; };
 		A69565783002BBDA008BD84F /* TimeHex.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TimeHex.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A69565853002BBDC008BD84F /* TimeHexTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TimeHexTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A695658F3002BBDC008BD84F /* TimeHexUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TimeHexUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -56,6 +58,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A6C0F1600000000000000020 /* Exceptions for "TimeHex" folder in "TimeHex" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A69565773002BBDA008BD84F /* TimeHex */;
+		};
 		A6E00001000000000000000F /* Exceptions for "TimeHexWidgets" folder in "TimeHexWidgets" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -68,6 +77,9 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A695657A3002BBDA008BD84F /* TimeHex */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A6C0F1600000000000000020 /* Exceptions for "TimeHex" folder in "TimeHex" target */,
+			);
 			path = TimeHex;
 			sourceTree = "<group>";
 		};
@@ -131,6 +143,7 @@
 		A695656F3002BBDA008BD84F = {
 			isa = PBXGroup;
 			children = (
+				A6C0F1600000000000000010 /* Config */,
 				A695657A3002BBDA008BD84F /* TimeHex */,
 				A6E000010000000000000002 /* TimeHexShared */,
 				A6E000010000000000000003 /* TimeHexWidgets */,
@@ -138,6 +151,15 @@
 				A69565923002BBDC008BD84F /* TimeHexUITests */,
 				A69565793002BBDA008BD84F /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		A6C0F1600000000000000010 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A6C0F1600000000000000001 /* TimeHex.xcconfig */,
+				A6C0F1600000000000000002 /* Local.xcconfig.example */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		A69565793002BBDA008BD84F /* Products */ = {
@@ -379,6 +401,7 @@
 /* Begin XCBuildConfiguration section */
 		A69565973002BBDC008BD84F /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A6C0F1600000000000000001 /* TimeHex.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -412,7 +435,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 37M9PR6SUF;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -443,6 +466,7 @@
 		};
 		A69565983002BBDC008BD84F /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A6C0F1600000000000000001 /* TimeHex.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -476,7 +500,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 37M9PR6SUF;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -506,9 +530,10 @@
 				CODE_SIGN_ENTITLEMENTS = TimeHex/TimeHex.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 37M9PR6SUF;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TimeHex/Info.plist;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -520,7 +545,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = net.timehex.app;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_APP_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -540,9 +565,10 @@
 				CODE_SIGN_ENTITLEMENTS = TimeHex/TimeHex.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 37M9PR6SUF;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TimeHex/Info.plist;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -554,7 +580,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = net.timehex.app;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_APP_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -572,11 +598,11 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 37M9PR6SUF;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = net.timehex.TimeHexTests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_TESTS_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -594,11 +620,11 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 37M9PR6SUF;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = net.timehex.TimeHexTests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_TESTS_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -615,10 +641,10 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 37M9PR6SUF;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = net.timehex.TimeHexUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_UI_TESTS_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -635,10 +661,10 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 37M9PR6SUF;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = net.timehex.TimeHexUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_UI_TESTS_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -657,7 +683,7 @@
 				CODE_SIGN_ENTITLEMENTS = TimeHexWidgets/TimeHexWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 37M9PR6SUF;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TimeHexWidgets/Info.plist;
@@ -668,7 +694,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = net.timehex.app.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_WIDGETS_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -688,7 +714,7 @@
 				CODE_SIGN_ENTITLEMENTS = TimeHexWidgets/TimeHexWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 37M9PR6SUF;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TimeHexWidgets/Info.plist;
@@ -699,7 +725,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = net.timehex.app.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_WIDGETS_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
