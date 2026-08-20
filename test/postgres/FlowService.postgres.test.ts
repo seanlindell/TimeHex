@@ -218,7 +218,8 @@ describeWithDatabase("FlowService against PostgreSQL", () => {
 
 			const { readFile } = await import("node:fs/promises");
 			const { and, eq, sql } = await import("drizzle-orm");
-			const { timeFlows, timeEntries, tags, flowTags, entryTags } = await import("~~/shared/db/schema");
+			const { timeFlows, timeEntries, tags, flowTags, entryTags, timeGoals, dayRecords, dayRecordGoalInstances } =
+				await import("~~/shared/db/schema");
 
 			await db.execute(sql`drop index "time_flows_user_id_unique"`);
 
@@ -228,6 +229,25 @@ describeWithDatabase("FlowService against PostgreSQL", () => {
 				.returning({ id: tags.id });
 
 			// Three running flows for one account: two stale, one current.
+			// A cached percentage for a day the banked entries will land on.
+			// `DayRecordService.resolveDayRecord` serves a past day's cached row
+			// whenever it is non-null, so leaving these behind would keep
+			// reporting numbers computed before the migration added that time.
+			const [goal] = await db
+				.insert(timeGoals)
+				.values({ name: "Focus", code: "F", color: "#123456", user_id: userId, favorite: false })
+				.returning({ id: timeGoals.id });
+			const [cachedDay] = await db
+				.insert(dayRecords)
+				.values({ user_id: userId, date: "1970-01-01", cached_percentage: "0", last_updated: "1970-01-01" })
+				.returning({ id: dayRecords.id });
+			await db.insert(dayRecordGoalInstances).values({
+				day_record_id: cachedDay!.id,
+				time_goal_id: goal!.id,
+				last_updated: "1970-01-01",
+				duration: 0,
+			});
+
 			const duplicates = await db
 				.insert(timeFlows)
 				.values([
@@ -267,6 +287,13 @@ describeWithDatabase("FlowService against PostgreSQL", () => {
 			expect(movedTags).toHaveLength(1);
 			expect(await db.select().from(flowTags).where(eq(flowTags.flow_id, oldest.id))).toHaveLength(0);
 
+			// The derived day-record cache for this account is gone, so the days
+			// the banked entries fall on are recomputed on the next read rather
+			// than served from a percentage that predates them.
+			expect(await db.select().from(dayRecords).where(eq(dayRecords.user_id, userId))).toHaveLength(0);
+			expect(await db.select().from(dayRecordGoalInstances).where(eq(dayRecordGoalInstances.time_goal_id, goal!.id)))
+				.toHaveLength(0);
+
 			// The index the migration exists to create is back in place.
 			const { FlowRepository } = await import("~~/app/utils/server/repositories/FlowRepository");
 			expect(await new FlowRepository().createFlow({
@@ -278,6 +305,7 @@ describeWithDatabase("FlowService against PostgreSQL", () => {
 
 			await db.delete(entryTags).where(eq(entryTags.entry_id, banked[0]!.id));
 			await db.delete(tags).where(eq(tags.user_id, userId));
+			await db.delete(timeGoals).where(eq(timeGoals.user_id, userId));
 		}, 30_000);
 	});
 });

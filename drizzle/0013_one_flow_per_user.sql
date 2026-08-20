@@ -18,6 +18,7 @@ DO $$
 DECLARE
 	duplicate_flow RECORD;
 	banked_entry_id integer;
+	affected_user_ids integer[] := '{}';
 BEGIN
 	FOR duplicate_flow IN
 		SELECT
@@ -49,11 +50,32 @@ BEGIN
 
 			INSERT INTO "entry_tags" ("entry_id", "tag_id")
 			SELECT banked_entry_id, "tag_id" FROM "flow_tags" WHERE "flow_id" = duplicate_flow."id";
+
+			affected_user_ids := array_append(affected_user_ids, duplicate_flow."user_id");
 		END IF;
 
 		DELETE FROM "flow_tags" WHERE "flow_id" = duplicate_flow."id";
 		DELETE FROM "time_flows" WHERE "id" = duplicate_flow."id";
 	END LOOP;
+
+	-- `day_records` is a derived cache that `DayRecordService.getDayRecord`
+	-- only recomputes when a past day's percentage is *missing* — a cached row
+	-- is served as-is, including a `0.00` that reads back as the number zero.
+	-- The entries banked above land on past days (an abandoned flow can have
+	-- been running for weeks), and merely opening the month report writes a
+	-- cached row for every past day on screen, so those days would keep
+	-- reporting percentages computed before this time existed. Wipe the cache
+	-- for the accounts this touched and let it rebuild lazily, the same way
+	-- `BucketService.permanentlyDeleteBucket` handles a bulk write whose
+	-- affected days it cannot enumerate. Duplicates in the array are harmless.
+	IF array_length(affected_user_ids, 1) IS NOT NULL THEN
+		DELETE FROM "day_record_goal_instances"
+		WHERE "day_record_id" IN (
+			SELECT "id" FROM "day_records" WHERE "user_id" = ANY(affected_user_ids)
+		);
+
+		DELETE FROM "day_records" WHERE "user_id" = ANY(affected_user_ids);
+	END IF;
 END $$;--> statement-breakpoint
 -- Guarded so two instances booting together — the second replaying a migration
 -- set the first has already committed — don't fail on an index that now exists.
