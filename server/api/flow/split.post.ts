@@ -1,5 +1,6 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { FLOW_CONFLICT_MESSAGE } from "~/utils/server/services/interfaces/IFlowService";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
@@ -7,11 +8,11 @@ export default defineEventHandler(async (event) => {
 
 	const flowService = event.context.container.resolve("flowService");
 
-	const success = await flowService.splitFlow(user.id, { timeBucketId, splitTimestamp, splitTimeAgo, description, code });
+	const outcome = await flowService.splitFlow(user.id, { timeBucketId, splitTimestamp, splitTimeAgo, description, code });
 
 	return new ActionResult<null>(
-		success,
-		success ? "Flow split" : "Could not split flow",
+		outcome === "success",
+		outcome === "success" ? "Flow split" : outcome === "conflict" ? FLOW_CONFLICT_MESSAGE : "Could not split flow",
 		null,
 	);
 });

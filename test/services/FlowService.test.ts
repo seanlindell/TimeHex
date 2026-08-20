@@ -5,6 +5,7 @@ import type { IFlowRepository } from "~~/app/utils/server/repositories/interface
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
+import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { Flow } from "~~/shared/types/repository/Flow";
 import type { Bucket } from "~~/shared/types/repository/Bucket";
 import type { Tag as RepositoryTag } from "~~/shared/types/repository/Tag";
@@ -14,6 +15,7 @@ describe("FlowService", () => {
 	let bucketRepository: IBucketRepository;
 	let entryRepository: IEntryRepository;
 	let tagRepository: ITagRepository;
+	let transactionManager: ITransactionManager;
 	let service: FlowService;
 
 	const NOW_MS = Date.parse("2026-06-13T17:00:00.000Z");
@@ -26,7 +28,8 @@ describe("FlowService", () => {
 		bucketRepository = mockBucketRepository();
 		entryRepository = mockEntryRepository();
 		tagRepository = mockTagRepository();
-		service = new FlowService({ flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager: mockTransactionManager() });
+		transactionManager = mockTransactionManager();
+		service = new FlowService({ flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager });
 		vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
 		// Ownership checks pass by default; individual tests override to exercise rejections.
 		vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) => bucket({ id: bucketId }));
@@ -97,21 +100,21 @@ describe("FlowService", () => {
 
 	describe("newFlow", () => {
 		it("returns false when neither a bucket id nor a code is provided", async () => {
-			expect(await service.newFlow(7, {})).toBe(false);
+			expect(await service.newFlow(7, {})).toBe("rejected");
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
 
 		it("returns false when the provided code does not resolve to a bucket", async () => {
 			vi.mocked(bucketRepository.getBucketByCode).mockResolvedValue(null);
 
-			expect(await service.newFlow(7, { code: "ZZ" })).toBe(false);
+			expect(await service.newFlow(7, { code: "ZZ" })).toBe("rejected");
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
 
 		it("returns false when the bucket id does not belong to the user", async () => {
 			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
 
-			expect(await service.newFlow(7, { timeBucketId: 10 })).toBe(false);
+			expect(await service.newFlow(7, { timeBucketId: 10 })).toBe("rejected");
 			expect(bucketRepository.getBucketById).toHaveBeenCalledWith(10, 7);
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
@@ -119,7 +122,7 @@ describe("FlowService", () => {
 		it("returns false when some requested tags do not belong to the user", async () => {
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]); // requested [9] but none resolved
 
-			expect(await service.newFlow(7, { timeBucketId: 10, newTags: [9] })).toBe(false);
+			expect(await service.newFlow(7, { timeBucketId: 10, newTags: [9] })).toBe("rejected");
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
 
@@ -129,7 +132,7 @@ describe("FlowService", () => {
 
 			const result = await service.newFlow(7, { timeBucketId: 10, description: "d", startTime: 2000, newTags: [9] });
 
-			expect(result).toBe(true);
+			expect(result).toBe("success");
 			expect(flowRepository.createFlow).toHaveBeenCalledWith({
 				user_id: 7,
 				time_bucket_id: 10,
@@ -146,7 +149,7 @@ describe("FlowService", () => {
 
 			const result = await service.newFlow(7, { timeBucketId: 10, description: "new", newTags: [9] });
 
-			expect(result).toBe(true);
+			expect(result).toBe("success");
 			// Old flow becomes a closed entry ending now, carrying its tags.
 			expect(entryRepository.createEntry).toHaveBeenCalledWith({
 				user_id: 7,
@@ -166,24 +169,47 @@ describe("FlowService", () => {
 			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(1, [9]);
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
+
+		it("restarts without banking an entry when the running flow has no elapsed time", async () => {
+			// Two starts landing in the same second, or a flow that was started
+			// with a future start time: there is no positive span to save, and a
+			// zero- or negative-length entry would corrupt every duration summed
+			// over it.
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1, start_time: NOW_S + 60 }));
+
+			expect(await service.newFlow(7, { timeBucketId: 10 })).toBe("success");
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, {
+				description: "",
+				start_time: NOW_S,
+				time_bucket_id: 10,
+			});
+		});
+
+		it("reports a conflict when the flow row cannot be inserted", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+			vi.mocked(flowRepository.createFlow).mockResolvedValue(null);
+
+			expect(await service.newFlow(7, { timeBucketId: 10 })).toBe("conflict");
+		});
 	});
 
 	describe("replaceFlow", () => {
 		it("returns false when neither a bucket id nor a code is provided", async () => {
-			expect(await service.replaceFlow(7, {})).toBe(false);
+			expect(await service.replaceFlow(7, {})).toBe("rejected");
 		});
 
 		it("returns false when the bucket id does not belong to the user", async () => {
 			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
 
-			expect(await service.replaceFlow(7, { timeBucketId: 10 })).toBe(false);
+			expect(await service.replaceFlow(7, { timeBucketId: 10 })).toBe("rejected");
 			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
 		});
 
 		it("returns false when some requested tags do not belong to the user", async () => {
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]); // requested [9] but none resolved
 
-			expect(await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] })).toBe(false);
+			expect(await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] })).toBe("rejected");
 			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
 		});
 
@@ -192,7 +218,7 @@ describe("FlowService", () => {
 
 			const result = await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
 
-			expect(result).toBe(true);
+			expect(result).toBe("success");
 			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
 		});
 
@@ -219,7 +245,7 @@ describe("FlowService", () => {
 		it("returns true and does nothing when there is no current flow", async () => {
 			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
 
-			expect(await service.splitFlow(7, { splitTimestamp: 2000 })).toBe(true);
+			expect(await service.splitFlow(7, { splitTimestamp: 2000 })).toBe("success");
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
 			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
 		});
@@ -231,7 +257,7 @@ describe("FlowService", () => {
 
 			const result = await service.splitFlow(7, { splitTimestamp: 2000, timeBucketId: 10, description: "next" });
 
-			expect(result).toBe(true);
+			expect(result).toBe("success");
 			expect(entryRepository.createEntry).toHaveBeenCalledWith({
 				user_id: 7,
 				time_bucket_id: 5,
@@ -250,8 +276,19 @@ describe("FlowService", () => {
 		it("returns false when the bucket id does not belong to the user", async () => {
 			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
 
-			expect(await service.splitFlow(7, { splitTimestamp: 2000, timeBucketId: 10 })).toBe(false);
+			expect(await service.splitFlow(7, { splitTimestamp: 2000, timeBucketId: 10 })).toBe("rejected");
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+		});
+
+		it("rejects a split point at or before the flow's start", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1, start_time: 2000 }));
+
+			expect(await service.splitFlow(7, { splitTimestamp: 2000 })).toBe("rejected");
+			expect(await service.splitFlow(7, { splitTimestamp: 1999 })).toBe("rejected");
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			// The flow keeps running untouched rather than having its start
+			// dragged backwards — moving a start is what replaceFlow is for.
 			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
 		});
 
@@ -273,7 +310,7 @@ describe("FlowService", () => {
 		it("returns false when there is no current flow", async () => {
 			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
 
-			expect(await service.stopFlow(7)).toBe(false);
+			expect(await service.stopFlow(7)).toBe("rejected");
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
 		});
 
@@ -284,7 +321,7 @@ describe("FlowService", () => {
 
 			const result = await service.stopFlow(7);
 
-			expect(result).toBe(true);
+			expect(result).toBe("success");
 			expect(entryRepository.createEntry).toHaveBeenCalledWith({
 				user_id: 7,
 				time_bucket_id: 5,
@@ -294,6 +331,14 @@ describe("FlowService", () => {
 			});
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(70, [3]);
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
+			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
+		});
+
+		it("still stops a flow with no elapsed time, without writing an entry", async () => {
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1, start_time: NOW_S }));
+
+			expect(await service.stopFlow(7)).toBe("success");
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
 			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
 		});
 	});
@@ -381,6 +426,53 @@ describe("FlowService", () => {
 
 			expect(await service.clearCurrentFlowTags(7)).toBe(true);
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
+		});
+	});
+
+	/**
+	 * The lock is what makes the one-flow-per-user invariant hold; these assert
+	 * the two properties that make it work rather than any particular query.
+	 * The mocked transaction manager runs its callback inline, so "the lock was
+	 * taken" and "it was taken first" are both observable through call order.
+	 */
+	describe("serialization", () => {
+		/** Records the order the calls that matter arrive in, across repositories. */
+		function traceCalls(): string[] {
+			const trace: string[] = [];
+
+			vi.mocked(transactionManager.run).mockImplementation((async (work: () => Promise<unknown>) => {
+				trace.push("beginTransaction");
+				return await work();
+			}) as ITransactionManager["run"]);
+			vi.mocked(flowRepository.lockUserFlows).mockImplementation(async () => { trace.push("lock"); });
+			vi.mocked(flowRepository.getCurrentFlow).mockImplementation(async () => { trace.push("getCurrentFlow"); return null; });
+			vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) => {
+				trace.push("getBucketById");
+				return bucket({ id: bucketId });
+			});
+			vi.mocked(tagRepository.getTagById).mockImplementation(async () => { trace.push("getTagById"); return null; });
+
+			return trace;
+		}
+
+		it.each([
+			["newFlow", () => service.newFlow(7, { timeBucketId: 10 })],
+			["replaceFlow", () => service.replaceFlow(7, { timeBucketId: 10 })],
+			["splitFlow", () => service.splitFlow(7, { splitTimestamp: 2000 })],
+			["stopFlow", () => service.stopFlow(7)],
+			["addTagToCurrentFlow", () => service.addTagToCurrentFlow(7, { tagId: 9 })],
+			["clearCurrentFlowTags", () => service.clearCurrentFlowTags(7)],
+		])("%s locks the user before reading anything, inside a transaction", async (_name, call) => {
+			const trace = traceCalls();
+
+			await call();
+
+			expect(trace[0]).toBe("beginTransaction");
+			expect(trace[1]).toBe("lock");
+			// Ownership checks are deliberately inside the lock too: a bucket
+			// verified outside it is only known to have been the user's before
+			// the transition began.
+			expect(trace.slice(2)).not.toContain("lock");
 		});
 	});
 });

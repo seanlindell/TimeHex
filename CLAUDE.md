@@ -40,7 +40,21 @@ the policy; that file records where this particular machine keeps things.
 1. **The checks** — `pnpm lint`, `pnpm typecheck`, `pnpm test`. Required for
    every change, and for most service-layer work they are the whole story: the
    Vitest suite mocks every repository (`test/helpers/mocks.ts`), so it needs
-   neither a database nor a port and collides with nothing.
+   neither a database nor a port and collides with nothing. The one exception
+   is `test/postgres/`, which needs a real server because what it covers —
+   concurrent transactions racing each other — cannot happen against a mock.
+   Those specs **skip themselves** when `TEST_DATABASE_URL` is unset, so
+   `pnpm test` still passes with no database around; point it at a scratch
+   database of your own to actually run them (CI always does):
+
+   ```bash
+   createdb timehex_agent_<slug>
+   TEST_DATABASE_URL=postgres://localhost:5432/timehex_agent_<slug> pnpm test
+   ```
+
+   The suite migrates that database itself and writes rows to it, so give it an
+   empty one — never the shared dev database, and never the same one another
+   agent is using.
 2. **A dev server** — when the change is only observable over HTTP or in a
    browser: pages, components, routing, or an endpoint you want to call for
    real. Needs a port and a database; allocate both as described below.

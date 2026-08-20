@@ -24,6 +24,27 @@ jobs:
   checks:
     name: Lint, typecheck & test
     runs-on: ubuntu-latest
+
+    # `test/postgres/*` needs a real server: the flow-transition race it guards
+    # against only happens across concurrent connections, so mocks cannot see
+    # it. Those tests skip themselves when TEST_DATABASE_URL is unset, which is
+    # what keeps `pnpm test` working on a laptop with no database — but that
+    # also means CI has to provide one, or the coverage silently disappears.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: timehex_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,5 +71,9 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      # The suite migrates this database itself on the first postgres-backed
+      # test, so it starts empty and needs no setup step.
       - name: Test
         run: pnpm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/timehex_test

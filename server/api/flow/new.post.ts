@@ -1,5 +1,6 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { FLOW_CONFLICT_MESSAGE } from "~/utils/server/services/interfaces/IFlowService";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
@@ -7,11 +8,11 @@ export default defineEventHandler(async (event) => {
 
 	const flowService = event.context.container.resolve("flowService");
 
-	const success = await flowService.newFlow(user.id, { timeBucketId, description, startTime, code, newTags });
+	const outcome = await flowService.newFlow(user.id, { timeBucketId, description, startTime, code, newTags });
 
 	return new ActionResult<null>(
-		success,
-		success ? "Flow saved" : "Could not start flow",
+		outcome === "success",
+		outcome === "success" ? "Flow saved" : outcome === "conflict" ? FLOW_CONFLICT_MESSAGE : "Could not start flow",
 		null,
 	);
 });

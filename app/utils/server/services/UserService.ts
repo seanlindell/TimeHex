@@ -289,6 +289,11 @@ export class UserService implements IUserService {
         // Every row the user owns must disappear together — one transaction,
         // deleting children before their parents to satisfy FK constraints.
         await this.transactionManager.run(async () => {
+            // Held for the whole deletion so a flow transition arriving
+            // mid-delete cannot re-create the row that was just removed and
+            // fail the user delete on its foreign key.
+            await this.flowRepository.lockUserFlows(userId);
+
             await this.tagRepository.deleteEntryTagsByUserId(userId);
             await this.tagRepository.deleteFlowTagsByUserId(userId);
             await this.tagRepository.deleteTagsByUserId(userId);

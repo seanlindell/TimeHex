@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-18</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-20</div>
 		</div>
 
 		<UAlert
@@ -332,6 +332,7 @@
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Start a new flow</p>
 					<p class="text-sm text-gray-500 dark:text-gray-400">If a flow is already running, it is saved as a completed entry before the new one starts. Provide either <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">timeBucketId</code> or <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">code</code>.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">An account can only ever have one running flow. Simultaneous calls are applied one at a time in an arbitrary but deterministic order, each seeing the result of the one before it, so a burst of starts leaves exactly one flow running. A flow with no elapsed time to save — a start landing in the same second as the last one — is restarted without writing a zero-length entry.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ flowNewShape }}</pre>
 				</div>
@@ -360,6 +361,7 @@
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Split the current flow at a point in time</p>
 					<p class="text-sm text-gray-500 dark:text-gray-400">Saves the portion before the split as a completed entry, then continues the flow from the split point. Provide either <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">splitTimestamp</code> or <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">splitTimeAgo</code>, not both.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">The split point has to fall after the running flow's start time; a point at or before it is rejected, since there is no elapsed portion to save. Use <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">/api/flow/replace</code> to move a running flow's start time. Splitting when nothing is running succeeds and does nothing.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ flowSplitShape }}</pre>
 				</div>
@@ -374,6 +376,7 @@
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Stop the current flow</p>
 					<p class="text-sm text-gray-500 dark:text-gray-400">Saves the flow as a completed entry. No request body needed.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Exactly one of several simultaneous stops succeeds; the rest report that nothing was running rather than banking the same flow twice.</p>
 				</div>
 			</div>
 

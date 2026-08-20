@@ -142,9 +142,16 @@ export class BucketService implements IBucketService {
         const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
         if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return false;
 
-        const currentFlow = await this.flowRepository.getCurrentFlow(userId);
-
         await this.transactionManager.run(async () => {
+            // Deleting the bucket out from under a running flow is a flow
+            // transition like any other, so it queues behind FlowService's
+            // per-user lock instead of racing it. Reading the flow inside the
+            // lock is the point: a `flow/new` committing between the read and
+            // the delete would otherwise leave a flow pointing at a bucket row
+            // that is about to disappear.
+            await this.flowRepository.lockUserFlows(userId);
+            const currentFlow = await this.flowRepository.getCurrentFlow(userId);
+
             await this.tagRepository.deleteEntryTagsByBucketId(bucketId, userId);
             await this.entryRepository.deleteEntriesByBucketId(bucketId, userId);
 

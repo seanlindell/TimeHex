@@ -9,6 +9,7 @@ import {
 	varchar,
 	decimal,
 	index,
+	uniqueIndex,
 	text,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm/relations";
@@ -72,7 +73,16 @@ export const timeFlows = pgTable("time_flows", {
 		.notNull(),
 	description: varchar({ length: 255 }),
 	start_time: bigint({ mode: "number" }).notNull(),
-});
+}, (table) => ({
+	// A row exists here only while a flow is running, so "one row per user" is
+	// the one-active-flow-per-user invariant. It used to be enforced only by a
+	// read-then-write in FlowService, which concurrent transitions could
+	// interleave: twelve simultaneous `POST /api/flow/new` calls once left five
+	// running flows for one user. FlowService now serializes transitions on a
+	// per-user advisory lock; this index is what makes the invariant true of
+	// the data rather than of one code path, for every future writer.
+	userIdUnique: uniqueIndex("time_flows_user_id_unique").on(table.user_id),
+}));
 
 export const timeBuckets = pgTable("time_buckets", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),

@@ -1,16 +1,37 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { timeFlows, timeBuckets } from "~~/shared/db/schema";
 import type { IFlowRepository, FlowWithBucket } from "./interfaces/IFlowRepository";
 import type { Flow } from "~~/shared/types/repository/Flow";
 
+/**
+ * Namespace for the per-user flow-transition advisory lock. PostgreSQL keys the
+ * two-argument advisory lock functions on (namespace, id), so this constant
+ * only has to be different from every other two-argument advisory lock in the
+ * app, and the same in every instance for the lock to mean anything. It shares
+ * nothing with the migration lock in `shared/db/migrate.ts`, which uses the
+ * one-argument form and a separate lock space.
+ */
+const FLOW_TRANSITION_LOCK_NAMESPACE = 5813;
+
 export class FlowRepository implements IFlowRepository {
+
+    async lockUserFlows(userId: number): Promise<void> {
+        // Explicitly cast, because the one-argument `pg_advisory_xact_lock`
+        // takes a bigint and the two-argument one a pair of ints: leaving the
+        // parameters untyped makes the overload resolution depend on how the
+        // driver describes them.
+        await getDb().execute(
+            sql`select pg_advisory_xact_lock(${FLOW_TRANSITION_LOCK_NAMESPACE}::int, ${userId}::int)`,
+        );
+    }
 
     async getCurrentFlow(userId: number): Promise<Flow | null> {
         const flows = await getDb()
             .select()
             .from(timeFlows)
-            .where(eq(timeFlows.user_id, userId));
+            .where(eq(timeFlows.user_id, userId))
+            .limit(1);
 
         return flows.length > 0 ? flows[0]! : null;
     }
@@ -31,13 +52,17 @@ export class FlowRepository implements IFlowRepository {
         };
     }
 
-    async createFlow(flow: Omit<Flow, "id">): Promise<number> {
+    async createFlow(flow: Omit<Flow, "id">): Promise<number | null> {
+        // Losing the race returns no row instead of raising a unique violation,
+        // so the caller can report a conflict rather than a 500. Callers take
+        // `lockUserFlows` first, so this is the backstop and not the mechanism.
         const inserted = await getDb()
             .insert(timeFlows)
             .values(flow)
+            .onConflictDoNothing({ target: timeFlows.user_id })
             .returning({ id: timeFlows.id });
 
-        return inserted[0]!.id;
+        return inserted.length > 0 ? inserted[0]!.id : null;
     }
 
     async updateFlow(

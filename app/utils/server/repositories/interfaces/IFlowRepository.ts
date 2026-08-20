@@ -9,11 +9,29 @@ export type FlowWithBucket = {
 
 export interface IFlowRepository {
 
+    /**
+     * Blocks until no other transaction is mid-transition for this user, then
+     * holds that exclusion until the current transaction commits or rolls back.
+     *
+     * **Only meaningful inside `transactionManager.run`** — the lock is
+     * transaction-scoped, so calling it on the pool takes and releases the lock
+     * within the implicit single-statement transaction and protects nothing.
+     * Take it before reading the current flow: reading first and locking after
+     * leaves exactly the read-then-write window it exists to close.
+     */
+    lockUserFlows(userId: number): Promise<void>;
+
     getCurrentFlow(userId: number): Promise<Flow | null>;
 
     getCurrentFlowWithBucket(userId: number): Promise<FlowWithBucket | null>;
 
-    createFlow(flow: Omit<Flow, "id">): Promise<number>;
+    /**
+     * Inserts a flow, or returns null when the user already has one — the
+     * `time_flows_user_id_unique` index makes that a conflict rather than a
+     * second running flow, so callers get a result to act on instead of an
+     * exception.
+     */
+    createFlow(flow: Omit<Flow, "id">): Promise<number | null>;
 
     updateFlow(
         flowId: number,
