@@ -19,7 +19,8 @@ import Foundation
 ///   duration but loses its name, code, and colour.
 ///
 /// A day with `totalPercentage == nil` is one the server has nothing to say
-/// about: a future date, or a past one with no goals active.
+/// about: a future date, a past one with no goals active, or one that falls
+/// before the account's first entry — history it was never tracking for.
 nonisolated struct DayRecord: Decodable, Hashable, Sendable {
     let totalPercentage: Double?
     let goalStatuses: [DayRecordGoal]

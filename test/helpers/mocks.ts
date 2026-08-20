@@ -110,6 +110,7 @@ export function mockEntryRepository(): IEntryRepository {
 		deleteEntryById: vi.fn(),
 		deleteEntryByIdUnscoped: vi.fn(),
 		deleteEntriesByUserId: vi.fn(),
+		getFirstEntryEndTime: vi.fn(),
 		countEntriesByBucketId: vi.fn(),
 		deleteEntriesByBucketId: vi.fn(),
 	};
@@ -260,12 +261,14 @@ export function mockTimezoneService(): ITimezoneService {
 	return {
 		getAllTimezones: vi.fn(),
 		getTimezonesForDay: vi.fn(),
+		getTimezoneNameAt: vi.fn(),
 	};
 }
 
 export function mockDayRecordService(): IDayRecordService {
 	return {
 		getDayRecord: vi.fn(),
+		getDayRecordsForRange: vi.fn(),
 	};
 }
 

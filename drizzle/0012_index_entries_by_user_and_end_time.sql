@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS "time_entries_user_id_end_time_idx" ON "time_entries" USING btree ("user_id","end_time");

@@ -665,6 +665,7 @@
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Get the day record for a single day</p>
 					<p class="text-sm text-gray-500 dark:text-gray-400"><code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">[day]</code> is an ISO date (yyyy-MM-dd).</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400"><code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">totalPercentage</code> is <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">null</code>, with an empty <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">goalStatuses</code>, for any day the account has nothing to report on: a future day, or one falling before its first logged entry.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dayRecordShape }}</pre>
 				</div>
@@ -677,7 +678,8 @@
 				</div>
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Get day records for an inclusive date range</p>
-					<p class="text-sm text-gray-500 dark:text-gray-400">Returns one record per day from <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">startDate</code> through <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endDate</code>.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Returns one record per day from <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">startDate</code> through <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endDate</code>. The response carries no dates, so records are matched to days by position.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Days the account has nothing to report on — future days, and days before its first logged entry — come back with a <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">null</code> <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">totalPercentage</code>.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dateRangeQuery }}</pre>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
