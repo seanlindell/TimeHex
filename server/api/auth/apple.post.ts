@@ -53,15 +53,12 @@ export default defineEventHandler(async (event) => {
 
 	if (currentLoggedInUser) {
 		// Link the Apple account to the already-authenticated user.
-		const linkOutcome = await userService.tryLinkAppleAccount(
-			currentLoggedInUser.id,
-			identity.AppleUserId,
-		);
+		const linkOutcome = await userService.tryLinkAppleAccount(currentLoggedInUser.id, identity);
 
-		if (linkOutcome === "already_linked_to_other") {
+		if (linkOutcome === "conflict") {
 			return new ActionResult<null>(
 				false,
-				"This Apple account is already linked to another user",
+				"This sign-in method cannot be linked",
 				null,
 			);
 		}
@@ -101,6 +98,10 @@ export default defineEventHandler(async (event) => {
 			"Apple did not provide an email for this account",
 			null,
 		);
+	}
+
+	if (loginOutcome.Status === "identity_conflict") {
+		return new ActionResult<null>(false, "Apple sign-in failed", null);
 	}
 
 	if (deviceName) {

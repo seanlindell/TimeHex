@@ -1,6 +1,6 @@
 <template>
-    <a :href="linkUrl || '/api/auth/google'">
-        <button block class="gsi-material-button" type="button">
+    <component :is="linkUrl === null ? 'span' : 'a'" :href="linkUrl === null ? undefined : (linkUrl || '/api/auth/googlestart')">
+        <button block class="gsi-material-button" type="button" @click="onClick">
             <div class="gsi-material-button-state"/>
             <div class="gsi-material-button-content-wrapper">
                 <div class="gsi-material-button-icon">
@@ -15,18 +15,26 @@
                 <span class="gsi-material-button-contents">{{ buttonText }}</span>
             </div>
         </button>
-    </a>
+    </component>
 </template>
 
 
 <script setup lang="ts">
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
     buttonText: string,
-    linkUrl?: string
+    linkUrl?: string | null
 }>(), {
     linkUrl: undefined
 });
+
+const emit = defineEmits<{ click: [] }>();
+
+function onClick() {
+    if (props.linkUrl === null) {
+        emit("click");
+    }
+}
 
 </script>
 

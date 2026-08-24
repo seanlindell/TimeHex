@@ -46,9 +46,9 @@ export const users = pgTable("users", {
 	email: varchar({ length: 255 }).notNull().unique(),
 	email_verified: boolean().notNull().default(false),
 	password: varchar(),
-	google_id: varchar(),
+	google_id: varchar().unique(),
 	// Apple's stable per-team user identifier (the identity token's `sub`).
-	apple_id: varchar()
+	apple_id: varchar().unique()
 });
 
 export const apiKeys = pgTable("api_keys", {
