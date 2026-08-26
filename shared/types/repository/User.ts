@@ -6,4 +6,5 @@ export type User = {
     password: string | null;
     google_id: string | null;
     apple_id: string | null;
+    suspended_until: number | null;
 };

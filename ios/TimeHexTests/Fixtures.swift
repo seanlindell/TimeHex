@@ -305,6 +305,19 @@ enum Fixtures {
     }
     """
 
+    /// What `authorizeRequest` returns for a suspended account: a 403 whose
+    /// `data.code` distinguishes it from the read-only-key 403.
+    static let suspendedError = """
+    {
+      "error": true,
+      "url": "http://localhost:3000/api/bucket/all",
+      "statusCode": 403,
+      "statusMessage": "This account is suspended",
+      "message": "This account is suspended",
+      "data": { "code": "account_suspended", "suspendedUntil": 1788000000000 }
+    }
+    """
+
     static func data(_ json: String) -> Data {
         Data(json.utf8)
     }

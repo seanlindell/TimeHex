@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const emailKey = String(email).trim().toLowerCase();
-    const emailLimit = await rateLimitService.consume("forgotPasswordEmail", emailKey);
+    const emailLimit = await rateLimitService.consume("forgotPasswordEmail", emailKey, ip);
     if (!emailLimit.Allowed) {
         return new ActionResult<string>(false, "Rate limit exceeded (forgotPasswordEmail)", RATE_LIMITED_MESSAGE);
     }

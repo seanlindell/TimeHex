@@ -21,6 +21,11 @@ nonisolated enum APIError: Error, Equatable {
     /// tokens are minted with `edit`, so in practice this means the user
     /// pasted a read-only key or the token was replaced server-side.
     case readOnlyKey
+    /// The account has been suspended server-side. Deliberately *not*
+    /// `.unauthorized`: the credentials are fine, so signing out and back in
+    /// would succeed and then fail again on the next call — an endless loop.
+    /// `until` is when the suspension lapses, when the server said.
+    case accountSuspended(until: Date?)
     /// Any other non-2xx response.
     case http(status: Int, body: String?)
     /// Connectivity failure — offline, DNS, timeout, TLS.
@@ -46,7 +51,7 @@ nonisolated enum APIError: Error, Equatable {
             }
         case let .http(status, _):
             status == 408 || status == 429 || (500 ... 599).contains(status)
-        case .unauthorized, .readOnlyKey, .decoding, .invalidURL:
+        case .unauthorized, .readOnlyKey, .accountSuspended, .decoding, .invalidURL:
             false
         }
     }
@@ -60,6 +65,13 @@ nonisolated enum APIError: Error, Equatable {
         return false
     }
 
+    private static let suspensionFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter
+    }()
+
     /// Copy safe to show a user. Deliberately vague about server internals.
     var userMessage: String {
         switch self {
@@ -67,6 +79,12 @@ nonisolated enum APIError: Error, Equatable {
             "Your session has expired. Please sign in again."
         case .readOnlyKey:
             "This device is signed in with a read-only key and can't make changes."
+        case let .accountSuspended(until):
+            if let until {
+                "This account is suspended until \(Self.suspensionFormatter.string(from: until))."
+            } else {
+                "This account is suspended."
+            }
         case .http:
             "TimeHex ran into a problem. Please try again."
         case let .transport(code):

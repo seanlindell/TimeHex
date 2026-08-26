@@ -40,6 +40,10 @@ export const goalPercentageCalculationTypeEnum = pgEnum("percentage_calculation_
 
 export const apiKeyPermissionEnum = pgEnum("api_key_permission", ["read_only", "edit"]);
 
+// What a rate-limit key identifies, so a violation row can be grouped without
+// re-deriving it from the action name.
+export const rateLimitKeyTypeEnum = pgEnum("rate_limit_key_type", ["ip", "email", "user"]);
+
 export const users = pgTable("users", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	username: varchar({ length: 255 }).notNull(),
@@ -48,7 +52,11 @@ export const users = pgTable("users", {
 	password: varchar(),
 	google_id: varchar(),
 	// Apple's stable per-team user identifier (the identity token's `sub`).
-	apple_id: varchar()
+	apple_id: varchar(),
+	// Epoch ms until which the account is suspended, or null when it is not.
+	// Enforced in authorizeRequest, so it stops both API keys and web sessions.
+	// A timestamp rather than a boolean so a suspension can lapse on its own.
+	suspended_until: bigint({ mode: "number" }),
 });
 
 export const apiKeys = pgTable("api_keys", {
@@ -261,6 +269,28 @@ export const rateLimits = pgTable("rate_limits", {
 	points: integer().notNull().default(0),
 	expire: bigint({ mode: "number" }),
 });
+
+// One row per rejected request, written from the rejection branch of
+// RateLimitService.consume. Deliberately not linked to `users`: most keys are
+// an IP or an email that may belong to no account, and the log has to outlive
+// an account it helped get suspended.
+export const rateLimitViolations = pgTable("rate_limit_violations", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	// The RateLimitAction name, e.g. "signupIp". Not a pg enum: adding a limit
+	// should not need a migration, and old rows must survive one being renamed.
+	action: varchar({ length: 64 }).notNull(),
+	key: varchar({ length: 255 }).notNull(),
+	key_type: rateLimitKeyTypeEnum().notNull(),
+	// The requester's IP where the endpoint knows it. Equal to `key` for
+	// ip-keyed limits; null for the user-keyed ones behind an OAuth callback.
+	source_ip: varchar({ length: 45 }),
+	occurred_at: bigint({ mode: "number" }).notNull(),
+}, (table) => ({
+	// The two ways the log is read: "what happened recently" and "everything
+	// this key has done".
+	occurredAtIdx: index("rate_limit_violations_occurred_at_idx").on(table.occurred_at),
+	actionKeyIdx: index("rate_limit_violations_action_key_idx").on(table.action, table.key),
+}));
 
 export const tags = pgTable("tags", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),

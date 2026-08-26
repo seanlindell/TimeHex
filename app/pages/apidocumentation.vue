@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-18</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-26</div>
 		</div>
 
 		<UAlert
@@ -44,6 +44,17 @@
 				<strong>Note:</strong> <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">read_only</code> keys can only use GET endpoints.
 				POST endpoints require an <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">edit</code> key.
 			</p>
+			<p class="text-sm text-gray-500 dark:text-gray-400">
+				A missing or invalid key answers <strong>401</strong>. Two different rejections answer
+				<strong>403</strong>, told apart by <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">data.code</code>
+				in the error body: a read-only key on a POST
+				(<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">read_only_key</code>), and a suspended
+				account (<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">account_suspended</code>, which also
+				carries <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">suspendedUntil</code> as epoch
+				milliseconds). A suspension applies to every key on the account and to the web session alike; retrying or
+				re-authenticating will not clear it.
+			</p>
+			<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ suspendedErrorShape }}</pre>
 			<p class="text-sm text-gray-500 dark:text-gray-400">
 				Response objects use <strong>PascalCase</strong> field names. POST request bodies use
 				<strong>camelCase</strong>. POST endpoints return an
@@ -793,6 +804,15 @@ const actionResultShape = `{
   Success: boolean         // Whether the action happened
   Message: string          // Developer-facing feedback
   ResponseObject: T | null  // Any data the frontend needs (often null)
+}`;
+
+const suspendedErrorShape = `{
+  statusCode: 403
+  statusMessage: "This account is suspended"
+  data: {
+    code: "account_suspended"
+    suspendedUntil: number   // Epoch ms the suspension lifts
+  }
 }`;
 
 const bucketShape = `{

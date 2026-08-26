@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
 	}
 
 	const emailKey = String(email).trim().toLowerCase();
-	const emailLimit = await rateLimitService.consume("deviceTokenEmail", emailKey);
+	const emailLimit = await rateLimitService.consume("deviceTokenEmail", emailKey, ip);
 	if (!emailLimit.Allowed) {
 		return new ActionResult<null>(false, "Rate limit exceeded (deviceTokenEmail)", null);
 	}

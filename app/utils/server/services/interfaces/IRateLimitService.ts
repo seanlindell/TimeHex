@@ -27,6 +27,10 @@ export interface IRateLimitService {
    * or user id). Returns whether the action is allowed. Fails open: if the
    * underlying store errors, the action is allowed so a limiter outage never
    * blocks legitimate auth emails.
+   *
+   * Rejections are appended to the violation log. Pass `sourceIp` for limits
+   * that are keyed by something other than the address — it is the only way
+   * the log can tie an email- or user-keyed limit back to where it came from.
    */
-  consume(action: RateLimitAction, key: string): Promise<RateLimitOutcome>;
+  consume(action: RateLimitAction, key: string, sourceIp?: string): Promise<RateLimitOutcome>;
 }

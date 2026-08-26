@@ -80,7 +80,7 @@ nonisolated struct ServerProbe: Sendable {
             // else — a 404, a login wall, some other app entirely — means the
             // address is wrong rather than temporarily unhappy.
             (500 ... 599).contains(status) ? .unreachable(error) : .notTimeHex
-        case .decoding, .unauthorized, .readOnlyKey, .invalidURL:
+        case .decoding, .unauthorized, .readOnlyKey, .accountSuspended, .invalidURL:
             .notTimeHex
         }
     }

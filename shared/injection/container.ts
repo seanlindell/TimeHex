@@ -14,6 +14,7 @@ import type { ITagRepository } from "../../app/utils/server/repositories/interfa
 import type { ITimezoneRepository } from "../../app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { IUserRepository } from "../../app/utils/server/repositories/interfaces/IUserRepository";
 import type { IDashboardWidgetRepository } from "../../app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
+import type { IRateLimitViolationRepository } from "../../app/utils/server/repositories/interfaces/IRateLimitViolationRepository";
 import type { IApiKeyService } from "../../app/utils/server/services/interfaces/IApiKeyService";
 import type { IBucketService } from "../../app/utils/server/services/interfaces/IBucketService";
 import type { IFlowService } from "../../app/utils/server/services/interfaces/IFlowService";
@@ -48,6 +49,7 @@ import { TagRepository } from "../../app/utils/server/repositories/TagRepository
 import { TimezoneRepository } from "../../app/utils/server/repositories/TimezoneRepository";
 import { UserRepository } from "../../app/utils/server/repositories/UserRepository";
 import { DashboardWidgetRepository } from "../../app/utils/server/repositories/DashboardWidgetRepository";
+import { RateLimitViolationRepository } from "../../app/utils/server/repositories/RateLimitViolationRepository";
 import { ApiKeyService } from "../../app/utils/server/services/ApiKeyService";
 import { BucketService } from "../../app/utils/server/services/BucketService";
 import { FlowService } from "../../app/utils/server/services/FlowService";
@@ -85,6 +87,7 @@ export interface AppContainer {
   timezoneRepository: ITimezoneRepository;
   userRepository: IUserRepository;
   dashboardWidgetRepository: IDashboardWidgetRepository;
+  rateLimitViolationRepository: IRateLimitViolationRepository;
   apiKeyService: IApiKeyService;
   bucketService: IBucketService;
   flowService: IFlowService;
@@ -132,6 +135,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     timezoneRepository: asClass(TimezoneRepository).singleton(),
     userRepository: asClass(UserRepository).singleton(),
     dashboardWidgetRepository: asClass(DashboardWidgetRepository).singleton(),
+    rateLimitViolationRepository: asClass(RateLimitViolationRepository).singleton(),
     apiKeyService: asClass(ApiKeyService).singleton(),
     bucketService: asClass(BucketService).singleton(),
     flowService: asClass(FlowService).singleton(),

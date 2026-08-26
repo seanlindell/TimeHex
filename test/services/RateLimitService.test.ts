@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { RateLimitService } from "~~/app/utils/server/services/RateLimitService";
+import { mockRateLimitViolationRepository } from "../helpers/mocks";
+import type { IRateLimitViolationRepository } from "~~/app/utils/server/repositories/interfaces/IRateLimitViolationRepository";
 
 // Capture every limiter constructed and share a single consume() mock across
 // them so we can drive the outcome-mapping logic without a real Postgres store.
@@ -22,12 +24,15 @@ vi.mock("rate-limiter-flexible", () => ({
 
 describe("RateLimitService", () => {
 	let service: RateLimitService;
+	let rateLimitViolationRepository: IRateLimitViolationRepository;
 
 	beforeEach(() => {
 		constructed.length = 0;
 		consumeMock.mockReset();
 		vi.spyOn(console, "error").mockImplementation(() => {});
-		service = new RateLimitService();
+		rateLimitViolationRepository = mockRateLimitViolationRepository();
+		vi.mocked(rateLimitViolationRepository.recordViolation).mockResolvedValue(true);
+		service = new RateLimitService({ rateLimitViolationRepository });
 	});
 
 	afterEach(() => {
@@ -109,5 +114,110 @@ describe("RateLimitService", () => {
 			RetryAfterSeconds: 60,
 		});
 		expect(consumeMock).toHaveBeenCalledWith("1.2.3.4", 1);
+	});
+
+	describe("violation logging", () => {
+
+		it("logs an ip-keyed rejection, taking the source address from the key", async () => {
+			consumeMock.mockRejectedValue({ msBeforeNext: 1000 });
+			const before = Date.now();
+
+			await service.consume("signupIp", "1.2.3.4");
+
+			expect(rateLimitViolationRepository.recordViolation).toHaveBeenCalledWith({
+				action: "signupIp",
+				key: "1.2.3.4",
+				key_type: "ip",
+				source_ip: "1.2.3.4",
+				occurred_at: expect.any(Number),
+			});
+			const logged = vi.mocked(rateLimitViolationRepository.recordViolation).mock.calls[0]![0];
+			expect(logged.occurred_at).toBeGreaterThanOrEqual(before);
+			expect(logged.occurred_at).toBeLessThanOrEqual(Date.now());
+		});
+
+		it("records the key type for email- and user-keyed limits", async () => {
+			consumeMock.mockRejectedValue({ msBeforeNext: 1000 });
+
+			await service.consume("loginEmail", "user@example.com", "5.6.7.8");
+			await service.consume("verificationEmail", "42");
+
+			expect(rateLimitViolationRepository.recordViolation).toHaveBeenNthCalledWith(
+				1,
+				expect.objectContaining({ action: "loginEmail", key_type: "email", source_ip: "5.6.7.8" }),
+			);
+			// No address passed and the key isn't one, so there is nothing to record.
+			expect(rateLimitViolationRepository.recordViolation).toHaveBeenNthCalledWith(
+				2,
+				expect.objectContaining({ action: "verificationEmail", key: "42", key_type: "user", source_ip: null }),
+			);
+		});
+
+		it("logs nothing when the request is allowed", async () => {
+			consumeMock.mockResolvedValue({ remainingPoints: 4 });
+
+			await service.consume("loginIp", "1.2.3.4");
+
+			expect(rateLimitViolationRepository.recordViolation).not.toHaveBeenCalled();
+		});
+
+		// The limiter already failed open; logging that non-event would turn a
+		// storage outage into a flood of rows that mean nothing.
+		it("logs nothing when the limiter itself errored", async () => {
+			consumeMock.mockRejectedValue(new Error("db down"));
+
+			await service.consume("loginIp", "1.2.3.4");
+
+			expect(rateLimitViolationRepository.recordViolation).not.toHaveBeenCalled();
+		});
+
+		it("still rejects when the log write fails, and does not reject the caller's promise", async () => {
+			consumeMock.mockRejectedValue({ msBeforeNext: 1000 });
+			vi.mocked(rateLimitViolationRepository.recordViolation).mockRejectedValue(new Error("log table gone"));
+
+			expect(await service.consume("loginIp", "1.2.3.4")).toEqual({
+				Allowed: false,
+				RetryAfterSeconds: 1,
+			});
+
+			// The rejection is handled asynchronously; let the microtask queue drain.
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(console.error).toHaveBeenCalledTimes(1);
+		});
+
+		it("survives a repository that throws synchronously", async () => {
+			consumeMock.mockRejectedValue({ msBeforeNext: 1000 });
+			vi.mocked(rateLimitViolationRepository.recordViolation).mockImplementation(() => {
+				throw new Error("no db at all");
+			});
+
+			expect(await service.consume("loginIp", "1.2.3.4")).toEqual({
+				Allowed: false,
+				RetryAfterSeconds: 1,
+			});
+			expect(console.error).toHaveBeenCalledTimes(1);
+		});
+
+		// The rejected caller is already waiting on nothing useful; the log write
+		// must not be on that path, or a slow insert becomes a slow 429.
+		it("does not wait for the write before answering", async () => {
+			consumeMock.mockRejectedValue({ msBeforeNext: 1000 });
+			let settle: (() => void) | undefined;
+			let written = false;
+			vi.mocked(rateLimitViolationRepository.recordViolation).mockReturnValue(
+				new Promise<boolean>((resolve) => {
+					settle = () => { written = true; resolve(true); };
+				}),
+			);
+
+			expect(await service.consume("loginIp", "1.2.3.4")).toEqual({
+				Allowed: false,
+				RetryAfterSeconds: 1,
+			});
+			expect(written).toBe(false);
+
+			settle?.();
+		});
 	});
 });
