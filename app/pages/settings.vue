@@ -78,10 +78,10 @@
 			<!-- Unlinking stays available even if the provider was later
 			     unconfigured, so an account is never stuck linked to it. -->
 			<div v-if="loginMethods.google">
-				<GoogleSignupButton :button-text="'Unlink Google Account'" :link-url="'/api/auth/googleunlink'" />
+				<GoogleSignupButton :button-text="'Unlink Google Account'" :link-url="null" @click="unlinkGoogle" />
 			</div>
 			<div v-else-if="providers.Google" class="flex items-center gap-2" >
-				<GoogleSignupButton :button-text="'Link Google Account'" />
+				<GoogleSignupButton :button-text="'Link Google Account'" :link-url="'/api/auth/googlelink'" />
 			</div>
 			<div v-if="loginMethods.apple">
 				<AppleSignupButton :button-text="'Unlink Apple Account'" :link-url="null" @click="unlinkApple" />
@@ -240,6 +240,23 @@ async function unlinkApple() {
 
 	if (response.Success) {
 		loginMethods.apple = false;
+		authError.value = null;
+	}
+	else {
+		authError.value = response.Message;
+	}
+}
+
+async function unlinkGoogle() {
+	const response = await run(
+		() => $fetch<IActionResult<null>>(`/api/auth/googleunlink`, { method: "POST" }),
+		{ errorTitle: "Couldn't unlink Google account" }
+	);
+
+	if (!response) return;
+
+	if (response.Success) {
+		loginMethods.google = false;
 		authError.value = null;
 	}
 	else {

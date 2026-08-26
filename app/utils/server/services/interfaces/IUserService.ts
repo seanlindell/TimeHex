@@ -13,40 +13,61 @@ export type RegisterUserInput = {
   timezone: string;
 };
 
+export type GoogleIdentity = {
+  GoogleUserId: string;
+  Email: string;
+  EmailVerified: boolean;
+  Username: string;
+};
+
+export type ProviderLinkOutcome = "linked" | "conflict";
+
+export type GoogleLoginOutcome =
+  | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean }
+  | { Status: "signups_disabled" }
+  | { Status: "identity_conflict" };
+
 /** The outcome of resolving a verified Apple identity to a local account. */
 export type AppleLoginOutcome =
   | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean }
   | { Status: "signups_disabled" }
-  | { Status: "email_missing" };
+  | { Status: "email_missing" }
+  | { Status: "identity_conflict" };
 
 export interface IUserService {
   getUserByEmail(email: string): Promise<User | null>;
 
   getUserById(userId: number): Promise<User | null>;
 
-  getUsersByEmailOrGoogleId(email: string, googleId: string): Promise<User[]>;
-
-  getUsersByEmailOrAppleId(email: string, appleId: string): Promise<User[]>;
-
-  getUserByAppleId(appleId: string): Promise<User | null>;
-
   getLoginMethods(userId: number): Promise<LoginMethodsView>;
 
   createUser(input: RegisterUserInput): Promise<number>;
 
-  linkGoogleAccount(userId: number, googleId: string): Promise<boolean>;
+  /**
+   * Link a Google identity without taking it from another account or claiming
+   * an identity whose verified email belongs to another account.
+   */
+  tryLinkGoogleAccount(
+    userId: number,
+    identity: Pick<GoogleIdentity, "GoogleUserId" | "Email" | "EmailVerified">,
+  ): Promise<ProviderLinkOutcome>;
 
   unlinkGoogleAccount(userId: number): Promise<boolean>;
-
-  linkAppleAccount(userId: number, appleId: string): Promise<boolean>;
 
   unlinkAppleAccount(userId: number): Promise<boolean>;
 
   /**
-   * Link `appleId` to `userId` unless it already belongs to a different user.
-   * Linking is a no-op when the id is already on this user.
+   * Link an Apple identity with the same provider-id and verified-email
+   * ownership rules as Google. Linking is a no-op when already linked here.
    */
-  tryLinkAppleAccount(userId: number, appleId: string): Promise<"linked" | "already_linked_to_other">;
+  tryLinkAppleAccount(userId: number, identity: AppleIdentity): Promise<ProviderLinkOutcome>;
+
+  /** Resolve a verified Google identity to a login or newly-created account. */
+  findOrCreateGoogleUser(
+    identity: GoogleIdentity,
+    timezone: string,
+    allowSignup: boolean,
+  ): Promise<GoogleLoginOutcome>;
 
   /**
    * Resolve a verified Apple identity to an account: match by Apple user id,

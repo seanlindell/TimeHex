@@ -39,9 +39,9 @@ export default defineOAuthAppleEventHandler({
 				return sendRedirect(event, "/settings?autherror=Apple link attempt expired, please try again");
 			}
 
-			const linkOutcome = await userService.tryLinkAppleAccount(linkUserId, identity.AppleUserId);
-			if (linkOutcome === "already_linked_to_other") {
-				return sendRedirect(event, "/settings?autherror=This Apple account is already linked to another user");
+			const linkOutcome = await userService.tryLinkAppleAccount(linkUserId, identity);
+			if (linkOutcome === "conflict") {
+				return sendRedirect(event, "/settings?autherror=This sign-in method cannot be linked");
 			}
 
 			return sendRedirect(event, "/settings");
@@ -72,6 +72,10 @@ export default defineOAuthAppleEventHandler({
 
 		if (loginOutcome.Status === "email_missing") {
 			return sendRedirect(event, "/login?error=Apple did not provide an email for this account");
+		}
+
+		if (loginOutcome.Status === "identity_conflict") {
+			return sendRedirect(event, "/login?error=apple_oauth_failed");
 		}
 
 		await setUserSession(

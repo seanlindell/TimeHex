@@ -1,9 +1,17 @@
 import type { User } from "~~/shared/types/service/User";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 import type { LoginMethodsView } from "~~/shared/types/view/LoginMethodsView";
-import type { IUserService, RegisterUserInput, AppleLoginOutcome } from "./interfaces/IUserService";
+import type {
+    IUserService,
+    RegisterUserInput,
+    AppleLoginOutcome,
+    GoogleIdentity,
+    GoogleLoginOutcome,
+    ProviderLinkOutcome,
+} from "./interfaces/IUserService";
 import type { AppleIdentity } from "./interfaces/IAppleAuthService";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
+import { UserIdentityConflictError } from "../repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "../repositories/interfaces/IDashboardWidgetRepository";
@@ -118,21 +126,6 @@ export class UserService implements IUserService {
         return user == null ? null : this.toServiceModel(user);
     }
 
-    async getUsersByEmailOrGoogleId(email: string, googleId: string): Promise<User[]> {
-        const users = await this.userRepository.getUsersByEmailOrGoogleId(email, googleId);
-        return users.map((user) => this.toServiceModel(user));
-    }
-
-    async getUsersByEmailOrAppleId(email: string, appleId: string): Promise<User[]> {
-        const users = await this.userRepository.getUsersByEmailOrAppleId(email, appleId);
-        return users.map((user) => this.toServiceModel(user));
-    }
-
-    async getUserByAppleId(appleId: string): Promise<User | null> {
-        const user = await this.userRepository.getUserByAppleId(appleId);
-        return user == null ? null : this.toServiceModel(user);
-    }
-
     async getLoginMethods(userId: number): Promise<LoginMethodsView> {
         const user = await this.userRepository.getUserById(userId);
         return {
@@ -191,34 +184,159 @@ export class UserService implements IUserService {
         });
     }
 
-    async linkGoogleAccount(userId: number, googleId: string): Promise<boolean> {
-        return await this.userRepository.updateUserGoogleId(userId, googleId);
+    private loginOutcome(user: RepositoryUser): Extract<GoogleLoginOutcome, { Status: "ok" }> {
+        return {
+            Status: "ok",
+            UserId: user.id,
+            Username: user.username,
+            Email: user.email,
+            EmailVerified: user.email_verified,
+        };
+    }
+
+    async tryLinkGoogleAccount(
+        userId: number,
+        identity: Pick<GoogleIdentity, "GoogleUserId" | "Email" | "EmailVerified">,
+    ): Promise<ProviderLinkOutcome> {
+        const matchingUsers = identity.EmailVerified
+            ? await this.userRepository.getUsersByEmailOrGoogleId(identity.Email, identity.GoogleUserId)
+            : [await this.userRepository.getUserByGoogleId(identity.GoogleUserId)].filter((user) => user != null);
+
+        if (matchingUsers.some((user) => user.id !== userId)) {
+            return "conflict";
+        }
+
+        const currentUser = await this.userRepository.getUserById(userId);
+        if (currentUser == null || (currentUser.google_id != null && currentUser.google_id !== identity.GoogleUserId)) {
+            return "conflict";
+        }
+
+        if (currentUser.google_id === identity.GoogleUserId) {
+            return "linked";
+        }
+
+        const claimed = await this.userRepository.tryClaimGoogleId(userId, identity.GoogleUserId);
+        if (claimed) {
+            return "linked";
+        }
+
+        // A concurrent request from this same account may have won the claim.
+        // Treat the desired final state as success, but never accept another
+        // account's claim.
+        const racedUser = await this.userRepository.getUserByGoogleId(identity.GoogleUserId);
+        return racedUser?.id === userId ? "linked" : "conflict";
     }
 
     async unlinkGoogleAccount(userId: number): Promise<boolean> {
         return await this.userRepository.updateUserGoogleId(userId, null);
     }
 
-    async linkAppleAccount(userId: number, appleId: string): Promise<boolean> {
-        return await this.userRepository.updateUserAppleId(userId, appleId);
-    }
-
     async unlinkAppleAccount(userId: number): Promise<boolean> {
         return await this.userRepository.updateUserAppleId(userId, null);
     }
 
-    async tryLinkAppleAccount(userId: number, appleId: string): Promise<"linked" | "already_linked_to_other"> {
-        const existingUser = await this.userRepository.getUserByAppleId(appleId);
+    async tryLinkAppleAccount(userId: number, identity: AppleIdentity): Promise<ProviderLinkOutcome> {
+        const matchingUsers = identity.EmailVerified && identity.Email != null
+            ? await this.userRepository.getUsersByEmailOrAppleId(identity.Email, identity.AppleUserId)
+            : [await this.userRepository.getUserByAppleId(identity.AppleUserId)].filter((user) => user != null);
 
-        if (existingUser != null && existingUser.id !== userId) {
-            return "already_linked_to_other";
+        if (matchingUsers.some((user) => user.id !== userId)) {
+            return "conflict";
         }
 
-        if (existingUser == null) {
-            await this.userRepository.updateUserAppleId(userId, appleId);
+        const currentUser = await this.userRepository.getUserById(userId);
+        if (currentUser == null || (currentUser.apple_id != null && currentUser.apple_id !== identity.AppleUserId)) {
+            return "conflict";
         }
 
-        return "linked";
+        if (currentUser.apple_id === identity.AppleUserId) {
+            return "linked";
+        }
+
+        const claimed = await this.userRepository.tryClaimAppleId(userId, identity.AppleUserId);
+        if (claimed) {
+            return "linked";
+        }
+
+        const racedUser = await this.userRepository.getUserByAppleId(identity.AppleUserId);
+        return racedUser?.id === userId ? "linked" : "conflict";
+    }
+
+    async findOrCreateGoogleUser(
+        identity: GoogleIdentity,
+        timezone: string,
+        allowSignup: boolean,
+    ): Promise<GoogleLoginOutcome> {
+        const existingUsers = await this.userRepository.getUsersByEmailOrGoogleId(
+            identity.Email,
+            identity.GoogleUserId,
+        );
+        const providerUser = existingUsers.find((user) => user.google_id === identity.GoogleUserId);
+
+        // Once linked, the stable provider id is authoritative. The email on a
+        // provider account may legitimately change after the initial link.
+        if (providerUser != null) {
+            return this.loginOutcome(providerUser);
+        }
+
+        const emailUser = existingUsers.find((user) => user.email === identity.Email);
+        if (emailUser != null) {
+            // Never merge an unverified provider email or replace a different
+            // provider identity already linked to the local account.
+            if (!identity.EmailVerified || emailUser.google_id != null) {
+                return { Status: "identity_conflict" };
+            }
+
+            const claimed = await this.userRepository.tryClaimGoogleId(emailUser.id, identity.GoogleUserId);
+            if (claimed) {
+                return this.loginOutcome(emailUser);
+            }
+
+            const racedUser = await this.userRepository.getUserByGoogleId(identity.GoogleUserId);
+            return racedUser?.id === emailUser.id
+                ? this.loginOutcome(racedUser)
+                : { Status: "identity_conflict" };
+        }
+
+        if (!allowSignup) {
+            return { Status: "signups_disabled" };
+        }
+
+        let userId: number;
+        try {
+            userId = await this.createUser({
+                username: identity.Username,
+                email: identity.Email,
+                googleId: identity.GoogleUserId,
+                emailVerified: identity.EmailVerified,
+                password: undefined,
+                timezone,
+            });
+        } catch (error) {
+            if (!(error instanceof UserIdentityConflictError)) {
+                throw error;
+            }
+
+            // Another callback may have created this provider identity after
+            // our initial read. Resolve that race as a normal sign-in; a
+            // different uniqueness conflict stays non-enumerating.
+            const racedUsers = await this.userRepository.getUsersByEmailOrGoogleId(
+                identity.Email,
+                identity.GoogleUserId,
+            );
+            const racedProviderUser = racedUsers.find((user) => user.google_id === identity.GoogleUserId);
+            return racedProviderUser != null
+                ? this.loginOutcome(racedProviderUser)
+                : { Status: "identity_conflict" };
+        }
+
+        return {
+            Status: "ok",
+            UserId: userId,
+            Username: identity.Username,
+            Email: identity.Email,
+            EmailVerified: identity.EmailVerified,
+        };
     }
 
     async findOrCreateAppleUser(
@@ -235,21 +353,28 @@ export class UserService implements IUserService {
             ? await this.userRepository.getUsersByEmailOrAppleId(identity.Email, identity.AppleUserId)
             : [await this.userRepository.getUserByAppleId(identity.AppleUserId)].filter((user) => user != null);
 
-        const matchedUser =
-            existingUsers.find((user) => user.apple_id === identity.AppleUserId) ?? existingUsers[0];
+        const providerUser = existingUsers.find((user) => user.apple_id === identity.AppleUserId);
+        if (providerUser != null) {
+            return this.loginOutcome(providerUser);
+        }
 
-        if (matchedUser != null) {
-            if (matchedUser.apple_id == null) {
-                await this.userRepository.updateUserAppleId(matchedUser.id, identity.AppleUserId);
+        const emailUser = identity.Email != null
+            ? existingUsers.find((user) => user.email === identity.Email)
+            : undefined;
+        if (emailUser != null) {
+            if (!identity.EmailVerified || emailUser.apple_id != null) {
+                return { Status: "identity_conflict" };
             }
 
-            return {
-                Status: "ok",
-                UserId: matchedUser.id,
-                Username: matchedUser.username,
-                Email: matchedUser.email,
-                EmailVerified: matchedUser.email_verified,
-            };
+            const claimed = await this.userRepository.tryClaimAppleId(emailUser.id, identity.AppleUserId);
+            if (claimed) {
+                return this.loginOutcome(emailUser);
+            }
+
+            const racedUser = await this.userRepository.getUserByAppleId(identity.AppleUserId);
+            return racedUser?.id === emailUser.id
+                ? this.loginOutcome(racedUser)
+                : { Status: "identity_conflict" };
         }
 
         if (!allowSignup) {
@@ -267,14 +392,30 @@ export class UserService implements IUserService {
         const providedName = fullName?.trim() ?? "";
         const username = providedName.length > 0 ? providedName : identity.Email.split("@")[0]!;
 
-        const userId = await this.createUser({
-            username: username,
-            email: identity.Email,
-            appleId: identity.AppleUserId,
-            emailVerified: identity.EmailVerified,
-            password: undefined,
-            timezone: timezone,
-        });
+        let userId: number;
+        try {
+            userId = await this.createUser({
+                username: username,
+                email: identity.Email,
+                appleId: identity.AppleUserId,
+                emailVerified: identity.EmailVerified,
+                password: undefined,
+                timezone: timezone,
+            });
+        } catch (error) {
+            if (!(error instanceof UserIdentityConflictError)) {
+                throw error;
+            }
+
+            const racedUsers = await this.userRepository.getUsersByEmailOrAppleId(
+                identity.Email,
+                identity.AppleUserId,
+            );
+            const racedProviderUser = racedUsers.find((user) => user.apple_id === identity.AppleUserId);
+            return racedProviderUser != null
+                ? this.loginOutcome(racedProviderUser)
+                : { Status: "identity_conflict" };
+        }
 
         return {
             Status: "ok",
