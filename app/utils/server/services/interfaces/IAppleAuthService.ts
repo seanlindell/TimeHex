@@ -24,10 +24,10 @@ export interface IAppleAuthService {
   verifyIdentityToken(identityToken: string, rawNonce?: string): Promise<AppleIdentity | null>;
 
   /**
-   * Mint a short-lived signed token carrying `userId`, used to survive Apple's
-   * cross-site form_post callback during account linking (the session cookie
-   * is SameSite=Lax and isn't sent on that POST). Null when the session
-   * password isn't configured.
+   * Mint a short-lived signed token carrying `userId`, used to bind an OAuth
+   * account-link callback to the local account that started it. For Apple it
+   * also survives the cross-site form_post where the Lax session is absent.
+   * Null when the session password isn't configured.
    */
   createLinkToken(userId: number): Promise<string | null>;
 

@@ -1,10 +1,10 @@
 <template>
     <div>
         <div v-if="isDark">
-            <DarkGoogleSignupButton :button-text="buttonText" :link-url="linkUrl" />
+            <DarkGoogleSignupButton :button-text="buttonText" :link-url="linkUrl" @click="emit('click')" />
         </div>
         <div v-else>
-            <LightGoogleSignupButton :button-text="buttonText" :link-url="linkUrl" />
+            <LightGoogleSignupButton :button-text="buttonText" :link-url="linkUrl" @click="emit('click')" />
         </div>
     </div>
 </template>
@@ -13,10 +13,12 @@
 
 withDefaults(defineProps<{
     buttonText: string,
-    linkUrl?: string
+    linkUrl?: string | null
 }>(), {
     linkUrl: undefined
 });
+
+const emit = defineEmits<{ click: [] }>();
 
 const colorMode = useColorMode()
 

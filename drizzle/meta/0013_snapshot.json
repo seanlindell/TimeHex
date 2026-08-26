@@ -1,5 +1,5 @@
 {
-  "id": "fdfee61b-fe42-4cae-9101-7624e772c012",
+  "id": "f2206e09-6809-4f96-b494-ed2b48edec62",
   "prevId": "a8dcc7e4-8a1f-47bd-9ec7-ad887899abbf",
   "version": "7",
   "dialect": "postgresql",
@@ -625,102 +625,6 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "public.rate_limit_violations": {
-      "name": "rate_limit_violations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "rate_limit_violations_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "action": {
-          "name": "action",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key_type": {
-          "name": "key_type",
-          "type": "rate_limit_key_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_ip": {
-          "name": "source_ip",
-          "type": "varchar(45)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "occurred_at": {
-          "name": "occurred_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "rate_limit_violations_occurred_at_idx": {
-          "name": "rate_limit_violations_occurred_at_idx",
-          "columns": [
-            {
-              "expression": "occurred_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "rate_limit_violations_action_key_idx": {
-          "name": "rate_limit_violations_action_key_idx",
-          "columns": [
-            {
-              "expression": "action",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -1711,12 +1615,6 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false
-        },
-        "suspended_until": {
-          "name": "suspended_until",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -1728,6 +1626,20 @@
           "nullsNotDistinct": false,
           "columns": [
             "email"
+          ]
+        },
+        "users_google_id_unique": {
+          "name": "users_google_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "google_id"
+          ]
+        },
+        "users_apple_id_unique": {
+          "name": "users_apple_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "apple_id"
           ]
         }
       },
@@ -1774,15 +1686,6 @@
         "sunday",
         "weekdays",
         "weekends"
-      ]
-    },
-    "public.rate_limit_key_type": {
-      "name": "rate_limit_key_type",
-      "schema": "public",
-      "values": [
-        "ip",
-        "email",
-        "user"
       ]
     }
   },

@@ -7,5 +7,8 @@ export type RateLimitViolation = {
     key: string;
     key_type: RateLimitKeyType;
     source_ip: string | null;
+    window_start: number;
+    attempts: number;
+    first_seen_at: number;
     occurred_at: number;
 };

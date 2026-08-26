@@ -129,11 +129,39 @@ describe("RateLimitService", () => {
 				key: "1.2.3.4",
 				key_type: "ip",
 				source_ip: "1.2.3.4",
+				window_start: expect.any(Number),
+				first_seen_at: expect.any(Number),
 				occurred_at: expect.any(Number),
 			});
 			const logged = vi.mocked(rateLimitViolationRepository.recordViolation).mock.calls[0]![0];
 			expect(logged.occurred_at).toBeGreaterThanOrEqual(before);
 			expect(logged.occurred_at).toBeLessThanOrEqual(Date.now());
+			expect(logged.first_seen_at).toBe(logged.occurred_at);
+		});
+
+		// signupIp is a one-hour limit, so the row a rejection lands on is the
+		// hour it happened in. This is what bounds the table: an attacker who
+		// keeps hitting an exhausted limit bumps one row instead of adding rows.
+		it("floors the window to the action's own limit period", async () => {
+			consumeMock.mockRejectedValue({ msBeforeNext: 1000 });
+
+			await service.consume("signupIp", "1.2.3.4");
+
+			const hourMs = 60 * 60 * 1000;
+			const logged = vi.mocked(rateLimitViolationRepository.recordViolation).mock.calls[0]![0];
+			expect(logged.window_start % hourMs).toBe(0);
+			expect(logged.window_start).toBeLessThanOrEqual(logged.occurred_at);
+			expect(logged.occurred_at - logged.window_start).toBeLessThan(hourMs);
+		});
+
+		it("puts repeated rejections of one key in the same window row", async () => {
+			consumeMock.mockRejectedValue({ msBeforeNext: 1000 });
+
+			await service.consume("signupIp", "1.2.3.4");
+			await service.consume("signupIp", "1.2.3.4");
+
+			const calls = vi.mocked(rateLimitViolationRepository.recordViolation).mock.calls;
+			expect(calls[0]![0].window_start).toBe(calls[1]![0].window_start);
 		});
 
 		it("records the key type for email- and user-keyed limits", async () => {

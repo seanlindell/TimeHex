@@ -23,6 +23,18 @@ function assertNotSuspended(suspendedUntil: number | null): void {
 	}
 }
 
+/**
+ * The suspension gate for the handful of endpoints that authenticate with
+ * `requireUserSession` directly instead of going through `authorizeRequest`
+ * (they are session-only by design, so they can't just call it). Without this
+ * a suspended user could still reach them — minting an API key or starting an
+ * account link — which would contradict "suspension stops every request".
+ */
+export async function assertAccountNotSuspended(event: H3Event, userId: number): Promise<void> {
+	const userService = event.context.container.resolve("userService");
+	assertNotSuspended(await userService.getActiveSuspension(userId));
+}
+
 export default async function (event: H3Event): Promise<User> {
 	const authHeader = event.headers.get("Authorization");
 
@@ -50,8 +62,7 @@ export default async function (event: H3Event): Promise<User> {
 	// the API-key branch above this needs a lookup. It is a primary-key read on
 	// one column, and it is the price of being able to stop an account that is
 	// already signed in.
-	const userService = event.context.container.resolve("userService");
-	assertNotSuspended(await userService.getActiveSuspension(user.id));
+	await assertAccountNotSuspended(event, user.id);
 
 	return user;
 }

@@ -94,13 +94,20 @@ export class RateLimitService implements IRateLimitService {
     }
 
     /**
-     * Append the rejection to the violation log without waiting for it. The
+     * Fold the rejection into the violation log without waiting for it. The
      * caller is already being turned away, so the write can add neither latency
      * nor a new failure mode: a broken log must not turn a 200 into a 500, and
      * it must not change `consume`'s fail-open behaviour either.
+     *
+     * The row is keyed by the limit window, not by the request, so a flood that
+     * keeps hitting an exhausted limit bumps one row's `attempts` instead of
+     * appending forever.
      */
     private recordViolation(action: RateLimitAction, key: string, sourceIp: string | undefined): void {
         try {
+            const now = Date.now();
+            const windowMs = LIMITS[action].duration * 1000;
+
             const promise = this.rateLimitViolationRepository.recordViolation({
                 action: action,
                 key: key,
@@ -108,7 +115,12 @@ export class RateLimitService implements IRateLimitService {
                 // ip-keyed limits carry the address in the key itself; the rest
                 // only know it when the endpoint bothered to pass it along.
                 source_ip: sourceIp ?? (LIMITS[action].keyType === "ip" ? key : null),
-                occurred_at: Date.now(),
+                // Fixed calendar-independent buckets: every rejection in the
+                // same period lands on the same row without the writer needing
+                // to know when the limiter's own window actually started.
+                window_start: Math.floor(now / windowMs) * windowMs,
+                first_seen_at: now,
+                occurred_at: now,
             });
 
             void Promise.resolve(promise).catch((error) => {

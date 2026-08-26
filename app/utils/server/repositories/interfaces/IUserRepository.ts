@@ -10,6 +10,14 @@ export type CreateUserInput = {
     apple_id?: string | null;
 };
 
+/** A users-table uniqueness conflict that callers may safely handle. */
+export class UserIdentityConflictError extends Error {
+    constructor(options?: ErrorOptions) {
+        super("User identity is already claimed", options);
+        this.name = "UserIdentityConflictError";
+    }
+}
+
 export interface IUserRepository {
 
     createUser(user: CreateUserInput): Promise<number>;
@@ -19,6 +27,8 @@ export interface IUserRepository {
     getUserByEmail(email: string): Promise<User | null>;
 
     getUsersByEmailOrGoogleId(email: string, googleId: string): Promise<User[]>;
+
+    getUserByGoogleId(googleId: string): Promise<User | null>;
 
     getUsersByEmailOrAppleId(email: string, appleId: string): Promise<User[]>;
 
@@ -40,7 +50,11 @@ export interface IUserRepository {
 
     updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean>;
 
+    tryClaimGoogleId(userId: number, googleId: string): Promise<boolean>;
+
     updateUserAppleId(userId: number, appleId: string | null): Promise<boolean>;
+
+    tryClaimAppleId(userId: number, appleId: string): Promise<boolean>;
 
     setEmailVerified(userId: number, verified: boolean): Promise<boolean>;
 

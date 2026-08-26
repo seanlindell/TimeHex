@@ -1,9 +1,8 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
-// Unlink Sign in with Apple from the authenticated account. A POST returning
-// an ActionResult (rather than googleunlink's redirect) so native clients can
-// call it with their device token.
+// Unlink Sign in with Apple from the authenticated account. Returning an
+// ActionResult lets both the web settings page and native clients use it.
 export default defineEventHandler(async (event) => {
 	const currentLoggedInUser = await authorizeRequest(event);
 
@@ -14,12 +13,17 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "User not found", null);
 	}
 
+	if (databaseUser.AppleId == null) {
+		return new ActionResult<null>(true, "Apple account already unlinked", null);
+	}
+
 	if (databaseUser.Password == null && databaseUser.GoogleId == null) {
 		return new ActionResult<null>(false, "Cannot unlink only login method", null);
 	}
 
-	if (databaseUser.AppleId != null) {
-		await userService.unlinkAppleAccount(currentLoggedInUser.id);
+	const unlinked = await userService.unlinkAppleAccount(currentLoggedInUser.id);
+	if (!unlinked) {
+		return new ActionResult<null>(false, "Apple account could not be unlinked", null);
 	}
 
 	return new ActionResult<null>(true, "Apple account unlinked", null);

@@ -20,6 +20,7 @@ import {
 	mockTransactionManager,
 } from "../helpers/mocks";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
+import { UserIdentityConflictError } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
@@ -152,21 +153,6 @@ describe("UserService", () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 
 			expect(await service.getUserById(7)).toEqual(expectedServiceUser);
-		});
-	});
-
-	describe("getUsersByEmailOrGoogleId", () => {
-		it("maps every returned user", async () => {
-			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([
-				repoUser(),
-				repoUser({ id: 8, username: "other" }),
-			]);
-
-			const result = await service.getUsersByEmailOrGoogleId("sean@example.com", "g-1");
-
-			expect(result).toHaveLength(2);
-			expect(result[1]!.Id).toBe(8);
-			expect(userRepository.getUsersByEmailOrGoogleId).toHaveBeenCalledWith("sean@example.com", "g-1");
 		});
 	});
 
@@ -337,61 +323,191 @@ describe("UserService", () => {
 		});
 	});
 
-	describe("linkGoogleAccount / unlinkGoogleAccount", () => {
-		it("links by setting the google id", async () => {
-			vi.mocked(userRepository.updateUserGoogleId).mockResolvedValue(true);
-
-			expect(await service.linkGoogleAccount(7, "g-1")).toBe(true);
-			expect(userRepository.updateUserGoogleId).toHaveBeenCalledWith(7, "g-1");
-		});
-
+	describe("tryLinkGoogleAccount / unlinkGoogleAccount", () => {
 		it("unlinks by nulling the google id", async () => {
 			vi.mocked(userRepository.updateUserGoogleId).mockResolvedValue(true);
 
 			expect(await service.unlinkGoogleAccount(7)).toBe(true);
 			expect(userRepository.updateUserGoogleId).toHaveBeenCalledWith(7, null);
 		});
-	});
 
-	describe("getUsersByEmailOrAppleId", () => {
-		it("maps every returned user", async () => {
-			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([
-				repoUser(),
-				repoUser({ id: 8, username: "other", apple_id: "a-1" }),
+		const identity = {
+			GoogleUserId: "g-1",
+			Email: "provider@example.com",
+			EmailVerified: true,
+		};
+
+		it("links a previously unseen identity to the current user", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([]);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.tryClaimGoogleId).mockResolvedValue(true);
+
+			expect(await service.tryLinkGoogleAccount(7, identity)).toBe("linked");
+			expect(userRepository.tryClaimGoogleId).toHaveBeenCalledWith(7, "g-1");
+		});
+
+		it("is a no-op when the Google id already belongs to the current user", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([
+				repoUser({ google_id: "g-1" }),
+			]);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ google_id: "g-1" }));
+
+			expect(await service.tryLinkGoogleAccount(7, identity)).toBe("linked");
+			expect(userRepository.tryClaimGoogleId).not.toHaveBeenCalled();
+		});
+
+		it("does not replace a different Google id already linked to the current user", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([]);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ google_id: "g-other" }));
+
+			expect(await service.tryLinkGoogleAccount(7, identity)).toBe("conflict");
+			expect(userRepository.tryClaimGoogleId).not.toHaveBeenCalled();
+		});
+
+		it("ignores an unverified email and checks ownership by provider id only", async () => {
+			vi.mocked(userRepository.getUserByGoogleId).mockResolvedValue(null);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.tryClaimGoogleId).mockResolvedValue(true);
+
+			expect(await service.tryLinkGoogleAccount(7, { ...identity, EmailVerified: false })).toBe("linked");
+			expect(userRepository.getUserByGoogleId).toHaveBeenCalledWith("g-1");
+			expect(userRepository.getUsersByEmailOrGoogleId).not.toHaveBeenCalled();
+		});
+
+		it("rejects a provider id owned by another user", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([
+				repoUser({ id: 8, email: "other@example.com", google_id: "g-1" }),
 			]);
 
-			const result = await service.getUsersByEmailOrAppleId("sean@example.com", "a-1");
+			expect(await service.tryLinkGoogleAccount(7, identity)).toBe("conflict");
+			expect(userRepository.tryClaimGoogleId).not.toHaveBeenCalled();
+		});
 
-			expect(result).toHaveLength(2);
-			expect(result[1]!.Id).toBe(8);
-			expect(result[1]!.AppleId).toBe("a-1");
-			expect(userRepository.getUsersByEmailOrAppleId).toHaveBeenCalledWith("sean@example.com", "a-1");
+		it("rejects a verified provider email owned by another user", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([
+				repoUser({ id: 8, email: "provider@example.com" }),
+			]);
+
+			expect(await service.tryLinkGoogleAccount(7, identity)).toBe("conflict");
+			expect(userRepository.tryClaimGoogleId).not.toHaveBeenCalled();
+		});
+
+		it("turns a concurrent provider-id claim into one controlled conflict", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([]);
+			vi.mocked(userRepository.getUserById).mockImplementation(async (userId) =>
+				repoUser({ id: userId, email: `${userId}@example.com` }),
+			);
+			let claimed = false;
+			vi.mocked(userRepository.tryClaimGoogleId).mockImplementation(async () => {
+				if (claimed) return false;
+				claimed = true;
+				return true;
+			});
+
+			const outcomes = await Promise.all([
+				service.tryLinkGoogleAccount(7, identity),
+				service.tryLinkGoogleAccount(8, identity),
+			]);
+
+			expect(outcomes.sort()).toEqual(["conflict", "linked"]);
+		});
+
+		it("treats a claim won concurrently by the same user as linked", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([]);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.tryClaimGoogleId).mockResolvedValue(false);
+			vi.mocked(userRepository.getUserByGoogleId).mockResolvedValue(repoUser({ google_id: "g-1" }));
+
+			expect(await service.tryLinkGoogleAccount(7, identity)).toBe("linked");
 		});
 	});
 
-	describe("getUserByAppleId", () => {
-		it("maps the found user", async () => {
-			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(repoUser({ apple_id: "a-1" }));
+	describe("findOrCreateGoogleUser", () => {
+		const identity = {
+			GoogleUserId: "g-1",
+			Email: "sean@example.com",
+			EmailVerified: true,
+			Username: "Sean",
+		};
 
-			expect(await service.getUserByAppleId("a-1")).toEqual({ ...expectedServiceUser, AppleId: "a-1" });
-			expect(userRepository.getUserByAppleId).toHaveBeenCalledWith("a-1");
+		it("uses the provider id rather than switching to an email-matched account", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([
+				repoUser({ id: 8, email: "sean@example.com" }),
+				repoUser({ id: 7, email: "old@example.com", google_id: "g-1" }),
+			]);
+
+			const outcome = await service.findOrCreateGoogleUser(identity, "Europe/London", false);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 7, Email: "old@example.com" });
+			expect(userRepository.tryClaimGoogleId).not.toHaveBeenCalled();
 		});
 
-		it("returns null when no user matches", async () => {
-			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(null);
+		it("links and signs in an existing account by verified email", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([repoUser()]);
+			vi.mocked(userRepository.tryClaimGoogleId).mockResolvedValue(true);
 
-			expect(await service.getUserByAppleId("a-1")).toBeNull();
+			const outcome = await service.findOrCreateGoogleUser(identity, "Europe/London", false);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 7 });
+			expect(userRepository.tryClaimGoogleId).toHaveBeenCalledWith(7, "g-1");
+		});
+
+		it("signs in when another callback wins the same email-link claim", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([repoUser()]);
+			vi.mocked(userRepository.tryClaimGoogleId).mockResolvedValue(false);
+			vi.mocked(userRepository.getUserByGoogleId).mockResolvedValue(repoUser({ google_id: "g-1" }));
+
+			const outcome = await service.findOrCreateGoogleUser(identity, "Europe/London", false);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 7 });
+		});
+
+		it("returns a controlled conflict when the email account has another Google identity", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([
+				repoUser({ google_id: "g-other" }),
+			]);
+
+			expect(await service.findOrCreateGoogleUser(identity, "Europe/London", false)).toEqual({
+				Status: "identity_conflict",
+			});
+		});
+
+		it("returns a controlled conflict for an unverified email already in use", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([repoUser()]);
+
+			expect(
+				await service.findOrCreateGoogleUser(
+					{ ...identity, EmailVerified: false },
+					"Europe/London",
+					true,
+				),
+			).toEqual({ Status: "identity_conflict" });
+			expect(userRepository.createUser).not.toHaveBeenCalled();
+		});
+
+		it("creates an account for a new identity when signups are enabled", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([]);
+			vi.mocked(userRepository.createUser).mockResolvedValue(99);
+
+			const outcome = await service.findOrCreateGoogleUser(identity, "Europe/London", true);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 99, Username: "Sean" });
+			expect(userRepository.createUser).toHaveBeenCalledWith(expect.objectContaining({ google_id: "g-1" }));
+		});
+
+		it("resolves a concurrent first-time signup as sign-in to the winning account", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId)
+				.mockResolvedValueOnce([])
+				.mockResolvedValueOnce([repoUser({ id: 8, google_id: "g-1" })]);
+			vi.mocked(userRepository.createUser).mockRejectedValue(new UserIdentityConflictError());
+
+			const outcome = await service.findOrCreateGoogleUser(identity, "Europe/London", true);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 8 });
 		});
 	});
 
-	describe("linkAppleAccount / unlinkAppleAccount", () => {
-		it("links by setting the apple id", async () => {
-			vi.mocked(userRepository.updateUserAppleId).mockResolvedValue(true);
-
-			expect(await service.linkAppleAccount(7, "a-1")).toBe(true);
-			expect(userRepository.updateUserAppleId).toHaveBeenCalledWith(7, "a-1");
-		});
-
+	describe("unlinkAppleAccount", () => {
 		it("unlinks by nulling the apple id", async () => {
 			vi.mocked(userRepository.updateUserAppleId).mockResolvedValue(true);
 
@@ -401,25 +517,54 @@ describe("UserService", () => {
 	});
 
 	describe("tryLinkAppleAccount", () => {
-		it("links when the apple id is unclaimed", async () => {
-			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(null);
+		const identity = {
+			AppleUserId: "a-1",
+			Email: "provider@example.com",
+			EmailVerified: true,
+			IsPrivateEmail: false,
+		};
 
-			expect(await service.tryLinkAppleAccount(7, "a-1")).toBe("linked");
-			expect(userRepository.updateUserAppleId).toHaveBeenCalledWith(7, "a-1");
+		it("links when the apple id is unclaimed", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([]);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.tryClaimAppleId).mockResolvedValue(true);
+
+			expect(await service.tryLinkAppleAccount(7, identity)).toBe("linked");
+			expect(userRepository.tryClaimAppleId).toHaveBeenCalledWith(7, "a-1");
 		});
 
 		it("is a no-op when the apple id already belongs to this user", async () => {
-			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(repoUser({ apple_id: "a-1" }));
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([repoUser({ apple_id: "a-1" })]);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ apple_id: "a-1" }));
 
-			expect(await service.tryLinkAppleAccount(7, "a-1")).toBe("linked");
-			expect(userRepository.updateUserAppleId).not.toHaveBeenCalled();
+			expect(await service.tryLinkAppleAccount(7, identity)).toBe("linked");
+			expect(userRepository.tryClaimAppleId).not.toHaveBeenCalled();
 		});
 
 		it("refuses when the apple id belongs to a different user", async () => {
-			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(repoUser({ id: 8, apple_id: "a-1" }));
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([
+				repoUser({ id: 8, apple_id: "a-1" }),
+			]);
 
-			expect(await service.tryLinkAppleAccount(7, "a-1")).toBe("already_linked_to_other");
-			expect(userRepository.updateUserAppleId).not.toHaveBeenCalled();
+			expect(await service.tryLinkAppleAccount(7, identity)).toBe("conflict");
+			expect(userRepository.tryClaimAppleId).not.toHaveBeenCalled();
+		});
+
+		it("refuses when the verified Apple email belongs to a different user", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([
+				repoUser({ id: 8, email: "provider@example.com" }),
+			]);
+
+			expect(await service.tryLinkAppleAccount(7, identity)).toBe("conflict");
+		});
+
+		it("treats a claim won concurrently by the same user as linked", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([]);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.tryClaimAppleId).mockResolvedValue(false);
+			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(repoUser({ apple_id: "a-1" }));
+
+			expect(await service.tryLinkAppleAccount(7, identity)).toBe("linked");
 		});
 	});
 
@@ -446,17 +591,42 @@ describe("UserService", () => {
 				Email: "sean@example.com",
 				EmailVerified: true,
 			});
-			expect(userRepository.updateUserAppleId).not.toHaveBeenCalled();
+			expect(userRepository.tryClaimAppleId).not.toHaveBeenCalled();
 			expect(userRepository.createUser).not.toHaveBeenCalled();
 		});
 
 		it("logs in by email match and persists the apple id", async () => {
 			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([repoUser()]);
+			vi.mocked(userRepository.tryClaimAppleId).mockResolvedValue(true);
 
 			const outcome = await service.findOrCreateAppleUser(identity, undefined, "Europe/London", false);
 
 			expect(outcome).toMatchObject({ Status: "ok", UserId: 7 });
-			expect(userRepository.updateUserAppleId).toHaveBeenCalledWith(7, "a-1");
+			expect(userRepository.tryClaimAppleId).toHaveBeenCalledWith(7, "a-1");
+		});
+
+		it("returns a controlled conflict for an unverified email already in use", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([repoUser()]);
+
+			expect(
+				await service.findOrCreateAppleUser(
+					{ ...identity, EmailVerified: false },
+					undefined,
+					"Europe/London",
+					true,
+				),
+			).toEqual({ Status: "identity_conflict" });
+			expect(userRepository.createUser).not.toHaveBeenCalled();
+		});
+
+		it("signs in when another callback wins the same email-link claim", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([repoUser()]);
+			vi.mocked(userRepository.tryClaimAppleId).mockResolvedValue(false);
+			vi.mocked(userRepository.getUserByAppleId).mockResolvedValue(repoUser({ apple_id: "a-1" }));
+
+			const outcome = await service.findOrCreateAppleUser(identity, undefined, "Europe/London", false);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 7 });
 		});
 
 		it("looks up by apple id only when the token has no email", async () => {
@@ -526,6 +696,17 @@ describe("UserService", () => {
 			);
 
 			expect(outcome).toMatchObject({ Status: "ok", Username: "relay-handle" });
+		});
+
+		it("resolves a concurrent first-time signup as sign-in to the winning account", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId)
+				.mockResolvedValueOnce([])
+				.mockResolvedValueOnce([repoUser({ id: 8, apple_id: "a-1" })]);
+			vi.mocked(userRepository.createUser).mockRejectedValue(new UserIdentityConflictError());
+
+			const outcome = await service.findOrCreateAppleUser(identity, "Sean", "Europe/London", true);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 8 });
 		});
 	});
 });

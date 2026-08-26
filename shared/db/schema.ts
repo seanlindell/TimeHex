@@ -9,6 +9,7 @@ import {
 	varchar,
 	decimal,
 	index,
+	uniqueIndex,
 	text,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm/relations";
@@ -50,9 +51,9 @@ export const users = pgTable("users", {
 	email: varchar({ length: 255 }).notNull().unique(),
 	email_verified: boolean().notNull().default(false),
 	password: varchar(),
-	google_id: varchar(),
+	google_id: varchar().unique(),
 	// Apple's stable per-team user identifier (the identity token's `sub`).
-	apple_id: varchar(),
+	apple_id: varchar().unique(),
 	// Epoch ms until which the account is suspended, or null when it is not.
 	// Enforced in authorizeRequest, so it stops both API keys and web sessions.
 	// A timestamp rather than a boolean so a suspension can lapse on its own.
@@ -270,10 +271,18 @@ export const rateLimits = pgTable("rate_limits", {
 	expire: bigint({ mode: "number" }),
 });
 
-// One row per rejected request, written from the rejection branch of
+// The violation log, written from the rejection branch of
 // RateLimitService.consume. Deliberately not linked to `users`: most keys are
 // an IP or an email that may belong to no account, and the log has to outlive
 // an account it helped get suspended.
+//
+// One row per (action, key, window) rather than per rejected request. Once a
+// key is over its limit *every* further request is rejected, so a row per
+// rejection would let an attacker grow this table and its indexes for as long
+// as they cared to keep sending — the write side of the very abuse the table
+// exists to record. Collapsing on the window bounds it to one row per key per
+// limit period and keeps the volume as `attempts`, which is the number worth
+// looking at anyway.
 export const rateLimitViolations = pgTable("rate_limit_violations", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	// The RateLimitAction name, e.g. "signupIp". Not a pg enum: adding a limit
@@ -283,9 +292,22 @@ export const rateLimitViolations = pgTable("rate_limit_violations", {
 	key_type: rateLimitKeyTypeEnum().notNull(),
 	// The requester's IP where the endpoint knows it. Equal to `key` for
 	// ip-keyed limits; null for the user-keyed ones behind an OAuth callback.
+	// Most recent wins, since one email can be hit from many addresses.
 	source_ip: varchar({ length: 45 }),
+	// Start of the limit period this row aggregates, epoch ms, floored to a
+	// multiple of the action's duration.
+	window_start: bigint({ mode: "number" }).notNull(),
+	// Rejected requests seen in that window. Always at least 1.
+	attempts: integer().notNull().default(1),
+	first_seen_at: bigint({ mode: "number" }).notNull(),
 	occurred_at: bigint({ mode: "number" }).notNull(),
 }, (table) => ({
+	// What makes the write an upsert, and therefore what bounds the table.
+	windowIdx: uniqueIndex("rate_limit_violations_action_key_window_idx").on(
+		table.action,
+		table.key,
+		table.window_start,
+	),
 	// The two ways the log is read: "what happened recently" and "everything
 	// this key has done".
 	occurredAtIdx: index("rate_limit_violations_occurred_at_idx").on(table.occurred_at),

@@ -5,9 +5,13 @@ CREATE TABLE IF NOT EXISTS "rate_limit_violations" (
 	"key" varchar(255) NOT NULL,
 	"key_type" "rate_limit_key_type" NOT NULL,
 	"source_ip" varchar(45),
+	"window_start" bigint NOT NULL,
+	"attempts" integer DEFAULT 1 NOT NULL,
+	"first_seen_at" bigint NOT NULL,
 	"occurred_at" bigint NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "suspended_until" bigint;--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "rate_limit_violations_action_key_window_idx" ON "rate_limit_violations" USING btree ("action","key","window_start");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "rate_limit_violations_occurred_at_idx" ON "rate_limit_violations" USING btree ("occurred_at");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "rate_limit_violations_action_key_idx" ON "rate_limit_violations" USING btree ("action","key");

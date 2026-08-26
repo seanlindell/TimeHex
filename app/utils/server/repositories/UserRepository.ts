@@ -1,18 +1,44 @@
-import { eq, and, or, not } from "drizzle-orm";
+import { eq, and, or, not, isNull } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
-import type { IUserRepository, CreateUserInput } from "./interfaces/IUserRepository";
+import {
+    UserIdentityConflictError,
+    type IUserRepository,
+    type CreateUserInput,
+} from "./interfaces/IUserRepository";
 import type { User } from "~~/shared/types/repository/User";
 
 export class UserRepository implements IUserRepository {
 
-    async createUser(user: CreateUserInput): Promise<number> {
-        const inserted = await getDb()
-            .insert(users)
-            .values(user)
-            .returning({ id: users.id });
+    private isUniqueViolation(error: unknown): boolean {
+        let current = error;
 
-        return inserted[0]!.id;
+        while (current != null && typeof current === "object") {
+            if ("code" in current && current.code === "23505") {
+                return true;
+            }
+
+            current = "cause" in current ? current.cause : null;
+        }
+
+        return false;
+    }
+
+    async createUser(user: CreateUserInput): Promise<number> {
+        try {
+            const inserted = await getDb()
+                .insert(users)
+                .values(user)
+                .returning({ id: users.id });
+
+            return inserted[0]!.id;
+        } catch (error) {
+            if (this.isUniqueViolation(error)) {
+                throw new UserIdentityConflictError({ cause: error });
+            }
+
+            throw error;
+        }
     }
 
     async getUserById(userId: number): Promise<User | null> {
@@ -43,6 +69,15 @@ export class UserRepository implements IUserRepository {
                     eq(users.google_id, googleId),
                 ),
             );
+    }
+
+    async getUserByGoogleId(googleId: string): Promise<User | null> {
+        const result = await getDb()
+            .select()
+            .from(users)
+            .where(eq(users.google_id, googleId));
+
+        return result.length > 0 ? result[0]! : null;
     }
 
     async getUsersByEmailOrAppleId(email: string, appleId: string): Promise<User[]> {
@@ -100,21 +135,62 @@ export class UserRepository implements IUserRepository {
     }
 
     async updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean> {
-        await getDb()
+        const updated = await getDb()
             .update(users)
             .set({ google_id: googleId })
-            .where(eq(users.id, userId));
+            .where(eq(users.id, userId))
+            .returning({ id: users.id });
 
-        return true;
+        return updated.length > 0;
+    }
+
+    async tryClaimGoogleId(userId: number, googleId: string): Promise<boolean> {
+        try {
+            const updated = await getDb()
+                .update(users)
+                .set({ google_id: googleId })
+                .where(and(eq(users.id, userId), isNull(users.google_id)))
+                .returning({ id: users.id });
+
+            return updated.length > 0;
+        } catch (error) {
+            // The unique constraint is the final guard when two requests pass
+            // the ownership read concurrently. Keep that expected race out of
+            // the endpoint and report it as a controlled linking conflict.
+            if (this.isUniqueViolation(error)) {
+                return false;
+            }
+
+            throw error;
+        }
     }
 
     async updateUserAppleId(userId: number, appleId: string | null): Promise<boolean> {
-        await getDb()
+        const updated = await getDb()
             .update(users)
             .set({ apple_id: appleId })
-            .where(eq(users.id, userId));
+            .where(eq(users.id, userId))
+            .returning({ id: users.id });
 
-        return true;
+        return updated.length > 0;
+    }
+
+    async tryClaimAppleId(userId: number, appleId: string): Promise<boolean> {
+        try {
+            const updated = await getDb()
+                .update(users)
+                .set({ apple_id: appleId })
+                .where(and(eq(users.id, userId), isNull(users.apple_id)))
+                .returning({ id: users.id });
+
+            return updated.length > 0;
+        } catch (error) {
+            if (this.isUniqueViolation(error)) {
+                return false;
+            }
+
+            throw error;
+        }
     }
 
     async setEmailVerified(userId: number, verified: boolean): Promise<boolean> {
