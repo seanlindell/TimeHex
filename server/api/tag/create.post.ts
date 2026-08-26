@@ -7,11 +7,13 @@ export default defineEventHandler(async (event) => {
 
     const tagService = event.context.container.resolve("tagService");
 
-    const created = await tagService.createTag(user.id, name, code, color);
+    const result = await tagService.createTag(user.id, name, code, color);
 
+    // Message carries the rejection reason: a client that posted a bad code or
+    // color needs to be told which field it was.
     return new ActionResult<null>(
-        created,
-        created ? "Tag created" : "Tag not created",
+        result.success,
+        result.success ? "Tag created" : result.error ?? "Tag not created",
         null,
     );
 });

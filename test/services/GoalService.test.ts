@@ -288,19 +288,67 @@ describe("GoalService", () => {
 
 	const goalInput: GoalInput = {
 		name: "New",
-		code: "N",
-		color: "#0f0",
+		code: "NEW",
+		color: "#00ff00",
 		weight: 3,
 		favorite: true,
 		buckets: [10, 11],
 		goalRanges: [{ Id: 0, TimeGoalId: 0, Minimum: 60, Maximum: 120, TimeType: "all_days" }],
 	};
 
+	// Every rejection create makes, edit has to make too, or the rule is only as
+	// strong as whichever endpoint a client happens to call. Both suites run
+	// this table.
+	const invalidGoalInputs: [string, Partial<GoalInput>, string][] = [
+		["a blank name", { name: "   " }, "Name is required."],
+		["an over-long name", { name: "N".repeat(256) }, "Name must be 255 characters or fewer."],
+		["a one-character code", { code: "N" }, "Code must be 3 or 4 letters or digits, such as WRK."],
+		["a punctuated code", { code: "N-W" }, "Code must be 3 or 4 letters or digits, such as WRK."],
+		["a five-digit color", { color: "#f4a2b" }, "Color must be a six-digit hex value such as #4f46e5."],
+		["a NaN weight", { weight: Number.NaN }, "Weight must be a number."],
+		["an infinite weight", { weight: Number.POSITIVE_INFINITY }, "Weight must be a number."],
+		["a non-numeric weight", { weight: "heavy" }, "Weight must be a number."],
+		["a negative weight", { weight: -1 }, "Weight must be greater than 0."],
+		["a zero weight", { weight: 0 }, "Weight must be greater than 0."],
+		["an absurd weight", { weight: 1001 }, "Weight must be at most 1000."],
+		["a non-boolean favorite", { favorite: "yes" }, "Favorite must be true or false."],
+		["buckets that are not a list", { buckets: 10 }, "Buckets must be a list of bucket ids."],
+		["ranges that are not a list", { goalRanges: null }, "Goal ranges must be a list."],
+		[
+			"an unknown day type",
+			{ goalRanges: [{ Minimum: 0, Maximum: null, TimeType: "someday" }] },
+			"Goal range TimeType must be one of: all_days, monday, tuesday, wednesday, thursday, friday, saturday, sunday, weekdays, weekends.",
+		],
+		[
+			"a negative minimum",
+			{ goalRanges: [{ Minimum: -1, Maximum: null, TimeType: "all_days" }] },
+			"Minimum must be a whole number of seconds between 0 and 86400.",
+		],
+		[
+			"a maximum beyond a day",
+			{ goalRanges: [{ Minimum: null, Maximum: 86401, TimeType: "all_days" }] },
+			"Maximum must be a whole number of seconds between 0 and 86400.",
+		],
+		[
+			"a fractional bound",
+			{ goalRanges: [{ Minimum: 1.5, Maximum: null, TimeType: "all_days" }] },
+			"Minimum must be a whole number of seconds between 0 and 86400.",
+		],
+		[
+			"an inverted range",
+			{ goalRanges: [{ Minimum: 120, Maximum: 60, TimeType: "all_days" }] },
+			"Minimum must not exceed maximum.",
+		],
+	];
+
 	describe("createGoal", () => {
-		it("returns false when some requested buckets do not belong to the user", async () => {
+		it("rejects the goal when some requested buckets do not belong to the user", async () => {
 			vi.mocked(bucketRepository.getBucketsByIds).mockResolvedValue([]); // requested [10, 11] but none resolved
 
-			expect(await service.createGoal(7, goalInput)).toBe(false);
+			expect(await service.createGoal(7, goalInput)).toEqual({
+				success: false,
+				error: "One or more of the selected buckets don't exist.",
+			});
 			expect(bucketRepository.getBucketsByIds).toHaveBeenCalledWith([10, 11], 7);
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
 		});
@@ -310,12 +358,12 @@ describe("GoalService", () => {
 
 			const result = await service.createGoal(7, goalInput);
 
-			expect(result).toBe(true);
+			expect(result).toEqual({ success: true, error: null });
 			expect(goalRepository.createGoal).toHaveBeenCalledWith({
 				user_id: 7,
 				name: "New",
-				code: "N",
-				color: "#0f0",
+				code: "NEW",
+				color: "#00ff00",
 				weight: "3",
 				favorite: true,
 			});
@@ -332,11 +380,22 @@ describe("GoalService", () => {
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 		});
 
-		// A five-digit hex is what the web forms used to generate; CSS ignores
-		// it, so it is rejected rather than stored.
-		it("rejects a color CSS cannot read", async () => {
-			expect(await service.createGoal(7, { ...goalInput, color: "#f4a2b" })).toBe(false);
+		it.each(invalidGoalInputs)("rejects %s with a message naming the field", async (_label, overrides, error) => {
+			expect(await service.createGoal(7, { ...goalInput, ...overrides })).toEqual({ success: false, error });
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+			expect(transactionManager.run).not.toHaveBeenCalled();
+		});
+
+		it("trims the name, upper-cases the code and expands shorthand color", async () => {
+			vi.mocked(goalRepository.createGoal).mockResolvedValue(50);
+
+			expect(await service.createGoal(7, { ...goalInput, name: " New ", code: "new", color: "#0f0" })).toEqual({
+				success: true,
+				error: null,
+			});
+			expect(goalRepository.createGoal).toHaveBeenCalledWith(
+				expect.objectContaining({ name: "New", code: "NEW", color: "#00ff00" }),
+			);
 		});
 	});
 
@@ -355,32 +414,33 @@ describe("GoalService", () => {
 			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
 		});
 
-		it("rejects a color CSS cannot read, and says so", async () => {
+		it.each(invalidGoalInputs)("rejects %s exactly as create does", async (_label, overrides, error) => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal());
 
-			expect(await service.updateGoal(7, 1, { ...goalInput, color: "#f4a2b" })).toEqual({
-				success: false,
-				error: "Color must be a hex value such as #4f46e5.",
-			});
+			expect(await service.updateGoal(7, 1, { ...goalInput, ...overrides })).toEqual({ success: false, error });
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
 			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
 		});
 
 		// Rows written before the check are not rewritten, so editing one has to
-		// keep working even though its stored color would be refused today.
-		it("accepts the goal's own color back unchanged", async () => {
-			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ color: "#f4a2b" }));
+		// keep working even though its stored code and color would be refused
+		// today. The version this writes carries them forward unchanged.
+		it("accepts the goal's own code and color back unchanged", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ code: "G", color: "#f4a2b" }));
 			vi.mocked(goalRepository.createGoal).mockResolvedValue(60);
 
-			expect(await service.updateGoal(7, 1, { ...goalInput, color: "#f4a2b" })).toEqual({ success: true, error: null });
-			expect(goalRepository.createGoal).toHaveBeenCalledWith(expect.objectContaining({ color: "#f4a2b" }));
+			expect(await service.updateGoal(7, 1, { ...goalInput, code: "G", color: "#f4a2b" })).toEqual({ success: true, error: null });
+			expect(goalRepository.createGoal).toHaveBeenCalledWith(expect.objectContaining({ code: "G", color: "#f4a2b" }));
 		});
 
 		it("rejects the edit when some requested buckets do not belong to the user", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal());
 			vi.mocked(bucketRepository.getBucketsByIds).mockResolvedValue([]); // requested [10, 11] but none resolved
 
-			expect(await service.updateGoal(7, 1, goalInput)).toEqual({ success: false, error: "Goal not found or not authorized." });
+			expect(await service.updateGoal(7, 1, goalInput)).toEqual({
+				success: false,
+				error: "One or more of the selected buckets don't exist.",
+			});
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
 			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
 		});

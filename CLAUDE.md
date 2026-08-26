@@ -19,6 +19,7 @@ pnpm db:generate          # Generate a migration file from schema changes
 pnpm db:generate --custom # Generate an empty SQL migration for data backfills
 pnpm db:migrate           # Manually apply pending migrations (rarely needed; the server applies them on boot)
 pnpm db:seed              # Fill a scratch database with sample data (see Testing and local environments)
+pnpm db:audit             # Report bucket/tag/goal rows that break the validation rules (read-only)
 ```
 
 The checks are `pnpm lint`, `pnpm typecheck`, and `pnpm test` (a Vitest suite covering the service layer, under `test/`) — CI runs all three (`.github/workflows/ci.yml`), so run them before considering a change done. When you change a service, update or add its `test/services/*.test.ts` spec.
@@ -180,6 +181,8 @@ The flow is **endpoint → service → repository → db**:
   - `shared/types/repository/` — DB row shapes (snake_case), returned by repositories.
   - `shared/types/service/` — service models with **PascalCase** members (e.g. `Id`, `TimeBucketId`); one per table, mirroring the row model. The capitalization distinguishes them from repository models.
   - `shared/types/view/` — view models for frontend-facing shapes that synthesize multiple tables (e.g. `EditGoalView`, `CurrentFlowView`, `EntryView`), plus `ActionResult<T>` (the one model with an interface + class implementation).
+
+- **Validation** — `shared/utils/catalogValidation.ts` holds the rules for the name/code/color trio that buckets, tags and goals share, plus the goal-specific weight, bucket and range rules. Services call it on the way to the database (the server is the authority), and the web forms call the same functions so a rejection is visible before the round trip. Everything there takes `unknown`, because a request body is whatever the client posted. On an edit, a field submitted exactly as it is already stored is exempt — rows written before the rules existed are not rewritten, and `pnpm db:audit` reports them.
 
 **Endpoint conventions** (`server/api/`, file-based Nitro routing):
 - Keep endpoints thin: authorize → resolve a service → return its result. A little input parsing/validation is fine; no business logic, no `db`, no repository objects or repository models.

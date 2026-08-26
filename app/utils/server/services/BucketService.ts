@@ -10,7 +10,8 @@ import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecordRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { IBucketService } from "./interfaces/IBucketService";
-import { isHexColor } from "~~/shared/utils/color";
+import type { WriteResult } from "./interfaces/WriteResult";
+import { validateCatalogIdentity } from "~~/shared/utils/catalogValidation";
 
 interface BucketServiceDependencies {
   bucketRepository: IBucketRepository;
@@ -80,34 +81,46 @@ export class BucketService implements IBucketService {
         return bucket == null ? null : this.toServiceModel(bucket);
     }
 
-    // Colors reach a stylesheet unparsed, so their format is the server's
-    // business rather than each client's: a value CSS cannot read is rejected
-    // at the door instead of being stored and silently rendering as nothing.
-    async createBucket(userId: number, name: string, code: string, color: string): Promise<boolean> {
-        if (!isHexColor(color)) return false;
+    // What a bucket may be called, coded and colored is the server's business
+    // rather than each client's: the values reach a stylesheet and a layout
+    // unparsed, and the web, iOS and a hand-written API call all have to write
+    // the same thing. `validateCatalogIdentity` is the whole rule.
+    async createBucket(userId: number, name: unknown, code: unknown, color: unknown): Promise<WriteResult> {
+        const { identity, error } = validateCatalogIdentity({ name, code, color });
+        if (identity == null) return { success: false, error };
 
-        return await this.bucketRepository.createBucket({
-            name: name,
-            code: code,
-            color: color,
+        const created = await this.bucketRepository.createBucket({
+            name: identity.name,
+            code: identity.code,
+            color: identity.color,
             user_id: userId,
         });
+
+        return created ? { success: true, error: null } : { success: false, error: "Bucket not created." };
     }
 
-    // The color already in the row is allowed back unchanged: rows written
-    // before the format was checked are not rewritten, so a client that reads
-    // one and posts it back alongside a new name is renaming, not writing a bad
+    // Passing the stored row turns on the unchanged-value carve-out: rows
+    // written before these checks are not rewritten, so a client that reads one
+    // and posts it back alongside a new name is renaming, not writing a bad
     // color, and refusing it would strand the record.
-    async updateBucket(bucketId: number, userId: number, name: string, code: string, color: string): Promise<boolean> {
+    async updateBucket(bucketId: number, userId: number, name: unknown, code: unknown, color: unknown): Promise<WriteResult> {
         const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
-        if (existingBucket == null || existingBucket.user_id !== userId) return false;
-        if (!isHexColor(color) && color !== existingBucket.color) return false;
+        if (existingBucket == null || existingBucket.user_id !== userId)
+            return { success: false, error: "Bucket not found or not authorized." };
 
-        return await this.bucketRepository.updateBucket(bucketId, {
-            name: name,
-            code: code,
-            color: color,
+        const { identity, error } = validateCatalogIdentity(
+            { name, code, color },
+            { name: existingBucket.name, code: existingBucket.code, color: existingBucket.color },
+        );
+        if (identity == null) return { success: false, error };
+
+        const updated = await this.bucketRepository.updateBucket(bucketId, {
+            name: identity.name,
+            code: identity.code,
+            color: identity.color,
         });
+
+        return updated ? { success: true, error: null } : { success: false, error: "Bucket not updated." };
     }
 
     async deleteBucket(bucketId: number, userId: number): Promise<boolean> {

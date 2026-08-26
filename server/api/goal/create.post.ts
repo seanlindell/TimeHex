@@ -7,11 +7,13 @@ export default defineEventHandler(async (event) => {
 
 	const goalService = event.context.container.resolve("goalService");
 
-	const created = await goalService.createGoal(user.id, { name, code, color, weight, favorite, buckets, goalRanges });
+	const result = await goalService.createGoal(user.id, { name, code, color, weight, favorite, buckets, goalRanges });
 
+	// Message carries the rejection reason: a client that posted a bad weight or
+	// range needs to be told which field it was.
 	return new ActionResult<null>(
-		created,
-		created ? "Goal created" : "Could not create goal",
+		result.success,
+		result.success ? "Goal created" : result.error ?? "Could not create goal",
 		null,
 	);
 });

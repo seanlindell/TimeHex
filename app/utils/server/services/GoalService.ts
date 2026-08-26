@@ -5,7 +5,8 @@ import type { GoalRange } from "~~/shared/types/service/GoalRange";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { GoalProgressView } from "~~/shared/types/view/GoalProgressView";
 import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
-import type { IGoalService, GoalInput, GoalUpdateResult } from "./interfaces/IGoalService";
+import type { IGoalService, GoalInput } from "./interfaces/IGoalService";
+import type { WriteResult } from "./interfaces/WriteResult";
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
 import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
@@ -13,9 +14,24 @@ import type { IEntryRepository } from "../repositories/interfaces/IEntryReposito
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
-import { isHexColor } from "~~/shared/utils/color";
+import {
+    validateCatalogIdentity,
+    validateGoalBuckets,
+    validateGoalFavorite,
+    validateGoalRanges,
+    validateGoalWeight,
+} from "~~/shared/utils/catalogValidation";
+import type { CatalogIdentity, GoalRangeInput } from "~~/shared/utils/catalogValidation";
 import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
+
+/** A goal write after validation: normalized, typed, and safe to store. */
+type ValidatedGoalInput = CatalogIdentity & {
+  weight: number;
+  favorite: boolean;
+  buckets: number[];
+  goalRanges: GoalRangeInput[];
+};
 
 interface GoalServiceDependencies {
   goalRepository: IGoalRepository;
@@ -54,6 +70,49 @@ export class GoalService implements IGoalService {
         const uniqueBucketIds = [...new Set(bucketIds)];
         const databaseBuckets = await this.bucketRepository.getBucketsByIds(uniqueBucketIds, userId);
         return databaseBuckets.length === uniqueBucketIds.length;
+    }
+
+    /**
+     * Everything a goal write needs, checked and normalized, or the message
+     * explaining why it can't be written.
+     *
+     * Create and edit both go through here, so the two endpoints cannot drift
+     * apart. `stored` is the goal being edited, which lets a legacy code or
+     * color come back unchanged; see `validateCatalogIdentity`.
+     */
+    private async validateInput(
+        userId: number,
+        input: GoalInput,
+        stored: CatalogIdentity | null = null,
+    ): Promise<{ input: ValidatedGoalInput; error: null } | { input: null; error: string }> {
+        const identity = validateCatalogIdentity({ name: input.name, code: input.code, color: input.color }, stored);
+        if (identity.identity == null) return { input: null, error: identity.error };
+
+        const weight = validateGoalWeight(input.weight);
+        if (weight.weight == null) return { input: null, error: weight.error };
+
+        const favorite = validateGoalFavorite(input.favorite);
+        if (favorite.favorite == null) return { input: null, error: favorite.error };
+
+        const buckets = validateGoalBuckets(input.buckets);
+        if (buckets.buckets == null) return { input: null, error: buckets.error };
+
+        const goalRanges = validateGoalRanges(input.goalRanges);
+        if (goalRanges.ranges == null) return { input: null, error: goalRanges.error };
+
+        if (!(await this.ownsAllBuckets(userId, buckets.buckets)))
+            return { input: null, error: "One or more of the selected buckets don't exist." };
+
+        return {
+            input: {
+                ...identity.identity,
+                weight: weight.weight,
+                favorite: favorite.favorite,
+                buckets: buckets.buckets,
+                goalRanges: goalRanges.ranges,
+            },
+            error: null,
+        };
     }
 
     async getActiveGoalsWithRelations(userId: number, timestamp?: number): Promise<fullTimeGoalType[]> {
@@ -205,25 +264,27 @@ export class GoalService implements IGoalService {
         }));
     }
 
-    async createGoal(userId: number, input: GoalInput): Promise<boolean> {
-        if (!isHexColor(input.color)) return false;
-        if (!(await this.ownsAllBuckets(userId, input.buckets))) return false;
+    async createGoal(userId: number, input: GoalInput): Promise<WriteResult> {
+        const validated = await this.validateInput(userId, input);
+        if (validated.input == null) return { success: false, error: validated.error };
+
+        const goal = validated.input;
 
         await this.transactionManager.run(async () => {
             const goalId = await this.goalRepository.createGoal({
                 user_id: userId,
-                name: input.name,
-                code: input.code,
-                color: input.color,
-                weight: String(input.weight),
-                favorite: input.favorite,
+                name: goal.name,
+                code: goal.code,
+                color: goal.color,
+                weight: String(goal.weight),
+                favorite: goal.favorite,
             });
 
-            await this.goalRepository.createGoalBuckets(goalId, input.buckets);
+            await this.goalRepository.createGoalBuckets(goalId, goal.buckets);
 
             await this.goalRepository.createGoalRanges(
                 goalId,
-                input.goalRanges.map((range) => ({
+                goal.goalRanges.map((range) => ({
                     minimum: range.Minimum,
                     maximum: range.Maximum,
                     time_type: range.TimeType,
@@ -238,21 +299,24 @@ export class GoalService implements IGoalService {
             });
         });
 
-        return true;
+        return { success: true, error: null };
     }
 
-    async updateGoal(userId: number, goalId: number, input: GoalInput): Promise<GoalUpdateResult> {
+    async updateGoal(userId: number, goalId: number, input: GoalInput): Promise<WriteResult> {
         const existingGoal = await this.goalRepository.getGoalByIdUnscoped(goalId);
         if (existingGoal == null || existingGoal.user_id !== userId)
             return { success: false, error: "Goal not found or not authorized." };
 
-        // The goal's own color is allowed back unchanged; see
+        // The goal's own code and color are allowed back unchanged; see
         // BucketService.updateBucket for why old rows keep working.
-        if (!isHexColor(input.color) && input.color !== existingGoal.color)
-            return { success: false, error: "Color must be a hex value such as #4f46e5." };
+        const validated = await this.validateInput(userId, input, {
+            name: existingGoal.name,
+            code: existingGoal.code,
+            color: existingGoal.color,
+        });
+        if (validated.input == null) return { success: false, error: validated.error };
 
-        if (!(await this.ownsAllBuckets(userId, input.buckets)))
-            return { success: false, error: "Goal not found or not authorized." };
+        const goal = validated.input;
 
         // Editing versions the goal, and superseded versions stay queryable for
         // historical reports — so a client holding a stale id (a form opened
@@ -270,18 +334,18 @@ export class GoalService implements IGoalService {
 
             const newGoalId = await this.goalRepository.createGoal({
                 user_id: userId,
-                name: input.name,
-                code: input.code,
-                color: input.color,
-                weight: String(input.weight),
-                favorite: input.favorite,
+                name: goal.name,
+                code: goal.code,
+                color: goal.color,
+                weight: String(goal.weight),
+                favorite: goal.favorite,
             });
 
-            await this.goalRepository.createGoalBuckets(newGoalId, input.buckets);
+            await this.goalRepository.createGoalBuckets(newGoalId, goal.buckets);
 
             await this.goalRepository.createGoalRanges(
                 newGoalId,
-                input.goalRanges.map((range) => ({
+                goal.goalRanges.map((range) => ({
                     minimum: range.Minimum,
                     maximum: range.Maximum,
                     time_type: range.TimeType,

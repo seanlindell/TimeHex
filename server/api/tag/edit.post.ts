@@ -7,11 +7,11 @@ export default defineEventHandler(async (event) => {
 
     const tagService = event.context.container.resolve("tagService");
 
-    const updated = await tagService.updateTag(Number(id), user.id, name, code, color);
+    const result = await tagService.updateTag(Number(id), user.id, name, code, color);
 
     return new ActionResult<null>(
-        updated,
-        updated ? "Tag updated" : "Tag not found or not authorized",
+        result.success,
+        result.success ? "Tag updated" : result.error ?? "Tag not found or not authorized",
         null,
     );
 });

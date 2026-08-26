@@ -92,7 +92,8 @@ import type { GoalRange } from "~~/shared/types/service/GoalRange";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
-import { isHexColor, randomHexColor } from "~~/shared/utils/color";
+import { normalizeHexColor, randomHexColor } from "~~/shared/utils/color";
+import { catalogCodeError, catalogColorError, catalogNameError, goalWeightError, validateGoalRanges } from "~~/shared/utils/catalogValidation";
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -181,14 +182,20 @@ const formState = reactive<{
 
 type Schema = typeof formState
 
+// The same rules the server enforces, so a rejection is visible before the
+// round trip rather than after it. The server is still the authority.
 function validate(state: Partial<Schema>): FormError[] {
-  const errors = []
-  if (!state.name) errors.push({ name: 'name', message: 'Required' })
-  if (!state.code) errors.push({ name: 'code', message: 'Required' })
-  if (state.code?.length != 3 && state.code?.length != 4) errors.push({ name: 'code', message: 'Must be 3 or 4 capital letters' })
-  if (state.code?.toUpperCase() !== state.code) errors.push({ name: 'code', message: 'Must be 3 or 4 capital letters' })
-  if (!state.color) errors.push({ name: 'color', message: 'Required' })
-  if ((state.weight ?? 0) <= 0) errors.push({ name: 'weight', message: 'Must be greater than 0' })
+  const errors: FormError[] = []
+  const nameError = catalogNameError(state.name)
+  if (nameError) errors.push({ name: 'name', message: nameError })
+  const codeError = catalogCodeError(state.code)
+  if (codeError) errors.push({ name: 'code', message: codeError })
+  const colorError = catalogColorError(state.color)
+  if (colorError) errors.push({ name: 'color', message: colorError })
+  const weightError = goalWeightError(state.weight)
+  if (weightError) errors.push({ name: 'weight', message: weightError })
+  const rangesError = validateGoalRanges(state.timeGoalRanges).error
+  if (rangesError) errors.push({ name: 'goalDurationLimits', message: rangesError })
   if (state.buckets?.length == 0) errors.push({ name: 'buckets', message: 'Must select at least one bucket' })
   return errors
 }
@@ -326,7 +333,7 @@ onMounted(() => run(async () => {
 	// A color stored before the random one was padded can be too short to be a
 	// color at all. Nothing rewrote those rows, but the form has to open on
 	// something the picker can show and the API will take back.
-	formState.color = isHexColor(currentGoal.Color) ? currentGoal.Color : randomHexColor();
+	formState.color = normalizeHexColor(currentGoal.Color) ?? randomHexColor();
 	formState.weight = currentGoal.Weight;
 	formState.favorite = currentGoal.Favorite;
 	formState.buckets = currentGoal.Buckets;

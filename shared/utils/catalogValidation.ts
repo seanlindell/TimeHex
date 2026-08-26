@@ -1,0 +1,278 @@
+import type { GoalRange } from "../types/service/GoalRange";
+import { normalizeHexColor } from "./color";
+
+/**
+ * The rules a bucket, tag or goal write is held to, in one place so the server,
+ * the web forms and (by transcription) the iOS forms all say the same thing.
+ *
+ * The server is the authority: every function here is called from the service
+ * layer on the way to the database, and the clients call the same ones only so
+ * that a rejection is visible before the round trip rather than after it.
+ *
+ * Two conventions run through the file:
+ *
+ * - **Everything takes `unknown`.** These validate request bodies, and a body
+ *   is whatever the client posted — a number where a name belongs, a missing
+ *   field, `null`. Nothing here may assume its argument has a type.
+ * - **Normalize, then check.** Names lose surrounding whitespace, codes are
+ *   upper-cased, colors are expanded to `#rrggbb`. A client that differs from
+ *   the rule only in spelling is corrected rather than refused.
+ */
+
+/** Longest name a bucket, tag or goal may carry — the width of the column. */
+export const CATALOG_NAME_MAX_LENGTH = 255;
+
+/**
+ * A code is 3 or 4 letters or digits, upper-case.
+ *
+ * The codes are what the chips, pickers and rings render, so the length is a
+ * layout constraint rather than a preference: a one-character code and a
+ * ten-character one both break the places they appear. This is the rule iOS
+ * has always enforced (`CodeRules` in `ManagementFields.swift`); lower-case
+ * input is upper-cased rather than rejected, because that is what iOS does to
+ * the field as you type and refusing it would be a difference without a
+ * purpose.
+ */
+export const CATALOG_CODE_PATTERN = /^[A-Z0-9]{3,4}$/;
+
+export const CATALOG_CODE_REQUIREMENT = "Code must be 3 or 4 letters or digits, such as WRK.";
+
+export const CATALOG_COLOR_REQUIREMENT = "Color must be a six-digit hex value such as #4f46e5.";
+
+/** Weights are relative multipliers; the day's percentage divides by their sum. */
+export const GOAL_WEIGHT_MAX = 1000;
+
+/** Goal bounds are compared against one day's logged time, which caps them. */
+export const GOAL_RANGE_MAX_SECONDS = 86400;
+
+/** The name as it would be stored, or "" for anything that isn't a string. */
+export function normalizeCatalogName(value: unknown): string {
+	return typeof value === "string" ? value.trim() : "";
+}
+
+/** The code as it would be stored, or "" for anything that isn't a string. */
+export function normalizeCatalogCode(value: unknown): string {
+	return typeof value === "string" ? value.trim().toUpperCase() : "";
+}
+
+/** Why this name can't be stored, or null when it can. */
+export function catalogNameError(value: unknown): string | null {
+	const name = normalizeCatalogName(value);
+
+	if (name.length === 0) return "Name is required.";
+	if (name.length > CATALOG_NAME_MAX_LENGTH)
+		return `Name must be ${CATALOG_NAME_MAX_LENGTH} characters or fewer.`;
+
+	return null;
+}
+
+/** Why this code can't be stored, or null when it can. */
+export function catalogCodeError(value: unknown): string | null {
+	const code = normalizeCatalogCode(value);
+
+	if (code.length === 0) return "Code is required.";
+	if (!CATALOG_CODE_PATTERN.test(code)) return CATALOG_CODE_REQUIREMENT;
+
+	return null;
+}
+
+/** Why this color can't be stored, or null when it can. */
+export function catalogColorError(value: unknown): string | null {
+	if (typeof value !== "string" || value.trim().length === 0) return "Color is required.";
+
+	return normalizeHexColor(value) == null ? CATALOG_COLOR_REQUIREMENT : null;
+}
+
+/** The name/code/color trio every bucket, tag and goal starts with. */
+export type CatalogIdentity = {
+	name: string;
+	code: string;
+	color: string;
+};
+
+export type CatalogIdentityInput = {
+	name?: unknown;
+	code?: unknown;
+	color?: unknown;
+};
+
+export type CatalogIdentityResult =
+	| { identity: CatalogIdentity; error: null }
+	| { identity: null; error: string };
+
+/** An omitted field on an edit means "keep what's stored", not "store nothing". */
+function withStoredFallback(value: unknown, stored: string | undefined): unknown {
+	return value == null && stored !== undefined ? stored : value;
+}
+
+/**
+ * Validates and normalizes a name/code/color trio for a write.
+ *
+ * `stored` is the row being edited, and passing it turns on one carve-out: a
+ * field submitted **exactly as it is already stored** is allowed through even
+ * when it breaks the rules above. Rows written before these checks existed are
+ * not rewritten, so without it a client that reads a row and posts it back
+ * alongside one changed field — which is what every edit form does — could no
+ * longer save that row at all. Anything the client actually changes is held to
+ * the current rule, so no new invalid value can be written this way.
+ */
+export function validateCatalogIdentity(
+	input: CatalogIdentityInput,
+	stored: CatalogIdentity | null = null,
+): CatalogIdentityResult {
+	const name = normalizeCatalogName(withStoredFallback(input.name, stored?.name));
+	if (name !== stored?.name) {
+		const error = catalogNameError(name);
+		if (error != null) return { identity: null, error };
+	}
+
+	const code = normalizeCatalogCode(withStoredFallback(input.code, stored?.code));
+	if (code !== stored?.code) {
+		const error = catalogCodeError(code);
+		if (error != null) return { identity: null, error };
+	}
+
+	const rawColor = withStoredFallback(input.color, stored?.color);
+	const color = normalizeHexColor(rawColor);
+	if (color == null) {
+		// The unchanged-value carve-out, on the one field that needs it most:
+		// `#f4a2b` and `#abcd` are both stored somewhere.
+		if (stored != null && typeof rawColor === "string" && rawColor.trim() === stored.color)
+			return { identity: { name, code, color: stored.color }, error: null };
+
+		return { identity: null, error: catalogColorError(rawColor) ?? CATALOG_COLOR_REQUIREMENT };
+	}
+
+	return { identity: { name, code, color }, error: null };
+}
+
+/** Why this goal weight can't be stored, or null when it can. */
+export function goalWeightError(value: unknown): string | null {
+	const weight = typeof value === "string" && value.trim().length > 0 ? Number(value) : value;
+
+	if (typeof weight !== "number" || !Number.isFinite(weight)) return "Weight must be a number.";
+	if (weight <= 0) return "Weight must be greater than 0.";
+	if (weight > GOAL_WEIGHT_MAX) return `Weight must be at most ${GOAL_WEIGHT_MAX}.`;
+
+	return null;
+}
+
+export type GoalWeightResult =
+	| { weight: number; error: null }
+	| { weight: null; error: string };
+
+/**
+ * A goal's weight as a finite, positive number.
+ *
+ * Zero is refused as well as the negatives and the NaNs: the day's percentage
+ * divides by the sum of the day's weights, so a set of goals that all weigh
+ * nothing produces `0 / 0` and a NaN percentage rather than a wrong one.
+ */
+export function validateGoalWeight(value: unknown): GoalWeightResult {
+	const error = goalWeightError(value);
+	if (error != null) return { weight: null, error };
+
+	return { weight: Number(value), error: null };
+}
+
+/** The bounds and day type of one goal range, as a client submits them. */
+export type GoalRangeInput = Pick<GoalRange, "Minimum" | "Maximum" | "TimeType">;
+
+// A Record rather than a bare array so the type checker fails here, not at a
+// call site, if the enum in the schema ever grows a day type.
+const GOAL_TIME_TYPE_LOOKUP: Record<GoalRange["TimeType"], true> = {
+	all_days: true,
+	monday: true,
+	tuesday: true,
+	wednesday: true,
+	thursday: true,
+	friday: true,
+	saturday: true,
+	sunday: true,
+	weekdays: true,
+	weekends: true,
+};
+
+export const GOAL_TIME_TYPES = Object.keys(GOAL_TIME_TYPE_LOOKUP) as GoalRange["TimeType"][];
+
+/** One end of a goal range: null (unbounded) or a whole number of seconds. */
+function validateBound(value: unknown, label: string): { bound: number | null; error: null } | { bound: null; error: string } {
+	if (value == null) return { bound: null, error: null };
+
+	if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > GOAL_RANGE_MAX_SECONDS)
+		return {
+			bound: null,
+			error: `${label} must be a whole number of seconds between 0 and ${GOAL_RANGE_MAX_SECONDS}.`,
+		};
+
+	return { bound: value, error: null };
+}
+
+export type GoalRangesResult =
+	| { ranges: GoalRangeInput[]; error: null }
+	| { ranges: null; error: string };
+
+/**
+ * Validates a goal's ranges and reduces them to the three fields that are
+ * stored.
+ *
+ * The upper bound is a day: every range is one day type, and a range compares
+ * against the time logged on a single day, so a minimum above 24 hours is not
+ * a demanding goal but an unreachable one.
+ */
+export function validateGoalRanges(value: unknown): GoalRangesResult {
+	if (!Array.isArray(value)) return { ranges: null, error: "Goal ranges must be a list." };
+
+	const ranges: GoalRangeInput[] = [];
+
+	for (const entry of value) {
+		if (entry == null || typeof entry !== "object")
+			return { ranges: null, error: "Each goal range must be an object." };
+
+		const range = entry as Partial<GoalRangeInput>;
+
+		if (typeof range.TimeType !== "string" || !(range.TimeType in GOAL_TIME_TYPE_LOOKUP))
+			return { ranges: null, error: `Goal range TimeType must be one of: ${GOAL_TIME_TYPES.join(", ")}.` };
+
+		const minimum = validateBound(range.Minimum, "Minimum");
+		if (minimum.error != null) return { ranges: null, error: minimum.error };
+
+		const maximum = validateBound(range.Maximum, "Maximum");
+		if (maximum.error != null) return { ranges: null, error: maximum.error };
+
+		if (minimum.bound != null && maximum.bound != null && minimum.bound > maximum.bound)
+			return { ranges: null, error: "Minimum must not exceed maximum." };
+
+		ranges.push({ Minimum: minimum.bound, Maximum: maximum.bound, TimeType: range.TimeType });
+	}
+
+	return { ranges, error: null };
+}
+
+export type GoalBucketsResult =
+	| { buckets: number[]; error: null }
+	| { buckets: null; error: string };
+
+/** The goal's bucket ids; ownership is the service's business, shape is this one's. */
+export function validateGoalBuckets(value: unknown): GoalBucketsResult {
+	if (!Array.isArray(value)) return { buckets: null, error: "Buckets must be a list of bucket ids." };
+
+	for (const bucketId of value) {
+		if (typeof bucketId !== "number" || !Number.isInteger(bucketId) || bucketId <= 0)
+			return { buckets: null, error: "Buckets must be a list of bucket ids." };
+	}
+
+	return { buckets: value as number[], error: null };
+}
+
+export type GoalFavoriteResult =
+	| { favorite: boolean; error: null }
+	| { favorite: null; error: string };
+
+/** An omitted favorite flag means "no"; anything that isn't a boolean is an error. */
+export function validateGoalFavorite(value: unknown): GoalFavoriteResult {
+	if (value == null) return { favorite: false, error: null };
+	if (typeof value !== "boolean") return { favorite: null, error: "Favorite must be true or false." };
+
+	return { favorite: value, error: null };
+}

@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-18</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-26</div>
 		</div>
 
 		<UAlert
@@ -50,6 +50,32 @@
 				<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">ActionResult</code>:
 			</p>
 			<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ actionResultShape }}</pre>
+		</section>
+
+		<!-- Validation -->
+		<section id="validation" class="space-y-4 scroll-mt-6">
+			<div class="text-2xl font-semibold border-b pb-2">Validation</div>
+			<p class="text-sm text-gray-600 dark:text-gray-400">
+				Buckets, tags and goals share a name, code and color, and the rules below are enforced by the
+				server on both create and edit. A rejected write returns
+				<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">Success: false</code>
+				with the reason in <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">Message</code>
+				(HTTP 200 — check the field, not the status code).
+			</p>
+			<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ validationRules }}</pre>
+			<p class="text-sm text-gray-500 dark:text-gray-400">
+				Values are normalized before they are stored, so a difference in spelling is corrected rather than
+				refused: names are trimmed, codes are upper-cased, and colors are lower-cased with
+				<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">#abc</code> expanded to
+				<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">#aabbcc</code>. What you
+				read back is the normalized value.
+			</p>
+			<p class="text-sm text-gray-500 dark:text-gray-400">
+				<strong>Rows written before these rules existed are not rewritten.</strong> On an edit, a name, code or
+				color submitted exactly as it is already stored is accepted even if it breaks a rule above, so reading a
+				row and posting it back with one field changed always works. Any field you actually change has to satisfy
+				the rule.
+			</p>
 		</section>
 
 		<!-- Buckets -->
@@ -772,6 +798,7 @@ definePageMeta({
 
 const tocSections = [
 	{ id: "authentication", label: "Authentication" },
+	{ id: "validation", label: "Validation" },
 	{ id: "buckets", label: "Buckets" },
 	{ id: "entries", label: "Entries" },
 	{ id: "flow", label: "Flow" },
@@ -812,17 +839,28 @@ const bucketTotalShape = `{
   TotalDuration: number     // Seconds logged in range
 }`;
 
+const validationRules = `name    1-255 characters after trimming
+code    3 or 4 letters or digits; upper-cased when stored
+color   Six-digit hex, "#rrggbb" ("#rgb" shorthand is expanded)
+
+Goals also:
+weight      A number greater than 0 and at most 1000
+favorite    true or false
+buckets     A list of bucket ids you own
+goalRanges  Minimum/Maximum: null, or whole seconds from 0 to 86400
+            (one day); Minimum must not exceed Maximum`;
+
 const bucketCreateShape = `{
-  name: string
-  code: string
-  color: string           // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
+  name: string            // 1-255 characters
+  code: string            // 3-4 letters or digits
+  color: string           // Hex: #rgb or #rrggbb
 }`;
 
 const bucketEditShape = `{
   id: number
-  name: string
-  code: string
-  color: string           // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
+  name: string            // 1-255 characters
+  code: string            // 3-4 letters or digits
+  color: string           // Hex: #rgb or #rrggbb
 }`;
 
 const idShape = `{
@@ -958,16 +996,16 @@ const tagShape = `{
 }`;
 
 const tagCreateShape = `{
-  name: string
-  code: string
-  color: string           // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
+  name: string            // 1-255 characters
+  code: string            // 3-4 letters or digits
+  color: string           // Hex: #rgb or #rrggbb
 }`;
 
 const tagEditShape = `{
   id: number
-  name?: string
-  code?: string
-  color?: string          // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
+  name?: string           // 1-255 characters; omitted keeps the stored value
+  code?: string           // 3-4 letters or digits
+  color?: string          // Hex: #rgb or #rrggbb
 }`;
 
 const flowAddTagShape = `{
@@ -1049,20 +1087,20 @@ const goalOverrideEditShape = `{
 }`;
 
 const goalRangeInputShape = `{
-  Minimum: number | null     // Seconds
-  Maximum: number | null     // Seconds
+  Minimum: number | null     // Whole seconds, 0-86400; null for no minimum
+  Maximum: number | null     // Whole seconds, 0-86400; not below Minimum
   TimeType: "all_days" | "monday" | "tuesday" | "wednesday"
     | "thursday" | "friday" | "saturday" | "sunday"
     | "weekdays" | "weekends"
 }`;
 
 const goalCreateShape = `{
-  name: string
-  code: string
-  color: string              // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
-  weight: number
+  name: string               // 1-255 characters
+  code: string               // 3-4 letters or digits
+  color: string              // Hex: #rgb or #rrggbb
+  weight: number             // Greater than 0, at most 1000
   favorite: boolean
-  buckets: number[]          // Bucket IDs
+  buckets: number[]          // Bucket IDs you own
   goalRanges: GoalRange[]    // See GoalRange below
 }
 
@@ -1070,12 +1108,12 @@ GoalRange ${goalRangeInputShape}`;
 
 const goalEditShape = `{
   id: number
-  name: string
-  code: string
-  color: string              // Hex: #RGB, #RGBA, #RRGGBB or #RRGGBBAA
-  weight: number
+  name: string               // 1-255 characters
+  code: string               // 3-4 letters or digits
+  color: string              // Hex: #rgb or #rrggbb
+  weight: number             // Greater than 0, at most 1000
   favorite: boolean
-  buckets: number[]          // Bucket IDs
+  buckets: number[]          // Bucket IDs you own
   goalRanges: GoalRange[]    // Same shape as goal/create
 }`;
 
