@@ -30,6 +30,13 @@ describe("catalogNameError", () => {
 		expect(catalogNameError("N".repeat(CATALOG_NAME_MAX_LENGTH + 1))).toBe("Name must be 255 characters or fewer.");
 	});
 
+	// Postgres counts characters; `.length` counts UTF-16 units, so a name of
+	// 128 emoji is 256 to JavaScript and 128 to the column.
+	it("counts code points, not UTF-16 units", () => {
+		expect(catalogNameError("😀".repeat(CATALOG_NAME_MAX_LENGTH))).toBeNull();
+		expect(catalogNameError("😀".repeat(CATALOG_NAME_MAX_LENGTH + 1))).toBe("Name must be 255 characters or fewer.");
+	});
+
 	// Length is measured after trimming, so padding cannot push a name over.
 	it("measures the trimmed name", () => {
 		expect(catalogNameError(`  ${"N".repeat(CATALOG_NAME_MAX_LENGTH)}  `)).toBeNull();
@@ -122,6 +129,15 @@ describe("validateCatalogIdentity", () => {
 			});
 		});
 
+		// The comparison is against what was submitted, before normalization:
+		// these values would each look like a change once normalized, and
+		// refusing them would strand a row that was editable before.
+		it("exempts a legacy value that normalization would alter", () => {
+			const legacy = { name: "  ", code: "ab", color: "#abcd" };
+
+			expect(validateCatalogIdentity(legacy, legacy)).toEqual({ identity: legacy, error: null });
+		});
+
 		// The exemption is per field: changing one to another invalid value is
 		// still a new invalid write.
 		it.each([
@@ -189,6 +205,12 @@ describe("validateGoalRanges", () => {
 		expect(validateGoalRanges(["all_days"]).error).toBe("Each goal range must be an object.");
 	});
 
+	// `"toString" in lookup` is true — an own-property check is what keeps this
+	// from reaching the Postgres enum as a 500.
+	it.each(["toString", "constructor", "hasOwnProperty"])("refuses the inherited key %s", (timeType) => {
+		expect(validateGoalRanges([{ Minimum: 0, Maximum: null, TimeType: timeType }]).ranges).toBeNull();
+	});
+
 	it("refuses an unknown day type", () => {
 		expect(validateGoalRanges([{ Minimum: 0, Maximum: null, TimeType: "someday" }]).error).toBe(
 			"Goal range TimeType must be one of: all_days, monday, tuesday, wednesday, thursday, friday, saturday, sunday, weekdays, weekends.",
@@ -198,13 +220,13 @@ describe("validateGoalRanges", () => {
 	// A range is compared against one day's logged time, so a bound above 24
 	// hours is not a demanding goal but an unreachable one.
 	it.each([
-		[{ Minimum: -1, Maximum: null }, "Minimum must be a whole number of seconds between 0 and 86400."],
-		[{ Minimum: 86401, Maximum: null }, "Minimum must be a whole number of seconds between 0 and 86400."],
-		[{ Minimum: 1.5, Maximum: null }, "Minimum must be a whole number of seconds between 0 and 86400."],
-		[{ Minimum: Number.NaN, Maximum: null }, "Minimum must be a whole number of seconds between 0 and 86400."],
-		[{ Minimum: "60", Maximum: null }, "Minimum must be a whole number of seconds between 0 and 86400."],
-		[{ Minimum: null, Maximum: -1 }, "Maximum must be a whole number of seconds between 0 and 86400."],
-		[{ Minimum: null, Maximum: Number.POSITIVE_INFINITY }, "Maximum must be a whole number of seconds between 0 and 86400."],
+		[{ Minimum: -1, Maximum: null }, "Minimum must be a whole number of seconds between 0 and 604800."],
+		[{ Minimum: 604801, Maximum: null }, "Minimum must be a whole number of seconds between 0 and 604800."],
+		[{ Minimum: 1.5, Maximum: null }, "Minimum must be a whole number of seconds between 0 and 604800."],
+		[{ Minimum: Number.NaN, Maximum: null }, "Minimum must be a whole number of seconds between 0 and 604800."],
+		[{ Minimum: "60", Maximum: null }, "Minimum must be a whole number of seconds between 0 and 604800."],
+		[{ Minimum: null, Maximum: -1 }, "Maximum must be a whole number of seconds between 0 and 604800."],
+		[{ Minimum: null, Maximum: Number.POSITIVE_INFINITY }, "Maximum must be a whole number of seconds between 0 and 604800."],
 	])("refuses the bounds %o", (bounds, error) => {
 		expect(validateGoalRanges([{ ...bounds, TimeType: "all_days" }]).error).toBe(error);
 	});

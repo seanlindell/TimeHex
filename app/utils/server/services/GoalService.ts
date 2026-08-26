@@ -79,6 +79,14 @@ export class GoalService implements IGoalService {
      * Create and edit both go through here, so the two endpoints cannot drift
      * apart. `stored` is the goal being edited, which lets a legacy code or
      * color come back unchanged; see `validateCatalogIdentity`.
+     *
+     * The weight and the ranges get no such exemption, deliberately. A name or
+     * a color is cosmetic, and refusing one only blocks an unrelated edit — but
+     * a weight of zero makes the day's percentage `0 / 0`, and an inverted
+     * range is a goal that cannot be met, so carrying either forward would
+     * write broken data into a *new* row (an edit versions the goal rather than
+     * updating it). The rejection names the field, the form shows it, and the
+     * next edit fixes it; `pnpm db:audit` lists the rows waiting for one.
      */
     private async validateInput(
         userId: number,

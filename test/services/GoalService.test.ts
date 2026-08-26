@@ -322,17 +322,17 @@ describe("GoalService", () => {
 		[
 			"a negative minimum",
 			{ goalRanges: [{ Minimum: -1, Maximum: null, TimeType: "all_days" }] },
-			"Minimum must be a whole number of seconds between 0 and 86400.",
+			"Minimum must be a whole number of seconds between 0 and 604800.",
 		],
 		[
 			"a maximum beyond a day",
-			{ goalRanges: [{ Minimum: null, Maximum: 86401, TimeType: "all_days" }] },
-			"Maximum must be a whole number of seconds between 0 and 86400.",
+			{ goalRanges: [{ Minimum: null, Maximum: 604801, TimeType: "all_days" }] },
+			"Maximum must be a whole number of seconds between 0 and 604800.",
 		],
 		[
 			"a fractional bound",
 			{ goalRanges: [{ Minimum: 1.5, Maximum: null, TimeType: "all_days" }] },
-			"Minimum must be a whole number of seconds between 0 and 86400.",
+			"Minimum must be a whole number of seconds between 0 and 604800.",
 		],
 		[
 			"an inverted range",

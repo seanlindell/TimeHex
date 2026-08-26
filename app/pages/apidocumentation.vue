@@ -847,8 +847,8 @@ Goals also:
 weight      A number greater than 0 and at most 1000
 favorite    true or false
 buckets     A list of bucket ids you own
-goalRanges  Minimum/Maximum: null, or whole seconds from 0 to 86400
-            (one day); Minimum must not exceed Maximum`;
+goalRanges  Minimum/Maximum: null, or whole seconds from 0 to 604800;
+            Minimum must not exceed Maximum`;
 
 const bucketCreateShape = `{
   name: string            // 1-255 characters
@@ -1087,8 +1087,8 @@ const goalOverrideEditShape = `{
 }`;
 
 const goalRangeInputShape = `{
-  Minimum: number | null     // Whole seconds, 0-86400; null for no minimum
-  Maximum: number | null     // Whole seconds, 0-86400; not below Minimum
+  Minimum: number | null     // Whole seconds, 0-604800; null for no minimum
+  Maximum: number | null     // Whole seconds, 0-604800; not below Minimum
   TimeType: "all_days" | "monday" | "tuesday" | "wednesday"
     | "thursday" | "friday" | "saturday" | "sunday"
     | "weekdays" | "weekends"

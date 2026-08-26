@@ -16,6 +16,21 @@ export const STORED_HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 const SHORTHAND_HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{3}$/;
 
+/** Everything CSS and `Color(hex:)` can *read*, which is wider than the above. */
+export const HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+/**
+ * Whether a stored color renders at all.
+ *
+ * This is the rule for *displaying* a row, not for writing one: an alpha color
+ * stored before `normalizeHexColor` existed still renders, so an edit form
+ * opens on it unchanged rather than swapping in a random color the save would
+ * then persist over it. Use `normalizeHexColor` for anything being written.
+ */
+export function isHexColor(value: unknown): value is string {
+	return typeof value === "string" && HEX_COLOR_PATTERN.test(value);
+}
+
 /**
  * The `#rrggbb` form of a color, or null when it isn't one — surrounding
  * whitespace is dropped, shorthand is expanded, and the digits are lowercased

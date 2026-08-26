@@ -33,7 +33,7 @@ import type { Bucket } from '~~/shared/types/service/Bucket';
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 import { UColorPicker, UFormField } from '#components'
-import { normalizeHexColor, randomHexColor } from '~~/shared/utils/color'
+import { isHexColor, normalizeHexColor, randomHexColor } from '~~/shared/utils/color'
 import { catalogCodeError, catalogColorError, catalogNameError } from '~~/shared/utils/catalogValidation'
 
 const loading = ref(true);
@@ -142,8 +142,10 @@ onMounted(async () => {
 		formState.code = rawData.Code;
 		// A color stored before the random one was padded can be too short to be
 		// a color at all. Nothing rewrote those rows, but the form has to open on
-		// something the picker can show and the API will take back.
-		formState.color = normalizeHexColor(rawData.Color) ?? randomHexColor();
+		// something the picker can show and the API will take back — which
+		// includes a legacy alpha color, posted back unchanged, so saving a
+		// rename doesn't quietly repaint the bucket.
+		formState.color = normalizeHexColor(rawData.Color) ?? (isHexColor(rawData.Color) ? rawData.Color : randomHexColor());
 
 		if (rawData.Deleted) {
 			router.back();

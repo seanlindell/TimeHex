@@ -42,8 +42,17 @@ export const CATALOG_COLOR_REQUIREMENT = "Color must be a six-digit hex value su
 /** Weights are relative multipliers; the day's percentage divides by their sum. */
 export const GOAL_WEIGHT_MAX = 1000;
 
-/** Goal bounds are compared against one day's logged time, which caps them. */
-export const GOAL_RANGE_MAX_SECONDS = 86400;
+/**
+ * The ceiling on a goal's bounds: seven days, in seconds.
+ *
+ * A range is one day type's target, so anything near this is already
+ * nonsensical — but "one day" is not the true limit. A day's total comes from
+ * every entry ending that day, and entries may be long or overlap, so a daily
+ * sum can exceed 24 hours. The ceiling is here to refuse garbage (a bound of
+ * 1e15, a NaN) rather than to express a semantic maximum, and it is set high
+ * enough that no goal anyone means to write runs into it.
+ */
+export const GOAL_RANGE_MAX_SECONDS = 604800;
 
 /** The name as it would be stored, or "" for anything that isn't a string. */
 export function normalizeCatalogName(value: unknown): string {
@@ -60,7 +69,10 @@ export function catalogNameError(value: unknown): string | null {
 	const name = normalizeCatalogName(value);
 
 	if (name.length === 0) return "Name is required.";
-	if (name.length > CATALOG_NAME_MAX_LENGTH)
+	// Postgres counts characters and JavaScript counts UTF-16 units, so a name
+	// of 128 emoji is 256 to `.length` and 128 to `varchar(255)`. Counting code
+	// points is what makes the check mean "fits the column".
+	if ([...name].length > CATALOG_NAME_MAX_LENGTH)
 		return `Name must be ${CATALOG_NAME_MAX_LENGTH} characters or fewer.`;
 
 	return null;
@@ -106,6 +118,21 @@ function withStoredFallback(value: unknown, stored: string | undefined): unknown
 }
 
 /**
+ * Whether this submission leaves a stored field as it is.
+ *
+ * Both spellings count, and both have to: `"ab"` posted against a stored
+ * `"ab"` normalizes to `"AB"` and would look like a change, while `"ab"`
+ * posted against a stored `"AB"` normalizes to the stored value and is one.
+ * Comparing only the normalized form strands the first; comparing only the
+ * raw form refuses the second.
+ */
+function isStoredValue(raw: unknown, normalized: string, stored: string | undefined): boolean {
+	if (stored === undefined) return false;
+
+	return raw === stored || normalized === stored;
+}
+
+/**
  * Validates and normalizes a name/code/color trio for a write.
  *
  * `stored` is the row being edited, and passing it turns on one carve-out: a
@@ -120,30 +147,37 @@ export function validateCatalogIdentity(
 	input: CatalogIdentityInput,
 	stored: CatalogIdentity | null = null,
 ): CatalogIdentityResult {
-	const name = normalizeCatalogName(withStoredFallback(input.name, stored?.name));
-	if (name !== stored?.name) {
-		const error = catalogNameError(name);
-		if (error != null) return { identity: null, error };
-	}
+	const rawName = withStoredFallback(input.name, stored?.name);
+	const name = normalizeCatalogName(rawName);
+	const nameError = catalogNameError(name);
+	if (nameError != null && !isStoredValue(rawName, name, stored?.name))
+		return { identity: null, error: nameError };
 
-	const code = normalizeCatalogCode(withStoredFallback(input.code, stored?.code));
-	if (code !== stored?.code) {
-		const error = catalogCodeError(code);
-		if (error != null) return { identity: null, error };
-	}
+	const rawCode = withStoredFallback(input.code, stored?.code);
+	const code = normalizeCatalogCode(rawCode);
+	const codeError = catalogCodeError(code);
+	if (codeError != null && !isStoredValue(rawCode, code, stored?.code))
+		return { identity: null, error: codeError };
 
+	// The carve-out matters most on this field: `#f4a2b` and `#abcd` are both
+	// stored somewhere. An unreadable color has no normalized form to compare,
+	// so the stored one is matched against what was sent, trimmed or not.
 	const rawColor = withStoredFallback(input.color, stored?.color);
 	const color = normalizeHexColor(rawColor);
-	if (color == null) {
-		// The unchanged-value carve-out, on the one field that needs it most:
-		// `#f4a2b` and `#abcd` are both stored somewhere.
-		if (stored != null && typeof rawColor === "string" && rawColor.trim() === stored.color)
-			return { identity: { name, code, color: stored.color }, error: null };
-
+	const trimmedColor = typeof rawColor === "string" ? rawColor.trim() : rawColor;
+	if (color == null && !isStoredValue(rawColor, trimmedColor as string, stored?.color))
 		return { identity: null, error: catalogColorError(rawColor) ?? CATALOG_COLOR_REQUIREMENT };
-	}
 
-	return { identity: { name, code, color }, error: null };
+	// A field only reaches here failing its rule when it is the stored value, so
+	// the row keeps the spelling it already has.
+	return {
+		identity: {
+			name: nameError == null ? name : (stored?.name ?? name),
+			code: codeError == null ? code : (stored?.code ?? code),
+			color: color ?? stored?.color ?? "",
+		},
+		error: null,
+	};
 }
 
 /** Why this goal weight can't be stored, or null when it can. */
@@ -231,7 +265,9 @@ export function validateGoalRanges(value: unknown): GoalRangesResult {
 
 		const range = entry as Partial<GoalRangeInput>;
 
-		if (typeof range.TimeType !== "string" || !(range.TimeType in GOAL_TIME_TYPE_LOOKUP))
+		// `hasOwn`, not `in`: `"toString" in lookup` is true, and that value would
+		// reach the Postgres enum as a 500 instead of this message.
+		if (typeof range.TimeType !== "string" || !Object.hasOwn(GOAL_TIME_TYPE_LOOKUP, range.TimeType))
 			return { ranges: null, error: `Goal range TimeType must be one of: ${GOAL_TIME_TYPES.join(", ")}.` };
 
 		const minimum = validateBound(range.Minimum, "Minimum");
