@@ -39,6 +39,18 @@ export default defineOAuthAppleEventHandler({
 				return sendRedirect(event, "/settings?autherror=Apple link attempt expired, please try again");
 			}
 
+			// /api/auth/applelink gated this when the flow began, but the link
+			// token is good for ten minutes and a suspension can land inside
+			// that window. Unlike Google's callback there is no
+			// `authorizeRequest` here to catch it — Apple's form_post is
+			// cross-site, so the session cookie isn't sent — so recheck by id.
+			// A redirect rather than the usual 403: the browser is arriving
+			// from Apple, and every other failure on this path answers the
+			// same way.
+			if (await userService.getActiveSuspension(linkUserId) !== null) {
+				return sendRedirect(event, "/settings?autherror=This account is suspended");
+			}
+
 			const linkOutcome = await userService.tryLinkAppleAccount(linkUserId, identity);
 			if (linkOutcome === "conflict") {
 				return sendRedirect(event, "/settings?autherror=This sign-in method cannot be linked");

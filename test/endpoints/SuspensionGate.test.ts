@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The two endpoints that authenticate with `requireUserSession` directly
+// The three endpoints that authenticate with `requireUserSession` directly
 // rather than through `authorizeRequest` — session-only by design, so the
 // suspension gate has to be applied by hand and is easy to forget. These tests
 // exist so that "suspension stops every request" stays true of them.
+//
+// Keep this list in step with `grep -rl requireUserSession server/api`: the
+// Google one was added by a PR that landed while this branch was in review, and
+// it was missed precisely because nothing failed when it wasn't gated.
 //
 // Note the real `assertAccountNotSuspended` is used, not a mock: the thing
 // under test is whether these handlers actually call it.
@@ -12,6 +16,7 @@ const requireUserSession = vi.fn();
 const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const setCookie = vi.fn();
 const readBody = vi.fn();
+const isGoogleOAuthConfigured = vi.fn(() => true);
 
 class MockHttpError extends Error {
 	statusCode: number;
@@ -25,10 +30,15 @@ class MockHttpError extends Error {
 }
 
 vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
+vi.stubGlobal("defineOAuthAppleEventHandler", (handlers: unknown) => handlers);
 vi.stubGlobal("requireUserSession", requireUserSession);
 vi.stubGlobal("sendRedirect", sendRedirect);
 vi.stubGlobal("setCookie", setCookie);
 vi.stubGlobal("readBody", readBody);
+vi.stubGlobal("isGoogleOAuthConfigured", isGoogleOAuthConfigured);
+vi.stubGlobal("getQuery", () => ({}));
+vi.stubGlobal("getCookie", () => undefined);
+vi.stubGlobal("deleteCookie", vi.fn());
 vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string; data: unknown }) => new MockHttpError(input));
 
 const appleLinkHandler = (await import("~~/server/api/auth/applelink.get")).default as unknown as (
@@ -37,6 +47,12 @@ const appleLinkHandler = (await import("~~/server/api/auth/applelink.get")).defa
 const newApiKeyHandler = (await import("~~/server/api/user/newApiKey.post")).default as unknown as (
 	event: unknown,
 ) => Promise<{ Success: boolean }>;
+const googleLinkHandler = (await import("~~/server/api/auth/googlelink.get")).default as unknown as (
+	event: unknown,
+) => Promise<string>;
+const appleWebHandler = (await import("~~/server/api/auth/appleweb")).default as unknown as {
+	onSuccess: (event: unknown, payload: { user: unknown; payload: Record<string, unknown> }) => Promise<string>;
+};
 
 const appleAuthService = { createLinkToken: vi.fn() };
 const apiKeyService = { createApiKey: vi.fn() };
@@ -68,6 +84,15 @@ describe("the suspension gate on session-only endpoints", () => {
 		expect(apiKeyService.createApiKey).not.toHaveBeenCalled();
 	});
 
+	it("stops a suspended user starting a Google account link", async () => {
+		const error = await googleLinkHandler(eventFor(Date.now() + 60_000)).catch((e: MockHttpError) => e);
+
+		expect(error).toBeInstanceOf(MockHttpError);
+		expect((error as MockHttpError).statusCode).toBe(403);
+		expect(appleAuthService.createLinkToken).not.toHaveBeenCalled();
+		expect(setCookie).not.toHaveBeenCalled();
+	});
+
 	it("stops a suspended user starting an Apple account link", async () => {
 		const error = await appleLinkHandler(eventFor(Date.now() + 60_000)).catch((e: MockHttpError) => e);
 
@@ -77,11 +102,58 @@ describe("the suspension gate on session-only endpoints", () => {
 		expect(setCookie).not.toHaveBeenCalled();
 	});
 
-	it("lets an unsuspended user through both", async () => {
+	it("lets an unsuspended user through all three", async () => {
 		expect(await newApiKeyHandler(eventFor(null))).toMatchObject({ Success: true });
 		expect(apiKeyService.createApiKey).toHaveBeenCalledWith(7, "laptop", "edit");
 
 		await appleLinkHandler(eventFor(null));
 		expect(appleAuthService.createLinkToken).toHaveBeenCalledWith(7);
+
+		await googleLinkHandler(eventFor(null));
+		expect(appleAuthService.createLinkToken).toHaveBeenCalledTimes(2);
+	});
+
+	// The link token is good for ten minutes, so a suspension can land after the
+	// flow started. Apple's callback is a cross-site form_post with no session
+	// cookie, so unlike Google's callback there is no authorizeRequest here to
+	// catch it -- the completion has to recheck by user id.
+	describe("the Apple link callback, where the gate can go stale mid-flow", () => {
+		const claims = { sub: "apple-sub-1", email: "s@example.com", email_verified: true };
+
+		function callbackEventFor(suspendedUntil: number | null) {
+			const userService = {
+				getActiveSuspension: vi.fn().mockResolvedValue(suspendedUntil),
+				tryLinkAppleAccount: vi.fn().mockResolvedValue("linked"),
+			};
+			const services: Record<string, unknown> = {
+				userService,
+				appleAuthService: { verifyLinkToken: vi.fn().mockResolvedValue(7) },
+			};
+
+			return {
+				event: { context: { container: { resolve: (name: string) => services[name] } } },
+				userService,
+			};
+		}
+
+		it("refuses to complete a link for an account suspended since it began", async () => {
+			vi.stubGlobal("getCookie", () => "link-token-for-7");
+			const { event, userService } = callbackEventFor(Date.now() + 60_000);
+
+			const redirect = await appleWebHandler.onSuccess(event, { user: undefined, payload: claims });
+
+			expect(userService.tryLinkAppleAccount).not.toHaveBeenCalled();
+			expect(redirect).toContain("autherror");
+		});
+
+		it("completes the link when the account is not suspended", async () => {
+			vi.stubGlobal("getCookie", () => "link-token-for-7");
+			const { event, userService } = callbackEventFor(null);
+
+			const redirect = await appleWebHandler.onSuccess(event, { user: undefined, payload: claims });
+
+			expect(userService.tryLinkAppleAccount).toHaveBeenCalledWith(7, expect.objectContaining({ AppleUserId: "apple-sub-1" }));
+			expect(redirect).toBe("/settings");
+		});
 	});
 });

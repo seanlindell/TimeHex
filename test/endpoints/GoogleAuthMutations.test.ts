@@ -6,7 +6,13 @@ const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const setCookie = vi.fn();
 const isGoogleOAuthConfigured = vi.fn();
 
-vi.mock("~/utils/authorizeRequest", () => ({ default: authorizeRequest }));
+// `googlelink` gained the named suspension gate; these tests are about the
+// OAuth state cookies, so it is stubbed to a pass-through here and covered
+// for real in SuspensionGate.test.ts.
+vi.mock("~/utils/authorizeRequest", () => ({
+	default: authorizeRequest,
+	assertAccountNotSuspended: vi.fn(),
+}));
 vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
 vi.stubGlobal("requireUserSession", requireUserSession);
 vi.stubGlobal("sendRedirect", sendRedirect);
