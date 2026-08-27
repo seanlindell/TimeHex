@@ -78,17 +78,26 @@ async function startOwnCluster(): Promise<PostgresServer> {
 	const dataDirectory = join(root, "data");
 	const logFile = join(root, "postgres.log");
 
-	await run("initdb", [
-		"--pgdata",
-		dataDirectory,
-		"--username",
-		"postgres",
-		"--auth",
-		"trust",
-		"--encoding",
-		"UTF8",
-		"--no-sync",
-	]);
+	try {
+		await run("initdb", [
+			"--pgdata",
+			dataDirectory,
+			"--username",
+			"postgres",
+			"--auth",
+			"trust",
+			"--encoding",
+			"UTF8",
+			"--no-sync",
+		]);
+	} catch (error) {
+		// `initdb` fails for reasons that have nothing to do with this suite —
+		// locale, permissions, a full disk — and every one of them would
+		// otherwise leave a half-built cluster in the temp directory, once per
+		// attempt, with no `stop()` in existence yet to clear it.
+		await rm(root, { recursive: true, force: true });
+		throw error;
+	}
 
 	// Retried because a port that was free a moment ago can be taken by
 	// something else before the server binds it — several agents share this

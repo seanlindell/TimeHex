@@ -15,7 +15,7 @@ import { createBucket, createUser } from "./helpers/factories";
  * the unit suite builds its services by hand.
  */
 describe("container", () => {
-	it("constructs every registration, with its real dependencies", async () => {
+	it("constructs every registration, with its real dependencies", () => {
 		const container = getContainer();
 		const names = Object.keys(container.registrations) as (keyof AppContainer)[];
 
@@ -32,7 +32,7 @@ describe("container", () => {
 		expect(failures).toEqual([]);
 	});
 
-	it("hands out one instance of each, as the registrations ask", async () => {
+	it("hands out one instance of each, as the registrations ask", () => {
 		const container = getContainer();
 
 		expect(container.resolve("entryService")).toBe(container.resolve("entryService"));
