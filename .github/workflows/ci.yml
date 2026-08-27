@@ -52,3 +52,52 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+  integration:
+    name: Integration tests (PostgreSQL)
+    runs-on: ubuntu-latest
+
+    # A database of this job's own. Nothing here can reach a developer's
+    # machine, and the suite creates and drops its own database inside this
+    # server rather than using the one the image starts with.
+    services:
+      postgres:
+        # Track whatever the deployment runs; 18 is what the migrations and the
+        # suite are developed against.
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        # No host port is named, so Docker assigns a free one and the step below
+        # reads it back. Publishing 5432:5432 would claim a fixed port on the
+        # runner, which two jobs sharing one runner could collide over.
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Without TIMEHEX_TEST_POSTGRES_URL the suite starts a throwaway cluster of
+      # its own, which is what happens on a developer machine. Here there is
+      # already an isolated server, so it is handed that one instead.
+      - name: Integration tests
+        run: pnpm test:integration
+        env:
+          TIMEHEX_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres

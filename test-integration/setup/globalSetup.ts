@@ -1,0 +1,125 @@
+import { randomBytes } from "node:crypto";
+import pg from "pg";
+import type { TestProject } from "vitest/node";
+import { startPostgresServer, type PostgresServer } from "./cluster";
+
+/**
+ * Brings up the database the whole integration run shares, and takes it down
+ * again afterwards.
+ *
+ * The suite never touches a database anybody else is using. It creates one of
+ * its own with a name nothing else will pick, applies the real migration chain
+ * to it from empty, and drops it at the end — on a passing run and a failing
+ * one alike, because a suite that only cleans up when it succeeds leaves its
+ * mess exactly when someone is least likely to notice.
+ */
+
+declare module "vitest" {
+	interface ProvidedContext {
+		/** Connection string of the per-run database. Test workers point `DATABASE_URL` at it. */
+		databaseUrl: string;
+		/** The PostgreSQL server's log, when the suite started the server itself. */
+		serverLogFile: string | null;
+	}
+}
+
+/** Set to `1` to keep the database (and the server) after the run, to poke at a failure. */
+const KEEP_VARIABLE = "TIMEHEX_KEEP_TEST_DB";
+
+/** Runs one statement on the maintenance database and closes the connection again. */
+async function onAdminConnection(adminUrl: string, statement: string): Promise<void> {
+	const client = new pg.Client(adminUrl);
+	await client.connect();
+
+	try {
+		await client.query(statement);
+	} finally {
+		await client.end();
+	}
+}
+
+/** The same server, a different database. */
+function databaseUrlFor(adminUrl: string, databaseName: string): string {
+	const url = new URL(adminUrl);
+	url.pathname = `/${databaseName}`;
+	return url.toString();
+}
+
+/** Creates the run's database and applies every migration to it, from empty. */
+async function prepareDatabase(server: PostgresServer): Promise<{ databaseName: string; databaseUrl: string }> {
+	// Unique per run rather than per branch: two runs of this suite on one
+	// machine must not meet, and unlike the scratch databases in CLAUDE.md
+	// nobody is meant to go looking for this one afterwards.
+	const databaseName = `timehex_integration_${process.pid}_${randomBytes(4).toString("hex")}`;
+	await onAdminConnection(server.adminUrl, `CREATE DATABASE "${databaseName}"`);
+
+	const databaseUrl = databaseUrlFor(server.adminUrl, databaseName);
+
+	// Set before importing anything that reaches `shared/db`, whose `db` export
+	// reads DATABASE_URL once at module load. dotenv does not overwrite a
+	// variable that is already set, so this also keeps the developer's `.env`
+	// from redirecting the run at their own database.
+	process.env.DATABASE_URL = databaseUrl;
+
+	// The real chain against an empty database: 0000_baseline and every
+	// migration since, exactly as a fresh deployment gets them at boot.
+	const { runMigrations } = await import("~~/shared/db/migrate");
+	await runMigrations();
+
+	// The pool `runMigrations` opened belongs to this process; the workers open
+	// their own. Leaving it connected would keep the DROP DATABASE in the
+	// teardown from running.
+	const { db } = await import("~~/shared/db");
+	// `$client` is typed as any of the node-postgres client shapes; `drizzle(url)`
+	// always builds a Pool, which is the one that can be closed.
+	await (db.$client as pg.Pool).end();
+
+	return { databaseName, databaseUrl };
+}
+
+export default async function setup(project: TestProject) {
+	const server = await startPostgresServer();
+
+	let databaseName: string;
+	let databaseUrl: string;
+
+	try {
+		({ databaseName, databaseUrl } = await prepareDatabase(server));
+	} catch (error) {
+		await server.stop();
+		throw error;
+	}
+
+	project.provide("databaseUrl", databaseUrl);
+	project.provide("serverLogFile", server.logFile);
+
+	console.info(`[integration] ${databaseName} on ${server.description}`);
+
+	return async () => {
+		if (process.env[KEEP_VARIABLE] === "1") {
+			console.info(
+				[
+					`[integration] ${KEEP_VARIABLE}=1, so the database is still there:`,
+					`  psql ${databaseUrl}`,
+					// A borrowed server is somebody else's to stop; one of ours is
+					// left running, holding a data directory, until it is stopped.
+					...(server.logFile == null
+						? [`  Drop it with: dropdb --maintenance-db=${server.adminUrl} ${databaseName}`]
+						: [`  server log: ${server.logFile}`, `  Nothing will stop this server for you.`]),
+				].join("\n"),
+			);
+			return;
+		}
+
+		// Dropping the database is redundant for a throwaway cluster, whose
+		// whole data directory is about to go, and is the entire cleanup for a
+		// borrowed server. Doing it either way keeps the two paths honest.
+		await onAdminConnection(server.adminUrl, `DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`).catch(
+			(error: unknown) => {
+				console.warn(`[integration] Could not drop ${databaseName}:`, error);
+			},
+		);
+
+		await server.stop();
+	};
+}
