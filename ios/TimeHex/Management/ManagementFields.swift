@@ -40,6 +40,10 @@ struct IdentityFields: View {
 }
 
 /// What the server and the web agree a bucket/tag/goal code is.
+///
+/// The server's rule is `/^[A-Z0-9]{3,4}$/` (`catalogValidation.ts`), so the
+/// characters have to be ASCII: `isLetter` alone accepts `ÅBC`, which would
+/// enable Save here and come back `Success: false` from every write endpoint.
 nonisolated enum CodeRules {
     static let requirement = "A code is 3 or 4 capital letters or digits — it's what appears on chips and rings."
 
@@ -47,7 +51,7 @@ nonisolated enum CodeRules {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         return (3 ... 4).contains(trimmed.count)
             && trimmed == trimmed.uppercased()
-            && trimmed.allSatisfy { $0.isLetter || $0.isNumber }
+            && trimmed.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
     }
 }
 

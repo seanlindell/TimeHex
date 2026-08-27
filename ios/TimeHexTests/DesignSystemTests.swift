@@ -74,7 +74,9 @@ struct CodeRulesTests {
         #expect(CodeRules.isValid(code))
     }
 
-    @Test("rejects what the web rejects", arguments: ["", "DW", "TOOLONG", "focu", "Focu", "A B", "AB-C"])
+    // "ÅBC" is upper-case and all letters, so only the ASCII check refuses it —
+    // and the server's `[A-Z0-9]` does, whatever this rule says.
+    @Test("rejects what the web rejects", arguments: ["", "DW", "TOOLONG", "focu", "Focu", "A B", "AB-C", "ÅBC", "AB€"])
     func rejects(code: String) {
         #expect(!CodeRules.isValid(code))
     }

@@ -93,7 +93,8 @@ import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 import { isHexColor, normalizeHexColor, randomHexColor } from "~~/shared/utils/color";
-import { catalogCodeError, catalogColorError, catalogNameError, goalWeightError, validateGoalRanges } from "~~/shared/utils/catalogValidation";
+import { catalogIdentityErrors, goalWeightError, validateGoalRanges } from "~~/shared/utils/catalogValidation";
+import type { CatalogIdentity } from "~~/shared/utils/catalogValidation";
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -182,22 +183,27 @@ const formState = reactive<{
 
 type Schema = typeof formState
 
+// What the goal held when the form opened, or null for a new one. The server
+// lets a stored name, code or color back through unchanged even when it breaks
+// a current rule, so the form has to as well — otherwise a goal written before
+// the rules could not be edited here without also being repainted or recoded.
+// The weight and the ranges get no such exemption on either side.
+const storedIdentity = ref<CatalogIdentity | null>(null)
+
 // The same rules the server enforces, so a rejection is visible before the
 // round trip rather than after it. The server is still the authority.
 function validate(state: Partial<Schema>): FormError[] {
-  const errors: FormError[] = []
-  const nameError = catalogNameError(state.name)
-  if (nameError) errors.push({ name: 'name', message: nameError })
-  const codeError = catalogCodeError(state.code)
-  if (codeError) errors.push({ name: 'code', message: codeError })
-  const colorError = catalogColorError(state.color)
-  if (colorError) errors.push({ name: 'color', message: colorError })
+  const { errors } = catalogIdentityErrors(state, storedIdentity.value)
+  const formErrors: FormError[] = (['name', 'code', 'color'] as const)
+    .filter((field) => errors[field] != null)
+    .map((field) => ({ name: field, message: errors[field]! }))
+
   const weightError = goalWeightError(state.weight)
-  if (weightError) errors.push({ name: 'weight', message: weightError })
+  if (weightError) formErrors.push({ name: 'weight', message: weightError })
   const rangesError = validateGoalRanges(state.timeGoalRanges).error
-  if (rangesError) errors.push({ name: 'goalDurationLimits', message: rangesError })
-  if (state.buckets?.length == 0) errors.push({ name: 'buckets', message: 'Must select at least one bucket' })
-  return errors
+  if (rangesError) formErrors.push({ name: 'goalDurationLimits', message: rangesError })
+  if (state.buckets?.length == 0) formErrors.push({ name: 'buckets', message: 'Must select at least one bucket' })
+  return formErrors
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -330,6 +336,7 @@ onMounted(() => run(async () => {
 	formState.id = currentGoal.Id;
 	formState.name = currentGoal.Name;
 	formState.code = currentGoal.Code;
+	storedIdentity.value = { name: currentGoal.Name, code: currentGoal.Code, color: currentGoal.Color };
 	// A color stored before the random one was padded can be too short to be a
 	// color at all. Nothing rewrote those rows, but the form has to open on
 	// something the picker can show and the API will take back — which includes

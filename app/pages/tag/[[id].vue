@@ -34,7 +34,8 @@ import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResul
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 import { UColorPicker, UFormField } from '#components'
 import { isHexColor, normalizeHexColor, randomHexColor } from '~~/shared/utils/color'
-import { catalogCodeError, catalogColorError, catalogNameError } from '~~/shared/utils/catalogValidation'
+import { catalogIdentityErrors } from '~~/shared/utils/catalogValidation'
+import type { CatalogIdentity } from '~~/shared/utils/catalogValidation'
 
 const loading = ref(false);
 const submitting = ref(false);
@@ -60,17 +61,19 @@ const formState = reactive<{
 
 type Schema = typeof formState
 
+// What the row held when the form opened, or null for a new one. The server
+// lets a stored value back through unchanged even when it breaks a current
+// rule, so the form has to as well — otherwise a tag written before the rules
+// could not be renamed here without also being repainted or recoded.
+const storedIdentity = ref<CatalogIdentity | null>(null)
+
 // The same rules the server enforces, so a rejection is visible before the
 // round trip rather than after it. The server is still the authority.
 function validate(state: Partial<Schema>): FormError[] {
-  const errors: FormError[] = []
-  const nameError = catalogNameError(state.name)
-  if (nameError) errors.push({ name: 'name', message: nameError })
-  const codeError = catalogCodeError(state.code)
-  if (codeError) errors.push({ name: 'code', message: codeError })
-  const colorError = catalogColorError(state.color)
-  if (colorError) errors.push({ name: 'color', message: colorError })
-  return errors
+  const { errors } = catalogIdentityErrors(state, storedIdentity.value)
+  return (['name', 'code', 'color'] as const)
+    .filter((field) => errors[field] != null)
+    .map((field) => ({ name: field, message: errors[field]! }))
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -140,6 +143,7 @@ onMounted(async () => {
 		formState.id = rawData.Id;
 		formState.name = rawData.Name;
 		formState.code = rawData.Code;
+		storedIdentity.value = { name: rawData.Name, code: rawData.Code, color: rawData.Color };
 		// A color stored before the random one was padded can be too short to be
 		// a color at all. Nothing rewrote those rows, but the form has to open on
 		// something the picker can show and the API will take back — which

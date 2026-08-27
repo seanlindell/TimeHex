@@ -71,6 +71,16 @@
 				read back is the normalized value.
 			</p>
 			<p class="text-sm text-gray-500 dark:text-gray-400">
+				Where an endpoint marks a field optional (<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">tag/edit</code>),
+				leaving it out keeps the stored value. Sending it as
+				<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">null</code> is not the same
+				thing: that is a value, and it is validated like any other. On
+				<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">goal/edit</code> every field
+				is required — the edit versions the goal from the body it is given, so an omitted
+				<code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">favorite</code> would clear
+				the flag rather than keep it, and is refused instead.
+			</p>
+			<p class="text-sm text-gray-500 dark:text-gray-400">
 				<strong>Rows written before these rules existed are not rewritten.</strong> On an edit, a name, code or
 				color submitted exactly as it is already stored is accepted even if it breaks a rule above, so reading a
 				row and posting it back with one field changed always works. Any field you actually change has to satisfy
@@ -840,7 +850,7 @@ const bucketTotalShape = `{
 }`;
 
 const validationRules = `name    1-255 characters after trimming
-code    3 or 4 letters or digits; upper-cased when stored
+code    3 or 4 letters or digits (A-Z, 0-9); upper-cased when stored
 color   Six-digit hex, "#rrggbb" ("#rgb" shorthand is expanded)
 
 Goals also:

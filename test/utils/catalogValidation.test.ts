@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
 	CATALOG_NAME_MAX_LENGTH,
+	catalogIdentityErrors,
 	GOAL_TIME_TYPES,
 	catalogCodeError,
 	catalogColorError,
@@ -129,6 +130,20 @@ describe("validateCatalogIdentity", () => {
 			});
 		});
 
+		// A key the client never sent arrives as undefined; an explicit null is a
+		// value it chose to send, and a required field set to null is a malformed
+		// request rather than an omission.
+		it.each([
+			[{ name: null }, "Name is required."],
+			[{ code: null }, "Code is required."],
+			[{ color: null }, "Color is required."],
+		])("refuses %o rather than treating null as an omission", (input, error) => {
+			// A row whose stored values are all valid, so nothing here is exempt.
+			const validRow = { name: "Work", code: "WRK", color: "#4f46e5" };
+
+			expect(validateCatalogIdentity({ ...input }, validRow).error).toBe(error);
+		});
+
 		// The comparison is against what was submitted, before normalization:
 		// these values would each look like a change once normalized, and
 		// refusing them would strand a row that was editable before.
@@ -146,6 +161,28 @@ describe("validateCatalogIdentity", () => {
 			[{ ...stored, color: "#12345" }, "Color must be a six-digit hex value such as #4f46e5."],
 		])("still refuses %o", (input, error) => {
 			expect(validateCatalogIdentity(input, stored).error).toBe(error);
+		});
+	});
+});
+
+// The forms mark the field that is wrong, the services report the first reason;
+// both read the same answers, exemptions included.
+describe("catalogIdentityErrors", () => {
+	it("reports every field at once", () => {
+		expect(catalogIdentityErrors({ name: "", code: "W", color: "#f4a2b" }).errors).toEqual({
+			name: "Name is required.",
+			code: "Code must be 3 or 4 letters or digits, such as WRK.",
+			color: "Color must be a six-digit hex value such as #4f46e5.",
+		});
+	});
+
+	it("clears the fields a stored row exempts", () => {
+		const legacyRow = { name: "Work", code: "W", color: "#abcd" };
+
+		expect(catalogIdentityErrors({ ...legacyRow, name: "" }, legacyRow).errors).toEqual({
+			name: "Name is required.",
+			code: null,
+			color: null,
 		});
 	});
 });
@@ -263,15 +300,15 @@ describe("validateGoalBuckets", () => {
 });
 
 describe("validateGoalFavorite", () => {
-	it("accepts booleans and treats an omitted flag as false", () => {
+	it("accepts booleans", () => {
 		expect(validateGoalFavorite(true)).toEqual({ favorite: true, error: null });
 		expect(validateGoalFavorite(false)).toEqual({ favorite: false, error: null });
-		expect(validateGoalFavorite(undefined)).toEqual({ favorite: false, error: null });
-		expect(validateGoalFavorite(null)).toEqual({ favorite: false, error: null });
 	});
 
-	// "false" and 0 are both truthy-adjacent traps, so nothing is coerced.
-	it.each(["true", "false", 0, 1])("refuses %s", (value) => {
+	// An edit versions the goal from the body it was given, so a missing flag
+	// cannot mean "no" — that would clear the star on a goal being renamed.
+	// "false" and 0 are truthy-adjacent traps, so nothing is coerced either.
+	it.each([undefined, null, "true", "false", 0, 1])("refuses %s", (value) => {
 		expect(validateGoalFavorite(value)).toEqual({ favorite: null, error: "Favorite must be true or false." });
 	});
 });

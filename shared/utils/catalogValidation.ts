@@ -32,6 +32,11 @@ export const CATALOG_NAME_MAX_LENGTH = 255;
  * input is upper-cased rather than rejected, because that is what iOS does to
  * the field as you type and refusing it would be a difference without a
  * purpose.
+ *
+ * The alphabet is ASCII. `Å` upper-cases cleanly and reads as a letter to
+ * Swift, so `CodeRules` had to be narrowed to match rather than let the app
+ * enable a Save the server would refuse; and `ß` upper-cases to `SS`, which
+ * would make normalization change a code's length.
  */
 export const CATALOG_CODE_PATTERN = /^[A-Z0-9]{3,4}$/;
 
@@ -112,9 +117,16 @@ export type CatalogIdentityResult =
 	| { identity: CatalogIdentity; error: null }
 	| { identity: null; error: string };
 
-/** An omitted field on an edit means "keep what's stored", not "store nothing". */
+/**
+ * A field left out of an edit keeps what's stored.
+ *
+ * Only a genuinely absent field, though: `undefined` is what destructuring a
+ * key the client never sent produces, while an explicit `null` is a value the
+ * client chose to send, and a required field set to `null` is a malformed
+ * request rather than an omission.
+ */
 function withStoredFallback(value: unknown, stored: string | undefined): unknown {
-	return value == null && stored !== undefined ? stored : value;
+	return value === undefined && stored !== undefined ? stored : value;
 }
 
 /**
@@ -132,6 +144,54 @@ function isStoredValue(raw: unknown, normalized: string, stored: string | undefi
 	return raw === stored || normalized === stored;
 }
 
+/** One message per field, `null` where the field is fine. */
+export type CatalogIdentityErrors = Record<keyof CatalogIdentity, string | null>;
+
+/**
+ * The trio, normalized, with the message each field would be refused for.
+ *
+ * Split out from `validateCatalogIdentity` because the forms want to mark the
+ * field that is wrong and the services want the first reason to report; both
+ * need the same answers, including the stored-value exemption.
+ */
+export function catalogIdentityErrors(
+	input: CatalogIdentityInput,
+	stored: CatalogIdentity | null = null,
+): { identity: CatalogIdentity; errors: CatalogIdentityErrors } {
+	const rawName = withStoredFallback(input.name, stored?.name);
+	const name = normalizeCatalogName(rawName);
+	const nameBroken = catalogNameError(name);
+	const nameExempt = isStoredValue(rawName, name, stored?.name);
+
+	const rawCode = withStoredFallback(input.code, stored?.code);
+	const code = normalizeCatalogCode(rawCode);
+	const codeBroken = catalogCodeError(code);
+	const codeExempt = isStoredValue(rawCode, code, stored?.code);
+
+	// The carve-out matters most on this field: `#f4a2b` and `#abcd` are both
+	// stored somewhere. An unreadable color has no normalized form to compare,
+	// so the stored one is matched against what was sent, trimmed or not.
+	const rawColor = withStoredFallback(input.color, stored?.color);
+	const color = normalizeHexColor(rawColor);
+	const trimmedColor = typeof rawColor === "string" ? rawColor.trim() : rawColor;
+	const colorExempt = isStoredValue(rawColor, trimmedColor as string, stored?.color);
+
+	// A field that breaks a rule and is kept anyway is the stored one, so the row
+	// keeps the spelling it already has rather than a normalized rewrite of it.
+	return {
+		identity: {
+			name: nameBroken != null && nameExempt ? stored!.name : name,
+			code: codeBroken != null && codeExempt ? stored!.code : code,
+			color: color ?? stored?.color ?? "",
+		},
+		errors: {
+			name: nameExempt ? null : nameBroken,
+			code: codeExempt ? null : codeBroken,
+			color: color != null || colorExempt ? null : catalogColorError(rawColor) ?? CATALOG_COLOR_REQUIREMENT,
+		},
+	};
+}
+
 /**
  * Validates and normalizes a name/code/color trio for a write.
  *
@@ -147,37 +207,13 @@ export function validateCatalogIdentity(
 	input: CatalogIdentityInput,
 	stored: CatalogIdentity | null = null,
 ): CatalogIdentityResult {
-	const rawName = withStoredFallback(input.name, stored?.name);
-	const name = normalizeCatalogName(rawName);
-	const nameError = catalogNameError(name);
-	if (nameError != null && !isStoredValue(rawName, name, stored?.name))
-		return { identity: null, error: nameError };
+	const { identity, errors } = catalogIdentityErrors(input, stored);
 
-	const rawCode = withStoredFallback(input.code, stored?.code);
-	const code = normalizeCatalogCode(rawCode);
-	const codeError = catalogCodeError(code);
-	if (codeError != null && !isStoredValue(rawCode, code, stored?.code))
-		return { identity: null, error: codeError };
+	for (const error of [errors.name, errors.code, errors.color]) {
+		if (error != null) return { identity: null, error };
+	}
 
-	// The carve-out matters most on this field: `#f4a2b` and `#abcd` are both
-	// stored somewhere. An unreadable color has no normalized form to compare,
-	// so the stored one is matched against what was sent, trimmed or not.
-	const rawColor = withStoredFallback(input.color, stored?.color);
-	const color = normalizeHexColor(rawColor);
-	const trimmedColor = typeof rawColor === "string" ? rawColor.trim() : rawColor;
-	if (color == null && !isStoredValue(rawColor, trimmedColor as string, stored?.color))
-		return { identity: null, error: catalogColorError(rawColor) ?? CATALOG_COLOR_REQUIREMENT };
-
-	// A field only reaches here failing its rule when it is the stored value, so
-	// the row keeps the spelling it already has.
-	return {
-		identity: {
-			name: nameError == null ? name : (stored?.name ?? name),
-			code: codeError == null ? code : (stored?.code ?? code),
-			color: color ?? stored?.color ?? "",
-		},
-		error: null,
-	};
+	return { identity, error: null };
 }
 
 /** Why this goal weight can't be stored, or null when it can. */
@@ -305,9 +341,14 @@ export type GoalFavoriteResult =
 	| { favorite: boolean; error: null }
 	| { favorite: null; error: string };
 
-/** An omitted favorite flag means "no"; anything that isn't a boolean is an error. */
+/**
+ * The favorite flag, which has to actually be one.
+ *
+ * A missing flag is not "no": an edit versions the goal from the body it was
+ * given, so defaulting a field the client left out would quietly clear the
+ * star on a goal the caller only meant to rename.
+ */
 export function validateGoalFavorite(value: unknown): GoalFavoriteResult {
-	if (value == null) return { favorite: false, error: null };
 	if (typeof value !== "boolean") return { favorite: null, error: "Favorite must be true or false." };
 
 	return { favorite: value, error: null };
