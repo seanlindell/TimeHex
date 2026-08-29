@@ -177,13 +177,13 @@ export class EntryRepository implements IEntryRepository {
         startTimestamp: number,
         endTimestamp: number,
     ): Promise<bucketTotalType[]> {
-        return await getDb()
+        const totals = await getDb()
             .select({
                 time_bucket_id: timeEntries.time_bucket_id,
                 name: timeBuckets.name,
                 code: timeBuckets.code,
                 color: timeBuckets.color,
-                totalDuration: sql<number>`SUM(${timeEntries.end_time} - ${timeEntries.start_time})`.as("total_duration"),
+                totalDuration: sql<string>`SUM(${timeEntries.end_time} - ${timeEntries.start_time})`.as("total_duration"),
             })
             .from(timeEntries)
             .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
@@ -196,6 +196,12 @@ export class EntryRepository implements IEntryRepository {
             )
             .groupBy(timeEntries.time_bucket_id, timeBuckets.name, timeBuckets.code, timeBuckets.color)
             .orderBy(timeBuckets.code);
+
+        // SUM() over a bigint is itself a bigint, which the driver hands back as
+        // a string. `bucketTotalType.totalDuration` is a number and the value
+        // goes out over the API as one (`BucketTotalView.TotalDuration`), so the
+        // conversion belongs here — same reason `getFirstEntryEndTime` does it.
+        return totals.map((total) => ({ ...total, totalDuration: Number(total.totalDuration) }));
     }
 
     async createEntry(entry: Omit<Entry, "id">): Promise<number> {

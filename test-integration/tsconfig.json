@@ -1,0 +1,10 @@
+{
+  // Same reasoning as `test/tsconfig.json`: without it this directory belongs
+  // to no project tsconfig, and the editor cannot resolve the `~~/...` aliases
+  // that vitest.integration.config.ts sets up.
+  "extends": "../.nuxt/tsconfig.server.json",
+  "compilerOptions": {
+    "types": ["node", "vitest/globals"]
+  },
+  "include": ["**/*.ts"]
+}

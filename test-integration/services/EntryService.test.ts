@@ -1,0 +1,483 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { DateTime } from "luxon";
+import { sql } from "drizzle-orm";
+import { countRows } from "../helpers/database";
+import { resolve } from "../helpers/container";
+import { createBucket, createEntry, createTag, createUser, type TestUser } from "../helpers/factories";
+import type { SummaryEntriesInput } from "~~/app/utils/server/services/interfaces/IEntryService";
+
+/**
+ * Entries, over real SQL and real settings rows.
+ *
+ * Two things here need a database. Which day an entry counts towards depends on
+ * the account's stored time zone, joined out of `settings` and applied as a pair
+ * of exclusive bounds — a mocked settings repository can only ever confirm that
+ * the service asked. And every write here is a multi-table transaction, so
+ * "nothing was written" is a claim about a rollback that only PostgreSQL can
+ * settle.
+ */
+
+const HOUR = 3600;
+
+/**
+ * The summary input for a whole day, exactly as `server/api/entry/summary.get.ts`
+ * builds it: the endpoint reads `startTime` and `endTime` off the query string
+ * and casts them to numbers, so asking for a date alone really does hand the
+ * service `undefined` for both, and the service falls back to the day's own
+ * boundaries.
+ */
+function wholeDayInput(date: string): SummaryEntriesInput {
+	return { startTime: undefined, endTime: undefined, minimumDuration: 0, date } as unknown as SummaryEntriesInput;
+}
+
+/** Epoch seconds at a given wall-clock time on a given day, in a given zone. */
+function epochAt(isoDate: string, zone: string, hour: number, minute = 0): number {
+	return Math.floor(DateTime.fromISO(isoDate, { zone }).set({ hour, minute }).toSeconds());
+}
+
+describe("EntryService", () => {
+	const entryService = resolve("entryService");
+	const entryRepository = resolve("entryRepository");
+	const tagRepository = resolve("tagRepository");
+	const transactionManager = resolve("transactionManager");
+
+	let user: TestUser;
+	let bucketId: number;
+
+	beforeEach(async () => {
+		user = await createUser({ timezone: "America/New_York" });
+		bucketId = await createBucket(user.id, { code: "DW" });
+	});
+
+	describe("createEntry", () => {
+		it("stores the entry with its tags", async () => {
+			const tagId = await createTag(user.id);
+
+			const entryId = await entryService.createEntry(user.id, {
+				timeBucketId: bucketId,
+				startTime: 1_700_000_000,
+				endTime: 1_700_003_600,
+				description: "reading",
+				newTags: [tagId],
+			});
+
+			expect(entryId).not.toBeNull();
+
+			const stored = await entryService.getEntryById(entryId!, user.id);
+
+			expect(stored?.StartTime).toBe(1_700_000_000);
+			expect(stored?.EndTime).toBe(1_700_003_600);
+			expect(stored?.Description).toBe("reading");
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM entry_tags WHERE entry_id = ${entryId}`)).toBe(1);
+		});
+
+		it("refuses an entry that ends before it starts, and writes nothing", async () => {
+			const entryId = await entryService.createEntry(user.id, {
+				timeBucketId: bucketId,
+				startTime: 1_700_003_600,
+				endTime: 1_700_000_000,
+				newTags: [],
+			});
+
+			expect(entryId).toBeNull();
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM time_entries WHERE user_id = ${user.id}`)).toBe(0);
+		});
+
+		it("refuses a zero-length entry", async () => {
+			// The guard is `start < end`, so an entry that starts and ends at the
+			// same instant is out too.
+			const entryId = await entryService.createEntry(user.id, {
+				timeBucketId: bucketId,
+				startTime: 1_700_000_000,
+				endTime: 1_700_000_000,
+				newTags: [],
+			});
+
+			expect(entryId).toBeNull();
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM time_entries WHERE user_id = ${user.id}`)).toBe(0);
+		});
+
+		it("refuses a bucket belonging to another account", async () => {
+			const stranger = await createUser();
+			const theirBucket = await createBucket(stranger.id);
+
+			const entryId = await entryService.createEntry(user.id, {
+				timeBucketId: theirBucket,
+				startTime: 1_700_000_000,
+				endTime: 1_700_003_600,
+				newTags: [],
+			});
+
+			expect(entryId).toBeNull();
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM time_entries WHERE user_id = ${user.id}`)).toBe(0);
+		});
+
+		it("refuses a tag belonging to another account, without writing the entry first", async () => {
+			const stranger = await createUser();
+			const theirTag = await createTag(stranger.id);
+
+			const entryId = await entryService.createEntry(user.id, {
+				timeBucketId: bucketId,
+				startTime: 1_700_000_000,
+				endTime: 1_700_003_600,
+				newTags: [theirTag],
+			});
+
+			expect(entryId).toBeNull();
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM time_entries WHERE user_id = ${user.id}`)).toBe(0);
+		});
+	});
+
+	describe("day boundaries", () => {
+		/**
+		 * The account's zone comes out of `settings`, so which entries belong to
+		 * a day is a question about a joined row rather than about the server's
+		 * own clock.
+		 */
+
+		it("reads the same timestamps into different days for accounts in different zones", async () => {
+			// 03:00 UTC on 2025-03-10 is 23:00 on the 9th in New York and midday
+			// on the 10th in Tokyo, so exactly one of these accounts should see
+			// this entry on the 10th.
+			const newYorker = await createUser({ timezone: "America/New_York" });
+			const tokyoite = await createUser({ timezone: "Asia/Tokyo" });
+			const newYorkBucket = await createBucket(newYorker.id);
+			const tokyoBucket = await createBucket(tokyoite.id);
+
+			const endTime = Math.floor(DateTime.fromISO("2025-03-10T03:00:00Z").toSeconds());
+			await createEntry(newYorker.id, { bucketId: newYorkBucket, startTime: endTime - HOUR, endTime });
+			await createEntry(tokyoite.id, { bucketId: tokyoBucket, startTime: endTime - HOUR, endTime });
+
+			const newYorkDay = await entryService.getSummaryEntries(newYorker.id, wholeDayInput("2025-03-10"));
+			const tokyoDay = await entryService.getSummaryEntries(tokyoite.id, wholeDayInput("2025-03-10"));
+
+			expect(newYorkDay).toHaveLength(0);
+			expect(tokyoDay).toHaveLength(1);
+		});
+
+		it("keeps a day 23 hours long when the clocks go forward", async () => {
+			// 2025-03-09 in New York starts at 05:00 UTC and ends at 04:00 UTC on
+			// the 10th: the day loses an hour. An entry finishing at 04:30 UTC is
+			// past the end of it and belongs to the 10th.
+			const springForward = await createUser({ timezone: "America/New_York" });
+			const springBucket = await createBucket(springForward.id);
+
+			const insideId = await createEntry(springForward.id, {
+				bucketId: springBucket,
+				startTime: Math.floor(DateTime.fromISO("2025-03-09T18:00:00Z").toSeconds()) - HOUR,
+				endTime: Math.floor(DateTime.fromISO("2025-03-09T18:00:00Z").toSeconds()),
+			});
+			const afterId = await createEntry(springForward.id, {
+				bucketId: springBucket,
+				startTime: Math.floor(DateTime.fromISO("2025-03-10T04:30:00Z").toSeconds()) - HOUR,
+				endTime: Math.floor(DateTime.fromISO("2025-03-10T04:30:00Z").toSeconds()),
+			});
+
+			const day = await entryService.getSummaryEntries(springForward.id, wholeDayInput("2025-03-09"));
+
+			expect(day.map((entry) => entry.Id)).toContain(insideId);
+			expect(day.map((entry) => entry.Id)).not.toContain(afterId);
+		});
+
+		it("lists today by end time, leaving out what ended yesterday or ends tomorrow", async () => {
+			const zone = "America/New_York";
+			const today = DateTime.now().setZone(zone).toISODate()!;
+			const yesterday = DateTime.now().setZone(zone).minus({ days: 1 }).toISODate()!;
+			const tomorrow = DateTime.now().setZone(zone).plus({ days: 1 }).toISODate()!;
+
+			const endedTodayId = await createEntry(user.id, {
+				bucketId,
+				startTime: epochAt(today, zone, 1),
+				endTime: epochAt(today, zone, 2),
+			});
+			const endedYesterdayId = await createEntry(user.id, {
+				bucketId,
+				startTime: epochAt(yesterday, zone, 22),
+				endTime: epochAt(yesterday, zone, 23),
+			});
+			// A manually created entry in the future. The window is bounded at
+			// both ends precisely so this does not sit in "today" forever.
+			const endsTomorrowId = await createEntry(user.id, {
+				bucketId,
+				startTime: epochAt(tomorrow, zone, 1),
+				endTime: epochAt(tomorrow, zone, 2),
+			});
+
+			const ids = (await entryService.getTodayEntries(user.id)).map((entry) => entry.Id);
+
+			expect(ids).toContain(endedTodayId);
+			expect(ids).not.toContain(endedYesterdayId);
+			expect(ids).not.toContain(endsTomorrowId);
+		});
+
+		it("lists today by start time when the account is set to start_time", async () => {
+			const zone = "America/New_York";
+			const startTimeUser = await createUser({ timezone: zone, entryFillType: "start_time" });
+			const startTimeBucket = await createBucket(startTimeUser.id);
+			const today = DateTime.now().setZone(zone).toISODate()!;
+			const yesterday = DateTime.now().setZone(zone).minus({ days: 1 }).toISODate()!;
+
+			const startedTodayId = await createEntry(startTimeUser.id, {
+				bucketId: startTimeBucket,
+				startTime: epochAt(today, zone, 2),
+				endTime: epochAt(today, zone, 3),
+			});
+			// Ran through midnight. On `end_time` this belongs to today; on
+			// `start_time` it belongs to yesterday.
+			const startedYesterdayId = await createEntry(startTimeUser.id, {
+				bucketId: startTimeBucket,
+				startTime: epochAt(yesterday, zone, 23),
+				endTime: epochAt(today, zone, 1),
+			});
+
+			const ids = (await entryService.getTodayEntries(startTimeUser.id)).map((entry) => entry.Id);
+
+			expect(ids).toContain(startedTodayId);
+			expect(ids).not.toContain(startedYesterdayId);
+		});
+
+		it("clamps entries to the day's edges when the account is set to split_time", async () => {
+			const zone = "America/New_York";
+			const splitUser = await createUser({ timezone: zone, entryFillType: "split_time" });
+			const splitBucket = await createBucket(splitUser.id);
+			const today = DateTime.now().setZone(zone).toISODate()!;
+			const yesterday = DateTime.now().setZone(zone).minus({ days: 1 }).toISODate()!;
+			const tomorrow = DateTime.now().setZone(zone).plus({ days: 1 }).toISODate()!;
+
+			const dayStart = Math.floor(DateTime.fromISO(today, { zone }).startOf("day").toSeconds());
+			const dayEnd = Math.floor(DateTime.fromISO(today, { zone }).endOf("day").toSeconds());
+
+			const acrossStartId = await createEntry(splitUser.id, {
+				bucketId: splitBucket,
+				startTime: epochAt(yesterday, zone, 23),
+				endTime: epochAt(today, zone, 1),
+			});
+			const acrossEndId = await createEntry(splitUser.id, {
+				bucketId: splitBucket,
+				startTime: epochAt(today, zone, 23),
+				endTime: epochAt(tomorrow, zone, 1),
+			});
+
+			const entries = await entryService.getTodayEntries(splitUser.id);
+			const byId = new Map(entries.map((entry) => [entry.Id, entry]));
+
+			// Both are reported as the part of them that falls inside today.
+			expect(byId.get(acrossStartId)?.StartTime).toBe(dayStart);
+			expect(byId.get(acrossEndId)?.EndTime).toBe(dayEnd);
+		});
+	});
+
+	describe("searchEntries", () => {
+		it("requires every tag under an `all tags` rule and any one under `any tags`", async () => {
+			// The tag side of this query is a correlated COUNT(DISTINCT ...)
+			// subquery compared against the number of tags asked for, which is
+			// the sort of thing that either works in PostgreSQL or does not.
+			const searcher = await createUser();
+			const searchBucket = await createBucket(searcher.id);
+			const first = await createTag(searcher.id);
+			const second = await createTag(searcher.id);
+
+			const bothId = await createEntry(searcher.id, {
+				bucketId: searchBucket,
+				startTime: 1_700_000_000,
+				endTime: 1_700_003_600,
+			});
+			const oneId = await createEntry(searcher.id, {
+				bucketId: searchBucket,
+				startTime: 1_700_007_200,
+				endTime: 1_700_010_800,
+			});
+
+			await tagRepository.createEntryTags(bothId, [first, second]);
+			await tagRepository.createEntryTags(oneId, [first]);
+
+			const filters = {
+				startTime: 1_699_000_000,
+				endTime: 1_701_000_000,
+				minDuration: 0,
+				maxDuration: 999_999,
+				bucketIds: [],
+				description: null,
+				tagIds: [first, second],
+			};
+
+			const all = await entryService.searchEntries(searcher.id, { ...filters, matchRule: "bucket_and_all_tags" });
+			const any = await entryService.searchEntries(searcher.id, { ...filters, matchRule: "bucket_and_any_tags" });
+
+			expect(all.Query.map((entry) => entry.Id)).toEqual([bothId]);
+			expect(any.Query.map((entry) => entry.Id).sort()).toEqual([bothId, oneId].sort());
+			expect(any.TotalDuration).toBe(2 * HOUR);
+		});
+
+		it("matches descriptions case-insensitively", async () => {
+			const searcher = await createUser();
+			const searchBucket = await createBucket(searcher.id);
+			const matchId = await createEntry(searcher.id, {
+				bucketId: searchBucket,
+				startTime: 1_700_000_000,
+				endTime: 1_700_003_600,
+				description: "Deep Work Session",
+			});
+			await createEntry(searcher.id, {
+				bucketId: searchBucket,
+				startTime: 1_700_007_200,
+				endTime: 1_700_010_800,
+				description: "email",
+			});
+
+			const found = await entryService.searchEntries(searcher.id, {
+				startTime: 1_699_000_000,
+				endTime: 1_701_000_000,
+				minDuration: 0,
+				maxDuration: 999_999,
+				bucketIds: [],
+				description: "deep work",
+				tagIds: [],
+				matchRule: "bucket_and_all_tags",
+			});
+
+			expect(found.Query.map((entry) => entry.Id)).toEqual([matchId]);
+			expect(found.EntryCount).toBe(1);
+		});
+	});
+
+	describe("splitEntry", () => {
+		it("replaces the entry with two that meet at the split point, and copies its tags to both", async () => {
+			const tagId = await createTag(user.id);
+			const originalId = await createEntry(user.id, {
+				bucketId,
+				startTime: 1_700_000_000,
+				endTime: 1_700_007_200,
+				description: "long",
+			});
+			await tagRepository.createEntryTags(originalId, [tagId]);
+
+			expect(await entryService.splitEntry(user.id, { id: originalId, splitTimestamp: 1_700_003_600 })).toBe(true);
+
+			expect(await entryRepository.getEntryByIdUnscoped(originalId)).toBeNull();
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM entry_tags WHERE entry_id = ${originalId}`)).toBe(0);
+
+			const halves = await entryRepository.getEntriesWithBucketByEndTimeRange(user.id, 1_699_000_000, 1_701_000_000, 0);
+
+			expect(halves).toHaveLength(2);
+			expect(halves[0]!.start_time).toBe(1_700_000_000);
+			expect(halves[0]!.end_time).toBe(1_700_003_600);
+			expect(halves[1]!.start_time).toBe(1_700_003_600);
+			expect(halves[1]!.end_time).toBe(1_700_007_200);
+
+			for (const half of halves) {
+				expect(await countRows(sql`SELECT COUNT(*) AS count FROM entry_tags WHERE entry_id = ${half.id}`)).toBe(1);
+			}
+		});
+
+		it("refuses to split another account's entry", async () => {
+			const stranger = await createUser();
+			const theirBucket = await createBucket(stranger.id);
+			const theirEntry = await createEntry(stranger.id, {
+				bucketId: theirBucket,
+				startTime: 1_700_000_000,
+				endTime: 1_700_007_200,
+			});
+
+			expect(await entryService.splitEntry(user.id, { id: theirEntry, splitTimestamp: 1_700_003_600 })).toBe(false);
+			expect(await entryRepository.getEntryByIdUnscoped(theirEntry)).not.toBeNull();
+		});
+	});
+
+	describe("deleteEntryById", () => {
+		it("takes the entry's tags with it", async () => {
+			const tagId = await createTag(user.id);
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
+			await tagRepository.createEntryTags(entryId, [tagId]);
+
+			expect(await entryService.deleteEntryById(entryId, user.id)).toBe(true);
+
+			expect(await entryRepository.getEntryByIdUnscoped(entryId)).toBeNull();
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM entry_tags WHERE entry_id = ${entryId}`)).toBe(0);
+			// The tag itself survives; only the link to this entry went.
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM tags WHERE id = ${tagId}`)).toBe(1);
+		});
+
+		it("leaves another account's entry alone", async () => {
+			const stranger = await createUser();
+			const theirBucket = await createBucket(stranger.id);
+			const theirEntry = await createEntry(stranger.id, {
+				bucketId: theirBucket,
+				startTime: 1_700_000_000,
+				endTime: 1_700_003_600,
+			});
+
+			expect(await entryService.deleteEntryById(theirEntry, user.id)).toBe(false);
+			expect(await entryRepository.getEntryByIdUnscoped(theirEntry)).not.toBeNull();
+		});
+	});
+
+	describe("transactions", () => {
+		it("rolls the entry back when linking its tags fails", async () => {
+			// The write half of `createEntry`, with a tag id the foreign key will
+			// refuse. Repositories take no transaction argument — they pick the
+			// open one up out of async storage — so this is also the check that
+			// the ambient transaction really reaches them.
+			await expect(
+				transactionManager.run(async () => {
+					const entryId = await entryRepository.createEntry({
+						user_id: user.id,
+						time_bucket_id: bucketId,
+						description: "doomed",
+						start_time: 1_700_000_000,
+						end_time: 1_700_003_600,
+					});
+
+					await tagRepository.createEntryTags(entryId, [2_000_000_000]);
+				}),
+			).rejects.toThrow();
+
+			expect(
+				await countRows(sql`SELECT COUNT(*) AS count FROM time_entries WHERE user_id = ${user.id} AND description = 'doomed'`),
+			).toBe(0);
+		});
+	});
+
+	describe("known gaps", () => {
+		/**
+		 * Behaviour these tests found and are recording rather than endorsing.
+		 * Each one is a place where the database accepted something the service
+		 * did not check. Fixing any of them should break the test below it,
+		 * which is the point.
+		 */
+
+		it("lets an edit store an interval that a create would have refused", async () => {
+			// `createEntry` requires `start < end`. `editEntry` applies whatever
+			// it is given, so the same impossible interval gets in through the
+			// side door — and every duration derived from it is negative.
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
+
+			expect(
+				await entryService.editEntry(user.id, {
+					id: entryId,
+					startTime: 1_700_003_600,
+					endTime: 1_700_000_000,
+					newTags: [],
+				}),
+			).toBe(true);
+
+			const stored = await entryService.getEntryById(entryId, user.id);
+
+			expect(stored!.EndTime).toBeLessThan(stored!.StartTime);
+		});
+
+		it("lets a split point outside the entry produce a backwards half", async () => {
+			// Nothing checks that the split falls between the entry's ends, so a
+			// split before the start yields one entry running backwards and
+			// another longer than the original.
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
+
+			expect(await entryService.splitEntry(user.id, { id: entryId, splitTimestamp: 1_699_000_000 })).toBe(true);
+
+			const halves = await entryRepository.getEntriesAfterEndTime(user.id, 0);
+			const backwards = halves.filter((half) => half.end_time < half.start_time);
+
+			expect(backwards).toHaveLength(1);
+		});
+	});
+});
