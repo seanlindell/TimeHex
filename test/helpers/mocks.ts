@@ -119,6 +119,7 @@ export function mockEntryRepository(): IEntryRepository {
 export function mockFlowRepository(): IFlowRepository {
 	return {
 		getCurrentFlow: vi.fn(),
+		getCurrentFlowForUpdate: vi.fn(),
 		getCurrentFlowWithBucket: vi.fn(),
 		createFlow: vi.fn(),
 		updateFlow: vi.fn(),

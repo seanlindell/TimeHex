@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { timeFlows, timeBuckets } from "~~/shared/db/schema";
-import type { IFlowRepository, FlowWithBucket } from "./interfaces/IFlowRepository";
+import { FlowAlreadyRunningError, type IFlowRepository, type FlowWithBucket } from "./interfaces/IFlowRepository";
 import type { Flow } from "~~/shared/types/repository/Flow";
+import { isUniqueViolation } from "./isUniqueViolation";
 
 export class FlowRepository implements IFlowRepository {
 
@@ -11,6 +12,16 @@ export class FlowRepository implements IFlowRepository {
             .select()
             .from(timeFlows)
             .where(eq(timeFlows.user_id, userId));
+
+        return flows.length > 0 ? flows[0]! : null;
+    }
+
+    async getCurrentFlowForUpdate(userId: number): Promise<Flow | null> {
+        const flows = await getDb()
+            .select()
+            .from(timeFlows)
+            .where(eq(timeFlows.user_id, userId))
+            .for("update");
 
         return flows.length > 0 ? flows[0]! : null;
     }
@@ -32,12 +43,23 @@ export class FlowRepository implements IFlowRepository {
     }
 
     async createFlow(flow: Omit<Flow, "id">): Promise<number> {
-        const inserted = await getDb()
-            .insert(timeFlows)
-            .values(flow)
-            .returning({ id: timeFlows.id });
+        try {
+            const inserted = await getDb()
+                .insert(timeFlows)
+                .values(flow)
+                .returning({ id: timeFlows.id });
 
-        return inserted[0]!.id;
+            return inserted[0]!.id;
+        } catch (error) {
+            // The unique constraint on `user_id` is the only guard for two
+            // starts racing with no flow row to lock. Report that as the
+            // conflict it is; anything else is a real failure.
+            if (isUniqueViolation(error)) {
+                throw new FlowAlreadyRunningError({ cause: error });
+            }
+
+            throw error;
+        }
     }
 
     async updateFlow(
