@@ -1,4 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
+import pg from "pg";
 import { getDb } from "~~/shared/db";
 
 /**
@@ -58,6 +59,48 @@ export async function enumLabels(typeName: string): Promise<string[]> {
  */
 export async function warmConnectionPool(count = 2): Promise<void> {
 	await Promise.all(Array.from({ length: count }, async () => await query(sql`SELECT 1`)));
+}
+
+/**
+ * A connection outside the pool the repositories use, for a test that needs to
+ * hold a transaction open *while* the code under test runs against a different
+ * one. Close it with `client.end()`; leaving it open holds its locks for the
+ * rest of the run.
+ */
+export async function openSeparateConnection(): Promise<pg.Client> {
+	const client = new pg.Client(process.env.DATABASE_URL!);
+	await client.connect();
+
+	return client;
+}
+
+/**
+ * Waits until some other connection is blocked on a lock inside a statement
+ * mentioning `tableName`.
+ *
+ * This is how a test arranges an interleaving instead of hoping for one: rather
+ * than sleeping and trusting that the code under test got far enough, wait
+ * until the server itself says it is waiting. Throws rather than hanging if it
+ * never blocks, because "the thing I meant to serialize never happened" should
+ * fail loudly instead of passing quietly.
+ */
+export async function waitForBlockedStatement(tableName: string, timeoutMs = 10_000): Promise<void> {
+	const deadline = Date.now() + timeoutMs;
+
+	while (Date.now() < deadline) {
+		const blocked = await countRows(
+			sql`SELECT COUNT(*) AS count FROM pg_stat_activity
+				WHERE datname = current_database()
+					AND wait_event_type = 'Lock'
+					AND query ILIKE ${"%" + tableName + "%"}`,
+		);
+
+		if (blocked > 0) return;
+
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+
+	throw new Error(`No statement was blocked on a lock in "${tableName}" within ${timeoutMs}ms.`);
 }
 
 /** A PostgreSQL error, as far as a test cares about one. */

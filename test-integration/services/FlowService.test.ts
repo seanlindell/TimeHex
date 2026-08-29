@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { sql } from "drizzle-orm";
-import { countRows, expectDatabaseError, query, warmConnectionPool } from "../helpers/database";
+import { countRows, expectDatabaseError, openSeparateConnection, query, waitForBlockedStatement, warmConnectionPool } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import { createBucket, createFlow, createTag, createUser, type TestUser } from "../helpers/factories";
 
@@ -241,19 +241,68 @@ describe("FlowService", () => {
 				flowService.newFlow(user.id, { timeBucketId: otherBucketId, description: "b", newTags: [] }),
 			]);
 
-			// Nothing existed to lock, so the unique constraint refused the
-			// second insert and the losing caller hears that it started
-			// nothing, instead of being handed a flow it can never stop.
-			expect([...results].sort()).toEqual([false, true]);
+			// Two outcomes are both correct, and which one happens is a matter
+			// of microseconds: the second call is either refused by the unique
+			// constraint (nothing existed to lock, so it reports starting
+			// nothing) or it takes the lock after the first committed and
+			// legitimately banks that flow before repointing it. Asserting one
+			// of them would be asserting the timing. What holds either way is
+			// that the account keeps one flow and every start after the first
+			// banked the one it displaced — no stranded rows, no false success.
+			const started = results.filter(Boolean).length;
+
+			expect(started).toBeGreaterThanOrEqual(1);
 			expect(await flowCount(user.id)).toBe(1);
+			expect(await entriesOf(user.id)).toHaveLength(started - 1);
 
 			const current = await flowService.getCurrentFlow(user.id);
 
 			expect(current.IsRunning).toBe(true);
-			// The flow that won is a real one, reachable and stoppable.
+			// The flow that survived is a real one, reachable and stoppable.
 			expect(await flowService.stopFlow(user.id)).toBe(true);
 			expect(await flowCount(user.id)).toBe(0);
-			expect(await entriesOf(user.id)).toHaveLength(1);
+			expect(await entriesOf(user.id)).toHaveLength(started);
+		});
+
+		it("tells the losing start that it started nothing, and writes none of it", async () => {
+			// The refusal path deliberately rather than by luck. Another
+			// connection holds an uncommitted flow: `newFlow` reads under its
+			// lock and sees nothing, because the row is not committed, and its
+			// own insert then blocks on the unique constraint until that
+			// commits. That is the interleaving the race produces — and the one
+			// that used to leave the account with a second, unreachable flow.
+			const tagId = await createTag(user.id, { code: "LOSE" });
+			const blocker = await openSeparateConnection();
+
+			let losing: Promise<boolean>;
+
+			try {
+				await blocker.query("BEGIN");
+				await blocker.query(
+					`INSERT INTO time_flows (user_id, time_bucket_id, description, start_time) VALUES ($1, $2, $3, $4)`,
+					[user.id, bucketId, "held open", 1_700_000_000],
+				);
+
+				losing = flowService.newFlow(user.id, { timeBucketId: otherBucketId, description: "refused", newTags: [tagId] });
+
+				// Commit only once the server says the other insert is waiting
+				// on the constraint, so the outcome does not depend on timing.
+				await waitForBlockedStatement("time_flows");
+				await blocker.query("COMMIT");
+			}
+			finally {
+				await blocker.end();
+			}
+
+			expect(await losing).toBe(false);
+
+			// The flow that committed is the only one, and the refused call
+			// left nothing at all behind: no second flow, no banked entry, no
+			// tag row from the half it had already written.
+			expect(await flowCount(user.id)).toBe(1);
+			expect((await flowService.getCurrentFlow(user.id)).Description).toBe("held open");
+			expect(await entriesOf(user.id)).toHaveLength(0);
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM flow_tags WHERE tag_id = ${tagId}`)).toBe(0);
 		});
 
 		it("rolls the losing start back whole, leaving no orphaned tags", async () => {
@@ -266,10 +315,11 @@ describe("FlowService", () => {
 				flowService.newFlow(user.id, { timeBucketId: otherBucketId, newTags: [tagId] }),
 			]);
 
-			expect([...results].sort()).toEqual([false, true]);
+			expect(results.some(Boolean)).toBe(true);
 
-			// The survivor carries exactly the tags its own call asked for:
-			// the winner committed whole, and the loser wrote nothing at all.
+			// The survivor carries exactly the tags of the call that left it —
+			// whether that call won the insert or arrived second and repointed
+			// the flow. Nothing half-applied either way.
 			const current = await flowService.getCurrentFlow(user.id);
 
 			expect(current.Tags).toEqual(current.TimeBucketId === otherBucketId ? [tagId] : []);
