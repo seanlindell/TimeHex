@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       # Enables the pnpm shim; the version comes from package.json's
       # `packageManager` field, matching the Dockerfile.
@@ -34,7 +34,7 @@ jobs:
         run: corepack enable
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
@@ -62,9 +62,9 @@ jobs:
     # server rather than using the one the image starts with.
     services:
       postgres:
-        # Track whatever the deployment runs; 18 is what the migrations and the
-        # suite are developed against.
-        image: postgres:18-alpine
+        # The version production runs. Keep this, `PRODUCTION_POSTGRES_MAJOR`
+        # in test-integration/setup/cluster.ts, and the deployment in step.
+        image: postgres:17-alpine
         env:
           POSTGRES_PASSWORD: postgres
         # No host port is named, so Docker assigns a free one and the step below
@@ -80,13 +80,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Enable corepack
         run: corepack enable
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm

@@ -26,6 +26,20 @@ export interface PostgresServer {
 /** The environment variable that points the suite at an existing server. */
 export const EXTERNAL_SERVER_VARIABLE = "TIMEHEX_TEST_POSTGRES_URL";
 
+/** The environment variable that names the `bin` directory to take `initdb`/`pg_ctl` from. */
+export const SERVER_BIN_VARIABLE = "TIMEHEX_TEST_POSTGRES_BIN";
+
+/**
+ * The major version production runs. Testing on a different one is testing a
+ * different set of range, locale and planner behaviours than the ones the app
+ * will actually meet, so the suite goes looking for this version before it
+ * settles for whatever is on PATH, and says so when it has to settle.
+ *
+ * Keep this, the `postgres:` image in `.github/workflows/ci.yml`, and the
+ * deployment in step.
+ */
+export const PRODUCTION_POSTGRES_MAJOR = 17;
+
 /** Ports are asked for one at a time, so two attempts in a row cannot pick the same one. */
 async function findFreePort(): Promise<number> {
 	return await new Promise((resolve, reject) => {
@@ -43,16 +57,63 @@ async function findFreePort(): Promise<number> {
 	});
 }
 
+/** A runnable `initdb`/`pg_ctl` pair, and which PostgreSQL they came from. */
+interface ServerBinaries {
+	initdb: string;
+	pgCtl: string;
+	major: number;
+}
+
+/** The major version out of `initdb (PostgreSQL) 17.7 (Postgres.app)`, or null if it cannot be read. */
+function majorVersionOf(initdbPath: string): number | null {
+	const probe = spawnSync(initdbPath, ["--version"], { encoding: "utf8" });
+
+	if (probe.error != null || probe.status !== 0) return null;
+
+	const major = /\bPostgreSQL\)?\s+(\d+)/.exec(probe.stdout ?? "")?.[1];
+
+	return major == null ? null : Number(major);
+}
+
 /**
- * Whether `initdb` and `pg_ctl` are runnable. They ship with the server rather
- * than the client, so a machine can have `psql` and still not be able to start
- * one of these.
+ * `initdb` and `pg_ctl` from a given `bin` directory, or from PATH when
+ * `directory` is null. They ship with the server rather than the client, so a
+ * machine can have `psql` and still not be able to start one of these.
  */
-function hasServerBinaries(): boolean {
-	return ["initdb", "pg_ctl"].every((binary) => {
-		const probe = spawnSync(binary, ["--version"], { stdio: "ignore" });
-		return probe.error == null && probe.status === 0;
-	});
+function binariesIn(directory: string | null): ServerBinaries | null {
+	const initdb = directory == null ? "initdb" : join(directory, "initdb");
+	const pgCtl = directory == null ? "pg_ctl" : join(directory, "pg_ctl");
+
+	const major = majorVersionOf(initdb);
+	if (major == null) return null;
+
+	const pgCtlProbe = spawnSync(pgCtl, ["--version"], { stdio: "ignore" });
+	if (pgCtlProbe.error != null || pgCtlProbe.status !== 0) return null;
+
+	return { initdb, pgCtl, major };
+}
+
+/**
+ * The server binaries to build the throwaway cluster with, preferring the
+ * version production runs.
+ *
+ * `TIMEHEX_TEST_POSTGRES_BIN` wins, for a machine that keeps its PostgreSQL
+ * somewhere unusual. Otherwise Postgres.app's per-version directory is checked
+ * — it installs every major side by side, so the right one is often already
+ * there even when a different one is on PATH — and PATH is the fallback.
+ */
+function findServerBinaries(): ServerBinaries | null {
+	const named = process.env[SERVER_BIN_VARIABLE];
+
+	if (named != null && named !== "") {
+		return binariesIn(named);
+	}
+
+	const preferred = binariesIn(`/Applications/Postgres.app/Contents/Versions/${PRODUCTION_POSTGRES_MAJOR}/bin`);
+
+	if (preferred != null && preferred.major === PRODUCTION_POSTGRES_MAJOR) return preferred;
+
+	return binariesIn(null);
 }
 
 /**
@@ -65,10 +126,14 @@ function hasServerBinaries(): boolean {
  * suite is to run against the same PostgreSQL behaviour production has.
  */
 async function startOwnCluster(): Promise<PostgresServer> {
-	if (!hasServerBinaries()) {
+	const binaries = findServerBinaries();
+
+	if (binaries == null) {
 		throw new Error(
 			`No PostgreSQL server to test against: \`initdb\`/\`pg_ctl\` are not on PATH, and ${EXTERNAL_SERVER_VARIABLE} is not set.\n` +
-				`Either install PostgreSQL (macOS: Postgres.app, whose binaries live in /Applications/Postgres.app/Contents/Versions/latest/bin) ` +
+				`Either install PostgreSQL ${PRODUCTION_POSTGRES_MAJOR} (macOS: Postgres.app, whose binaries live in ` +
+				`/Applications/Postgres.app/Contents/Versions/${PRODUCTION_POSTGRES_MAJOR}/bin), name the directory holding them:\n` +
+				`  ${SERVER_BIN_VARIABLE}=/path/to/postgresql/bin pnpm test:integration\n` +
 				`or point the suite at a server you already have:\n` +
 				`  ${EXTERNAL_SERVER_VARIABLE}=postgres://user@host:port/postgres pnpm test:integration`,
 		);
@@ -79,7 +144,7 @@ async function startOwnCluster(): Promise<PostgresServer> {
 	const logFile = join(root, "postgres.log");
 
 	try {
-		await run("initdb", [
+		await run(binaries.initdb, [
 			"--pgdata",
 			dataDirectory,
 			"--username",
@@ -108,7 +173,7 @@ async function startOwnCluster(): Promise<PostgresServer> {
 		const port = await findFreePort();
 
 		try {
-			await run("pg_ctl", [
+			await run(binaries.pgCtl, [
 				"--pgdata",
 				dataDirectory,
 				"--log",
@@ -133,7 +198,7 @@ async function startOwnCluster(): Promise<PostgresServer> {
 				description: `throwaway cluster on port ${port} (${dataDirectory})`,
 				logFile,
 				stop: async () => {
-					await run("pg_ctl", ["--pgdata", dataDirectory, "--mode", "immediate", "--wait", "stop"]).catch(
+					await run(binaries.pgCtl, ["--pgdata", dataDirectory, "--mode", "immediate", "--wait", "stop"]).catch(
 						() => undefined,
 					);
 					await rm(root, { recursive: true, force: true });

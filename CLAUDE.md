@@ -73,9 +73,17 @@ variable, and it never touches a database anybody else is using:
 
 1. It starts a **throwaway PostgreSQL cluster** in a temp directory, on a port
    the OS just said was free — not the machine's development server, and not a
-   fixed port. This needs `initdb` and `pg_ctl` on `PATH`; on macOS those come
-   with Postgres.app, in
-   `/Applications/Postgres.app/Contents/Versions/latest/bin`.
+   fixed port. It builds that cluster with **PostgreSQL 17, the version
+   production runs**: on macOS it takes `initdb`/`pg_ctl` from Postgres.app's
+   own `/Applications/Postgres.app/Contents/Versions/17/bin`, which is there
+   even when a different major is on `PATH`. Failing that it falls back to
+   `PATH` and warns that the run is the weaker signal, since range, locale and
+   planner behaviour are the very things being asked about.
+   `TIMEHEX_TEST_POSTGRES_BIN=/path/to/postgresql/bin` names the directory
+   explicitly. The expected major lives in one place,
+   `PRODUCTION_POSTGRES_MAJOR` in `test-integration/setup/cluster.ts`; keep it,
+   the `postgres:` image in `.github/workflows/ci.yml`, and the deployment in
+   step.
 2. It creates a database named `timehex_integration_<pid>_<random>` and applies
    **the real migration chain to it from empty**, the same way
    `server/plugins/00.migrate.ts` does on boot. So every run is also a test that
