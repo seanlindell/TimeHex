@@ -341,6 +341,62 @@ describe("EntryService", () => {
 		});
 	});
 
+	describe("editEntry", () => {
+		it("refuses an interval that a create would have refused, and writes nothing", async () => {
+			// `createEntry` requires `start < end`; an edit has to hold to the
+			// same rule, or the impossible interval gets in through the side
+			// door and every duration derived from it comes out negative.
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
+
+			expect(
+				await entryService.editEntry(user.id, {
+					id: entryId,
+					startTime: 1_700_003_600,
+					endTime: 1_700_000_000,
+					newTags: [],
+				}),
+			).toBe(false);
+
+			const stored = await entryService.getEntryById(entryId, user.id);
+
+			expect(stored!.StartTime).toBe(1_700_000_000);
+			expect(stored!.EndTime).toBe(1_700_003_600);
+		});
+
+		it("judges a one-sided edit against the stored value on the other side", async () => {
+			// Only `startTime` is supplied, so the interval that would be stored
+			// is the new start against the entry's own end — which it overruns.
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
+
+			expect(
+				await entryService.editEntry(user.id, { id: entryId, startTime: 1_700_007_200, newTags: [] }),
+			).toBe(false);
+
+			const stored = await entryService.getEntryById(entryId, user.id);
+
+			expect(stored!.StartTime).toBe(1_700_000_000);
+		});
+
+		it("leaves the tags alone when the interval is refused", async () => {
+			// The guard runs before the transaction, so the tag rows the edit
+			// would have replaced are still the original ones.
+			const tagId = await createTag(user.id);
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
+			await tagRepository.createEntryTags(entryId, [tagId]);
+
+			expect(
+				await entryService.editEntry(user.id, {
+					id: entryId,
+					startTime: 1_700_003_600,
+					endTime: 1_700_000_000,
+					newTags: [],
+				}),
+			).toBe(false);
+
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM entry_tags WHERE entry_id = ${entryId}`)).toBe(1);
+		});
+	});
+
 	describe("splitEntry", () => {
 		it("replaces the entry with two that meet at the split point, and copies its tags to both", async () => {
 			const tagId = await createTag(user.id);
@@ -381,6 +437,29 @@ describe("EntryService", () => {
 
 			expect(await entryService.splitEntry(user.id, { id: theirEntry, splitTimestamp: 1_700_003_600 })).toBe(false);
 			expect(await entryRepository.getEntryByIdUnscoped(theirEntry)).not.toBeNull();
+		});
+
+		it("refuses a split point outside the entry, and writes nothing", async () => {
+			// Nothing downstream would notice: a split before the start yields
+			// one entry running backwards and another longer than the original.
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
+
+			expect(await entryService.splitEntry(user.id, { id: entryId, splitTimestamp: 1_699_000_000 })).toBe(false);
+			expect(await entryService.splitEntry(user.id, { id: entryId, splitTimestamp: 1_700_007_200 })).toBe(false);
+
+			expect(await entryRepository.getEntryByIdUnscoped(entryId)).not.toBeNull();
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM time_entries WHERE user_id = ${user.id}`)).toBe(1);
+		});
+
+		it("refuses a split point on either edge of the entry", async () => {
+			// Splitting on an edge leaves one half zero-length, which is what
+			// `createEntry` refuses too.
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
+
+			expect(await entryService.splitEntry(user.id, { id: entryId, splitTimestamp: 1_700_000_000 })).toBe(false);
+			expect(await entryService.splitEntry(user.id, { id: entryId, splitTimestamp: 1_700_003_600 })).toBe(false);
+
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM time_entries WHERE user_id = ${user.id}`)).toBe(1);
 		});
 	});
 
@@ -435,49 +514,6 @@ describe("EntryService", () => {
 			expect(
 				await countRows(sql`SELECT COUNT(*) AS count FROM time_entries WHERE user_id = ${user.id} AND description = 'doomed'`),
 			).toBe(0);
-		});
-	});
-
-	describe("known gaps", () => {
-		/**
-		 * Behaviour these tests found and are recording rather than endorsing.
-		 * Each one is a place where the database accepted something the service
-		 * did not check. Fixing any of them should break the test below it,
-		 * which is the point.
-		 */
-
-		it("lets an edit store an interval that a create would have refused", async () => {
-			// `createEntry` requires `start < end`. `editEntry` applies whatever
-			// it is given, so the same impossible interval gets in through the
-			// side door — and every duration derived from it is negative.
-			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
-
-			expect(
-				await entryService.editEntry(user.id, {
-					id: entryId,
-					startTime: 1_700_003_600,
-					endTime: 1_700_000_000,
-					newTags: [],
-				}),
-			).toBe(true);
-
-			const stored = await entryService.getEntryById(entryId, user.id);
-
-			expect(stored!.EndTime).toBeLessThan(stored!.StartTime);
-		});
-
-		it("lets a split point outside the entry produce a backwards half", async () => {
-			// Nothing checks that the split falls between the entry's ends, so a
-			// split before the start yields one entry running backwards and
-			// another longer than the original.
-			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
-
-			expect(await entryService.splitEntry(user.id, { id: entryId, splitTimestamp: 1_699_000_000 })).toBe(true);
-
-			const halves = await entryRepository.getEntriesAfterEndTime(user.id, 0);
-			const backwards = halves.filter((half) => half.end_time < half.start_time);
-
-			expect(backwards).toHaveLength(1);
 		});
 	});
 });
