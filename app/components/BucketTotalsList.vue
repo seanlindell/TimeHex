@@ -16,8 +16,8 @@
 </template>
 
 <script lang="ts" setup>
-import { DateTime } from 'luxon';
 import type { BucketTotalView } from "~~/shared/types/view/BucketTotalView";
+import { elapsedDaysInMonth, monthRange } from "~~/shared/reports/monthRange";
 
 
 const props = defineProps<{
@@ -25,24 +25,15 @@ const props = defineProps<{
   month: number
 }>();
 
-const startDate = computed(() => {
-  return DateTime.fromObject({ year: props.year, month: props.month, day: 1 }).toISODate();
-});
+// The server defines a "day" in the account's zone, so the current-month/day
+// divisor is read through it; the ISO range is date-only and zone-independent.
+const { now } = useAccountTimezone();
 
-const endDate = computed(() => {
-  return DateTime.fromObject({ year: props.year, month: props.month, day: 1 }).endOf("month").toISODate();
-});
+const range = computed(() => monthRange(props.year, props.month));
+const startDate = computed(() => range.value.startDate);
+const endDate = computed(() => range.value.endDate);
 
-const daysInMonth = computed(() => {
-
-  const totalDays = DateTime.fromObject({ year: props.year, month: props.month, day: 1 }).daysInMonth;
-
-  if (DateTime.now().get('month') === props.month && DateTime.now().get('year') === props.year) {
-    return DateTime.now().get('day');
-  }
-
-  return totalDays
-});
+const daysInMonth = computed(() => elapsedDaysInMonth(props.year, props.month, now()));
 
 const { run } = useApi();
 

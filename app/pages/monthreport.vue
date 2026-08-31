@@ -96,20 +96,23 @@
 </template>
 
 <script lang="ts" setup>
-import { DateTime } from 'luxon';
+import { monthRange } from '~~/shared/reports/monthRange';
+
+// "This month" is the account's month, not the device's — see useAccountTimezone.
+const { now, whenLoaded } = useAccountTimezone();
 
 const currentMonth = ref(0);
 const currentYear = ref(0);
 
 // Resolve the selected month into the inclusive ISO date range the heatmap takes.
 // Empty strings while the month/year are still 0 (pre-mount); the heatmap no-ops.
-const monthStart = computed(() =>
+const heatmapRange = computed(() =>
   currentMonth.value >= 1 && currentYear.value >= 1
-    ? DateTime.fromObject({ year: currentYear.value, month: currentMonth.value, day: 1 })
-    : null,
+    ? monthRange(currentYear.value, currentMonth.value)
+    : { startDate: '', endDate: '' },
 );
-const heatmapStart = computed(() => monthStart.value?.toISODate() ?? '');
-const heatmapEnd = computed(() => monthStart.value?.endOf('month').toISODate() ?? '');
+const heatmapStart = computed(() => heatmapRange.value.startDate);
+const heatmapEnd = computed(() => heatmapRange.value.endDate);
 
 // Open by default, matching the dashboard's collapsible.
 const summariesOpen = ref(true);
@@ -132,13 +135,14 @@ watch(currentYear, (newValue: number) => {
 });
 
 onMounted(async () => {
-  const today = DateTime.now();
+  // Seeding state (not re-deriving reactively), so wait for the account zone
+  // before reading "now" — seeding the browser's answer early and correcting it
+  // late would write the wrong month into sessionStorage. See useAccountTimezone.
+  await whenLoaded();
+  const today = now();
 
   currentMonth.value = sessionStorage.getItem("monthlyReportCurrentMonth") != null ? Number(sessionStorage.getItem("monthlyReportCurrentMonth")) : today.get('month');
   currentYear.value = sessionStorage.getItem("monthlyReportCurrentYear") != null ? Number(sessionStorage.getItem("monthlyReportCurrentYear")) : today.get('year');
-
-  // currentMonth.value = today.get('month');
-  // currentYear.value = today.get('year');
 });
 
 const previousMonth = () => {
