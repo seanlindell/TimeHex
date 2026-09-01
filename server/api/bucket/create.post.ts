@@ -7,11 +7,13 @@ export default defineEventHandler(async (event) => {
 
 	const bucketService = event.context.container.resolve("bucketService");
 
-	const created = await bucketService.createBucket(user.id, name, code, color);
+	const result = await bucketService.createBucket(user.id, name, code, color);
 
+	// Message carries the rejection reason: a client that posted a bad code or
+	// color needs to be told which field it was.
 	return new ActionResult<null>(
-		created,
-		created ? "Bucket created" : "Bucket not created",
+		result.success,
+		result.success ? "Bucket created" : result.error ?? "Bucket not created",
 		null,
 	);
 });

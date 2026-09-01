@@ -3,22 +3,23 @@ import type { GoalRange } from "~~/shared/types/service/GoalRange";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { GoalProgressView } from "~~/shared/types/view/GoalProgressView";
 import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
+import type { WriteResult } from "./WriteResult";
 
-/** The values submitted when creating or editing a goal. */
+/**
+ * The values submitted when creating or editing a goal.
+ *
+ * Every field is `unknown` because a request body is whatever the client
+ * posted: the service validates each one before it reaches the database, and
+ * the type is what stops it from using a raw field by accident.
+ */
 export type GoalInput = {
-  name: string;
-  code: string;
-  color: string;
-  weight: number;
-  favorite: boolean;
-  buckets: number[];
-  goalRanges: GoalRange[];
-};
-
-/** Outcome of a goal edit; `error` is user-facing copy for rejections. */
-export type GoalUpdateResult = {
-  success: boolean;
-  error: string | null;
+  name: unknown;
+  code: unknown;
+  color: unknown;
+  weight: unknown;
+  favorite: unknown;
+  buckets: unknown;
+  goalRanges: unknown;
 };
 
 export interface IGoalService {
@@ -28,9 +29,9 @@ export interface IGoalService {
 
   getGoalRanges(goalId: number, userId: number): Promise<GoalRange[]>;
 
-  createGoal(userId: number, input: GoalInput): Promise<boolean>;
+  createGoal(userId: number, input: GoalInput): Promise<WriteResult>;
 
-  updateGoal(userId: number, goalId: number, input: GoalInput): Promise<GoalUpdateResult>;
+  updateGoal(userId: number, goalId: number, input: GoalInput): Promise<WriteResult>;
 
   deleteGoal(goalId: number, userId: number): Promise<boolean>;
 

@@ -7,11 +7,11 @@ export default defineEventHandler(async (event) => {
 
 	const bucketService = event.context.container.resolve("bucketService");
 
-	const updated = await bucketService.updateBucket(Number(id), user.id, name, code, color);
+	const result = await bucketService.updateBucket(Number(id), user.id, name, code, color);
 
 	return new ActionResult<null>(
-		updated,
-		updated ? "Bucket updated" : "Bucket not found or not authorized",
+		result.success,
+		result.success ? "Bucket updated" : result.error ?? "Bucket not found or not authorized",
 		null,
 	);
 });
