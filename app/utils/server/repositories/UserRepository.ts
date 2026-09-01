@@ -7,22 +7,9 @@ import {
     type CreateUserInput,
 } from "./interfaces/IUserRepository";
 import type { User } from "~~/shared/types/repository/User";
+import { isUniqueViolation } from "./isUniqueViolation";
 
 export class UserRepository implements IUserRepository {
-
-    private isUniqueViolation(error: unknown): boolean {
-        let current = error;
-
-        while (current != null && typeof current === "object") {
-            if ("code" in current && current.code === "23505") {
-                return true;
-            }
-
-            current = "cause" in current ? current.cause : null;
-        }
-
-        return false;
-    }
 
     async createUser(user: CreateUserInput): Promise<number> {
         try {
@@ -33,7 +20,7 @@ export class UserRepository implements IUserRepository {
 
             return inserted[0]!.id;
         } catch (error) {
-            if (this.isUniqueViolation(error)) {
+            if (isUniqueViolation(error)) {
                 throw new UserIdentityConflictError({ cause: error });
             }
 
@@ -148,7 +135,7 @@ export class UserRepository implements IUserRepository {
             // The unique constraint is the final guard when two requests pass
             // the ownership read concurrently. Keep that expected race out of
             // the endpoint and report it as a controlled linking conflict.
-            if (this.isUniqueViolation(error)) {
+            if (isUniqueViolation(error)) {
                 return false;
             }
 
@@ -176,7 +163,7 @@ export class UserRepository implements IUserRepository {
 
             return updated.length > 0;
         } catch (error) {
-            if (this.isUniqueViolation(error)) {
+            if (isUniqueViolation(error)) {
                 return false;
             }
 

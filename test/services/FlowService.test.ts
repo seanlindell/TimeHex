@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { FlowService } from "~~/app/utils/server/services/FlowService";
 import { mockFlowRepository, mockBucketRepository, mockEntryRepository, mockTagRepository, mockTransactionManager } from "../helpers/mocks";
-import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
+import { FlowAlreadyRunningError, type IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
@@ -124,7 +124,7 @@ describe("FlowService", () => {
 		});
 
 		it("creates a brand new flow (with tags) when none is running", async () => {
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 			vi.mocked(flowRepository.createFlow).mockResolvedValue(77);
 
 			const result = await service.newFlow(7, { timeBucketId: 10, description: "d", startTime: 2000, newTags: [9] });
@@ -140,7 +140,7 @@ describe("FlowService", () => {
 		});
 
 		it("closes the running flow into an entry before starting the new one", async () => {
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "old", start_time: 1000 }));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "old", start_time: 1000 }));
 			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 1, tag_id: 3 }]);
 			vi.mocked(entryRepository.createEntry).mockResolvedValue(50);
 
@@ -165,6 +165,24 @@ describe("FlowService", () => {
 			});
 			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(1, [9]);
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+		});
+
+		it("reports failure rather than a false success when another start won the race", async () => {
+			// With no flow row there is nothing to lock, so the unique
+			// constraint on `time_flows.user_id` is what refuses the second
+			// insert. The caller should hear that it did not start a flow.
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
+			vi.mocked(flowRepository.createFlow).mockRejectedValue(new FlowAlreadyRunningError());
+
+			expect(await service.newFlow(7, { timeBucketId: 10, newTags: [9] })).toBe(false);
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+
+		it("lets a failure that is not the conflict surface", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
+			vi.mocked(flowRepository.createFlow).mockRejectedValue(new Error("connection lost"));
+
+			await expect(service.newFlow(7, { timeBucketId: 10 })).rejects.toThrow("connection lost");
 		});
 	});
 
@@ -217,7 +235,7 @@ describe("FlowService", () => {
 
 	describe("splitFlow", () => {
 		it("returns true and does nothing when there is no current flow", async () => {
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 
 			expect(await service.splitFlow(7, { splitTimestamp: 2000 })).toBe(true);
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
@@ -225,7 +243,7 @@ describe("FlowService", () => {
 		});
 
 		it("closes the elapsed portion into an entry and restarts the flow at the split point", async () => {
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "old", start_time: 1000 }));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "old", start_time: 1000 }));
 			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 1, tag_id: 3 }]);
 			vi.mocked(entryRepository.createEntry).mockResolvedValue(60);
 
@@ -256,7 +274,7 @@ describe("FlowService", () => {
 		});
 
 		it("derives the split point from splitTimeAgo when no timestamp is given", async () => {
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1, time_bucket_id: 5 }));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, time_bucket_id: 5 }));
 			vi.mocked(entryRepository.createEntry).mockResolvedValue(60);
 
 			await service.splitFlow(7, { splitTimeAgo: 300 });
@@ -271,14 +289,14 @@ describe("FlowService", () => {
 
 	describe("stopFlow", () => {
 		it("returns false when there is no current flow", async () => {
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 
 			expect(await service.stopFlow(7)).toBe(false);
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
 		});
 
 		it("writes the final entry, clears tags, and deletes the flow", async () => {
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "done", start_time: 1000 }));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "done", start_time: 1000 }));
 			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 1, tag_id: 3 }]);
 			vi.mocked(entryRepository.createEntry).mockResolvedValue(70);
 
@@ -295,6 +313,30 @@ describe("FlowService", () => {
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(70, [3]);
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
 			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
+		});
+	});
+
+	describe("serializing transitions", () => {
+		/**
+		 * Each of these decides what to write from what it reads, so the read
+		 * has to be the locking one and it has to happen inside the
+		 * transaction. Reading through `getCurrentFlow` instead would put the
+		 * decision back outside any lock, which is what let two simultaneous
+		 * requests bank the same stretch of time twice.
+		 */
+
+		it.each([
+			["newFlow", async () => { await service.newFlow(7, { timeBucketId: 10 }); }],
+			["splitFlow", async () => { await service.splitFlow(7, { splitTimestamp: 2000 }); }],
+			["stopFlow", async () => { await service.stopFlow(7); }],
+		])("%s reads the flow under the lock", async (_name, transition) => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1 }));
+			vi.mocked(entryRepository.createEntry).mockResolvedValue(80);
+
+			await transition();
+
+			expect(flowRepository.getCurrentFlowForUpdate).toHaveBeenCalledWith(7);
+			expect(flowRepository.getCurrentFlow).not.toHaveBeenCalled();
 		});
 	});
 

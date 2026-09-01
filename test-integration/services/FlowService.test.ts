@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { sql } from "drizzle-orm";
-import { countRows, query, warmConnectionPool } from "../helpers/database";
+import { countRows, expectDatabaseError, openSeparateConnection, query, waitForBlockedStatement, warmConnectionPool } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import { createBucket, createFlow, createTag, createUser, type TestUser } from "../helpers/factories";
 
@@ -10,9 +10,10 @@ import { createBucket, createFlow, createTag, createUser, type TestUser } from "
  * Starting, replacing, splitting and stopping a flow each write to two or three
  * tables at once, so this is where "did the transaction actually commit
  * together?" is a question with an answer. It is also where the concurrency
- * class from the audit lives: every one of these transitions decides what to do
- * by reading the flow *before* opening its transaction, which is fine until two
- * requests read it at the same moment.
+ * class from the audit lives: these transitions decide what to do by reading
+ * the flow, which is only safe because the read now happens inside the
+ * transaction and takes a lock — and, where there is no row to lock, because
+ * `time_flows.user_id` is unique.
  */
 
 const HOUR = 3600;
@@ -157,37 +158,40 @@ describe("FlowService", () => {
 
 	describe("concurrent flow transitions", () => {
 		/**
-		 * Every transition reads the current flow, decides, and only then opens
-		 * its transaction. Nothing holds a lock across that gap and nothing in
-		 * the schema says a user has at most one flow, so two requests arriving
-		 * together both act on what they read.
+		 * Every transition used to read the current flow, decide, and only then
+		 * open its transaction, with nothing holding a lock across that gap and
+		 * nothing in the schema saying an account has at most one flow. Two
+		 * requests arriving together therefore both acted on what they read:
+		 * two stops banked the same stretch of time twice, and two starts left
+		 * the account with a second, unreachable flow.
 		 *
-		 * The two tests below pin down what the database actually does with
-		 * that today. They are deliberately written as descriptions of the
-		 * current behaviour rather than of the desired behaviour: serializing
-		 * these transitions means either a unique index on `time_flows.user_id`
-		 * or a lock taken inside the transaction, which is a change to the app
-		 * rather than to its tests. When that change lands, these two
-		 * expectations are what should fail and be rewritten — which is the
-		 * point of having them.
+		 * Both halves are now closed. The reads happen inside the transaction
+		 * through `SELECT ... FOR UPDATE`, which serializes transitions on an
+		 * existing flow; and `time_flows.user_id` is unique, which is what
+		 * covers the case where there is no row to lock yet. These tests assert
+		 * the invariants — one entry per stretch of time, one flow per account
+		 * — rather than the timing, so they hold whichever caller wins.
 		 *
-		 * The two racing tests warm the connection pool first; see
+		 * The racing tests warm the connection pool first; see
 		 * `warmConnectionPool`. Without that the second call spends its first
 		 * moments opening a connection, the two never overlap, and the tests
 		 * pass by not reproducing anything.
 		 */
 
-		it("has nothing in the schema stopping an account from holding two flows at once", async () => {
-			// The root cause, with no timing in it: "one flow per user" is a
-			// convention the services keep, not a constraint the database
-			// enforces, which is why two of them racing can break it.
+		it("refuses a second flow row for the account outright", async () => {
+			// The root cause, with no timing in it: "one flow per account" is
+			// now the database's rule, not a convention the services keep.
 			await createFlow(user.id, { bucketId, startTime: 1_700_000_000 });
-			await createFlow(user.id, { bucketId: otherBucketId, startTime: 1_700_000_100 });
 
-			expect(await flowCount(user.id)).toBe(2);
+			const error = await expectDatabaseError(async () =>
+				await createFlow(user.id, { bucketId: otherBucketId, startTime: 1_700_000_100 }),
+			);
+
+			expect(error.code).toBe("23505");
+			expect(await flowCount(user.id)).toBe(1);
 		});
 
-		it("lets two simultaneous stops bank the same stretch of time twice", async () => {
+		it("banks the stretch once when two stops arrive together", async () => {
 			const startTime = Math.floor(Date.now() / 1000) - HOUR;
 			await flowService.newFlow(user.id, { timeBucketId: bucketId, description: "double stop", startTime, newTags: [] });
 
@@ -195,19 +199,41 @@ describe("FlowService", () => {
 
 			const results = await Promise.all([flowService.stopFlow(user.id), flowService.stopFlow(user.id)]);
 
-			// Both callers were told they stopped a flow, and the flow is gone.
-			expect(results).toEqual([true, true]);
+			// One caller stopped the flow; the other found none left to stop
+			// and is told so rather than being told it succeeded.
+			expect([...results].sort()).toEqual([false, true]);
 			expect(await flowCount(user.id)).toBe(0);
 
-			// Known gap: each call read the flow before either transaction
-			// opened, so both wrote the entry. The hour is now on the books
-			// twice.
 			const entries = await entriesOf(user.id);
-			expect(entries).toHaveLength(2);
-			expect(entries.every((entry) => Number(entry.start_time) === startTime)).toBe(true);
+
+			expect(entries).toHaveLength(1);
+			expect(Number(entries[0]!.start_time)).toBe(startTime);
 		});
 
-		it("lets two simultaneous starts leave the account with two flows", async () => {
+		it("banks the stretch once when two splits arrive together", async () => {
+			const startTime = Math.floor(Date.now() / 1000) - 2 * HOUR;
+			const splitTimestamp = startTime + HOUR;
+			await flowService.newFlow(user.id, { timeBucketId: bucketId, description: "double split", startTime, newTags: [] });
+
+			await warmConnectionPool();
+
+			await Promise.all([
+				flowService.splitFlow(user.id, { splitTimestamp }),
+				flowService.splitFlow(user.id, { splitTimestamp }),
+			]);
+
+			// The loser splits whatever the winner left running, so it may bank
+			// a second, zero-length stretch from the split point — but never a
+			// second copy of the hour before it.
+			const entries = await entriesOf(user.id);
+			const bankedFromStart = entries.filter((entry) => Number(entry.start_time) === startTime);
+
+			expect(bankedFromStart).toHaveLength(1);
+			expect(Number(bankedFromStart[0]!.end_time)).toBe(splitTimestamp);
+			expect(await flowCount(user.id)).toBe(1);
+		});
+
+		it("leaves exactly one flow when two starts arrive together", async () => {
 			await warmConnectionPool();
 
 			const results = await Promise.all([
@@ -215,17 +241,95 @@ describe("FlowService", () => {
 				flowService.newFlow(user.id, { timeBucketId: otherBucketId, description: "b", newTags: [] }),
 			]);
 
-			expect(results).toEqual([true, true]);
+			// Two outcomes are both correct, and which one happens is a matter
+			// of microseconds: the second call is either refused by the unique
+			// constraint (nothing existed to lock, so it reports starting
+			// nothing) or it takes the lock after the first committed and
+			// legitimately banks that flow before repointing it. Asserting one
+			// of them would be asserting the timing. What holds either way is
+			// that the account keeps one flow and every start after the first
+			// banked the one it displaced — no stranded rows, no false success.
+			const started = results.filter(Boolean).length;
 
-			// Known gap: both calls saw no running flow and inserted one. From
-			// here `getCurrentFlow` reports whichever row PostgreSQL returns
-			// first and every later transition acts on that one, so the other
-			// flow is unreachable — it can never be stopped, and its time is
-			// never banked.
-			expect(await flowCount(user.id)).toBe(2);
+			expect(started).toBeGreaterThanOrEqual(1);
+			expect(await flowCount(user.id)).toBe(1);
+			expect(await entriesOf(user.id)).toHaveLength(started - 1);
 
 			const current = await flowService.getCurrentFlow(user.id);
+
 			expect(current.IsRunning).toBe(true);
+			// The flow that survived is a real one, reachable and stoppable.
+			expect(await flowService.stopFlow(user.id)).toBe(true);
+			expect(await flowCount(user.id)).toBe(0);
+			expect(await entriesOf(user.id)).toHaveLength(started);
+		});
+
+		it("tells the losing start that it started nothing, and writes none of it", async () => {
+			// The refusal path deliberately rather than by luck. Another
+			// connection holds an uncommitted flow: `newFlow` reads under its
+			// lock and sees nothing, because the row is not committed, and its
+			// own insert then blocks on the unique constraint until that
+			// commits. That is the interleaving the race produces — and the one
+			// that used to leave the account with a second, unreachable flow.
+			const tagId = await createTag(user.id, { code: "LOSE" });
+			const blocker = await openSeparateConnection();
+
+			let losing: Promise<boolean>;
+
+			try {
+				await blocker.query("BEGIN");
+				await blocker.query(
+					`INSERT INTO time_flows (user_id, time_bucket_id, description, start_time) VALUES ($1, $2, $3, $4)`,
+					[user.id, bucketId, "held open", 1_700_000_000],
+				);
+
+				losing = flowService.newFlow(user.id, { timeBucketId: otherBucketId, description: "refused", newTags: [tagId] });
+
+				// Commit only once the server says the other insert is waiting
+				// on the constraint, so the outcome does not depend on timing.
+				await waitForBlockedStatement("time_flows");
+				await blocker.query("COMMIT");
+			}
+			finally {
+				await blocker.end();
+			}
+
+			expect(await losing).toBe(false);
+
+			// The flow that committed is the only one, and the refused call
+			// left nothing at all behind: no second flow, no banked entry, no
+			// tag row from the half it had already written.
+			expect(await flowCount(user.id)).toBe(1);
+			expect((await flowService.getCurrentFlow(user.id)).Description).toBe("held open");
+			expect(await entriesOf(user.id)).toHaveLength(0);
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM flow_tags WHERE tag_id = ${tagId}`)).toBe(0);
+		});
+
+		it("rolls the losing start back whole, leaving no orphaned tags", async () => {
+			const tagId = await createTag(user.id, { code: "RACE" });
+
+			await warmConnectionPool();
+
+			const results = await Promise.all([
+				flowService.newFlow(user.id, { timeBucketId: bucketId, newTags: [] }),
+				flowService.newFlow(user.id, { timeBucketId: otherBucketId, newTags: [tagId] }),
+			]);
+
+			expect(results.some(Boolean)).toBe(true);
+
+			// The survivor carries exactly the tags of the call that left it —
+			// whether that call won the insert or arrived second and repointed
+			// the flow. Nothing half-applied either way.
+			const current = await flowService.getCurrentFlow(user.id);
+
+			expect(current.Tags).toEqual(current.TimeBucketId === otherBucketId ? [tagId] : []);
+
+			// And no tag row was left pointing at a flow that got rolled back.
+			const orphanedTags = await countRows(
+				sql`SELECT COUNT(*) AS count FROM flow_tags WHERE flow_id NOT IN (SELECT id FROM time_flows)`,
+			);
+
+			expect(orphanedTags).toBe(0);
 		});
 	});
 });

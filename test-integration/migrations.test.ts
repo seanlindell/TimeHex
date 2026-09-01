@@ -1,9 +1,9 @@
 import { readdir } from "node:fs/promises";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { getTableName, is, sql } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import * as schema from "~~/shared/db/schema";
-import { runMigrations } from "~~/shared/db/migrate";
+import { createMigrationConnection, runMigrations } from "~~/shared/db/migrate";
 import { countRows, enumLabels, listIndexes, listTables, query } from "./helpers/database";
 
 /**
@@ -45,6 +45,29 @@ describe("migrations", () => {
 		expect(await countRows(sql`SELECT COUNT(*) AS count FROM drizzle.__drizzle_migrations`)).toBe(before);
 	});
 
+	it("repeats what the server says while migrating", async () => {
+		// A migration that has to clean data up before it can add a constraint
+		// reports what it removed with `RAISE WARNING` — 0014 names every
+		// duplicate flow it drops. node-postgres discards those unless
+		// something is listening on the connection that raised them, so
+		// without this wiring the only record of a deleted timer is gone.
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const client = createMigrationConnection();
+		await client.connect();
+
+		try {
+			await client.query("DO $$ BEGIN RAISE WARNING 'dropping something worth knowing about'; END $$");
+			// The notice arrives on its own event, not with the query result.
+			await client.query("SELECT 1");
+
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining("dropping something worth knowing about"));
+		}
+		finally {
+			await client.end();
+			warn.mockRestore();
+		}
+	});
+
 	it("seeds the time zone reference table", async () => {
 		// `settings.timezone_id` is a foreign key into this table, so signup
 		// fails outright on a database where migration 0010 did not run.
@@ -77,6 +100,13 @@ describe("migrations", () => {
 		// entries, by end time"; without the index each one is a sequential scan
 		// of every user's entries.
 		expect(await listIndexes("time_entries")).toContain("time_entries_user_id_end_time_idx");
+	});
+
+	it("allows an account only one running flow", async () => {
+		// Migration 0014. Two starts arriving together both saw no flow and both
+		// inserted one, and the loser's row was then unreachable — this is the
+		// constraint that refuses it, since there is no row to lock beforehand.
+		expect(await listIndexes("time_flows")).toContain("time_flows_user_id_unique");
 	});
 
 	it("creates the enum types with the labels the app switches on", async () => {

@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-26</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-29</div>
 		</div>
 
 		<UAlert
@@ -368,6 +368,7 @@
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Start a new flow</p>
 					<p class="text-sm text-gray-500 dark:text-gray-400">If a flow is already running, it is saved as a completed entry before the new one starts. Provide either <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">timeBucketId</code> or <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">code</code>.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">An account has at most one flow. If two starts arrive at the same moment only one takes effect; the other returns <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">Success: false</code> rather than creating a second, unreachable flow.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ flowNewShape }}</pre>
 				</div>
@@ -410,6 +411,7 @@
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Stop the current flow</p>
 					<p class="text-sm text-gray-500 dark:text-gray-400">Saves the flow as a completed entry. No request body needed.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Returns <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">Success: false</code> when there was no flow left to stop — including when a request arriving at the same moment stopped it first, so a retried or double-tapped stop cannot bank the same time twice.</p>
 				</div>
 			</div>
 
