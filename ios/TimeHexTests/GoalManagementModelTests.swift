@@ -199,16 +199,16 @@ struct GoalDraftTests {
         #expect(!draft.isValid)
     }
 
-    @Test("a minimum above a maximum is flagged but not rejected")
+    @Test("a minimum above a maximum is named and blocks the save")
     func impossibleRange() {
         let draft = draft(ranges: [
             GoalRange(minimum: 7200, maximum: 3600, timeType: .weekdays),
             GoalRange(minimum: 900, maximum: nil, timeType: .weekends),
         ])
 
-        // The server accepts it and so does the web, so the form warns rather
-        // than blocking — but it is still a goal that can never be met.
-        #expect(draft.isValid)
+        // The server refuses an inverted range, so saving it could only fail;
+        // the footer names the day it was, which the server's message can't.
+        #expect(!draft.isValid)
         #expect(draft.impossibleRanges.map(\.timeType) == [.weekdays])
     }
 

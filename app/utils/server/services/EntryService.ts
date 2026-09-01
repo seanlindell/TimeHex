@@ -239,6 +239,15 @@ export class EntryService implements IEntryService {
 
         if (entry == null || entry.user_id !== userId) return false;
 
+        // The same interval rule `createEntry` enforces, applied to the values
+        // this edit would actually store: an absent field keeps the stored one.
+        // Without this an entry can be edited into `end_time < start_time`, and
+        // every duration derived from it — totals, goal percentages, the
+        // day-record cache — comes out negative.
+        const resolvedStartTime = input.startTime ?? entry.start_time;
+        const resolvedEndTime = input.endTime ?? entry.end_time;
+        if (!(resolvedStartTime < resolvedEndTime)) return false;
+
         if (input.newTags.length !== databaseTags.length) return false;
 
         if (input.timeBucketId != null) {
@@ -249,8 +258,8 @@ export class EntryService implements IEntryService {
         await this.transactionManager.run(async () => {
             await this.entryRepository.updateEntry(input.id, {
                 description: input.description ?? entry.description,
-                start_time: input.startTime ?? entry.start_time,
-                end_time: input.endTime ?? entry.end_time,
+                start_time: resolvedStartTime,
+                end_time: resolvedEndTime,
                 time_bucket_id: input.timeBucketId ?? entry.time_bucket_id,
             });
 
@@ -274,6 +283,12 @@ export class EntryService implements IEntryService {
 
         if (entry == null) return false;
         if (entry.user_id !== userId) return false;
+
+        // The split point has to lie strictly inside the entry. Outside it, one
+        // half runs backwards and the other is longer than the original; on
+        // either edge, one half is zero-length — which is what `createEntry`
+        // refuses too.
+        if (!(entry.start_time < input.splitTimestamp && input.splitTimestamp < entry.end_time)) return false;
 
         const providedBucketIds = [input.firstTimeBucketId, input.secondTimeBucketId]
             .filter((bucketId): bucketId is number => bucketId != null);

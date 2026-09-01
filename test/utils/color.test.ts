@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { isHexColor, randomHexColor } from "~~/shared/utils/color";
+import { normalizeHexColor, randomHexColor } from "~~/shared/utils/color";
 
 describe("randomHexColor", () => {
 	afterEach(() => {
@@ -38,24 +38,25 @@ describe("randomHexColor", () => {
 	});
 });
 
-describe("isHexColor", () => {
-	it("accepts the CSS hex forms, in either case", () => {
-		expect(isHexColor("#fff")).toBe(true);
-		expect(isHexColor("#FFFF")).toBe(true);
-		expect(isHexColor("#4f46e5")).toBe(true);
-		expect(isHexColor("#4F46E580")).toBe(true);
+describe("normalizeHexColor", () => {
+	it("returns a six-digit color unchanged apart from its case and padding", () => {
+		expect(normalizeHexColor("#4f46e5")).toBe("#4f46e5");
+		expect(normalizeHexColor("#4F46E5")).toBe("#4f46e5");
+		expect(normalizeHexColor("  #4f46e5\n")).toBe("#4f46e5");
 	});
 
-	it("rejects anything CSS would ignore", () => {
-		expect(isHexColor("#f4a2b")).toBe(false);   // the old five-digit bug
-		expect(isHexColor("#fffff f")).toBe(false);
-		expect(isHexColor("4f46e5")).toBe(false);   // no "#": not a CSS color
-		expect(isHexColor("#gggggg")).toBe(false);
-		expect(isHexColor(" #ffffff ")).toBe(false);
-		expect(isHexColor("rebeccapurple")).toBe(false);
-		expect(isHexColor("")).toBe(false);
-		expect(isHexColor(undefined)).toBe(false);
-		expect(isHexColor(null)).toBe(false);
-		expect(isHexColor(0xffffff)).toBe(false);
+	// Shorthand is expanded rather than refused: `#abc` is a color CSS reads
+	// perfectly well, and rows hold it, so an edit must not strand them.
+	it("expands shorthand", () => {
+		expect(normalizeHexColor("#abc")).toBe("#aabbcc");
+		expect(normalizeHexColor("#ABC")).toBe("#aabbcc");
 	});
+
+	// The forms CSS reads but no picker produces, and the five-digit bug.
+	it.each(["#f4a2b", "#abcd", "#4f46e580", "4f46e5", "#gggggg", "red", "", "  ", undefined, null, 0xffffff])(
+		"returns null for %s",
+		(value) => {
+			expect(normalizeHexColor(value)).toBeNull();
+		},
+	);
 });

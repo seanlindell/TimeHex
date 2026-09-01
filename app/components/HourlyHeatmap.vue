@@ -161,7 +161,12 @@ async function loadHeatmap() {
     ),
     { pending: loading, errorTitle: "Couldn't load heatmap" },
   );
-  if (result) {
+  // The range can change while a request is in flight — most notably when the
+  // account timezone resolves after the first paint and shifts the month. A
+  // slower earlier request must not overwrite a newer one's data, so drop any
+  // result whose range is no longer the current one (the watcher has already
+  // launched a fetch for that range).
+  if (result && key === rangeKey.value) {
     data.value = result;
     loadedKey = key;
   }

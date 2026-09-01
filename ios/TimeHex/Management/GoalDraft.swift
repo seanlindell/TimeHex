@@ -145,20 +145,21 @@ nonisolated struct GoalDraft: Hashable, Sendable {
         code.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// What the web's form requires: a name, a valid code, a positive weight,
-    /// and at least one bucket — without buckets a goal can never accumulate
-    /// anything.
+    /// What the server requires: a name, a valid code, a positive weight, at
+    /// least one bucket — without buckets a goal can never accumulate anything
+    /// — and no range whose minimum is above its maximum.
     var isValid: Bool {
         !trimmedName.isEmpty
             && CodeRules.isValid(trimmedCode)
             && weight > 0
             && !buckets.isEmpty
             && !ranges.isEmpty
+            && impossibleRanges.isEmpty
     }
 
-    /// Ranges whose minimum is above their maximum. Not rejected — the server
-    /// and the web both accept them — but worth saying out loud, because such a
-    /// goal can never be met.
+    /// Ranges whose minimum is above their maximum. The server rejects these,
+    /// so the footer names the offending day rather than letting the save fail
+    /// with a message that doesn't say which one it was.
     var impossibleRanges: [GoalRange] {
         ranges.filter { range in
             guard let minimum = range.minimum, let maximum = range.maximum else { return false }

@@ -112,32 +112,68 @@ describe("BucketService", () => {
 		it("forwards fields to the repository and returns its result", async () => {
 			vi.mocked(bucketRepository.createBucket).mockResolvedValue(true);
 
-			const result = await service.createBucket(7, "Work", "W", "#f00");
+			const result = await service.createBucket(7, "Work", "WRK", "#ff0000");
 
-			expect(result).toBe(true);
-			expect(bucketRepository.createBucket).toHaveBeenCalledWith({ name: "Work", code: "W", color: "#f00", user_id: 7 });
+			expect(result).toEqual({ success: true, error: null });
+			expect(bucketRepository.createBucket).toHaveBeenCalledWith({ name: "Work", code: "WRK", color: "#ff0000", user_id: 7 });
 		});
 
-		// A five-digit hex is what the web forms used to generate; CSS ignores
-		// it, so it is rejected rather than stored.
-		it("rejects a color CSS cannot read", async () => {
-			expect(await service.createBucket(7, "Work", "W", "#f4a2b")).toBe(false);
+		// The write the issue was filed over: an empty name, a one-character
+		// lower-case code and a five-digit color all went in over the API.
+		it.each([
+			["", "WRK", "#ff0000", "Name is required."],
+			["   ", "WRK", "#ff0000", "Name is required."],
+			["W".repeat(256), "WRK", "#ff0000", "Name must be 255 characters or fewer."],
+			["Work", "", "#ff0000", "Code is required."],
+			["Work", "W", "#ff0000", "Code must be 3 or 4 letters or digits, such as WRK."],
+			["Work", "WORKS", "#ff0000", "Code must be 3 or 4 letters or digits, such as WRK."],
+			["Work", "W-K", "#ff0000", "Code must be 3 or 4 letters or digits, such as WRK."],
+			["Work", "WRK", "", "Color is required."],
+			["Work", "WRK", "#f4a2b", "Color must be a six-digit hex value such as #4f46e5."],
+			["Work", "WRK", "red", "Color must be a six-digit hex value such as #4f46e5."],
+		])("rejects (%s, %s, %s) with a message naming the field", async (name, code, color, error) => {
+			expect(await service.createBucket(7, name, code, color)).toEqual({ success: false, error });
 			expect(bucketRepository.createBucket).not.toHaveBeenCalled();
+		});
+
+		// A body is whatever the client posted, so the types are checked at
+		// runtime rather than assumed.
+		it("rejects fields that are not strings at all", async () => {
+			expect(await service.createBucket(7, 42 as unknown as string, null, undefined)).toEqual({
+				success: false,
+				error: "Name is required.",
+			});
+			expect(bucketRepository.createBucket).not.toHaveBeenCalled();
+		});
+
+		// Differing from the rule only in spelling is corrected, not refused:
+		// this is what iOS does to the code field as you type.
+		it("trims the name, upper-cases the code and expands shorthand color", async () => {
+			vi.mocked(bucketRepository.createBucket).mockResolvedValue(true);
+
+			expect(await service.createBucket(7, "  Work  ", " wrk ", " #ABC ")).toEqual({ success: true, error: null });
+			expect(bucketRepository.createBucket).toHaveBeenCalledWith({ name: "Work", code: "WRK", color: "#aabbcc", user_id: 7 });
 		});
 	});
 
 	describe("updateBucket", () => {
-		it("returns false and does not update when the bucket is missing", async () => {
+		it("rejects the edit and does not update when the bucket is missing", async () => {
 			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(null);
 
-			expect(await service.updateBucket(1, 7, "n", "c", "#000")).toBe(false);
+			expect(await service.updateBucket(1, 7, "New", "NEW", "#000000")).toEqual({
+				success: false,
+				error: "Bucket not found or not authorized.",
+			});
 			expect(bucketRepository.updateBucket).not.toHaveBeenCalled();
 		});
 
-		it("returns false when the bucket belongs to another user", async () => {
+		it("rejects the edit when the bucket belongs to another user", async () => {
 			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(repoBucket(1, 999));
 
-			expect(await service.updateBucket(1, 7, "n", "c", "#000")).toBe(false);
+			expect(await service.updateBucket(1, 7, "New", "NEW", "#000000")).toEqual({
+				success: false,
+				error: "Bucket not found or not authorized.",
+			});
 			expect(bucketRepository.updateBucket).not.toHaveBeenCalled();
 		});
 
@@ -145,28 +181,45 @@ describe("BucketService", () => {
 			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(repoBucket(1));
 			vi.mocked(bucketRepository.updateBucket).mockResolvedValue(true);
 
-			const result = await service.updateBucket(1, 7, "New", "N", "#0f0");
+			const result = await service.updateBucket(1, 7, "New", "NEW", "#00ff00");
 
-			expect(result).toBe(true);
+			expect(result).toEqual({ success: true, error: null });
 			expect(bucketRepository.updateBucket).toHaveBeenCalledTimes(1);
-			expect(bucketRepository.updateBucket).toHaveBeenCalledWith(1, { name: "New", code: "N", color: "#0f0" });
+			expect(bucketRepository.updateBucket).toHaveBeenCalledWith(1, { name: "New", code: "NEW", color: "#00ff00" });
 		});
 
-		it("rejects a color CSS cannot read", async () => {
+		// The create and edit endpoints have to reject the same things, or the
+		// rule is only as strong as whichever one a client happens to call.
+		it.each([
+			["", "NEW", "#00ff00", "Name is required."],
+			["New", "N", "#00ff00", "Code must be 3 or 4 letters or digits, such as WRK."],
+			["New", "NEW", "#f4a2b", "Color must be a six-digit hex value such as #4f46e5."],
+		])("rejects (%s, %s, %s) exactly as create does", async (name, code, color, error) => {
 			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(repoBucket(1));
 
-			expect(await service.updateBucket(1, 7, "New", "N", "#f4a2b")).toBe(false);
+			expect(await service.updateBucket(1, 7, name, code, color)).toEqual({ success: false, error });
 			expect(bucketRepository.updateBucket).not.toHaveBeenCalled();
 		});
 
 		// Rows written before the check are not rewritten, so renaming one has to
-		// keep working even though its stored color would be refused today.
-		it("accepts the stored color back unchanged", async () => {
-			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), color: "#f4a2b" });
+		// keep working even though its stored code and color would be refused
+		// today. Only the unchanged fields get the exemption.
+		it("accepts the stored code and color back unchanged", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), code: "B", color: "#f4a2b" });
 			vi.mocked(bucketRepository.updateBucket).mockResolvedValue(true);
 
-			expect(await service.updateBucket(1, 7, "New", "N", "#f4a2b")).toBe(true);
-			expect(bucketRepository.updateBucket).toHaveBeenCalledWith(1, { name: "New", code: "N", color: "#f4a2b" });
+			expect(await service.updateBucket(1, 7, "New", "B", "#f4a2b")).toEqual({ success: true, error: null });
+			expect(bucketRepository.updateBucket).toHaveBeenCalledWith(1, { name: "New", code: "B", color: "#f4a2b" });
+		});
+
+		it("still refuses a different invalid color on a legacy row", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), color: "#f4a2b" });
+
+			expect(await service.updateBucket(1, 7, "New", "NEW", "#12345")).toEqual({
+				success: false,
+				error: "Color must be a six-digit hex value such as #4f46e5.",
+			});
+			expect(bucketRepository.updateBucket).not.toHaveBeenCalled();
 		});
 	});
 
