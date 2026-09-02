@@ -35,10 +35,6 @@ keys
 *.sh
 *.tar.gz
 
-
-# Claude
-.claude
-
 # Xcode (ios/)
 xcuserdata/
 *.xcuserstate
