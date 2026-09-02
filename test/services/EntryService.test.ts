@@ -396,6 +396,27 @@ describe("EntryService", () => {
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
 		});
 
+		it("returns false when the edit would store an end at or before its start", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
+
+			expect(await service.editEntry(7, { ...baseInput, startTime: 600, endTime: 500 })).toBe(false);
+			expect(await service.editEntry(7, { ...baseInput, startTime: 600, endTime: 600 })).toBe(false);
+			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
+			expect(transactionManager.run).not.toHaveBeenCalled();
+		});
+
+		it("resolves an omitted side against the stored entry before judging the interval", async () => {
+			// Only one end is supplied, so the interval that would be stored is
+			// the new value against the row's own other end.
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: 0, end_time: 100 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+
+			expect(await service.editEntry(7, { id: 1, startTime: 200, newTags: [] })).toBe(false);
+			expect(await service.editEntry(7, { id: 1, endTime: -5, newTags: [] })).toBe(false);
+			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
+		});
+
 		it("updates the entry, replaces its tags, and refreshes affected day records", async () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
@@ -463,6 +484,25 @@ describe("EntryService", () => {
 		it("returns false when the entry belongs to another user", async () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ user_id: 999 }));
 			expect(await service.splitEntry(7, input)).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the split point lies outside the entry", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: 0, end_time: 100 }));
+
+			expect(await service.splitEntry(7, { ...input, splitTimestamp: -1 })).toBe(false);
+			expect(await service.splitEntry(7, { ...input, splitTimestamp: 101 })).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(entryRepository.deleteEntryByIdUnscoped).not.toHaveBeenCalled();
+			expect(transactionManager.run).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the split point sits on either edge of the entry", async () => {
+			// An edge split leaves one half zero-length, which `createEntry` refuses.
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: 0, end_time: 100 }));
+
+			expect(await service.splitEntry(7, { ...input, splitTimestamp: 0 })).toBe(false);
+			expect(await service.splitEntry(7, { ...input, splitTimestamp: 100 })).toBe(false);
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
 		});
 

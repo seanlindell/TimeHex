@@ -16,8 +16,11 @@
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "tsx shared/db/run-migrations.ts",
 		"db:seed": "tsx shared/db/seed.ts",
+		"db:audit": "tsx shared/db/audit-catalog.ts",
 		"test": "vitest run",
-		"test:watch": "vitest"
+		"test:watch": "vitest",
+		"test:integration": "vitest run --config vitest.integration.config.ts",
+		"test:integration:watch": "vitest --config vitest.integration.config.ts"
 	},
 	"dependencies": {
 		"@internationalized/date": "^3.12.0",

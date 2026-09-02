@@ -13,15 +13,20 @@ pnpm lint:fix         # ESLint auto-fix
 pnpm typecheck        # Type-check the whole app (nuxt typecheck / vue-tsc)
 pnpm test             # Run the Vitest suite once
 pnpm test:watch       # Run Vitest in watch mode
+pnpm test:integration # Run the PostgreSQL-backed suite (see Testing and local environments)
+pnpm test:integration:watch # The same suite in watch mode
 pnpm prettier . --write  # Format all files
 
 pnpm db:generate          # Generate a migration file from schema changes
 pnpm db:generate --custom # Generate an empty SQL migration for data backfills
 pnpm db:migrate           # Manually apply pending migrations (rarely needed; the server applies them on boot)
 pnpm db:seed              # Fill a scratch database with sample data (see Testing and local environments)
+pnpm db:audit             # Report bucket/tag/goal rows that break the validation rules (read-only)
 ```
 
 The checks are `pnpm lint`, `pnpm typecheck`, and `pnpm test` (a Vitest suite covering the service layer, under `test/`) — CI runs all three (`.github/workflows/ci.yml`), so run them before considering a change done. When you change a service, update or add its `test/services/*.test.ts` spec.
+
+`pnpm test:integration` is a second suite, under `test-integration/`, that runs the same repositories and services against a real PostgreSQL database instead of mocks. CI runs it as its own job. Run it too whenever a change touches SQL, the schema, a migration, a transaction, or a multi-table write — see *The integration suite* below.
 
 ## Testing and local environments
 
@@ -41,10 +46,15 @@ the policy; that file records where this particular machine keeps things.
    every change, and for most service-layer work they are the whole story: the
    Vitest suite mocks every repository (`test/helpers/mocks.ts`), so it needs
    neither a database nor a port and collides with nothing.
-2. **A dev server** — when the change is only observable over HTTP or in a
+2. **The integration suite** — `pnpm test:integration`, when the change is about
+   what the database does: SQL, the schema, a migration, a constraint, a
+   transaction, a multi-table write, or anything whose correctness depends on
+   which rows a range returns. It manages its own database and needs no setup
+   (see *The integration suite* below), and takes seconds rather than minutes.
+3. **A dev server** — when the change is only observable over HTTP or in a
    browser: pages, components, routing, or an endpoint you want to call for
    real. Needs a port and a database; allocate both as described below.
-3. **A production build** — `pnpm build`, then `node .output/server/index.mjs`.
+4. **A production build** — `pnpm build`, then `node .output/server/index.mjs`.
    Only when dev and production genuinely differ, because this costs minutes
    where the dev server costs seconds. The cases that actually require it:
    - **Turnstile.** `@nuxtjs/turnstile` substitutes Cloudflare's always-pass
@@ -52,6 +62,67 @@ the policy; that file records where this particular machine keeps things.
      real under `pnpm dev` — including the unconfigured-instance path.
    - Anything gated on `import.meta.dev`, and anything about the Nitro output
      itself: the boot-time migration plugin, the preset, tree-shaken code.
+
+### The integration suite
+
+```bash
+pnpm test:integration
+```
+
+That is the whole command. It needs no database, no port and no environment
+variable, and it never touches a database anybody else is using:
+
+1. It starts a **throwaway PostgreSQL cluster** in a temp directory, on a port
+   the OS just said was free — not the machine's development server, and not a
+   fixed port. It builds that cluster with **PostgreSQL 17, the version
+   production runs**: on macOS it takes `initdb`/`pg_ctl` from Postgres.app's
+   own `/Applications/Postgres.app/Contents/Versions/17/bin`, which is there
+   even when a different major is on `PATH`. Failing that it falls back to
+   `PATH` and warns that the run is the weaker signal, since range, locale and
+   planner behaviour are the very things being asked about.
+   `TIMEHEX_TEST_POSTGRES_BIN=/path/to/postgresql/bin` names the directory
+   explicitly. The expected major lives in one place,
+   `PRODUCTION_POSTGRES_MAJOR` in `test-integration/setup/cluster.ts`; keep it,
+   the `postgres:` image in `.github/workflows/ci.yml`, and the deployment in
+   step.
+2. It creates a database named `timehex_integration_<pid>_<random>` and applies
+   **the real migration chain to it from empty**, the same way
+   `server/plugins/00.migrate.ts` does on boot. So every run is also a test that
+   a fresh database can be built.
+3. It runs the tests against the real repositories and the real DI container.
+4. It **drops the database and stops the cluster afterwards, whether the run
+   passed or failed.**
+
+To run it against a server you already have — which is what CI does with its
+service container — name it and the suite will use that instead of starting one:
+
+```bash
+TIMEHEX_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5433/postgres pnpm test:integration
+```
+
+It still creates and drops its own database inside that server. Point this at
+your own scratch server, never at the shared development one.
+
+**When something fails**, the first failing test prints the database URL and the
+tail of the PostgreSQL server log. To go and look at the rows it left behind:
+
+```bash
+TIMEHEX_KEEP_TEST_DB=1 pnpm test:integration
+```
+
+That keeps the database *and* leaves the cluster running — it prints how to
+connect, and stopping it afterwards is then yours to do.
+
+**What belongs in this suite** rather than in `test/`: anything whose answer
+comes from PostgreSQL rather than from the code. Range and boundary semantics,
+constraints and foreign keys, the order of a multi-table delete, transaction
+rollback, what the driver hands back for a `bigint` or a `numeric`, and
+behaviour under concurrent requests. Tests isolate themselves by creating their
+own account (`test-integration/helpers/factories.ts`) rather than by truncating
+tables, so they can share one database without seeing each other's rows.
+
+Everything else stays in `test/`: `pnpm test` has to keep taking about a second,
+because it is the one that runs on every change.
 
 ### Ports
 
@@ -181,6 +252,8 @@ The flow is **endpoint → service → repository → db**:
   - `shared/types/service/` — service models with **PascalCase** members (e.g. `Id`, `TimeBucketId`); one per table, mirroring the row model. The capitalization distinguishes them from repository models.
   - `shared/types/view/` — view models for frontend-facing shapes that synthesize multiple tables (e.g. `EditGoalView`, `CurrentFlowView`, `EntryView`), plus `ActionResult<T>` (the one model with an interface + class implementation).
 
+- **Validation** — `shared/utils/catalogValidation.ts` holds the rules for the name/code/color trio that buckets, tags and goals share, plus the goal-specific weight, bucket and range rules. Services call it on the way to the database (the server is the authority), and the web forms call the same functions so a rejection is visible before the round trip. Everything there takes `unknown`, because a request body is whatever the client posted. On an edit, a field submitted exactly as it is already stored is exempt — rows written before the rules existed are not rewritten, and `pnpm db:audit` reports them.
+
 **Endpoint conventions** (`server/api/`, file-based Nitro routing):
 - Keep endpoints thin: authorize → resolve a service → return its result. A little input parsing/validation is fine; no business logic, no `db`, no repository objects or repository models.
 - Every endpoint authorizes via `authorizeRequest()` (`app/utils/authorizeRequest.ts`), which accepts an `Authorization` header (API key) or falls back to the Nuxt session (`requireUserSession()`). A few account endpoints use `requireUserSession()` directly.
@@ -206,6 +279,8 @@ When adding a feature, work bottom-up: add the repository method(s) → the serv
   - `shared/injection/container.ts` — awilix DI container
   - `shared/types/{repository,service,view}/` — the model layers described above
 - `drizzle/` — generated SQL migration files (committed to the repo, applied at server boot)
+- `test/` — the fast Vitest suite, with every repository mocked (`pnpm test`)
+- `test-integration/` — the PostgreSQL-backed suite (`pnpm test:integration`); `setup/` brings the database up and down, `helpers/` holds the row factories and the direct-SQL assertions
 
 ### Database
 

@@ -1,5 +1,5 @@
 {
-  "id": "143386d0-f3af-444d-86c1-bc7a40451d75",
+  "id": "e501c0f4-0569-41e7-9ea5-e5e56b327386",
   "prevId": "f2206e09-6809-4f96-b494-ed2b48edec62",
   "version": "7",
   "dialect": "postgresql",
@@ -629,148 +629,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "public.rate_limit_violations": {
-      "name": "rate_limit_violations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "rate_limit_violations_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "action": {
-          "name": "action",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key_type": {
-          "name": "key_type",
-          "type": "rate_limit_key_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_ip": {
-          "name": "source_ip",
-          "type": "varchar(45)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "window_start": {
-          "name": "window_start",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "first_seen_at": {
-          "name": "first_seen_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "occurred_at": {
-          "name": "occurred_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "rate_limit_violations_action_key_window_idx": {
-          "name": "rate_limit_violations_action_key_window_idx",
-          "columns": [
-            {
-              "expression": "action",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "window_start",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "rate_limit_violations_occurred_at_idx": {
-          "name": "rate_limit_violations_occurred_at_idx",
-          "columns": [
-            {
-              "expression": "occurred_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "rate_limit_violations_action_key_idx": {
-          "name": "rate_limit_violations_action_key_idx",
-          "columns": [
-            {
-              "expression": "action",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "public.rate_limits": {
       "name": "rate_limits",
       "schema": "",
@@ -1206,7 +1064,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "time_flows_user_id_unique": {
+          "name": "time_flows_user_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id"
+          ]
+        }
+      },
       "checkConstraints": {}
     },
     "public.time_goal_buckets": {
@@ -1757,12 +1623,6 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false
-        },
-        "suspended_until": {
-          "name": "suspended_until",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -1834,15 +1694,6 @@
         "sunday",
         "weekdays",
         "weekends"
-      ]
-    },
-    "public.rate_limit_key_type": {
-      "name": "rate_limit_key_type",
-      "schema": "public",
-      "values": [
-        "ip",
-        "email",
-        "user"
       ]
     }
   },

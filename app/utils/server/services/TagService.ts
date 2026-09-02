@@ -2,7 +2,8 @@ import type { Tag } from "~~/shared/types/service/Tag";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ITagService } from "./interfaces/ITagService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
-import { isHexColor } from "~~/shared/utils/color";
+import type { WriteResult } from "./interfaces/WriteResult";
+import { validateCatalogIdentity } from "~~/shared/utils/catalogValidation";
 
 interface TagServiceDependencies {
   tagRepository: ITagRepository;
@@ -44,31 +45,43 @@ export class TagService implements ITagService {
         };
     }
 
-    async createTag(userId: number, name: string, code: string, color: string): Promise<boolean> {
-        if (!isHexColor(color)) return false;
+    // Tags carry the same name/code/color trio as buckets and goals, and are
+    // held to the same rule; see BucketService.createBucket.
+    async createTag(userId: number, name: unknown, code: unknown, color: unknown): Promise<WriteResult> {
+        const { identity, error } = validateCatalogIdentity({ name, code, color });
+        if (identity == null) return { success: false, error };
 
-        return await this.tagRepository.createTag({
-            name: name,
-            code: code,
-            color: color,
+        const created = await this.tagRepository.createTag({
+            name: identity.name,
+            code: identity.code,
+            color: identity.color,
             user_id: userId,
         });
+
+        return created ? { success: true, error: null } : { success: false, error: "Tag not created." };
     }
 
-    // An omitted color keeps the stored one, like the other two fields, so only
-    // a color the caller actually sent is checked — and the stored one is
-    // allowed back unchanged, so a legacy color a client read out and posted
-    // back does not strand the record. See BucketService.updateBucket.
-    async updateTag(tagId: number, userId: number, name?: string, code?: string, color?: string): Promise<boolean> {
+    // An omitted field keeps the stored value, which the stored row passed to
+    // the validator also supplies — along with the unchanged-value carve-out
+    // that keeps a legacy row editable. See BucketService.updateBucket.
+    async updateTag(tagId: number, userId: number, name?: unknown, code?: unknown, color?: unknown): Promise<WriteResult> {
         const existingTag = await this.tagRepository.getTagByIdUnscoped(tagId);
-        if (existingTag == null || existingTag.user_id !== userId) return false;
-        if (color != null && !isHexColor(color) && color !== existingTag.color) return false;
+        if (existingTag == null || existingTag.user_id !== userId)
+            return { success: false, error: "Tag not found or not authorized." };
 
-        return await this.tagRepository.updateTag(tagId, {
-            name: name ?? existingTag.name,
-            code: code ?? existingTag.code,
-            color: color ?? existingTag.color,
+        const { identity, error } = validateCatalogIdentity(
+            { name, code, color },
+            { name: existingTag.name, code: existingTag.code, color: existingTag.color },
+        );
+        if (identity == null) return { success: false, error };
+
+        const updated = await this.tagRepository.updateTag(tagId, {
+            name: identity.name,
+            code: identity.code,
+            color: identity.color,
         });
+
+        return updated ? { success: true, error: null } : { success: false, error: "Tag not updated." };
     }
 
     async deleteTag(tagId: number, userId: number): Promise<boolean> {

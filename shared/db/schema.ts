@@ -71,11 +71,17 @@ export const apiKeys = pgTable("api_keys", {
 	created_at: bigint({ mode: "number" }).notNull(),
 });
 
+// The running timer. An account has at most one, which is why every read here
+// is "the flow for this user" rather than a lookup by id. The unique constraint
+// on `user_id` is what makes that the database's rule rather than a convention
+// the services keep: without it two requests arriving together both see no flow
+// and both insert one, and the loser's row is then unreachable forever.
 export const timeFlows = pgTable("time_flows", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	user_id: integer()
 		.references(() => users.id)
-		.notNull(),
+		.notNull()
+		.unique(),
 	time_bucket_id: integer()
 		.references(() => timeBuckets.id)
 		.notNull(),

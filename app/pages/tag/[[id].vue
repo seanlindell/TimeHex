@@ -33,12 +33,14 @@ import type { Tag } from '~~/shared/types/service/Tag';
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 import { UColorPicker, UFormField } from '#components'
-import { isHexColor, randomHexColor } from '~~/shared/utils/color'
+import { isHexColor, normalizeHexColor, randomHexColor } from '~~/shared/utils/color'
+import { catalogIdentityErrors } from '~~/shared/utils/catalogValidation'
+import type { CatalogIdentity } from '~~/shared/utils/catalogValidation'
 
 const loading = ref(false);
 const submitting = ref(false);
 
-const { run } = useApi();
+const { run, notifyError } = useApi();
 
 const route = useRoute();
 const router = useRouter();
@@ -59,14 +61,19 @@ const formState = reactive<{
 
 type Schema = typeof formState
 
+// What the row held when the form opened, or null for a new one. The server
+// lets a stored value back through unchanged even when it breaks a current
+// rule, so the form has to as well — otherwise a tag written before the rules
+// could not be renamed here without also being repainted or recoded.
+const storedIdentity = ref<CatalogIdentity | null>(null)
+
+// The same rules the server enforces, so a rejection is visible before the
+// round trip rather than after it. The server is still the authority.
 function validate(state: Partial<Schema>): FormError[] {
-  const errors = []
-  if (!state.name) errors.push({ name: 'name', message: 'Required' })
-  if (!state.code) errors.push({ name: 'code', message: 'Required' })
-  if (state.code?.length != 3 && state.code?.length != 4) errors.push({ name: 'code', message: 'Must be 3 or 4 capital letters' })
-  if (state.code?.toUpperCase() !== state.code) errors.push({ name: 'code', message: 'Must be 3 or 4 capital letters' })
-  if (!state.color) errors.push({ name: 'color', message: 'Required' })
-  return errors
+  const { errors } = catalogIdentityErrors(state, storedIdentity.value)
+  return (['name', 'code', 'color'] as const)
+    .filter((field) => errors[field] != null)
+    .map((field) => ({ name: field, message: errors[field]! }))
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -95,6 +102,10 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	if (response?.Success) {
 		await refreshNuxtData();
 		router.back();
+	} else if (response != null) {
+		// A rejected save is an HTTP 200, so surface the reason here — this is
+		// how a client learns which field the server refused.
+		notifyError(new Error(response.Message || "Please try again."), "Couldn't save tag");
 	}
 }
 
@@ -132,10 +143,13 @@ onMounted(async () => {
 		formState.id = rawData.Id;
 		formState.name = rawData.Name;
 		formState.code = rawData.Code;
+		storedIdentity.value = { name: rawData.Name, code: rawData.Code, color: rawData.Color };
 		// A color stored before the random one was padded can be too short to be
 		// a color at all. Nothing rewrote those rows, but the form has to open on
-		// something the picker can show and the API will take back.
-		formState.color = isHexColor(rawData.Color) ? rawData.Color : randomHexColor();
+		// something the picker can show and the API will take back — which
+		// includes a legacy alpha color, posted back unchanged, so saving a
+		// rename doesn't quietly repaint the bucket.
+		formState.color = normalizeHexColor(rawData.Color) ?? (isHexColor(rawData.Color) ? rawData.Color : randomHexColor());
 	}, { pending: loading, errorTitle: "Couldn't load tag" });
 });
 
