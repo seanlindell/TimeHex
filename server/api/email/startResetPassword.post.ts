@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const rateLimitService = event.context.container.resolve("rateLimitService");
-    const limit = await rateLimitService.consume("passwordResetEmail", String(user.id));
+    const limit = await rateLimitService.consume("passwordResetEmail", String(user.id), getRequestIP(event, { xForwardedFor: true }));
     if (!limit.Allowed) {
         return new ActionResult<string>(false, "Rate limit exceeded (passwordResetEmail)", "Too many requests. Please wait a while before trying again.");
     }

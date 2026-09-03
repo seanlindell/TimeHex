@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
 	}
 
 	const rateLimitService = event.context.container.resolve("rateLimitService");
-	const limit = await rateLimitService.consume("accountDeletionEmail", String(user.id));
+	const limit = await rateLimitService.consume("accountDeletionEmail", String(user.id), getRequestIP(event, { xForwardedFor: true }));
 	if (!limit.Allowed) {
 		return new ActionResult<string>(false, "Rate limit exceeded (accountDeletionEmail)", "Too many requests. Please wait a while before trying again.");
 	}

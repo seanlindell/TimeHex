@@ -14,6 +14,7 @@ import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
+import type { IRateLimitViolationRepository } from "~~/app/utils/server/repositories/interfaces/IRateLimitViolationRepository";
 import type { IGoalService } from "~~/app/utils/server/services/interfaces/IGoalService";
 import type { IPercentageService } from "~~/app/utils/server/services/interfaces/IPercentageService";
 import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
@@ -34,6 +35,12 @@ export function mockApiKeyRepository(): IApiKeyRepository {
 		createApiKey: vi.fn(),
 		deleteApiKey: vi.fn(),
 		deleteApiKeysByUserId: vi.fn(),
+	};
+}
+
+export function mockRateLimitViolationRepository(): IRateLimitViolationRepository {
+	return {
+		recordViolation: vi.fn(),
 	};
 }
 
@@ -217,6 +224,7 @@ export function mockUserRepository(): IUserRepository {
 		getUserByGoogleId: vi.fn(),
 		getUsersByEmailOrAppleId: vi.fn(),
 		getUserByAppleId: vi.fn(),
+		getSuspensionByUserId: vi.fn(),
 		getOtherUserByEmail: vi.fn(),
 		updateUserProfile: vi.fn(),
 		updateUserGoogleId: vi.fn(),

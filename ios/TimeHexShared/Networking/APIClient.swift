@@ -166,10 +166,25 @@ final nonisolated class APIClient: @unchecked Sendable {
             await onUnauthorized()
             throw APIError.unauthorized
         case 403:
-            throw APIError.readOnlyKey
+            // Two different rejections share this status, so the body's
+            // `data.code` decides. Anything unrecognised (including an empty
+            // body) stays the read-only-key case it has always been.
+            throw Self.forbiddenError(from: data)
         default:
             throw APIError.http(status: http.statusCode, body: String(data: data, encoding: .utf8))
         }
+    }
+
+    private static func forbiddenError(from data: Data) -> APIError {
+        guard let body = try? JSONDecoder().decode(ForbiddenBody.self, from: data),
+              let payload = body.data, payload.code == "account_suspended"
+        else {
+            return .readOnlyKey
+        }
+
+        // Epoch milliseconds on the wire, matching every other timestamp the
+        // API sends.
+        return .accountSuspended(until: payload.suspendedUntil.map { Date(timeIntervalSince1970: $0 / 1000) })
     }
 
     private func decode<Response: Decodable>(_ data: Data, path: String) throws -> Response {
@@ -184,4 +199,16 @@ final nonisolated class APIClient: @unchecked Sendable {
             throw APIError.decoding(path: path, description: String(describing: error))
         }
     }
+}
+
+/// The h3 error body for a 403, as far as we care. Decoded leniently on
+/// purpose — a 403 has to map to *some* error even when it came from a proxy
+/// that never saw our JSON.
+private struct ForbiddenBody: Decodable {
+    let data: ForbiddenPayload?
+}
+
+private struct ForbiddenPayload: Decodable {
+    let code: String?
+    let suspendedUntil: Double?
 }

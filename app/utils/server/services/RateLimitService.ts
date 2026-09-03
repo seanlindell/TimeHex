@@ -5,32 +5,39 @@ import type {
     RateLimitAction,
     RateLimitOutcome,
 } from "./interfaces/IRateLimitService";
+import type { IRateLimitViolationRepository } from "../repositories/interfaces/IRateLimitViolationRepository";
+import type { RateLimitKeyType } from "~~/shared/types/repository/RateLimitViolation";
+
+interface RateLimitServiceDependencies {
+    rateLimitViolationRepository: IRateLimitViolationRepository;
+}
 
 /**
  * Per-action limits: at most `points` requests per `duration` seconds, keyed by
  * IP / email / user id. Tune the numbers here. Every limiter shares one
  * Postgres table; `keyPrefix` namespaces each limiter's keys within it so they
- * never collide.
+ * never collide. `keyType` is what the key *is*, recorded on every violation so
+ * the log can be grouped without parsing action names.
  */
-const LIMITS: Record<RateLimitAction, { keyPrefix: string; points: number; duration: number }> = {
-    forgotPasswordIp: { keyPrefix: "fp_ip", points: 10, duration: 60 * 60 },
-    forgotPasswordEmail: { keyPrefix: "fp_email", points: 3, duration: 60 * 60 },
-    verificationEmail: { keyPrefix: "verify", points: 5, duration: 60 * 60 },
-    passwordResetEmail: { keyPrefix: "reset", points: 5, duration: 60 * 60 },
-    accountDeletionEmail: { keyPrefix: "delete", points: 5, duration: 60 * 60 },
-    deviceTokenIp: { keyPrefix: "dt_ip", points: 10, duration: 60 * 60 },
-    deviceTokenEmail: { keyPrefix: "dt_email", points: 5, duration: 60 * 60 },
-    appleAuthIp: { keyPrefix: "ap_ip", points: 20, duration: 60 * 60 },
+const LIMITS: Record<RateLimitAction, { keyPrefix: string; keyType: RateLimitKeyType; points: number; duration: number }> = {
+    forgotPasswordIp: { keyPrefix: "fp_ip", keyType: "ip", points: 10, duration: 60 * 60 },
+    forgotPasswordEmail: { keyPrefix: "fp_email", keyType: "email", points: 3, duration: 60 * 60 },
+    verificationEmail: { keyPrefix: "verify", keyType: "user", points: 5, duration: 60 * 60 },
+    passwordResetEmail: { keyPrefix: "reset", keyType: "user", points: 5, duration: 60 * 60 },
+    accountDeletionEmail: { keyPrefix: "delete", keyType: "user", points: 5, duration: 60 * 60 },
+    deviceTokenIp: { keyPrefix: "dt_ip", keyType: "ip", points: 10, duration: 60 * 60 },
+    deviceTokenEmail: { keyPrefix: "dt_email", keyType: "email", points: 5, duration: 60 * 60 },
+    appleAuthIp: { keyPrefix: "ap_ip", keyType: "ip", points: 20, duration: 60 * 60 },
     // Signup is the only unauthenticated account-creating endpoint, and the
     // native path deliberately carries no CAPTCHA, so this limit — not
     // Turnstile — is the actual ceiling on bulk account creation. Deliberately
     // low: a household behind one NAT will never make five accounts an hour.
-    signupIp: { keyPrefix: "su_ip", points: 5, duration: 60 * 60 },
+    signupIp: { keyPrefix: "su_ip", keyType: "ip", points: 5, duration: 60 * 60 },
     // Web session login, mirroring the device-token limits: per IP for
     // credential stuffing, per email for targeted guessing.
-    loginIp: { keyPrefix: "li_ip", points: 20, duration: 60 * 60 },
-    loginEmail: { keyPrefix: "li_email", points: 10, duration: 60 * 60 },
-    completeResetPasswordIp: { keyPrefix: "crp_ip", points: 10, duration: 60 * 60 },
+    loginIp: { keyPrefix: "li_ip", keyType: "ip", points: 20, duration: 60 * 60 },
+    loginEmail: { keyPrefix: "li_email", keyType: "email", points: 10, duration: 60 * 60 },
+    completeResetPasswordIp: { keyPrefix: "crp_ip", keyType: "ip", points: 10, duration: 60 * 60 },
 };
 
 const TABLE_NAME = "rate_limits";
@@ -38,8 +45,11 @@ const TABLE_NAME = "rate_limits";
 export class RateLimitService implements IRateLimitService {
 
     private readonly limiters: Record<RateLimitAction, RateLimiterPostgres>;
+    private readonly rateLimitViolationRepository: IRateLimitViolationRepository;
 
-    constructor() {
+    constructor({ rateLimitViolationRepository }: RateLimitServiceDependencies) {
+        this.rateLimitViolationRepository = rateLimitViolationRepository;
+
         // Reuse the pg Pool that Drizzle already manages rather than opening a
         // second one. `tableCreated: true` because the `rate_limits` table is
         // created by a Drizzle migration (see shared/db/schema.ts), so the
@@ -62,7 +72,7 @@ export class RateLimitService implements IRateLimitService {
         ) as Record<RateLimitAction, RateLimiterPostgres>;
     }
 
-    async consume(action: RateLimitAction, key: string): Promise<RateLimitOutcome> {
+    async consume(action: RateLimitAction, key: string, sourceIp?: string): Promise<RateLimitOutcome> {
         try {
             await this.limiters[action].consume(key, 1);
             return { Allowed: true, RetryAfterSeconds: 0 };
@@ -76,8 +86,48 @@ export class RateLimitService implements IRateLimitService {
                 return { Allowed: true, RetryAfterSeconds: 0 };
             }
 
+            this.recordViolation(action, key, sourceIp);
+
             const msBeforeNext = (rejected as { msBeforeNext?: number }).msBeforeNext ?? 0;
             return { Allowed: false, RetryAfterSeconds: Math.max(1, Math.ceil(msBeforeNext / 1000)) };
+        }
+    }
+
+    /**
+     * Fold the rejection into the violation log without waiting for it. The
+     * caller is already being turned away, so the write can add neither latency
+     * nor a new failure mode: a broken log must not turn a 200 into a 500, and
+     * it must not change `consume`'s fail-open behaviour either.
+     *
+     * The row is keyed by the limit window, not by the request, so a flood that
+     * keeps hitting an exhausted limit bumps one row's `attempts` instead of
+     * appending forever.
+     */
+    private recordViolation(action: RateLimitAction, key: string, sourceIp: string | undefined): void {
+        try {
+            const now = Date.now();
+            const windowMs = LIMITS[action].duration * 1000;
+
+            const promise = this.rateLimitViolationRepository.recordViolation({
+                action: action,
+                key: key,
+                key_type: LIMITS[action].keyType,
+                // ip-keyed limits carry the address in the key itself; the rest
+                // only know it when the endpoint bothered to pass it along.
+                source_ip: sourceIp ?? (LIMITS[action].keyType === "ip" ? key : null),
+                // Fixed calendar-independent buckets: every rejection in the
+                // same period lands on the same row without the writer needing
+                // to know when the limiter's own window actually started.
+                window_start: Math.floor(now / windowMs) * windowMs,
+                first_seen_at: now,
+                occurred_at: now,
+            });
+
+            void Promise.resolve(promise).catch((error) => {
+                console.error(`RateLimitService: failed to log a '${action}' violation`, error);
+            });
+        } catch (error) {
+            console.error(`RateLimitService: failed to log a '${action}' violation`, error);
         }
     }
 }

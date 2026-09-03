@@ -91,6 +91,26 @@ struct APIClientTests {
         }
     }
 
+    @Test("a suspended-account 403 carries the expiry and never signs the user out")
+    func accountSuspended() async throws {
+        let signOutCalled = Flag()
+        let api = StubbedAPI(
+            deviceToken: "valid",
+            onUnauthorized: { signOutCalled.set() },
+            respond: { _, _ in (.stub(status: 403), Fixtures.data(Fixtures.suspendedError)) }
+        )
+        defer { api.finish() }
+
+        let expected = APIError.accountSuspended(until: Date(timeIntervalSince1970: 1_788_000_000))
+        await #expect(throws: expected) {
+            _ = try await api.client.buckets()
+        }
+
+        // Signing out here would send the user to the sign-in screen, where
+        // signing in succeeds and the very next call 403s again.
+        #expect(!signOutCalled.isSet)
+    }
+
     @Test("other statuses carry the code and body")
     func httpError() async throws {
         let api = StubbedAPI { _, _ in
@@ -248,6 +268,7 @@ struct APIClientTests {
         #expect(APIError.transport(code: .timedOut).isTransient)
         #expect(APIError.http(status: 404, body: nil).isTransient == false)
         #expect(APIError.unauthorized.isTransient == false)
+        #expect(APIError.accountSuspended(until: nil).isTransient == false)
         #expect(APIError.decoding(path: "x", description: "y").isTransient == false)
     }
 }

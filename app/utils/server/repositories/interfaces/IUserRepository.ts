@@ -34,6 +34,13 @@ export interface IUserRepository {
 
     getUserByAppleId(appleId: string): Promise<User | null>;
 
+    /**
+     * Just the suspension column, so the check `authorizeRequest` runs on every
+     * session-authenticated request doesn't pull the password hash with it.
+     * Null both when the user isn't suspended and when there is no such user.
+     */
+    getSuspensionByUserId(userId: number): Promise<number | null>;
+
     getOtherUserByEmail(email: string, excludeUserId: number): Promise<User[]>;
 
     updateUserProfile(

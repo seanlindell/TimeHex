@@ -113,6 +113,7 @@ describe("UserService", () => {
 		password: "hashed",
 		google_id: null,
 		apple_id: null,
+		suspended_until: null,
 		...overrides,
 	});
 
@@ -124,6 +125,7 @@ describe("UserService", () => {
 		Password: "hashed",
 		GoogleId: null,
 		AppleId: null,
+		SuspendedUntil: null,
 	};
 
 	describe("getUserByEmail", () => {
@@ -151,6 +153,29 @@ describe("UserService", () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 
 			expect(await service.getUserById(7)).toEqual(expectedServiceUser);
+		});
+	});
+
+	describe("getActiveSuspension", () => {
+		it("returns null when the account has never been suspended", async () => {
+			vi.mocked(userRepository.getSuspensionByUserId).mockResolvedValue(null);
+
+			expect(await service.getActiveSuspension(7)).toBeNull();
+		});
+
+		it("returns the expiry while the suspension is still running", async () => {
+			const until = Date.now() + 60_000;
+			vi.mocked(userRepository.getSuspensionByUserId).mockResolvedValue(until);
+
+			expect(await service.getActiveSuspension(7)).toBe(until);
+		});
+
+		// The column is left in place as a record of what happened, so a stale
+		// value must not keep locking the account out.
+		it("returns null once the suspension has lapsed", async () => {
+			vi.mocked(userRepository.getSuspensionByUserId).mockResolvedValue(Date.now() - 1);
+
+			expect(await service.getActiveSuspension(7)).toBeNull();
 		});
 	});
 

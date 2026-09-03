@@ -113,6 +113,7 @@ export class UserService implements IUserService {
             Password: user.password,
             GoogleId: user.google_id,
             AppleId: user.apple_id,
+            SuspendedUntil: user.suspended_until,
         };
     }
 
@@ -125,6 +126,15 @@ export class UserService implements IUserService {
         const user = await this.userRepository.getUserById(userId);
         return user == null ? null : this.toServiceModel(user);
     }
+
+    async getActiveSuspension(userId: number): Promise<number | null> {
+        const suspendedUntil = await this.userRepository.getSuspensionByUserId(userId);
+
+        // A lapsed suspension is simply not a suspension: the column is left in
+        // place as a record of what happened rather than being cleared.
+        return suspendedUntil !== null && suspendedUntil > Date.now() ? suspendedUntil : null;
+    }
+
 
     async getLoginMethods(userId: number): Promise<LoginMethodsView> {
         const user = await this.userRepository.getUserById(userId);

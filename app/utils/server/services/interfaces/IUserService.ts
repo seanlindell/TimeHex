@@ -39,6 +39,13 @@ export interface IUserService {
 
   getUserById(userId: number): Promise<User | null>;
 
+  /**
+   * The epoch-ms instant this account is suspended until, or null when it is
+   * not suspended (including when a past suspension has already lapsed).
+   */
+  getActiveSuspension(userId: number): Promise<number | null>;
+
+
   getLoginMethods(userId: number): Promise<LoginMethodsView>;
 
   createUser(input: RegisterUserInput): Promise<number>;

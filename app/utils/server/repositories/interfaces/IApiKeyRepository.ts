@@ -7,6 +7,12 @@ export type ApiKeyAuth = {
     email: string;
     emailVerified: boolean;
     permission: "read_only" | "edit";
+    /**
+     * The owning account's suspension expiry (epoch ms), or null. Carried on
+     * the auth row because the key lookup already joins `users`, so enforcing
+     * suspension on the API-key path costs no extra query.
+     */
+    suspendedUntil: number | null;
 };
 
 export interface IApiKeyRepository {

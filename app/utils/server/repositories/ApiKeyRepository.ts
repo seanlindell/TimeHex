@@ -21,6 +21,7 @@ export class ApiKeyRepository implements IApiKeyRepository {
                 email: users.email,
                 emailVerified: users.email_verified,
                 permission: apiKeys.permission,
+                suspendedUntil: users.suspended_until,
             })
             .from(apiKeys)
             .innerJoin(users, eq(apiKeys.user_id, users.id))
