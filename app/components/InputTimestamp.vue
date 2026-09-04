@@ -50,6 +50,18 @@ showTimestamp();
 // but a client-side navigation with nothing cached can resolve it afterwards.
 watch(timezone, showTimestamp);
 
+// The last value the fields wrote into the model. A model change that merely
+// echoes it is skipped below, so typing in a field never re-renders that field
+// from the round-tripped value while it is being edited.
+let emittedTimestamp: number | null = null;
+
+// The parent can also move the model itself (a "15 minutes ago" button, say),
+// and the fields have to follow.
+watch(timestamp, (value) => {
+	if (value === emittedTimestamp) return;
+	showTimestamp();
+});
+
 watch([calendarValue, timeValue], () => {
 	if (showingTimestamp) return;
 
@@ -58,7 +70,7 @@ watch([calendarValue, timeValue], () => {
 	// instead of silently jumping an hour.
 	const editedOffset = fromSeconds(timestamp.value).offset;
 
-	timestamp.value = fromObject({
+	emittedTimestamp = fromObject({
         year: calendarValue.value.year,
         month: calendarValue.value.month,
         day: calendarValue.value.day,
@@ -67,6 +79,7 @@ watch([calendarValue, timeValue], () => {
         second: timeValue.value.second },
         editedOffset)
         .toSeconds();
+	timestamp.value = emittedTimestamp;
 });
 
 // Only worth saying when the two disagree: with the account zone applied the

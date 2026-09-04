@@ -180,15 +180,12 @@ export class FlowService implements IFlowService {
 
             if (updatedFlowId == null) return true;
 
-            if (input.startTime == null) {
-                if (input.newTags != null && input.newTags.length > 0) {
-                    await this.tagRepository.deleteFlowTagsByFlowId(updatedFlowId);
-                    await this.tagRepository.createFlowTags(updatedFlowId, input.newTags);
-                }
-            }
-            else {
-                if (input.newTags != null) {
-                    await this.tagRepository.deleteFlowTagsByFlowId(updatedFlowId);
+            // `newTags` is the whole new set, as the API docs promise: an empty
+            // list clears the tags, and omitting the field leaves them alone.
+            if (input.newTags != null) {
+                await this.tagRepository.deleteFlowTagsByFlowId(updatedFlowId);
+
+                if (input.newTags.length > 0) {
                     await this.tagRepository.createFlowTags(updatedFlowId, input.newTags);
                 }
             }
