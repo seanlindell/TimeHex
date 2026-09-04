@@ -50,15 +50,22 @@ showTimestamp();
 // but a client-side navigation with nothing cached can resolve it afterwards.
 watch(timezone, showTimestamp);
 
-// The last value the fields wrote into the model. A model change that merely
-// echoes it is skipped below, so typing in a field never re-renders that field
-// from the round-tripped value while it is being edited.
+// The value the fields last wrote into the model, pending its echo. Skipping
+// that one echo stops a field being typed into from re-rendering underneath the
+// cursor from its own round-tripped value.
 let emittedTimestamp: number | null = null;
 
 // The parent can also move the model itself (a "15 minutes ago" button, say),
 // and the fields have to follow.
 watch(timestamp, (value) => {
-	if (value === emittedTimestamp) return;
+	// Cleared as it is consumed: held indefinitely, it would also swallow a
+	// later, legitimate move back to the same instant, leaving the fields
+	// showing something the model no longer says.
+	if (value === emittedTimestamp) {
+		emittedTimestamp = null;
+		return;
+	}
+
 	showTimestamp();
 });
 

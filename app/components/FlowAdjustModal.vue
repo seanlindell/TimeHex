@@ -66,7 +66,12 @@ watch(open, (isOpen) => {
 	startTime.value = props.flow.StartTime ?? Math.floor(Date.now() / 1000);
 });
 
-const startInFuture = computed(() => startTime.value > Math.floor(Date.now() / 1000));
+// Ticks while the modal is open: a `Date.now()` read inside the computed would
+// only be redone when `startTime` changed, leaving Save disabled for good on a
+// start time that has since passed (a server clock a little ahead is enough).
+const now = useNowSeconds(open);
+
+const startInFuture = computed(() => startTime.value > now.value);
 const canSave = computed(() => bucketId.value != null && !startInFuture.value);
 
 async function save() {

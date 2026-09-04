@@ -61,9 +61,10 @@ const open = defineModel<boolean>("open", { required: true });
 
 const { run } = useApi();
 
-// Captured once per opening, so the upper bound and the quick offsets don't
-// drift under the user mid-edit.
-const now = ref(0);
+// Ticks while the modal is open. Freezing it at the opening instant would make
+// "5m ago" mean five minutes before the modal opened, and would reject a split
+// point the user picked after opening it as being "in the future".
+const now = useNowSeconds(open);
 const splitPoint = ref(0);
 const bucketId = ref<number | undefined>(undefined);
 const description = ref("");
@@ -72,7 +73,6 @@ const pending = ref(false);
 watch(open, (isOpen) => {
 	if (!isOpen) return;
 
-	now.value = Math.floor(Date.now() / 1000);
 	splitPoint.value = now.value;
 	bucketId.value = props.flow.TimeBucketId ?? undefined;
 	description.value = props.flow.Description ?? "";
