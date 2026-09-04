@@ -81,9 +81,18 @@ describe("getClientIp", () => {
 			expect(getClientIp(event)).toBe("198.51.100.23");
 		});
 
-		it("trusts any peer with `*`", () => {
+		it("trusts the nearest hop with `*`", () => {
 			setTrust("*");
 			const event = makeEvent("203.0.113.7", { "x-forwarded-for": "198.51.100.23" });
+			expect(getClientIp(event)).toBe("198.51.100.23");
+		});
+
+		it("with `*`, reads only the hop the proxy appended, ignoring a forged earlier XFF entry", () => {
+			// Append-mode load balancer: the client's forged value is left-most and
+			// the LB appends the real client after it. `*` must not walk past the
+			// appended real client to the attacker-controlled entry.
+			setTrust("*");
+			const event = makeEvent("10.0.0.1", { "x-forwarded-for": "9.9.9.9, 198.51.100.23" });
 			expect(getClientIp(event)).toBe("198.51.100.23");
 		});
 

@@ -153,7 +153,7 @@ are still ignored from any peer not on this list.
 |---|---|
 | Proxy on the same Docker / private network | `TRUSTED_PROXIES="uniquelocal"` (or `private`, which also covers loopback) |
 | A single known proxy | `TRUSTED_PROXIES="10.0.0.5"` or a CIDR like `10.0.0.0/24` |
-| Cloud load balancer as the only ingress | `TRUSTED_PROXIES="*"` |
+| Cloud load balancer (unknown/rotating IP) as the only ingress | `TRUSTED_PROXIES="*"` — trusts the single nearest hop, reading only the IP the balancer appended |
 | Cloudflare | `TRUSTED_PROXY_HEADER="cf-connecting-ip"` **and** trust Cloudflare's ranges (or your tunnel origin) in `TRUSTED_PROXIES` |
 
 `TRUSTED_PROXY_HEADER` defaults to `x-forwarded-for`; set it to a single-value

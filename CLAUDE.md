@@ -337,7 +337,7 @@ integrations* after the table.
 | `NUXT_SESSION_PASSWORD` | Session encryption key (required) |
 | `RESEND_API_KEY` | Transactional email |
 | `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them |
-| `TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs/presets (`loopback`, `linklocal`, `uniquelocal`, `private`, `*`/`all`) whose `X-Forwarded-For` is believed for client-IP resolution. Unset ⇒ only the socket peer is trusted (safe for a direct deployment) |
+| `TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs/presets (`loopback`, `linklocal`, `uniquelocal`, `private`) whose `X-Forwarded-For` is believed for client-IP resolution, or `*`/`all` to trust the single nearest hop (a sole-ingress load balancer of unknown IP). Unset ⇒ only the socket peer is trusted (safe for a direct deployment) |
 | `TRUSTED_PROXY_HEADER` | Header carrying the client IP; defaults to `x-forwarded-for`. Set to a single-value provider header (`cf-connecting-ip`, `x-real-ip`) behind such a proxy; honoured only when the peer is trusted |
 | `INVITATION_CODE` | Signup invitation code (invitation gating is currently commented out) |
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY` / `NUXT_TURNSTILE_SECRET_KEY` | Cloudflare CAPTCHA |

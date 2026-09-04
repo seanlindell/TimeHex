@@ -61,11 +61,17 @@ function buildTrust(raw: string): TrustFn {
 		return () => false;
 	}
 
-	// `*` / `all` trusts any peer — for a deployment where the app only ever
-	// receives traffic from a load balancer whose address is not known ahead of
-	// time (e.g. a cloud LB on a dynamic subnet).
+	// `*` / `all`: trust exactly the nearest hop — the direct peer — whatever its
+	// address, for a deployment where a load balancer of unknown or rotating IP
+	// is the sole ingress (a cloud LB on a dynamic subnet). It deliberately does
+	// NOT trust every hop: proxy-addr walks outward and returns the first
+	// untrusted address, so trusting all of them would walk past the real client
+	// to an attacker-supplied left-most `X-Forwarded-For` entry behind an
+	// append-mode load balancer, handing the client back a chooseable rate-limit
+	// identity. Trusting one hop reads only the address that load balancer
+	// appended, which the client cannot forge.
 	if (tokens.some((token) => token === "*" || token.toLowerCase() === "all")) {
-		return () => true;
+		return (_addr, i) => i === 0;
 	}
 
 	// `private` expands to proxy-addr's three built-in presets, the common case
