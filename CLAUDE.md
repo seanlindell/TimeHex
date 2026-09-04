@@ -337,6 +337,8 @@ integrations* after the table.
 | `NUXT_SESSION_PASSWORD` | Session encryption key (required) |
 | `RESEND_API_KEY` | Transactional email |
 | `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them |
+| `TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs/presets (`loopback`, `linklocal`, `uniquelocal`, `private`, `*`/`all`) whose `X-Forwarded-For` is believed for client-IP resolution. Unset ⇒ only the socket peer is trusted (safe for a direct deployment) |
+| `TRUSTED_PROXY_HEADER` | Header carrying the client IP; defaults to `x-forwarded-for`. Set to a single-value provider header (`cf-connecting-ip`, `x-real-ip`) behind such a proxy; honoured only when the peer is trusted |
 | `INVITATION_CODE` | Signup invitation code (invitation gating is currently commented out) |
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY` / `NUXT_TURNSTILE_SECRET_KEY` | Cloudflare CAPTCHA |
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth |
@@ -365,3 +367,10 @@ integration is added.
   reports which integrations this instance has, and the frontend's
   `useAuthProviders()` hides the buttons and email-driven controls accordingly.
   Unlink buttons stay visible for already-linked accounts.
+
+**Client IP** — resolve it with `getClientIp(event)` (`server/utils/clientIp.ts`,
+auto-imported), **never** `getRequestIP`, anywhere it feeds a rate limit or the
+security log. It believes `X-Forwarded-For` (or a `TRUSTED_PROXY_HEADER`) only
+when the direct peer is in `TRUSTED_PROXIES`, and otherwise uses the socket peer,
+so a direct client cannot choose its own rate-limit identity. It normalizes
+IPv4/IPv6 (collapsing `::ffff:` forms) and returns `"unknown"` when it can't tell.

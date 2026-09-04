@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
 	// requests to Cloudflare.
 	const rateLimitService = event.context.container.resolve("rateLimitService");
 
-	const ip = getRequestIP(event, { xForwardedFor: true }) ?? "unknown";
+	const ip = getClientIp(event);
 	const ipLimit = await rateLimitService.consume("signupIp", ip);
 	if (!ipLimit.Allowed) {
 		return new ActionResult<null>(false, "Rate limit exceeded (signupIp)", null);
