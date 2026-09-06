@@ -219,7 +219,12 @@ export const dayRecords = pgTable("day_records", {
 	date: date().notNull(),
 	cached_percentage: decimal().notNull(),
 	last_updated: date().notNull(),
-});
+}, (table) => ({
+	// The month grid calls getDayRecordByDate once per day (~43 per view), each a
+	// lookup by (user_id, date). Without this that FK filter is a sequential scan
+	// of every user's cache rows.
+	userIdDateIdx: index("day_records_user_id_date_idx").on(table.user_id, table.date),
+}));
 
 export const dayRecordGoalInstances = pgTable("day_record_goal_instances", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -233,7 +238,12 @@ export const dayRecordGoalInstances = pgTable("day_record_goal_instances", {
 	duration: bigint({ mode: "number" }).notNull(),
 	cached_time_minimum: bigint({ mode: "number" }),
 	cached_time_maximum: bigint({ mode: "number" }),
-});
+}, (table) => ({
+	// getDayRecordGoalInstancesWithGoal fetches by day_record_id once per cached
+	// day on the grid. This is the fastest-growing table (goals x days), so the
+	// FK scan it replaces degrades faster than any other here.
+	dayRecordIdIdx: index("day_record_goal_instances_day_record_id_idx").on(table.day_record_id),
+}));
 
 export const emailVerificationTokens = pgTable("email_verification_tokens", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -338,7 +348,12 @@ export const entryTags = pgTable("entry_tags", {
 	tag_id: integer()
 		.references(() => tags.id)
 		.notNull(),
-});
+}, (table) => ({
+	// Read by entry_id on the day view and entry list; deleted by tag_id when a
+	// tag is removed. Both FK filters are sequential scans without an index.
+	entryIdIdx: index("entry_tags_entry_id_idx").on(table.entry_id),
+	tagIdIdx: index("entry_tags_tag_id_idx").on(table.tag_id),
+}));
 
 export const flowTags = pgTable("flow_tags", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
