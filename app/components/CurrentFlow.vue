@@ -1,86 +1,70 @@
 <template>
 	<ClientOnly>
-		<div v-if="data?.Id" :style="borderStyle" class="p-1 rounded-xl border-3 m-0.1 min-w-70">
-			<div class="flex justify-between gap-1.5 items-center">
-				<div class="flex gap-3 items-center">
-					<div class="text-3xl font-bold" :style="'color: ' + data?.TimeBucketColor">{{ data?.Code }}</div>
-					
-					<div class="flex flex-col">
-						<div class="md:text-xl text-xs font-bold">{{ (data?.Description && data?.Description !== ''  ? data?.Description : data?.TimeBucketName) ?? '' }}</div>
-						<div class="text-xl font-bold">{{ displayTime }}</div>
-						<div v-if="flowTags.length" class="flex flex-wrap items-center gap-1 mt-0.5">
+		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 rounded-xl border-3 min-w-70">
+			<div class="flex justify-between gap-3 items-center">
+				<div class="flex gap-3 items-center min-w-0">
+					<div class="text-3xl font-bold shrink-0" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
+
+					<div class="flex flex-col min-w-0">
+						<div class="md:text-lg text-sm font-bold leading-tight truncate max-w-40 md:max-w-64">{{ title }}</div>
+						<div class="text-xl font-bold leading-tight tabular-nums">{{ displayTime }}</div>
+						<button
+							v-if="flowTags.length"
+							type="button"
+							class="flex flex-wrap items-center gap-1 mt-0.5 cursor-pointer"
+							aria-label="Edit tags"
+							:disabled="pending"
+							@click="adjustOpen = true"
+						>
 							<span
 								v-for="tag in flowTags"
 								:key="tag.Id"
 								class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
 								:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
 							><Icon name="i-heroicons:tag-solid" class="shrink-0" />{{ tag.Code }}</span>
-						</div>
+						</button>
 					</div>
-					
 				</div>
-				<div class="flex gap-1 justify-end items-center">
-					<UPopover v-model:open="open">
-						<div class="flex items-center hover:bg-elevated rounded-sm"> 
-							<Icon class="cursor-pointer" name="i-heroicons:pencil-square" :size="38" />
-						</div>
-						<template #content>
-							<div class="md:w-120 w-90">
-								<UTabs v-model="currentTab" size="xl" :items="tabItems" class="p-2"> 
-									<template #new >
-										<div class="flex flex-col gap-3.5">
-											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2" />
-											<USelect v-if="availableTags != undefined && availableTags.length > 0" v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" /> 
-											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => startNewTimer(bucketId)" />
-										</div>
-									</template>
 
-									<template #adjust >
-										<div class="flex flex-col gap-3.5">
-											<UInput v-model="description" size="xl" placeholder="Description" class="mt-2" />
-											<USelect v-if="availableTags != undefined && availableTags.length > 0" v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" /> 
-											<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => replaceTimerBucket(bucketId)" />
-										</div>
-									</template>
-								</UTabs>
-							</div>
-						</template>
-					</UPopover>
-					<div class="flex items-center hover:bg-elevated rounded-sm">
-						<Icon class="cursor-pointer" name="i-heroicons:stop-circle" :size="38" @click="stopFlow" />
-					</div>
+				<div class="flex gap-1 items-center shrink-0">
+					<UButton color="error" icon="i-heroicons:stop-solid" class="cursor-pointer" aria-label="Stop timer" :loading="pending" @click="stopFlow">
+						<span class="hidden md:inline">Stop</span>
+					</UButton>
+					<UButton color="neutral" variant="subtle" icon="i-heroicons:arrows-right-left" class="cursor-pointer" aria-label="Switch bucket" :disabled="pending" @click="startOpen = true">
+						<span class="hidden md:inline">Switch</span>
+					</UButton>
+					<UDropdownMenu :items="moreItems">
+						<UButton color="neutral" variant="ghost" icon="i-heroicons:ellipsis-horizontal-circle" square class="cursor-pointer" aria-label="More timer actions" :disabled="pending" />
+					</UDropdownMenu>
 				</div>
 			</div>
+
+			<FlowAdjustModal v-model:open="adjustOpen" :flow="data" :buckets="buckets ?? []" :tags="availableTags ?? []" @saved="refreshAll" />
+			<FlowSplitModal v-model:open="splitOpen" :flow="data" :buckets="buckets ?? []" @saved="refreshAll" />
 		</div>
 		<div v-else class="flex gap-3 items-center">
-			<h3>No Current Timer</h3>
-			<UPopover>
-				<div class="flex items-center hover:bg-elevated rounded-sm">
-					<Icon class="cursor-pointer" name="i-heroicons:plus-circle" :size="38" />
-				</div>
-				<template #content>
-					<div class="md:w-120 w-90 p-2">
-						<div class="text-3xl font-bold">New Timer</div>
-						<div class="flex flex-col gap-3.5">
-							<UInput v-model="description" size="xl" placeholder="Description" class="mt-2" />
-							<USelect v-model="chosenTagIds" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" /> 
-							<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number) => startNewTimer(bucketId)" />
-						</div>
-					</div>
-				</template>
-			</UPopover>
+			<h3 class="text-muted">Nothing running</h3>
+			<UButton icon="i-heroicons:play-solid" class="cursor-pointer" @click="startOpen = true">Start</UButton>
 		</div>
+
+		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags ?? []" :mode="data?.Id != null ? 'switch' : 'start'" @saved="refreshAll" />
 	</ClientOnly>
 </template>
 
 <script lang="ts" setup>
-
-import type { TabsItem } from "@nuxt/ui";
+import type { DropdownMenuItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+
+// The three ways to change a running timer are different operations on the
+// server, so they are three separate controls rather than one edit form:
+//
+// - Switch (`flow/new`) banks the elapsed time as an entry and starts fresh.
+// - Adjust (`flow/replace`) rewrites the timer in place; nothing is banked.
+// - Split (`flow/split`) banks time up to a chosen moment and carries on.
 
 const { run, watchFetchError } = useApi();
 
@@ -89,76 +73,32 @@ watchFetchError(bucketsError, "Couldn't load buckets");
 const { data: availableTags, error: tagsError } = useFetch<Tag[]>("/api/tag/all");
 watchFetchError(tagsError, "Couldn't load tags");
 
-// The readout only shows whole seconds, so tick once a second rather than on
-// every animation frame (VueUse's default).
-const timeStamp = useTimestamp({ interval: 1000 });
-const currentTab = ref("");
-
 const { data, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current");
 watchFetchError(flowError, "Couldn't load current timer");
 
-const open = ref(false);
-const description = ref("");
-const updateSubmitted = ref(false);
-const chosenTagIds = ref<number[]>([]);
+// The readout only shows whole seconds, so tick once a second rather than on
+// every animation frame (VueUse's default).
+const timeStamp = useTimestamp({ interval: 1000 });
 
-watch(data, (newData, _oldData) => {
-	description.value = newData?.Description ?? "";
-	chosenTagIds.value = newData?.Tags ?? [];
-});
+const startOpen = ref(false);
+const adjustOpen = ref(false);
+const splitOpen = ref(false);
+const pending = ref(false);
 
-watch(currentTab, (newTab, _oldTab) => {
-	if (newTab === "0") {
-		description.value = "";
-		chosenTagIds.value = [];
-	}
-	else {
-		description.value = data.value?.Description ?? "";
-		chosenTagIds.value = data.value?.Tags ?? [];
-	}
-});
-
-watch(open, (newOpen, _oldOpen) => {
-	if (
-		newOpen === false 
-		&& (
-			description.value !== data.value?.Description
-			|| chosenTagIds.value.length !== data.value?.Tags.length
-		)
-		&& updateSubmitted.value === false
-		&& currentTab.value == "1"
-	) {
-		updateTimerDescriptionOrTags(description.value, chosenTagIds.value);
-	}
-	if (newOpen === true) {
-		chosenTagIds.value = [];
-		description.value = "";
-		updateSubmitted.value = false;
-		currentTab.value = "0";
-	}
-});
-
-const tabItems = ref<TabsItem[]>([
-  {
-    label: 'New Timer',
-    icon: 'i-heroicons:plus',
-    slot: 'new'
-  },
-  {
-    label: 'Adjust Timer',
-    icon: 'i-heroicons:pencil-square',
-    slot: 'adjust'
-  }
-]);
+const anyModalOpen = computed(() => startOpen.value || adjustOpen.value || splitOpen.value);
 
 defineShortcuts({
-  meta_s: () => open.value = true,
+	meta_s: () => startOpen.value = true,
 });
 
 useIntervalFn(() => {
-	if (open.value === false)
-		refresh();
+	if (!anyModalOpen.value) refresh();
 }, 30000);
+
+const moreItems: DropdownMenuItem[] = [
+	{ label: "Adjust timer…", icon: "i-heroicons:pencil-square", onSelect: () => { adjustOpen.value = true; } },
+	{ label: "Split timer…", icon: "i-heroicons:scissors", onSelect: () => { splitOpen.value = true; } },
+];
 
 const flowTags = computed(() => {
 	const ids = data.value?.Tags ?? [];
@@ -174,78 +114,31 @@ const displayTime = computed(() => {
 	return formatFlowDuration(timeStamp.value, data.value.StartTime);
 });
 
-async function startNewTimer(bucketId: number) {
-	updateSubmitted.value = true;
+/** What the timer is for: its description, or the bucket's name when it has none. */
+const title = computed(() => {
+	if (data.value == null) return "";
 
-	await run(async () => {
-		await $fetch<IActionResult<null>>("/api/flow/new", {
-			method: "POST",
-			body: {
-				timeBucketId: bucketId,
-				description: description.value,
-				newTags: chosenTagIds.value,
-			},
-		});
+	return data.value.Description || data.value.TimeBucketName || "";
+});
 
-		open.value = false;
-
-		await refreshNuxtData();
-	}, { errorTitle: "Couldn't start timer" });
-}
-
-async function replaceTimerBucket(bucketId: number) {
-	updateSubmitted.value = true;
-
-	await run(async () => {
-		await $fetch<IActionResult<null>>("/api/flow/replace", {
-			method: "POST",
-			body: {
-				timeBucketId: bucketId,
-				description: description.value,
-				newTags: chosenTagIds.value,
-			},
-		});
-
-		open.value = false;
-
-		await refreshNuxtData();
-	}, { errorTitle: "Couldn't update timer" });
-}
-
-async function updateTimerDescriptionOrTags(description: string, tags: number[]) {
-	updateSubmitted.value = true;
-
-	await run(async () => {
-		await $fetch<IActionResult<null>>("/api/flow/replace", {
-			method: "POST",
-			body: {
-				timeBucketId: data?.value?.TimeBucketId,
-				description: description,
-				newTags: tags,
-			},
-		});
-
-		await refreshNuxtData();
-	}, { errorTitle: "Couldn't update timer" });
+/** Every page's data can depend on the timer (today's entries, goal progress), so refresh it all. */
+async function refreshAll() {
+	await refreshNuxtData();
 }
 
 async function stopFlow() {
-	updateSubmitted.value = true;
+	if (pending.value) return;
 
-	await run(async () => {
-		await $fetch<IActionResult<null>>("/api/flow/stop", {
-			method: "POST",
-		});
+	const result = await run(() => $fetch<IActionResult<null>>("/api/flow/stop", {
+		method: "POST",
+	}), { pending, errorTitle: "Couldn't stop timer" });
 
-		await refreshNuxtData();
-	}, { errorTitle: "Couldn't stop timer" });
+	if (result == null) return;
 
-	updateSubmitted.value = false;
+	await refreshAll();
 }
 
 const borderStyle = computed(() => ({
-  borderColor: data?.value?.TimeBucketColor ?? '#000000',
+	borderColor: data.value?.TimeBucketColor ?? "#000000",
 }));
 </script>
-
-<style></style>

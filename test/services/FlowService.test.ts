@@ -214,7 +214,7 @@ describe("FlowService", () => {
 			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
 		});
 
-		it("replaces tags when no start time is given and new tags are non-empty", async () => {
+		it("replaces the tag set when new tags are given", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
 
 			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
@@ -223,13 +223,24 @@ describe("FlowService", () => {
 			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(5, [9]);
 		});
 
-		it("replaces tags (even with an empty list) when a start time is given", async () => {
+		it("clears the tags when an empty list is given, with or without a start time", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
 
+			await service.replaceFlow(7, { timeBucketId: 10, newTags: [] });
 			await service.replaceFlow(7, { timeBucketId: 10, startTime: 3000, newTags: [] });
 
+			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledTimes(2);
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(5);
-			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(5, []);
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+
+		it("leaves the tags alone when new tags are omitted", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+
+			await service.replaceFlow(7, { timeBucketId: 10, startTime: 3000 });
+
+			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
 		});
 	});
 
