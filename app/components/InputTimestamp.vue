@@ -1,13 +1,13 @@
 <template>
-    <div>
-        <div class="flex gap-2">
-            <div>
+    <div class="min-w-0">
+        <div class="flex flex-wrap gap-2 min-w-0">
+            <div class="min-w-0">
                  <!-- @vue-ignore -->
-                 <UInputDate v-model="calendarValue" size="xl" />
+                 <UInputDate v-model="calendarValue" :size="fieldSize" />
              </div>
-             <div>
+             <div class="min-w-0">
                  <!-- @vue-ignore -->
-                 <UInputTime v-model="timeValue" granularity="second" size="xl"/>
+                 <UInputTime v-model="timeValue" granularity="second" :size="fieldSize" />
              </div>
         </div>
         <div v-if="zoneLabel" class="text-xs text-muted mt-1">{{ zoneLabel }}</div>
@@ -16,6 +16,15 @@
 
 <script setup lang="ts">
 import { CalendarDate, Time } from '@internationalized/date'
+import { useMediaQuery } from '@vueuse/core'
+
+// A date field and a seconds-granularity time field side by side at size xl are
+// wider than a phone, which scrolled the dialogs holding them sideways. Below
+// Tailwind's `sm` they shrink, and `flex-wrap` stacks them if they still don't
+// fit. `useMediaQuery` reports false during SSR, so the server renders the
+// desktop size and the client corrects it on mount.
+const isNarrow = useMediaQuery('(max-width: 639px)');
+const fieldSize = computed(() => isNarrow.value ? 'md' : 'xl');
 
 const timestamp = defineModel<number>({ required: true });
 

@@ -6,10 +6,8 @@
 					<div class="text-3xl font-bold shrink-0" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
 
 					<div class="flex flex-col min-w-0">
-						<div class="md:text-lg text-sm font-bold leading-tight truncate">{{ data.TimeBucketName }}</div>
-						<div v-if="data.Description" class="text-xs text-muted truncate max-w-40 md:max-w-64">{{ data.Description }}</div>
+						<div class="md:text-lg text-sm font-bold leading-tight truncate max-w-40 md:max-w-64">{{ title }}</div>
 						<div class="text-xl font-bold leading-tight tabular-nums">{{ displayTime }}</div>
-						<div class="text-[10px] md:text-xs text-muted">{{ startedLabel }}</div>
 						<button
 							v-if="flowTags.length"
 							type="button"
@@ -56,7 +54,6 @@
 <script lang="ts" setup>
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
-import { DateTime } from "luxon";
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
@@ -78,10 +75,6 @@ watchFetchError(tagsError, "Couldn't load tags");
 
 const { data, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current");
 watchFetchError(flowError, "Couldn't load current timer");
-
-// "Started at" reads in the account's zone, the same one that groups the
-// resulting entry into a day.
-const { fromSeconds, now } = useAccountTimezone();
 
 // The readout only shows whole seconds, so tick once a second rather than on
 // every animation frame (VueUse's default).
@@ -121,12 +114,11 @@ const displayTime = computed(() => {
 	return formatFlowDuration(timeStamp.value, data.value.StartTime);
 });
 
-const startedLabel = computed(() => {
-	if (!data.value || data.value.StartTime == null) return "";
+/** What the timer is for: its description, or the bucket's name when it has none. */
+const title = computed(() => {
+	if (data.value == null) return "";
 
-	const start = fromSeconds(data.value.StartTime);
-	const format = start.hasSame(now(), "day") ? DateTime.TIME_SIMPLE : DateTime.DATETIME_SHORT;
-	return `Started ${start.toLocaleString(format)}`;
+	return data.value.Description || data.value.TimeBucketName || "";
 });
 
 /** Every page's data can depend on the timer (today's entries, goal progress), so refresh it all. */
