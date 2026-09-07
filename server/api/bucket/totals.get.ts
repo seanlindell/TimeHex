@@ -1,5 +1,6 @@
 import { DateTime } from "luxon";
 import authorizeRequest from "~/utils/authorizeRequest";
+import isIsoDate from "~~/shared/utils/isIsoDate";
 
 export default defineEventHandler(async (event) => {
   const user = await authorizeRequest(event);
@@ -8,7 +9,7 @@ export default defineEventHandler(async (event) => {
   const start = query.startDate?.toString();
   const end = query.endDate?.toString();
 
-  if (start == undefined || end == undefined) {
+  if (!isIsoDate(start) || !isIsoDate(end)) {
     return [];
   }
 

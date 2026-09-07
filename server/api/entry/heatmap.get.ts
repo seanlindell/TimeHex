@@ -1,6 +1,7 @@
 import { DateTime } from "luxon";
 import authorizeRequest from "~/utils/authorizeRequest";
 import type { HourlyHeatmapView } from "~~/shared/types/view/HourlyHeatmapView";
+import isIsoDate from "~~/shared/utils/isIsoDate";
 
 const emptyHeatmap: HourlyHeatmapView = {
   Buckets: [],
@@ -15,7 +16,7 @@ export default defineEventHandler(async (event): Promise<HourlyHeatmapView> => {
   const start = query.startDate?.toString();
   const end = query.endDate?.toString();
 
-  if (start == undefined || end == undefined) {
+  if (!isIsoDate(start) || !isIsoDate(end)) {
     return emptyHeatmap;
   }
 

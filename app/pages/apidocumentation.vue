@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-08-29</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-09-07</div>
 		</div>
 
 		<UAlert
@@ -147,7 +147,7 @@
 				</div>
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Get total logged duration per bucket over a date range</p>
-					<p class="text-sm text-gray-500 dark:text-gray-400">Both query parameters are required; the range is interpreted in your timezone (start of <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">startDate</code> through end of <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endDate</code>).</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Both query parameters are required; the range is interpreted in your timezone (start of <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">startDate</code> through end of <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endDate</code>). Returns an empty list if either parameter is missing or invalid.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dateRangeQuery }}</pre>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
@@ -728,6 +728,7 @@
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Get day records for an inclusive date range</p>
 					<p class="text-sm text-gray-500 dark:text-gray-400">Returns one record per day from <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">startDate</code> through <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">endDate</code>. The response carries no dates, so records are matched to days by position.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Returns an empty list if either date parameter is missing or invalid.</p>
 					<p class="text-sm text-gray-500 dark:text-gray-400">Days the account has nothing to report on — future days, and days before its first logged entry — come back with a <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">null</code> <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">totalPercentage</code>.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Query Parameters</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ dateRangeQuery }}</pre>
