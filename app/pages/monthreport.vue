@@ -5,6 +5,7 @@
     </div>
 
     <ClientOnly>
+      <template v-if="reportReady">
       <div class="flex items-center justify-around">
         <button 
           class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
@@ -91,6 +92,7 @@
           <HourlyHeatmap :start-date="heatmapStart" :end-date="heatmapEnd" :open="heatmapOpen" />
         </template>
       </UCollapsible>
+      </template>
     </ClientOnly>
   </div>
 </template>
@@ -104,13 +106,13 @@ const { now, whenLoaded } = useAccountTimezone();
 const currentMonth = ref(0);
 const currentYear = ref(0);
 
-// Resolve the selected month into the inclusive ISO date range the heatmap takes.
-// Empty strings while the month/year are still 0 (pre-mount); the heatmap no-ops.
-const heatmapRange = computed(() =>
-  currentMonth.value >= 1 && currentYear.value >= 1
-    ? monthRange(currentYear.value, currentMonth.value)
-    : { startDate: '', endDate: '' },
-);
+// The account timezone loads asynchronously. Do not mount report children with
+// the temporary zero values: they would request null date ranges before the
+// real month is assigned on mount.
+const reportReady = computed(() => currentMonth.value >= 1 && currentMonth.value <= 12 && currentYear.value >= 1);
+
+// Resolve the initialized month into the inclusive ISO date range the heatmap takes.
+const heatmapRange = computed(() => monthRange(currentYear.value, currentMonth.value));
 const heatmapStart = computed(() => heatmapRange.value.startDate);
 const heatmapEnd = computed(() => heatmapRange.value.endDate);
 
@@ -141,8 +143,11 @@ onMounted(async () => {
   await whenLoaded();
   const today = now();
 
-  currentMonth.value = sessionStorage.getItem("monthlyReportCurrentMonth") != null ? Number(sessionStorage.getItem("monthlyReportCurrentMonth")) : today.get('month');
-  currentYear.value = sessionStorage.getItem("monthlyReportCurrentYear") != null ? Number(sessionStorage.getItem("monthlyReportCurrentYear")) : today.get('year');
+  const storedMonth = Number(sessionStorage.getItem("monthlyReportCurrentMonth"));
+  const storedYear = Number(sessionStorage.getItem("monthlyReportCurrentYear"));
+
+  currentMonth.value = Number.isInteger(storedMonth) && storedMonth >= 1 && storedMonth <= 12 ? storedMonth : today.get('month');
+  currentYear.value = Number.isInteger(storedYear) && storedYear >= 1 && storedYear <= 9999 ? storedYear : today.get('year');
 });
 
 const previousMonth = () => {
