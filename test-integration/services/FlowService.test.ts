@@ -108,6 +108,83 @@ describe("FlowService", () => {
 		});
 	});
 
+	describe("replaceFlow", () => {
+		/** `flow_tags` rows for the account's flow: their own id and the tag they point at. */
+		async function flowTagRows(userId: number) {
+			return await query<{ id: number; tag_id: number }>(
+				sql`SELECT ft.id, ft.tag_id FROM flow_tags ft
+					JOIN time_flows tf ON tf.id = ft.flow_id
+					WHERE tf.user_id = ${userId} ORDER BY ft.tag_id`,
+			);
+		}
+
+		it("clears the last tag when an empty list is given", async () => {
+			const tagId = await createTag(user.id, { code: "T1" });
+			await flowService.newFlow(user.id, { timeBucketId: bucketId, newTags: [tagId] });
+
+			expect(await flowService.replaceFlow(user.id, { timeBucketId: bucketId, newTags: [] })).toBe(true);
+
+			expect((await flowService.getCurrentFlow(user.id)).Tags).toEqual([]);
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM flow_tags WHERE tag_id = ${tagId}`)).toBe(0);
+		});
+
+		it("swaps one tag for another of the same count", async () => {
+			const first = await createTag(user.id, { code: "T1" });
+			const second = await createTag(user.id, { code: "T2" });
+			await flowService.newFlow(user.id, { timeBucketId: bucketId, newTags: [first] });
+
+			expect(await flowService.replaceFlow(user.id, { timeBucketId: bucketId, newTags: [second] })).toBe(true);
+
+			expect((await flowService.getCurrentFlow(user.id)).Tags).toEqual([second]);
+		});
+
+		it("leaves the very rows untouched when the same set is resubmitted in another order", async () => {
+			const first = await createTag(user.id, { code: "T1" });
+			const second = await createTag(user.id, { code: "T2" });
+			await flowService.newFlow(user.id, { timeBucketId: bucketId, newTags: [first, second] });
+
+			const before = await flowTagRows(user.id);
+
+			expect(await flowService.replaceFlow(user.id, { timeBucketId: bucketId, newTags: [second, first] })).toBe(true);
+
+			// The same row ids survive, so the tags were never deleted and rewritten.
+			expect(await flowTagRows(user.id)).toEqual(before);
+		});
+
+		it("stores one row for a repeated tag id", async () => {
+			const tagId = await createTag(user.id, { code: "T1" });
+			await flowService.newFlow(user.id, { timeBucketId: bucketId, newTags: [] });
+
+			expect(await flowService.replaceFlow(user.id, { timeBucketId: bucketId, newTags: [tagId, tagId] })).toBe(true);
+
+			expect((await flowService.getCurrentFlow(user.id)).Tags).toEqual([tagId]);
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM flow_tags WHERE tag_id = ${tagId}`)).toBe(1);
+		});
+
+		it("writes nothing when a submitted tag belongs to somebody else", async () => {
+			const ourTag = await createTag(user.id, { code: "T1" });
+			const stranger = await createUser();
+			const theirTag = await createTag(stranger.id);
+			await flowService.newFlow(user.id, { timeBucketId: bucketId, newTags: [ourTag] });
+
+			expect(await flowService.replaceFlow(user.id, { timeBucketId: bucketId, newTags: [ourTag, theirTag] })).toBe(false);
+
+			// The rejected replace changed nothing: the original tag is still there.
+			expect((await flowService.getCurrentFlow(user.id)).Tags).toEqual([ourTag]);
+		});
+
+		it("leaves the tags alone when the field is omitted", async () => {
+			const tagId = await createTag(user.id, { code: "T1" });
+			await flowService.newFlow(user.id, { timeBucketId: bucketId, newTags: [tagId] });
+
+			expect(await flowService.replaceFlow(user.id, { timeBucketId: otherBucketId })).toBe(true);
+
+			const current = await flowService.getCurrentFlow(user.id);
+			expect(current.TimeBucketCode).toBe("EM");
+			expect(current.Tags).toEqual([tagId]);
+		});
+	});
+
 	describe("stopFlow", () => {
 		it("turns the flow into an entry and clears the flow and its tags", async () => {
 			const tagId = await createTag(user.id);

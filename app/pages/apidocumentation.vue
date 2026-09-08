@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-09-07</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-09-08</div>
 		</div>
 
 		<UAlert
@@ -393,7 +393,7 @@
 				</div>
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Replace the current flow without saving it</p>
-					<p class="text-sm text-gray-500 dark:text-gray-400">Updates the current flow in-place — the previous flow is discarded, not saved as an entry. When <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">newTags</code> is provided, all existing flow tags are replaced.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Updates the current flow in-place — the previous flow is discarded, not saved as an entry. When <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">newTags</code> is provided, all existing flow tags are replaced with it; an empty list clears them, and an omitted field leaves them unchanged.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Request Body</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ flowReplaceShape }}</pre>
 				</div>

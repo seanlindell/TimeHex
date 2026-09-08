@@ -216,6 +216,17 @@ describe("FlowService", () => {
 
 		it("replaces the tag set when new tags are given", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 5, tag_id: 3 }]);
+
+			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
+
+			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(5);
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(5, [9]);
+		});
+
+		it("swaps one tag for another even when the count is unchanged", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 5, tag_id: 3 }]);
 
 			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
 
@@ -225,6 +236,8 @@ describe("FlowService", () => {
 
 		it("clears the tags when an empty list is given, with or without a start time", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			// A non-empty existing set, so the empty list has something to clear.
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 5, tag_id: 3 }]);
 
 			await service.replaceFlow(7, { timeBucketId: 10, newTags: [] });
 			await service.replaceFlow(7, { timeBucketId: 10, startTime: 3000, newTags: [] });
@@ -239,8 +252,38 @@ describe("FlowService", () => {
 
 			await service.replaceFlow(7, { timeBucketId: 10, startTime: 3000 });
 
+			expect(tagRepository.getFlowTagsByFlowId).not.toHaveBeenCalled();
 			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
 			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+
+		it("writes nothing when the same tag set is resubmitted, in any order", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([
+				{ id: 1, flow_id: 5, tag_id: 3 },
+				{ id: 2, flow_id: 5, tag_id: 9 },
+			]);
+
+			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9, 3] });
+
+			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+
+		it("deduplicates a repeated tag id before writing", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 5, tag_id: 3 }]);
+
+			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9, 9] });
+
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(5, [9]);
+		});
+
+		it("rejects a repeated tag id the user does not own", async () => {
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]); // owns none
+
+			expect(await service.replaceFlow(7, { timeBucketId: 10, newTags: [9, 9] })).toBe(false);
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
 		});
 	});
 
