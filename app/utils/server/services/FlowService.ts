@@ -194,7 +194,15 @@ export class FlowService implements IFlowService {
                 const existingIds = (await this.tagRepository.getFlowTagsByFlowId(updatedFlowId))
                     .map((flowTag) => flowTag.tag_id);
 
-                if (!sameIdSet(existingIds, newTags)) {
+                // Skip the rewrite only when the stored rows are already exactly
+                // this set — the row count guards the id comparison. A flow that
+                // somehow holds duplicate rows (two `addTagToCurrentFlow` calls
+                // can race past the existence check, and `flow_tags` has no
+                // unique `(flow_id, tag_id)` constraint) has more rows than the
+                // distinct `newTags`, so it is rewritten and repaired here.
+                const alreadyStored = existingIds.length === newTags.length && sameIdSet(existingIds, newTags);
+
+                if (!alreadyStored) {
                     await this.tagRepository.deleteFlowTagsByFlowId(updatedFlowId);
 
                     if (newTags.length > 0) {

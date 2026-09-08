@@ -270,6 +270,20 @@ describe("FlowService", () => {
 			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
 		});
 
+		it("rewrites the rows to repair a flow that already holds duplicate tag rows", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			// The same distinct id, but stored twice — a set-equal but not row-equal state.
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([
+				{ id: 1, flow_id: 5, tag_id: 9 },
+				{ id: 2, flow_id: 5, tag_id: 9 },
+			]);
+
+			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
+
+			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(5);
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(5, [9]);
+		});
+
 		it("deduplicates a repeated tag id before writing", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
 			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 5, tag_id: 3 }]);
