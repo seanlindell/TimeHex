@@ -245,7 +245,10 @@ describe("EntryService", () => {
 			const tomorrow = DateTime.now().setZone(zone).plus({ days: 1 }).toISODate()!;
 
 			const dayStart = Math.floor(DateTime.fromISO(today, { zone }).startOf("day").toSeconds());
-			const dayEnd = Math.floor(DateTime.fromISO(today, { zone }).endOf("day").toSeconds());
+			// Midnight, not 23:59:59: an entry still running at the end of the day
+			// covers the day right up to its edge, and clamping to `endOf("day")`
+			// quietly shaved the last second off it.
+			const nextDayStart = Math.floor(DateTime.fromISO(today, { zone }).startOf("day").plus({ days: 1 }).toSeconds());
 
 			const acrossStartId = await createEntry(splitUser.id, {
 				bucketId: splitBucket,
@@ -263,7 +266,7 @@ describe("EntryService", () => {
 
 			// Both are reported as the part of them that falls inside today.
 			expect(byId.get(acrossStartId)?.StartTime).toBe(dayStart);
-			expect(byId.get(acrossEndId)?.EndTime).toBe(dayEnd);
+			expect(byId.get(acrossEndId)?.EndTime).toBe(nextDayStart);
 		});
 	});
 

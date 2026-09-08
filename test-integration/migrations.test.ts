@@ -1,10 +1,12 @@
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { describe, it, expect, vi } from "vitest";
 import { getTableName, is, sql } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import * as schema from "~~/shared/db/schema";
 import { createMigrationConnection, runMigrations } from "~~/shared/db/migrate";
+import { getDb } from "~~/shared/db";
 import { countRows, enumLabels, listIndexes, listTables, query } from "./helpers/database";
+import { createBucket, createTag, createUser } from "./helpers/factories";
 
 /**
  * The database this file inspects was empty a moment ago: the run created it
@@ -100,6 +102,78 @@ describe("migrations", () => {
 		// entries, by end time"; without the index each one is a sequential scan
 		// of every user's entries.
 		expect(await listIndexes("time_entries")).toContain("time_entries_user_id_end_time_idx");
+	});
+
+	it("requires a time entry to run forwards", async () => {
+		// Migration 0017. A duration is `end_time - start_time` everywhere it is
+		// summed, so a reversed or empty row subtracts from totals rather than
+		// failing loudly.
+		const constraints = await query<{ conname: string }>(
+			sql`SELECT conname FROM pg_constraint WHERE conrelid = 'time_entries'::regclass AND contype = 'c'`,
+		);
+
+		expect(constraints.map((row) => row.conname)).toContain("time_entries_start_before_end");
+	});
+
+	it("repairs the entries an existing deployment already has before adding that constraint", async () => {
+		// The rows this cleans up are exactly the ones the constraint would
+		// choke on, so a deployment carrying one could not boot without it.
+		// Replayed here against real violations, which a database migrated from
+		// empty never contains: drop the constraint, put the bad rows back, and
+		// run the migration's own statements over them.
+		const user = await createUser();
+		const bucketId = await createBucket(user.id);
+		const tagId = await createTag(user.id);
+
+		await getDb().execute(sql`ALTER TABLE time_entries DROP CONSTRAINT time_entries_start_before_end`);
+
+		try {
+			const [reversed] = await query<{ id: number }>(
+				sql`INSERT INTO time_entries (user_id, time_bucket_id, start_time, end_time) VALUES (${user.id}, ${bucketId}, 2000, 1000) RETURNING id`,
+			);
+			const [empty] = await query<{ id: number }>(
+				sql`INSERT INTO time_entries (user_id, time_bucket_id, start_time, end_time) VALUES (${user.id}, ${bucketId}, 3000, 3000) RETURNING id`,
+			);
+			const [valid] = await query<{ id: number }>(
+				sql`INSERT INTO time_entries (user_id, time_bucket_id, start_time, end_time) VALUES (${user.id}, ${bucketId}, 4000, 5000) RETURNING id`,
+			);
+			await getDb().execute(
+				sql`INSERT INTO entry_tags (entry_id, tag_id) VALUES (${empty!.id}, ${tagId})`,
+			);
+
+			const migration = await readFile("drizzle/0017_entry_start_before_end.sql", "utf8");
+			for (const statement of migration.split("--> statement-breakpoint")) {
+				await getDb().execute(sql.raw(statement));
+			}
+
+			// Turned the right way round, keeping the stretch of time it tracked.
+			const repaired = await query<{ start_time: string; end_time: string }>(
+				sql`SELECT start_time, end_time FROM time_entries WHERE id = ${reversed!.id}`,
+			);
+			expect(repaired).toHaveLength(1);
+			expect(Number(repaired[0]!.start_time)).toBe(1000);
+			expect(Number(repaired[0]!.end_time)).toBe(2000);
+
+			// No time to preserve, so it goes — and takes its tag link with it,
+			// which would otherwise be left pointing at nothing.
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM time_entries WHERE id = ${empty!.id}`)).toBe(0);
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM entry_tags WHERE entry_id = ${empty!.id}`)).toBe(0);
+
+			// The row that was already fine is untouched.
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM time_entries WHERE id = ${valid!.id}`)).toBe(1);
+		}
+		finally {
+			// Restore it however the assertions went, so the rest of the run
+			// still has the constraint the schema declares.
+			const present = await countRows(
+				sql`SELECT COUNT(*) AS count FROM pg_constraint WHERE conrelid = 'time_entries'::regclass AND conname = 'time_entries_start_before_end'`,
+			);
+			if (present === 0) {
+				await getDb().execute(
+					sql`ALTER TABLE time_entries ADD CONSTRAINT time_entries_start_before_end CHECK (start_time < end_time)`,
+				);
+			}
+		}
 	});
 
 	it("allows an account only one running flow", async () => {

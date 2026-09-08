@@ -33,7 +33,13 @@ export interface IEntryRepository {
 
     getEntryByIdUnscoped(entryId: number): Promise<Entry | null>;
 
-    getEntriesAfterEndTime(userId: number, endTime: number): Promise<Entry[]>;
+    /**
+     * Entries whose `end_time` falls in the half-open range
+     * `[startTime, endTime)`. Both bounds matter: goal progress used an
+     * unbounded "after" query, so an entry logged for a future date counted
+     * towards today.
+     */
+    getEntriesByEndTimeRange(userId: number, startTime: number, endTime: number): Promise<Entry[]>;
 
     getEntriesWithBucketByEndTimeRange(
         userId: number,
@@ -50,6 +56,7 @@ export interface IEntryRepository {
 
     getEntriesWithBucketEndingBetween(userId: number, rangeStart: number, rangeEnd: number): Promise<EntryWithBucket[]>;
 
+    /** Entries starting in the half-open range `[rangeStart, rangeEnd)`. */
     getEntriesWithBucketStartingBetween(userId: number, rangeStart: number, rangeEnd: number): Promise<EntryWithBucket[]>;
 
     searchEntriesWithBucket(userId: number, filters: EntrySearchFilters): Promise<EntryWithBucket[]>;

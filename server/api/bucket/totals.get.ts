@@ -19,7 +19,9 @@ export default defineEventHandler(async (event) => {
   const endTimezones = await timezoneService.getTimezonesForDay(user.id, end);
 
   const startTime = DateTime.fromISO(start, { zone: startTimezones.StartTimeZoneName }).startOf("day");
-  const endTime = DateTime.fromISO(end, { zone: endTimezones.EndTimeZoneName }).endOf("day");
+  // Exclusive upper bound: the first instant after the last requested day,
+  // matching the half-open `[start, end)` convention the entry reads use.
+  const endTime = DateTime.fromISO(end, { zone: endTimezones.EndTimeZoneName }).startOf("day").plus({ days: 1 });
 
   if (!startTime.isValid || !endTime.isValid) {
     return [];

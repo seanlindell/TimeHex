@@ -253,7 +253,6 @@ describe("FlowService", () => {
 
 			expect(started).toBeGreaterThanOrEqual(1);
 			expect(await flowCount(user.id)).toBe(1);
-			expect(await entriesOf(user.id)).toHaveLength(started - 1);
 
 			const current = await flowService.getCurrentFlow(user.id);
 
@@ -261,7 +260,18 @@ describe("FlowService", () => {
 			// The flow that survived is a real one, reachable and stoppable.
 			expect(await flowService.stopFlow(user.id)).toBe(true);
 			expect(await flowCount(user.id)).toBe(0);
-			expect(await entriesOf(user.id)).toHaveLength(started);
+
+			// How many entries this banked is a matter of microseconds too: a
+			// flow started and stopped inside the same second has no elapsed
+			// time, and a transition never mints a zero-length entry — the
+			// `time_entries` check constraint would refuse it anyway. What has
+			// to hold is that everything banked along the way runs forwards.
+			const banked = await entriesOf(user.id);
+
+			expect(banked.length).toBeLessThanOrEqual(started);
+			for (const entry of banked) {
+				expect(Number(entry.end_time)).toBeGreaterThan(Number(entry.start_time));
+			}
 		});
 
 		it("tells the losing start that it started nothing, and writes none of it", async () => {

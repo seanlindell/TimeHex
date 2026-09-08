@@ -32,11 +32,9 @@ export class CompositeService implements ICompositeService {
         const [year, month, day] = date.split("-").map(Number);
         const dt = DateTime.fromObject({ year, month, day }, { zone: finalTimeZone });
 
-        let { dayStart, dayEnd } = singleDayTimeStamps(dt, finalTimeZone);
-        dayStart = Math.floor(dayStart);
-        dayEnd = Math.floor(dayEnd);
+        const { dayStart, nextDayStart } = singleDayTimeStamps(dt, finalTimeZone);
 
-        const repoEntries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, dayEnd, 0);
+        const repoEntries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, nextDayStart, 0);
 
         const entries: dataTimeEntryType[] = repoEntries.map((entry) => ({
             id: entry.id,
@@ -57,7 +55,7 @@ export class CompositeService implements ICompositeService {
             userId,
             dt,
             dayStart,
-            dayEnd,
+            nextDayStart,
             markIncompleteAsFail,
         );
 

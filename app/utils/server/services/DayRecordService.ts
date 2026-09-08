@@ -155,9 +155,10 @@ export class DayRecordService implements IDayRecordService {
 
         const goalStatuses = await this.dayRecordRepository.getDayRecordGoalInstancesWithGoal(dayRecord.id);
 
-        // A goal is "added/updated" on this day if its active period began within the day.
+        // A goal is "added/updated" on this day if its active period began within
+        // the day, taken as the half-open `[dayStart, nextDayStart)`.
         const dayStart = date.startOf("day").toSeconds();
-        const dayEnd = date.endOf("day").toSeconds();
+        const nextDayStart = date.startOf("day").plus({ days: 1 }).toSeconds();
 
         return {
             totalPercentage: Number(dayRecord.cached_percentage),
@@ -173,7 +174,7 @@ export class DayRecordService implements IDayRecordService {
                 overrideId: status.override_id,
                 overrideReason: status.override_reason,
                 goalAddedUpdated:
-                    status.period_start != null && status.period_start >= dayStart && status.period_start <= dayEnd,
+                    status.period_start != null && status.period_start >= dayStart && status.period_start < nextDayStart,
             })),
         };
     }
@@ -234,13 +235,11 @@ export class DayRecordService implements IDayRecordService {
 
         const timezones = await this.timezoneService.getTimezonesForDay(userId, isoDate);
 
-        let { dayStart, dayEnd } = getMultiTimezoneDayTimeStamps(date, timezones.StartTimeZoneName, timezones.EndTimeZoneName);
-        dayStart = Math.floor(dayStart);
-        dayEnd = Math.floor(dayEnd);
+        const { dayStart, nextDayStart } = getMultiTimezoneDayTimeStamps(date, timezones.StartTimeZoneName, timezones.EndTimeZoneName);
 
         const markIncompleteAsFail =
             date.setZone(timezones.EndTimeZoneName).endOf("day") > DateTime.now().setZone(timezones.EndTimeZoneName).startOf("day");
 
-        return await this.percentageService.calculateDayPercentageFromRange(userId, date, dayStart, dayEnd, markIncompleteAsFail);
+        return await this.percentageService.calculateDayPercentageFromRange(userId, date, dayStart, nextDayStart, markIncompleteAsFail);
     }
 }
