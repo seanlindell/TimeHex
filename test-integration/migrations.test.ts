@@ -6,7 +6,7 @@ import * as schema from "~~/shared/db/schema";
 import { createMigrationConnection, runMigrations } from "~~/shared/db/migrate";
 import { getDb } from "~~/shared/db";
 import { countRows, enumLabels, listIndexes, listTables, query } from "./helpers/database";
-import { createBucket, createTag, createUser } from "./helpers/factories";
+import { createBucket, createDayRecord, createGoal, createTag, createUser } from "./helpers/factories";
 
 /**
  * The database this file inspects was empty a moment ago: the run created it
@@ -124,6 +124,16 @@ describe("migrations", () => {
 		const user = await createUser();
 		const bucketId = await createBucket(user.id);
 		const tagId = await createTag(user.id);
+		const goalId = await createGoal(user.id, { bucketIds: [bucketId] });
+
+		// A cached report for the account, computed while the broken row was
+		// still in place. `day_records` is only recomputed when its percentage
+		// is missing, so repairing the entry underneath it has to drop the row.
+		const dayRecordId = await createDayRecord(user.id, { date: "2026-06-10", goalId, duration: 900 });
+
+		// A second account's cache, to show the invalidation is scoped.
+		const bystander = await createUser();
+		const bystanderRecordId = await createDayRecord(bystander.id, { date: "2026-06-10" });
 
 		await getDb().execute(sql`ALTER TABLE time_entries DROP CONSTRAINT time_entries_start_before_end`);
 
@@ -161,6 +171,16 @@ describe("migrations", () => {
 
 			// The row that was already fine is untouched.
 			expect(await countRows(sql`SELECT COUNT(*) AS count FROM time_entries WHERE id = ${valid!.id}`)).toBe(1);
+
+			// The cache built on the broken duration is gone, so the next read
+			// recomputes it rather than serving the old number for good.
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE id = ${dayRecordId}`)).toBe(0);
+			expect(
+				await countRows(sql`SELECT COUNT(*) AS count FROM day_record_goal_instances WHERE day_record_id = ${dayRecordId}`),
+			).toBe(0);
+
+			// An account that had no broken entries keeps its cache.
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE id = ${bystanderRecordId}`)).toBe(1);
 		}
 		finally {
 			// Restore it however the assertions went, so the rest of the run

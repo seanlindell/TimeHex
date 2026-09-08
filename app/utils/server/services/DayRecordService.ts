@@ -124,8 +124,16 @@ export class DayRecordService implements IDayRecordService {
         // midnight for anyone who has since travelled, blanking — and deleting
         // the cache for — the very day their first entry landed on.
         const zoneName = await this.timezoneService.getTimezoneNameAt(userId, firstEntryEnd);
+        const endedAt = DateTime.fromSeconds(firstEntryEnd, { zone: zoneName });
 
-        return DateTime.fromSeconds(firstEntryEnd, { zone: zoneName }).toISODate();
+        // Midnight belongs to the day it opens, so an entry ending exactly then
+        // finished in the day that just closed — the same rule the entry queries
+        // attribute by, and the day this one is therefore reportable on. Taking
+        // the raw ISO date would name the following day and blank the day the
+        // entry actually counts towards, cache and all.
+        const owningDay = endedAt.equals(endedAt.startOf("day")) ? endedAt.minus({ days: 1 }) : endedAt;
+
+        return owningDay.toISODate();
     }
 
     /**

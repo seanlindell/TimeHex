@@ -12,6 +12,13 @@
 -- right way round. Zero-length rows hold no time to preserve, so they go, along
 -- with their tag links. Both are reported first, so what changed can be
 -- reconstructed from the deploy log.
+--
+-- Repairing a row changes its duration, and `day_records` caches the
+-- percentages derived from it. That cache is only recomputed when a day's
+-- percentage is *missing*, so a stored number would otherwise keep reporting
+-- the broken duration for good. The affected accounts' cached days are dropped
+-- first, while the violations are still identifiable; an empty cache is
+-- correct and refills itself on the next read.
 DO $$
 DECLARE
 	"reversed" text;
@@ -39,6 +46,16 @@ BEGIN
 		RAISE WARNING 'Deleting zero-length time entries: %', "empty";
 	END IF;
 END $$;--> statement-breakpoint
+DELETE FROM "day_record_goal_instances"
+USING "day_records"
+WHERE "day_record_goal_instances"."day_record_id" = "day_records"."id"
+	AND "day_records"."user_id" IN (
+		SELECT DISTINCT "user_id" FROM "time_entries" WHERE "start_time" >= "end_time"
+	);--> statement-breakpoint
+DELETE FROM "day_records"
+WHERE "user_id" IN (
+	SELECT DISTINCT "user_id" FROM "time_entries" WHERE "start_time" >= "end_time"
+);--> statement-breakpoint
 UPDATE "time_entries"
 SET "start_time" = "end_time", "end_time" = "start_time"
 WHERE "start_time" > "end_time";--> statement-breakpoint

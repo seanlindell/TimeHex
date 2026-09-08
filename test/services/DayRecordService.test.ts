@@ -217,6 +217,21 @@ describe("DayRecordService", () => {
 			expect(result).toEqual(calcResult);
 		});
 
+		// The boundary between those two: an entry ending at exactly midnight
+		// finished in the day that just closed, and the entry queries count it
+		// there, so the cutoff has to name that day and not the one opening.
+		it("reports the day that closed when the first entry ends exactly at midnight", async () => {
+			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(day("2026-06-10").toSeconds());
+			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
+			vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
+			vi.mocked(dayRecordRepository.createDayRecord).mockResolvedValue(600);
+
+			const result = await service.getDayRecord(7, day("2026-06-09"));
+
+			expect(result).toEqual(calcResult);
+			expect(dayRecordRepository.deleteDayRecord).not.toHaveBeenCalled();
+		});
+
 		it("keeps the day an overnight entry started on blank, since it is scored against the day it ended", async () => {
 			// Ends 00:30 on the 10th, so the 9th holds none of it.
 			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(day("2026-06-10").plus({ minutes: 30 }).toSeconds());
