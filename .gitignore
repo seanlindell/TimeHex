@@ -39,6 +39,9 @@ keys
 # Claude
 .claude
 
+# Agent scratch notes (todo/lessons)
+.ai
+
 # Xcode (ios/)
 xcuserdata/
 *.xcuserstate

@@ -136,6 +136,31 @@ pnpm preview    # preview the build locally
 See the [Nuxt deployment docs](https://nuxt.com/docs/getting-started/deployment)
 for hosting options. Deploys apply pending migrations automatically on boot.
 
+### Running behind a reverse proxy
+
+TimeHex rate-limits and logs authentication abuse by **client IP**. By default
+it trusts only the direct socket peer, so a directly-exposed instance is safe
+out of the box: a client cannot dodge a rate limit (or forge a security-log
+entry) by setting its own `X-Forwarded-For` header.
+
+If you run TimeHex behind a reverse proxy (nginx, Caddy, Traefik, a cloud load
+balancer, Cloudflare, …), the direct peer is the proxy, so you must tell TimeHex
+which peers are trusted before it will believe the forwarded client IP. Set
+`TRUSTED_PROXIES` to the proxy's IP, a CIDR range, or a preset. Forwarded headers
+are still ignored from any peer not on this list.
+
+| Deployment | Setting |
+|---|---|
+| Proxy on the same Docker / private network | `TRUSTED_PROXIES="uniquelocal"` (or `private`, which also covers loopback) |
+| A single known proxy | `TRUSTED_PROXIES="10.0.0.5"` or a CIDR like `10.0.0.0/24` |
+| Cloud load balancer (unknown/rotating IP) as the only ingress | `TRUSTED_PROXIES="*"` — trusts the single nearest hop, reading only the IP the balancer appended |
+| Cloudflare | `TRUSTED_PROXY_HEADER="cf-connecting-ip"` **and** trust Cloudflare's ranges (or your tunnel origin) in `TRUSTED_PROXIES` |
+
+`TRUSTED_PROXY_HEADER` defaults to `x-forwarded-for`; set it to a single-value
+provider header (`cf-connecting-ip`, `x-real-ip`, …) when your proxy uses one. It
+is honoured only once the peer is a trusted proxy. Leave both unset for a
+directly-exposed instance.
+
 ### Accessing the remote database
 
 When connecting to the production Postgres directly, SSH onto the server and
