@@ -24,7 +24,9 @@ export default defineEventHandler(async (event): Promise<HourlyHeatmapView> => {
   const { StartTimeZoneName: zone } = await timezoneService.getTimezonesForDay(user.id, start);
 
   const startTime = DateTime.fromISO(start, { zone }).startOf("day");
-  const endTime = DateTime.fromISO(end, { zone }).endOf("day");
+  // Exclusive upper bound: the first instant after the last requested day,
+  // matching the half-open `[start, end)` convention the entry reads use.
+  const endTime = DateTime.fromISO(end, { zone }).startOf("day").plus({ days: 1 });
 
   if (!startTime.isValid || !endTime.isValid) {
     return emptyHeatmap;

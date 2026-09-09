@@ -341,6 +341,25 @@ describe("FlowService", () => {
 			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
 		});
 
+		// #161: a split point outside the running flow banks a stretch that runs
+		// backwards or occupies no time at all.
+		it("refuses a split point at or before the flow start", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: 1000 }));
+
+			expect(await service.splitFlow(7, { splitTimestamp: 1000 })).toBe(false);
+			expect(await service.splitFlow(7, { splitTimestamp: 900 })).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+		});
+
+		it("refuses a split point in the future", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: 1000 }));
+
+			expect(await service.splitFlow(7, { splitTimestamp: NOW_S + 60 })).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+		});
+
 		it("derives the split point from splitTimeAgo when no timestamp is given", async () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, time_bucket_id: 5 }));
 			vi.mocked(entryRepository.createEntry).mockResolvedValue(60);
@@ -352,6 +371,41 @@ describe("FlowService", () => {
 			);
 			// No new bucket resolved → keep the existing one.
 			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, expect.objectContaining({ time_bucket_id: 5, start_time: NOW_S - 300 }));
+		});
+	});
+
+	describe("future transition timestamps", () => {
+		// #161: a flow that has not started yet cannot be running, and its start
+		// would sit ahead of the moment the next transition banks it at.
+		it("refuses to start a flow in the future", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
+
+			expect(await service.newFlow(7, { timeBucketId: 5, startTime: NOW_S + 60 })).toBe(false);
+			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+		});
+
+		it("refuses to move a flow's start into the future", async () => {
+			expect(await service.replaceFlow(7, { timeBucketId: 5, startTime: NOW_S + 60 })).toBe(false);
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
+		});
+
+		it("still accepts a start time of exactly now", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
+
+			expect(await service.newFlow(7, { timeBucketId: 5, startTime: NOW_S })).toBe(true);
+			expect(flowRepository.createFlow).toHaveBeenCalledWith(expect.objectContaining({ start_time: NOW_S }));
+		});
+
+		// A flow whose start is already in the future can only come from data
+		// written before those guards existed. Stopping it must still clear the
+		// flow, but must not mint the backwards entry that would represent it.
+		it("stops a flow starting in the future without banking a backwards entry", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: NOW_S + 600 }));
+
+			expect(await service.stopFlow(7)).toBe(true);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
 		});
 	});
 

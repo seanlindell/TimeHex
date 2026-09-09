@@ -1,5 +1,6 @@
 import { DateTime } from "luxon";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
+import type { Flow } from "~~/shared/types/repository/Flow";
 import type { IFlowService, FlowInput, SplitFlowInput, FlowTagInput } from "./interfaces/IFlowService";
 import { FlowAlreadyRunningError, type IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
@@ -91,8 +92,49 @@ export class FlowService implements IFlowService {
         return databaseTags.length === tagIds.length;
     }
 
+    /** Whole seconds since the epoch — the unit every flow and entry timestamp uses. */
+    private nowSeconds(): number {
+        return Math.floor(Date.now() / 1000);
+    }
+
+    /**
+     * Banks the elapsed part of `flow` as a finished entry ending at `endTime`,
+     * carrying the flow's tags onto it. Shared by every transition that closes
+     * a running flow: start-a-new-one, split and stop.
+     *
+     * A flow whose start is not before `endTime` has no elapsed time to bank,
+     * so nothing is written: a transition must never mint an entry that runs
+     * backwards or occupies no time. Every duration downstream — bucket totals,
+     * goal percentages, the day-record cache — is `end_time - start_time`, so
+     * one such row poisons all of them, and `time_entries_start_before_end`
+     * would refuse it anyway. The transition itself still proceeds; refusing it
+     * would strand a flow the account can no longer clear.
+     */
+    private async bankFlowAsEntry(userId: number, flow: Flow, endTime: number): Promise<void> {
+        if (endTime <= flow.start_time) return;
+
+        const flowTags = await this.tagRepository.getFlowTagsByFlowId(flow.id);
+
+        const newEntryId = await this.entryRepository.createEntry({
+            user_id: userId,
+            time_bucket_id: flow.time_bucket_id,
+            description: flow.description,
+            start_time: flow.start_time,
+            end_time: endTime,
+        });
+
+        if (flowTags.length > 0) {
+            await this.tagRepository.createEntryTags(newEntryId, flowTags.map((flowTag) => flowTag.tag_id));
+        }
+    }
+
     async newFlow(userId: number, input: FlowInput): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
+
+        // A flow that has not started yet cannot be running, and its start would
+        // sit ahead of the moment it is later banked at — the negative-duration
+        // entry this guard exists to prevent.
+        if (input.startTime != null && input.startTime > this.nowSeconds()) return false;
 
         const resolvedBucketId = await this.resolveOwnedBucketId(userId, input.timeBucketId, input.code);
         if (resolvedBucketId == null) return false;
@@ -107,25 +149,13 @@ export class FlowService implements IFlowService {
                 const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
 
                 if (currentFlow != null) {
-                    const currentFlowTags = await this.tagRepository.getFlowTagsByFlowId(currentFlow.id);
-
-                    const newEntryId = await this.entryRepository.createEntry({
-                        user_id: userId,
-                        time_bucket_id: currentFlow.time_bucket_id,
-                        description: currentFlow.description,
-                        start_time: currentFlow.start_time,
-                        end_time: Math.floor(Date.now() / 1000),
-                    });
+                    await this.bankFlowAsEntry(userId, currentFlow, this.nowSeconds());
 
                     await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
 
-                    if (currentFlowTags.length > 0) {
-                        await this.tagRepository.createEntryTags(newEntryId, currentFlowTags.map((flowTag) => flowTag.tag_id));
-                    }
-
                     await this.flowRepository.updateFlow(currentFlow.id, {
                         description: input.description ?? "",
-                        start_time: input.startTime ?? Math.floor(Date.now() / 1000),
+                        start_time: input.startTime ?? this.nowSeconds(),
                         time_bucket_id: resolvedBucketId,
                     });
 
@@ -140,7 +170,7 @@ export class FlowService implements IFlowService {
                     user_id: userId,
                     time_bucket_id: resolvedBucketId,
                     description: input.description ?? "",
-                    start_time: input.startTime ?? Math.floor(Date.now() / 1000),
+                    start_time: input.startTime ?? this.nowSeconds(),
                 });
 
                 if (input.newTags != null && input.newTags.length > 0) {
@@ -162,6 +192,9 @@ export class FlowService implements IFlowService {
 
     async replaceFlow(userId: number, input: FlowInput): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
+
+        // Same rule as `newFlow`: a running flow cannot start in the future.
+        if (input.startTime != null && input.startTime > this.nowSeconds()) return false;
 
         const resolvedBucketId = await this.resolveOwnedBucketId(userId, input.timeBucketId, input.code);
         if (resolvedBucketId == null) return false;
@@ -231,37 +264,35 @@ export class FlowService implements IFlowService {
             }
         }
 
-        const splitPoint = input.splitTimestamp ?? Math.floor(Date.now() / 1000) - (input.splitTimeAgo ?? 0);
+        const splitPoint = input.splitTimestamp ?? this.nowSeconds() - (input.splitTimeAgo ?? 0);
 
-        await this.transactionManager.run(async () => {
+        // A split in the future would restart the flow at a start time that has
+        // not happened yet; the next transition then banks it backwards.
+        if (splitPoint > this.nowSeconds()) return false;
+
+        return await this.transactionManager.run(async () => {
             // Under the lock, so two splits arriving together cannot both bank
             // the stretch up to the split point.
             const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
 
-            if (currentFlow == null) return;
+            if (currentFlow == null) return true;
 
-            const currentFlowTags = await this.tagRepository.getFlowTagsByFlowId(currentFlow.id);
+            // The split point has to fall strictly inside the running flow, for
+            // the reason `EntryService.splitEntry` requires the same: on or
+            // before the start, the banked half runs backwards or occupies no
+            // time at all.
+            if (splitPoint <= currentFlow.start_time) return false;
 
-            const newEntryId = await this.entryRepository.createEntry({
-                user_id: userId,
-                time_bucket_id: currentFlow.time_bucket_id,
-                description: currentFlow.description,
-                start_time: currentFlow.start_time,
-                end_time: splitPoint,
-            });
-
-            if (currentFlowTags.length > 0) {
-                await this.tagRepository.createEntryTags(newEntryId, currentFlowTags.map((flowTag) => flowTag.tag_id));
-            }
+            await this.bankFlowAsEntry(userId, currentFlow, splitPoint);
 
             await this.flowRepository.updateFlow(currentFlow.id, {
                 description: input.description ?? null,
                 start_time: splitPoint,
                 time_bucket_id: resolvedBucketId ?? currentFlow.time_bucket_id,
             });
-        });
 
-        return true;
+            return true;
+        });
     }
 
     async stopFlow(userId: number): Promise<boolean> {
@@ -273,19 +304,7 @@ export class FlowService implements IFlowService {
 
             if (currentFlow == null) return false;
 
-            const currentFlowTags = await this.tagRepository.getFlowTagsByFlowId(currentFlow.id);
-
-            const newEntryId = await this.entryRepository.createEntry({
-                user_id: userId,
-                time_bucket_id: currentFlow.time_bucket_id,
-                description: currentFlow.description,
-                start_time: currentFlow.start_time,
-                end_time: Math.floor(Date.now() / 1000),
-            });
-
-            if (currentFlowTags.length > 0) {
-                await this.tagRepository.createEntryTags(newEntryId, currentFlowTags.map((flowTag) => flowTag.tag_id));
-            }
+            await this.bankFlowAsEntry(userId, currentFlow, this.nowSeconds());
 
             await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
             await this.flowRepository.deleteCurrentFlow(userId);

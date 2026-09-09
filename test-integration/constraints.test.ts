@@ -3,7 +3,7 @@ import { getDb } from "~~/shared/db";
 import { sql } from "drizzle-orm";
 import { apiKeys, settings, timeBuckets, timeEntries, timeZones, users } from "~~/shared/db/schema";
 import { expectDatabaseError, query } from "./helpers/database";
-import { createBucket, createUser, timezoneIdFor } from "./helpers/factories";
+import { createBucket, createEntry, createUser, timezoneIdFor } from "./helpers/factories";
 
 /**
  * The rules the database enforces on its own.
@@ -141,6 +141,48 @@ describe("database constraints", () => {
 			);
 
 			expect(error.code).toBe("23502");
+		});
+
+		// A duration is `end_time - start_time` everywhere it is summed, so a
+		// reversed or empty row silently subtracts from bucket totals and goal
+		// percentages. The services refuse these on every write path; the check
+		// constraint is what stops one arriving by any other route.
+		it("refuses an entry whose start is after its end", async () => {
+			const user = await createUser();
+			const bucketId = await createBucket(user.id);
+
+			const error = await expectDatabaseError(async () =>
+				getDb().execute(
+					sql`INSERT INTO time_entries (user_id, time_bucket_id, start_time, end_time) VALUES (${user.id}, ${bucketId}, 2000, 1000)`,
+				),
+			);
+
+			expect(error.code).toBe("23514");
+		});
+
+		it("refuses a zero-length entry", async () => {
+			const user = await createUser();
+			const bucketId = await createBucket(user.id);
+
+			const error = await expectDatabaseError(async () =>
+				getDb().execute(
+					sql`INSERT INTO time_entries (user_id, time_bucket_id, start_time, end_time) VALUES (${user.id}, ${bucketId}, 1000, 1000)`,
+				),
+			);
+
+			expect(error.code).toBe("23514");
+		});
+
+		it("refuses to update a valid entry into a reversed one", async () => {
+			const user = await createUser();
+			const bucketId = await createBucket(user.id);
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1000, endTime: 2000 });
+
+			const error = await expectDatabaseError(async () =>
+				getDb().execute(sql`UPDATE time_entries SET end_time = 500 WHERE id = ${entryId}`),
+			);
+
+			expect(error.code).toBe("23514");
 		});
 
 		it("refuses a value outside the entry split enum", async () => {

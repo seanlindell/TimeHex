@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { DateTime } from "luxon";
 import { GoalService } from "~~/app/utils/server/services/GoalService";
 import {
 	mockGoalRepository,
@@ -100,7 +101,7 @@ describe("GoalService", () => {
 		});
 
 		it("marks a goal complete when the summed duration falls within the all-days range", async () => {
-			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesByEndTimeRange).mockResolvedValue([
 				{ id: 1, time_bucket_id: 10, user_id: 7, start_time: 0, end_time: 150, description: null },
 			]);
 			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
@@ -115,7 +116,7 @@ describe("GoalService", () => {
 		});
 
 		it("marks a goal over when the summed duration exceeds the maximum", async () => {
-			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesByEndTimeRange).mockResolvedValue([
 				{ id: 1, time_bucket_id: 10, user_id: 7, start_time: 0, end_time: 300, description: null },
 			]);
 			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
@@ -129,7 +130,7 @@ describe("GoalService", () => {
 		});
 
 		it("marks a goal incomplete when below the minimum", async () => {
-			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesByEndTimeRange).mockResolvedValue([
 				{ id: 1, time_bucket_id: 10, user_id: 7, start_time: 0, end_time: 50, description: null },
 			]);
 			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
@@ -144,7 +145,7 @@ describe("GoalService", () => {
 		it("uses a goal override's window for today and surfaces it on the view", async () => {
 			// 300s would be "over" the goal's [100, 200] range, but today's override
 			// widens the window to [100, 400] → complete.
-			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesByEndTimeRange).mockResolvedValue([
 				{ id: 1, time_bucket_id: 10, user_id: 7, start_time: 0, end_time: 300, description: null },
 			]);
 			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
@@ -168,7 +169,7 @@ describe("GoalService", () => {
 		});
 
 		it("includes the running flow's elapsed time in the goal sum", async () => {
-			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([]);
+			vi.mocked(entryRepository.getEntriesByEndTimeRange).mockResolvedValue([]);
 			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue({
 				id: 99,
 				user_id: 7,
@@ -188,7 +189,7 @@ describe("GoalService", () => {
 		});
 
 		it("flags a goal whose active period began today as added/updated", async () => {
-			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([]);
+			vi.mocked(entryRepository.getEntriesByEndTimeRange).mockResolvedValue([]);
 			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
 				buildFullTimeGoal({ id: 1, bucketIds: [10], periodStart: NOW_S }),
 			]);
@@ -199,7 +200,7 @@ describe("GoalService", () => {
 		});
 
 		it("leaves a goal whose period began on an earlier day unflagged", async () => {
-			vi.mocked(entryRepository.getEntriesAfterEndTime).mockResolvedValue([]);
+			vi.mocked(entryRepository.getEntriesByEndTimeRange).mockResolvedValue([]);
 			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
 				buildFullTimeGoal({ id: 1, bucketIds: [10], periodStart: NOW_S - 86_400 }),
 			]);
@@ -207,6 +208,45 @@ describe("GoalService", () => {
 			const result = await service.getProgress(7);
 
 			expect(result[0]!.GoalAddedUpdated).toBe(false);
+		});
+
+		// The bug: an end boundary was computed and then never used — the query
+		// asked only for entries ending after the start of today, so an entry
+		// logged against a future date counted towards today's progress.
+		it("asks for today's entries bounded at both ends, in the account timezone", async () => {
+			vi.mocked(entryRepository.getEntriesByEndTimeRange).mockResolvedValue([]);
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([]);
+
+			await service.getProgress(7);
+
+			const today = DateTime.fromMillis(NOW_MS).setZone("America/New_York");
+			const dayStart = Math.floor(today.startOf("day").toSeconds());
+			const nextDayStart = Math.floor(today.startOf("day").plus({ days: 1 }).toSeconds());
+
+			expect(entryRepository.getEntriesByEndTimeRange).toHaveBeenCalledWith(7, dayStart, nextDayStart);
+		});
+
+		it("counts only the part of a flow started yesterday that falls inside today", async () => {
+			const dayStart = Math.floor(
+				DateTime.fromMillis(NOW_MS).setZone("America/New_York").startOf("day").toSeconds(),
+			);
+
+			vi.mocked(entryRepository.getEntriesByEndTimeRange).mockResolvedValue([]);
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue({
+				id: 99,
+				user_id: 7,
+				time_bucket_id: 10,
+				description: null,
+				start_time: dayStart - 3_600,
+			});
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, bucketIds: [10], ranges: [{ minimum: 60, maximum: 86_400, time_type: "all_days" }] }),
+			]);
+
+			const result = await service.getProgress(7);
+
+			// The hour before midnight belongs to yesterday, not to today.
+			expect(result[0]!.Duration).toBe(NOW_S - dayStart);
 		});
 	});
 

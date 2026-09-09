@@ -1,10 +1,28 @@
-import { eq, and, or, gt, lt, asc, count, min, ilike, inArray, sql, type SQL } from "drizzle-orm";
+import { eq, and, or, gt, gte, lt, lte, asc, count, min, ilike, inArray, sql, type SQL } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { timeEntries, timeBuckets, entryTags } from "~~/shared/db/schema";
 import type { IEntryRepository, EntryWithBucket, EntrySearchFilters } from "./interfaces/IEntryRepository";
 import type { Entry } from "~~/shared/types/repository/Entry";
 import type { bucketTotalType } from "~~/shared/types/bucketTotal.interface";
 
+/**
+ * How a day owns an entry, applied by every read below.
+ *
+ * A day is `[dayStart, nextDayStart)` in the account timezone (see
+ * `singleDayTimeStamps`), and midnight belongs to the day it opens. So:
+ *
+ * - **By end time** — `(rangeStart, rangeEnd]`. An entry is owned by the day it
+ *   finished in, and one finishing exactly at midnight finished in the day that
+ *   just closed. The upper bound has to be inclusive for that: with `<` on both
+ *   sides an entry ending exactly on a boundary fell into neither day, and one
+ *   ending at 23:59:59 was dropped from its own day once the bound was the
+ *   floored `endOf("day")`.
+ * - **By start time** — `[rangeStart, rangeEnd)`. An entry starting exactly at
+ *   midnight is owned by the day that opens then.
+ *
+ * Either way consecutive days tile the timeline: every entry lands in exactly
+ * one of them, and none is counted twice.
+ */
 const entryWithBucketColumns = {
     id: timeEntries.id,
     start_time: timeEntries.start_time,
@@ -41,14 +59,15 @@ export class EntryRepository implements IEntryRepository {
         return entry.length > 0 ? entry[0]! : null;
     }
 
-    async getEntriesAfterEndTime(userId: number, endTime: number): Promise<Entry[]> {
+    async getEntriesByEndTimeRange(userId: number, startTime: number, endTime: number): Promise<Entry[]> {
         return await getDb()
             .select()
             .from(timeEntries)
             .where(
                 and(
                     eq(timeEntries.user_id, userId),
-                    gt(timeEntries.end_time, endTime),
+                    gt(timeEntries.end_time, startTime),
+                    lte(timeEntries.end_time, endTime),
                 ),
             );
     }
@@ -67,7 +86,7 @@ export class EntryRepository implements IEntryRepository {
                 and(
                     eq(timeEntries.user_id, userId),
                     gt(timeEntries.end_time, startTime),
-                    lt(timeEntries.end_time, endTime),
+                    lte(timeEntries.end_time, endTime),
                     gt(sql`${timeEntries.end_time} - ${timeEntries.start_time}`, minDuration),
                 ),
             )
@@ -102,7 +121,7 @@ export class EntryRepository implements IEntryRepository {
                 and(
                     eq(timeEntries.user_id, userId),
                     gt(timeEntries.end_time, rangeStart),
-                    lt(timeEntries.end_time, rangeEnd),
+                    lte(timeEntries.end_time, rangeEnd),
                 ),
             )
             .orderBy(asc(timeEntries.start_time));
@@ -116,7 +135,10 @@ export class EntryRepository implements IEntryRepository {
             .where(
                 and(
                     eq(timeEntries.user_id, userId),
-                    gt(timeEntries.start_time, rangeStart),
+                    // Inclusive: an entry starting at the first instant of the
+                    // day is that day's. The upper bound is the next day's
+                    // first instant, so it stays exclusive.
+                    gte(timeEntries.start_time, rangeStart),
                     lt(timeEntries.start_time, rangeEnd),
                 ),
             )
@@ -191,7 +213,7 @@ export class EntryRepository implements IEntryRepository {
                 and(
                     eq(timeEntries.user_id, userId),
                     gt(timeEntries.end_time, startTimestamp),
-                    lt(timeEntries.end_time, endTimestamp),
+                    lte(timeEntries.end_time, endTimestamp),
                 ),
             )
             .groupBy(timeEntries.time_bucket_id, timeBuckets.name, timeBuckets.code, timeBuckets.color)

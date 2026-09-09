@@ -46,14 +46,12 @@ export class PercentageService implements IPercentageService {
         const userTimezone = await this.settingsRepository.getUserTimezone(userId);
         const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
 
-        let { dayStart, dayEnd } = singleDayTimeStamps(date, finalTimeZone);
-        dayStart = Math.floor(dayStart);
-        dayEnd = Math.floor(dayEnd);
+        const { dayStart, nextDayStart } = singleDayTimeStamps(date, finalTimeZone);
 
         const markIncompleteAsFail =
             DateTime.now().setZone(finalTimeZone).startOf("day").toSeconds() > date.startOf("day").toSeconds();
 
-        const result = await this.calculateDayPercentageFromRange(userId, date, dayStart, dayEnd, markIncompleteAsFail);
+        const result = await this.calculateDayPercentageFromRange(userId, date, dayStart, nextDayStart, markIncompleteAsFail);
         return result.totalPercentage;
     }
 
@@ -61,14 +59,14 @@ export class PercentageService implements IPercentageService {
         userId: number,
         date: DateTime,
         dayStart: number,
-        dayEnd: number,
+        nextDayStart: number,
         markIncompleteAsFail: boolean,
     ): Promise<CalculatedDayPercentage> {
-        const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, dayEnd, 0);
+        const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, nextDayStart, 0);
 
         const dayOfWeek = date.weekday;
 
-        const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, Math.floor(date.endOf("day").toSeconds()));
+        const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
         const overridesByGoalId = await this.getOverridesByGoalId(timeGoalData.map((goal) => goal.id), date);
 
         const goalStatuses: CalculatedDayPercentage["goalStatuses"] = [];
@@ -90,7 +88,7 @@ export class PercentageService implements IPercentageService {
             // A goal is "added/updated" on the day its active period begins: both
             // creating and updating a goal start a fresh period at that moment.
             const goalAddedUpdated = timeGoal.timeGoalPeriods.some(
-                (period) => period.start_time >= dayStart && period.start_time <= dayEnd,
+                (period) => period.start_time >= dayStart && period.start_time < nextDayStart,
             );
 
             let goalStatus = "incomplete";
@@ -183,12 +181,10 @@ export class PercentageService implements IPercentageService {
         const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
         const date = DateTime.now().setZone(finalTimeZone);
 
-        let { dayStart, dayEnd } = singleDayTimeStamps(date, finalTimeZone);
-        dayStart = Math.floor(dayStart);
-        dayEnd = Math.floor(dayEnd);
+        const { dayStart, nextDayStart } = singleDayTimeStamps(date, finalTimeZone);
 
         // The day is still in progress, so incomplete goals stay incomplete (not failed).
-        const { goalStatuses } = await this.calculateDayPercentageFromRange(userId, date, dayStart, dayEnd, false);
+        const { goalStatuses } = await this.calculateDayPercentageFromRange(userId, date, dayStart, nextDayStart, false);
 
         return goalStatuses.map((goal) => ({
             goalId: goal.goalId,
@@ -212,9 +208,7 @@ export class PercentageService implements IPercentageService {
         const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
         const date = DateTime.now().setZone(finalTimeZone);
 
-        let { dayStart, dayEnd } = singleDayTimeStamps(date, finalTimeZone);
-        dayStart = Math.floor(dayStart);
-        dayEnd = Math.floor(dayEnd);
+        const { dayStart, nextDayStart } = singleDayTimeStamps(date, finalTimeZone);
 
         // Sample once per minute from the start of the day up to "now". Because the
         // per-minute spacing is uniform, the chart's index-based x-axis reads as a
@@ -222,13 +216,10 @@ export class PercentageService implements IPercentageService {
         // "spike down" we want when a capped goal goes overtime.
         const SAMPLE_SECONDS = 60;
         const nowSec = Math.floor(date.toSeconds());
-        const endSec = Math.min(nowSec, dayEnd);
+        const endSec = Math.min(nowSec, nextDayStart);
 
-        const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, dayEnd, 0);
-        const timeGoalData = await this.goalService.getActiveGoalsWithRelations(
-            userId,
-            Math.floor(date.endOf("day").toSeconds()),
-        );
+        const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, nextDayStart, 0);
+        const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
         const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
         const calculationType = userSettings?.goal_percentage_calculation_type ?? null;
 

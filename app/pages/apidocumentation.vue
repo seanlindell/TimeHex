@@ -572,7 +572,7 @@
 				</div>
 				<div class="px-4 py-3 space-y-3">
 					<p class="text-sm text-gray-600 dark:text-gray-400">Get today's goal progress</p>
-					<p class="text-sm text-gray-500 dark:text-gray-400">Returns all active goals with today's accumulated duration and status. Includes the running flow in totals.</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400">Returns all active goals with today's accumulated duration and status, bounded to the current day in your timezone setting — entries dated in the future do not count towards it. Includes the running flow in totals, counting only the part of it that falls inside today.</p>
 					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
 					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ goalProgressShape }}[]</pre>
 				</div>
@@ -944,7 +944,7 @@ const entrySummaryQuery = `{
 
 const entryCreateShape = `{
   timeBucketId: number
-  startTime: number          // Unix timestamp (seconds)
+  startTime: number          // Unix timestamp (seconds); must be before endTime
   endTime: number            // Unix timestamp (seconds)
   description?: string
   newTags?: number[]         // Tag IDs
@@ -954,14 +954,14 @@ const entryEditShape = `{
   id: number
   description?: string
   timeBucketId?: number
-  startTime?: number        // Unix timestamp (seconds)
+  startTime?: number        // Unix timestamp (seconds); the resulting start must stay before the resulting end
   endTime?: number          // Unix timestamp (seconds)
   newTags: number[]         // Tag IDs; replaces all existing tags
 }`;
 
 const entrySplitShape = `{
   id: number
-  splitTimestamp: number    // Unix timestamp to split at (seconds)
+  splitTimestamp: number    // Unix timestamp to split at (seconds); must fall strictly inside the entry
   firstTimeBucketId?: number   // Defaults to original bucket
   secondTimeBucketId?: number  // Defaults to original bucket
   firstDescription?: string    // Defaults to original description
@@ -1000,7 +1000,7 @@ const flowNewShape = `{
   timeBucketId?: number     // Required if code is omitted
   code?: string             // Bucket code; required if timeBucketId is omitted
   description?: string      // Defaults to empty string
-  startTime?: number        // Unix timestamp (seconds); defaults to now
+  startTime?: number        // Unix timestamp (seconds); defaults to now. Must not be in the future
   newTags?: number[]        // Tag IDs for the new flow
 }`;
 
@@ -1008,12 +1008,12 @@ const flowReplaceShape = `{
   timeBucketId?: number     // Required if code is omitted
   code?: string             // Bucket code; required if timeBucketId is omitted
   description?: string
-  startTime?: number        // Unix timestamp (seconds)
+  startTime?: number        // Unix timestamp (seconds); must not be in the future
   newTags?: number[]        // Replaces all existing flow tags when provided
 }`;
 
 const flowSplitShape = `{
-  splitTimestamp?: number   // Unix timestamp to split at (seconds)
+  splitTimestamp?: number   // Unix timestamp to split at (seconds); must fall after the flow start and not in the future
   splitTimeAgo?: number     // Seconds ago to split at (alternative to splitTimestamp)
   timeBucketId?: number     // New bucket for continuing flow; defaults to current
   code?: string             // Alternative to timeBucketId

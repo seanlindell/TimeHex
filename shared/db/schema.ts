@@ -1,6 +1,7 @@
 import {
 	bigint,
 	boolean,
+	check,
 	integer,
 	date,
 	jsonb,
@@ -12,6 +13,7 @@ import {
 	uniqueIndex,
 	text,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { relations } from "drizzle-orm/relations";
 import type { DashboardWidgetConfig } from "~~/shared/widgets/config";
 
@@ -118,6 +120,13 @@ export const timeEntries = pgTable("time_entries", {
 	// foreign keys on its own, so without this each of those is a sequential
 	// scan of every user's entries.
 	userIdEndTimeIdx: index("time_entries_user_id_end_time_idx").on(table.user_id, table.end_time),
+	// A finished entry always occupies time. Services check this on every write
+	// path, but the check is the backstop: a duration is `end_time -
+	// start_time`, so a reversed row silently subtracts from bucket totals,
+	// goal percentages and the day-record cache wherever it is summed. The
+	// running flow has no end time and lives in `time_flows`, so nothing
+	// legitimate is excluded.
+	startBeforeEnd: check("time_entries_start_before_end", sql`${table.start_time} < ${table.end_time}`),
 }));
 
 export const timeGoals = pgTable("time_goals", {

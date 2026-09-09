@@ -105,7 +105,7 @@ export function mockEntryRepository(): IEntryRepository {
 	return {
 		getEntryById: vi.fn(),
 		getEntryByIdUnscoped: vi.fn(),
-		getEntriesAfterEndTime: vi.fn(),
+		getEntriesByEndTimeRange: vi.fn(),
 		getEntriesWithBucketByEndTimeRange: vi.fn(),
 		getEntriesWithBucketEndingBetween: vi.fn(),
 		getEntriesWithBucketStartingBetween: vi.fn(),

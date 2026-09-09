@@ -124,8 +124,16 @@ export class DayRecordService implements IDayRecordService {
         // midnight for anyone who has since travelled, blanking — and deleting
         // the cache for — the very day their first entry landed on.
         const zoneName = await this.timezoneService.getTimezoneNameAt(userId, firstEntryEnd);
+        const endedAt = DateTime.fromSeconds(firstEntryEnd, { zone: zoneName });
 
-        return DateTime.fromSeconds(firstEntryEnd, { zone: zoneName }).toISODate();
+        // Midnight belongs to the day it opens, so an entry ending exactly then
+        // finished in the day that just closed — the same rule the entry queries
+        // attribute by, and the day this one is therefore reportable on. Taking
+        // the raw ISO date would name the following day and blank the day the
+        // entry actually counts towards, cache and all.
+        const owningDay = endedAt.equals(endedAt.startOf("day")) ? endedAt.minus({ days: 1 }) : endedAt;
+
+        return owningDay.toISODate();
     }
 
     /**
@@ -155,9 +163,10 @@ export class DayRecordService implements IDayRecordService {
 
         const goalStatuses = await this.dayRecordRepository.getDayRecordGoalInstancesWithGoal(dayRecord.id);
 
-        // A goal is "added/updated" on this day if its active period began within the day.
+        // A goal is "added/updated" on this day if its active period began within
+        // the day, taken as the half-open `[dayStart, nextDayStart)`.
         const dayStart = date.startOf("day").toSeconds();
-        const dayEnd = date.endOf("day").toSeconds();
+        const nextDayStart = date.startOf("day").plus({ days: 1 }).toSeconds();
 
         return {
             totalPercentage: Number(dayRecord.cached_percentage),
@@ -173,7 +182,7 @@ export class DayRecordService implements IDayRecordService {
                 overrideId: status.override_id,
                 overrideReason: status.override_reason,
                 goalAddedUpdated:
-                    status.period_start != null && status.period_start >= dayStart && status.period_start <= dayEnd,
+                    status.period_start != null && status.period_start >= dayStart && status.period_start < nextDayStart,
             })),
         };
     }
@@ -234,13 +243,11 @@ export class DayRecordService implements IDayRecordService {
 
         const timezones = await this.timezoneService.getTimezonesForDay(userId, isoDate);
 
-        let { dayStart, dayEnd } = getMultiTimezoneDayTimeStamps(date, timezones.StartTimeZoneName, timezones.EndTimeZoneName);
-        dayStart = Math.floor(dayStart);
-        dayEnd = Math.floor(dayEnd);
+        const { dayStart, nextDayStart } = getMultiTimezoneDayTimeStamps(date, timezones.StartTimeZoneName, timezones.EndTimeZoneName);
 
         const markIncompleteAsFail =
             date.setZone(timezones.EndTimeZoneName).endOf("day") > DateTime.now().setZone(timezones.EndTimeZoneName).startOf("day");
 
-        return await this.percentageService.calculateDayPercentageFromRange(userId, date, dayStart, dayEnd, markIncompleteAsFail);
+        return await this.percentageService.calculateDayPercentageFromRange(userId, date, dayStart, nextDayStart, markIncompleteAsFail);
     }
 }
