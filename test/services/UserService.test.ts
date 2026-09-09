@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { UserService } from "~~/app/utils/server/services/UserService";
+import {
+	UserService,
+	UNVERIFIED_ACCOUNT_LIFETIME_MS,
+	PURGE_BATCH_LIMIT,
+} from "~~/app/utils/server/services/UserService";
 import { DEFAULT_TIMEZONE_NAME } from "~~/app/utils/server/services/TimezoneService";
 import {
 	mockUserRepository,
@@ -38,6 +42,9 @@ import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/reposi
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 
+/** The instant every test in this file runs at, so `Date.now()` is assertable. */
+const NOW = new Date("2026-06-13T12:00:00.000Z").getTime();
+
 describe("UserService", () => {
 	let userRepository: IUserRepository;
 	let timezoneRepository: ITimezoneRepository;
@@ -59,7 +66,7 @@ describe("UserService", () => {
 
 	beforeEach(() => {
 		vi.useFakeTimers();
-		vi.setSystemTime(new Date("2026-06-13T12:00:00.000Z"));
+		vi.setSystemTime(NOW);
 		userRepository = mockUserRepository();
 		timezoneRepository = mockTimezoneRepository();
 		// A seeded database always knows the default zone; individual tests
@@ -114,6 +121,7 @@ describe("UserService", () => {
 		google_id: null,
 		apple_id: null,
 		suspended_until: null,
+		verification_email_sent_at: null,
 		...overrides,
 	});
 
@@ -126,6 +134,7 @@ describe("UserService", () => {
 		GoogleId: null,
 		AppleId: null,
 		SuspendedUntil: null,
+		VerificationEmailSentAt: null,
 	};
 
 	describe("getUserByEmail", () => {
@@ -709,4 +718,131 @@ describe("UserService", () => {
 			expect(outcome).toMatchObject({ Status: "ok", UserId: 8 });
 		});
 	});
+
+	describe("purgeStaleUnverifiedAccounts", () => {
+		/** Every account the scan hands back is still eligible when re-checked. */
+		function allStillEligible() {
+			vi.mocked(userRepository.lockPurgeableUnverifiedUser).mockResolvedValue(true);
+		}
+
+		it("asks for accounts created before the window, oldest first, a batch at a time", async () => {
+			vi.mocked(userRepository.getPurgeableUnverifiedUserIds).mockResolvedValue([]);
+
+			await service.purgeStaleUnverifiedAccounts();
+
+			// The window boundary: seven days before now, not now.
+			expect(userRepository.getPurgeableUnverifiedUserIds).toHaveBeenCalledWith(
+				NOW - UNVERIFIED_ACCOUNT_LIFETIME_MS,
+				PURGE_BATCH_LIMIT,
+			);
+		});
+
+		it("uses a caller-supplied window in place of the default", async () => {
+			vi.mocked(userRepository.getPurgeableUnverifiedUserIds).mockResolvedValue([]);
+
+			await service.purgeStaleUnverifiedAccounts(3 * 24 * 60 * 60 * 1000);
+
+			expect(userRepository.getPurgeableUnverifiedUserIds).toHaveBeenCalledWith(
+				NOW - 3 * 24 * 60 * 60 * 1000,
+				PURGE_BATCH_LIMIT,
+			);
+		});
+
+		it("deletes nothing and opens no transaction when no account is stale", async () => {
+			vi.mocked(userRepository.getPurgeableUnverifiedUserIds).mockResolvedValue([]);
+
+			expect(await service.purgeStaleUnverifiedAccounts()).toBe(0);
+			expect(transactionManager.run).not.toHaveBeenCalled();
+			expect(userRepository.deleteUserById).not.toHaveBeenCalled();
+		});
+
+		it("clears every table the account owns, exactly as deleteAccount does", async () => {
+			vi.mocked(userRepository.getPurgeableUnverifiedUserIds).mockResolvedValue([7]);
+			allStillEligible();
+
+			expect(await service.purgeStaleUnverifiedAccounts()).toBe(1);
+
+			// The same twenty-one calls deleteAccount makes — a purged account
+			// must not leave rows behind that a user-initiated deletion clears.
+			expect(tagRepository.deleteEntryTagsByUserId).toHaveBeenCalledWith(7);
+			expect(tagRepository.deleteFlowTagsByUserId).toHaveBeenCalledWith(7);
+			expect(tagRepository.deleteTagsByUserId).toHaveBeenCalledWith(7);
+			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
+			expect(entryRepository.deleteEntriesByUserId).toHaveBeenCalledWith(7);
+			expect(dayRecordRepository.deleteDayRecordGoalInstancesByUserId).toHaveBeenCalledWith(7);
+			expect(dayRecordRepository.deleteDayRecordsByUserId).toHaveBeenCalledWith(7);
+			expect(goalOverrideRepository.deleteOverridesByUserId).toHaveBeenCalledWith(7);
+			expect(goalRepository.deleteGoalRangesByUserId).toHaveBeenCalledWith(7);
+			expect(goalRepository.deleteGoalBucketsByUserId).toHaveBeenCalledWith(7);
+			expect(goalRepository.deleteGoalPeriodsByUserId).toHaveBeenCalledWith(7);
+			expect(goalRepository.deleteGoalsByUserId).toHaveBeenCalledWith(7);
+			expect(bucketRepository.deleteBucketsByUserId).toHaveBeenCalledWith(7);
+			expect(settingsRepository.deleteSettingsByUserId).toHaveBeenCalledWith(7);
+			expect(timezoneRepository.deleteTimezoneHistoryByUserId).toHaveBeenCalledWith(7);
+			expect(apiKeyRepository.deleteApiKeysByUserId).toHaveBeenCalledWith(7);
+			expect(emailVerificationTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+			expect(passwordResetTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+			expect(accountDeletionTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+			expect(dashboardWidgetRepository.deleteWidgetsByUserId).toHaveBeenCalledWith(7);
+			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);
+		});
+
+		it("gives each account its own transaction, so one failure keeps the rest", async () => {
+			vi.mocked(userRepository.getPurgeableUnverifiedUserIds).mockResolvedValue([7, 8, 9]);
+			allStillEligible();
+
+			expect(await service.purgeStaleUnverifiedAccounts()).toBe(3);
+
+			expect(transactionManager.run).toHaveBeenCalledTimes(3);
+			expect(userRepository.deleteUserById).toHaveBeenCalledTimes(3);
+		});
+
+		it("locks and re-checks each account before touching a single row of it", async () => {
+			const order: string[] = [];
+			vi.mocked(userRepository.getPurgeableUnverifiedUserIds).mockResolvedValue([7]);
+			vi.mocked(userRepository.lockPurgeableUnverifiedUser).mockImplementation(async () => {
+				order.push("lock");
+				return true;
+			});
+			vi.mocked(tagRepository.deleteEntryTagsByUserId).mockImplementation(async () => {
+				order.push("firstDelete");
+				return true;
+			});
+
+			await service.purgeStaleUnverifiedAccounts();
+
+			expect(order).toEqual(["lock", "firstDelete"]);
+			expect(userRepository.lockPurgeableUnverifiedUser).toHaveBeenCalledWith(
+				7,
+				NOW - UNVERIFIED_ACCOUNT_LIFETIME_MS,
+			);
+		});
+
+		it("leaves an account that verified between the scan and the delete alone", async () => {
+			// The re-check under the row lock is the whole defence against a user
+			// who confirms their email in the seconds the sweep is running.
+			vi.mocked(userRepository.getPurgeableUnverifiedUserIds).mockResolvedValue([7]);
+			vi.mocked(userRepository.lockPurgeableUnverifiedUser).mockResolvedValue(false);
+
+			expect(await service.purgeStaleUnverifiedAccounts()).toBe(0);
+
+			expect(userRepository.deleteUserById).not.toHaveBeenCalled();
+			expect(settingsRepository.deleteSettingsByUserId).not.toHaveBeenCalled();
+			expect(dashboardWidgetRepository.deleteWidgetsByUserId).not.toHaveBeenCalled();
+		});
+
+		it("counts only the accounts it actually deleted", async () => {
+			vi.mocked(userRepository.getPurgeableUnverifiedUserIds).mockResolvedValue([7, 8, 9]);
+			vi.mocked(userRepository.lockPurgeableUnverifiedUser)
+				.mockResolvedValueOnce(true)
+				.mockResolvedValueOnce(false)
+				.mockResolvedValueOnce(true);
+
+			expect(await service.purgeStaleUnverifiedAccounts()).toBe(2);
+
+			expect(userRepository.deleteUserById).toHaveBeenCalledTimes(2);
+			expect(userRepository.deleteUserById).not.toHaveBeenCalledWith(8);
+		});
+	});
+
 });

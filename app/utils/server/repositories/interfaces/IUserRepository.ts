@@ -43,6 +43,30 @@ export interface IUserRepository {
 
     getOtherUserByEmail(email: string, excludeUserId: number): Promise<User[]>;
 
+    /**
+     * The ids of accounts eligible for the stale-unverified sweep: still
+     * unverified, no OAuth identity, and sent a verification email before
+     * `sentBefore` (epoch ms). An account with no verification email
+     * outstanding is never returned, however old it is. Longest-waiting first,
+     * at most `limit` of them, so one sweep cannot try to delete an unbounded
+     * number of accounts in a single pass.
+     */
+    getPurgeableUnverifiedUserIds(sentBefore: number, limit: number): Promise<number[]>;
+
+    /**
+     * Re-checks that same predicate for one account and locks the row
+     * (`SELECT ... FOR UPDATE`) until the surrounding transaction ends, so an
+     * account that verifies between the scan and the delete is not deleted.
+     * False means the account is no longer eligible (or is already gone).
+     */
+    lockPurgeableUnverifiedUser(userId: number, sentBefore: number): Promise<boolean>;
+
+    /**
+     * Writes the profile fields. The repository also clears
+     * `verification_email_sent_at` when the account is verified or its email
+     * changed, so a purge window is never inherited from a mail sent to an
+     * address the account no longer uses.
+     */
     updateUserProfile(
         userId: number,
         fields: Pick<User, "username" | "email" | "email_verified">,
@@ -57,6 +81,14 @@ export interface IUserRepository {
     tryClaimAppleId(userId: number, appleId: string): Promise<boolean>;
 
     setEmailVerified(userId: number, verified: boolean): Promise<boolean>;
+
+    /**
+     * Starts the purge clock: records that a verification email has just gone
+     * out to this account's address. Ignores an account that is already
+     * verified, so a mail crossing with the click cannot make a verified
+     * account purgeable. False when nothing was stamped.
+     */
+    markVerificationEmailSent(userId: number): Promise<boolean>;
 
     updatePassword(userId: number, password: string): Promise<boolean>;
 

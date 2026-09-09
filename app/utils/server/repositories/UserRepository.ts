@@ -1,4 +1,4 @@
-import { eq, and, or, not, isNull } from "drizzle-orm";
+import { eq, and, or, not, isNull, isNotNull, lt, asc, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
 import {
@@ -109,13 +109,60 @@ export class UserRepository implements IUserRepository {
             );
     }
 
+    /**
+     * The one predicate that decides whether an account may be purged. Both the
+     * scan and the re-check under lock build their WHERE clause from it, so the
+     * two cannot drift apart and start disagreeing about who is eligible.
+     */
+    private purgeableUnverified(sentBefore: number) {
+        return and(
+            eq(users.email_verified, false),
+            isNotNull(users.verification_email_sent_at),
+            isNull(users.google_id),
+            isNull(users.apple_id),
+            lt(users.verification_email_sent_at, sentBefore),
+        );
+    }
+
+    async getPurgeableUnverifiedUserIds(sentBefore: number, limit: number): Promise<number[]> {
+        const rows = await getDb()
+            .select({ id: users.id })
+            .from(users)
+            .where(this.purgeableUnverified(sentBefore))
+            .orderBy(asc(users.verification_email_sent_at))
+            .limit(limit);
+
+        return rows.map((row) => row.id);
+    }
+
+    async lockPurgeableUnverifiedUser(userId: number, sentBefore: number): Promise<boolean> {
+        const rows = await getDb()
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.id, userId), this.purgeableUnverified(sentBefore)))
+            .for("update");
+
+        return rows.length > 0;
+    }
+
     async updateUserProfile(
         userId: number,
         fields: Pick<User, "username" | "email" | "email_verified">,
     ): Promise<boolean> {
         await getDb()
             .update(users)
-            .set(fields)
+            .set({
+                ...fields,
+                // Keep the clock only while the outstanding verification email
+                // still applies. A verified account has none, and an address
+                // change makes the last mail irrelevant — it went somewhere
+                // else — so the account waits for a new one rather than
+                // inheriting a window it never had a chance to use. The
+                // comparison sees the pre-update email, which is the point.
+                verification_email_sent_at: fields.email_verified
+                    ? null
+                    : sql`CASE WHEN ${users.email} = ${fields.email} THEN ${users.verification_email_sent_at} ELSE NULL END`,
+            })
             .where(eq(users.id, userId));
 
         return true;
@@ -183,10 +230,23 @@ export class UserRepository implements IUserRepository {
     async setEmailVerified(userId: number, verified: boolean): Promise<boolean> {
         await getDb()
             .update(users)
-            .set({ email_verified: verified })
+            // Verified or not, nothing is outstanding after this: verifying
+            // consumes the mail, and un-verifying means a new one has to be
+            // sent before the purge clock may start again.
+            .set({ email_verified: verified, verification_email_sent_at: null })
             .where(eq(users.id, userId));
 
         return true;
+    }
+
+    async markVerificationEmailSent(userId: number): Promise<boolean> {
+        const updated = await getDb()
+            .update(users)
+            .set({ verification_email_sent_at: Date.now() })
+            .where(and(eq(users.id, userId), eq(users.email_verified, false)))
+            .returning({ id: users.id });
+
+        return updated.length > 0;
     }
 
     async updatePassword(userId: number, password: string): Promise<boolean> {

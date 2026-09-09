@@ -71,6 +71,7 @@ export async function createUser(
 		password?: string | null;
 		googleId?: string | null;
 		appleId?: string | null;
+		verificationEmailSentAt?: number;
 	} = {},
 ): Promise<TestUser> {
 	const username = unique("user");
@@ -87,6 +88,10 @@ export async function createUser(
 			password: options.password ?? "not-a-real-hash",
 			google_id: options.googleId ?? null,
 			apple_id: options.appleId ?? null,
+			// Set by hand because these insert through Drizzle rather than
+			// through the repository that normally stamps it. A verified
+			// account can never carry one — a check constraint says so.
+			verification_email_sent_at: (options.emailVerified ?? true) ? null : (options.verificationEmailSentAt ?? null),
 		})
 		.returning({ id: users.id });
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { accountDeletionTokens, emailVerificationTokens, passwordResetTokens, userTimezoneHistory } from "~~/shared/db/schema";
-import { countRows } from "../helpers/database";
+import { countRows, query } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import {
 	createApiKey,
@@ -79,14 +79,14 @@ function everyTable(expected: number): Record<string, number> {
 }
 
 /** Fills in every table for one account, and returns the ids worth checking afterwards. */
-async function createFullyPopulatedAccount(): Promise<{
+async function createFullyPopulatedAccount(userOptions: Parameters<typeof createUser>[0] = {}): Promise<{
 	user: TestUser;
 	goalId: number;
 	bucketId: number;
 	entryId: number;
 	dayRecordId: number;
 }> {
-	const user = await createUser();
+	const user = await createUser(userOptions);
 	const bucketId = await createBucket(user.id);
 	const tagId = await createTag(user.id);
 	const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
@@ -168,5 +168,119 @@ describe("UserService.deleteAccount", () => {
 
 		const survivors = await remainingRowsByTable(bystander.user.id);
 		expect(Object.entries(survivors).filter(([, count]) => count === 0)).toEqual([]);
+	});
+});
+
+
+/**
+ * The stale-unverified sweep, end to end.
+ *
+ * `UserService.purgeStaleUnverifiedAccounts` deletes accounts nobody asked it
+ * to delete, so the two things worth proving against a real database are that
+ * it clears an eligible account as completely as `deleteAccount` does — the
+ * same twenty tables, in an order the foreign keys accept — and that it cannot
+ * reach an account it must never touch.
+ */
+describe("UserService.purgeStaleUnverifiedAccounts", () => {
+	const userService = resolve("userService");
+
+	const DAY_MS = 24 * 60 * 60 * 1000;
+	/** Old enough to be past any window these tests use. */
+	const longAgo = () => Date.now() - 30 * DAY_MS;
+
+	it("clears every table a stale unverified account owns", async () => {
+		const { user } = await createFullyPopulatedAccount({
+			emailVerified: false,
+			verificationEmailSentAt: longAgo(),
+		});
+
+		const before = await remainingRowsByTable(user.id);
+		expect(Object.entries(before).filter(([, count]) => count === 0)).toEqual([]);
+
+		expect(await userService.purgeStaleUnverifiedAccounts()).toBeGreaterThanOrEqual(1);
+
+		expect(await remainingRowsByTable(user.id)).toEqual(everyTable(0));
+	});
+
+	it("leaves verified, OAuth, never-mailed and freshly-mailed accounts untouched", async () => {
+		// Every exemption in one sweep, each with rows in every table, so a
+		// predicate that lost one of them fails here rather than in production.
+		const verified = await createFullyPopulatedAccount({ emailVerified: true });
+		const google = await createFullyPopulatedAccount({
+			emailVerified: false,
+			verificationEmailSentAt: longAgo(),
+			googleId: `purge-g-${Date.now()}`,
+		});
+		const apple = await createFullyPopulatedAccount({
+			emailVerified: false,
+			verificationEmailSentAt: longAgo(),
+			appleId: `purge-a-${Date.now()}`,
+		});
+		// Never sent a verification email: the instance had no email provider,
+		// or the send failed. It never had a chance to verify, so no age makes
+		// it eligible.
+		const neverMailed = await createFullyPopulatedAccount({ emailVerified: false });
+		const fresh = await createFullyPopulatedAccount({
+			emailVerified: false,
+			verificationEmailSentAt: Date.now(),
+		});
+
+		await userService.purgeStaleUnverifiedAccounts();
+
+		for (const survivor of [verified, google, apple, neverMailed, fresh]) {
+			const counts = await remainingRowsByTable(survivor.user.id);
+			expect(Object.entries(counts).filter(([, count]) => count === 0)).toEqual([]);
+		}
+	});
+
+	it("does not purge an established account that loses verification by changing its email", async () => {
+		// The reason the window runs from the verification email and not from
+		// signup. Changing your email clears `email_verified`
+		// (SettingsService.updateUserSettings), so a long-established account
+		// becomes unverified — and on a signup-anchored window it would already
+		// be years past it, and the very next sweep would delete an active
+		// account and everything in it.
+		const established = await createFullyPopulatedAccount({ emailVerified: true });
+
+		await resolve("settingsService").updateUserSettings(
+			{
+				id: established.user.id,
+				username: established.user.username,
+				email: established.user.email,
+				emailVerified: true,
+			},
+			{
+				username: established.user.username,
+				email: `changed-${established.user.id}@integration.test`,
+				timeZoneId: established.user.timezoneId,
+				entryFillType: "end_time",
+			},
+		);
+
+		// Unverified now, and with no verification email outstanding against the
+		// new address, so nothing for the sweep to count.
+		const [row] = await query<{ email_verified: boolean; verification_email_sent_at: string | null }>(
+			sql`SELECT email_verified, verification_email_sent_at FROM users WHERE id = ${established.user.id}`,
+		);
+		expect(row!.email_verified).toBe(false);
+		expect(row!.verification_email_sent_at).toBeNull();
+
+		await userService.purgeStaleUnverifiedAccounts();
+
+		const survivors = await remainingRowsByTable(established.user.id);
+		expect(Object.entries(survivors).filter(([, count]) => count === 0)).toEqual([]);
+	});
+
+	it("does not delete an account that is inside the window it is given", async () => {
+		// The window is the service's own, not the caller's idea of "old": a
+		// one-day sweep must not reach an account that signed up an hour ago.
+		const recent = await createFullyPopulatedAccount({
+			emailVerified: false,
+			verificationEmailSentAt: Date.now() - 60 * 60 * 1000,
+		});
+
+		await userService.purgeStaleUnverifiedAccounts(DAY_MS);
+
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM users WHERE id = ${recent.user.id}`)).toBe(1);
 	});
 });

@@ -127,6 +127,13 @@
       "when": 1788907087487,
       "tag": "0017_entry_start_before_end",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1788992756469,
+      "tag": "0018_track_verification_email_sent",
+      "breakpoints": true
     }
   ]
 }

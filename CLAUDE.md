@@ -273,7 +273,7 @@ When adding a feature, work bottom-up: add the repository method(s) → the serv
 
 - `app/` — Vue 3 frontend (pages, components, layouts, middleware, `app/utils/`) **and** the server-side repository/service layer under `app/utils/server/`
 - `server/api/` — backend REST endpoints (thin controllers that resolve services)
-- `server/plugins/` — Nitro boot plugins (`00.migrate.ts` runs migrations, `01.container.ts` attaches the DI container)
+- `server/plugins/` — Nitro boot plugins (`00.migrate.ts` runs migrations, `01.container.ts` attaches the DI container, `02.purgeUnverifiedAccounts.ts` sweeps stale unverified accounts once a day). Nitro does **not** wait for one plugin to finish before starting the next, so a plugin that queries the database has to allow for the migration not having run yet
 - `shared/` — code shared between frontend and backend:
   - `shared/db/schema.ts` — Drizzle ORM schema (single source of truth for DB)
   - `shared/injection/container.ts` — awilix DI container
@@ -337,6 +337,7 @@ integrations* after the table.
 | `NUXT_SESSION_PASSWORD` | Session encryption key (required) |
 | `RESEND_API_KEY` | Transactional email |
 | `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them |
+| `UNVERIFIED_ACCOUNT_PURGE_DAYS` | How long an account may leave a verification email unused before the daily sweep (`server/plugins/02.purgeUnverifiedAccounts.ts`) deletes it. Unset ⇒ 7 days; `0` ⇒ the sweep never runs. Verified accounts, accounts with a Google or Apple identity, and accounts never sent a verification email are exempt whatever this says (see *Optional integrations*) |
 | `TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs/presets (`loopback`, `linklocal`, `uniquelocal`, `private`) whose `X-Forwarded-For` is believed for client-IP resolution, or `*`/`all` to trust the single nearest hop (a sole-ingress load balancer of unknown IP). Unset ⇒ only the socket peer is trusted (safe for a direct deployment) |
 | `TRUSTED_PROXY_HEADER` | Header carrying the client IP; defaults to `x-forwarded-for`. Set to a single-value provider header (`cf-connecting-ip`, `x-real-ip`) behind such a proxy; honoured only when the peer is trusted |
 | `INVITATION_CODE` | Signup invitation code (invitation gating is currently commented out) |
@@ -358,7 +359,13 @@ integration is added.
 - **Email (`RESEND_API_KEY`)** — endpoints check `isEmailDeliveryConfigured()`
   and return an `ActionResult` explaining that email isn't configured; the two
   mail services also guard internally, because Resend's constructor throws
-  without a key. Signup still succeeds, leaving the account unverified.
+  without a key. Signup still succeeds, leaving the account unverified. The
+  stale-unverified-account sweep checks the same helper and stays switched off
+  when it's false: with no verification mail ever sent, every password account
+  on the instance is unverified and the sweep would empty the user table. The
+  sweep's clock is `users.verification_email_sent_at`, set only when a send
+  actually succeeds, so accounts from an unconfigured period stay exempt even
+  after a key is added — turning email on never retroactively condemns them.
 - **Turnstile** — treated as configured only when *both* keys are present.
   Endpoints call `verifyTurnstileIfConfigured()`, which passes when it isn't,
   so the forms stay submittable. Turnstile is an advisory filter; the rate

@@ -30,6 +30,33 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 
+/**
+ * How long an account may sit unverified before the sweep removes it.
+ *
+ * Seven days: long enough that a verification mail lost to a spam folder over a
+ * holiday weekend can still be found, short enough that the signup rate limit
+ * has something behind it. The verification mail is the only warning — a second
+ * "we are about to delete you" mail would need its own template and token, and
+ * would silently never arrive on an instance with no RESEND_API_KEY, which is
+ * exactly the instance whose accounts are unverified.
+ *
+ * Measured from `users.verification_email_sent_at` — when the verification
+ * email went out — rather than from signup, so the window is always time the
+ * user actually had to act on a message they were sent. An account that was
+ * never sent one, because delivery failed or the instance has no email
+ * provider, is never swept at all.
+ */
+export const UNVERIFIED_ACCOUNT_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * The most accounts one sweep will delete, oldest first. A backlog is worked
+ * through over consecutive sweeps rather than in one pass that holds the
+ * database busy for however long a bot run happened to be. Comfortably above
+ * what the 5/hour signup limit lets a handful of addresses produce in the day
+ * between two sweeps.
+ */
+export const PURGE_BATCH_LIMIT = 1000;
+
 interface UserServiceDependencies {
   userRepository: IUserRepository;
   timezoneRepository: ITimezoneRepository;
@@ -114,6 +141,7 @@ export class UserService implements IUserService {
             GoogleId: user.google_id,
             AppleId: user.apple_id,
             SuspendedUntil: user.suspended_until,
+            VerificationEmailSentAt: user.verification_email_sent_at,
         };
     }
 
@@ -436,32 +464,75 @@ export class UserService implements IUserService {
         };
     }
 
+    /**
+     * Every row the account owns, children before their parents so the foreign
+     * keys accept the order. Both deletion paths call this, so an account the
+     * sweep removes is cleared exactly as thoroughly as one the user deletes.
+     * Must be called inside a transaction.
+     */
+    private async deleteOwnedRows(userId: number): Promise<void> {
+        await this.tagRepository.deleteEntryTagsByUserId(userId);
+        await this.tagRepository.deleteFlowTagsByUserId(userId);
+        await this.tagRepository.deleteTagsByUserId(userId);
+        // A user only ever has one flow, so this clears them all.
+        await this.flowRepository.deleteCurrentFlow(userId);
+        await this.entryRepository.deleteEntriesByUserId(userId);
+        await this.dayRecordRepository.deleteDayRecordGoalInstancesByUserId(userId);
+        await this.dayRecordRepository.deleteDayRecordsByUserId(userId);
+        await this.goalOverrideRepository.deleteOverridesByUserId(userId);
+        await this.goalRepository.deleteGoalRangesByUserId(userId);
+        await this.goalRepository.deleteGoalBucketsByUserId(userId);
+        await this.goalRepository.deleteGoalPeriodsByUserId(userId);
+        await this.goalRepository.deleteGoalsByUserId(userId);
+        await this.bucketRepository.deleteBucketsByUserId(userId);
+        await this.settingsRepository.deleteSettingsByUserId(userId);
+        await this.timezoneRepository.deleteTimezoneHistoryByUserId(userId);
+        await this.apiKeyRepository.deleteApiKeysByUserId(userId);
+        await this.emailVerificationTokenRepository.deleteTokensByUserId(userId);
+        await this.passwordResetTokenRepository.deleteTokensByUserId(userId);
+        await this.accountDeletionTokenRepository.deleteTokensByUserId(userId);
+        await this.dashboardWidgetRepository.deleteWidgetsByUserId(userId);
+        await this.userRepository.deleteUserById(userId);
+    }
+
+    async purgeStaleUnverifiedAccounts(windowMs: number = UNVERIFIED_ACCOUNT_LIFETIME_MS): Promise<number> {
+        const sentBefore = Date.now() - windowMs;
+
+        const userIds = await this.userRepository.getPurgeableUnverifiedUserIds(
+            sentBefore,
+            PURGE_BATCH_LIMIT,
+        );
+
+        let deleted = 0;
+
+        // One transaction per account rather than one for the whole batch: a
+        // sweep that fails halfway still keeps the accounts it already removed,
+        // and no single transaction holds locks on hundreds of accounts.
+        for (const userId of userIds) {
+            const removed = await this.transactionManager.run(async () => {
+                // The scan above ran outside this transaction, so the account
+                // may have verified in between. Re-check under the row lock;
+                // this is the only thing standing between a user who verifies
+                // at the wrong moment and the loss of their account.
+                if (!(await this.userRepository.lockPurgeableUnverifiedUser(userId, sentBefore))) {
+                    return false;
+                }
+
+                await this.deleteOwnedRows(userId);
+                return true;
+            });
+
+            if (removed) deleted++;
+        }
+
+        return deleted;
+    }
+
     async deleteAccount(userId: number): Promise<boolean> {
         // Every row the user owns must disappear together — one transaction,
         // deleting children before their parents to satisfy FK constraints.
         await this.transactionManager.run(async () => {
-            await this.tagRepository.deleteEntryTagsByUserId(userId);
-            await this.tagRepository.deleteFlowTagsByUserId(userId);
-            await this.tagRepository.deleteTagsByUserId(userId);
-            // A user only ever has one flow, so this clears them all.
-            await this.flowRepository.deleteCurrentFlow(userId);
-            await this.entryRepository.deleteEntriesByUserId(userId);
-            await this.dayRecordRepository.deleteDayRecordGoalInstancesByUserId(userId);
-            await this.dayRecordRepository.deleteDayRecordsByUserId(userId);
-            await this.goalOverrideRepository.deleteOverridesByUserId(userId);
-            await this.goalRepository.deleteGoalRangesByUserId(userId);
-            await this.goalRepository.deleteGoalBucketsByUserId(userId);
-            await this.goalRepository.deleteGoalPeriodsByUserId(userId);
-            await this.goalRepository.deleteGoalsByUserId(userId);
-            await this.bucketRepository.deleteBucketsByUserId(userId);
-            await this.settingsRepository.deleteSettingsByUserId(userId);
-            await this.timezoneRepository.deleteTimezoneHistoryByUserId(userId);
-            await this.apiKeyRepository.deleteApiKeysByUserId(userId);
-            await this.emailVerificationTokenRepository.deleteTokensByUserId(userId);
-            await this.passwordResetTokenRepository.deleteTokensByUserId(userId);
-            await this.accountDeletionTokenRepository.deleteTokensByUserId(userId);
-            await this.dashboardWidgetRepository.deleteWidgetsByUserId(userId);
-            await this.userRepository.deleteUserById(userId);
+            await this.deleteOwnedRows(userId);
         });
 
         return true;

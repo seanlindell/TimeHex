@@ -35,7 +35,9 @@ describe("database constraints", () => {
 			// constraint is what turns the loser into a linking conflict rather
 			// than two accounts sharing one identity.
 			const error = await expectDatabaseError(async () =>
-				getDb().insert(users).values({ username: "second", email: `second-${googleId}@integration.test`, google_id: googleId }),
+				getDb()
+					.insert(users)
+					.values({ username: "second", email: `second-${googleId}@integration.test`, google_id: googleId }),
 			);
 
 			expect(error.code).toBe("23505");
@@ -46,7 +48,9 @@ describe("database constraints", () => {
 			await createUser({ appleId });
 
 			const error = await expectDatabaseError(async () =>
-				getDb().insert(users).values({ username: "second", email: `second-${appleId}@integration.test`, apple_id: appleId }),
+				getDb()
+					.insert(users)
+					.values({ username: "second", email: `second-${appleId}@integration.test`, apple_id: appleId }),
 			);
 
 			expect(error.code).toBe("23505");

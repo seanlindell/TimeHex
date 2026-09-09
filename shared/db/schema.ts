@@ -60,7 +60,24 @@ export const users = pgTable("users", {
 	// Enforced in authorizeRequest, so it stops both API keys and web sessions.
 	// A timestamp rather than a boolean so a suspension can lapse on its own.
 	suspended_until: bigint({ mode: "number" }),
-});
+	// Epoch ms a verification email was last sent to this account's current
+	// address, or null when none is outstanding. This is the clock the
+	// stale-unverified-account sweep runs on, and it starts at the send rather
+	// than at signup so that the window always measures how long the user has
+	// had a *chance* to verify. Null therefore means "never purgeable", which
+	// is what protects an account whose verification mail failed to send, one
+	// created while the instance had no email provider at all, and one that has
+	// just changed to an address nothing has been sent to yet.
+	verification_email_sent_at: bigint({ mode: "number" }),
+}, (table) => ({
+	// A verified account has nothing outstanding, so it can never carry a
+	// timestamp — which is the property that makes it impossible for the sweep
+	// to pick one up, enforced here rather than left to the queries.
+	noPendingVerificationWhenVerified: check(
+		"users_no_verification_email_when_verified",
+		sql`NOT (${table.email_verified} AND ${table.verification_email_sent_at} IS NOT NULL)`,
+	),
+}));
 
 export const apiKeys = pgTable("api_keys", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),

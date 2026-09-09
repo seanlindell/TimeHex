@@ -91,4 +91,17 @@ export interface IUserService {
 
   /** Permanently deletes the user and every row they own, in one transaction. */
   deleteAccount(userId: number): Promise<boolean>;
+
+  /**
+   * Deletes accounts that were sent a verification email more than `windowMs`
+   * ago (default `UNVERIFIED_ACCOUNT_LIFETIME_MS`) and still have not used it,
+   * each in its own transaction and each as completely as `deleteAccount`
+   * would. An account with no verification email outstanding — never sent one,
+   * or since changed its address — is not eligible at any age.
+   * Accounts that are verified or that have a Google or Apple identity are
+   * never touched — an Apple private-relay signup may legitimately never
+   * verify. At most `PURGE_BATCH_LIMIT` accounts per call; returns how many
+   * were deleted.
+   */
+  purgeStaleUnverifiedAccounts(windowMs?: number): Promise<number>;
 }

@@ -80,10 +80,26 @@ describe("EmailService", () => {
 			expect(sendMock).toHaveBeenCalledTimes(1);
 		});
 
+		it("starts the stale-account purge clock, because the user now has something to act on", async () => {
+			await service.sendVerificationEmail(7, "sean@example.com");
+
+			expect(userRepository.markVerificationEmailSent).toHaveBeenCalledWith(7);
+		});
+
 		it("returns false when the email provider reports an error", async () => {
 			sendMock.mockResolvedValue({ error: { message: "nope" } });
 
 			expect(await service.sendVerificationEmail(7, "sean@example.com")).toBe(false);
+		});
+
+		it("leaves the purge clock unstarted when the send fails", async () => {
+			// Nothing reached the user, so nothing may be counted against them:
+			// an unstamped account is never picked up by the sweep.
+			sendMock.mockResolvedValue({ error: { message: "nope" } });
+
+			await service.sendVerificationEmail(7, "sean@example.com");
+
+			expect(userRepository.markVerificationEmailSent).not.toHaveBeenCalled();
 		});
 
 		it("reports failure without writing a token when no API key is configured", async () => {
@@ -92,6 +108,7 @@ describe("EmailService", () => {
 			expect(await service.sendVerificationEmail(7, "sean@example.com")).toBe(false);
 			expect(tokenRepository.createToken).not.toHaveBeenCalled();
 			expect(sendMock).not.toHaveBeenCalled();
+			expect(userRepository.markVerificationEmailSent).not.toHaveBeenCalled();
 		});
 	});
 
