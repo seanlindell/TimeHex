@@ -31,6 +31,7 @@ import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import { sameIdSet } from "~~/shared/utils/sameIdSet";
 
 /**
  * Corrects the running timer in place (`flow/replace`): the fix for "I started
@@ -47,7 +48,7 @@ const emit = defineEmits<{ saved: [] }>();
 
 const open = defineModel<boolean>("open", { required: true });
 
-const { run } = useApi();
+const { run, notifyError } = useApi();
 
 const bucketId = ref<number | undefined>(undefined);
 const description = ref("");
@@ -74,6 +75,11 @@ const now = useNowSeconds(open);
 const startInFuture = computed(() => startTime.value > now.value);
 const canSave = computed(() => bucketId.value != null && !startInFuture.value);
 
+// True only when the selection differs from the flow's tags as a set, so a
+// reorder or an unchanged selection sends no `newTags` and the server leaves
+// the tags untouched.
+const tagsChanged = computed(() => !sameIdSet(props.flow.Tags, tagIds.value));
+
 async function save() {
 	if (!canSave.value || pending.value) return;
 
@@ -83,13 +89,20 @@ async function save() {
 			timeBucketId: bucketId.value,
 			description: description.value,
 			startTime: startTime.value,
-			// Always the whole set: the server replaces the flow's tags with it,
-			// so an emptied field clears them.
-			newTags: tagIds.value,
+			// The whole set when it changed (an emptied field clears the tags);
+			// omitted when unchanged, so the server does not rewrite the rows.
+			...(tagsChanged.value ? { newTags: tagIds.value } : {}),
 		},
 	}), { pending, errorTitle: "Couldn't update timer" });
 
 	if (result == null) return;
+
+	if (!result.Success) {
+		// A rejected save is an HTTP 200, so surface the reason here — this is
+		// how a client learns the server refused (e.g. an unowned tag).
+		notifyError(new Error(result.Message || "Please try again."), "Couldn't update timer");
+		return;
+	}
 
 	open.value = false;
 	emit("saved");

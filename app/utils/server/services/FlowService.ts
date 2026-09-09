@@ -7,6 +7,7 @@ import type { IEntryRepository } from "../repositories/interfaces/IEntryReposito
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import formatDuration from "../../formatDuration";
+import { sameIdSet } from "~~/shared/utils/sameIdSet";
 
 interface FlowServiceDependencies {
   flowRepository: IFlowRepository;
@@ -165,7 +166,12 @@ export class FlowService implements IFlowService {
         const resolvedBucketId = await this.resolveOwnedBucketId(userId, input.timeBucketId, input.code);
         if (resolvedBucketId == null) return false;
 
-        if (!(await this.ownsAllTags(userId, input.newTags))) return false;
+        // A provided list replaces the whole tag set; an omitted field leaves it
+        // alone. Normalize to a distinct set first: a repeated id would fail the
+        // ownership count and, unchecked, write duplicate flow-tag rows.
+        const newTags = input.newTags != null ? [...new Set(input.newTags)] : null;
+
+        if (!(await this.ownsAllTags(userId, newTags))) return false;
 
         return await this.transactionManager.run(async () => {
             // No explicit lock here: this transition never reads the flow
@@ -182,11 +188,26 @@ export class FlowService implements IFlowService {
 
             // `newTags` is the whole new set, as the API docs promise: an empty
             // list clears the tags, and omitting the field leaves them alone.
-            if (input.newTags != null) {
-                await this.tagRepository.deleteFlowTagsByFlowId(updatedFlowId);
+            // When the set is unchanged (a reorder, or the same tags resubmitted)
+            // the rows are left untouched rather than deleted and rewritten.
+            if (newTags != null) {
+                const existingIds = (await this.tagRepository.getFlowTagsByFlowId(updatedFlowId))
+                    .map((flowTag) => flowTag.tag_id);
 
-                if (input.newTags.length > 0) {
-                    await this.tagRepository.createFlowTags(updatedFlowId, input.newTags);
+                // Skip the rewrite only when the stored rows are already exactly
+                // this set — the row count guards the id comparison. A flow that
+                // somehow holds duplicate rows (two `addTagToCurrentFlow` calls
+                // can race past the existence check, and `flow_tags` has no
+                // unique `(flow_id, tag_id)` constraint) has more rows than the
+                // distinct `newTags`, so it is rewritten and repaired here.
+                const alreadyStored = existingIds.length === newTags.length && sameIdSet(existingIds, newTags);
+
+                if (!alreadyStored) {
+                    await this.tagRepository.deleteFlowTagsByFlowId(updatedFlowId);
+
+                    if (newTags.length > 0) {
+                        await this.tagRepository.createFlowTags(updatedFlowId, newTags);
+                    }
                 }
             }
 

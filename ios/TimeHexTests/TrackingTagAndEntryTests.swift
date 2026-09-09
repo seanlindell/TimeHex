@@ -84,7 +84,7 @@ struct FlowTagTests {
         #expect(harness.api.requestCount == afterLoad)
     }
 
-    @Test("#75: clearing an adjusted flow's tags needs the extra clear-tags call")
+    @Test("#75: clearing an adjusted flow's tags is a single flow/replace call")
     func adjustWithNoTagsClearsThem() async {
         let harness = TrackingHarness(flowJSON: TrackingStub.runningFlow(tagIds: [3]))
         defer { harness.finish() }
@@ -92,9 +92,10 @@ struct FlowTagTests {
         await harness.store.load()
         await harness.store.adjustFlow(bucketId: 1, description: "Fixed", tagIds: [])
 
-        // `flow/replace` treats an empty `newTags` as "leave them alone".
+        // `flow/replace` treats an empty `newTags` as "remove them all", so no
+        // separate clear-tags call is needed.
         #expect(harness.requestPaths.contains("/api/flow/replace"))
-        #expect(harness.requestPaths.contains("/api/flow/clear-tags"))
+        #expect(!harness.requestPaths.contains("/api/flow/clear-tags"))
     }
 
     @Test("#75: adjusting with tags doesn't need the extra call")
