@@ -45,7 +45,10 @@ function purgeWindowMs(): number | null {
 		return UNVERIFIED_ACCOUNT_LIFETIME_MS;
 	}
 
-	return days === 0 ? null : days * DAY_MS;
+	// Whole milliseconds: the cutoff is compared against a bigint column, and a
+	// fractional day (0.5 is a reasonable thing to type) would otherwise hand
+	// PostgreSQL a parameter it cannot parse and silently fail every sweep.
+	return days === 0 ? null : Math.round(days * DAY_MS);
 }
 
 export default defineNitroPlugin(() => {
