@@ -101,3 +101,75 @@ jobs:
         run: pnpm test:integration
         env:
           TIMEHEX_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+
+  e2e:
+    name: Browser tests (Playwright)
+    runs-on: ubuntu-latest
+
+    # The same isolated database server as the integration job; the suite
+    # creates and drops its own database inside it.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The browser download is ~100MB; keep it between runs of the same
+      # Playwright version. `install` skips a browser that is already there.
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | sed 's/^Version //')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      # `test:e2e` builds first: the suite runs the production build, because
+      # only there is the unconfigured-Turnstile path real (see CLAUDE.md). The
+      # heap is raised for the same reason the Dockerfile raises it.
+      - name: Browser tests
+        run: pnpm test:e2e
+        env:
+          CI: "true"
+          NODE_OPTIONS: --max-old-space-size=4096
+          TIMEHEX_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+
+      # Traces, screenshots, videos and the app server's log, for reading a
+      # failure without reproducing it.
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7

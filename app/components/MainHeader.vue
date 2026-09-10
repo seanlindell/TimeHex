@@ -7,7 +7,7 @@
     <div v-if="loggedIn" class="flex items-center gap-2">
       <ColorModeButton class="md:block hidden" />
       <UPopover v-model:open="isOpen">
-        <UButton color="neutral" variant="subtle" > 
+        <UButton color="neutral" variant="subtle" aria-label="Account menu">
           <Icon name="i-heroicons:user-circle" size="35" />
         </UButton>
 

@@ -1,0 +1,13 @@
+{
+  // Same reasoning as `test/tsconfig.json`: without it this directory belongs
+  // to no project tsconfig and the editor cannot type the spec files. Playwright
+  // compiles them itself; `pnpm typecheck` does not cover them, as it does not
+  // cover the other two test directories.
+  "extends": "../.nuxt/tsconfig.server.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // `page.waitForFunction` callbacks run in the browser.
+    "lib": ["ESNext", "DOM"]
+  },
+  "include": ["**/*.ts", "../playwright.config.ts"]
+}
