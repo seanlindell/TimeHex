@@ -168,10 +168,22 @@ export class UserRepository implements IUserRepository {
         return true;
     }
 
+    /**
+     * Every provider link or unlink also clears the purge clock. A linked
+     * account is exempt from the sweep, so a stamp it carries is meaningless —
+     * and dangerous, because it would still be there, aged, the day the last
+     * provider is unlinked and the exemption goes away. Clearing on unlink as
+     * well covers a mail sent *while* linked: either way the account has to be
+     * sent a fresh verification email before the clock can start.
+     */
+    private providerChange<T extends { google_id: string | null } | { apple_id: string | null }>(fields: T) {
+        return { ...fields, verification_email_sent_at: null };
+    }
+
     async updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean> {
         const updated = await getDb()
             .update(users)
-            .set({ google_id: googleId })
+            .set(this.providerChange({ google_id: googleId }))
             .where(eq(users.id, userId))
             .returning({ id: users.id });
 
@@ -182,7 +194,7 @@ export class UserRepository implements IUserRepository {
         try {
             const updated = await getDb()
                 .update(users)
-                .set({ google_id: googleId })
+                .set(this.providerChange({ google_id: googleId }))
                 .where(and(eq(users.id, userId), isNull(users.google_id)))
                 .returning({ id: users.id });
 
@@ -202,7 +214,7 @@ export class UserRepository implements IUserRepository {
     async updateUserAppleId(userId: number, appleId: string | null): Promise<boolean> {
         const updated = await getDb()
             .update(users)
-            .set({ apple_id: appleId })
+            .set(this.providerChange({ apple_id: appleId }))
             .where(eq(users.id, userId))
             .returning({ id: users.id });
 
@@ -213,7 +225,7 @@ export class UserRepository implements IUserRepository {
         try {
             const updated = await getDb()
                 .update(users)
-                .set({ apple_id: appleId })
+                .set(this.providerChange({ apple_id: appleId }))
                 .where(and(eq(users.id, userId), isNull(users.apple_id)))
                 .returning({ id: users.id });
 
@@ -228,15 +240,19 @@ export class UserRepository implements IUserRepository {
     }
 
     async setEmailVerified(userId: number, verified: boolean): Promise<boolean> {
-        await getDb()
+        const updated = await getDb()
             .update(users)
             // Verified or not, nothing is outstanding after this: verifying
             // consumes the mail, and un-verifying means a new one has to be
             // sent before the purge clock may start again.
             .set({ email_verified: verified, verification_email_sent_at: null })
-            .where(eq(users.id, userId));
+            .where(eq(users.id, userId))
+            .returning({ id: users.id });
 
-        return true;
+        // Zero rows means the account is gone — the sweep can take one whose
+        // verification click arrives after its window closed. Saying so lets
+        // the caller report that rather than "verified".
+        return updated.length > 0;
     }
 
     async markVerificationEmailSent(userId: number, sentTo: string): Promise<boolean> {

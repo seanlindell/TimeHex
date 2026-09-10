@@ -72,6 +72,12 @@ export interface IUserRepository {
         fields: Pick<User, "username" | "email" | "email_verified">,
     ): Promise<boolean>;
 
+    /**
+     * The four provider writes below also clear `verification_email_sent_at`:
+     * a linked account is exempt from the stale-unverified sweep, and a stamp
+     * left in place would still be there, aged, the day the last provider is
+     * unlinked. The account has to be mailed afresh before the clock restarts.
+     */
     updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean>;
 
     tryClaimGoogleId(userId: number, googleId: string): Promise<boolean>;
@@ -80,6 +86,7 @@ export interface IUserRepository {
 
     tryClaimAppleId(userId: number, appleId: string): Promise<boolean>;
 
+    /** Also clears `verification_email_sent_at`. False when no such account exists any more. */
     setEmailVerified(userId: number, verified: boolean): Promise<boolean>;
 
     /**

@@ -119,7 +119,14 @@ export class EmailService implements IEmailService {
             return { Success: false, Message: "Token expired" };
         }
 
-        await this.userRepository.setEmailVerified(tokenRecord.user_id, true);
+        // The account can vanish between the reads above and this write: the
+        // stale-account sweep takes one whose window closed before the click
+        // landed. Nothing to verify then, and "Email verified" would be a lie.
+        const verified = await this.userRepository.setEmailVerified(tokenRecord.user_id, true);
+        if (!verified) {
+            return { Success: false, Message: "This account no longer exists" };
+        }
+
         await this.emailVerificationTokenRepository.deleteExpiredOrById(tokenRecord.id, Math.floor(Date.now() / 1000));
 
         return { Success: true, Message: "Email verified" };

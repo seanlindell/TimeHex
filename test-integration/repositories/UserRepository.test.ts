@@ -142,6 +142,21 @@ describe("UserRepository.lockPurgeableUnverifiedUser", () => {
 	});
 });
 
+describe("UserRepository.setEmailVerified", () => {
+	const repository = new UserRepository();
+
+	it("reports whether an account was actually updated", async () => {
+		// A verification click can land after the sweep took the account; the
+		// caller must not tell the user "verified" when nothing was.
+		const userId = await createStaleUnverifiedUser();
+		expect(await repository.setEmailVerified(userId, true)).toBe(true);
+
+		await getDb().delete(settings).where(eq(settings.user_id, userId));
+		await repository.deleteUserById(userId);
+		expect(await repository.setEmailVerified(userId, true)).toBe(false);
+	});
+});
+
 describe("users.verification_email_sent_at", () => {
 	const repository = new UserRepository();
 
@@ -222,6 +237,36 @@ describe("users.verification_email_sent_at", () => {
 		});
 
 		expect(await stampFor(userId)).toBeNull();
+	});
+
+	it("is cleared by linking a provider, and again by unlinking it", async () => {
+		// Stamp → link Google → sit linked past the window → unlink. Without
+		// the clears, the stamp is still there and aged the moment the
+		// exemption goes away, and the next sweep takes an active account
+		// that was never given a fresh chance to verify.
+		const userId = await createStaleUnverifiedUser();
+
+		await repository.updateUserGoogleId(userId, `g-link-${userId}`);
+		expect(await stampFor(userId)).toBeNull();
+
+		// A resend while linked stamps it again (linking does not verify).
+		const [row] = await getDb().select().from(users).where(eq(users.id, userId));
+		expect(await repository.markVerificationEmailSent(userId, row!.email)).toBe(true);
+		expect(await stampFor(userId)).not.toBeNull();
+
+		await repository.updateUserGoogleId(userId, null);
+		expect(await stampFor(userId)).toBeNull();
+	});
+
+	it("is cleared by claiming a provider id too", async () => {
+		const googleUser = await createStaleUnverifiedUser();
+		const appleUser = await createStaleUnverifiedUser();
+
+		expect(await repository.tryClaimGoogleId(googleUser, `g-claim-${googleUser}`)).toBe(true);
+		expect(await repository.tryClaimAppleId(appleUser, `a-claim-${appleUser}`)).toBe(true);
+
+		expect(await stampFor(googleUser)).toBeNull();
+		expect(await stampFor(appleUser)).toBeNull();
 	});
 
 	it("refuses a verified row that still carries a stamp", async () => {

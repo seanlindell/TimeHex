@@ -40,6 +40,7 @@ describe("EmailService", () => {
 		// The account is unverified and still at the mailed address unless a
 		// test says otherwise, so a successful send is reported as one.
 		vi.mocked(userRepository.markVerificationEmailSent).mockResolvedValue(true);
+		vi.mocked(userRepository.setEmailVerified).mockResolvedValue(true);
 		service = new EmailService({ emailVerificationTokenRepository: tokenRepository, accountDeletionTokenRepository, userRepository });
 	});
 
@@ -174,6 +175,20 @@ describe("EmailService", () => {
 			expect(userRepository.setEmailVerified).toHaveBeenCalledWith(7, true);
 			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledTimes(1);
 			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledWith(1, NOW_S);
+		});
+
+		it("fails when the account vanished between reading the token and verifying", async () => {
+			// The stale-account sweep can take an account whose window closed
+			// before the click landed. There is nothing to verify then, and the
+			// token is left alone — deleting it would be tidying a corpse.
+			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.setEmailVerified).mockResolvedValue(false);
+
+			const result = await service.completeVerification("abc");
+
+			expect(result).toEqual({ Success: false, Message: "This account no longer exists" });
+			expect(tokenRepository.deleteExpiredOrById).not.toHaveBeenCalled();
 		});
 	});
 
