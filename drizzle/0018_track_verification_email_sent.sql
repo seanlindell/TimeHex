@@ -17,6 +17,11 @@
 -- afterwards. Existing accounts become purgeable the normal way, by being sent
 -- a verification email (signup, or the resend button in settings).
 ALTER TABLE "users" ADD COLUMN "verification_email_sent_at" bigint;--> statement-breakpoint
+-- Exactly the rows the daily sweep asks for, in the order it asks for them, so
+-- the scan is an index walk of the purge candidates rather than a sequential
+-- scan and sort of every account. Partial, so it costs nothing for the verified
+-- majority and stays tiny however large `users` grows.
+CREATE INDEX IF NOT EXISTS "users_purgeable_verification_email_sent_at_idx" ON "users" USING btree ("verification_email_sent_at") WHERE "users"."email_verified" = false AND "users"."google_id" IS NULL AND "users"."apple_id" IS NULL AND "users"."verification_email_sent_at" IS NOT NULL;--> statement-breakpoint
 -- A verified account has nothing outstanding, so it can never carry a
 -- timestamp. That is what makes it impossible for the sweep to pick one up,
 -- and it is the database's rule rather than something the queries remember.

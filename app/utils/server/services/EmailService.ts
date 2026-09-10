@@ -83,9 +83,15 @@ export class EmailService implements IEmailService {
         // the stale-account sweep start counting against them. A send that
         // failed above leaves the account unstamped and therefore un-purgeable,
         // and so does one that went to an address the account no longer has.
-        await this.userRepository.markVerificationEmailSent(userId, email);
-
-        return true;
+        //
+        // Nothing stamped means the message is no use to anyone: the address
+        // changed under us, the account verified meanwhile, or the sweep took
+        // it while Resend was being called — an account that was already past
+        // its window, which a resend racing the sweep does not rescue. Report
+        // that as a failed send so the user retries against reality rather
+        // than trusting a link that leads nowhere. Deliberately not a
+        // transaction: that would hold a row lock across an outbound HTTP call.
+        return await this.userRepository.markVerificationEmailSent(userId, email);
     }
 
     async completeVerification(token: string | null): Promise<EmailResult> {

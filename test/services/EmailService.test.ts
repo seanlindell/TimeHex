@@ -37,6 +37,9 @@ describe("EmailService", () => {
 		tokenRepository = mockEmailVerificationTokenRepository();
 		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
 		userRepository = mockUserRepository();
+		// The account is unverified and still at the mailed address unless a
+		// test says otherwise, so a successful send is reported as one.
+		vi.mocked(userRepository.markVerificationEmailSent).mockResolvedValue(true);
 		service = new EmailService({ emailVerificationTokenRepository: tokenRepository, accountDeletionTokenRepository, userRepository });
 	});
 
@@ -84,6 +87,15 @@ describe("EmailService", () => {
 			await service.sendVerificationEmail(7, "sean@example.com");
 
 			expect(userRepository.markVerificationEmailSent).toHaveBeenCalledWith(7, "sean@example.com");
+		});
+
+		it("reports failure when the mail went out but nothing could be stamped", async () => {
+			// The address changed under us, the account verified meanwhile, or
+			// the sweep took an already-eligible account while Resend was being
+			// called. In every case the link is useless, so "sent" would be a lie.
+			vi.mocked(userRepository.markVerificationEmailSent).mockResolvedValue(false);
+
+			expect(await service.sendVerificationEmail(7, "sean@example.com")).toBe(false);
 		});
 
 		it("returns false when the email provider reports an error", async () => {

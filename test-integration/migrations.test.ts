@@ -115,6 +115,19 @@ describe("migrations", () => {
 		expect(constraints.map((row) => row.conname)).toContain("time_entries_start_before_end");
 	});
 
+	it("tracks when a verification email was sent, and forbids that on a verified account", async () => {
+		// Migration 0018. The stale-unverified-account sweep runs on this
+		// column; the constraint is what makes a verified account impossible
+		// for it to select, and the partial index is what keeps the daily scan
+		// an index walk of the candidates rather than a pass over every user.
+		const constraints = await query<{ conname: string }>(
+			sql`SELECT conname FROM pg_constraint WHERE conrelid = 'users'::regclass AND contype = 'c'`,
+		);
+
+		expect(constraints.map((row) => row.conname)).toContain("users_no_verification_email_when_verified");
+		expect(await listIndexes("users")).toContain("users_purgeable_verification_email_sent_at_idx");
+	});
+
 	it("repairs the entries an existing deployment already has before adding that constraint", async () => {
 		// The rows this cleans up are exactly the ones the constraint would
 		// choke on, so a deployment carrying one could not boot without it.

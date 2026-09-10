@@ -1,5 +1,5 @@
 {
-  "id": "5e64dc65-7d7a-48af-9d6d-f267d0532939",
+  "id": "75bbc8bc-5490-4be5-8083-16961cbd8b0f",
   "prevId": "b03a50ad-3c00-46e0-ab06-a33db276b591",
   "version": "7",
   "dialect": "postgresql",
@@ -1853,7 +1853,24 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "users_purgeable_verification_email_sent_at_idx": {
+          "name": "users_purgeable_verification_email_sent_at_idx",
+          "columns": [
+            {
+              "expression": "verification_email_sent_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"users\".\"email_verified\" = false AND \"users\".\"google_id\" IS NULL AND \"users\".\"apple_id\" IS NULL AND \"users\".\"verification_email_sent_at\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {

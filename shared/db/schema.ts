@@ -77,6 +77,16 @@ export const users = pgTable("users", {
 		"users_no_verification_email_when_verified",
 		sql`NOT (${table.email_verified} AND ${table.verification_email_sent_at} IS NOT NULL)`,
 	),
+	// Exactly the rows the daily sweep asks for, in the order it asks for them,
+	// so the scan is an index walk of the purge candidates rather than a
+	// sequential scan and sort of every account. Partial, so it costs nothing
+	// for the verified majority and stays tiny however large `users` grows —
+	// which, since bot signups are what the sweep exists for, it might.
+	purgeableIdx: index("users_purgeable_verification_email_sent_at_idx")
+		.on(table.verification_email_sent_at)
+		.where(
+			sql`${table.email_verified} = false AND ${table.google_id} IS NULL AND ${table.apple_id} IS NULL AND ${table.verification_email_sent_at} IS NOT NULL`,
+		),
 }));
 
 export const apiKeys = pgTable("api_keys", {
