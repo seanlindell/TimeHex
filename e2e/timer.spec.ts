@@ -21,6 +21,9 @@ test.describe("the timer", () => {
 
 		const stop = page.getByRole("button", { name: "Stop timer" });
 		await expect(stop).toBeVisible();
+		// Taken after the timer is confirmed running, so this second is no earlier
+		// than the flow's start second.
+		const runningSince = Math.floor(Date.now() / 1000);
 		await expect(page.getByText(bucket.Code, { exact: true })).toBeVisible();
 		await expect(page.getByText(bucket.Name)).toBeVisible();
 
@@ -34,6 +37,9 @@ test.describe("the timer", () => {
 		await expect(page.getByText(description)).toBeVisible();
 		await expect(stop).toBeVisible();
 
+		// A flow stopped in the same second it started is not banked as an entry
+		// (`FlowService.bankFlowAsEntry`), so let the clock move first.
+		await expect.poll(() => Math.floor(Date.now() / 1000)).toBeGreaterThan(runningSince);
 		await stop.click();
 		await expect(page.getByText("Nothing running")).toBeVisible();
 
