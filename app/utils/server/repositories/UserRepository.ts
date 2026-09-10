@@ -239,11 +239,15 @@ export class UserRepository implements IUserRepository {
         return true;
     }
 
-    async markVerificationEmailSent(userId: number): Promise<boolean> {
+    async markVerificationEmailSent(userId: number, sentTo: string): Promise<boolean> {
         const updated = await getDb()
             .update(users)
             .set({ verification_email_sent_at: Date.now() })
-            .where(and(eq(users.id, userId), eq(users.email_verified, false)))
+            // The address has to still be the account's: a stale session, or a
+            // change that landed while the send was in flight, mails an
+            // address the account no longer has, and a clock started by that
+            // message would count against one the user was never sent.
+            .where(and(eq(users.id, userId), eq(users.email, sentTo), eq(users.email_verified, false)))
             .returning({ id: users.id });
 
         return updated.length > 0;

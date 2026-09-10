@@ -158,7 +158,7 @@ describe("users.verification_email_sent_at", () => {
 		const user = await createUser({ emailVerified: false });
 		expect(await stampFor(user.id)).toBeNull();
 
-		expect(await repository.markVerificationEmailSent(user.id)).toBe(true);
+		expect(await repository.markVerificationEmailSent(user.id, user.email)).toBe(true);
 		expect(await stampFor(user.id)).toBeGreaterThan(Date.now() - 60_000);
 	});
 
@@ -167,8 +167,18 @@ describe("users.verification_email_sent_at", () => {
 		// purgeable — and the check constraint would reject the row anyway.
 		const verified = await createUser({ emailVerified: true });
 
-		expect(await repository.markVerificationEmailSent(verified.id)).toBe(false);
+		expect(await repository.markVerificationEmailSent(verified.id, verified.email)).toBe(false);
 		expect(await stampFor(verified.id)).toBeNull();
+	});
+
+	it("refuses to stamp an account whose address is no longer the one mailed", async () => {
+		// A stale session, or an address change that landed while the send was
+		// in flight, mails somewhere the account cannot verify from. Starting
+		// the clock on that would count a message the user never got.
+		const user = await createUser({ emailVerified: false });
+
+		expect(await repository.markVerificationEmailSent(user.id, `old-${user.id}@integration.test`)).toBe(false);
+		expect(await stampFor(user.id)).toBeNull();
 	});
 
 	it("is cleared on verifying, and stays clear on losing verification", async () => {

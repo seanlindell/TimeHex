@@ -84,11 +84,12 @@ export interface IUserRepository {
 
     /**
      * Starts the purge clock: records that a verification email has just gone
-     * out to this account's address. Ignores an account that is already
-     * verified, so a mail crossing with the click cannot make a verified
-     * account purgeable. False when nothing was stamped.
+     * out to `sentTo`. Stamps nothing when the account is already verified (a
+     * mail crossing with the click must not make it purgeable) or when
+     * `sentTo` is no longer its address (the message went somewhere the
+     * account cannot verify from). False when nothing was stamped.
      */
-    markVerificationEmailSent(userId: number): Promise<boolean>;
+    markVerificationEmailSent(userId: number, sentTo: string): Promise<boolean>;
 
     updatePassword(userId: number, password: string): Promise<boolean>;
 

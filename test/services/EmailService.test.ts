@@ -83,7 +83,7 @@ describe("EmailService", () => {
 		it("starts the stale-account purge clock, because the user now has something to act on", async () => {
 			await service.sendVerificationEmail(7, "sean@example.com");
 
-			expect(userRepository.markVerificationEmailSent).toHaveBeenCalledWith(7);
+			expect(userRepository.markVerificationEmailSent).toHaveBeenCalledWith(7, "sean@example.com");
 		});
 
 		it("returns false when the email provider reports an error", async () => {

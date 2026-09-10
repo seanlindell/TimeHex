@@ -81,8 +81,9 @@ export class EmailService implements IEmailService {
 
         // Only now has the user been given something to act on, so only now may
         // the stale-account sweep start counting against them. A send that
-        // failed above leaves the account unstamped and therefore un-purgeable.
-        await this.userRepository.markVerificationEmailSent(userId);
+        // failed above leaves the account unstamped and therefore un-purgeable,
+        // and so does one that went to an address the account no longer has.
+        await this.userRepository.markVerificationEmailSent(userId, email);
 
         return true;
     }
