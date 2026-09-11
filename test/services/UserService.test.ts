@@ -573,6 +573,18 @@ describe("UserService", () => {
 			});
 		});
 
+		it("signs in a callback that lost the first account to the same identity, with signups off", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId)
+				.mockResolvedValueOnce([])
+				.mockResolvedValueOnce([repoUser({ id: 8, google_id: "g-1" })]);
+			vi.mocked(userRepository.hasAnyUser).mockResolvedValue(true);
+
+			const outcome = await service.findOrCreateGoogleUser(identity, "Europe/London", false);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 8 });
+			expect(userRepository.createUser).not.toHaveBeenCalled();
+		});
+
 		it("resolves a concurrent first-time signup as sign-in to the winning account", async () => {
 			vi.mocked(userRepository.getUsersByEmailOrGoogleId)
 				.mockResolvedValueOnce([])
@@ -728,6 +740,18 @@ describe("UserService", () => {
 			expect(await service.findOrCreateAppleUser(identity, "Sean L", "Europe/London", false)).toEqual({
 				Status: "signups_disabled",
 			});
+			expect(userRepository.createUser).not.toHaveBeenCalled();
+		});
+
+		it("signs in a callback that lost the first account to the same identity, with signups off", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId)
+				.mockResolvedValueOnce([])
+				.mockResolvedValueOnce([repoUser({ id: 8, apple_id: identity.AppleUserId })]);
+			vi.mocked(userRepository.hasAnyUser).mockResolvedValue(true);
+
+			const outcome = await service.findOrCreateAppleUser(identity, "Sean L", "Europe/London", false);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 8 });
 			expect(userRepository.createUser).not.toHaveBeenCalled();
 		});
 

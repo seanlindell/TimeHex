@@ -342,24 +342,26 @@ export class UserService implements IUserService {
                 timezone,
             }, signupsEnabledByConfig);
         } catch (error) {
-            if (error instanceof SignupsClosedError) {
-                return { Status: "signups_disabled" };
-            }
-
-            if (!(error instanceof UserIdentityConflictError)) {
+            if (!(error instanceof UserIdentityConflictError) && !(error instanceof SignupsClosedError)) {
                 throw error;
             }
 
             // Another callback may have created this provider identity after
-            // our initial read. Resolve that race as a normal sign-in; a
-            // different uniqueness conflict stays non-enumerating.
+            // our initial read — by winning the unique constraint, or by
+            // taking an empty instance's first account, which shut the gate
+            // on this one. Resolve either race as a normal sign-in; anything
+            // else keeps the error it hit, non-enumerating for a conflict.
             const racedUsers = await this.userRepository.getUsersByEmailOrGoogleId(
                 identity.Email,
                 identity.GoogleUserId,
             );
             const racedProviderUser = racedUsers.find((user) => user.google_id === identity.GoogleUserId);
-            return racedProviderUser != null
-                ? this.loginOutcome(racedProviderUser)
+            if (racedProviderUser != null) {
+                return this.loginOutcome(racedProviderUser);
+            }
+
+            return error instanceof SignupsClosedError
+                ? { Status: "signups_disabled" }
                 : { Status: "identity_conflict" };
         }
 
@@ -432,21 +434,22 @@ export class UserService implements IUserService {
                 timezone: timezone,
             }, signupsEnabledByConfig);
         } catch (error) {
-            if (error instanceof SignupsClosedError) {
-                return { Status: "signups_disabled" };
-            }
-
-            if (!(error instanceof UserIdentityConflictError)) {
+            if (!(error instanceof UserIdentityConflictError) && !(error instanceof SignupsClosedError)) {
                 throw error;
             }
 
+            // The same two races as the Google flow above.
             const racedUsers = await this.userRepository.getUsersByEmailOrAppleId(
                 identity.Email,
                 identity.AppleUserId,
             );
             const racedProviderUser = racedUsers.find((user) => user.apple_id === identity.AppleUserId);
-            return racedProviderUser != null
-                ? this.loginOutcome(racedProviderUser)
+            if (racedProviderUser != null) {
+                return this.loginOutcome(racedProviderUser);
+            }
+
+            return error instanceof SignupsClosedError
+                ? { Status: "signups_disabled" }
                 : { Status: "identity_conflict" };
         }
 
