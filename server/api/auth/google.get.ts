@@ -64,7 +64,7 @@ export default defineOAuthGoogleEventHandler({
     const loginOutcome = await userService.findOrCreateGoogleUser(
       identity,
       Intl.DateTimeFormat().resolvedOptions().timeZone,
-      await areSignupsOpen(event),
+      signupsEnabledByConfig(),
     );
 
     if (loginOutcome.Status === "signups_disabled") {

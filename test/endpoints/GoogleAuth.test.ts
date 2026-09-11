@@ -4,8 +4,8 @@ const authorizeRequest = vi.fn();
 const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const setUserSession = vi.fn();
 const deleteCookie = vi.fn();
-// The server/utils auto-import that decides whether a new account may be created.
-const areSignupsOpen = vi.fn(async (_event: unknown) => false);
+// The server/utils auto-import reading the SIGNUPS_ENABLED switch.
+const signupsEnabledByConfig = vi.fn(() => false);
 let queryState: string | undefined;
 let expectedLinkState: string | undefined;
 let linkUserToken: string | undefined;
@@ -22,7 +22,7 @@ vi.stubGlobal("getCookie", (_event: unknown, name: string) => {
 	return expectedSigninState;
 });
 vi.stubGlobal("deleteCookie", deleteCookie);
-vi.stubGlobal("areSignupsOpen", areSignupsOpen);
+vi.stubGlobal("signupsEnabledByConfig", signupsEnabledByConfig);
 
 const googleHandler = (await import("~~/server/api/auth/google.get")).default as unknown as {
 	onSuccess: (
@@ -47,7 +47,7 @@ describe("Google OAuth endpoint", () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		areSignupsOpen.mockResolvedValue(false);
+		signupsEnabledByConfig.mockReturnValue(false);
 		queryState = "valid-link-state";
 		expectedLinkState = "valid-link-state";
 		linkUserToken = "signed-link-user";
@@ -154,17 +154,16 @@ describe("Google OAuth endpoint", () => {
 		expect(redirect).toBe("/dashboard");
 	});
 
-	it("lets the signup gate, not the environment, decide whether sign-in may create an account", async () => {
+	it("hands the signup switch to the service, which owns the decision to create an account", async () => {
 		authorizeRequest.mockRejectedValue(new Error("not signed in"));
 		queryState = "valid-signin-state";
 		expectedLinkState = undefined;
 		expectedSigninState = "valid-signin-state";
-		areSignupsOpen.mockResolvedValue(true);
+		signupsEnabledByConfig.mockReturnValue(true);
 		userService.findOrCreateGoogleUser.mockResolvedValue({ Status: "signups_disabled" });
 
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
-		expect(areSignupsOpen).toHaveBeenCalledWith(event);
 		expect(userService.findOrCreateGoogleUser).toHaveBeenCalledWith(expect.anything(), expect.any(String), true);
 		expect(setUserSession).not.toHaveBeenCalled();
 		expect(redirect).toBe("/login?error=Not accepting signups right now.");

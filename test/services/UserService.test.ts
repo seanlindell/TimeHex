@@ -21,6 +21,7 @@ import {
 } from "../helpers/mocks";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import { UserIdentityConflictError } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
+import { SignupsClosedError } from "~~/app/utils/server/services/interfaces/IUserService";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
@@ -232,7 +233,7 @@ describe("UserService", () => {
 				googleId: null,
 				emailVerified: false,
 				timezone: "Europe/London",
-			});
+			}, true);
 
 			expect(userId).toBe(99);
 			expect(userRepository.createUser).toHaveBeenCalledTimes(1);
@@ -265,7 +266,7 @@ describe("UserService", () => {
 				email: "sean@example.com",
 				emailVerified: true,
 				timezone: "Mars/Olympus",
-			});
+			}, true);
 
 			expect(timezoneRepository.getTimezoneByName).toHaveBeenCalledWith(DEFAULT_TIMEZONE_NAME);
 			expect(settingsRepository.createSettings).toHaveBeenCalledWith({
@@ -284,10 +285,47 @@ describe("UserService", () => {
 					email: "sean@example.com",
 					emailVerified: true,
 					timezone: "Europe/London",
-				}),
+				}, true),
 			).rejects.toThrow(/not seeded/);
 
 			expect(userRepository.createUser).not.toHaveBeenCalled();
+		});
+
+		const input = { username: "sean", email: "sean@example.com", emailVerified: true, timezone: "Europe/London" };
+
+		it("skips the first-account gate entirely when configuration opens signups", async () => {
+			vi.mocked(userRepository.createUser).mockResolvedValue(99);
+
+			await service.createUser(input, true);
+
+			expect(userRepository.lockFirstAccountGate).not.toHaveBeenCalled();
+			expect(userRepository.hasAnyUser).not.toHaveBeenCalled();
+		});
+
+		it("creates the first account with signups off, checking emptiness under the lock inside the transaction", async () => {
+			const order: string[] = [];
+			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
+				order.push("begin");
+				const result = await work();
+				order.push("commit");
+				return result;
+			});
+			vi.mocked(userRepository.lockFirstAccountGate).mockImplementation(async () => { order.push("lock"); });
+			vi.mocked(userRepository.hasAnyUser).mockImplementation(async () => { order.push("check"); return false; });
+			vi.mocked(userRepository.createUser).mockImplementation(async () => { order.push("insert"); return 99; });
+
+			expect(await service.createUser(input, false)).toBe(99);
+			expect(order).toEqual(["begin", "lock", "check", "insert", "commit"]);
+		});
+
+		it("refuses a second account with signups off, before writing anything", async () => {
+			vi.mocked(userRepository.hasAnyUser).mockResolvedValue(true);
+
+			await expect(service.createUser(input, false)).rejects.toBeInstanceOf(SignupsClosedError);
+
+			expect(userRepository.lockFirstAccountGate).toHaveBeenCalledTimes(1);
+			expect(userRepository.createUser).not.toHaveBeenCalled();
+			expect(settingsRepository.createSettings).not.toHaveBeenCalled();
 		});
 	});
 
@@ -514,6 +552,27 @@ describe("UserService", () => {
 			expect(userRepository.createUser).toHaveBeenCalledWith(expect.objectContaining({ google_id: "g-1" }));
 		});
 
+		it("refuses a new identity when signups are off and an account already exists", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([]);
+			vi.mocked(userRepository.hasAnyUser).mockResolvedValue(true);
+
+			expect(await service.findOrCreateGoogleUser(identity, "Europe/London", false)).toEqual({
+				Status: "signups_disabled",
+			});
+			expect(userRepository.createUser).not.toHaveBeenCalled();
+		});
+
+		it("creates the first account for a new identity even with signups off", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([]);
+			vi.mocked(userRepository.hasAnyUser).mockResolvedValue(false);
+			vi.mocked(userRepository.createUser).mockResolvedValue(99);
+
+			expect(await service.findOrCreateGoogleUser(identity, "Europe/London", false)).toMatchObject({
+				Status: "ok",
+				UserId: 99,
+			});
+		});
+
 		it("resolves a concurrent first-time signup as sign-in to the winning account", async () => {
 			vi.mocked(userRepository.getUsersByEmailOrGoogleId)
 				.mockResolvedValueOnce([])
@@ -662,8 +721,9 @@ describe("UserService", () => {
 			expect(userRepository.getUsersByEmailOrAppleId).not.toHaveBeenCalled();
 		});
 
-		it("refuses to sign up when signups are disabled", async () => {
+		it("refuses to sign up when signups are off and an account already exists", async () => {
 			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([]);
+			vi.mocked(userRepository.hasAnyUser).mockResolvedValue(true);
 
 			expect(await service.findOrCreateAppleUser(identity, "Sean L", "Europe/London", false)).toEqual({
 				Status: "signups_disabled",

@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
-import { accountDeletionTokens, emailVerificationTokens, passwordResetTokens, userTimezoneHistory } from "~~/shared/db/schema";
+import { accountDeletionTokens, emailVerificationTokens, passwordResetTokens, userTimezoneHistory, users } from "~~/shared/db/schema";
+import { SignupsClosedError } from "~~/app/utils/server/services/interfaces/IUserService";
 import { countRows } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import {
@@ -173,16 +174,38 @@ describe("UserService.deleteAccount", () => {
 
 /**
  * The first-run gate (#128): with SIGNUPS_ENABLED unset an instance takes
- * signups only while it has no account. The suite shares one database and
- * every test creates its own user, so the empty side of that rule is covered
- * by the unit suite; this is the real query on the side it can observe.
+ * signups only while it has no account, and `createUser` enforces that inside
+ * its transaction under an advisory lock. The suite shares one database and
+ * every test creates its own user, so the empty side of the rule — and the
+ * race the lock exists for — is the unit suite's; this is the real lock, the
+ * real query and the real rollback on the side a shared database can observe.
  */
-describe("UserService.areSignupsOpen", () => {
+describe("UserService first-account gate", () => {
+	const input = (email: string) => ({ username: "late", email, emailVerified: true, timezone: "Europe/London" });
+
 	it("is closed once any account exists and configuration does not open it", async () => {
 		await createUser();
 
 		expect(await resolve("userRepository").hasAnyUser()).toBe(true);
 		expect(await resolve("userService").areSignupsOpen(false)).toBe(false);
 		expect(await resolve("userService").areSignupsOpen(true)).toBe(true);
+	});
+
+	it("refuses a creation with signups off and leaves no trace of it", async () => {
+		await createUser();
+		const email = `late_${Date.now()}_${Math.random().toString(16).slice(2)}@example.com`;
+
+		await expect(resolve("userService").createUser(input(email), false)).rejects.toBeInstanceOf(SignupsClosedError);
+
+		expect(await getDb().select({ id: users.id }).from(users).where(eq(users.email, email))).toEqual([]);
+	});
+
+	it("creates the account when configuration opens signups", async () => {
+		await createUser();
+		const email = `late_${Date.now()}_${Math.random().toString(16).slice(2)}@example.com`;
+
+		const userId = await resolve("userService").createUser(input(email), true);
+
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM settings WHERE user_id = ${userId}`)).toBe(1);
 	});
 });

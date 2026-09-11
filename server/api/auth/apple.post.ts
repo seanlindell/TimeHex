@@ -81,7 +81,7 @@ export default defineEventHandler(async (event) => {
 		identity,
 		typeof fullName === "string" ? fullName : undefined,
 		signupTimezone,
-		await areSignupsOpen(event),
+		signupsEnabledByConfig(),
 	);
 
 	if (loginOutcome.Status === "signups_disabled") {
