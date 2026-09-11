@@ -14,7 +14,7 @@ import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 // (a full-permission API key, exactly like /api/auth/token and /api/auth/apple);
 // otherwise a browser session is opened.
 export default defineEventHandler(async (event) => {
-	if (process.env.SIGNUPS_ENABLED !== "true") {
+	if (!(await areSignupsOpen(event))) {
 		return new ActionResult<null>(false, "Not accepting signups right now.", null);
 	}
 

@@ -28,6 +28,15 @@ export class UserRepository implements IUserRepository {
         }
     }
 
+    async hasAnyUser(): Promise<boolean> {
+        const result = await getDb()
+            .select({ id: users.id })
+            .from(users)
+            .limit(1);
+
+        return result.length > 0;
+    }
+
     async getUserById(userId: number): Promise<User | null> {
         const result = await getDb()
             .select()

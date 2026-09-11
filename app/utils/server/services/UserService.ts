@@ -145,6 +145,14 @@ export class UserService implements IUserService {
         };
     }
 
+    async areSignupsOpen(enabledByConfig: boolean): Promise<boolean> {
+        if (enabledByConfig) {
+            return true;
+        }
+
+        return !(await this.userRepository.hasAnyUser());
+    }
+
     async createUser(input: RegisterUserInput): Promise<number> {
         // Look up the timezone before opening the transaction (a read, no need to
         // hold a transaction for it). Resolving the default by name rather than by

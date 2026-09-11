@@ -75,7 +75,7 @@ export default defineOAuthAppleEventHandler({
 			identity,
 			fullName,
 			Intl.DateTimeFormat().resolvedOptions().timeZone,
-			process.env.SIGNUPS_ENABLED === "true",
+			await areSignupsOpen(event),
 		);
 
 		if (loginOutcome.Status === "signups_disabled") {

@@ -170,3 +170,19 @@ describe("UserService.deleteAccount", () => {
 		expect(Object.entries(survivors).filter(([, count]) => count === 0)).toEqual([]);
 	});
 });
+
+/**
+ * The first-run gate (#128): with SIGNUPS_ENABLED unset an instance takes
+ * signups only while it has no account. The suite shares one database and
+ * every test creates its own user, so the empty side of that rule is covered
+ * by the unit suite; this is the real query on the side it can observe.
+ */
+describe("UserService.areSignupsOpen", () => {
+	it("is closed once any account exists and configuration does not open it", async () => {
+		await createUser();
+
+		expect(await resolve("userRepository").hasAnyUser()).toBe(true);
+		expect(await resolve("userService").areSignupsOpen(false)).toBe(false);
+		expect(await resolve("userService").areSignupsOpen(true)).toBe(true);
+	});
+});

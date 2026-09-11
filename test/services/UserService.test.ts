@@ -201,6 +201,25 @@ describe("UserService", () => {
 		});
 	});
 
+	describe("areSignupsOpen", () => {
+		it("is open when configuration says so, without asking the database", async () => {
+			expect(await service.areSignupsOpen(true)).toBe(true);
+			expect(userRepository.hasAnyUser).not.toHaveBeenCalled();
+		});
+
+		it("is open on an instance with no account yet, so the first one can be created", async () => {
+			vi.mocked(userRepository.hasAnyUser).mockResolvedValue(false);
+
+			expect(await service.areSignupsOpen(false)).toBe(true);
+		});
+
+		it("closes by itself once an account exists", async () => {
+			vi.mocked(userRepository.hasAnyUser).mockResolvedValue(true);
+
+			expect(await service.areSignupsOpen(false)).toBe(false);
+		});
+	});
+
 	describe("createUser", () => {
 		it("creates the user and settings with the matched timezone id", async () => {
 			vi.mocked(userRepository.createUser).mockResolvedValue(99);

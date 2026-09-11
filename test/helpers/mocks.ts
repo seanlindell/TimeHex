@@ -218,6 +218,7 @@ export function mockTimezoneRepository(): ITimezoneRepository {
 export function mockUserRepository(): IUserRepository {
 	return {
 		createUser: vi.fn(),
+		hasAnyUser: vi.fn(),
 		getUserById: vi.fn(),
 		getUserByEmail: vi.fn(),
 		getUsersByEmailOrGoogleId: vi.fn(),

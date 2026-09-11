@@ -22,6 +22,9 @@ export interface IUserRepository {
 
     createUser(user: CreateUserInput): Promise<number>;
 
+    /** True once at least one account exists, however it was created. */
+    hasAnyUser(): Promise<boolean>;
+
     getUserById(userId: number): Promise<User | null>;
 
     getUserByEmail(email: string): Promise<User | null>;

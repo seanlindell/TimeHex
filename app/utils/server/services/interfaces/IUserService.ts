@@ -51,6 +51,16 @@ export interface IUserService {
   createUser(input: RegisterUserInput): Promise<number>;
 
   /**
+   * Whether this instance accepts a new account right now: when self-serve
+   * signup is switched on by configuration, or when no account exists yet.
+   *
+   * The second case is how a self-hoster gets the first account onto a fresh
+   * instance without SIGNUPS_ENABLED. It closes by itself the moment that
+   * account is created, so nothing has to be switched off afterwards.
+   */
+  areSignupsOpen(enabledByConfig: boolean): Promise<boolean>;
+
+  /**
    * Link a Google identity without taking it from another account or claiming
    * an identity whose verified email belongs to another account.
    */
