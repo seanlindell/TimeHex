@@ -12,6 +12,7 @@ import type {
 import type { AppleIdentity } from "./interfaces/IAppleAuthService";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import { UserIdentityConflictError } from "../repositories/interfaces/IUserRepository";
+import { SignupsClosedError } from "./interfaces/IUserService";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "../repositories/interfaces/IDashboardWidgetRepository";
@@ -145,7 +146,15 @@ export class UserService implements IUserService {
         };
     }
 
-    async createUser(input: RegisterUserInput): Promise<number> {
+    async areSignupsOpen(enabledByConfig: boolean): Promise<boolean> {
+        if (enabledByConfig) {
+            return true;
+        }
+
+        return !(await this.userRepository.hasAnyUser());
+    }
+
+    async createUser(input: RegisterUserInput, signupsEnabledByConfig: boolean): Promise<number> {
         // Look up the timezone before opening the transaction (a read, no need to
         // hold a transaction for it). Resolving the default by name rather than by
         // a hard-coded id keeps this working on any correctly seeded database.
@@ -164,6 +173,20 @@ export class UserService implements IUserService {
         // The user, their settings, and their default dashboard are dependent
         // writes — commit them together or not at all.
         return await this.transactionManager.run(async () => {
+            // With signups switched off, only the first account gets in. The
+            // lock makes "no account yet" and this insert one atomic step:
+            // a second request blocks until the first commits, then finds
+            // the table no longer empty. Checked here rather than before the
+            // transaction because password hashing and the CAPTCHA
+            // round-trip sit between an early check and the insert.
+            if (!signupsEnabledByConfig) {
+                await this.userRepository.lockFirstAccountGate();
+
+                if (await this.userRepository.hasAnyUser()) {
+                    throw new SignupsClosedError();
+                }
+            }
+
             const userId = await this.userRepository.createUser({
                 username: input.username,
                 email: input.email,
@@ -275,7 +298,7 @@ export class UserService implements IUserService {
     async findOrCreateGoogleUser(
         identity: GoogleIdentity,
         timezone: string,
-        allowSignup: boolean,
+        signupsEnabledByConfig: boolean,
     ): Promise<GoogleLoginOutcome> {
         const existingUsers = await this.userRepository.getUsersByEmailOrGoogleId(
             identity.Email,
@@ -308,10 +331,6 @@ export class UserService implements IUserService {
                 : { Status: "identity_conflict" };
         }
 
-        if (!allowSignup) {
-            return { Status: "signups_disabled" };
-        }
-
         let userId: number;
         try {
             userId = await this.createUser({
@@ -321,22 +340,28 @@ export class UserService implements IUserService {
                 emailVerified: identity.EmailVerified,
                 password: undefined,
                 timezone,
-            });
+            }, signupsEnabledByConfig);
         } catch (error) {
-            if (!(error instanceof UserIdentityConflictError)) {
+            if (!(error instanceof UserIdentityConflictError) && !(error instanceof SignupsClosedError)) {
                 throw error;
             }
 
             // Another callback may have created this provider identity after
-            // our initial read. Resolve that race as a normal sign-in; a
-            // different uniqueness conflict stays non-enumerating.
+            // our initial read — by winning the unique constraint, or by
+            // taking an empty instance's first account, which shut the gate
+            // on this one. Resolve either race as a normal sign-in; anything
+            // else keeps the error it hit, non-enumerating for a conflict.
             const racedUsers = await this.userRepository.getUsersByEmailOrGoogleId(
                 identity.Email,
                 identity.GoogleUserId,
             );
             const racedProviderUser = racedUsers.find((user) => user.google_id === identity.GoogleUserId);
-            return racedProviderUser != null
-                ? this.loginOutcome(racedProviderUser)
+            if (racedProviderUser != null) {
+                return this.loginOutcome(racedProviderUser);
+            }
+
+            return error instanceof SignupsClosedError
+                ? { Status: "signups_disabled" }
                 : { Status: "identity_conflict" };
         }
 
@@ -353,7 +378,7 @@ export class UserService implements IUserService {
         identity: AppleIdentity,
         fullName: string | undefined,
         timezone: string,
-        allowSignup: boolean,
+        signupsEnabledByConfig: boolean,
     ): Promise<AppleLoginOutcome> {
         // Match by Apple user id first, then by the Apple-verified email — the
         // same implicit email linking the Google flow does. Relay emails won't
@@ -387,10 +412,6 @@ export class UserService implements IUserService {
                 : { Status: "identity_conflict" };
         }
 
-        if (!allowSignup) {
-            return { Status: "signups_disabled" };
-        }
-
         if (identity.Email == null) {
             // Apple omits the email claim in rare cases (e.g. a stale
             // authorization); without it there is no account to create.
@@ -411,19 +432,24 @@ export class UserService implements IUserService {
                 emailVerified: identity.EmailVerified,
                 password: undefined,
                 timezone: timezone,
-            });
+            }, signupsEnabledByConfig);
         } catch (error) {
-            if (!(error instanceof UserIdentityConflictError)) {
+            if (!(error instanceof UserIdentityConflictError) && !(error instanceof SignupsClosedError)) {
                 throw error;
             }
 
+            // The same two races as the Google flow above.
             const racedUsers = await this.userRepository.getUsersByEmailOrAppleId(
                 identity.Email,
                 identity.AppleUserId,
             );
             const racedProviderUser = racedUsers.find((user) => user.apple_id === identity.AppleUserId);
-            return racedProviderUser != null
-                ? this.loginOutcome(racedProviderUser)
+            if (racedProviderUser != null) {
+                return this.loginOutcome(racedProviderUser);
+            }
+
+            return error instanceof SignupsClosedError
+                ? { Status: "signups_disabled" }
                 : { Status: "identity_conflict" };
         }
 

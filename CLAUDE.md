@@ -182,8 +182,9 @@ Then give yourself an account and some data to look at:
 
 1. **Sign up through the running app** rather than writing a user row by hand —
    password hashing lives behind `hashPassword`, a Nitro-only auto-import that a
-   standalone script cannot call. `SIGNUPS_ENABLED=true` is what makes this
-   possible; posting a `deviceName` to `/api/auth/signup` takes the native path,
+   standalone script cannot call. A fresh database accepts its first signup on
+   its own; `SIGNUPS_ENABLED=true` keeps it open for any account after that.
+   Posting a `deviceName` to `/api/auth/signup` takes the native path,
    which skips Turnstile and hands back an API key instead of a session. Choose
    your own password and report it if the human needs to sign in later.
 2. **Seed it** — this adds buckets, tags, three goals and three days of entries
@@ -336,7 +337,7 @@ integrations* after the table.
 | `DATABASE_URL` | PostgreSQL connection string (required) |
 | `NUXT_SESSION_PASSWORD` | Session encryption key (required) |
 | `RESEND_API_KEY` | Transactional email |
-| `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them |
+| `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them. An instance with no account accepts the first signup regardless (`areSignupsOpen`, `server/utils/signups.ts`), so a fresh database never needs it |
 | `TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs/presets (`loopback`, `linklocal`, `uniquelocal`, `private`) whose `X-Forwarded-For` is believed for client-IP resolution, or `*`/`all` to trust the single nearest hop (a sole-ingress load balancer of unknown IP). Unset ⇒ only the socket peer is trusted (safe for a direct deployment) |
 | `TRUSTED_PROXY_HEADER` | Header carrying the client IP; defaults to `x-forwarded-for`. Set to a single-value provider header (`cf-connecting-ip`, `x-real-ip`) behind such a proxy; honoured only when the peer is trusted |
 | `INVITATION_CODE` | Signup invitation code (invitation gating is currently commented out) |
