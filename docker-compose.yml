@@ -36,8 +36,15 @@ services:
     env_file: .env
     environment:
       # Takes precedence over env_file: inside Compose the database is the
-      # `db` service above, whatever DATABASE_URL in .env points at.
-      DATABASE_URL: postgresql://${POSTGRES_USER:-timehex}:${POSTGRES_PASSWORD:-timehex}@db:5432/${POSTGRES_DB:-timehex}
+      # `db` service above, whatever DATABASE_URL in .env points at. The
+      # credentials travel in node-postgres's own PG* variables instead of
+      # inside the URL, so a password holding URL-reserved characters
+      # (`/`, `#`, `?`, `%`, `@` — `openssl rand -base64` produces some of
+      # these) needs no percent-encoding.
+      DATABASE_URL: postgresql://db:5432
+      PGUSER: ${POSTGRES_USER:-timehex}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-timehex}
+      PGDATABASE: ${POSTGRES_DB:-timehex}
     ports:
       # Host port : container port. Change TIMEHEX_PORT in .env if 3000 is taken.
       - "${TIMEHEX_PORT:-3000}:3000"
