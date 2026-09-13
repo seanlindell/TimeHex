@@ -1,0 +1,69 @@
+import { uniqueSuffix } from "./support/data";
+import { expect, test } from "./support/fixtures";
+
+test.describe("account settings", () => {
+	test("the profile is edited and saved, and the change survives a reload", async ({ page, nav }) => {
+		const username = `Renamed ${uniqueSuffix()}`;
+
+		await nav.open("/dashboard");
+		await nav.to("Settings");
+		await expect(page.getByText("Entry Day Ownership")).toBeVisible();
+
+		await page.getByLabel("Username").fill(username);
+		await page.getByRole("combobox", { name: "Entry Day Ownership" }).click();
+		await page.getByRole("option", { name: "The day the entry starts during" }).click();
+		await page.getByRole("button", { name: "Save" }).click();
+
+		// A successful save leaves for the dashboard. The session was re-issued
+		// with the new name, which a full page load reads back into the header.
+		await page.waitForURL("**/dashboard");
+		await nav.open("/settings");
+		await expect(page.getByLabel("Username")).toHaveValue(username);
+		await nav.openAccountMenu();
+		await expect(page.getByText(username)).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("combobox", { name: "Entry Day Ownership" })).toHaveText("The day the entry starts during");
+
+		// Put the ownership rule back so the account behaves the same for the
+		// other tests that share it.
+		await page.getByRole("combobox", { name: "Entry Day Ownership" }).click();
+		await page.getByRole("option", { name: "The day the entry ends during" }).click();
+		await page.getByRole("button", { name: "Save" }).click();
+		await page.waitForURL("**/dashboard");
+	});
+
+	test("an API key is created, shown once, and deleted after confirmation", async ({ page, nav }) => {
+		const name = `Key ${uniqueSuffix()}`;
+
+		await nav.open("/settings");
+		await expect(page.getByText("API Access")).toBeVisible();
+
+		const create = page.getByRole("button", { name: "Create", exact: true });
+		await expect(create).toBeDisabled();
+		await page.getByPlaceholder("e.g. Home Server").fill(name);
+		await page.getByRole("combobox", { name: "Permission" }).click();
+		await page.getByRole("option", { name: "Full Access" }).click();
+		await create.click();
+
+		await expect(page.getByText("Copy your new API key — it will not be shown again:")).toBeVisible();
+		// The key's row: its name, its permission, and its Delete button.
+		const row = page.getByText(name, { exact: true }).locator("../..");
+		await expect(row).toContainText("Full Access");
+
+		await row.getByRole("button", { name: "Delete" }).click();
+		const confirm = page.getByRole("dialog", { name: "Delete API Key" });
+		await expect(confirm).toContainText(`Are you sure you want to delete '${name}'?`);
+		await confirm.getByRole("button", { name: "Yes" }).click();
+		await expect(page.getByText(name, { exact: true })).toHaveCount(0);
+	});
+
+	test("an instance without an email provider says so instead of offering email features", async ({ page, nav }) => {
+		await nav.open("/settings");
+		await expect(
+			page.getByText("This server has no email provider configured, so your email can't be verified and password reset is unavailable."),
+		).toBeVisible();
+		await expect(page.getByText("Password reset needs an email provider, which this server doesn't have configured.")).toBeVisible();
+		await expect(page.getByRole("button", { name: "Verify Email" })).toHaveCount(0);
+		await expect(page.getByRole("button", { name: "Reset Password" })).toHaveCount(0);
+	});
+});

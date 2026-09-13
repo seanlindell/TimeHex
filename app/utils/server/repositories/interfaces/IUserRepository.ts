@@ -22,6 +22,18 @@ export interface IUserRepository {
 
     createUser(user: CreateUserInput): Promise<number>;
 
+    /** True once at least one account exists, however it was created. */
+    hasAnyUser(): Promise<boolean>;
+
+    /**
+     * Serializes "is the instance still empty?" against the insert that
+     * answers it. Takes a transaction-scoped advisory lock, so it must be
+     * called inside an open transaction; the lock is released with it. A
+     * second caller blocks here until the first has committed, and then sees
+     * that account when it asks `hasAnyUser`.
+     */
+    lockFirstAccountGate(): Promise<void>;
+
     getUserById(userId: number): Promise<User | null>;
 
     getUserByEmail(email: string): Promise<User | null>;

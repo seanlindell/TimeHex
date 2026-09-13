@@ -22,6 +22,14 @@ export type GoogleIdentity = {
 
 export type ProviderLinkOutcome = "linked" | "conflict";
 
+/** Thrown by `createUser` when the instance is not accepting a new account. */
+export class SignupsClosedError extends Error {
+  constructor() {
+    super("Not accepting signups right now.");
+    this.name = "SignupsClosedError";
+  }
+}
+
 export type GoogleLoginOutcome =
   | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean }
   | { Status: "signups_disabled" }
@@ -48,7 +56,29 @@ export interface IUserService {
 
   getLoginMethods(userId: number): Promise<LoginMethodsView>;
 
-  createUser(input: RegisterUserInput): Promise<number>;
+  /**
+   * Create the account, its settings and its default dashboard.
+   *
+   * `signupsEnabledByConfig` is the SIGNUPS_ENABLED switch. When it is off
+   * the account is created only if the instance has none yet — the check runs
+   * inside the same transaction as the insert, serialized against every other
+   * creation, so two requests racing for the first account cannot both get
+   * in. Throws `SignupsClosedError` when the gate is shut.
+   */
+  createUser(input: RegisterUserInput, signupsEnabledByConfig: boolean): Promise<number>;
+
+  /**
+   * Whether this instance accepts a new account right now: when self-serve
+   * signup is switched on by configuration, or when no account exists yet.
+   *
+   * The second case is how a self-hoster gets the first account onto a fresh
+   * instance without SIGNUPS_ENABLED. It closes by itself the moment that
+   * account is created, so nothing has to be switched off afterwards.
+   *
+   * This is the cheap answer for a capability check or an early rejection;
+   * `createUser` enforces the same rule where it counts.
+   */
+  areSignupsOpen(enabledByConfig: boolean): Promise<boolean>;
 
   /**
    * Link a Google identity without taking it from another account or claiming
@@ -69,24 +99,29 @@ export interface IUserService {
    */
   tryLinkAppleAccount(userId: number, identity: AppleIdentity): Promise<ProviderLinkOutcome>;
 
-  /** Resolve a verified Google identity to a login or newly-created account. */
+  /**
+   * Resolve a verified Google identity to a login or newly-created account.
+   * `signupsEnabledByConfig` is passed through to `createUser`, whose gate
+   * decides whether a new account may be created.
+   */
   findOrCreateGoogleUser(
     identity: GoogleIdentity,
     timezone: string,
-    allowSignup: boolean,
+    signupsEnabledByConfig: boolean,
   ): Promise<GoogleLoginOutcome>;
 
   /**
    * Resolve a verified Apple identity to an account: match by Apple user id,
    * fall back to the Apple-verified email (persisting the Apple id so future
-   * relay-address logins keep working), and otherwise sign up when allowed.
-   * `fullName` is only sent by Apple on the very first authorization.
+   * relay-address logins keep working), and otherwise sign up when
+   * `createUser`'s gate allows it. `fullName` is only sent by Apple on the
+   * very first authorization.
    */
   findOrCreateAppleUser(
     identity: AppleIdentity,
     fullName: string | undefined,
     timezone: string,
-    allowSignup: boolean,
+    signupsEnabledByConfig: boolean,
   ): Promise<AppleLoginOutcome>;
 
   /** Permanently deletes the user and every row they own, in one transaction. */

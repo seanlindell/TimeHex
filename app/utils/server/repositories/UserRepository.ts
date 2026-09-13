@@ -9,6 +9,13 @@ import {
 import type { User } from "~~/shared/types/repository/User";
 import { isUniqueViolation } from "./isUniqueViolation";
 
+/**
+ * The advisory-lock key for the first-account gate. Distinct from the one
+ * `shared/db/migrate.ts` holds during boot, which is session-level on its own
+ * connection and never contends with this one.
+ */
+const FIRST_ACCOUNT_LOCK_ID = 827364502;
+
 export class UserRepository implements IUserRepository {
 
     async createUser(user: CreateUserInput): Promise<number> {
@@ -26,6 +33,19 @@ export class UserRepository implements IUserRepository {
 
             throw error;
         }
+    }
+
+    async hasAnyUser(): Promise<boolean> {
+        const result = await getDb()
+            .select({ id: users.id })
+            .from(users)
+            .limit(1);
+
+        return result.length > 0;
+    }
+
+    async lockFirstAccountGate(): Promise<void> {
+        await getDb().execute(sql`SELECT pg_advisory_xact_lock(${FIRST_ACCOUNT_LOCK_ID})`);
     }
 
     async getUserById(userId: number): Promise<User | null> {

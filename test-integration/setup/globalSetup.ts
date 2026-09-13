@@ -1,7 +1,14 @@
-import { randomBytes } from "node:crypto";
-import pg from "pg";
+import type pg from "pg";
 import type { TestProject } from "vitest/node";
-import { PRODUCTION_POSTGRES_MAJOR, SERVER_BIN_VARIABLE, startPostgresServer } from "./cluster";
+import { startPostgresServer } from "./cluster";
+import {
+	KEEP_VARIABLE,
+	databaseUrlFor,
+	dropDatabase,
+	onAdminConnection,
+	reportServerVersion,
+	uniqueDatabaseName,
+} from "./database";
 
 /**
  * Brings up the database the whole integration run shares, and takes it down
@@ -23,62 +30,7 @@ declare module "vitest" {
 	}
 }
 
-/** Set to `1` to keep the database (and the server) after the run, to poke at a failure. */
-const KEEP_VARIABLE = "TIMEHEX_KEEP_TEST_DB";
-
-/** Runs one statement on the maintenance database and closes the connection again. */
-async function onAdminConnection(adminUrl: string, statement: string): Promise<void> {
-	const client = new pg.Client(adminUrl);
-	await client.connect();
-
-	try {
-		await client.query(statement);
-	} finally {
-		await client.end();
-	}
-}
-
-/**
- * The version of the server the suite ended up on, warning when it is not the
- * one production runs.
- *
- * Worth saying out loud rather than checking silently: a green run on the wrong
- * major is a weaker claim than it looks, since range, locale and planner
- * behaviour are exactly what this suite is asking about. It is a warning rather
- * than a failure so that a developer whose machine only has the wrong version
- * can still run the suite — CI is on the right one either way.
- */
-async function reportServerVersion(adminUrl: string): Promise<string> {
-	const client = new pg.Client(adminUrl);
-	await client.connect();
-
-	let version: string;
-	try {
-		const { rows } = await client.query<{ server_version: string }>("SHOW server_version");
-		version = rows[0]?.server_version ?? "unknown";
-	} finally {
-		await client.end();
-	}
-
-	const major = Number(/^(\d+)/.exec(version)?.[1]);
-
-	if (major !== PRODUCTION_POSTGRES_MAJOR) {
-		console.warn(
-			`[integration] Running against PostgreSQL ${version}, but production runs ${PRODUCTION_POSTGRES_MAJOR}. ` +
-				`CI uses ${PRODUCTION_POSTGRES_MAJOR}, so this run is the weaker signal. Set ${SERVER_BIN_VARIABLE} to a ` +
-				`PostgreSQL ${PRODUCTION_POSTGRES_MAJOR} installation's bin directory to match it.`,
-		);
-	}
-
-	return version;
-}
-
-/** The same server, a different database. */
-function databaseUrlFor(adminUrl: string, databaseName: string): string {
-	const url = new URL(adminUrl);
-	url.pathname = `/${databaseName}`;
-	return url.toString();
-}
+const LABEL = "integration";
 
 /**
  * Applies every migration to the empty database, exactly as
@@ -108,34 +60,16 @@ async function migrateFromEmpty(databaseUrl: string): Promise<void> {
 	}
 }
 
-/**
- * Drops the run's database, reporting rather than throwing if it cannot.
- *
- * Redundant for a throwaway cluster, whose whole data directory is about to
- * go, and the entire cleanup for a borrowed one. Doing it either way keeps the
- * two paths honest.
- */
-async function dropDatabase(adminUrl: string, databaseName: string): Promise<void> {
-	await onAdminConnection(adminUrl, `DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`).catch(
-		(error: unknown) => {
-			console.warn(`[integration] Could not drop ${databaseName}:`, error);
-		},
-	);
-}
-
 export default async function setup(project: TestProject) {
 	const server = await startPostgresServer();
 
-	// Unique per run rather than per branch: two runs of this suite on one
-	// machine must not meet, and unlike the scratch databases in CLAUDE.md
-	// nobody is meant to go looking for this one afterwards.
-	const databaseName = `timehex_integration_${process.pid}_${randomBytes(4).toString("hex")}`;
+	const databaseName = uniqueDatabaseName("timehex_integration");
 	const databaseUrl = databaseUrlFor(server.adminUrl, databaseName);
 
 	let version: string;
 
 	try {
-		version = await reportServerVersion(server.adminUrl);
+		version = await reportServerVersion(server.adminUrl, LABEL);
 		await onAdminConnection(server.adminUrl, `CREATE DATABASE "${databaseName}"`);
 	} catch (error) {
 		await server.stop();
@@ -148,7 +82,7 @@ export default async function setup(project: TestProject) {
 		// The database exists by now even though nothing ever got to use it.
 		// Stopping the server is enough to be rid of it when the server is ours;
 		// on a borrowed one it would sit there forever.
-		await dropDatabase(server.adminUrl, databaseName);
+		await dropDatabase(server.adminUrl, databaseName, LABEL);
 		await server.stop();
 		throw error;
 	}
@@ -156,13 +90,13 @@ export default async function setup(project: TestProject) {
 	project.provide("databaseUrl", databaseUrl);
 	project.provide("serverLogFile", server.logFile);
 
-	console.info(`[integration] ${databaseName} on ${server.description}, PostgreSQL ${version}`);
+	console.info(`[${LABEL}] ${databaseName} on ${server.description}, PostgreSQL ${version}`);
 
 	return async () => {
 		if (process.env[KEEP_VARIABLE] === "1") {
 			console.info(
 				[
-					`[integration] ${KEEP_VARIABLE}=1, so the database is still there:`,
+					`[${LABEL}] ${KEEP_VARIABLE}=1, so the database is still there:`,
 					`  psql ${databaseUrl}`,
 					// A borrowed server is somebody else's to stop; one of ours is
 					// left running, holding a data directory, until it is stopped.
@@ -174,7 +108,7 @@ export default async function setup(project: TestProject) {
 			return;
 		}
 
-		await dropDatabase(server.adminUrl, databaseName);
+		await dropDatabase(server.adminUrl, databaseName, LABEL);
 		await server.stop();
 	};
 }

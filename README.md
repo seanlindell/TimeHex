@@ -32,8 +32,7 @@ repository/service/DI layering, domain model, and conventions) live in
 
    See [`.env.example`](./.env.example) for every variable and what it's for; the
    same list is documented in the table in [`CLAUDE.md`](./CLAUDE.md). At minimum
-   you need `DATABASE_URL` and `NUXT_SESSION_PASSWORD` (plus `SIGNUPS_ENABLED="true"`
-   to create your first account through the web form).
+   you need `DATABASE_URL` and `NUXT_SESSION_PASSWORD`.
 
    Everything else is optional, and leaving a section unset switches that feature
    off rather than breaking the app:
@@ -56,6 +55,14 @@ repository/service/DI layering, domain model, and conventions) live in
 
    Migrations are applied automatically on boot (see [Database](#database) below),
    so a fresh database is set up for you the first time the server starts.
+
+4. Create your account at `http://localhost:3000/signup`.
+
+   An instance with no account accepts the first signup whether or not
+   `SIGNUPS_ENABLED` is set, and closes again as soon as that account exists.
+   From then on only `SIGNUPS_ENABLED="true"` lets others sign up, through the
+   form or through Google/Apple. Without `RESEND_API_KEY` the account is created
+   unverified, which only costs you email-based password reset.
 
 ### HTTPS dev server (Safari)
 

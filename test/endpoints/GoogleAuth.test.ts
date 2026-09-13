@@ -4,6 +4,8 @@ const authorizeRequest = vi.fn();
 const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const setUserSession = vi.fn();
 const deleteCookie = vi.fn();
+// The server/utils auto-import reading the SIGNUPS_ENABLED switch.
+const signupsEnabledByConfig = vi.fn(() => false);
 let queryState: string | undefined;
 let expectedLinkState: string | undefined;
 let linkUserToken: string | undefined;
@@ -20,6 +22,7 @@ vi.stubGlobal("getCookie", (_event: unknown, name: string) => {
 	return expectedSigninState;
 });
 vi.stubGlobal("deleteCookie", deleteCookie);
+vi.stubGlobal("signupsEnabledByConfig", signupsEnabledByConfig);
 
 const googleHandler = (await import("~~/server/api/auth/google.get")).default as unknown as {
 	onSuccess: (
@@ -44,6 +47,7 @@ describe("Google OAuth endpoint", () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		signupsEnabledByConfig.mockReturnValue(false);
 		queryState = "valid-link-state";
 		expectedLinkState = "valid-link-state";
 		linkUserToken = "signed-link-user";
@@ -148,6 +152,21 @@ describe("Google OAuth endpoint", () => {
 			{ maxAge: 60 * 60 * 24 * 100 },
 		);
 		expect(redirect).toBe("/dashboard");
+	});
+
+	it("hands the signup switch to the service, which owns the decision to create an account", async () => {
+		authorizeRequest.mockRejectedValue(new Error("not signed in"));
+		queryState = "valid-signin-state";
+		expectedLinkState = undefined;
+		expectedSigninState = "valid-signin-state";
+		signupsEnabledByConfig.mockReturnValue(true);
+		userService.findOrCreateGoogleUser.mockResolvedValue({ Status: "signups_disabled" });
+
+		const redirect = await googleHandler.onSuccess(event, { user: identity });
+
+		expect(userService.findOrCreateGoogleUser).toHaveBeenCalledWith(expect.anything(), expect.any(String), true);
+		expect(setUserSession).not.toHaveBeenCalled();
+		expect(redirect).toBe("/login?error=Not accepting signups right now.");
 	});
 
 	it("uses validated sign-in state even if a session appeared after the flow started", async () => {
