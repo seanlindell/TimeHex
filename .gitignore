@@ -39,6 +39,9 @@ keys
 # Claude
 .claude
 
+# Agent scratch notes (todo/lessons)
+.ai
+
 # Xcode (ios/)
 xcuserdata/
 *.xcuserstate
@@ -49,3 +52,8 @@ ios/build/
 # Per-developer signing identity (team ID, bundle-ID prefix); see
 # ios/Config/Local.xcconfig.example
 ios/Config/Local.xcconfig
+
+# Playwright (pnpm test:e2e) reports and failure artifacts
+playwright-report
+test-results
+blob-report

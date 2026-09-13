@@ -32,8 +32,7 @@ repository/service/DI layering, domain model, and conventions) live in
 
    See [`.env.example`](./.env.example) for every variable and what it's for; the
    same list is documented in the table in [`CLAUDE.md`](./CLAUDE.md). At minimum
-   you need `DATABASE_URL` and `NUXT_SESSION_PASSWORD` (plus `SIGNUPS_ENABLED="true"`
-   to create your first account through the web form).
+   you need `DATABASE_URL` and `NUXT_SESSION_PASSWORD`.
 
    Everything else is optional, and leaving a section unset switches that feature
    off rather than breaking the app:
@@ -56,6 +55,14 @@ repository/service/DI layering, domain model, and conventions) live in
 
    Migrations are applied automatically on boot (see [Database](#database) below),
    so a fresh database is set up for you the first time the server starts.
+
+4. Create your account at `http://localhost:3000/signup`.
+
+   An instance with no account accepts the first signup whether or not
+   `SIGNUPS_ENABLED` is set, and closes again as soon as that account exists.
+   From then on only `SIGNUPS_ENABLED="true"` lets others sign up, through the
+   form or through Google/Apple. Without `RESEND_API_KEY` the account is created
+   unverified, which only costs you email-based password reset.
 
 ### HTTPS dev server (Safari)
 
@@ -135,6 +142,31 @@ pnpm preview    # preview the build locally
 
 See the [Nuxt deployment docs](https://nuxt.com/docs/getting-started/deployment)
 for hosting options. Deploys apply pending migrations automatically on boot.
+
+### Running behind a reverse proxy
+
+TimeHex rate-limits and logs authentication abuse by **client IP**. By default
+it trusts only the direct socket peer, so a directly-exposed instance is safe
+out of the box: a client cannot dodge a rate limit (or forge a security-log
+entry) by setting its own `X-Forwarded-For` header.
+
+If you run TimeHex behind a reverse proxy (nginx, Caddy, Traefik, a cloud load
+balancer, Cloudflare, …), the direct peer is the proxy, so you must tell TimeHex
+which peers are trusted before it will believe the forwarded client IP. Set
+`TRUSTED_PROXIES` to the proxy's IP, a CIDR range, or a preset. Forwarded headers
+are still ignored from any peer not on this list.
+
+| Deployment | Setting |
+|---|---|
+| Proxy on the same Docker / private network | `TRUSTED_PROXIES="uniquelocal"` (or `private`, which also covers loopback) |
+| A single known proxy | `TRUSTED_PROXIES="10.0.0.5"` or a CIDR like `10.0.0.0/24` |
+| Cloud load balancer (unknown/rotating IP) as the only ingress | `TRUSTED_PROXIES="*"` — trusts the single nearest hop, reading only the IP the balancer appended |
+| Cloudflare | `TRUSTED_PROXY_HEADER="cf-connecting-ip"` **and** trust Cloudflare's ranges (or your tunnel origin) in `TRUSTED_PROXIES` |
+
+`TRUSTED_PROXY_HEADER` defaults to `x-forwarded-for`; set it to a single-value
+provider header (`cf-connecting-ip`, `x-real-ip`, …) when your proxy uses one. It
+is honoured only once the peer is a trusted proxy. Leave both unset for a
+directly-exposed instance.
 
 ### Accessing the remote database
 

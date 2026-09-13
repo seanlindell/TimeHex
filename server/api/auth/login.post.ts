@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 	// are consumed before verification so failed attempts count too.
 	const rateLimitService = event.context.container.resolve("rateLimitService");
 
-	const ip = getRequestIP(event, { xForwardedFor: true }) ?? "unknown";
+	const ip = getClientIp(event);
 	const ipLimit = await rateLimitService.consume("loginIp", ip);
 	if (!ipLimit.Allowed) {
 		return new ActionResult<null>(false, "Rate limit exceeded (loginIp)", null);

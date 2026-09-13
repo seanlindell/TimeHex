@@ -105,7 +105,7 @@ export function mockEntryRepository(): IEntryRepository {
 	return {
 		getEntryById: vi.fn(),
 		getEntryByIdUnscoped: vi.fn(),
-		getEntriesAfterEndTime: vi.fn(),
+		getEntriesByEndTimeRange: vi.fn(),
 		getEntriesWithBucketByEndTimeRange: vi.fn(),
 		getEntriesWithBucketEndingBetween: vi.fn(),
 		getEntriesWithBucketStartingBetween: vi.fn(),
@@ -218,6 +218,8 @@ export function mockTimezoneRepository(): ITimezoneRepository {
 export function mockUserRepository(): IUserRepository {
 	return {
 		createUser: vi.fn(),
+		hasAnyUser: vi.fn(),
+		lockFirstAccountGate: vi.fn(),
 		getUserById: vi.fn(),
 		getUserByEmail: vi.fn(),
 		getUsersByEmailOrGoogleId: vi.fn(),

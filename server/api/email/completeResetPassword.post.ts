@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
     // round-trip so it also caps outbound requests to Cloudflare.
     const rateLimitService = event.context.container.resolve("rateLimitService");
 
-    const ip = getRequestIP(event, { xForwardedFor: true }) ?? "unknown";
+    const ip = getClientIp(event);
     const ipLimit = await rateLimitService.consume("completeResetPasswordIp", ip);
     if (!ipLimit.Allowed) {
         return new ActionResult<null>(false, "Rate limit exceeded (completeResetPasswordIp)", null);

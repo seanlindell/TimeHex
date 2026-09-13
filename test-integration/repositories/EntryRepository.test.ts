@@ -6,11 +6,12 @@ import { createBucket, createEntry, createUser, type TestUser } from "../helpers
  * The entry queries against real SQL.
  *
  * Two things here are invisible to a mocked repository test. The first is where
- * a range actually stops: every one of these windows is built from `>` and `<`,
- * so an entry landing exactly on a day boundary belongs to neither day, and
- * only PostgreSQL can settle which rows a given pair of bounds returns. The
- * second is what the driver hands back: `bigint` columns arrive as strings, so
- * an aggregate over one is a string too unless something converts it.
+ * a range actually stops: only PostgreSQL can settle which rows a given pair of
+ * bounds returns, and the whole point of the convention in `EntryRepository` is
+ * that consecutive days tile — an entry landing exactly on a boundary is owned
+ * by one day, never by both and never by neither. The second is what the driver
+ * hands back: `bigint` columns arrive as strings, so an aggregate over one is a
+ * string too unless something converts it.
  */
 
 // One hour, somewhere in the middle of an arbitrary day, as epoch seconds.
@@ -34,11 +35,12 @@ describe("EntryRepository", () => {
 	});
 
 	describe("getEntriesWithBucketByEndTimeRange", () => {
-		it("excludes entries ending exactly on either bound", async () => {
-			// The bounds are exclusive on both sides. An entry that ends at the
-			// stroke of midnight is in neither day's window — which is a real
-			// behaviour worth pinning down, because two adjacent days built from
-			// these bounds do not tile the timeline.
+		it("owns an entry ending exactly on the upper bound, and leaves the lower one to the day before", async () => {
+			// `(rangeStart, rangeEnd]`: an entry is owned by the day it finished
+			// in, so one ending at the stroke of midnight belongs to the day that
+			// just closed and not to the one opening. That is what makes two
+			// adjacent days tile the timeline instead of dropping the entry
+			// between them, as `>`/`<` on both sides used to.
 			const onStart = await createEntry(user.id, { bucketId, startTime: DAY_START - HOUR, endTime: DAY_START });
 			const onEnd = await createEntry(user.id, { bucketId, startTime: DAY_END - HOUR, endTime: DAY_END });
 			const inside = await createEntry(user.id, { bucketId, startTime: DAY_START + HOUR, endTime: DAY_START + 2 * HOUR });
@@ -47,8 +49,27 @@ describe("EntryRepository", () => {
 			const ids = found.map((entry) => entry.id);
 
 			expect(ids).toContain(inside);
+			expect(ids).toContain(onEnd);
 			expect(ids).not.toContain(onStart);
-			expect(ids).not.toContain(onEnd);
+
+			// ...and the following day does not claim it a second time.
+			const nextDay = await repository.getEntriesWithBucketByEndTimeRange(user.id, DAY_END, DAY_END + 24 * HOUR, 0);
+			expect(nextDay.map((entry) => entry.id)).not.toContain(onEnd);
+		});
+
+		// The reported defect: the upper bound used to be the floored
+		// `endOf("day")`, 23:59:59, compared with a strict `<` — so an entry
+		// ending at exactly 23:59:59 was missing from its own day's summary.
+		it("keeps an entry ending at the last second before midnight", async () => {
+			const lastSecond = await createEntry(user.id, {
+				bucketId,
+				startTime: DAY_END - HOUR,
+				endTime: DAY_END - 1,
+			});
+
+			const found = await repository.getEntriesWithBucketByEndTimeRange(user.id, DAY_START, DAY_END, 0);
+
+			expect(found.map((entry) => entry.id)).toContain(lastSecond);
 		});
 
 		it("filters on duration strictly, so an entry exactly as long as the minimum is dropped", async () => {
@@ -100,6 +121,25 @@ describe("EntryRepository", () => {
 			const found = await repository.getEntriesWithBucketByEndTimeRange(user.id, DAY_START, DAY_END, 0);
 
 			expect(found.map((entry) => entry.id)).not.toContain(theirs);
+		});
+	});
+
+	describe("getEntriesWithBucketStartingBetween", () => {
+		// `[rangeStart, rangeEnd)`: midnight opens a day, so an entry starting on
+		// the stroke of it is that day's. The lower bound used to be a strict `>`,
+		// which left it out of both days.
+		it("owns an entry starting exactly on the lower bound, and leaves the upper one to the next day", async () => {
+			const onStart = await createEntry(user.id, { bucketId, startTime: DAY_START, endTime: DAY_START + HOUR });
+			const onEnd = await createEntry(user.id, { bucketId, startTime: DAY_END, endTime: DAY_END + HOUR });
+
+			const found = await repository.getEntriesWithBucketStartingBetween(user.id, DAY_START, DAY_END);
+			const ids = found.map((entry) => entry.id);
+
+			expect(ids).toContain(onStart);
+			expect(ids).not.toContain(onEnd);
+
+			const nextDay = await repository.getEntriesWithBucketStartingBetween(user.id, DAY_END, DAY_END + 24 * HOUR);
+			expect(nextDay.map((entry) => entry.id)).toContain(onEnd);
 		});
 	});
 

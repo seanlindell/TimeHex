@@ -1,3 +1,4 @@
+import { SignupsClosedError } from "~/utils/server/services/interfaces/IUserService";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 
@@ -14,7 +15,9 @@ import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 // (a full-permission API key, exactly like /api/auth/token and /api/auth/apple);
 // otherwise a browser session is opened.
 export default defineEventHandler(async (event) => {
-	if (process.env.SIGNUPS_ENABLED !== "true") {
+	// The cheap early answer, so a closed instance neither spends a rate-limit
+	// token nor hashes a password. `createUser` re-checks under a lock.
+	if (!(await areSignupsOpen(event))) {
 		return new ActionResult<null>(false, "Not accepting signups right now.", null);
 	}
 
@@ -29,7 +32,7 @@ export default defineEventHandler(async (event) => {
 	// requests to Cloudflare.
 	const rateLimitService = event.context.container.resolve("rateLimitService");
 
-	const ip = getRequestIP(event, { xForwardedFor: true }) ?? "unknown";
+	const ip = getClientIp(event);
 	const ipLimit = await rateLimitService.consume("signupIp", ip);
 	if (!ipLimit.Allowed) {
 		return new ActionResult<null>(false, "Rate limit exceeded (signupIp)", null);
@@ -61,14 +64,24 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Email already in use", null);
 	}
 
-	const userId = await userService.createUser({
-		username: username,
-		email: email,
-		password: await hashPassword(password),
-		timezone: timezone,
-		googleId: undefined,
-		emailVerified: false,
-	});
+	let userId: number;
+	try {
+		userId = await userService.createUser({
+			username: username,
+			email: email,
+			password: await hashPassword(password),
+			timezone: timezone,
+			googleId: undefined,
+			emailVerified: false,
+		}, signupsEnabledByConfig());
+	} catch (error) {
+		// Another request took the first account while this one was hashing.
+		if (error instanceof SignupsClosedError) {
+			return new ActionResult<null>(false, error.message, null);
+		}
+
+		throw error;
+	}
 
 	// Best effort: the account exists either way and the user can resend from
 	// settings, so a mail failure must not fail the signup. With no email

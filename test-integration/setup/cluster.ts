@@ -40,8 +40,12 @@ export const SERVER_BIN_VARIABLE = "TIMEHEX_TEST_POSTGRES_BIN";
  */
 export const PRODUCTION_POSTGRES_MAJOR = 17;
 
-/** Ports are asked for one at a time, so two attempts in a row cannot pick the same one. */
-async function findFreePort(): Promise<number> {
+/**
+ * Ports are asked for one at a time, so two attempts in a row cannot pick the
+ * same one. Shared with the browser suite, which starts an app server the same
+ * way this file starts a database server.
+ */
+export async function findFreePort(): Promise<number> {
 	return await new Promise((resolve, reject) => {
 		const probe = createServer();
 		probe.unref();

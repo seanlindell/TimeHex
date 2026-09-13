@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
     // Throttle per source IP (mass enumeration) and per target email (inbox
     // spam). Both are checked before the account lookup so the response is
     // identical whether or not the account exists.
-    const ip = getRequestIP(event, { xForwardedFor: true }) ?? "unknown";
+    const ip = getClientIp(event);
     const ipLimit = await rateLimitService.consume("forgotPasswordIp", ip);
     if (!ipLimit.Allowed) {
         return new ActionResult<string>(false, "Rate limit exceeded (forgotPasswordIp)", RATE_LIMITED_MESSAGE);

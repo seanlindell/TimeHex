@@ -15,6 +15,8 @@ pnpm test             # Run the Vitest suite once
 pnpm test:watch       # Run Vitest in watch mode
 pnpm test:integration # Run the PostgreSQL-backed suite (see Testing and local environments)
 pnpm test:integration:watch # The same suite in watch mode
+pnpm test:e2e         # Build, then run the Playwright browser suite (see Testing and local environments)
+pnpm test:e2e:only    # The browser suite against the last build, without rebuilding
 pnpm prettier . --write  # Format all files
 
 pnpm db:generate          # Generate a migration file from schema changes
@@ -27,6 +29,8 @@ pnpm db:audit             # Report bucket/tag/goal rows that break the validatio
 The checks are `pnpm lint`, `pnpm typecheck`, and `pnpm test` (a Vitest suite covering the service layer, under `test/`) — CI runs all three (`.github/workflows/ci.yml`), so run them before considering a change done. When you change a service, update or add its `test/services/*.test.ts` spec.
 
 `pnpm test:integration` is a second suite, under `test-integration/`, that runs the same repositories and services against a real PostgreSQL database instead of mocks. CI runs it as its own job. Run it too whenever a change touches SQL, the schema, a migration, a transaction, or a multi-table write — see *The integration suite* below.
+
+`pnpm test:e2e` is a third suite, under `e2e/`, that drives the built app in a real browser with Playwright: signup and login, the catalog forms, the timer, manual entries, the reports and the settings page, at a desktop and a mobile width. CI runs it as its own job. Run it when a change touches a page, a form, a component the smoke paths go through, the session, or how the app boots — see *The browser suite* below.
 
 ## Testing and local environments
 
@@ -51,10 +55,17 @@ the policy; that file records where this particular machine keeps things.
    transaction, a multi-table write, or anything whose correctness depends on
    which rows a range returns. It manages its own database and needs no setup
    (see *The integration suite* below), and takes seconds rather than minutes.
-3. **A dev server** — when the change is only observable over HTTP or in a
-   browser: pages, components, routing, or an endpoint you want to call for
-   real. Needs a port and a database; allocate both as described below.
-4. **A production build** — `pnpm build`, then `node .output/server/index.mjs`.
+3. **The browser suite** — `pnpm test:e2e`, when the change is to a page, a
+   form, a layout, the session, or the way the pieces connect: it signs up,
+   clicks through the main workflows, and reads what the browser shows. It
+   manages its own database and port like the integration suite (see *The
+   browser suite* below), but it builds the app first, so it costs a minute or
+   two rather than seconds.
+4. **A dev server** — when the change is only observable over HTTP or in a
+   browser and you need to look at it yourself: pages, components, routing, or
+   an endpoint you want to call for real. Needs a port and a database;
+   allocate both as described below.
+5. **A production build** — `pnpm build`, then `node .output/server/index.mjs`.
    Only when dev and production genuinely differ, because this costs minutes
    where the dev server costs seconds. The cases that actually require it:
    - **Turnstile.** `@nuxtjs/turnstile` substitutes Cloudflare's always-pass
@@ -124,6 +135,71 @@ tables, so they can share one database without seeing each other's rows.
 Everything else stays in `test/`: `pnpm test` has to keep taking about a second,
 because it is the one that runs on every change.
 
+### The browser suite
+
+```bash
+pnpm test:e2e
+```
+
+That builds the app and runs the Playwright specs in `e2e/` against it. Like
+the integration suite it needs no database, no port and no environment
+variable, and it never touches anything anybody else is using:
+
+1. It starts the same **throwaway PostgreSQL cluster** (or borrows the server
+   named by `TIMEHEX_TEST_POSTGRES_URL`, which is what CI does) and creates a
+   database named `timehex_e2e_<pid>_<random>`. `TIMEHEX_TEST_POSTGRES_BIN`
+   and `TIMEHEX_KEEP_TEST_DB` mean what they mean for the integration suite.
+2. It starts the **production build** (`.output/server/index.mjs`) on a port
+   the OS just said was free, pointed at that empty database, with
+   `SIGNUPS_ENABLED=true` and every optional integration off. The app applies
+   the migration chain itself at boot, so every run is also a test of a
+   fresh-database boot. It is the built server rather than `pnpm dev` because
+   `@nuxtjs/turnstile` injects always-pass CAPTCHA keys under `pnpm dev`,
+   which would put a real Cloudflare widget on the signup page — the
+   unconfigured path only exists in a build.
+3. Each test worker signs up one account through `/api/auth/signup` and reuses
+   its session; tests that are about signing in start without one. Every
+   browser context declares `America/New_York` as its timezone — that is the
+   zone signup saves, and the one every server read path agrees on — so
+   "today" is the same day for the test and the app whatever the host's clock
+   says. Each worker also presents its own client IP in `X-Forwarded-For`
+   (the server trusts loopback for this run), so workers cannot spend each
+   other's signup and login rate-limit budget.
+4. It stops the app, **drops the database and stops the cluster afterwards,
+   whether the run passed or failed.**
+
+`pnpm exec playwright install chromium` is a one-time step after
+`pnpm install`; CI does it itself. `pnpm test:e2e:only` skips the build and
+runs against whatever `.output/` holds — fine while iterating on a spec, wrong
+the moment app code has changed.
+
+**When something fails**, the report opens itself locally (`pnpm exec
+playwright show-report` reopens it), and `test-results/` holds, per failed
+test, a screenshot, a video and a trace (`pnpm exec playwright show-trace
+test-results/<test>/trace.zip`), plus `app-server.log` with the server's
+output for the whole run. CI uploads the same directories as an artifact.
+`pnpm exec playwright test --ui` and `--headed` run the suite where you can
+watch it; `--debug` steps through one test.
+
+Things worth knowing when a spec misbehaves:
+
+- `Rate limit exceeded (signupIp)` in a signup alert means more than five
+  signups reached one client IP inside an hour. A fresh database per run and a
+  client IP per worker make that impossible unless a spec signs up in a loop.
+- The catalog and entry forms finish with `router.back()`, so a spec reaches
+  them by clicking from the list page, never by `page.goto("/bucket/5")`.
+- After `page.goto`, use `nav.open()` (`e2e/support/nav.ts`): `goto` resolves
+  before Nuxt has hydrated, and a click or a typed value before that is lost.
+- In this sandbox, starting a local cluster fails with `shmget: Operation not
+  permitted`, exactly as it does for the integration suite; point
+  `TIMEHEX_TEST_POSTGRES_URL` at a running server or run outside the sandbox.
+
+**What belongs in this suite**: whether the pieces are connected — a page
+renders, a form posts, the session sticks, the database answers. Not whether
+the numbers are right; that is `test/` and `test-integration/`, which are
+faster and point at the line. Keep it to the handful of workflows a user would
+notice were broken within a minute.
+
 ### Ports
 
 - **3000 and 3001 belong to the human**, for `pnpm dev` and `pnpm ssl-dev`.
@@ -182,8 +258,9 @@ Then give yourself an account and some data to look at:
 
 1. **Sign up through the running app** rather than writing a user row by hand —
    password hashing lives behind `hashPassword`, a Nitro-only auto-import that a
-   standalone script cannot call. `SIGNUPS_ENABLED=true` is what makes this
-   possible; posting a `deviceName` to `/api/auth/signup` takes the native path,
+   standalone script cannot call. A fresh database accepts its first signup on
+   its own; `SIGNUPS_ENABLED=true` keeps it open for any account after that.
+   Posting a `deviceName` to `/api/auth/signup` takes the native path,
    which skips Turnstile and hands back an API key instead of a session. Choose
    your own password and report it if the human needs to sign in later.
 2. **Seed it** — this adds buckets, tags, three goals and three days of entries
@@ -281,6 +358,7 @@ When adding a feature, work bottom-up: add the repository method(s) → the serv
 - `drizzle/` — generated SQL migration files (committed to the repo, applied at server boot)
 - `test/` — the fast Vitest suite, with every repository mocked (`pnpm test`)
 - `test-integration/` — the PostgreSQL-backed suite (`pnpm test:integration`); `setup/` brings the database up and down, `helpers/` holds the row factories and the direct-SQL assertions
+- `e2e/` — the Playwright browser suite (`pnpm test:e2e`); `global-setup.ts` brings the database and the built app up and down, `support/` holds the fixtures, the API-assisted setup and the navigation helper; `playwright.config.ts` at the root
 
 ### Database
 
@@ -336,7 +414,9 @@ integrations* after the table.
 | `DATABASE_URL` | PostgreSQL connection string (required) |
 | `NUXT_SESSION_PASSWORD` | Session encryption key (required) |
 | `RESEND_API_KEY` | Transactional email |
-| `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them |
+| `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them. An instance with no account accepts the first signup regardless (`areSignupsOpen`, `server/utils/signups.ts`), so a fresh database never needs it |
+| `TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs/presets (`loopback`, `linklocal`, `uniquelocal`, `private`) whose `X-Forwarded-For` is believed for client-IP resolution, or `*`/`all` to trust the single nearest hop (a sole-ingress load balancer of unknown IP). Unset ⇒ only the socket peer is trusted (safe for a direct deployment) |
+| `TRUSTED_PROXY_HEADER` | Header carrying the client IP; defaults to `x-forwarded-for`. Set to a single-value provider header (`cf-connecting-ip`, `x-real-ip`) behind such a proxy; honoured only when the peer is trusted |
 | `INVITATION_CODE` | Signup invitation code (invitation gating is currently commented out) |
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY` / `NUXT_TURNSTILE_SECRET_KEY` | Cloudflare CAPTCHA |
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth |
@@ -365,3 +445,10 @@ integration is added.
   reports which integrations this instance has, and the frontend's
   `useAuthProviders()` hides the buttons and email-driven controls accordingly.
   Unlink buttons stay visible for already-linked accounts.
+
+**Client IP** — resolve it with `getClientIp(event)` (`server/utils/clientIp.ts`,
+auto-imported), **never** `getRequestIP`, anywhere it feeds a rate limit or the
+security log. It believes `X-Forwarded-For` (or a `TRUSTED_PROXY_HEADER`) only
+when the direct peer is in `TRUSTED_PROXIES`, and otherwise uses the socket peer,
+so a direct client cannot choose its own rate-limit identity. It normalizes
+IPv4/IPv6 (collapsing `::ffff:` forms) and returns `"unknown"` when it can't tell.

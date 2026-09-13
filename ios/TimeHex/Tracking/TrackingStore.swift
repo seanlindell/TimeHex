@@ -194,21 +194,14 @@ final class TrackingStore {
     /// bucket, or whose description or tags need fixing. Nothing is saved as an
     /// entry and the elapsed time carries over.
     func adjustFlow(bucketId: Int, description: String, tagIds: [Int]) async {
-        let hadTags = !flow.tags.isEmpty
-
         let updated = await run(fallback: "Couldn't update the timer.") {
-            let result = try await self.client.replaceFlow(
+            // `flow/replace` replaces the whole tag set with `newTags`: an empty
+            // list clears the tags, so a single call handles every selection.
+            try await self.client.replaceFlow(
                 bucketId: bucketId,
                 description: description,
                 tagIds: tagIds
-            )
-
-            // `flow/replace` ignores an empty `newTags` rather than treating it
-            // as "remove them all", so clearing needs its own call.
-            if result.success, tagIds.isEmpty, hadTags {
-                return try await self.client.clearFlowTags().outcome
-            }
-            return result.outcome
+            ).outcome
         }
 
         if updated {

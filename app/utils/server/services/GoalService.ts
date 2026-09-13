@@ -24,6 +24,7 @@ import {
 import type { CatalogIdentity, GoalRangeInput } from "~~/shared/utils/catalogValidation";
 import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
+import singleDayTimeStamps from "../../singleDayTimeStamps";
 
 /** A goal write after validation: normalized, typed, and safe to store. */
 type ValidatedGoalInput = CatalogIdentity & {
@@ -134,23 +135,35 @@ export class GoalService implements IGoalService {
     async getProgress(userId: number): Promise<GoalProgressView[]> {
         const userTimezone = await this.settingsRepository.getUserTimezone(userId);
 
-        const dt = DateTime.now().setZone(userTimezone?.timezoneName ?? "America/New_York");
-        const dtStart = dt.startOf("day").toSeconds();
-        const dtEnd = dt.endOf("day").toSeconds();
+        const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
+        const dt = DateTime.now().setZone(finalTimeZone);
+        const { dayStart, nextDayStart } = singleDayTimeStamps(dt, finalTimeZone);
 
-        const userTimeEntries = await this.entryRepository.getEntriesAfterEndTime(userId, dtStart);
+        // Bounded at both ends. This read used to ask only for entries ending
+        // after the start of today, so an entry logged against a future date
+        // was counted towards today's progress and stayed there until the day
+        // caught up with it.
+        const userTimeEntries = await this.entryRepository.getEntriesByEndTimeRange(userId, dayStart, nextDayStart);
 
         const timeFlow = await this.flowRepository.getCurrentFlow(userId);
 
         if (timeFlow != null) {
-            userTimeEntries.push({
-                id: 0,
-                start_time: timeFlow.start_time,
-                end_time: DateTime.now().toSeconds(),
-                time_bucket_id: timeFlow.time_bucket_id,
-                description: timeFlow.description,
-                user_id: userId,
-            });
+            // Only the part of the running flow that falls inside today counts:
+            // a flow started yesterday evening would otherwise contribute all
+            // of its time to today's totals.
+            const flowStart = Math.max(timeFlow.start_time, dayStart);
+            const flowEnd = Math.min(Math.floor(DateTime.now().toSeconds()), nextDayStart);
+
+            if (flowEnd > flowStart) {
+                userTimeEntries.push({
+                    id: 0,
+                    start_time: flowStart,
+                    end_time: flowEnd,
+                    time_bucket_id: timeFlow.time_bucket_id,
+                    description: timeFlow.description,
+                    user_id: userId,
+                });
+            }
         }
 
         const dayOfWeek = dt.weekday;
@@ -182,7 +195,7 @@ export class GoalService implements IGoalService {
             // creating and updating a goal start a fresh period at that moment.
             // Matches the flag `PercentageService` computes for the day reports.
             const goalAddedUpdated = timeGoal.timeGoalPeriods.some(
-                (period) => period.start_time >= dtStart && period.start_time <= dtEnd,
+                (period) => period.start_time >= dayStart && period.start_time < nextDayStart,
             );
 
             let goalStatus = "incomplete";

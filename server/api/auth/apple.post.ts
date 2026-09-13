@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
 	// and DB work per source IP instead. Consumed before verification so
 	// invalid tokens count too.
 	const rateLimitService = event.context.container.resolve("rateLimitService");
-	const ip = getRequestIP(event, { xForwardedFor: true }) ?? "unknown";
+	const ip = getClientIp(event);
 	const ipLimit = await rateLimitService.consume("appleAuthIp", ip);
 	if (!ipLimit.Allowed) {
 		return new ActionResult<null>(
@@ -81,7 +81,7 @@ export default defineEventHandler(async (event) => {
 		identity,
 		typeof fullName === "string" ? fullName : undefined,
 		signupTimezone,
-		process.env.SIGNUPS_ENABLED === "true",
+		signupsEnabledByConfig(),
 	);
 
 	if (loginOutcome.Status === "signups_disabled") {

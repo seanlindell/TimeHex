@@ -41,12 +41,15 @@ export interface IPercentageService {
    * percentage. The caller supplies the range (each flow resolves day
    * boundaries with its own timezone handling) and whether incomplete goals
    * should be marked as failed.
+   *
+   * The range is half-open, `[dayStart, nextDayStart)`, as
+   * `singleDayTimeStamps` returns it.
    */
   calculateDayPercentageFromRange(
     userId: number,
     date: DateTime,
     dayStart: number,
-    dayEnd: number,
+    nextDayStart: number,
     markIncompleteAsFail: boolean,
   ): Promise<CalculatedDayPercentage>;
 

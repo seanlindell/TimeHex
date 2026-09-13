@@ -216,6 +216,17 @@ describe("FlowService", () => {
 
 		it("replaces the tag set when new tags are given", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 5, tag_id: 3 }]);
+
+			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
+
+			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(5);
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(5, [9]);
+		});
+
+		it("swaps one tag for another even when the count is unchanged", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 5, tag_id: 3 }]);
 
 			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
 
@@ -225,6 +236,8 @@ describe("FlowService", () => {
 
 		it("clears the tags when an empty list is given, with or without a start time", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			// A non-empty existing set, so the empty list has something to clear.
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 5, tag_id: 3 }]);
 
 			await service.replaceFlow(7, { timeBucketId: 10, newTags: [] });
 			await service.replaceFlow(7, { timeBucketId: 10, startTime: 3000, newTags: [] });
@@ -239,8 +252,52 @@ describe("FlowService", () => {
 
 			await service.replaceFlow(7, { timeBucketId: 10, startTime: 3000 });
 
+			expect(tagRepository.getFlowTagsByFlowId).not.toHaveBeenCalled();
 			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
 			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+
+		it("writes nothing when the same tag set is resubmitted, in any order", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([
+				{ id: 1, flow_id: 5, tag_id: 3 },
+				{ id: 2, flow_id: 5, tag_id: 9 },
+			]);
+
+			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9, 3] });
+
+			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+		});
+
+		it("rewrites the rows to repair a flow that already holds duplicate tag rows", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			// The same distinct id, but stored twice — a set-equal but not row-equal state.
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([
+				{ id: 1, flow_id: 5, tag_id: 9 },
+				{ id: 2, flow_id: 5, tag_id: 9 },
+			]);
+
+			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
+
+			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(5);
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(5, [9]);
+		});
+
+		it("deduplicates a repeated tag id before writing", async () => {
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 5, tag_id: 3 }]);
+
+			await service.replaceFlow(7, { timeBucketId: 10, newTags: [9, 9] });
+
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(5, [9]);
+		});
+
+		it("rejects a repeated tag id the user does not own", async () => {
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]); // owns none
+
+			expect(await service.replaceFlow(7, { timeBucketId: 10, newTags: [9, 9] })).toBe(false);
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
 		});
 	});
 
@@ -284,6 +341,25 @@ describe("FlowService", () => {
 			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
 		});
 
+		// #161: a split point outside the running flow banks a stretch that runs
+		// backwards or occupies no time at all.
+		it("refuses a split point at or before the flow start", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: 1000 }));
+
+			expect(await service.splitFlow(7, { splitTimestamp: 1000 })).toBe(false);
+			expect(await service.splitFlow(7, { splitTimestamp: 900 })).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+		});
+
+		it("refuses a split point in the future", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: 1000 }));
+
+			expect(await service.splitFlow(7, { splitTimestamp: NOW_S + 60 })).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+		});
+
 		it("derives the split point from splitTimeAgo when no timestamp is given", async () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, time_bucket_id: 5 }));
 			vi.mocked(entryRepository.createEntry).mockResolvedValue(60);
@@ -295,6 +371,41 @@ describe("FlowService", () => {
 			);
 			// No new bucket resolved → keep the existing one.
 			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, expect.objectContaining({ time_bucket_id: 5, start_time: NOW_S - 300 }));
+		});
+	});
+
+	describe("future transition timestamps", () => {
+		// #161: a flow that has not started yet cannot be running, and its start
+		// would sit ahead of the moment the next transition banks it at.
+		it("refuses to start a flow in the future", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
+
+			expect(await service.newFlow(7, { timeBucketId: 5, startTime: NOW_S + 60 })).toBe(false);
+			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+		});
+
+		it("refuses to move a flow's start into the future", async () => {
+			expect(await service.replaceFlow(7, { timeBucketId: 5, startTime: NOW_S + 60 })).toBe(false);
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
+		});
+
+		it("still accepts a start time of exactly now", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
+
+			expect(await service.newFlow(7, { timeBucketId: 5, startTime: NOW_S })).toBe(true);
+			expect(flowRepository.createFlow).toHaveBeenCalledWith(expect.objectContaining({ start_time: NOW_S }));
+		});
+
+		// A flow whose start is already in the future can only come from data
+		// written before those guards existed. Stopping it must still clear the
+		// flow, but must not mint the backwards entry that would represent it.
+		it("stops a flow starting in the future without banking a backwards entry", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: NOW_S + 600 }));
+
+			expect(await service.stopFlow(7)).toBe(true);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
 		});
 	});
 

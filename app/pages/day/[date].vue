@@ -3,6 +3,7 @@
 		<div class="flex items-center justify-around">
 			<button 
 				class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
+				aria-label="Previous day"
 				@click="previousDay"
 			>
 				<svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -16,6 +17,7 @@
 			
 			<button 
 				class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
+				aria-label="Next day"
 				@click="nextDay"
 			>
 				<svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
