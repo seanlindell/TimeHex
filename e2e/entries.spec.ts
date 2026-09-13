@@ -1,0 +1,52 @@
+import { uniqueSuffix } from "./support/data";
+import { expect, test } from "./support/fixtures";
+
+test.describe("manual entries and the entry query", () => {
+	test("an entry is created by hand, found by a query, and edited from the results", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const description = `Manual ${uniqueSuffix()}`;
+
+		await nav.open("/dashboard");
+		await nav.to("Entry Query");
+		await page.getByRole("button", { name: "Create Manual Entry" }).click();
+		await expect(page.getByText("Create Entry")).toBeVisible();
+
+		// The form opens on the last hour, which is all this entry needs.
+		await page.getByRole("combobox", { name: "Bucket" }).click();
+		await page.getByRole("option", { name: bucket.Name }).click();
+		await page.getByLabel("Description").fill(description);
+		await page.getByRole("button", { name: "Save" }).click();
+
+		// Saving goes back to the query page; a query on the description finds it.
+		await page.waitForURL("**/entryquery");
+		await page.getByLabel("Description").fill(description);
+		await page.getByRole("button", { name: "Query" }).click();
+
+		await expect(page.getByText("Query Results")).toBeVisible();
+		await expect(page.getByText("Total Entries:")).toContainText("1");
+		await page.getByRole("heading", { name: "All Entries in Query" }).click();
+		const result = page.getByText(description);
+		await expect(result).toBeVisible();
+
+		await result.click();
+		await expect(page.getByText("Edit Entry")).toBeVisible();
+		await expect(page.getByLabel("Description")).toHaveValue(description);
+		await page.getByLabel("Description").fill(`${description} edited`);
+		await page.getByRole("button", { name: "Save" }).click();
+
+		await page.waitForURL("**/entryquery");
+		await page.getByLabel("Description").fill(`${description} edited`);
+		await page.getByRole("button", { name: "Query" }).click();
+		await expect(page.getByText("Total Entries:")).toContainText("1");
+		await page.getByRole("heading", { name: "All Entries in Query" }).click();
+		await expect(page.getByText(`${description} edited`)).toBeVisible();
+	});
+
+	test("a query with no matches says so", async ({ page, nav }) => {
+		await nav.open("/entryquery");
+		await page.getByLabel("Description").fill(`nothing-${uniqueSuffix()}`);
+		await page.getByRole("button", { name: "Query" }).click();
+
+		await expect(page.getByText("Total Entries:")).toContainText("0");
+	});
+});

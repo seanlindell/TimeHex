@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div class="p-2 rounded-xl border-4 m-4 cursor-pointer border-gray-400 hover:bg-elevated flex items-center justify-around" @click="navigateTo('/tag')">
+    <div class="p-2 rounded-xl border-4 m-4 cursor-pointer border-gray-400 hover:bg-elevated flex items-center justify-around" role="button" aria-label="Create tag" @click="navigateTo('/tag')">
       <Icon name="i-heroicons:plus-circle" :size="38" />
     </div>
     <TagList />
