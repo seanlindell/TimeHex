@@ -16,6 +16,9 @@ repository/service/DI layering, domain model, and conventions) live in
 - [Node.js](https://nodejs.org) (LTS) and [pnpm](https://pnpm.io) (`pnpm@9`, see `packageManager` in `package.json`)
 - A PostgreSQL database
 
+To run TimeHex rather than develop it, skip both and see
+[Self-hosting with Docker Compose](#self-hosting-with-docker-compose).
+
 ## Setup
 
 1. Install dependencies:
@@ -142,6 +145,59 @@ pnpm preview    # preview the build locally
 
 See the [Nuxt deployment docs](https://nuxt.com/docs/getting-started/deployment)
 for hosting options. Deploys apply pending migrations automatically on boot.
+
+### Self-hosting with Docker Compose
+
+[`docker-compose.yml`](./docker-compose.yml) brings up the app and a
+PostgreSQL 17 database. You need [Docker](https://docs.docker.com/get-docker/)
+with Compose v2 (`docker compose`), nothing else.
+
+1. Clone the repository and create your `.env`:
+
+   ```bash
+   git clone https://github.com/seanlindell/TimeHex.git
+   cd TimeHex
+   cp .env.example .env
+   ```
+
+2. Edit `.env`. Two values must change:
+
+   - `NUXT_SESSION_PASSWORD` — a random string of at least 32 characters
+     (`openssl rand -base64 32`).
+   - `POSTGRES_PASSWORD` — the password for the bundled database. Set it
+     before the first start; the database volume keeps the one it was
+     initialized with.
+
+   `DATABASE_URL` is ignored under Compose — the app is pointed at the `db`
+   service for you. Everything else is optional (see
+   [Setup](#setup)); set `TIMEHEX_PORT` if port 3000 is already taken on the
+   host.
+
+3. Build and start:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+   The first start builds the image (a few minutes), waits for the database
+   to be ready, then applies the migrations. `docker compose logs -f app`
+   shows the progress.
+
+4. Open `http://localhost:3000/signup` and create the first account. As in
+   any fresh instance, the first signup is accepted even with
+   `SIGNUPS_ENABLED` unset, and signups close again once the account exists.
+
+To update, pull and rebuild — pending migrations are applied on boot:
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Your data lives in the `pgdata` volume; `docker compose down` keeps it and
+`docker compose down -v` deletes it. The database is not published on a host
+port. If you put a reverse proxy in front of the app, set `TRUSTED_PROXIES`
+as described in [Running behind a reverse proxy](#running-behind-a-reverse-proxy).
 
 ### Running behind a reverse proxy
 
