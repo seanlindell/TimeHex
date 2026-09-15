@@ -1,25 +1,42 @@
-FROM node:22-alpine
+# Build stage: install every dependency and produce the Nitro output.
+FROM node:22-alpine AS build
 
 # Enable corepack; pnpm version comes from package.json's `packageManager` field
 RUN corepack enable
 
 WORKDIR /app
 
-# Copy package files
-COPY package.json pnpm-lock.yaml ./
+# .npmrc sets node-linker=hoisted, which the install has to see.
+COPY package.json pnpm-lock.yaml .npmrc ./
 
 # Install dependencies with build scripts enabled
 RUN pnpm config set ignore-scripts false && \
     pnpm install --frozen-lockfile
 
-# Copy the rest of the app
+# Copy the rest of the app (see .dockerignore for what stays out)
 COPY . .
 
 # Build the Nuxt app (raise Node heap; default ~1.9GB OOMs on Nuxt+Vite+Tailwind v4)
 RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm run build
 
-# Expose port
+# Runtime stage: only what the built server needs, run as the unprivileged
+# `node` user the base image ships.
+FROM node:22-alpine
+
+WORKDIR /app
+
+ENV NODE_ENV=production \
+    NITRO_HOST=0.0.0.0 \
+    NITRO_PORT=3000
+
+# .output is self-contained (Nitro bundles its dependencies). drizzle/ holds
+# the SQL migrations and their journal, which server/plugins/00.migrate.ts
+# applies on boot from ./drizzle relative to the working directory.
+COPY --from=build --chown=node:node /app/.output ./.output
+COPY --from=build --chown=node:node /app/drizzle ./drizzle
+
+USER node
+
 EXPOSE 3000
 
-# Start the app
 CMD ["node", ".output/server/index.mjs"]

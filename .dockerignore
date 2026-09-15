@@ -1,0 +1,39 @@
+# Build outputs and caches (the image builds its own)
+node_modules
+.output
+.nuxt
+.nitro
+.cache
+.data
+dist
+.pnpm-store
+
+# Secrets and local-only files: the container gets its environment from
+# docker-compose.yml / env_file, never from a baked-in .env.
+.env
+.env.*
+*.pem
+keys
+
+# Version control, CI, editor and agent files
+.git
+.github
+.claude
+.ai
+.idea
+.fleet
+.DS_Store
+*.log
+
+# Not needed to build the web app
+ios
+e2e
+test
+test-integration
+docs
+playwright-report
+test-results
+blob-report
+*.md
+Dockerfile
+docker-compose.yml
