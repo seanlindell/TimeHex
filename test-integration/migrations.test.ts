@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { describe, it, expect, vi } from "vitest";
 import { getTableName, is, sql } from "drizzle-orm";
-import { PgTable } from "drizzle-orm/pg-core";
+import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
 import * as schema from "~~/shared/db/schema";
 import { createMigrationConnection, runMigrations } from "~~/shared/db/migrate";
 import { getDb } from "~~/shared/db";
@@ -102,6 +102,29 @@ describe("migrations", () => {
 		// entries, by end time"; without the index each one is a sequential scan
 		// of every user's entries.
 		expect(await listIndexes("time_entries")).toContain("time_entries_user_id_end_time_idx");
+	});
+
+	it("creates every index the Drizzle schema declares", async () => {
+		// Migrations 0012, 0015, 0016 and 0018. Postgres does not index foreign
+		// keys on its own, so each `WHERE user_id = ?` in the repositories is a
+		// scan of every account's rows until the schema says otherwise. An
+		// index declared in the schema but missing from the chain would go
+		// unnoticed: the query still answers, only slower as the table grows.
+		const declared = Object.values(schema)
+			.filter((value) => is(value, PgTable))
+			.flatMap((table) => {
+				const config = getTableConfig(table);
+				return config.indexes.map((index) => ({ table: config.name, index: index.config.name }));
+			});
+
+		expect(declared.length).toBeGreaterThan(0);
+
+		for (const { table, index } of declared) {
+			// Drizzle lets an index go unnamed and invents one at generate time;
+			// this schema names them all, so an unnamed one is itself a finding.
+			expect(index, `an index on ${table} has no name`).toBeDefined();
+			expect(await listIndexes(table), `${table} is missing ${index}`).toContain(index);
+		}
 	});
 
 	it("requires a time entry to run forwards", async () => {
