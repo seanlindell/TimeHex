@@ -26,6 +26,11 @@ pnpm db:seed              # Fill a scratch database with sample data (see Testin
 pnpm db:audit             # Report bucket/tag/goal rows that break the validation rules (read-only)
 ```
 
+`docker compose up -d --build` is the self-host path: `Dockerfile` builds the
+app into a runtime image holding only `.output/` and `drizzle/`, and
+`docker-compose.yml` runs it against a `postgres:17-alpine` service, wired to
+`.env` (see the README, *Self-hosting with Docker Compose*).
+
 The checks are `pnpm lint`, `pnpm typecheck`, and `pnpm test` (a Vitest suite covering the service layer, under `test/`) — CI runs all three (`.github/workflows/ci.yml`), so run them before considering a change done. When you change a service, update or add its `test/services/*.test.ts` spec.
 
 `pnpm test:integration` is a second suite, under `test-integration/`, that runs the same repositories and services against a real PostgreSQL database instead of mocks. CI runs it as its own job. Run it too whenever a change touches SQL, the schema, a migration, a transaction, or a multi-table write — see *The integration suite* below.

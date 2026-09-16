@@ -1,0 +1,56 @@
+# Self-hosting TimeHex: the app plus its PostgreSQL database.
+#
+#   cp .env.example .env    # then set NUXT_SESSION_PASSWORD and POSTGRES_PASSWORD
+#   docker compose up -d --build
+#
+# Compose reads ./.env for the ${...} values below and passes the same file to
+# the app as its environment. See README.md, "Self-hosting with Docker Compose".
+
+services:
+  db:
+    # The major version production and CI run; keep in step with
+    # PRODUCTION_POSTGRES_MAJOR (test-integration/setup/cluster.ts) and
+    # .github/workflows/ci.yml.
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-timehex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-timehex}
+      POSTGRES_DB: ${POSTGRES_DB:-timehex}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-timehex} -d ${POSTGRES_DB:-timehex}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    # NUXT_SESSION_PASSWORD, SIGNUPS_ENABLED, the optional integrations, ...
+    env_file: .env
+    environment:
+      # Takes precedence over env_file: inside Compose the database is the
+      # `db` service above, whatever DATABASE_URL in .env points at. The
+      # credentials travel in node-postgres's own PG* variables instead of
+      # inside the URL, so a password holding URL-reserved characters
+      # (`/`, `#`, `?`, `%`, `@` — `openssl rand -base64` produces some of
+      # these) needs no percent-encoding.
+      DATABASE_URL: postgresql://db:5432
+      PGUSER: ${POSTGRES_USER:-timehex}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-timehex}
+      PGDATABASE: ${POSTGRES_DB:-timehex}
+    ports:
+      # Host port : container port. Change TIMEHEX_PORT in .env if 3000 is taken.
+      - "${TIMEHEX_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
