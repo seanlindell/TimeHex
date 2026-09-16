@@ -127,6 +127,13 @@
       "when": 1788907087487,
       "tag": "0017_entry_start_before_end",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1789515758531,
+      "tag": "0018_index_per_user_lookups",
+      "breakpoints": true
     }
   ]
 }

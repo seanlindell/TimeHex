@@ -71,7 +71,11 @@ export const apiKeys = pgTable("api_keys", {
 	name: varchar({ length: 255 }).notNull(),
 	permission: apiKeyPermissionEnum().notNull().default("read_only"),
 	created_at: bigint({ mode: "number" }).notNull(),
-});
+}, (table) => ({
+	// The settings page lists an account's keys, and deleting the account
+	// removes them, both by user_id.
+	userIdIdx: index("api_keys_user_id_idx").on(table.user_id),
+}));
 
 // The running timer. An account has at most one, which is why every read here
 // is "the flow for this user" rather than a lookup by id. The unique constraint
@@ -100,7 +104,10 @@ export const timeBuckets = pgTable("time_buckets", {
 		.references(() => users.id)
 		.notNull(),
 	deleted: boolean().notNull().default(false)
-});
+}, (table) => ({
+	// Every catalog read is "this user's buckets".
+	userIdIdx: index("time_buckets_user_id_idx").on(table.user_id),
+}));
 
 export const timeEntries = pgTable("time_entries", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -140,7 +147,11 @@ export const timeGoals = pgTable("time_goals", {
 	favorite: boolean().notNull(),
 	weight: decimal().notNull().default("1"),
 	hash: text()
-});
+}, (table) => ({
+	// Every goal read starts from "this user's goals", including the active-goal
+	// lookup behind each uncached day.
+	userIdIdx: index("time_goals_user_id_idx").on(table.user_id),
+}));
 
 export const timeGoalBuckets = pgTable("time_goal_buckets", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -150,7 +161,11 @@ export const timeGoalBuckets = pgTable("time_goal_buckets", {
 	time_bucket_id: integer()
 		.references(() => timeBuckets.id)
 		.notNull(),
-});
+}, (table) => ({
+	// Loaded per goal by getGoalsWithRelationsByIds on every uncached day, and
+	// joined onto the goal list.
+	timeGoalIdIdx: index("time_goal_buckets_time_goal_id_idx").on(table.time_goal_id),
+}));
 
 export const timeGoalRanges = pgTable("time_goal_ranges", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -160,7 +175,10 @@ export const timeGoalRanges = pgTable("time_goal_ranges", {
 	minimum: bigint({ mode: "number" }),
 	maximum: bigint({ mode: "number" }),
 	time_type: goalTimeTypeEnum().notNull(),
-});
+}, (table) => ({
+	// Read by goal on every uncached day and on the goal form.
+	timeGoalIdIdx: index("time_goal_ranges_time_goal_id_idx").on(table.time_goal_id),
+}));
 
 export const timeGoalPeriods = pgTable("time_goal_periods", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -172,7 +190,12 @@ export const timeGoalPeriods = pgTable("time_goal_periods", {
 		.notNull(),
 	start_time: bigint({ mode: "number" }).notNull(),
 	end_time: bigint({ mode: "number" }) // null if the goal is currently active
-});
+}, (table) => ({
+	// Joined onto time_goals by goal id wherever "active at this moment" is
+	// decided: the goal list, the active-goal lookup on every uncached day, and
+	// the end-of-period update when a goal is edited.
+	timeGoalIdIdx: index("time_goal_periods_time_goal_id_idx").on(table.time_goal_id),
+}));
 
 // A one-off replacement for a goal's min/max window on a single day. When an
 // override exists for (goal, date), it takes the place of the goal's
@@ -186,7 +209,11 @@ export const timeGoalOverrides = pgTable("time_goal_overrides", {
 	minimum: bigint({ mode: "number" }),
 	maximum: bigint({ mode: "number" }),
 	reason: varchar({ length: 255 }).notNull(),
-});
+}, (table) => ({
+	// Every percentage calculation asks "overrides for these goals on this
+	// date", and the cached-day read joins on the same pair.
+	timeGoalIdDateIdx: index("time_goal_overrides_time_goal_id_date_idx").on(table.time_goal_id, table.date),
+}));
 
 // The IANA zone reference table, seeded by migration. Names are unique: they are
 // how the app looks a zone up (`getTimezoneByName`), so a duplicate would make
@@ -206,7 +233,11 @@ export const settings = pgTable("settings", {
 		.notNull(),
 	entry_fill_type: entryFillTypeEnum().notNull().default("end_time"),
 	goal_percentage_calculation_type: goalPercentageCalculationTypeEnum().notNull().default("weight_per_goal"),
-});
+}, (table) => ({
+	// Read by user_id on nearly every request (timezone, split type), and the
+	// table holds a row for every account.
+	userIdIdx: index("settings_user_id_idx").on(table.user_id),
+}));
 
 export const userTimezoneHistory = pgTable("user_timezone_history", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -218,7 +249,12 @@ export const userTimezoneHistory = pgTable("user_timezone_history", {
 		.notNull(),
 	changed_at: bigint({ mode: "number" }).notNull(),
 	changed_by: varchar({ length: 255 }).notNull(),
-});
+}, (table) => ({
+	// getMostRecentTimezoneNameBefore is `WHERE user_id = ? AND changed_at < ?
+	// ORDER BY changed_at DESC LIMIT 1`, run twice per uncached day; this index
+	// answers it with one descending step instead of a scan and a sort.
+	userIdChangedAtIdx: index("user_timezone_history_user_id_changed_at_idx").on(table.user_id, table.changed_at),
+}));
 
 export const dayRecords = pgTable("day_records", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -232,6 +268,13 @@ export const dayRecords = pgTable("day_records", {
 	// The month grid calls getDayRecordByDate once per day (~43 per view), each a
 	// lookup by (user_id, date). Without this that FK filter is a sequential scan
 	// of every user's cache rows.
+	//
+	// Deliberately not unique. The app keeps one row per (user, day), but
+	// createOrUpdateDayRecord deletes and re-inserts outside a transaction, so
+	// two reads of the same uncached day arriving together can both insert. A
+	// unique index would fail the loser's request outright, which is worse
+	// than the duplicate cache row it would prevent. Making it unique means
+	// serializing that write path first.
 	userIdDateIdx: index("day_records_user_id_date_idx").on(table.user_id, table.date),
 }));
 
@@ -347,7 +390,10 @@ export const tags = pgTable("tags", {
 	user_id: integer()
 		.references(() => users.id)
 		.notNull(),
-});
+}, (table) => ({
+	// Every catalog read is "this user's tags".
+	userIdIdx: index("tags_user_id_idx").on(table.user_id),
+}));
 
 export const entryTags = pgTable("entry_tags", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -386,7 +432,10 @@ export const dashboardWidgets = pgTable("dashboard_widgets", {
 	widget_type: varchar({ length: 255 }).notNull(),
 	position: integer().notNull(),
 	config: jsonb().$type<DashboardWidgetConfig>(),
-});
+}, (table) => ({
+	// The dashboard loads and replaces one user's widgets by user_id.
+	userIdIdx: index("dashboard_widgets_user_id_idx").on(table.user_id),
+}));
 
 // Relations (Copy Pasted from drizzle/relations)
 
