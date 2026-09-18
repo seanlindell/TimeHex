@@ -74,9 +74,14 @@ sandbox disabled (`dangerouslyDisableSandbox: true`). Run it detached and poll:
 ```bash
 N=1   # pass number
 nohup ~/.local/bin/codex review -c model="gpt-5.6-sol" --base "$BASE" \
-  "$(cat .ai/review-prompt.md)" > "/tmp/review-loop-pass-$N.log" 2>&1 &
+  > "/tmp/review-loop-pass-$N.log" 2>&1 &
 echo $!
 ```
+
+`codex review` rejects a custom prompt together with `--base` (or `--commit`):
+"the argument '--base <BRANCH>' cannot be used with '[PROMPT]'". So this path
+uses Codex's built-in review prompt, which already targets correctness
+regressions; the review prompt below is for the Claude path only.
 
 Poll every 60–120 seconds:
 
@@ -105,10 +110,10 @@ claude -p --model claude-opus-5 --permission-mode plan --output-format text \
 If the run exceeds the tool timeout, detach it with `nohup … &` the same way as
 1a and poll the log.
 
-### The review prompt
+### The review prompt (Claude path)
 
-Write `.ai/review-prompt.md` once, at the start of the loop, and reuse it. It
-must say, in your own words, that the reviewer should:
+Write `.ai/review-prompt.md` once, at the start of the loop, and reuse it for
+every pass. It must say, in your own words, that the reviewer should:
 
 - Review the diff for **correctness regressions**: wrong results, data loss,
   broken transactions, ownership/authorization gaps, race conditions, and
