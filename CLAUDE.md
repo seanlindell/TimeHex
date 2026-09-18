@@ -401,12 +401,22 @@ Dual auth: session-based (nuxt-auth-utils) for the browser app, API-key-based fo
 
 ### Pull request review gate
 
-Before handing a pull request to the user for review, get an independent review of the complete PR diff **from a model built by the other vendor**. A model reviewing its own work shares the blind spots that produced it, so the reviewer always comes from across the aisle:
+Before handing a pull request to the user for review, get an independent review of the complete PR diff **from a model built by the other vendor**, and keep reviewing until a pass comes back clean. A model reviewing its own work shares the blind spots that produced it, so the reviewer always comes from across the aisle — and on this repository one pass has rarely been enough (three to seven passes is normal; each fix tends to open the next question).
 
-- **Anthropic models** (Claude Code, Claude Opus/Sonnet/Haiku) request the review from **OpenAI's Codex** — `codex review --base main`. The binary is usually at `/Applications/ChatGPT.app/Contents/Resources/codex` rather than on `PATH`, and a run takes roughly 5–15 minutes.
-- **OpenAI models** (Codex, GPT) request the review from **Claude Opus 5**, or the newest available Opus model if that exact version is unavailable.
+The procedure is the **`review-loop` skill** (`/review-loop` in Claude Code, `$review-loop` in Codex; see *Skills* below). In short:
 
-Whoever reviews, verify every finding against the code before acting on it — a review comment is a hypothesis about the code, not a fact about it. Address every well-supported finding, rerun `pnpm lint`, `pnpm typecheck`, and `pnpm test`, and update the PR before declaring it ready. If a finding should not be implemented because it misreads the code, conflicts with project requirements, or introduces a worse tradeoff, stop and explain the disagreement to the user for a decision rather than dropping it silently. Record the review outcome — which model reviewed, and the disposition of each finding — in the PR description or a PR comment so the gate is auditable.
+- **Anthropic models** (Claude Code, Claude Opus/Sonnet/Haiku, Claude inside Jean) request the review from **GPT-5.6 Sol** — `codex review -c model="gpt-5.6-sol" --base <sha>`. The binary is at `~/.local/bin/codex` on this machine (or `codex` on `PATH`); a pass takes roughly 10–18 minutes, longer than the Bash tool cap, so run it detached and poll its log.
+- **OpenAI models** (Codex, GPT) request the review from **Claude Opus 5** — `claude -p --model claude-opus-5 --permission-mode plan`, or the newest available Opus model if that exact version is unavailable.
+- `<sha>` is `git merge-base HEAD origin/main` after `git fetch origin main`, **never** `main`: local `main` has been behind the branch's real base before, and a review against it reports other people's work as yours.
+
+Whoever reviews, verify every finding against the code before acting on it — a review comment is a hypothesis about the code, not a fact about it. Address every well-supported finding, rerun `pnpm lint`, `pnpm typecheck`, and `pnpm test`, commit, and run the next pass with the same reviewer; stop only when a pass has no findings or only findings you have already disagreed with and recorded. If a finding should not be implemented because it misreads the code, conflicts with project requirements, or introduces a worse tradeoff, record the reason and surface the disagreement to the user for a decision rather than dropping it silently. Record the review outcome — which model reviewed, how many passes, and the disposition of every finding — in the PR description or a PR comment so the gate is auditable.
+
+### Skills
+
+Repository skills live in `.claude/skills/<name>/SKILL.md` (Claude Code reads that path) and are exposed to Codex through symlinks in `.agents/skills/<name>`. `.gitignore` ignores the rest of `.claude/` but keeps `.claude/skills/` tracked, so edit the canonical file under `.claude/skills/`, never the symlink target's copy elsewhere.
+
+- **`review-loop`** — performs the pull request review gate above as a loop until clean, keeping a ledger in `.ai/review-loop.md` and producing the final findings/dispositions report.
+- **`work-finder`** — read-only backlog triage: lists every unblocked quick win and recommends two or three high-benefit bigger issues, scoring bug disruption, end-user value and how many issues each one unblocks. It checks `main`, merged PRs and other worktrees first, because open issues here are often already fixed.
 
 ### Environment Variables
 
