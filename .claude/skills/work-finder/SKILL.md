@@ -33,18 +33,22 @@ recommended (default 3).
 
 ```bash
 GH=/opt/homebrew/bin/gh
+WORK=$(mktemp -d /tmp/work-finder.XXXXXX)   # never a fixed path: other agents run this too
 $GH issue list --state open --limit 500 \
   --json number,title,body,labels,createdAt,updatedAt,comments,assignees \
-  > /tmp/work-finder-issues.json
+  > "$WORK/issues.json"
 $GH pr list --state all --limit 100 \
   --json number,title,state,headRefName,body,mergedAt \
-  > /tmp/work-finder-prs.json
+  > "$WORK/prs.json"
 git fetch origin main
 git worktree list
 git branch -r | grep -v HEAD
 ```
 
-If a label argument was given, add `--label <name>` to the issue query.
+Always gather **every** open issue, even when a label argument was given. The
+label restricts which issues may appear as quick wins or big bets (step 3);
+it must not restrict the list used to resolve dependencies, or a `backend`
+issue that depends on an open `billing` issue would look unblocked.
 
 ## 2. Derive, per issue
 
@@ -109,6 +113,9 @@ one; list them, because the report shows them.
 
 ## 3. Select
 
+- Apply the label argument here, if one was given: only issues carrying it
+  are candidates below. Blocked and verify-first issues from other labels are
+  still reported when a candidate depends on them.
 - **Quick wins** — every unblocked, not-already-done issue with effort `S`,
   ordered by benefit descending. All of them, not a sample.
 - **Big bets** — the top `N` (default 3, at least 2) unblocked `M`/`L` issues
