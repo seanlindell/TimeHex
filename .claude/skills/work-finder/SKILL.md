@@ -11,7 +11,8 @@ anything on GitHub.
 
 Optional arguments (`$ARGUMENTS`): a label to restrict the search (for
 example `backend` or `ios`), and `--count N` to change how many big bets are
-recommended (default 3).
+recommended (default 3, minimum 2 — a smaller value is raised to 2 and the
+report says so).
 
 ## Facts about this backlog
 
@@ -40,7 +41,7 @@ $GH issue list --state open --limit 500 \
 $GH pr list --state all --limit 100 \
   --json number,title,state,headRefName,body,mergedAt \
   > "$WORK/prs.json"
-git fetch origin main
+git fetch --prune origin        # all branches, not only main: in-flight work lives on new branches
 git worktree list
 git branch -r | grep -v HEAD
 ```
@@ -69,10 +70,13 @@ wrong behaviour is a bug; a capability that does not exist yet is a feature).
 
 **Dependencies** — scan the body (case-insensitive) for `depends on`,
 `blocked by`, `blocked on`, `follow-up to`, `after #`, `requires #`,
-`prerequisite`, `part of`, `once #`, `when #… lands`, and for `#N` references
-to issues that are clearly upstream. Resolve each referenced issue's state
-from the gathered list (open = still upstream). Also query GitHub's native
-links in case they start being used:
+`prerequisite`, `once #`, `when #… lands`, and for `#N` references to issues
+that are clearly upstream. Resolve each referenced issue's state from the
+gathered list (open = still upstream). `part of #N` / `child of #N` is
+**membership**, not a prerequisite: record the parent, but an open Epic never
+blocks its own children — they are the work the Epic is waiting for, and they
+are scored on their own. Also query GitHub's native links in case they start
+being used:
 
 ```bash
 $GH api graphql -f query='query($o:String!,$n:String!){repository(owner:$o,name:$n){issues(states:OPEN,first:100){nodes{number blockedBy(first:10){nodes{number state}} parent{number}}}}}' \
@@ -101,15 +105,18 @@ in flight elsewhere — say so and skip it.
 
 **Benefit** — three parts, each 1–5, summed:
 
-| Part               | Applies to     | 5                                                    | 3                                     | 1                  |
-| ------------------ | -------------- | ---------------------------------------------------- | ------------------------------------- | ------------------ |
-| **D** — Disruption | bugs, security | data loss, wrong _stored_ numbers, security hole     | broken but with a workaround          | cosmetic           |
-| **V** — User value | features, docs | most users, every session; or blocks a public launch | a common workflow gets clearly better | niche or invisible |
-| **U** — Unblocks   | everything     | five or more open issues depend on it                | three                                 | none               |
+| Part               | Scored for               | 5                                                    | 3                                                                                       | 1                                        |
+| ------------------ | ------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------- |
+| **D** — Disruption | bug, security, tech-debt | data loss, wrong _stored_ numbers, security hole     | broken but with a workaround; or tech debt that hurts self-hosters or offline use today | cosmetic; or debt with no runtime effect |
+| **V** — User value | feature, docs            | most users, every session; or blocks a public launch | a common workflow gets clearly better                                                   | niche or invisible                       |
+| **U** — Unblocks   | every type               | five or more open issues depend on it                | three                                                                                   | none                                     |
 
-For a bug, `V` is usually 1 unless the fix also adds a capability; for a
-feature, `D` is 1. `U` counts open issues whose dependency scan named this
-one; list them, because the report shows them.
+Every issue gets all three numbers. The axis not scored for its type is `1`
+unless the body gives a reason to raise it (a bug whose fix also adds a
+capability raises `V`; a feature that closes a security gap raises `D`). So a
+`bug`, `security` or `tech-debt` issue has `V = 1` by default and a `feature`
+or `docs` issue has `D = 1` by default. `U` counts open issues whose
+dependency scan named this one; list them, because the report shows them.
 
 ## 3. Select
 

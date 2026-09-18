@@ -62,6 +62,16 @@ change looks small.
    branch, the base SHA, the reviewer chosen in step 1, and the date. Every
    pass adds to the ledger, and every command below uses `$WORK`.
 
+6. **Shell variables do not survive between tool calls.** Each command an
+   agent runs usually gets a fresh shell, so `BASE`, `WORK` and `N` set in one
+   block are empty in the next — and an empty `$WORK` silently writes to
+   `/pass-1.log`. Start **every** command block below by restating the three
+   literal values you recorded in the ledger:
+
+   ```bash
+   BASE=<sha from the ledger>; WORK=<directory from the ledger>; N=<pass number>
+   ```
+
 ## 1. Pick the reviewer by who is running
 
 Decide once; the same reviewer runs every pass of one loop.
@@ -83,10 +93,10 @@ you are not Codex.
 sandbox disabled (`dangerouslyDisableSandbox: true`). Run it detached and poll:
 
 ```bash
-N=1   # pass number
+BASE=<sha>; WORK=<dir>; N=1   # restate from the ledger, every block
 nohup ~/.local/bin/codex review -c model="gpt-5.6-sol" --base "$BASE" \
   > "$WORK/pass-$N.log" 2>&1 &
-PID=$!; echo "$PID" > "$WORK/pass-$N.pid"
+echo $! > "$WORK/pass-$N.pid"
 ```
 
 `codex review` rejects a custom prompt together with `--base` (or `--commit`):
@@ -98,6 +108,7 @@ Poll every 60–120 seconds, on the **current** pass's files (a `pgrep` for
 `codex review` would also match another worktree's run):
 
 ```bash
+WORK=<dir>; N=1
 tail -n 5 "$WORK/pass-$N.log"; kill -0 "$(cat "$WORK/pass-$N.pid")" 2>/dev/null && echo running || echo finished
 ```
 
@@ -108,10 +119,20 @@ section into the ledger verbatim before triaging.
 ### 1b. Reviewer: Claude Opus 5 (run this when you are Codex)
 
 `claude` lives at `~/.local/bin/claude`. Run it non-interactively, read-only,
-from the repository root:
+from the repository root. Two things must be true first, or the command fails
+before any review happens:
+
+- **Run it outside Codex's command sandbox** (request escalated / network
+  permission for this one command). The sandbox has no outbound access to
+  Anthropic; `--permission-mode plan` only restricts the nested Claude agent
+  and does nothing for the outer sandbox.
+- **`claude` must be logged in.** Check with
+  `claude -p --model claude-opus-5 --output-format text "Reply ok"`; if it
+  prints `Not logged in`, stop and ask the user to run `claude /login` —
+  do not fall back to reviewing your own work.
 
 ```bash
-N=1
+BASE=<sha>; WORK=<dir>; N=1   # restate from the ledger, every block
 git diff "$BASE"...HEAD > "$WORK/pass-$N.diff"
 claude -p --model claude-opus-5 --permission-mode plan --output-format text \
   "$(cat .ai/review-prompt.md) The base commit is $BASE. The complete diff is in $WORK/pass-$N.diff; read it, then read any file in the repository you need for context." \
@@ -196,15 +217,17 @@ Stop when one of these is true:
 - a pass returns **no findings**; or
 - **every** finding in the pass is a duplicate of an already-recorded
   disagreement — the reviewer is repeating itself, not finding new things; or
-- **10 passes** have run. This is a safety cap, not a target: if you hit it,
-  stop and report what is still open instead of continuing.
+- **10 passes** have run. This is a safety cap, not a target. It wins over
+  the rule below: if pass 10 still produced findings you fixed, stop anyway,
+  and the final report lists those fixes under **"fixed, not re-reviewed"**
+  so the user knows they have not been through a reviewer.
 
 If a pass fails to run (tool error, empty output, no findings section), retry
 it once; if it fails again, stop the loop and report the failure with the log
 path.
 
-Never end the loop on a pass that had a finding you fixed — the fix itself is
-unreviewed until the next pass.
+Below the cap, never end the loop on a pass that had a finding you fixed —
+the fix itself is unreviewed until the next pass.
 
 ## 5. Final report
 
