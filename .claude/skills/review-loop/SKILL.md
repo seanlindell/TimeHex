@@ -147,8 +147,7 @@ before any review happens:
 ```bash
 BASE=<sha>; WORK=<dir>; N=1; MODEL=claude-opus-5   # restate from the ledger, every block
 git diff "$BASE"...HEAD > "$WORK/pass-$N.diff"
-claude -p --model "$MODEL" --permission-mode plan --output-format text \
-  --add-dir "$WORK" \
+claude -p --add-dir "$WORK" --model "$MODEL" --permission-mode plan --output-format text \
   "$(cat .ai/review-prompt.md) The base commit is $BASE. The complete diff is in $WORK/pass-$N.diff; read it, then read any file in the repository you need for context." \
   > "$WORK/pass-$N.log" 2>&1
 ```
@@ -156,7 +155,11 @@ claude -p --model "$MODEL" --permission-mode plan --output-format text \
 `--permission-mode plan` keeps the reviewer read-only; it must not edit files.
 `--add-dir "$WORK"` is required: Claude's file tools only reach the working
 directory plus the directories named this way, and `$WORK` is under `/tmp`,
-so without it the reviewer cannot open the diff it was told to read.
+so without it the reviewer cannot open the diff it was told to read. Keep
+`--add-dir` **before** another named option, as written: it takes a list of
+directories, so a prompt placed right after it is read as one more directory
+and Claude exits with "Input must be provided either through stdin or as a
+prompt argument".
 If the run exceeds the tool timeout, detach it with `nohup … &` the same way as
 1a and poll the log.
 
