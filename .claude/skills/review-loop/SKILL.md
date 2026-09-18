@@ -48,8 +48,19 @@ change looks small.
    real base before, and a review against it reports other people's work as
    yours. Never `git reset`/`git restore` against `main` during the loop.
 
-5. Start the ledger at `.ai/review-loop.md` (gitignored). Write the branch, the
-   base SHA, the reviewer chosen in step 1, and the date. Every pass adds to it.
+5. Make a scratch directory for this loop's logs and diffs, and start the
+   ledger:
+
+   ```bash
+   WORK=$(mktemp -d /tmp/review-loop.XXXXXX); echo "$WORK"
+   ```
+
+   Several agents run this repository at once from different worktrees, so
+   never use a fixed path such as `/tmp/review-loop-pass-1.log`: two loops on
+   the same pass number would read each other's diff and log. Record `$WORK`
+   in the ledger at `.ai/review-loop.md` (gitignored) together with the
+   branch, the base SHA, the reviewer chosen in step 1, and the date. Every
+   pass adds to the ledger, and every command below uses `$WORK`.
 
 ## 1. Pick the reviewer by who is running
 
@@ -74,8 +85,8 @@ sandbox disabled (`dangerouslyDisableSandbox: true`). Run it detached and poll:
 ```bash
 N=1   # pass number
 nohup ~/.local/bin/codex review -c model="gpt-5.6-sol" --base "$BASE" \
-  > "/tmp/review-loop-pass-$N.log" 2>&1 &
-echo $!
+  > "$WORK/pass-$N.log" 2>&1 &
+PID=$!; echo "$PID" > "$WORK/pass-$N.pid"
 ```
 
 `codex review` rejects a custom prompt together with `--base` (or `--commit`):
@@ -83,10 +94,11 @@ echo $!
 uses Codex's built-in review prompt, which already targets correctness
 regressions; the review prompt below is for the Claude path only.
 
-Poll every 60–120 seconds:
+Poll every 60–120 seconds, on the **current** pass's files (a `pgrep` for
+`codex review` would also match another worktree's run):
 
 ```bash
-tail -n 5 /tmp/review-loop-pass-1.log; pgrep -f "codex review" || echo finished
+tail -n 5 "$WORK/pass-$N.log"; kill -0 "$(cat "$WORK/pass-$N.pid")" 2>/dev/null && echo running || echo finished
 ```
 
 The findings follow a line that is exactly `codex`. A clean pass reads like
@@ -100,10 +112,10 @@ from the repository root:
 
 ```bash
 N=1
-git diff "$BASE"...HEAD > /tmp/review-loop-pass-$N.diff
+git diff "$BASE"...HEAD > "$WORK/pass-$N.diff"
 claude -p --model claude-opus-5 --permission-mode plan --output-format text \
-  "$(cat .ai/review-prompt.md) The base commit is $BASE. The complete diff is in /tmp/review-loop-pass-$N.diff; read it, then read any file in the repository you need for context." \
-  > "/tmp/review-loop-pass-$N.log" 2>&1
+  "$(cat .ai/review-prompt.md) The base commit is $BASE. The complete diff is in $WORK/pass-$N.diff; read it, then read any file in the repository you need for context." \
+  > "$WORK/pass-$N.log" 2>&1
 ```
 
 `--permission-mode plan` keeps the reviewer read-only; it must not edit files.
@@ -163,7 +175,7 @@ touch the shared development database if verification needs a server —
 Keep `.ai/review-loop.md` current after every pass. One table per pass:
 
 ```markdown
-## Pass 2 — 2026-09-17 20:41 — log: /tmp/review-loop-pass-2.log
+## Pass 2 — 2026-09-17 20:41 — log: /tmp/review-loop.k3Fz9Q/pass-2.log
 
 | #   | Sev | Where                                         | Finding (short)                            | Disposition      | Reason / commit                                                  |
 | --- | --- | --------------------------------------------- | ------------------------------------------ | ---------------- | ---------------------------------------------------------------- |
