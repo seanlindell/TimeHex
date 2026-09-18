@@ -83,14 +83,19 @@ wrong behaviour is a bug; a capability that does not exist yet is a feature).
 `blocked by`, `blocked on`, `follow-up to`, `after #`, `requires #`,
 `prerequisite`, `once #`, `when #… lands`, and for `#N` references to issues
 that are clearly upstream. Resolve each referenced issue's state from the
-gathered list (open = still upstream). `part of #N` / `child of #N` is
+gathered list. An upstream issue is **satisfied** when it is closed, **or**
+when the _Already done_ check below finds it delivered in `origin/main` even
+though it is still open — this backlog leaves issues open after their fix
+merges, so "open" alone must not block anything. Run the _Already done_ check
+on every upstream issue first, then classify its dependents. `part of #N` /
+`child of #N` is
 **membership**, not a prerequisite: record the parent, but an open Epic never
 blocks its own children — they are the work the Epic is waiting for, and they
 are scored on their own. Also query GitHub's native links in case they start
 being used:
 
 ```bash
-$GH api graphql -f query='query($o:String!,$n:String!){repository(owner:$o,name:$n){issues(states:OPEN,first:100){nodes{number blockedBy(first:10){nodes{number state}} parent{number}}}}}' \
+$GH api graphql --paginate -f query='query($o:String!,$n:String!,$endCursor:String){repository(owner:$o,name:$n){issues(states:OPEN,first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{number blockedBy(first:10){nodes{number state}} parent{number}}}}}' \
   -F o="$($GH repo view --json owner --jq .owner.login)" -F n="$($GH repo view --json name --jq .name)"
 ```
 

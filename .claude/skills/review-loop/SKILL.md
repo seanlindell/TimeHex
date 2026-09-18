@@ -136,20 +136,27 @@ before any review happens:
   permission for this one command). The sandbox has no outbound access to
   Anthropic; `--permission-mode plan` only restricts the nested Claude agent
   and does nothing for the outer sandbox.
-- **`claude` must be logged in.** Check with
-  `claude -p --model claude-opus-5 --output-format text "Reply ok"`; if it
-  prints `Not logged in`, stop and ask the user to run `claude /login` —
-  do not fall back to reviewing your own work.
+- **`claude` must be logged in, and the model must exist.** Check with
+  `claude -p --model claude-opus-5 --output-format text "Reply ok"`. If it
+  prints `Not logged in`, stop and ask the user to run `claude /login` — do
+  not fall back to reviewing your own work. If it rejects the model
+  (`claude-opus-5` unavailable), use `--model opus`, the alias for the newest
+  available Opus model, in every pass, and record the model actually used in
+  the ledger and the final report.
 
 ```bash
-BASE=<sha>; WORK=<dir>; N=1   # restate from the ledger, every block
+BASE=<sha>; WORK=<dir>; N=1; MODEL=claude-opus-5   # restate from the ledger, every block
 git diff "$BASE"...HEAD > "$WORK/pass-$N.diff"
-claude -p --model claude-opus-5 --permission-mode plan --output-format text \
+claude -p --model "$MODEL" --permission-mode plan --output-format text \
+  --add-dir "$WORK" \
   "$(cat .ai/review-prompt.md) The base commit is $BASE. The complete diff is in $WORK/pass-$N.diff; read it, then read any file in the repository you need for context." \
   > "$WORK/pass-$N.log" 2>&1
 ```
 
 `--permission-mode plan` keeps the reviewer read-only; it must not edit files.
+`--add-dir "$WORK"` is required: Claude's file tools only reach the working
+directory plus the directories named this way, and `$WORK` is under `/tmp`,
+so without it the reviewer cannot open the diff it was told to read.
 If the run exceeds the tool timeout, detach it with `nohup … &` the same way as
 1a and poll the log.
 
