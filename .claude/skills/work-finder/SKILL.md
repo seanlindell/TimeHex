@@ -34,7 +34,7 @@ report says so).
 
 ```bash
 GH=/opt/homebrew/bin/gh
-WORK=$(mktemp -d /tmp/work-finder.XXXXXX)   # never a fixed path: other agents run this too
+WORK=$(mktemp -d /tmp/work-finder.XXXXXX); echo "WORK=$WORK"   # never a fixed path: other agents run this too
 $GH issue list --state open --limit 500 \
   --json number,title,body,labels,createdAt,updatedAt,comments,assignees \
   > "$WORK/issues.json"
@@ -45,6 +45,17 @@ git fetch --prune origin        # all branches, not only main: in-flight work li
 git worktree list
 git branch -r | grep -v HEAD
 ```
+
+Write down the `WORK=` line the block printed. **Shell variables do not
+survive between tool calls** — each command usually gets a fresh shell — so
+every later block starts by restating both literals:
+
+```bash
+GH=/opt/homebrew/bin/gh; WORK=/tmp/work-finder.<the suffix you recorded>
+```
+
+Never guess the directory from `ls /tmp/work-finder.*`: another agent's run
+may be there at the same time.
 
 Always gather **every** open issue, even when a label argument was given. The
 label restricts which issues may appear as quick wins or big bets (step 3);
@@ -93,15 +104,19 @@ it goes in the report.
 **Already done or in flight** — before recommending an issue, check:
 
 ```bash
+GH=/opt/homebrew/bin/gh; WORK=/tmp/work-finder.<suffix>
 $GH pr list --state all --search "<number>" --json number,title,state
 git log --oneline origin/main -S "<a symbol the fix would add>" | head
-git worktree list | grep -i "<number>\|<slug>"
+# the number as a whole token: "16" must not match issue-116 or 163
+{ git worktree list; git branch -r; } | grep -Ei "(^|[^0-9])<number>([^0-9]|$)|<slug>"
 ```
 
 If a merged PR or `origin/main` already delivers all or part of it, the issue
 goes to **Verify first**, with a note saying what is already there; do not
-recommend it as work. If a worktree or remote branch carries the number, it is
-in flight elsewhere — say so and skip it.
+recommend it as work. If a worktree or remote branch carries the number as a
+whole token (`issue-16`, `16-fix-x`, `fix/16`), it is in flight elsewhere —
+say so and skip it. A raw substring match is wrong: `16` is inside `116`,
+`163` and `166`.
 
 **Benefit** — three parts, each 1–5, summed:
 

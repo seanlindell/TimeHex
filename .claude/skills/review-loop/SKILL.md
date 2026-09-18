@@ -112,9 +112,19 @@ WORK=<dir>; N=1
 tail -n 5 "$WORK/pass-$N.log"; kill -0 "$(cat "$WORK/pass-$N.pid")" 2>/dev/null && echo running || echo finished
 ```
 
-The findings follow a line that is exactly `codex`. A clean pass reads like
-"No actionable correctness regressions were identified." Copy the findings
-section into the ledger verbatim before triaging.
+The findings follow the **last** line that is exactly `codex`. Take the last
+one, not the first: the log also holds the reviewer's own tool output, which
+can contain an earlier `codex` line (for example when it tails a previous
+pass's log). This prints only the final block:
+
+```bash
+WORK=<dir>; N=1
+awk '/^codex$/{buf=""; f=1; next} f{buf=buf $0 "\n"} END{printf "%s", buf}' "$WORK/pass-$N.log"
+```
+
+A clean pass reads like "No actionable correctness regressions were
+identified." Copy the findings section into the ledger verbatim before
+triaging.
 
 ### 1b. Reviewer: Claude Opus 5 (run this when you are Codex)
 
