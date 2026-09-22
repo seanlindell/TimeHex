@@ -3,8 +3,9 @@
     <!-- Calendar Header -->
 
     <div class="flex items-center justify-around mb-6">
-      <div v-if="averagePercentage != null" class="text-4xl font-bold text-center">
-        Average Goal Completion: <span :style="{ backgroundColor: getGradientColor(averagePercentage) }" class="rounded-lg px-2 text-black">{{ averagePercentage.toFixed(2) }}%</span>
+      <div v-if="averagePercentage != null" class="flex flex-col items-center gap-3">
+        <div class="text-4xl font-bold text-center">Average Goal Completion: <span class="tabular-nums">{{ averagePercentage.toFixed(2) }}%</span></div>
+        <CompletionBar :percentage="averagePercentage" class="w-64" thick />
       </div>
     </div>
 

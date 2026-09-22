@@ -375,20 +375,21 @@ The flow is **endpoint → service → repository → db**:
     the same code or name is always repeated in default-coloured text or in
     the control's accessible name. Paint such text with an inline `color:`
     style, which is what the exclusion matches, and paint nothing else that
-    way: an app-chosen colour such as the completion-percentage gradient goes
-    behind dark text as a background, where the scan checks it.
+    way: the completion-percentage gradient is never text, it is the fill of
+    a `CompletionBar` under a plain-text number.
   - Reka UI's hidden native form inputs (`input[data-hidden]`) are not
     scanned: every named Nuxt UI control inside a form renders one for a
     native submit, clipped and `tabindex="-1"` but not `aria-hidden`, so axe
     reports it unlabelled. The visible control carries the label.
   - The widget drag handle is mouse-only: reordering has no keyboard path
     yet, and the handle is labelled so a screen reader can say what it is.
-  - The light-mode `primary`, `error` and `warning` shades are darkened in
-    `app/assets/css/main.css` so white-on-colour buttons, tinted alerts,
-    hovered outline buttons and hovered or pressed solid buttons (painted at
-    75% of the shade) clear 4.5:1; keep any new semantic colour to that
-    standard, and paint brand and navigation accents with `primary` rather
-    than a Tailwind palette colour.
+  - `primary` is the brand emerald (`app/app.config.ts`). In light mode
+    `app/assets/css/main.css` uses the 700/800 shades of `primary`, `error`
+    and `warning`, so white-on-colour buttons, tinted alerts and hovered
+    outline buttons clear 4.5:1, and `app.config.ts` steps a hovered or
+    pressed solid button to a fixed darker shade instead of Nuxt UI's 75%
+    tint. Keep any new semantic colour to that standard, and paint brand and
+    navigation accents with `primary` rather than a Tailwind palette colour.
 - Manual checklist for a change to navigation or a dialog, at a desktop and a
   mobile width: Tab reaches every control in reading order; focus is visible
   on each; Enter or Space activates it; Escape closes the dialog and returns
