@@ -382,8 +382,9 @@ The flow is **endpoint → service → repository → db**:
   - The widget drag handle is mouse-only: reordering has no keyboard path
     yet, and the handle is labelled so a screen reader can say what it is.
   - The light-mode `primary`, `error` and `warning` shades are darkened in
-    `app/assets/css/main.css` so white-on-colour buttons, tinted alerts and
-    hovered outline buttons clear 4.5:1; keep any new semantic colour to that
+    `app/assets/css/main.css` so white-on-colour buttons, tinted alerts,
+    hovered outline buttons and hovered or pressed solid buttons (painted at
+    75% of the shade) clear 4.5:1; keep any new semantic colour to that
     standard, and paint brand and navigation accents with `primary` rather
     than a Tailwind palette colour.
 - Manual checklist for a change to navigation or a dialog, at a desktop and a

@@ -7,16 +7,18 @@
  * (green-500 is 2.2:1, red-500 is 3.8:1). The darker shades clear 4.5:1 as
  * a button background under white text, as text on white, as the text of a
  * subtle (tinted) alert, and as an outline button's text over its hover
- * tint.
+ * tint. They also hold when a solid button hovers or is pressed, which Nuxt
+ * UI paints at 75% of the shade over the page: that is what pushes primary
+ * and warning to 900, where 800 at 75% over white sits just under 4.5:1.
  *
  * Dark mode keeps Nuxt UI's own 400 shades, restated here on purpose: these
  * rules sit outside Nuxt UI's `@layer theme`, so the `:root` rule alone would
  * beat the layered `.dark` rule and carry the dark shades into dark mode.
  */
 :root {
-	--ui-primary: var(--ui-color-primary-800);
+	--ui-primary: var(--ui-color-primary-900);
 	--ui-error: var(--ui-color-error-700);
-	--ui-warning: var(--ui-color-warning-800);
+	--ui-warning: var(--ui-color-warning-900);
 }
 
 .dark {

@@ -106,12 +106,19 @@ test.describe("signed in", () => {
 		await page.getByRole("button", { name: "Done" }).click();
 		await expectNoViolations(page, "/dashboard with a widget");
 
+		// axe reads computed styles, so a hovered button is scanned in its hover
+		// colours: Nuxt UI paints a solid button at 75% of its shade while hovered.
+		await page.getByRole("button", { name: "Start" }).hover();
+		await expectNoViolations(page, "a hovered primary button", "header");
+
 		// A running timer puts every timer control in the header.
 		await page.getByRole("button", { name: "Start" }).click();
 		await page.getByPlaceholder("Search Buckets").fill(bucket.Code);
 		await page.keyboard.press("Enter");
 		await expect(page.getByRole("button", { name: "Stop timer" })).toBeVisible();
 		await expectNoViolations(page, "the running timer");
+		await page.getByRole("button", { name: "Stop timer" }).hover();
+		await expectNoViolations(page, "a hovered error button", "header");
 		await page.getByRole("button", { name: "Stop timer" }).click();
 		await expect(page.getByText("Nothing running")).toBeVisible();
 
