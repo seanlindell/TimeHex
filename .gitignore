@@ -33,9 +33,8 @@ keys
 *.tar.gz
 
 
-# Claude — everything local except the committed skills
-.claude/*
-!.claude/skills/
+# Claude — local only
+.claude/
 
 # Agent scratch notes (todo/lessons)
 .ai

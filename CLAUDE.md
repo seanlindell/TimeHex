@@ -405,7 +405,7 @@ Before handing a pull request to the user for review, get an independent review 
 
 The procedure is the **`review-loop` skill** (`/review-loop` in Claude Code, `$review-loop` in Codex; see *Skills* below). In short:
 
-- **Anthropic models** (Claude Code, Claude Opus/Sonnet/Haiku, Claude inside Jean) request the review from **GPT-5.6 Sol** — `codex review -c model="gpt-5.6-sol" --base <sha>`. The binary is at `~/.local/bin/codex` on this machine (or `codex` on `PATH`); a pass takes roughly 10–18 minutes, longer than the Bash tool cap, so run it detached and poll its log.
+- **Anthropic models** (Claude Code, Claude Opus/Sonnet/Haiku, Claude inside Jean) request the review from the **newest Sol-class Codex model** — currently **GPT-6 Sol**: `codex review -c model="gpt-6-sol" --base <sha>`. The binary is at `~/.local/bin/codex` on this machine (or `codex` on `PATH`); a pass takes roughly 10–18 minutes, longer than the Bash tool cap, so run it detached and poll its log.
 - **OpenAI models** (Codex, GPT) request the review from **Claude Opus 5** — `claude -p --model claude-opus-5 --permission-mode plan`, or the newest available Opus model if that exact version is unavailable.
 - `<sha>` is `git merge-base HEAD origin/main` after `git fetch origin main`, **never** `main`: local `main` has been behind the branch's real base before, and a review against it reports other people's work as yours.
 
@@ -413,7 +413,7 @@ Whoever reviews, verify every finding against the code before acting on it — a
 
 ### Skills
 
-Repository skills live in `.claude/skills/<name>/SKILL.md` (Claude Code reads that path) and are exposed to Codex through symlinks in `.agents/skills/<name>`. `.gitignore` ignores the rest of `.claude/` but keeps `.claude/skills/` tracked, so edit the canonical file under `.claude/skills/`, never the symlink target's copy elsewhere.
+The skills this repository relies on are **machine-level**, not checked in: they live in `~/.claude/skills/<name>/SKILL.md` (Claude Code reads that path) and are exposed to Codex through symlinks in `~/.codex/skills/<name>`, the same way as the `host-dev` skill. Edit the canonical file under `~/.claude/skills/`, never the symlink. Both work in any repository and read what is project-specific (checks, layering rules, labels) from that repository's `CLAUDE.md`. If they are missing on a machine, ask the user for them; nothing in `.claude/` is tracked here.
 
 - **`review-loop`** — performs the pull request review gate above as a loop until clean, keeping a ledger in `.ai/review-loop.md` and producing the final findings/dispositions report.
 - **`work-finder`** — read-only backlog triage: lists every unblocked quick win and recommends two or three high-benefit bigger issues, scoring bug disruption, end-user value and how many issues each one unblocks. It checks `main`, merged PRs and other worktrees first, because open issues here are often already fixed.
