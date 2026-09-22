@@ -1,6 +1,6 @@
 <template>
 	<div class="min-h-screen flex flex-col items-center justify-center p-4">
-    <h1 class="text-8xl font-bold mb-4"><span class="text-emerald-500">Time</span>Hex</h1>
+    <h1 class="text-8xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
     <p class="text-xl mb-8 text-center max-w-2xl">
       Take back your time.
     </p>

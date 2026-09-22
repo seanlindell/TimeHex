@@ -2,7 +2,7 @@
 	<div v-if="!loading">
         <div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<div class="text-2xl"> {{ formState.id ? "Edit Tag" : "Create Tag" }}</div>
+				<h1 class="text-2xl">{{ formState.id ? "Edit Tag" : "Create Tag" }}</h1>
 
 				<UFormField label="Name" name="name" placeholder="Tag Name" size="xl">
 					<UInput v-model="formState.name" />

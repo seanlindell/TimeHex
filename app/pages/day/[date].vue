@@ -6,21 +6,21 @@
 				aria-label="Previous day"
 				@click="previousDay"
 			>
-				<svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+				<svg class="w-12 h-12" fill="none" aria-hidden="true" stroke="currentColor" viewBox="0 0 24 24">
 				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M15 19l-7-7 7-7" />
 				</svg>
 			</button>
 			
-			<div class="text-5xl font-semibold flex items-center flex-col text-center">
+			<h1 class="text-5xl font-semibold flex items-center flex-col text-center">
 				{{ fomattedDate }}
-			</div>
+			</h1>
 			
 			<button 
 				class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
 				aria-label="Next day"
 				@click="nextDay"
 			>
-				<svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+				<svg class="w-12 h-12" fill="none" aria-hidden="true" stroke="currentColor" viewBox="0 0 24 24">
 				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M9 5l7 7-7 7" />
 				</svg>
 			</button>

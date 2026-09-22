@@ -21,21 +21,22 @@
 
     <!-- Calendar Grid -->
     <div class="grid md:grid-cols-7 grid-cols-2 gap-1">
-      <div
+      <NuxtLink
         v-for="date in calendarDays"
         :key="`${date.month}-${date.day}`"
+        :to="`/day/${formatDateString(date)}`"
         :class="[
-          'min-h-40 p-2 border-3 rounded-lg transition-all hover:bg-elevated cursor-pointer duration-200',
+          'block min-h-40 p-2 border-3 rounded-lg transition-all motion-reduce:transition-none hover:bg-elevated cursor-pointer duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           {
-            'text-gray-400': !date.isCurrentMonth,
+            'text-muted': !date.isCurrentMonth,
             'border-gray-200': date.isCurrentMonth && !date.isToday,
             'border-blue-300': date.isToday,
           }
         ]"
-        @click="navigateTo(`/day/${formatDateString(date)}`)"
       >
         <div class="text-lg font-medium mb-1 hidden md:block">
-          <ULink :to="`/day/${formatDateString(date)}`">{{ date.day }}</ULink>
+          <span class="sr-only">{{ date.date.toFormat("cccc, LLLL d, yyyy") }}</span>
+          <span aria-hidden="true">{{ date.day }}</span>
         </div>
         
         <div class="text-xs space-y-1">
@@ -48,7 +49,7 @@
             <USkeleton class="h-20" />
           </div>
         </div>
-      </div>
+      </NuxtLink>
     </div>
   </div>
 </template>

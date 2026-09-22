@@ -1,0 +1,191 @@
+import AxeBuilder from "@axe-core/playwright";
+import { accountNow, accountTime, accountToday, uniqueSuffix } from "./support/data";
+import { expect, test, type Page } from "./support/fixtures";
+
+/**
+ * The accessibility baseline (#168): every representative page passes an axe
+ * scan at WCAG 2.2 AA plus axe's best-practice rules, and the main workflows
+ * work from the keyboard alone.
+ *
+ * Accepted exceptions, each with its reason here and in the Accessibility
+ * section of CLAUDE.md:
+ * - Text painted in a bucket, tag or goal colour (`EXCLUDED`) is not
+ *   contrast-checked. The colour is the user's own choice for their data, and
+ *   the app has no say in it; the code beside it is always repeated in
+ *   default-coloured text or in the control's accessible name.
+ * - Reka UI's hidden native inputs (`input[data-hidden]`) are not scanned.
+ *   Every named Nuxt UI control inside a form renders one so a native submit
+ *   would carry its value; it is clipped off screen with `tabindex="-1"`,
+ *   but Reka does not mark it `aria-hidden`, so axe reports it unlabelled.
+ *   The visible control it shadows carries the label. Upstream: reka-ui
+ *   `VisuallyHiddenInput`, feature "fully-hidden".
+ */
+const DISABLED_RULES: string[] = [];
+
+const EXCLUDED = [
+	/** User-coloured text: every such element gets its colour as an inline `color:` style. */
+	'[style^="color:"]',
+	/** Reka UI's hidden native form inputs; see the header. */
+	"input[data-hidden]",
+];
+
+const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
+
+/**
+ * Runs axe on the current page (or on one part of it) and fails with one
+ * readable line per violation. Waits for the finite animations to end first:
+ * a dialog fading in reports its half-faded colours.
+ */
+async function expectNoViolations(page: Page, where: string, within?: string): Promise<void> {
+	await page.evaluate(() =>
+		Promise.all(
+			document
+				.getAnimations()
+				.filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+				// A cancelled animation rejects `finished`; that is as settled as done.
+				.map((animation) => animation.finished.catch(() => undefined)),
+		),
+	);
+	const builder = new AxeBuilder({ page }).withTags(TAGS).disableRules(DISABLED_RULES);
+	if (within != null) builder.include(within);
+	for (const selector of EXCLUDED) builder.exclude(selector);
+	const results = await builder.analyze();
+	const report = results.violations.map(
+		(violation) =>
+			`${violation.id} (${violation.impact}): ${violation.help}\n` +
+			violation.nodes.map((node) => `    ${node.target.join(" ")}\n      ${node.failureSummary?.split("\n").join("\n      ")}`).join("\n"),
+	);
+	expect(report, `axe violations on ${where}`).toEqual([]);
+}
+
+test.describe("signed out", () => {
+	test.use({ storageState: { cookies: [], origins: [] } });
+
+	test("the login and signup screens scan clean and submit from the keyboard @mobile", async ({ page, nav, account }) => {
+		await nav.open("/login");
+		await expectNoViolations(page, "/login");
+
+		// Labels, not placeholders, name the fields; Enter in a field submits.
+		await page.getByLabel("Email").fill(account.email);
+		await page.getByLabel("Password", { exact: true }).fill("not the password");
+		await page.keyboard.press("Enter");
+		const alert = page.getByRole("alert");
+		await expect(alert).toContainText("Invalid credentials");
+		await expectNoViolations(page, "/login with an error");
+
+		await nav.open("/signup");
+		await expectNoViolations(page, "/signup");
+		await expect(page.getByLabel("Name")).toHaveAttribute("autocomplete", "name");
+		await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("autocomplete", "new-password");
+
+		await nav.open("/forgotpassword");
+		await expectNoViolations(page, "/forgotpassword");
+	});
+});
+
+test.describe("signed in", () => {
+	test("the dashboard, the catalog, the timer and the settings scan clean @mobile", async ({ page, nav, api }) => {
+		const suffix = uniqueSuffix();
+		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });
+		await api.createTag({ name: `Tag ${suffix}` });
+		await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, name: `Goal ${suffix}` });
+
+		await nav.open("/dashboard");
+		await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+		await expect(page.locator("html")).toHaveAttribute("lang", "en");
+		await expectNoViolations(page, "/dashboard");
+
+		// The add-widget dialog has a name and a description.
+		await page.getByRole("button", { name: "Customize" }).click();
+		await page.getByRole("button", { name: "Add widget" }).click();
+		const picker = page.getByRole("dialog", { name: "Add a widget" });
+		await expect(picker).toHaveAttribute("aria-describedby", /.+/);
+		await expectNoViolations(page, "the add-widget dialog", '[role="dialog"]');
+		await picker.getByRole("button", { name: "Goal Progress" }).click();
+		await expect(page.getByRole("heading", { level: 2, name: "Goal Progress" })).toBeVisible();
+		await page.getByRole("button", { name: "Done" }).click();
+		await expectNoViolations(page, "/dashboard with a widget");
+
+		// A running timer puts every timer control in the header.
+		await page.getByRole("button", { name: "Start" }).click();
+		await page.getByPlaceholder("Search Buckets").fill(bucket.Code);
+		await page.keyboard.press("Enter");
+		await expect(page.getByRole("button", { name: "Stop timer" })).toBeVisible();
+		await expectNoViolations(page, "the running timer");
+		await page.getByRole("button", { name: "Stop timer" }).click();
+		await expect(page.getByText("Nothing running")).toBeVisible();
+
+		await nav.to("Buckets");
+		await expect(page.getByRole("link", { name: `Edit bucket Bucket ${suffix}` })).toBeVisible();
+		await expectNoViolations(page, "/buckets");
+		await nav.to("Goals");
+		await expectNoViolations(page, "/goals");
+		await nav.to("Tags");
+		await expectNoViolations(page, "/tags");
+		await nav.to("Settings");
+		await expectNoViolations(page, "/settings");
+	});
+
+	test("the reports and the entry query scan clean, and their panels toggle from the keyboard", async ({ page, nav, api }) => {
+		const suffix = uniqueSuffix();
+		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });
+		await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, name: `Goal ${suffix}` });
+		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 30), description: `Morning ${suffix}` });
+
+		await nav.open("/dashboard");
+		await nav.to("Day Summary");
+		await expect(page.getByText(`Morning ${suffix}`)).toBeVisible();
+		await expectNoViolations(page, `/day/${accountToday()}`);
+
+		await nav.to("Month Report");
+		await expect(page.getByText(`Bucket ${suffix}`)).toBeVisible();
+		const heatmap = page.getByRole("button", { name: "Hourly Activity Heatmap" });
+		await expect(heatmap).toHaveAttribute("aria-expanded", /true|false/);
+		const wasOpen = (await heatmap.getAttribute("aria-expanded")) === "true";
+		await heatmap.focus();
+		await page.keyboard.press("Space");
+		await expect(heatmap).toHaveAttribute("aria-expanded", String(!wasOpen));
+		await page.keyboard.press("Enter");
+		await expect(heatmap).toHaveAttribute("aria-expanded", String(wasOpen));
+		await expectNoViolations(page, "/monthreport");
+
+		await nav.to("Entry Query");
+		await page.getByRole("button", { name: "Query" }).click();
+		await expect(page.getByText("Query Results")).toBeVisible();
+		const entries = page.getByRole("button", { name: "All Entries in Query" });
+		await entries.click();
+		await expect(page.getByRole("link", { name: `Edit entry Morning ${suffix}` })).toBeVisible();
+		await expectNoViolations(page, "/entryquery");
+	});
+
+	test("the catalog cards and the calendar are links a keyboard can follow", async ({ page, nav, api }) => {
+		const suffix = uniqueSuffix();
+		await api.createBucket({ name: `Bucket ${suffix}` });
+
+		await nav.open("/dashboard");
+		await nav.to("Buckets");
+		const card = page.getByRole("link", { name: `Edit bucket Bucket ${suffix}` });
+		await card.focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByRole("heading", { level: 1, name: "Edit Bucket" })).toBeVisible();
+		await expectNoViolations(page, "the bucket form");
+
+		// The goal and entry forms hold the checkbox, radio, select and number controls.
+		await nav.open("/goals");
+		await page.getByRole("link", { name: "Create goal" }).click();
+		await expect(page.getByRole("heading", { level: 1, name: "Create Goal" })).toBeVisible();
+		await expectNoViolations(page, "the goal form");
+		await nav.open("/entryquery");
+		await page.getByRole("button", { name: "Create Manual Entry" }).click();
+		await expect(page.getByRole("heading", { level: 1, name: "Create Entry" })).toBeVisible();
+		await expectNoViolations(page, "the entry form");
+
+		// Each calendar cell is one link whose hidden text is the full date.
+		await nav.open("/monthreport");
+		await expect(page.getByRole("button", { name: "Goal Completion Calendar" })).toBeVisible();
+		const today = page.getByRole("link", { name: accountNow().toFormat("cccc, LLLL d, yyyy") });
+		await today.focus();
+		await page.keyboard.press("Enter");
+		await page.waitForURL(`**/day/${accountToday()}`);
+	});
+});

@@ -1,6 +1,6 @@
 <template>
 	<div v-if="!loading" class="m-4">
-		<div class="text-2xl mb-4"> Entry Query </div>
+		<h1 class="text-2xl mb-4">Entry Query</h1>
 
 		<UButton size="xl" class="cursor-pointer mb-6" icon="i-heroicons:plus-circle" @click="navigateTo('/entry')">Create Manual Entry</UButton>
 
@@ -28,7 +28,7 @@
 				<UFormField label="Buckets" name="buckets" size="xl">
 					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" class="md:w-125 w-80" />
 				</UFormField>
-				<UFormField label="Include Deleted Buckets" name="includeDeletedBuckets" size="xl">
+				<UFormField label="Include Deleted Buckets" size="xl">
 					<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
 				</UFormField>
 			</div>
@@ -76,20 +76,7 @@
 						/>
 					</div>
 				</div>
-				<div
-					class="flex items-center justify-center gap-2 cursor-pointer select-none"
-					@click="toggleEntriesPanel"
-				>
-					<h2 class="text-2xl font-bold text-center">All Entries in Query</h2>
-					<UIcon
-						name="i-heroicons:chevron-down"
-						size="35"
-						:class="[
-							'transition-transform duration-300',
-							entriesPanelOpen ? 'rotate-180' : 'rotate-0'
-						]"
-					/>
-				</div>
+				<CollapsibleTitle v-model:open="entriesPanelOpen">All Entries in Query</CollapsibleTitle>
 				<UCollapsible :open="entriesPanelOpen" :unmount-on-hide="false">
 					<template #content>
 						<div class="flex flex-wrap items-center gap-x-10 gap-y-4 mx-4 mb-2">
@@ -109,12 +96,13 @@
 							</UFormField>
 						</div>
 						<div class="flex flex-wrap gap-4 justify-center">
-							<div
+							<NuxtLink
 								v-for="entry in sortedEntries"
 								:key="entry.Id"
+								:to="`/entry/${entry.Id}`"
 								:style="{borderColor: entry.TimeBucketColor ?? undefined}"
-								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-elevated cursor-pointer max-w-120 flex flex-col justify-center"
-								@click="navigateTo(`/entry/${entry.Id}`)"
+								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-elevated cursor-pointer max-w-120 flex flex-col justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+								:aria-label="`Edit entry ${entry.Description || entry.TimeBucketCode}`"
 							>
 								<div class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketCode }}: {{ formatDuration(entry.EndTime - entry.StartTime) }}</div>
 								<div v-if="displayOptions.bucketName && entry.TimeBucketName" class="md:text-2xl text-sm font-bold" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketName }}</div>
@@ -126,9 +114,9 @@
 										:key="tag.Id"
 										class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
 										:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-									><Icon name="i-heroicons:tag-solid" class="shrink-0" />{{ tag.Code }}</span>
+									><Icon name="i-heroicons:tag-solid" class="shrink-0" aria-hidden="true" />{{ tag.Code }}</span>
 								</div>
-							</div>
+							</NuxtLink>
 						</div>
 					</template>
 				</UCollapsible>
@@ -185,9 +173,6 @@ const { width } = useWindowSize();
 const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
 
 const entriesPanelOpen = ref(false);
-function toggleEntriesPanel() {
-	entriesPanelOpen.value = !entriesPanelOpen.value;
-}
 
 const sortOptions = [
 	{ label: "Start Time Descending", value: "start_desc" },

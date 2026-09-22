@@ -1,24 +1,28 @@
 <template>
 	<div class="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
 		<div class="text-center">
-			<h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-emerald-500">Time</span>Hex</h1>
+			<h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
     	</div>
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
 				<div class="flex justify-center gap-3 mt-3">
-					<UIcon name="mingcute:user-security-line" size="48" />
+					<UIcon name="mingcute:user-security-line" size="48" aria-hidden="true" />
 				</div>
 				<div class="flex justify-center gap-3 mb-6">
-					<div class="text-4xl font-bold">Login</div>
+					<h2 class="text-4xl font-bold">Login</h2>
 				</div>
-				<div class="flex flex-col gap-2">
-					<UInput v-model="email" class="block" type="email" placeholder="Email" />
-					<UInput v-model="password" class="block" type="password" placeholder="Password" />
-					<UCheckbox v-model="rememberMe" class="self-center" type="checkbox" label="Remember me" />
-					<div v-if="signInError !== null" class="my-4">
+				<form class="flex flex-col gap-2" novalidate @submit.prevent="login">
+					<UFormField label="Email" name="email">
+						<UInput v-model="email" class="block w-full" type="email" autocomplete="email" />
+					</UFormField>
+					<UFormField label="Password" name="password">
+						<UInput v-model="password" class="block w-full" type="password" autocomplete="current-password" />
+					</UFormField>
+					<UCheckbox v-model="rememberMe" class="self-center" label="Remember me" />
+					<div v-if="signInError !== null" class="my-4" role="alert">
 						<UAlert title="Login Error" icon="mingcute:warning-line" :description="signInError ?? ''" color="error" variant="subtle" />
 					</div>
-					<UButton size="xl" block class="cursor-pointer" @click="login">Login</UButton>
+					<UButton size="xl" block class="cursor-pointer" type="submit">Login</UButton>
 					<div v-if="providers.Google || providers.Apple" class="text-center text-sm">or</div>
 					<div v-if="providers.Google" class="text-center">
 						<GoogleSignupButton :button-text="'Sign In with Google'" />
@@ -32,7 +36,7 @@
 					<div v-if="providers.Email" class="text-center text-sm">
 						<ULink block class="cursor-pointer" to="/forgotpassword">Forgot Password?</ULink>
 					</div>
-				</div>
+				</form>
 			</UCard>
 		</div>
 	</div>

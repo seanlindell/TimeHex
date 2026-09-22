@@ -2,7 +2,7 @@
 	<div v-if="!loading">
 		<div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<div class="text-2xl"> {{ formState.id ? "Edit Goal" : "Create Goal" }}</div>
+				<h1 class="text-2xl">{{ formState.id ? "Edit Goal" : "Create Goal" }}</h1>
 
 				<div class="md:flex md:flex-wrap md:gap-20">
 					<div class="space-y-8">
@@ -28,7 +28,7 @@
 							:step="0.01"
 							:format-options="{style: 'percent'}"/>
 						</UFormField>
-						<UFormField label="Favorite" name="favorite" size="xl">
+						<UFormField label="Favorite" size="xl">
 							<UCheckbox v-model="formState.favorite" />
 						</UFormField>
 						<UFormField label="Goal Type" name="goalType" size="xl">
@@ -44,14 +44,14 @@
 								<div class="flex gap-1 items-center">
 									<div class="font-bold text-center">Min:</div>
 									<InputDuration v-if="range.Minimum !== null" v-model="range.Minimum" type="number" />
-									<UButton v-if="range.Minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" @click="(range.Minimum = 0)" />
-									<UButton v-if="range.Minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" @click="(range.Minimum = null)" />
+									<UButton v-if="range.Minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" aria-label="Set a minimum" @click="(range.Minimum = 0)" />
+									<UButton v-if="range.Minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" aria-label="Remove the minimum" @click="(range.Minimum = null)" />
 								</div>
 								<div class="flex gap-1 items-center">
 									<div class="font-bold text-center">Max:</div>
 									<InputDuration v-if="range.Maximum !== null" v-model="range.Maximum" type="number" />
-									<UButton v-if="range.Maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" @click="(range.Maximum = 0)"/>
-									<UButton v-if="range.Maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" @click="(range.Maximum = null)"/>
+									<UButton v-if="range.Maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" aria-label="Set a maximum" @click="(range.Maximum = 0)"/>
+									<UButton v-if="range.Maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" aria-label="Remove the maximum" @click="(range.Maximum = null)"/>
 								</div>
 							</div>
 						</div>
@@ -70,7 +70,7 @@
 						</div>
 	
 					</UFormField>
-					<UFormField label="Include Deleted Buckets" name="includeDeletedBuckets" size="xl">
+					<UFormField label="Include Deleted Buckets" size="xl">
 						<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
 					</UFormField>
 				</div>

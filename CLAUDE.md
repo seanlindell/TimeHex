@@ -35,7 +35,7 @@ The checks are `pnpm lint`, `pnpm typecheck`, and `pnpm test` (a Vitest suite co
 
 `pnpm test:integration` is a second suite, under `test-integration/`, that runs the same repositories and services against a real PostgreSQL database instead of mocks. CI runs it as its own job. Run it too whenever a change touches SQL, the schema, a migration, a transaction, or a multi-table write — see *The integration suite* below.
 
-`pnpm test:e2e` is a third suite, under `e2e/`, that drives the built app in a real browser with Playwright: signup and login, the catalog forms, the timer, manual entries, the reports and the settings page, at a desktop and a mobile width. CI runs it as its own job. Run it when a change touches a page, a form, a component the smoke paths go through, the session, or how the app boots — see *The browser suite* below.
+`pnpm test:e2e` is a third suite, under `e2e/`, that drives the built app in a real browser with Playwright: signup and login, the catalog forms, the timer, manual entries, the reports and the settings page, at a desktop and a mobile width, plus an axe accessibility scan of each of those screens (see *Accessibility* under Architecture). CI runs it as its own job. Run it when a change touches a page, a form, a component the smoke paths go through, the session, or how the app boots — see *The browser suite* below.
 
 ## Testing and local environments
 
@@ -342,6 +342,55 @@ The flow is **endpoint → service → repository → db**:
 - **GET** endpoints return the appropriate service/view model directly.
 - **POST** endpoints return an `ActionResult<T>`: `Success` = whether the action happened, `Message` = developer-facing feedback, `ResponseObject` = any data the frontend needs for conditional logic.
 - Request-scoped concerns **stay in the endpoint** (they are Nitro auto-imports not available inside `app/utils/server`): sessions (`setUserSession`/`requireUserSession`/`clearUserSession`), `verifyTurnstileToken`, OAuth (`defineOAuthGoogleEventHandler`/`sendRedirect`), and password crypto (`hashPassword`/`verifyPassword`). Pass already-hashed values into services.
+
+**Accessibility** (#168 set the baseline; `e2e/accessibility.spec.ts` keeps it):
+- Every page has exactly one `h1` (visually hidden with `sr-only` where the
+  design has no title), and headings below it go in order. A widget title is
+  an `h2`.
+- Anything that responds to a click is a `<button>`, a link (`NuxtLink`,
+  `ULink`, `UButton :to`) or a Nuxt UI control — never a `div` with
+  `@click`. Navigation is a link, an action is a button. The title above a
+  `UCollapsible` is `CollapsibleTitle`, which renders a button with
+  `aria-expanded` inside the heading.
+- Icon-only controls carry an `aria-label`; decorative icons and inline SVGs
+  carry `aria-hidden="true"`.
+- Form fields sit in a `UFormField` with a `label` (auth screens included),
+  password and email inputs carry `autocomplete`, and a form submits on Enter
+  through a real `<form @submit.prevent>` with a `type="submit"` button.
+  Inline error alerts sit in a `role="alert"` wrapper so they are announced.
+- `UModal` always gets a `title` and a `description`.
+- A `UCheckbox` inside a `UForm` carries a `name` only when the form
+  validates that field. With a name, Reka UI renders a hidden native input
+  inside the checkbox button for native submission, which axe reports as a
+  nested, unlabelled control; the app posts JSON, so the input does nothing.
+- Raw links and buttons get the `focus-visible:outline-*` classes the existing
+  ones use, and animated transitions add `motion-reduce:transition-none`.
+- The spec runs axe (`@axe-core/playwright`) at WCAG 2.2 AA plus best
+  practice on the auth, dashboard, catalog, timer, day, month, entry-query
+  and settings screens, and drives the collapsibles, cards and calendar from
+  the keyboard. Accepted exceptions live at the top of that spec with a
+  reason, and are mirrored here:
+  - Text painted in a user-chosen bucket, tag or goal colour is excluded from
+    the contrast check (`EXCLUDED`): the colour is the user's own data, and
+    the same code or name is always repeated in default-coloured text or in
+    the control's accessible name. Paint such text with an inline `color:`
+    style, which is what the exclusion matches.
+  - Reka UI's hidden native form inputs (`input[data-hidden]`) are not
+    scanned: every named Nuxt UI control inside a form renders one for a
+    native submit, clipped and `tabindex="-1"` but not `aria-hidden`, so axe
+    reports it unlabelled. The visible control carries the label.
+  - The widget drag handle is mouse-only: reordering has no keyboard path
+    yet, and the handle is labelled so a screen reader can say what it is.
+  - The light-mode `primary`, `error` and `warning` shades are darkened in
+    `app/assets/css/main.css` so white-on-colour buttons, tinted alerts and
+    hovered outline buttons clear 4.5:1; keep any new semantic colour to that
+    standard, and paint brand and navigation accents with `primary` rather
+    than a Tailwind palette colour.
+- Manual checklist for a change to navigation or a dialog, at a desktop and a
+  mobile width: Tab reaches every control in reading order; focus is visible
+  on each; Enter or Space activates it; Escape closes the dialog and returns
+  focus to the opener; VoiceOver reads the page title, the landmark
+  (`nav`, `header`, `main`) and each control's name.
 
 **Frontend conventions** (`app/`): the frontend uses `$fetch()`/`useFetch()` to call `/api/*`. Give every call an explicit return type (`useFetch<Tag[]>(...)`, `$fetch<IActionResult<null>>(...)`) and consume the PascalCase service/view-model fields.
 

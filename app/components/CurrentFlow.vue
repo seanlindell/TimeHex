@@ -43,7 +43,7 @@
 			<FlowSplitModal v-model:open="splitOpen" :flow="data" :buckets="buckets ?? []" @saved="refreshAll" />
 		</div>
 		<div v-else class="flex gap-3 items-center">
-			<h3 class="text-muted">Nothing running</h3>
+			<span class="text-muted">Nothing running</span>
 			<UButton icon="i-heroicons:play-solid" class="cursor-pointer" @click="startOpen = true">Start</UButton>
 		</div>
 

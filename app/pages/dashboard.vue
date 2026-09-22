@@ -1,7 +1,7 @@
 <template>
 	<div class="p-4">
 		<div class="flex items-center justify-between gap-2 mb-4">
-			<h2 class="text-2xl font-bold">Dashboard</h2>
+			<h1 class="text-2xl font-bold">Dashboard</h1>
 			<div class="flex gap-2">
 				<UButton
 					v-if="editMode"
@@ -36,7 +36,7 @@
 			}}
 		</p>
 
-		<UModal v-model:open="pickerOpen" title="Add a widget">
+		<UModal v-model:open="pickerOpen" title="Add a widget" description="Choose a widget to add to the end of your dashboard.">
 			<template #body>
 				<div class="grid gap-2">
 					<UButton

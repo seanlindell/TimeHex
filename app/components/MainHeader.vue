@@ -1,5 +1,5 @@
 <template>
-  <div class="sticky top-0 z-10 py-2 px-2 w-full flex items-center justify-between border-b" style="background-color: var(--ui-bg);">
+  <header class="sticky top-0 z-10 py-2 px-2 w-full flex items-center justify-between border-b" style="background-color: var(--ui-bg);">
     <div>
       <CurrentFlow />
     </div>
@@ -8,7 +8,7 @@
       <ColorModeButton class="md:block hidden" />
       <UPopover v-model:open="isOpen">
         <UButton color="neutral" variant="subtle" aria-label="Account menu">
-          <Icon name="i-heroicons:user-circle" size="35" />
+          <Icon name="i-heroicons:user-circle" size="35" aria-hidden="true" />
         </UButton>
 
         <template #content>
@@ -34,7 +34,7 @@
     <div v-else>
       <UButton class="cursor-pointer" to="/login">Login</UButton>
     </div>
-  </div>
+  </header>
 </template>
 
 <script lang="ts" setup>

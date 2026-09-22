@@ -2,9 +2,9 @@
 	<div v-if="!loading">
 		<div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<div class="text-3xl">Settings</div>
+				<h1 class="text-3xl">Settings</h1>
 
-				<div v-if="saveError !== null" class="my-4">
+				<div v-if="saveError !== null" class="my-4" role="alert">
 					<UAlert title="Save Settings Error" icon="mingcute:warning-line" :description="saveError ?? ''" color="error" variant="subtle" />
 				</div>
 
@@ -15,13 +15,13 @@
 					<div class="flex gap-4">
 						<UInput v-model="formState.email" class="min-w-80" />
 					</div>
-					<div v-if="!emailVerified && !providers.Email" class="text-sm text-yellow-500">
+					<div v-if="!emailVerified && !providers.Email" class="text-sm text-warning">
 						This server has no email provider configured, so your email can't be verified and password reset is unavailable.
 					</div>
 					<div v-else-if="!emailVerificationSent && !emailVerified" class="text-sm text-red-500">
 						Your email is not verified, you will not be able to change or reset your password.
 					</div>
-					<div v-if="emailVerificationSent" class="text-sm text-yellow-500">
+					<div v-if="emailVerificationSent" class="text-sm text-warning">
 						You have been sent a verification email. Please check your inbox and spam folder.
 					</div>
 					<div v-if="!emailVerificationSent && emailVerified" class="text-sm text-green-500">
@@ -58,12 +58,12 @@
 		</div>
 		<div class="m-4 space-y-4">
 			<div class="text-3xl">Authentication</div>
-			<div v-if="authError !== null" class="my-4">
+			<div v-if="authError !== null" class="my-4" role="alert">
 				<UAlert title="Authentication Settings Error" icon="mingcute:warning-line" :description="authError ?? ''" color="error" variant="subtle" />
 			</div>
 			<!-- Both the reset and the "add a password" flows are driven by an
 			     emailed link, so neither is offered without an email provider. -->
-			<div v-if="!providers.Email" class="text-sm text-yellow-500">
+			<div v-if="!providers.Email" class="text-sm text-warning">
 				{{ loginMethods.password ? "Password reset" : "Adding password login" }} needs an email provider, which this server doesn't have configured.
 			</div>
 			<div v-else-if="loginMethods.password">
@@ -72,7 +72,7 @@
 			<div v-else>
 				<UButton class="cursor-pointer" size="xl" color="error" :disabled="!emailVerified" @click="startPasswordReset">Add Password Login</UButton>
 			</div>
-			<div v-if="passwordResetSent" class="text-sm text-yellow-500">
+			<div v-if="passwordResetSent" class="text-sm text-warning">
 				{{ passwordResetMessage || "You have been sent a password reset email. Please check your inbox and spam folder." }}
 			</div>
 			<!-- Unlinking stays available even if the provider was later
@@ -133,7 +133,7 @@
 			<div class="text-sm max-w-lg">
 				Permanently delete your account and all of its data — entries, buckets, goals, tags, reports, and API keys. This cannot be undone.
 			</div>
-			<div v-if="deleteError !== null" class="my-4">
+			<div v-if="deleteError !== null" class="my-4" role="alert">
 				<UAlert title="Delete Account Error" icon="mingcute:warning-line" :description="deleteError ?? ''" color="error" variant="subtle" />
 			</div>
 			<div v-if="loginMethods.password" class="space-y-4">
@@ -146,14 +146,14 @@
 			</div>
 			<!-- A password-less account is confirmed by an emailed code, so
 			     without an email provider there is nothing to offer here. -->
-			<div v-else-if="!providers.Email" class="text-sm text-yellow-500">
+			<div v-else-if="!providers.Email" class="text-sm text-warning">
 				Deleting an account that has no password is confirmed with an emailed code, and this server has no email provider configured. Ask its administrator to remove the account.
 			</div>
 			<div v-else class="space-y-4">
 				<div>
 					<UButton color="secondary" class="cursor-pointer" :disabled="deletionEmailSent" @click="startAccountDeletion">Email Me a Confirmation Code</UButton>
 				</div>
-				<div v-if="deletionEmailSent" class="text-sm text-yellow-500">
+				<div v-if="deletionEmailSent" class="text-sm text-warning">
 					A confirmation code has been sent to your email. Paste it below to delete your account.
 				</div>
 				<UFormField label="Confirmation code" size="xl">

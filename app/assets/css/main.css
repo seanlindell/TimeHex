@@ -1,3 +1,17 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+/*
+ * Contrast (#168). Nuxt UI paints `primary`, `error` and `warning` with the
+ * 500 shade in light mode, and white text on them falls short of WCAG AA
+ * (green-500 is 2.2:1, red-500 is 3.8:1). The darker shades clear 4.5:1 as
+ * a button background under white text, as text on white, as the text of a
+ * subtle (tinted) alert, and as an outline button's text over its hover
+ * tint. Dark mode keeps Nuxt UI's 400 shades: there the button text is
+ * near-black, which passes.
+ */
+:root {
+	--ui-primary: var(--ui-color-primary-800);
+	--ui-error: var(--ui-color-error-700);
+	--ui-warning: var(--ui-color-warning-800);
+}
