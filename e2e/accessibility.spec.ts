@@ -97,6 +97,16 @@ test.describe("signed in", () => {
 		await expect(page.locator("html")).toHaveAttribute("lang", "en");
 		await expectNoViolations(page, "/dashboard");
 
+		// A "Main" navigation landmark at both widths: the sidebar above `md`,
+		// the link group inside the account menu below it.
+		if (!(await page.getByRole("navigation", { name: "Main" }).isVisible())) {
+			await nav.openAccountMenu();
+			await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+			await expectNoViolations(page, "the account menu");
+			await page.keyboard.press("Escape");
+			await expect(page.getByRole("button", { name: "Logout" })).toBeHidden();
+		}
+
 		// The add-widget dialog has a name and a description.
 		await page.getByRole("button", { name: "Customize" }).click();
 		await page.getByRole("button", { name: "Add widget" }).click();
@@ -151,6 +161,10 @@ test.describe("signed in", () => {
 		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });
 		await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, name: `Goal ${suffix}` });
 		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 30), description: `Morning ${suffix}` });
+		// Yesterday has time in a bucket outside the goal, so it scores 0%: the red
+		// end of the percentage gradient, the hardest one for the text to read on.
+		const other = await api.createBucket({ name: `Other ${suffix}` });
+		await api.createEntry({ bucketId: other.Id, startTime: accountTime(1, 9, 0), endTime: accountTime(1, 10, 0), description: `Elsewhere ${suffix}` });
 
 		await nav.open("/dashboard");
 		await nav.to("Day Summary");

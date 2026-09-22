@@ -4,7 +4,7 @@
 
     <div class="flex items-center justify-around mb-6">
       <div v-if="averagePercentage != null" class="text-4xl font-bold text-center">
-        Average Goal Completion: <span :style="{ backgroundColor: getGradientColor(averagePercentage) }" class="rounded-lg px-2 text-neutral-900">{{ averagePercentage.toFixed(2) }}%</span>
+        Average Goal Completion: <span :style="{ backgroundColor: getGradientColor(averagePercentage) }" class="rounded-lg px-2 text-black">{{ averagePercentage.toFixed(2) }}%</span>
       </div>
     </div>
 
