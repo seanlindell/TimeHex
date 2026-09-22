@@ -34,10 +34,8 @@
           }
         ]"
       >
-        <div class="text-lg font-medium mb-1 hidden md:block">
-          <span class="sr-only">{{ date.date.toFormat("cccc, LLLL d, yyyy") }}</span>
-          <span aria-hidden="true">{{ date.day }}</span>
-        </div>
+        <span class="sr-only">{{ date.date.toFormat("cccc, LLLL d, yyyy") }}</span>
+        <div class="text-lg font-medium mb-1 hidden md:block" aria-hidden="true">{{ date.day }}</div>
         
         <div class="text-xs space-y-1">
           <div v-if="!loading">

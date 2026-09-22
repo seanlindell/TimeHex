@@ -1,5 +1,5 @@
 <template>
-  <div class="block md:hidden m-1 text-center font-bold text-2xl">
+  <div class="block md:hidden m-1 text-center font-bold text-2xl" aria-hidden="true">
     {{ date.toFormat("EEE, MMM d") }}
   </div>
   <div v-if="dayRecord?.totalPercentage != null" class="flex flex-col justify-center items-center gap-2">
