@@ -102,7 +102,6 @@
 								:to="`/entry/${entry.Id}`"
 								:style="{borderColor: entry.TimeBucketColor ?? undefined}"
 								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-elevated cursor-pointer max-w-120 flex flex-col justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-								:aria-label="`Edit entry ${entry.Description || entry.TimeBucketCode}`"
 							>
 								<div class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketCode }}: {{ formatDuration(entry.EndTime - entry.StartTime) }}</div>
 								<div v-if="displayOptions.bucketName && entry.TimeBucketName" class="md:text-2xl text-sm font-bold" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketName }}</div>
