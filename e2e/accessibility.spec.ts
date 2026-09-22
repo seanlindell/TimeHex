@@ -144,15 +144,15 @@ test.describe("signed in", () => {
 		await nav.to("Settings");
 		await expectNoViolations(page, "/settings");
 
-		// Dark mode swaps every semantic shade. The settings page has a toggle at
-		// every width; the header has a second one above `md`.
-		await page.getByRole("button", { name: "Switch to dark mode" }).filter({ visible: true }).first().click();
+		// Dark mode swaps every semantic shade. A fresh account follows the
+		// system scheme, so the browser's media query switches it: no toggle
+		// button whose label changes under the click.
+		await page.emulateMedia({ colorScheme: "dark" });
 		await expect(page.locator("html")).toHaveClass(/dark/);
 		await expectNoViolations(page, "/settings in dark mode");
 		await nav.to("Dashboard");
 		await expectNoViolations(page, "/dashboard in dark mode");
-		await nav.to("Settings");
-		await page.getByRole("button", { name: "Switch to light mode" }).filter({ visible: true }).first().click();
+		await page.emulateMedia({ colorScheme: "light" });
 		await expect(page.locator("html")).not.toHaveClass(/dark/);
 	});
 
