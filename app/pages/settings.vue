@@ -116,11 +116,11 @@
 
 			<div class="space-y-2">
 				<div class="text-xl">Your Keys</div>
-				<div v-if="apiKeyList.length === 0" class="text-sm text-gray-500">No API keys yet.</div>
+				<div v-if="apiKeyList.length === 0" class="text-sm text-muted">No API keys yet.</div>
 				<div v-for="apiKey in apiKeyList" :key="apiKey.Id" class="flex items-center gap-4 justify-between border rounded p-2 max-w-lg">
 					<div>
 						<div class="font-medium">{{ apiKey.Name }}</div>
-						<div class="text-xs text-gray-500">{{ apiKey.Permission === 'edit' ? 'Full Access' : 'Read Only' }} · Created {{ new Date(apiKey.CreatedAt).toLocaleDateString() }}</div>
+						<div class="text-xs text-muted">{{ apiKey.Permission === 'edit' ? 'Full Access' : 'Read Only' }} · Created {{ new Date(apiKey.CreatedAt).toLocaleDateString() }}</div>
 					</div>
 					<ConfirmationPopup title="Delete API Key" :body="`Are you sure you want to delete '${apiKey.Name}'?`" @confirm="() => deleteKey(apiKey.Id)">
 						<UButton color="error" size="sm" class="cursor-pointer">Delete</UButton>

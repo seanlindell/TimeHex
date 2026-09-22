@@ -124,9 +124,20 @@ test.describe("signed in", () => {
 		await expectNoViolations(page, "/tags");
 		await nav.to("Settings");
 		await expectNoViolations(page, "/settings");
+
+		// Dark mode swaps every semantic shade. The settings page has a toggle at
+		// every width; the header has a second one above `md`.
+		await page.getByRole("button", { name: "Switch to dark mode" }).filter({ visible: true }).first().click();
+		await expect(page.locator("html")).toHaveClass(/dark/);
+		await expectNoViolations(page, "/settings in dark mode");
+		await nav.to("Dashboard");
+		await expectNoViolations(page, "/dashboard in dark mode");
+		await nav.to("Settings");
+		await page.getByRole("button", { name: "Switch to light mode" }).filter({ visible: true }).first().click();
+		await expect(page.locator("html")).not.toHaveClass(/dark/);
 	});
 
-	test("the reports and the entry query scan clean, and their panels toggle from the keyboard", async ({ page, nav, api }) => {
+	test("the reports and the entry query scan clean, and their panels toggle from the keyboard @mobile", async ({ page, nav, api }) => {
 		const suffix = uniqueSuffix();
 		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });
 		await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, name: `Goal ${suffix}` });
@@ -138,6 +149,8 @@ test.describe("signed in", () => {
 		await expectNoViolations(page, `/day/${accountToday()}`);
 
 		await nav.to("Month Report");
+		// Every calendar cell is named by its full date at any width, before its data arrives.
+		await expect(page.getByRole("link", { name: accountNow().toFormat("cccc, LLLL d, yyyy") })).toBeAttached();
 		await expect(page.getByText(`Bucket ${suffix}`)).toBeVisible();
 		const heatmap = page.getByRole("button", { name: "Hourly Activity Heatmap" });
 		await expect(heatmap).toHaveAttribute("aria-expanded", /true|false/);
