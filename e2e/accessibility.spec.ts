@@ -186,8 +186,13 @@ test.describe("signed in", () => {
 
 		// Scan with the heatmap open and populated: its cells are the smallest
 		// focusable controls in the app, and the target-size rule only sees them
-		// when they are rendered.
-		if (!wasOpen) await heatmap.click();
+		// when they are rendered. Opened from the keyboard: on CI's slow mobile
+		// emulation a pointer click here was intercepted by the tall calendar
+		// above while the page was still settling.
+		if (!wasOpen) {
+			await heatmap.focus();
+			await page.keyboard.press("Enter");
+		}
 		await expect(heatmap).toHaveAttribute("aria-expanded", "true");
 		await expect(page.getByRole("button", { name: new RegExp(`: Bucket ${suffix}$`) }).first()).toBeVisible();
 		await expectNoViolations(page, "/monthreport with the heatmap open");
