@@ -167,7 +167,14 @@ test.describe("signed in", () => {
 		await expect(heatmap).toHaveAttribute("aria-expanded", String(!wasOpen));
 		await page.keyboard.press("Enter");
 		await expect(heatmap).toHaveAttribute("aria-expanded", String(wasOpen));
-		await expectNoViolations(page, "/monthreport");
+
+		// Scan with the heatmap open and populated: its cells are the smallest
+		// focusable controls in the app, and the target-size rule only sees them
+		// when they are rendered.
+		if (!wasOpen) await heatmap.click();
+		await expect(heatmap).toHaveAttribute("aria-expanded", "true");
+		await expect(page.getByRole("button", { name: new RegExp(`: Bucket ${suffix}$`) }).first()).toBeVisible();
+		await expectNoViolations(page, "/monthreport with the heatmap open");
 
 		await nav.to("Entry Query");
 		await page.getByRole("button", { name: "Query" }).click();

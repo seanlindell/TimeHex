@@ -49,15 +49,16 @@
             {{ hourLabel(hour - 1) }}
           </div>
           <template v-for="col in columnCount" :key="`cell-${hour - 1}-${col - 1}`">
+            <!-- 24px tall: the WCAG 2.2 minimum target size for a focusable control. -->
             <button
               v-if="cellBucketId(hour - 1, col - 1) != null"
               type="button"
-              class="h-3 rounded-sm sm:h-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              class="h-6 rounded-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               :style="cellStyle(cellBucketId(hour - 1, col - 1))"
               :aria-label="`${cellTimeLabel(hour - 1, col - 1)}: ${nameById.get(cellBucketId(hour - 1, col - 1)!) ?? 'Unknown'}`"
               @click="onCellClick($event, hour - 1, col - 1)"
             />
-            <div v-else class="h-3 rounded-sm sm:h-4 bg-elevated" />
+            <div v-else class="h-6 rounded-sm bg-elevated" />
           </template>
         </template>
       </div>
