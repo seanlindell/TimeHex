@@ -374,7 +374,9 @@ The flow is **endpoint → service → repository → db**:
     the contrast check (`EXCLUDED`): the colour is the user's own data, and
     the same code or name is always repeated in default-coloured text or in
     the control's accessible name. Paint such text with an inline `color:`
-    style, which is what the exclusion matches.
+    style, which is what the exclusion matches, and paint nothing else that
+    way: an app-chosen colour such as the completion-percentage gradient goes
+    behind dark text as a background, where the scan checks it.
   - Reka UI's hidden native form inputs (`input[data-hidden]`) are not
     scanned: every named Nuxt UI control inside a form renders one for a
     native submit, clipped and `tabindex="-1"` but not `aria-hidden`, so axe

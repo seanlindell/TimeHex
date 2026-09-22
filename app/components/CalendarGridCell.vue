@@ -3,7 +3,7 @@
     {{ date.toFormat("EEE, MMM d") }}
   </div>
   <div v-if="dayRecord?.totalPercentage != null" class="flex flex-col justify-center items-center gap-2">
-    <span :style="'color: ' + getGradientColor(dayRecord?.totalPercentage ?? 0)" class="text-lg font-bold text-center">
+    <span :style="{ backgroundColor: getGradientColor(dayRecord?.totalPercentage ?? 0) }" class="rounded px-1.5 text-lg font-bold text-center text-neutral-900">
       {{ dayRecord?.totalPercentage.toFixed(2) }}%
     </span>
     <template v-for="goal in dayRecord.goalStatuses" :key="goal.name">

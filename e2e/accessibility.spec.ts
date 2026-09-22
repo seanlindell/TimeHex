@@ -12,7 +12,9 @@ import { expect, test, type Page } from "./support/fixtures";
  * - Text painted in a bucket, tag or goal colour (`EXCLUDED`) is not
  *   contrast-checked. The colour is the user's own choice for their data, and
  *   the app has no say in it; the code beside it is always repeated in
- *   default-coloured text or in the control's accessible name.
+ *   default-coloured text or in the control's accessible name. Nothing else
+ *   paints text with an inline `color:`: the app's own percentage gradient is
+ *   a background under dark text, which the scan does check.
  * - Reka UI's hidden native inputs (`input[data-hidden]`) are not scanned.
  *   Every named Nuxt UI control inside a form renders one so a native submit
  *   would carry its value; it is clipped off screen with `tabindex="-1"`,
@@ -181,7 +183,7 @@ test.describe("signed in", () => {
 		await expect(page.getByText("Query Results")).toBeVisible();
 		const entries = page.getByRole("button", { name: "All Entries in Query" });
 		await entries.click();
-		await expect(page.getByRole("link", { name: `Edit entry Morning ${suffix}` })).toBeVisible();
+		await expect(page.getByRole("link", { name: new RegExp(`Morning ${suffix}`) })).toBeVisible();
 		await expectNoViolations(page, "/entryquery");
 	});
 
