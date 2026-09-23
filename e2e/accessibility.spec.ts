@@ -39,6 +39,9 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-prac
  * a dialog fading in reports its half-faded colours.
  */
 async function expectNoViolations(page: Page, where: string, within?: string): Promise<void> {
+	// Several pages render nothing until their data arrives; scanning that
+	// blank moment reports a missing h1 on a slow runner. Every page has one.
+	await page.locator("h1").first().waitFor({ state: "attached" });
 	await page.evaluate(() =>
 		Promise.all(
 			document
