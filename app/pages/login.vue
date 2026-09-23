@@ -60,6 +60,7 @@ const rememberMe = ref(false);
 const signInError = ref<string | null>(query.error as string || null);
 
 const { run } = useApi();
+const { fetch: refreshSession } = useUserSession();
 
 async function login() {
 	const response = await run(
@@ -77,7 +78,11 @@ async function login() {
 	if (!response) return;
 
 	if (response.Success) {
-		window.location.href = "/dashboard";
+		// The response set the session cookie, but the client-side session state
+		// is still "logged out". Refresh it before navigating through the router,
+		// which also applies the base path on a sub-path deployment (#200).
+		await refreshSession();
+		await navigateTo("/dashboard");
 	}
 	else {
 		signInError.value = response.Message ?? "A login error occurred";

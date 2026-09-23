@@ -19,7 +19,7 @@ test.describe("email signup, login and logout", () => {
 		await page.getByPlaceholder("Retype Password").fill(password);
 		await page.getByRole("button", { name: "Sign Up" }).click();
 
-		// Signup ends in a full page load of the dashboard, not a client-side route.
+		// Signup refreshes the session and routes to the dashboard client-side.
 		await page.waitForURL("**/dashboard");
 		await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
