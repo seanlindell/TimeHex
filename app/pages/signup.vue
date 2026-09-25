@@ -62,6 +62,7 @@ const signupError = ref<string | null>(null);
 const { providers } = useAuthProviders();
 
 const { run } = useApi();
+const { fetch: refreshSession } = useUserSession();
 
 async function onSubmit() {
 	const response = await run(
@@ -86,10 +87,11 @@ async function onSubmit() {
 		signupError.value = response.Message ?? "A signup error occurred";
 	}
 	else {
-		// A full page load, like /login does: the signup response sets the
-		// session cookie, but a client-side navigation would carry the stale
-		// "logged out" session state and bounce straight back to /login.
-		window.location.href = "/dashboard";
+		// The response set the session cookie, but the client-side session state
+		// is still "logged out". Refresh it before navigating through the router,
+		// which also applies the base path on a sub-path deployment (#200).
+		await refreshSession();
+		await navigateTo("/dashboard");
 	}
 }
 </script>
