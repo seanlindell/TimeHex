@@ -1,0 +1,12 @@
+import type { SubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
+
+/**
+ * An account's hosted-plan subscription, as the web app and the iOS app read
+ * it. The provider's own identifiers stay server-side.
+ */
+export type SubscriptionView = {
+    /** Null when the account has never had a subscription. */
+    Status: SubscriptionStatus | null;
+    /** Epoch ms the account is paid through, or null when it never was. */
+    PaidThrough: number | null;
+};

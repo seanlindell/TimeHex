@@ -1,10 +1,11 @@
-import { eq, and, or, not, isNull, sql } from "drizzle-orm";
+import { eq, and, or, not, isNull, lt, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
 import {
     UserIdentityConflictError,
     type IUserRepository,
     type CreateUserInput,
+    type SubscriptionEventState,
 } from "./interfaces/IUserRepository";
 import type { User } from "~~/shared/types/repository/User";
 import { isUniqueViolation } from "./isUniqueViolation";
@@ -224,5 +225,39 @@ export class UserRepository implements IUserRepository {
             .where(eq(users.id, userId));
 
         return true;
+    }
+
+    async getUserByBillingSubscriptionId(subscriptionId: string): Promise<User | null> {
+        const result = await getDb()
+            .select()
+            .from(users)
+            .where(eq(users.billing_subscription_id, subscriptionId));
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
+    async applySubscriptionEvent(userId: number, state: SubscriptionEventState): Promise<boolean> {
+        const updated = await getDb()
+            .update(users)
+            .set({
+                subscription_status: state.subscription_status,
+                // A null period keeps what the account already had.
+                paid_through: state.paid_through ?? sql`${users.paid_through}`,
+                billing_customer_id: state.billing_customer_id,
+                billing_subscription_id: state.billing_subscription_id,
+                subscription_updated_at: state.subscription_updated_at,
+            })
+            .where(
+                and(
+                    eq(users.id, userId),
+                    or(
+                        isNull(users.subscription_updated_at),
+                        lt(users.subscription_updated_at, state.subscription_updated_at),
+                    ),
+                ),
+            )
+            .returning({ id: users.id });
+
+        return updated.length > 0;
     }
 }

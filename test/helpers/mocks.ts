@@ -236,6 +236,8 @@ export function mockUserRepository(): IUserRepository {
 		setEmailVerified: vi.fn(),
 		updatePassword: vi.fn(),
 		deleteUserById: vi.fn(),
+		getUserByBillingSubscriptionId: vi.fn(),
+		applySubscriptionEvent: vi.fn(),
 	};
 }
 

@@ -1,4 +1,5 @@
 import type { User } from "~~/shared/types/repository/User";
+import type { SubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
 
 /** The values needed to create a user (password/google_id/apple_id are optional auth methods). */
 export type CreateUserInput = {
@@ -8,6 +9,21 @@ export type CreateUserInput = {
     password?: string | null;
     google_id?: string | null;
     apple_id?: string | null;
+};
+
+/** The subscription state one billing webhook event reports, ready to store. */
+export type SubscriptionEventState = {
+    subscription_status: SubscriptionStatus;
+    /**
+     * The end of the billing period the event carries, or null when it has
+     * none (a canceled or paused subscription); null leaves the stored value
+     * alone, because the customer has still paid up to it.
+     */
+    paid_through: number | null;
+    billing_customer_id: string;
+    billing_subscription_id: string;
+    /** Epoch ms `occurred_at` of the event. */
+    subscription_updated_at: number;
 };
 
 /** A users-table uniqueness conflict that callers may safely handle. */
@@ -73,4 +89,16 @@ export interface IUserRepository {
     updatePassword(userId: number, password: string): Promise<boolean>;
 
     deleteUserById(userId: number): Promise<boolean>;
+
+    /** The account a billing subscription id is attached to, if any. */
+    getUserByBillingSubscriptionId(subscriptionId: string): Promise<User | null>;
+
+    /**
+     * Store the state a billing webhook event reports, unless the account has
+     * already applied a newer event. The comparison and the write are one
+     * statement, so two deliveries racing each other cannot both win.
+     * Returns false when the event was older than the stored state (or the
+     * user does not exist) and nothing changed.
+     */
+    applySubscriptionEvent(userId: number, state: SubscriptionEventState): Promise<boolean>;
 }

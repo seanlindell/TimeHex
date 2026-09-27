@@ -46,6 +46,7 @@ To run TimeHex rather than develop it, skip both and see
    | Turnstile keys | The CAPTCHA widget isn't rendered and isn't required; the signup and password forms still submit. |
    | Google OAuth | The "Sign in with Google" buttons are hidden. |
    | Apple (`APPLE_CLIENT_IDS`, `NUXT_OAUTH_APPLE_*`) | The "Sign in with Apple" buttons are hidden; `/api/auth/apple` rejects native identity tokens. |
+   | `PADDLE_WEBHOOK_SECRET` | Billing is off: the Paddle webhook endpoint answers 404 and every account reads as never subscribed. Only the hosted instance needs it. |
 
    Accounts already linked to Google or Apple keep their unlink button even if the
    provider is later unconfigured.

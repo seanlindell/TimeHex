@@ -115,6 +115,11 @@ export class UserService implements IUserService {
             GoogleId: user.google_id,
             AppleId: user.apple_id,
             SuspendedUntil: user.suspended_until,
+            SubscriptionStatus: user.subscription_status,
+            PaidThrough: user.paid_through,
+            BillingCustomerId: user.billing_customer_id,
+            BillingSubscriptionId: user.billing_subscription_id,
+            SubscriptionUpdatedAt: user.subscription_updated_at,
         };
     }
 

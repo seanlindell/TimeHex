@@ -115,6 +115,11 @@ describe("UserService", () => {
 		google_id: null,
 		apple_id: null,
 		suspended_until: null,
+		subscription_status: null,
+		paid_through: null,
+		billing_customer_id: null,
+		billing_subscription_id: null,
+		subscription_updated_at: null,
 		...overrides,
 	});
 
@@ -127,6 +132,11 @@ describe("UserService", () => {
 		GoogleId: null,
 		AppleId: null,
 		SuspendedUntil: null,
+		SubscriptionStatus: null,
+		PaidThrough: null,
+		BillingCustomerId: null,
+		BillingSubscriptionId: null,
+		SubscriptionUpdatedAt: null,
 	};
 
 	describe("getUserByEmail", () => {

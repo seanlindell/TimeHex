@@ -42,6 +42,15 @@ export function isAppleWebOAuthConfigured(): boolean {
  * variables are read as well so a container built without them still picks
  * them up at boot.
  */
+/**
+ * The billing provider's webhook secret is set, so `/api/billing/webhook`
+ * accepts signed deliveries. `PaddleBillingService` guards on the same value
+ * internally; this is the endpoint-side check.
+ */
+export function isBillingConfigured(): boolean {
+	return (process.env.PADDLE_WEBHOOK_SECRET ?? "").trim().length > 0;
+}
+
 function turnstileKeys(event?: H3Event): { siteKey: string; secretKey: string } {
 	// Cast because the module ships no runtime-config type augmentation, so the
 	// generated types don't necessarily carry these keys.

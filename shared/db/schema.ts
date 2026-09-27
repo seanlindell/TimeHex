@@ -47,6 +47,18 @@ export const apiKeyPermissionEnum = pgEnum("api_key_permission", ["read_only", "
 // re-deriving it from the action name.
 export const rateLimitKeyTypeEnum = pgEnum("rate_limit_key_type", ["ip", "email", "user"]);
 
+// The hosted plan's subscription state, as the billing provider reports it.
+// These are Paddle's own status names; a swap to another provider maps onto
+// them in its IBillingService implementation. Null on `users` means the
+// account has never had a subscription.
+export const subscriptionStatusEnum = pgEnum("subscription_status", [
+	"trialing",
+	"active",
+	"past_due",
+	"paused",
+	"canceled",
+]);
+
 export const users = pgTable("users", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	username: varchar({ length: 255 }).notNull(),
@@ -60,7 +72,25 @@ export const users = pgTable("users", {
 	// Enforced in authorizeRequest, so it stops both API keys and web sessions.
 	// A timestamp rather than a boolean so a suspension can lapse on its own.
 	suspended_until: bigint({ mode: "number" }),
-});
+	// Hosted-plan subscription state (issue #132), written only by the billing
+	// webhook. Null status = never subscribed.
+	subscription_status: subscriptionStatusEnum(),
+	// Epoch ms the account is paid through: the end of the last billing period
+	// the provider reported. Kept on cancellation, because the customer has
+	// paid up to it, so a lapse check is `paid_through < now`.
+	paid_through: bigint({ mode: "number" }),
+	// The provider's customer and subscription ids, so a webhook can be matched
+	// to the account and so a portal session can be opened later.
+	billing_customer_id: varchar({ length: 255 }),
+	billing_subscription_id: varchar({ length: 255 }),
+	// Epoch ms `occurred_at` of the last webhook event applied. Webhooks are
+	// delivered at least once and in no guaranteed order, so an event older
+	// than this is dropped rather than applied.
+	subscription_updated_at: bigint({ mode: "number" }),
+}, (table) => ({
+	// The webhook looks an account up by the subscription it names.
+	billingSubscriptionIdIdx: index("users_billing_subscription_id_idx").on(table.billing_subscription_id),
+}));
 
 export const apiKeys = pgTable("api_keys", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),

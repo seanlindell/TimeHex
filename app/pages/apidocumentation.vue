@@ -2,7 +2,7 @@
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
 			<div class="text-4xl font-bold mb-2">TimeHex API Documentation</div>
-			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-09-08</div>
+			<div class="text-sm text-gray-500 dark:text-gray-400">Last updated: 2026-09-26</div>
 		</div>
 
 		<UAlert
@@ -812,6 +812,38 @@
 				</div>
 			</div>
 		</section>
+
+		<!-- Billing -->
+		<section id="billing" class="space-y-4 scroll-mt-6">
+			<div class="text-2xl font-semibold border-b pb-2">Billing</div>
+			<p class="text-sm text-gray-500 dark:text-gray-400">The hosted plan's subscription state. On an instance without billing configured, every account reads as never subscribed and the webhook answers 404.</p>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">GET</span>
+					<span class="font-mono text-sm font-medium">/api/billing/subscription</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Get the account's hosted-plan subscription</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ subscriptionShape }}</pre>
+				</div>
+			</div>
+
+			<div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+				<div class="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+					<span class="text-xs font-bold font-mono px-2 py-1 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">POST</span>
+					<span class="font-mono text-sm font-medium">/api/billing/webhook</span>
+					<span class="ml-auto text-xs text-gray-500 dark:text-gray-400 font-medium">signed, provider only</span>
+				</div>
+				<div class="px-4 py-3 space-y-3">
+					<p class="text-sm text-gray-600 dark:text-gray-400">Where Paddle posts subscription events. Not for clients: the Paddle-Signature header is the authorization, and the body must be the raw event.</p>
+					<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Response</div>
+					<pre class="bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs overflow-x-auto leading-relaxed">{{ actionResultShape }}</pre>
+					<p class="text-sm text-gray-500 dark:text-gray-400">200 with <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">Success: false</code> for an event that changes nothing (a duplicate, an out-of-order delivery, or a subscription no account has claimed); 401 for a bad signature; 400 for a malformed body; 404 when the instance has no <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">PADDLE_WEBHOOK_SECRET</code>.</p>
+				</div>
+			</div>
+		</section>
 	</div>
 </template>
 
@@ -832,7 +864,8 @@ const tocSections = [
 	{ id: "query", label: "Query" },
 	{ id: "day-records", label: "Day Records" },
 	{ id: "composite", label: "Composite" },
-	{ id: "watch", label: "Watch" }
+	{ id: "watch", label: "Watch" },
+	{ id: "billing", label: "Billing" }
 ];
 
 function scrollToSection(id: string) {
@@ -853,6 +886,11 @@ const suspendedErrorShape = `{
     code: "account_suspended"
     suspendedUntil: number   // Epoch ms the suspension lifts
   }
+}`;
+
+const subscriptionShape = `{
+  Status: "trialing" | "active" | "past_due" | "paused" | "canceled" | null  // null = never subscribed
+  PaidThrough: number | null  // Epoch ms the account is paid through; kept after cancellation
 }`;
 
 const bucketShape = `{
