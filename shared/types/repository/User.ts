@@ -13,5 +13,6 @@ export type User = {
     paid_through: number | null;
     billing_customer_id: string | null;
     billing_subscription_id: string | null;
+    billing_subscription_created_at: number | null;
     subscription_updated_at: number | null;
 };

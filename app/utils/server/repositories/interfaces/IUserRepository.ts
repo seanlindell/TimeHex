@@ -23,6 +23,8 @@ export type SubscriptionEventState = {
     paid_through: number | null;
     billing_customer_id: string;
     billing_subscription_id: string;
+    /** Epoch ms the provider created the subscription. */
+    billing_subscription_created_at: number;
     /** Epoch ms `occurred_at` of the event. */
     subscription_updated_at: number;
 };
@@ -95,21 +97,25 @@ export interface IUserRepository {
     getUserByBillingSubscriptionId(subscriptionId: string): Promise<User | null>;
 
     /**
-     * Store the state a billing webhook event reports, unless the account has
-     * already applied a newer event. The comparison and the write are one
-     * statement, so two deliveries racing each other cannot both win.
+     * Store the state a billing webhook event reports. The account tracks one
+     * subscription, and the decision and the write are one statement, so two
+     * deliveries racing each other cannot both win:
      *
-     * An event about a subscription other than the one the account tracks
-     * takes over only when `mayReplaceSubscription` is true — the caller
-     * passes it for a status the provider still bills — so an old
-     * subscription's cancellation cannot unseat the current one.
+     * - an event about the tracked subscription (or the first ever) applies
+     *   only when it is newer than the last one applied;
+     * - an event about another subscription takes the account over only when
+     *   the provider created that subscription later than the tracked one,
+     *   whatever its status — so a new subscription's cancellation delivered
+     *   ahead of its activation still lands, and an old subscription's events
+     *   never unseat the new one.
      *
      * An event that loses on age can still raise `paid_through` when it names
      * the tracked subscription: a cancellation with no period delivered ahead
      * of the activation that had one must not lose that date.
      *
-     * Returns false when the status was not applied (the event was older, the
-     * subscription was not allowed to take over, or the user does not exist).
+     * Returns false when the status was not applied: the event lost on age or
+     * on creation time, the subscription already belongs to another account,
+     * or the user does not exist.
      */
-    applySubscriptionEvent(userId: number, state: SubscriptionEventState, mayReplaceSubscription: boolean): Promise<boolean>;
+    applySubscriptionEvent(userId: number, state: SubscriptionEventState): Promise<boolean>;
 }

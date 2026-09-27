@@ -13,5 +13,6 @@ export type User = {
     PaidThrough: number | null;
     BillingCustomerId: string | null;
     BillingSubscriptionId: string | null;
+    BillingSubscriptionCreatedAt: number | null;
     SubscriptionUpdatedAt: number | null;
 };

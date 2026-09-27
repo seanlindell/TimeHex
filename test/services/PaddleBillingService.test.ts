@@ -9,6 +9,7 @@ const SECRET = "pdl_ntfset_test_secret";
 const NOW = Date.parse("2026-09-26T12:00:00Z");
 const OCCURRED_AT = "2026-09-26T11:59:00.000000Z";
 const PERIOD_END = "2026-10-26T11:59:00.000000Z";
+const CREATED_AT = "2026-09-26T11:58:00.000000Z";
 
 function user(overrides: Partial<User> = {}): User {
 	return {
@@ -24,6 +25,7 @@ function user(overrides: Partial<User> = {}): User {
 		paid_through: null,
 		billing_customer_id: null,
 		billing_subscription_id: null,
+		billing_subscription_created_at: null,
 		subscription_updated_at: null,
 		...overrides,
 	};
@@ -37,6 +39,7 @@ type EventOverrides = {
 	current_billing_period?: { starts_at: string; ends_at: string } | null;
 	id?: string;
 	customer_id?: string;
+	created_at?: string | null;
 };
 
 function subscriptionEvent(overrides: EventOverrides = {}): string {
@@ -49,6 +52,7 @@ function subscriptionEvent(overrides: EventOverrides = {}): string {
 			id: overrides.id ?? "sub_01",
 			status: overrides.status ?? "active",
 			customer_id: overrides.customer_id ?? "ctm_01",
+			created_at: overrides.created_at === undefined ? CREATED_AT : overrides.created_at,
 			custom_data: overrides.custom_data === undefined ? { user_id: 7 } : overrides.custom_data,
 			current_billing_period: overrides.current_billing_period === undefined
 				? { starts_at: OCCURRED_AT, ends_at: PERIOD_END }
@@ -204,6 +208,14 @@ describe("PaddleBillingService", () => {
 			expect(await service.handleWebhook(body, sign(body))).toMatchObject({ Status: "rejected", Code: "malformed" });
 		});
 
+		it("rejects a subscription without a parseable created_at", async () => {
+			const missing = subscriptionEvent({ created_at: null });
+			const garbled = subscriptionEvent({ created_at: "recently" });
+
+			expect(await service.handleWebhook(missing, sign(missing))).toMatchObject({ Status: "rejected", Code: "malformed" });
+			expect(await service.handleWebhook(garbled, sign(garbled))).toMatchObject({ Status: "rejected", Code: "malformed" });
+		});
+
 		it("rejects an unparseable occurred_at", async () => {
 			const body = subscriptionEvent({ occurred_at: "yesterday" });
 
@@ -241,23 +253,9 @@ describe("PaddleBillingService", () => {
 				paid_through: Date.parse(PERIOD_END),
 				billing_customer_id: "ctm_01",
 				billing_subscription_id: "sub_01",
+				billing_subscription_created_at: Date.parse(CREATED_AT),
 				subscription_updated_at: Date.parse(OCCURRED_AT),
-			}, true);
-		});
-
-		it("lets a subscription the provider still bills take over the account, and no other", async () => {
-			const replaces = async (status: string) => {
-				vi.mocked(userRepository.applySubscriptionEvent).mockClear();
-				const body = subscriptionEvent({ status });
-				await service.handleWebhook(body, sign(body));
-				return vi.mocked(userRepository.applySubscriptionEvent).mock.calls[0]![2];
-			};
-
-			expect(await replaces("trialing")).toBe(true);
-			expect(await replaces("active")).toBe(true);
-			expect(await replaces("past_due")).toBe(true);
-			expect(await replaces("paused")).toBe(false);
-			expect(await replaces("canceled")).toBe(false);
+			});
 		});
 
 		it("reads a user_id the checkout stamped as a string", async () => {
@@ -266,10 +264,10 @@ describe("PaddleBillingService", () => {
 			await service.handleWebhook(body, sign(body));
 
 			expect(userRepository.getUserById).toHaveBeenCalledWith(7);
-			expect(userRepository.applySubscriptionEvent).toHaveBeenCalledWith(7, expect.anything(), true);
+			expect(userRepository.applySubscriptionEvent).toHaveBeenCalledWith(7, expect.anything());
 		});
 
-		it("falls back to the subscription id when nothing is stamped", async () => {
+		it("finds the account by the subscription id when nothing is stamped", async () => {
 			vi.mocked(userRepository.getUserByBillingSubscriptionId).mockResolvedValue(user({ id: 12, billing_subscription_id: "sub_01" }));
 			const body = subscriptionEvent({ custom_data: null });
 
@@ -280,12 +278,23 @@ describe("PaddleBillingService", () => {
 			expect(userRepository.getUserByBillingSubscriptionId).toHaveBeenCalledWith("sub_01");
 		});
 
-		it("falls back to the subscription id when the stamped account no longer exists", async () => {
+		it("keeps a tracked subscription with its account even when a later event stamps another", async () => {
+			vi.mocked(userRepository.getUserByBillingSubscriptionId).mockResolvedValue(user({ id: 12, billing_subscription_id: "sub_01" }));
+			const body = subscriptionEvent({ custom_data: { user_id: 7 } });
+
+			const outcome = await service.handleWebhook(body, sign(body));
+
+			expect(outcome).toMatchObject({ Status: "applied", UserId: 12 });
+			expect(userRepository.getUserById).not.toHaveBeenCalled();
+			expect(userRepository.applySubscriptionEvent).toHaveBeenCalledWith(12, expect.anything());
+		});
+
+		it("ignores the event when the stamped account no longer exists and nobody tracks the subscription", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
-			vi.mocked(userRepository.getUserByBillingSubscriptionId).mockResolvedValue(user({ id: 12 }));
 			const body = subscriptionEvent({ custom_data: { user_id: 404 } });
 
-			expect(await service.handleWebhook(body, sign(body))).toMatchObject({ Status: "applied", UserId: 12 });
+			expect(await service.handleWebhook(body, sign(body))).toMatchObject({ Status: "ignored" });
+			expect(userRepository.applySubscriptionEvent).not.toHaveBeenCalled();
 		});
 
 		it("does not treat a nonsensical user_id as an account", async () => {
@@ -315,7 +324,7 @@ describe("PaddleBillingService", () => {
 			expect(userRepository.applySubscriptionEvent).toHaveBeenCalledWith(7, expect.objectContaining({
 				subscription_status: "canceled",
 				paid_through: null,
-			}), false);
+			}));
 		});
 
 		it("keeps the period end on past_due, which Paddle still reports", async () => {
@@ -326,7 +335,7 @@ describe("PaddleBillingService", () => {
 			expect(userRepository.applySubscriptionEvent).toHaveBeenCalledWith(7, expect.objectContaining({
 				subscription_status: "past_due",
 				paid_through: Date.parse(PERIOD_END),
-			}), true);
+			}));
 		});
 
 		it("reports a delivery the repository did not apply as ignored", async () => {

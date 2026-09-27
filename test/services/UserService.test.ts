@@ -18,10 +18,12 @@ import {
 	mockPasswordResetTokenRepository,
 	mockAccountDeletionTokenRepository,
 	mockTransactionManager,
+
+	mockBillingService,
 } from "../helpers/mocks";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import { UserIdentityConflictError } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
-import { SignupsClosedError } from "~~/app/utils/server/services/interfaces/IUserService";
+import { SignupsClosedError, AccountStillSubscribedError } from "~~/app/utils/server/services/interfaces/IUserService";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
@@ -36,6 +38,7 @@ import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfa
 import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
 import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
+import type { IBillingService } from "~~/app/utils/server/services/interfaces/IBillingService";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 
@@ -55,6 +58,7 @@ describe("UserService", () => {
 	let emailVerificationTokenRepository: IEmailVerificationTokenRepository;
 	let passwordResetTokenRepository: IPasswordResetTokenRepository;
 	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+	let billingService: IBillingService;
 	let transactionManager: ITransactionManager;
 	let service: UserService;
 
@@ -81,6 +85,7 @@ describe("UserService", () => {
 		emailVerificationTokenRepository = mockEmailVerificationTokenRepository();
 		passwordResetTokenRepository = mockPasswordResetTokenRepository();
 		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
+		billingService = mockBillingService();
 		transactionManager = mockTransactionManager();
 		service = new UserService({
 			userRepository,
@@ -98,6 +103,7 @@ describe("UserService", () => {
 			emailVerificationTokenRepository,
 			passwordResetTokenRepository,
 			accountDeletionTokenRepository,
+			billingService,
 			transactionManager,
 		});
 	});
@@ -119,6 +125,7 @@ describe("UserService", () => {
 		paid_through: null,
 		billing_customer_id: null,
 		billing_subscription_id: null,
+		billing_subscription_created_at: null,
 		subscription_updated_at: null,
 		...overrides,
 	});
@@ -136,6 +143,7 @@ describe("UserService", () => {
 		PaidThrough: null,
 		BillingCustomerId: null,
 		BillingSubscriptionId: null,
+		BillingSubscriptionCreatedAt: null,
 		SubscriptionUpdatedAt: null,
 	};
 
@@ -373,6 +381,22 @@ describe("UserService", () => {
 			expect(accountDeletionTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
 			expect(dashboardWidgetRepository.deleteWidgetsByUserId).toHaveBeenCalledWith(7);
 			// Finally the user row itself.
+			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);
+		});
+
+		it("refuses while the billing provider still bills the account", async () => {
+			vi.mocked(billingService.getSubscription).mockResolvedValue({ Status: "active", PaidThrough: 1_800_000_000_000 });
+
+			await expect(service.deleteAccount(7)).rejects.toBeInstanceOf(AccountStillSubscribedError);
+
+			expect(transactionManager.run).not.toHaveBeenCalled();
+			expect(userRepository.deleteUserById).not.toHaveBeenCalled();
+		});
+
+		it("deletes an account whose subscription is canceled, however far it is paid through", async () => {
+			vi.mocked(billingService.getSubscription).mockResolvedValue({ Status: "canceled", PaidThrough: 1_800_000_000_000 });
+
+			expect(await service.deleteAccount(7)).toBe(true);
 			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);
 		});
 

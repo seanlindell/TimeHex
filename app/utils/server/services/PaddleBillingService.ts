@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { IBillingService, WebhookOutcome } from "./interfaces/IBillingService";
 import type { IUserRepository, SubscriptionEventState } from "../repositories/interfaces/IUserRepository";
 import type { SubscriptionView } from "~~/shared/types/view/SubscriptionView";
-import { isLiveSubscriptionStatus, isSubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
+import { isSubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
 
 interface PaddleBillingServiceDependencies {
     userRepository: IUserRepository;
@@ -30,6 +30,7 @@ type PaddleSubscription = {
     id: string;
     status: string;
     customer_id: string;
+    created_at: string;
     custom_data: Record<string, unknown> | null;
     current_billing_period: { starts_at: string; ends_at: string } | null;
 };
@@ -44,9 +45,12 @@ type PaddleSubscription = {
  * is newer than the one already stored, and a duplicate or a late delivery
  * is reported as ignored rather than applied.
  *
- * The account is found through `custom_data.user_id`, which the checkout
- * sets on the transaction and Paddle copies to the subscription, or — for a
- * subscription already attached — through its id.
+ * The account is found through the subscription id when an account already
+ * tracks it, and otherwise through `custom_data.user_id`, which the checkout
+ * sets on the transaction and Paddle copies to the subscription. An account
+ * tracks one subscription — the one Paddle created most recently — and the
+ * repository decides, in one statement, whether an event supersedes what is
+ * stored.
  *
  * Signature: https://developer.paddle.com/webhooks/about/signature-verification
  */
@@ -116,6 +120,11 @@ export class PaddleBillingService implements IBillingService {
             return { Status: "rejected", Code: "malformed", Reason: "occurred_at is not a date" };
         }
 
+        const createdAt = Date.parse(subscription.created_at);
+        if (Number.isNaN(createdAt)) {
+            return { Status: "rejected", Code: "malformed", Reason: "The subscription's created_at is not a date" };
+        }
+
         const userId = await this.resolveUserId(subscription);
         if (userId === null) {
             return { Status: "ignored", Reason: `No account claims subscription ${subscription.id}` };
@@ -126,17 +135,11 @@ export class PaddleBillingService implements IBillingService {
             paid_through: this.periodEnd(subscription),
             billing_customer_id: subscription.customer_id,
             billing_subscription_id: subscription.id,
+            billing_subscription_created_at: createdAt,
             subscription_updated_at: occurredAt,
         };
 
-        // A second subscription (a new checkout while the old one still runs)
-        // takes over the account only while the provider bills it; the old
-        // one's eventual cancellation must not unseat it.
-        const applied = await this.userRepository.applySubscriptionEvent(
-            userId,
-            state,
-            isLiveSubscriptionStatus(subscription.status),
-        );
+        const applied = await this.userRepository.applySubscriptionEvent(userId, state);
         if (!applied) {
             return { Status: "ignored", Reason: `Event ${event.event_id} does not supersede the stored state` };
         }
@@ -201,7 +204,12 @@ export class PaddleBillingService implements IBillingService {
     }
 
     private parseSubscription(data: Record<string, unknown>): PaddleSubscription | null {
-        if (typeof data.id !== "string" || typeof data.status !== "string" || typeof data.customer_id !== "string") return null;
+        if (
+            typeof data.id !== "string"
+            || typeof data.status !== "string"
+            || typeof data.customer_id !== "string"
+            || typeof data.created_at !== "string"
+        ) return null;
 
         const period = isRecord(data.current_billing_period)
             && typeof data.current_billing_period.starts_at === "string"
@@ -213,27 +221,29 @@ export class PaddleBillingService implements IBillingService {
             id: data.id,
             status: data.status,
             customer_id: data.customer_id,
+            created_at: data.created_at,
             custom_data: isRecord(data.custom_data) ? data.custom_data : null,
             current_billing_period: period,
         };
     }
 
     /**
-     * `custom_data.user_id` is what the checkout stamped, so it wins; a
-     * subscription this instance already knows is found by its id. Neither
-     * means the subscription belongs to nobody here — a test event from the
-     * dashboard, say — and it is ignored rather than guessed at.
+     * A subscription an account already tracks stays with that account,
+     * whatever a later event's `custom_data` says. Otherwise the
+     * `custom_data.user_id` the checkout stamped decides. Neither means the
+     * subscription belongs to nobody here — a test event from the dashboard,
+     * say — and it is ignored rather than guessed at.
      */
     private async resolveUserId(subscription: PaddleSubscription): Promise<number | null> {
+        const owner = await this.userRepository.getUserByBillingSubscriptionId(subscription.id);
+        if (owner !== null) return owner.id;
+
         const stamped = subscription.custom_data?.user_id;
         const stampedId = typeof stamped === "number" ? stamped : typeof stamped === "string" ? Number(stamped) : NaN;
-        if (Number.isInteger(stampedId) && stampedId > 0) {
-            const user = await this.userRepository.getUserById(stampedId);
-            if (user !== null) return user.id;
-        }
+        if (!Number.isInteger(stampedId) || stampedId <= 0) return null;
 
-        const owner = await this.userRepository.getUserByBillingSubscriptionId(subscription.id);
-        return owner?.id ?? null;
+        const user = await this.userRepository.getUserById(stampedId);
+        return user?.id ?? null;
     }
 
     private periodEnd(subscription: PaddleSubscription): number | null {

@@ -80,16 +80,22 @@ export const users = pgTable("users", {
 	// paid up to it, so a lapse check is `paid_through < now`.
 	paid_through: bigint({ mode: "number" }),
 	// The provider's customer and subscription ids, so a webhook can be matched
-	// to the account and so a portal session can be opened later.
+	// to the account and so a portal session can be opened later. An account
+	// tracks one subscription: the one the provider created most recently.
 	billing_customer_id: varchar({ length: 255 }),
 	billing_subscription_id: varchar({ length: 255 }),
+	// Epoch ms the provider created the tracked subscription. A webhook about
+	// a different subscription takes the account over only when that one was
+	// created later, so an old subscription's events cannot unseat the new one.
+	billing_subscription_created_at: bigint({ mode: "number" }),
 	// Epoch ms `occurred_at` of the last webhook event applied. Webhooks are
 	// delivered at least once and in no guaranteed order, so an event older
 	// than this is dropped rather than applied.
 	subscription_updated_at: bigint({ mode: "number" }),
 }, (table) => ({
-	// The webhook looks an account up by the subscription it names.
-	billingSubscriptionIdIdx: index("users_billing_subscription_id_idx").on(table.billing_subscription_id),
+	// The webhook looks an account up by the subscription it names, and a
+	// subscription belongs to one account only.
+	billingSubscriptionIdIdx: uniqueIndex("users_billing_subscription_id_idx").on(table.billing_subscription_id),
 }));
 
 export const apiKeys = pgTable("api_keys", {

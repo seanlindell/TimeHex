@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { IBillingService } from "~~/app/utils/server/services/interfaces/IBillingService";
 import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfaces/IApiKeyRepository";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
@@ -238,6 +239,14 @@ export function mockUserRepository(): IUserRepository {
 		deleteUserById: vi.fn(),
 		getUserByBillingSubscriptionId: vi.fn(),
 		applySubscriptionEvent: vi.fn(),
+	};
+}
+
+export function mockBillingService(): IBillingService {
+	return {
+		isConfigured: vi.fn().mockReturnValue(false),
+		getSubscription: vi.fn().mockResolvedValue({ Status: null, PaidThrough: null }),
+		handleWebhook: vi.fn(),
 	};
 }
 

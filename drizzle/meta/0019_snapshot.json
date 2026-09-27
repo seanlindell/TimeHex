@@ -1,5 +1,5 @@
 {
-  "id": "05c85f3c-f43b-46cd-a239-46de9fb5c144",
+  "id": "40b0c8a5-a451-44eb-9eef-2f4b2964b7e0",
   "prevId": "cb7d2f60-14ca-42c2-982f-56b7f4d6ffaa",
   "version": "7",
   "dialect": "postgresql",
@@ -2059,6 +2059,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "billing_subscription_created_at": {
+          "name": "billing_subscription_created_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "subscription_updated_at": {
           "name": "subscription_updated_at",
           "type": "bigint",
@@ -2077,7 +2083,7 @@
               "nulls": "last"
             }
           ],
-          "isUnique": false,
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}

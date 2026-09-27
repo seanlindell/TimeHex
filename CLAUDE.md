@@ -466,11 +466,14 @@ them when a new optional integration is added.
   registered as `billingService`) verifies the `Paddle-Signature` header
   itself and applies only events newer than the account's
   `subscription_updated_at`, so duplicates and out-of-order deliveries are
-  no-ops; `paid_through` only ever moves later, and another subscription
-  takes the account over only while the provider still bills it. With the
-  secret unset every account reads as never subscribed, whatever a webhook
-  stored earlier. The checkout links a subscription to an account through
-  `custom_data.user_id`.
+  no-ops; `paid_through` only ever moves later; an account tracks one
+  subscription, and another takes it over only when the provider created it
+  later. A subscription stays with the account that tracks it (unique index).
+  With the secret unset every account reads as never subscribed, whatever a
+  webhook stored earlier. `UserService.deleteAccount` refuses while the
+  subscription is live (`AccountStillSubscribedError`), because deleting the
+  account would not stop the charges. The checkout links a subscription to an
+  account through `custom_data.user_id`.
 
 **Client IP** — resolve it with `getClientIp(event)` (`server/utils/clientIp.ts`,
 auto-imported), **never** `getRequestIP`, anywhere it feeds a rate limit or the
