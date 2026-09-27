@@ -891,6 +891,7 @@ const suspendedErrorShape = `{
 const subscriptionShape = `{
   Status: "trialing" | "active" | "past_due" | "paused" | "canceled" | null  // null = never subscribed
   PaidThrough: number | null  // Epoch ms the account is paid through; kept after cancellation
+  CancelsAt: number | null  // Epoch ms a scheduled cancellation takes effect; the status stays active until then
 }`;
 
 const bucketShape = `{

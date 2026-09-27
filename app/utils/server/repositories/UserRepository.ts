@@ -266,6 +266,7 @@ export class UserRepository implements IUserRepository {
                     billing_customer_id: state.billing_customer_id,
                     billing_subscription_id: state.billing_subscription_id,
                     billing_subscription_created_at: state.billing_subscription_created_at,
+                    subscription_cancels_at: state.subscription_cancels_at,
                     subscription_updated_at: state.subscription_updated_at,
                 })
                 .where(

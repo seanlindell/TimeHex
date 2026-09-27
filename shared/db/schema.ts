@@ -88,6 +88,10 @@ export const users = pgTable("users", {
 	// a different subscription takes the account over only when that one was
 	// created later, so an old subscription's events cannot unseat the new one.
 	billing_subscription_created_at: bigint({ mode: "number" }),
+	// Epoch ms a cancellation the provider has accepted takes effect, or null
+	// when none is scheduled. The status stays live until then, but no
+	// further charge is due, which is what the account-deletion guard asks.
+	subscription_cancels_at: bigint({ mode: "number" }),
 	// Epoch ms `occurred_at` of the last webhook event applied. Webhooks are
 	// delivered at least once and in no guaranteed order, so an event older
 	// than this is dropped rather than applied.

@@ -126,6 +126,7 @@ describe("UserService", () => {
 		billing_customer_id: null,
 		billing_subscription_id: null,
 		billing_subscription_created_at: null,
+		subscription_cancels_at: null,
 		subscription_updated_at: null,
 		...overrides,
 	});
@@ -144,6 +145,7 @@ describe("UserService", () => {
 		BillingCustomerId: null,
 		BillingSubscriptionId: null,
 		BillingSubscriptionCreatedAt: null,
+		SubscriptionCancelsAt: null,
 		SubscriptionUpdatedAt: null,
 	};
 
@@ -384,17 +386,18 @@ describe("UserService", () => {
 			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);
 		});
 
-		it("refuses while the billing provider still bills the account", async () => {
-			vi.mocked(billingService.getSubscription).mockResolvedValue({ Status: "active", PaidThrough: 1_800_000_000_000 });
+		it("refuses while the billing provider will charge the account again", async () => {
+			vi.mocked(billingService.isStillBilling).mockResolvedValue(true);
 
 			await expect(service.deleteAccount(7)).rejects.toBeInstanceOf(AccountStillSubscribedError);
 
+			expect(billingService.isStillBilling).toHaveBeenCalledWith(7);
 			expect(transactionManager.run).not.toHaveBeenCalled();
 			expect(userRepository.deleteUserById).not.toHaveBeenCalled();
 		});
 
-		it("deletes an account whose subscription is canceled, however far it is paid through", async () => {
-			vi.mocked(billingService.getSubscription).mockResolvedValue({ Status: "canceled", PaidThrough: 1_800_000_000_000 });
+		it("deletes an account the provider will not charge again, however far it is paid through", async () => {
+			vi.mocked(billingService.isStillBilling).mockResolvedValue(false);
 
 			expect(await service.deleteAccount(7)).toBe(true);
 			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);

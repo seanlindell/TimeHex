@@ -28,7 +28,6 @@ import type { IEmailVerificationTokenRepository } from "../repositories/interfac
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
 import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
 import type { IBillingService } from "./interfaces/IBillingService";
-import { isLiveSubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
@@ -126,6 +125,7 @@ export class UserService implements IUserService {
             BillingCustomerId: user.billing_customer_id,
             BillingSubscriptionId: user.billing_subscription_id,
             BillingSubscriptionCreatedAt: user.billing_subscription_created_at,
+            SubscriptionCancelsAt: user.subscription_cancels_at,
             SubscriptionUpdatedAt: user.subscription_updated_at,
         };
     }
@@ -476,10 +476,12 @@ export class UserService implements IUserService {
 
     async deleteAccount(userId: number): Promise<boolean> {
         // Deleting the account does not tell the billing provider anything, so
-        // a subscription it is still billing would go on charging a customer
-        // who no longer exists here. The customer cancels first.
-        const subscription = await this.billingService.getSubscription(userId);
-        if (subscription.Status !== null && isLiveSubscriptionStatus(subscription.Status)) {
+        // a subscription it will charge again would go on billing a customer
+        // who no longer exists here. The customer cancels first. This reads
+        // what the webhooks have stored; a subscription whose first event has
+        // not landed yet is invisible to it, and confirming with the provider
+        // needs its API credentials, which arrive with the checkout (#133).
+        if (await this.billingService.isStillBilling(userId)) {
             throw new AccountStillSubscribedError();
         }
 

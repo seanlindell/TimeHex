@@ -30,6 +30,13 @@ export interface IBillingService {
     getSubscription(userId: number): Promise<SubscriptionView>;
 
     /**
+     * Whether the provider will charge this account again: the subscription
+     * is one it still bills (trialing, active or past due) and no
+     * cancellation is scheduled. False whenever billing is not configured.
+     */
+    isStillBilling(userId: number): Promise<boolean>;
+
+    /**
      * Verify and apply one webhook delivery. `rawBody` must be the request
      * body exactly as received — the signature covers its bytes, so parsing
      * and re-serializing it first breaks verification.

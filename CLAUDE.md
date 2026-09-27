@@ -470,10 +470,13 @@ them when a new optional integration is added.
   subscription, and another takes it over only when the provider created it
   later. A subscription stays with the account that tracks it (unique index).
   With the secret unset every account reads as never subscribed, whatever a
-  webhook stored earlier. `UserService.deleteAccount` refuses while the
-  subscription is live (`AccountStillSubscribedError`), because deleting the
-  account would not stop the charges. The checkout links a subscription to an
-  account through `custom_data.user_id`.
+  webhook stored earlier. `UserService.deleteAccount` refuses while
+  `isStillBilling()` is true — a billed status with no cancellation scheduled
+  (`AccountStillSubscribedError`) — because deleting the account would not
+  stop the charges; it reads stored webhook state, so a subscription whose
+  first event has not landed is invisible to it until the checkout work (#133)
+  brings the provider's API. The checkout links a subscription to an account
+  through `custom_data.user_id`.
 
 **Client IP** — resolve it with `getClientIp(event)` (`server/utils/clientIp.ts`,
 auto-imported), **never** `getRequestIP`, anywhere it feeds a rate limit or the

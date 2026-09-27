@@ -9,4 +9,9 @@ export type SubscriptionView = {
     Status: SubscriptionStatus | null;
     /** Epoch ms the account is paid through, or null when it never was. */
     PaidThrough: number | null;
+    /**
+     * Epoch ms a cancellation the provider has accepted takes effect, or
+     * null when none is scheduled. The status stays live until then.
+     */
+    CancelsAt: number | null;
 };

@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { IBillingService, WebhookOutcome } from "./interfaces/IBillingService";
 import type { IUserRepository, SubscriptionEventState } from "../repositories/interfaces/IUserRepository";
 import type { SubscriptionView } from "~~/shared/types/view/SubscriptionView";
-import { isSubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
+import { isLiveSubscriptionStatus, isSubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
 
 interface PaddleBillingServiceDependencies {
     userRepository: IUserRepository;
@@ -33,6 +33,7 @@ type PaddleSubscription = {
     created_at: string;
     custom_data: Record<string, unknown> | null;
     current_billing_period: { starts_at: string; ends_at: string } | null;
+    scheduled_change: { action: string; effective_at: string } | null;
 };
 
 /**
@@ -75,7 +76,7 @@ export class PaddleBillingService implements IBillingService {
         // while it was on; the lapsed-plan rules must not fire on an instance
         // that has switched billing off.
         if (!this.isConfigured()) {
-            return { Status: null, PaidThrough: null };
+            return { Status: null, PaidThrough: null, CancelsAt: null };
         }
 
         const user = await this.userRepository.getUserById(userId);
@@ -83,7 +84,15 @@ export class PaddleBillingService implements IBillingService {
         return {
             Status: user?.subscription_status ?? null,
             PaidThrough: user?.paid_through ?? null,
+            CancelsAt: user?.subscription_cancels_at ?? null,
         };
+    }
+
+    async isStillBilling(userId: number): Promise<boolean> {
+        const subscription = await this.getSubscription(userId);
+        return subscription.Status !== null
+            && isLiveSubscriptionStatus(subscription.Status)
+            && subscription.CancelsAt === null;
     }
 
     async handleWebhook(rawBody: string, signatureHeader: string | null | undefined): Promise<WebhookOutcome> {
@@ -136,6 +145,7 @@ export class PaddleBillingService implements IBillingService {
             billing_customer_id: subscription.customer_id,
             billing_subscription_id: subscription.id,
             billing_subscription_created_at: createdAt,
+            subscription_cancels_at: this.scheduledCancellation(subscription),
             subscription_updated_at: occurredAt,
         };
 
@@ -217,6 +227,12 @@ export class PaddleBillingService implements IBillingService {
             ? { starts_at: data.current_billing_period.starts_at, ends_at: data.current_billing_period.ends_at }
             : null;
 
+        const change = isRecord(data.scheduled_change)
+            && typeof data.scheduled_change.action === "string"
+            && typeof data.scheduled_change.effective_at === "string"
+            ? { action: data.scheduled_change.action, effective_at: data.scheduled_change.effective_at }
+            : null;
+
         return {
             id: data.id,
             status: data.status,
@@ -224,6 +240,7 @@ export class PaddleBillingService implements IBillingService {
             created_at: data.created_at,
             custom_data: isRecord(data.custom_data) ? data.custom_data : null,
             current_billing_period: period,
+            scheduled_change: change,
         };
     }
 
@@ -244,6 +261,18 @@ export class PaddleBillingService implements IBillingService {
 
         const user = await this.userRepository.getUserById(stampedId);
         return user?.id ?? null;
+    }
+
+    /**
+     * When a cancellation is scheduled (the default when a customer cancels:
+     * it takes effect at the end of the period), the instant it takes
+     * effect; null otherwise, including for a scheduled pause or resume.
+     */
+    private scheduledCancellation(subscription: PaddleSubscription): number | null {
+        const change = subscription.scheduled_change;
+        if (change === null || change.action !== "cancel") return null;
+        const parsed = Date.parse(change.effective_at);
+        return Number.isNaN(parsed) ? null : parsed;
     }
 
     private periodEnd(subscription: PaddleSubscription): number | null {

@@ -26,6 +26,7 @@ describe("UserRepository.applySubscriptionEvent", () => {
 			billing_customer_id: "ctm_01",
 			billing_subscription_id: "sub_01",
 			billing_subscription_created_at: CREATED_OLD,
+			subscription_cancels_at: null,
 			subscription_updated_at: T1,
 			...overrides,
 		};
@@ -38,10 +39,11 @@ describe("UserRepository.applySubscriptionEvent", () => {
 			billing_customer_id: string | null;
 			billing_subscription_id: string | null;
 			billing_subscription_created_at: string | null;
+			subscription_cancels_at: string | null;
 			subscription_updated_at: string | null;
 		}>(sql`
 			SELECT subscription_status, paid_through, billing_customer_id, billing_subscription_id,
-				billing_subscription_created_at, subscription_updated_at
+				billing_subscription_created_at, subscription_cancels_at, subscription_updated_at
 			FROM users WHERE id = ${userId}
 		`);
 		return rows[0]!;
@@ -56,6 +58,7 @@ describe("UserRepository.applySubscriptionEvent", () => {
 			billing_customer_id: null,
 			billing_subscription_id: null,
 			billing_subscription_created_at: null,
+			subscription_cancels_at: null,
 			subscription_updated_at: null,
 		});
 		expect(await repository.getUserByBillingSubscriptionId("sub_nobody")).toBeNull();
@@ -72,6 +75,7 @@ describe("UserRepository.applySubscriptionEvent", () => {
 			billing_customer_id: "ctm_01",
 			billing_subscription_id: `sub_${user.id}`,
 			billing_subscription_created_at: String(CREATED_OLD),
+			subscription_cancels_at: null,
 			subscription_updated_at: String(T1),
 		});
 		expect((await repository.getUserByBillingSubscriptionId(`sub_${user.id}`))?.id).toBe(user.id);
@@ -88,6 +92,16 @@ describe("UserRepository.applySubscriptionEvent", () => {
 		expect(late).toBe(false);
 		expect(again).toBe(false);
 		expect((await stored(user.id)).subscription_status).toBe("canceled");
+	});
+
+	it("records a scheduled cancellation and clears it when the customer withdraws it", async () => {
+		const user = await createUser();
+		const sub = `sub_${user.id}`;
+		await repository.applySubscriptionEvent(user.id, event({ billing_subscription_id: sub, subscription_updated_at: T1, subscription_cancels_at: PERIOD_END }));
+		expect((await stored(user.id)).subscription_cancels_at).toBe(String(PERIOD_END));
+
+		await repository.applySubscriptionEvent(user.id, event({ billing_subscription_id: sub, subscription_updated_at: T2, subscription_cancels_at: null }));
+		expect((await stored(user.id)).subscription_cancels_at).toBeNull();
 	});
 
 	it("keeps the paid-through instant when a cancellation carries no period", async () => {

@@ -245,7 +245,8 @@ export function mockUserRepository(): IUserRepository {
 export function mockBillingService(): IBillingService {
 	return {
 		isConfigured: vi.fn().mockReturnValue(false),
-		getSubscription: vi.fn().mockResolvedValue({ Status: null, PaidThrough: null }),
+		getSubscription: vi.fn().mockResolvedValue({ Status: null, PaidThrough: null, CancelsAt: null }),
+		isStillBilling: vi.fn().mockResolvedValue(false),
 		handleWebhook: vi.fn(),
 	};
 }

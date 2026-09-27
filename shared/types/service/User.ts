@@ -14,5 +14,6 @@ export type User = {
     BillingCustomerId: string | null;
     BillingSubscriptionId: string | null;
     BillingSubscriptionCreatedAt: number | null;
+    SubscriptionCancelsAt: number | null;
     SubscriptionUpdatedAt: number | null;
 };

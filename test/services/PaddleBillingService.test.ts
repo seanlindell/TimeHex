@@ -26,6 +26,7 @@ function user(overrides: Partial<User> = {}): User {
 		billing_customer_id: null,
 		billing_subscription_id: null,
 		billing_subscription_created_at: null,
+		subscription_cancels_at: null,
 		subscription_updated_at: null,
 		...overrides,
 	};
@@ -40,6 +41,7 @@ type EventOverrides = {
 	id?: string;
 	customer_id?: string;
 	created_at?: string | null;
+	scheduled_change?: { action: string; effective_at: string } | null;
 };
 
 function subscriptionEvent(overrides: EventOverrides = {}): string {
@@ -57,6 +59,7 @@ function subscriptionEvent(overrides: EventOverrides = {}): string {
 			current_billing_period: overrides.current_billing_period === undefined
 				? { starts_at: OCCURRED_AT, ends_at: PERIOD_END }
 				: overrides.current_billing_period,
+			scheduled_change: overrides.scheduled_change ?? null,
 			next_billed_at: null,
 			items: [],
 		},
@@ -104,13 +107,21 @@ describe("PaddleBillingService", () => {
 				user({ subscription_status: "active", paid_through: 1_800_000_000_000 }),
 			);
 
-			expect(await service.getSubscription(7)).toEqual({ Status: "active", PaidThrough: 1_800_000_000_000 });
+			expect(await service.getSubscription(7)).toEqual({ Status: "active", PaidThrough: 1_800_000_000_000, CancelsAt: null });
+		});
+
+		it("reports a scheduled cancellation", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(
+				user({ subscription_status: "active", paid_through: 1_800_000_000_000, subscription_cancels_at: 1_800_000_000_000 }),
+			);
+
+			expect(await service.getSubscription(7)).toEqual({ Status: "active", PaidThrough: 1_800_000_000_000, CancelsAt: 1_800_000_000_000 });
 		});
 
 		it("reports no subscription for an unknown account", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
 
-			expect(await service.getSubscription(99)).toEqual({ Status: null, PaidThrough: null });
+			expect(await service.getSubscription(99)).toEqual({ Status: null, PaidThrough: null, CancelsAt: null });
 		});
 
 		it("reads every account as never subscribed while billing is off, whatever was stored", async () => {
@@ -119,8 +130,37 @@ describe("PaddleBillingService", () => {
 				user({ subscription_status: "active", paid_through: 1_800_000_000_000 }),
 			);
 
-			expect(await service.getSubscription(7)).toEqual({ Status: null, PaidThrough: null });
+			expect(await service.getSubscription(7)).toEqual({ Status: null, PaidThrough: null, CancelsAt: null });
 			expect(userRepository.getUserById).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("isStillBilling", () => {
+		const stillBilling = async (overrides: Partial<User>) => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(user(overrides));
+			return await service.isStillBilling(7);
+		};
+
+		it("is true for a subscription the provider bills with no cancellation scheduled", async () => {
+			expect(await stillBilling({ subscription_status: "trialing" })).toBe(true);
+			expect(await stillBilling({ subscription_status: "active" })).toBe(true);
+			expect(await stillBilling({ subscription_status: "past_due" })).toBe(true);
+		});
+
+		it("is false once the customer has scheduled the cancellation, though the status is still active", async () => {
+			expect(await stillBilling({ subscription_status: "active", subscription_cancels_at: 1_800_000_000_000 })).toBe(false);
+		});
+
+		it("is false for a canceled, paused or absent subscription", async () => {
+			expect(await stillBilling({ subscription_status: "canceled", paid_through: 1_800_000_000_000 })).toBe(false);
+			expect(await stillBilling({ subscription_status: "paused" })).toBe(false);
+			expect(await stillBilling({})).toBe(false);
+		});
+
+		it("is false while billing is off", async () => {
+			vi.stubEnv("PADDLE_WEBHOOK_SECRET", "");
+
+			expect(await stillBilling({ subscription_status: "active" })).toBe(false);
 		});
 	});
 
@@ -254,8 +294,26 @@ describe("PaddleBillingService", () => {
 				billing_customer_id: "ctm_01",
 				billing_subscription_id: "sub_01",
 				billing_subscription_created_at: Date.parse(CREATED_AT),
+				subscription_cancels_at: null,
 				subscription_updated_at: Date.parse(OCCURRED_AT),
 			});
+		});
+
+		it("stores when a scheduled cancellation takes effect, and ignores other scheduled changes", async () => {
+			const cancel = subscriptionEvent({ event_type: "subscription.updated", scheduled_change: { action: "cancel", effective_at: PERIOD_END } });
+			await service.handleWebhook(cancel, sign(cancel));
+			expect(userRepository.applySubscriptionEvent).toHaveBeenLastCalledWith(7, expect.objectContaining({
+				subscription_status: "active",
+				subscription_cancels_at: Date.parse(PERIOD_END),
+			}));
+
+			const pause = subscriptionEvent({ event_type: "subscription.updated", scheduled_change: { action: "pause", effective_at: PERIOD_END } });
+			await service.handleWebhook(pause, sign(pause));
+			expect(userRepository.applySubscriptionEvent).toHaveBeenLastCalledWith(7, expect.objectContaining({ subscription_cancels_at: null }));
+
+			const withdrawn = subscriptionEvent({ event_type: "subscription.updated", scheduled_change: null });
+			await service.handleWebhook(withdrawn, sign(withdrawn));
+			expect(userRepository.applySubscriptionEvent).toHaveBeenLastCalledWith(7, expect.objectContaining({ subscription_cancels_at: null }));
 		});
 
 		it("reads a user_id the checkout stamped as a string", async () => {
