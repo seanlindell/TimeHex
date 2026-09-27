@@ -27,6 +27,7 @@ function user(overrides: Partial<User> = {}): User {
 		billing_subscription_id: null,
 		billing_subscription_created_at: null,
 		subscription_cancels_at: null,
+		subscription_resumes_at: null,
 		subscription_updated_at: null,
 		...overrides,
 	};
@@ -41,7 +42,7 @@ type EventOverrides = {
 	id?: string;
 	customer_id?: string;
 	created_at?: string | null;
-	scheduled_change?: { action: string; effective_at: string } | null;
+	scheduled_change?: { action: string; effective_at: string; resume_at?: string | null } | null;
 };
 
 function subscriptionEvent(overrides: EventOverrides = {}): string {
@@ -107,7 +108,7 @@ describe("PaddleBillingService", () => {
 				user({ subscription_status: "active", paid_through: 1_800_000_000_000 }),
 			);
 
-			expect(await service.getSubscription(7)).toEqual({ Status: "active", PaidThrough: 1_800_000_000_000, CancelsAt: null });
+			expect(await service.getSubscription(7)).toEqual({ Status: "active", PaidThrough: 1_800_000_000_000, CancelsAt: null, ResumesAt: null });
 		});
 
 		it("reports a scheduled cancellation", async () => {
@@ -115,13 +116,13 @@ describe("PaddleBillingService", () => {
 				user({ subscription_status: "active", paid_through: 1_800_000_000_000, subscription_cancels_at: 1_800_000_000_000 }),
 			);
 
-			expect(await service.getSubscription(7)).toEqual({ Status: "active", PaidThrough: 1_800_000_000_000, CancelsAt: 1_800_000_000_000 });
+			expect(await service.getSubscription(7)).toEqual({ Status: "active", PaidThrough: 1_800_000_000_000, CancelsAt: 1_800_000_000_000, ResumesAt: null });
 		});
 
 		it("reports no subscription for an unknown account", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
 
-			expect(await service.getSubscription(99)).toEqual({ Status: null, PaidThrough: null, CancelsAt: null });
+			expect(await service.getSubscription(99)).toEqual({ Status: null, PaidThrough: null, CancelsAt: null, ResumesAt: null });
 		});
 
 		it("reads every account as never subscribed while billing is off, whatever was stored", async () => {
@@ -130,7 +131,7 @@ describe("PaddleBillingService", () => {
 				user({ subscription_status: "active", paid_through: 1_800_000_000_000 }),
 			);
 
-			expect(await service.getSubscription(7)).toEqual({ Status: null, PaidThrough: null, CancelsAt: null });
+			expect(await service.getSubscription(7)).toEqual({ Status: null, PaidThrough: null, CancelsAt: null, ResumesAt: null });
 			expect(userRepository.getUserById).not.toHaveBeenCalled();
 		});
 	});
@@ -155,6 +156,10 @@ describe("PaddleBillingService", () => {
 			expect(await stillBilling({ subscription_status: "canceled", paid_through: 1_800_000_000_000 })).toBe(false);
 			expect(await stillBilling({ subscription_status: "paused" })).toBe(false);
 			expect(await stillBilling({})).toBe(false);
+		});
+
+		it("is true for a paused subscription that is scheduled to resume", async () => {
+			expect(await stillBilling({ subscription_status: "paused", subscription_resumes_at: 1_800_000_000_000 })).toBe(true);
 		});
 
 		it("is false while billing is off", async () => {
@@ -295,8 +300,29 @@ describe("PaddleBillingService", () => {
 				billing_subscription_id: "sub_01",
 				billing_subscription_created_at: Date.parse(CREATED_AT),
 				subscription_cancels_at: null,
-				subscription_updated_at: Date.parse(OCCURRED_AT),
+				subscription_resumes_at: null,
+				subscription_updated_at: Date.parse(OCCURRED_AT) * 1000,
 			});
+		});
+
+		it("keeps the microseconds of occurred_at, so two events inside one millisecond still order", async () => {
+			const first = subscriptionEvent({ occurred_at: "2026-09-26T11:59:00.123100Z" });
+			const second = subscriptionEvent({ occurred_at: "2026-09-26T11:59:00.123900Z" });
+			const coarse = subscriptionEvent({ occurred_at: "2026-09-26T11:59:00.5Z" });
+			const plain = subscriptionEvent({ occurred_at: "2026-09-26T11:59:00Z" });
+
+			await service.handleWebhook(first, sign(first));
+			await service.handleWebhook(second, sign(second));
+			await service.handleWebhook(coarse, sign(coarse));
+			await service.handleWebhook(plain, sign(plain));
+
+			const stamps = vi.mocked(userRepository.applySubscriptionEvent).mock.calls.map((call) => call[1].subscription_updated_at);
+			expect(stamps).toEqual([
+				Date.parse("2026-09-26T11:59:00.123Z") * 1000 + 100,
+				Date.parse("2026-09-26T11:59:00.123Z") * 1000 + 900,
+				Date.parse("2026-09-26T11:59:00.500Z") * 1000,
+				Date.parse("2026-09-26T11:59:00.000Z") * 1000,
+			]);
 		});
 
 		it("stores when a scheduled cancellation takes effect, and ignores other scheduled changes", async () => {
@@ -313,7 +339,21 @@ describe("PaddleBillingService", () => {
 
 			const withdrawn = subscriptionEvent({ event_type: "subscription.updated", scheduled_change: null });
 			await service.handleWebhook(withdrawn, sign(withdrawn));
-			expect(userRepository.applySubscriptionEvent).toHaveBeenLastCalledWith(7, expect.objectContaining({ subscription_cancels_at: null }));
+			expect(userRepository.applySubscriptionEvent).toHaveBeenLastCalledWith(7, expect.objectContaining({ subscription_cancels_at: null, subscription_resumes_at: null }));
+		});
+
+		it("stores when a paused subscription resumes, from a scheduled resume or a pause that lifts itself", async () => {
+			const resume = subscriptionEvent({ event_type: "subscription.updated", status: "paused", scheduled_change: { action: "resume", effective_at: PERIOD_END } });
+			await service.handleWebhook(resume, sign(resume));
+			expect(userRepository.applySubscriptionEvent).toHaveBeenLastCalledWith(7, expect.objectContaining({
+				subscription_status: "paused",
+				subscription_resumes_at: Date.parse(PERIOD_END),
+				subscription_cancels_at: null,
+			}));
+
+			const pauseThatLifts = subscriptionEvent({ event_type: "subscription.updated", scheduled_change: { action: "pause", effective_at: OCCURRED_AT, resume_at: PERIOD_END } });
+			await service.handleWebhook(pauseThatLifts, sign(pauseThatLifts));
+			expect(userRepository.applySubscriptionEvent).toHaveBeenLastCalledWith(7, expect.objectContaining({ subscription_resumes_at: Date.parse(PERIOD_END) }));
 		});
 
 		it("reads a user_id the checkout stamped as a string", async () => {

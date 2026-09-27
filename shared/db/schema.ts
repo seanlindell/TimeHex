@@ -92,9 +92,14 @@ export const users = pgTable("users", {
 	// when none is scheduled. The status stays live until then, but no
 	// further charge is due, which is what the account-deletion guard asks.
 	subscription_cancels_at: bigint({ mode: "number" }),
-	// Epoch ms `occurred_at` of the last webhook event applied. Webhooks are
-	// delivered at least once and in no guaranteed order, so an event older
-	// than this is dropped rather than applied.
+	// Epoch ms a paused subscription is scheduled to resume, or null. A paused
+	// subscription with this set will be charged again.
+	subscription_resumes_at: bigint({ mode: "number" }),
+	// Epoch MICROseconds `occurred_at` of the last webhook event applied —
+	// the provider stamps events to the microsecond, and two events inside
+	// one millisecond must still order. Webhooks are delivered at least once
+	// and in no guaranteed order, so an event older than this is dropped
+	// rather than applied. Only ever compared, never shown.
 	subscription_updated_at: bigint({ mode: "number" }),
 }, (table) => ({
 	// The webhook looks an account up by the subscription it names, and a

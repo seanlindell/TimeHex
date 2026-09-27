@@ -126,6 +126,7 @@ export class UserService implements IUserService {
             BillingSubscriptionId: user.billing_subscription_id,
             BillingSubscriptionCreatedAt: user.billing_subscription_created_at,
             SubscriptionCancelsAt: user.subscription_cancels_at,
+            SubscriptionResumesAt: user.subscription_resumes_at,
             SubscriptionUpdatedAt: user.subscription_updated_at,
         };
     }

@@ -1,5 +1,5 @@
 {
-  "id": "7893885f-aff8-409f-95c3-2bd836b8bfcc",
+  "id": "bfb69c80-8b25-4127-92aa-b7f63df312e0",
   "prevId": "cb7d2f60-14ca-42c2-982f-56b7f4d6ffaa",
   "version": "7",
   "dialect": "postgresql",
@@ -2067,6 +2067,12 @@
         },
         "subscription_cancels_at": {
           "name": "subscription_cancels_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "subscription_resumes_at": {
+          "name": "subscription_resumes_at",
           "type": "bigint",
           "primaryKey": false,
           "notNull": false

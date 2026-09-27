@@ -14,4 +14,6 @@ export type SubscriptionView = {
      * null when none is scheduled. The status stays live until then.
      */
     CancelsAt: number | null;
+    /** Epoch ms a paused subscription is scheduled to resume, or null. */
+    ResumesAt: number | null;
 };

@@ -31,8 +31,9 @@ export interface IBillingService {
 
     /**
      * Whether the provider will charge this account again: the subscription
-     * is one it still bills (trialing, active or past due) and no
-     * cancellation is scheduled. False whenever billing is not configured.
+     * is one it still bills (trialing, active or past due) with no
+     * cancellation scheduled, or a paused one with a resume scheduled. False
+     * whenever billing is not configured.
      */
     isStillBilling(userId: number): Promise<boolean>;
 

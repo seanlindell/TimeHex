@@ -13,8 +13,9 @@ import { query } from "../helpers/database";
 describe("UserRepository.applySubscriptionEvent", () => {
 	const repository = new UserRepository();
 
-	const T1 = Date.parse("2026-09-26T10:00:00Z");
-	const T2 = Date.parse("2026-09-26T11:00:00Z");
+	// Ordering keys are epoch microseconds; these two are an hour apart.
+	const T1 = Date.parse("2026-09-26T10:00:00Z") * 1000;
+	const T2 = Date.parse("2026-09-26T11:00:00Z") * 1000;
 	const PERIOD_END = Date.parse("2026-10-26T10:00:00Z");
 	const CREATED_OLD = Date.parse("2026-01-01T00:00:00Z");
 	const CREATED_NEW = Date.parse("2026-09-01T00:00:00Z");
@@ -27,6 +28,7 @@ describe("UserRepository.applySubscriptionEvent", () => {
 			billing_subscription_id: "sub_01",
 			billing_subscription_created_at: CREATED_OLD,
 			subscription_cancels_at: null,
+			subscription_resumes_at: null,
 			subscription_updated_at: T1,
 			...overrides,
 		};
@@ -40,10 +42,11 @@ describe("UserRepository.applySubscriptionEvent", () => {
 			billing_subscription_id: string | null;
 			billing_subscription_created_at: string | null;
 			subscription_cancels_at: string | null;
+			subscription_resumes_at: string | null;
 			subscription_updated_at: string | null;
 		}>(sql`
 			SELECT subscription_status, paid_through, billing_customer_id, billing_subscription_id,
-				billing_subscription_created_at, subscription_cancels_at, subscription_updated_at
+				billing_subscription_created_at, subscription_cancels_at, subscription_resumes_at, subscription_updated_at
 			FROM users WHERE id = ${userId}
 		`);
 		return rows[0]!;
@@ -59,6 +62,7 @@ describe("UserRepository.applySubscriptionEvent", () => {
 			billing_subscription_id: null,
 			billing_subscription_created_at: null,
 			subscription_cancels_at: null,
+			subscription_resumes_at: null,
 			subscription_updated_at: null,
 		});
 		expect(await repository.getUserByBillingSubscriptionId("sub_nobody")).toBeNull();
@@ -76,6 +80,7 @@ describe("UserRepository.applySubscriptionEvent", () => {
 			billing_subscription_id: `sub_${user.id}`,
 			billing_subscription_created_at: String(CREATED_OLD),
 			subscription_cancels_at: null,
+			subscription_resumes_at: null,
 			subscription_updated_at: String(T1),
 		});
 		expect((await repository.getUserByBillingSubscriptionId(`sub_${user.id}`))?.id).toBe(user.id);

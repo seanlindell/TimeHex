@@ -15,5 +15,6 @@ export type User = {
     billing_subscription_id: string | null;
     billing_subscription_created_at: number | null;
     subscription_cancels_at: number | null;
+    subscription_resumes_at: number | null;
     subscription_updated_at: number | null;
 };

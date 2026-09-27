@@ -127,6 +127,7 @@ describe("UserService", () => {
 		billing_subscription_id: null,
 		billing_subscription_created_at: null,
 		subscription_cancels_at: null,
+		subscription_resumes_at: null,
 		subscription_updated_at: null,
 		...overrides,
 	});
@@ -146,6 +147,7 @@ describe("UserService", () => {
 		BillingSubscriptionId: null,
 		BillingSubscriptionCreatedAt: null,
 		SubscriptionCancelsAt: null,
+		SubscriptionResumesAt: null,
 		SubscriptionUpdatedAt: null,
 	};
 

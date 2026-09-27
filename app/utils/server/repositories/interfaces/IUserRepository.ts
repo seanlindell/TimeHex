@@ -27,7 +27,9 @@ export type SubscriptionEventState = {
     billing_subscription_created_at: number;
     /** Epoch ms a scheduled cancellation takes effect, or null when none is. */
     subscription_cancels_at: number | null;
-    /** Epoch ms `occurred_at` of the event. */
+    /** Epoch ms a paused subscription is scheduled to resume, or null. */
+    subscription_resumes_at: number | null;
+    /** Epoch microseconds `occurred_at` of the event (see the schema). */
     subscription_updated_at: number;
 };
 

@@ -33,7 +33,7 @@ type PaddleSubscription = {
     created_at: string;
     custom_data: Record<string, unknown> | null;
     current_billing_period: { starts_at: string; ends_at: string } | null;
-    scheduled_change: { action: string; effective_at: string } | null;
+    scheduled_change: { action: string; effective_at: string; resume_at: string | null } | null;
 };
 
 /**
@@ -76,7 +76,7 @@ export class PaddleBillingService implements IBillingService {
         // while it was on; the lapsed-plan rules must not fire on an instance
         // that has switched billing off.
         if (!this.isConfigured()) {
-            return { Status: null, PaidThrough: null, CancelsAt: null };
+            return { Status: null, PaidThrough: null, CancelsAt: null, ResumesAt: null };
         }
 
         const user = await this.userRepository.getUserById(userId);
@@ -85,14 +85,15 @@ export class PaddleBillingService implements IBillingService {
             Status: user?.subscription_status ?? null,
             PaidThrough: user?.paid_through ?? null,
             CancelsAt: user?.subscription_cancels_at ?? null,
+            ResumesAt: user?.subscription_resumes_at ?? null,
         };
     }
 
     async isStillBilling(userId: number): Promise<boolean> {
         const subscription = await this.getSubscription(userId);
-        return subscription.Status !== null
-            && isLiveSubscriptionStatus(subscription.Status)
-            && subscription.CancelsAt === null;
+        if (subscription.Status === null) return false;
+        if (subscription.Status === "paused") return subscription.ResumesAt !== null;
+        return isLiveSubscriptionStatus(subscription.Status) && subscription.CancelsAt === null;
     }
 
     async handleWebhook(rawBody: string, signatureHeader: string | null | undefined): Promise<WebhookOutcome> {
@@ -124,8 +125,8 @@ export class PaddleBillingService implements IBillingService {
             return { Status: "ignored", Reason: `Unknown subscription status ${subscription.status}` };
         }
 
-        const occurredAt = Date.parse(event.occurred_at);
-        if (Number.isNaN(occurredAt)) {
+        const occurredAt = parseMicroseconds(event.occurred_at);
+        if (occurredAt === null) {
             return { Status: "rejected", Code: "malformed", Reason: "occurred_at is not a date" };
         }
 
@@ -145,7 +146,8 @@ export class PaddleBillingService implements IBillingService {
             billing_customer_id: subscription.customer_id,
             billing_subscription_id: subscription.id,
             billing_subscription_created_at: createdAt,
-            subscription_cancels_at: this.scheduledCancellation(subscription),
+            subscription_cancels_at: this.scheduledInstant(subscription, "cancel"),
+            subscription_resumes_at: this.scheduledInstant(subscription, "resume"),
             subscription_updated_at: occurredAt,
         };
 
@@ -230,7 +232,11 @@ export class PaddleBillingService implements IBillingService {
         const change = isRecord(data.scheduled_change)
             && typeof data.scheduled_change.action === "string"
             && typeof data.scheduled_change.effective_at === "string"
-            ? { action: data.scheduled_change.action, effective_at: data.scheduled_change.effective_at }
+            ? {
+                action: data.scheduled_change.action,
+                effective_at: data.scheduled_change.effective_at,
+                resume_at: typeof data.scheduled_change.resume_at === "string" ? data.scheduled_change.resume_at : null,
+            }
             : null;
 
         return {
@@ -264,14 +270,22 @@ export class PaddleBillingService implements IBillingService {
     }
 
     /**
-     * When a cancellation is scheduled (the default when a customer cancels:
-     * it takes effect at the end of the period), the instant it takes
-     * effect; null otherwise, including for a scheduled pause or resume.
+     * The instant a scheduled change of the given kind takes effect, or null
+     * when none is scheduled. A cancellation is the default when a customer
+     * cancels (it takes effect at the end of the period). A resume is either
+     * scheduled on a paused subscription, or attached to a scheduled pause as
+     * the date it lifts again; both mean the provider will charge again.
      */
-    private scheduledCancellation(subscription: PaddleSubscription): number | null {
+    private scheduledInstant(subscription: PaddleSubscription, kind: "cancel" | "resume"): number | null {
         const change = subscription.scheduled_change;
-        if (change === null || change.action !== "cancel") return null;
-        const parsed = Date.parse(change.effective_at);
+        if (change === null) return null;
+
+        let instant: string | null = null;
+        if (change.action === kind) instant = change.effective_at;
+        else if (kind === "resume" && change.action === "pause") instant = change.resume_at;
+        if (instant === null) return null;
+
+        const parsed = Date.parse(instant);
         return Number.isNaN(parsed) ? null : parsed;
     }
 
@@ -281,6 +295,21 @@ export class PaddleBillingService implements IBillingService {
         const parsed = Date.parse(endsAt);
         return Number.isNaN(parsed) ? null : parsed;
     }
+}
+
+/**
+ * An RFC 3339 instant as epoch microseconds, or null when it is not one.
+ * `Date.parse` keeps three fractional digits; Paddle writes six, and two
+ * events inside one millisecond must still order.
+ */
+function parseMicroseconds(instant: string): number | null {
+    const milliseconds = Date.parse(instant);
+    if (Number.isNaN(milliseconds)) return null;
+
+    const fraction = /\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/.exec(instant)?.[1] ?? "";
+    const beyondMilliseconds = Number(fraction.slice(3, 6).padEnd(3, "0"));
+
+    return milliseconds * 1000 + beyondMilliseconds;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
