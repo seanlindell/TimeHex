@@ -59,12 +59,17 @@ struct StartFlowIntent: LiveActivityIntent {
 
 // MARK: - Read
 
-nonisolated struct CurrentFlowIntent: AppIntent {
+/// A `LiveActivityIntent` although it changes nothing on the server: a read is
+/// the cheapest possible moment to reconcile the island and the widgets with
+/// what it just learned, and only that conformance lets it start an activity
+/// for a flow that began on the web.
+nonisolated struct CurrentFlowIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Get Current Flow"
     static let description = IntentDescription(
         """
         Returns the name of the bucket currently being tracked, or an empty text \
-        when nothing is running — so a shortcut can branch on "is it empty?".
+        when nothing is running — so a shortcut can branch on "is it empty?". \
+        Also brings the Live Activity and the widgets up to date.
         """,
         categoryName: "Tracking"
     )
@@ -74,18 +79,16 @@ nonisolated struct CurrentFlowIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let client = try FlowIntentSupport.client()
         let flow = try await client.currentFlow()
+        await TrackingSync.publish(flow: TrackingSnapshot.Flow(flow))
 
         guard flow.isRunning else {
-            return .result(value: "", dialog: "Nothing is running.")
+            return .result(value: "", dialog: IntentDialog(FlowIntentSupport.dialog(bucket: nil, elapsed: nil)))
         }
 
         let bucket = flow.timeBucketName ?? "an unnamed bucket"
-        guard let elapsed = flow.elapsed() else {
-            return .result(value: bucket, dialog: "You're tracking \(bucket).")
-        }
         return .result(
             value: bucket,
-            dialog: "You've been tracking \(bucket) for \(DurationFormatter.compact(seconds: elapsed))."
+            dialog: IntentDialog(FlowIntentSupport.dialog(bucket: bucket, elapsed: flow.elapsed()))
         )
     }
 }

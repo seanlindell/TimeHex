@@ -49,6 +49,16 @@ struct TimeHexShortcuts: AppShortcutsProvider {
             shortTitle: "Current Flow",
             systemImageName: "timer"
         )
+
+        AppShortcut(
+            intent: RefreshFlowIntent(),
+            phrases: [
+                "Refresh my \(.applicationName) flow",
+                "Sync \(.applicationName)",
+            ],
+            shortTitle: "Refresh Flow",
+            systemImageName: "arrow.clockwise.circle.fill"
+        )
     }
 
     /// Re-asks `BucketEntityQuery` for its suggested buckets.
