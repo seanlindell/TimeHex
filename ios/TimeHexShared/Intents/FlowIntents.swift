@@ -116,22 +116,8 @@ nonisolated struct RefreshFlowIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let client = try FlowIntentSupport.client()
-
-        // Fetched here rather than through `TrackingSync.refresh`, which
-        // swallows the error: the person who ran this wants to hear why it
-        // didn't work, not a summary of the last cached reading.
-        let snapshot: TrackingSnapshot
-        do {
-            snapshot = try await TrackingSnapshotLoader(client: client).fetch()
-        } catch let error as APIError {
-            throw IntentFailure(message: error.userMessage)
-        }
-        await TrackingSync.apply(snapshot)
-
-        return .result(dialog: IntentDialog(FlowIntentSupport.dialog(
-            bucket: snapshot.flow?.bucketName,
-            elapsed: snapshot.flow.map { Date().timeIntervalSince($0.startedAt) }
-        )))
+        let dialog = try await FlowIntentSupport.refresh(client: client)
+        return .result(dialog: IntentDialog(dialog))
     }
 }
 
@@ -149,6 +135,35 @@ nonisolated enum FlowIntentSupport {
         await TrackingSync.refresh(client: client)
 
         return .result(dialog: "Tracking \(bucketName).")
+    }
+
+    /// The body of `RefreshFlowIntent`: the flow first and on its own, then
+    /// the rest of the snapshot as best effort.
+    ///
+    /// The flow is what the Live Activity draws, and the person who tapped
+    /// Refresh wants the island right even when the goals request behind the
+    /// widgets happens to fail. So it is read and published before anything
+    /// else is asked for, and it is the one read whose failure is reported
+    /// rather than swallowed — `TrackingSync.refresh` then re-reads it along
+    /// with the goals and buckets for the widgets, a second cheap GET rather
+    /// than a second loader.
+    static func refresh(
+        client: APIClient,
+        store: TrackingSnapshotStore = TrackingSnapshotStore()
+    ) async throws -> LocalizedStringResource {
+        let flow: CurrentFlow
+        do {
+            flow = try await client.currentFlow()
+        } catch let error as APIError {
+            throw IntentFailure(message: error.userMessage)
+        }
+        await TrackingSync.publish(flow: TrackingSnapshot.Flow(flow), store: store)
+        await TrackingSync.refresh(client: client, store: store)
+
+        guard flow.isRunning else {
+            return dialog(bucket: nil, elapsed: nil)
+        }
+        return dialog(bucket: flow.timeBucketName ?? "an unnamed bucket", elapsed: flow.elapsed())
     }
 
     /// What an intent says about the flow it just read, shared so every action

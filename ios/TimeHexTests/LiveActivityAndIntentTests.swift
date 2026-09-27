@@ -228,6 +228,35 @@ struct FlowPublishTests {
 
         #expect(store.load()?.flow == flow)
     }
+
+    /// The Refresh button is about the island; a request that only the widgets
+    /// need must not stand between the tap and a corrected flow.
+    @Test("The refresh action publishes the flow even when the goals request fails")
+    func refreshSurvivesAGoalsFailure() async throws {
+        await TrackingSync.publish(flow: flow, store: store)
+        let api = StubbedAPI { request, _ in
+            switch request.stubPath {
+            case "/api/goal/progress": (.stub(status: 500), Data())
+            default: TrackingStub.read(request, flowJSON: TrackingStub.runningFlow(bucketId: 5))
+            }
+        }
+        defer { api.finish() }
+
+        let dialog = try await FlowIntentSupport.refresh(client: api.client, store: store)
+
+        #expect(store.load()?.flow?.bucketId == 5)
+        #expect(String(localized: dialog).hasPrefix("You've been tracking Deep Work"))
+    }
+
+    @Test("A failed flow read is reported to the person who asked, not swallowed")
+    func refreshReportsAFlowFailure() async {
+        let api = StubbedAPI { _, _ in (.stub(status: 500), Data()) }
+        defer { api.finish() }
+
+        await #expect(throws: IntentFailure.self) {
+            try await FlowIntentSupport.refresh(client: api.client, store: store)
+        }
+    }
 }
 
 /// Every intent that reports the flow says it the same way.
