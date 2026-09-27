@@ -16,8 +16,9 @@ export type SubscriptionEventState = {
     subscription_status: SubscriptionStatus;
     /**
      * The end of the billing period the event carries, or null when it has
-     * none (a canceled or paused subscription); null leaves the stored value
-     * alone, because the customer has still paid up to it.
+     * none (a canceled or paused subscription). The stored value only ever
+     * moves later: a null leaves it alone, because the customer has still
+     * paid up to it, and an earlier date never pulls it back.
      */
     paid_through: number | null;
     billing_customer_id: string;
@@ -97,8 +98,18 @@ export interface IUserRepository {
      * Store the state a billing webhook event reports, unless the account has
      * already applied a newer event. The comparison and the write are one
      * statement, so two deliveries racing each other cannot both win.
-     * Returns false when the event was older than the stored state (or the
-     * user does not exist) and nothing changed.
+     *
+     * An event about a subscription other than the one the account tracks
+     * takes over only when `mayReplaceSubscription` is true — the caller
+     * passes it for a status the provider still bills — so an old
+     * subscription's cancellation cannot unseat the current one.
+     *
+     * An event that loses on age can still raise `paid_through` when it names
+     * the tracked subscription: a cancellation with no period delivered ahead
+     * of the activation that had one must not lose that date.
+     *
+     * Returns false when the status was not applied (the event was older, the
+     * subscription was not allowed to take over, or the user does not exist).
      */
-    applySubscriptionEvent(userId: number, state: SubscriptionEventState): Promise<boolean>;
+    applySubscriptionEvent(userId: number, state: SubscriptionEventState, mayReplaceSubscription: boolean): Promise<boolean>;
 }

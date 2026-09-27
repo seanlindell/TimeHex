@@ -10,3 +10,12 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 export function isSubscriptionStatus(value: unknown): value is SubscriptionStatus {
     return typeof value === "string" && (SUBSCRIPTION_STATUSES as readonly string[]).includes(value);
 }
+
+/**
+ * A status the provider is still billing (or will bill, for a trial). Only a
+ * subscription in one of these may take over from the one an account already
+ * tracks; a canceled or paused one never replaces a live one.
+ */
+export function isLiveSubscriptionStatus(status: SubscriptionStatus): boolean {
+    return status === "trialing" || status === "active" || status === "past_due";
+}

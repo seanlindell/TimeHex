@@ -236,13 +236,16 @@ export class UserRepository implements IUserRepository {
         return result.length > 0 ? result[0]! : null;
     }
 
-    async applySubscriptionEvent(userId: number, state: SubscriptionEventState): Promise<boolean> {
+    async applySubscriptionEvent(userId: number, state: SubscriptionEventState, mayReplaceSubscription: boolean): Promise<boolean> {
+        // GREATEST ignores a null, so a period-less event keeps the stored
+        // date and no event can move it earlier.
+        const laterPaidThrough = sql`GREATEST(${users.paid_through}, ${state.paid_through})`;
+
         const updated = await getDb()
             .update(users)
             .set({
                 subscription_status: state.subscription_status,
-                // A null period keeps what the account already had.
-                paid_through: state.paid_through ?? sql`${users.paid_through}`,
+                paid_through: laterPaidThrough,
                 billing_customer_id: state.billing_customer_id,
                 billing_subscription_id: state.billing_subscription_id,
                 subscription_updated_at: state.subscription_updated_at,
@@ -254,10 +257,25 @@ export class UserRepository implements IUserRepository {
                         isNull(users.subscription_updated_at),
                         lt(users.subscription_updated_at, state.subscription_updated_at),
                     ),
+                    mayReplaceSubscription
+                        ? undefined
+                        : or(
+                            isNull(users.billing_subscription_id),
+                            eq(users.billing_subscription_id, state.billing_subscription_id),
+                        ),
                 ),
             )
             .returning({ id: users.id });
 
-        return updated.length > 0;
+        if (updated.length > 0) return true;
+
+        if (state.paid_through !== null) {
+            await getDb()
+                .update(users)
+                .set({ paid_through: laterPaidThrough })
+                .where(and(eq(users.id, userId), eq(users.billing_subscription_id, state.billing_subscription_id)));
+        }
+
+        return false;
     }
 }

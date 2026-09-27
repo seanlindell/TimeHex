@@ -108,6 +108,16 @@ describe("PaddleBillingService", () => {
 
 			expect(await service.getSubscription(99)).toEqual({ Status: null, PaidThrough: null });
 		});
+
+		it("reads every account as never subscribed while billing is off, whatever was stored", async () => {
+			vi.stubEnv("PADDLE_WEBHOOK_SECRET", "");
+			vi.mocked(userRepository.getUserById).mockResolvedValue(
+				user({ subscription_status: "active", paid_through: 1_800_000_000_000 }),
+			);
+
+			expect(await service.getSubscription(7)).toEqual({ Status: null, PaidThrough: null });
+			expect(userRepository.getUserById).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("handleWebhook — signature", () => {
@@ -232,7 +242,22 @@ describe("PaddleBillingService", () => {
 				billing_customer_id: "ctm_01",
 				billing_subscription_id: "sub_01",
 				subscription_updated_at: Date.parse(OCCURRED_AT),
-			});
+			}, true);
+		});
+
+		it("lets a subscription the provider still bills take over the account, and no other", async () => {
+			const replaces = async (status: string) => {
+				vi.mocked(userRepository.applySubscriptionEvent).mockClear();
+				const body = subscriptionEvent({ status });
+				await service.handleWebhook(body, sign(body));
+				return vi.mocked(userRepository.applySubscriptionEvent).mock.calls[0]![2];
+			};
+
+			expect(await replaces("trialing")).toBe(true);
+			expect(await replaces("active")).toBe(true);
+			expect(await replaces("past_due")).toBe(true);
+			expect(await replaces("paused")).toBe(false);
+			expect(await replaces("canceled")).toBe(false);
 		});
 
 		it("reads a user_id the checkout stamped as a string", async () => {
@@ -241,7 +266,7 @@ describe("PaddleBillingService", () => {
 			await service.handleWebhook(body, sign(body));
 
 			expect(userRepository.getUserById).toHaveBeenCalledWith(7);
-			expect(userRepository.applySubscriptionEvent).toHaveBeenCalledWith(7, expect.anything());
+			expect(userRepository.applySubscriptionEvent).toHaveBeenCalledWith(7, expect.anything(), true);
 		});
 
 		it("falls back to the subscription id when nothing is stamped", async () => {
@@ -290,7 +315,7 @@ describe("PaddleBillingService", () => {
 			expect(userRepository.applySubscriptionEvent).toHaveBeenCalledWith(7, expect.objectContaining({
 				subscription_status: "canceled",
 				paid_through: null,
-			}));
+			}), false);
 		});
 
 		it("keeps the period end on past_due, which Paddle still reports", async () => {
@@ -301,10 +326,10 @@ describe("PaddleBillingService", () => {
 			expect(userRepository.applySubscriptionEvent).toHaveBeenCalledWith(7, expect.objectContaining({
 				subscription_status: "past_due",
 				paid_through: Date.parse(PERIOD_END),
-			}));
+			}), true);
 		});
 
-		it("reports a delivery the repository found stale as ignored, not applied", async () => {
+		it("reports a delivery the repository did not apply as ignored", async () => {
 			vi.mocked(userRepository.applySubscriptionEvent).mockResolvedValue(false);
 			const body = subscriptionEvent();
 

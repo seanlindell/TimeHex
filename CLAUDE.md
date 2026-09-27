@@ -466,7 +466,10 @@ them when a new optional integration is added.
   registered as `billingService`) verifies the `Paddle-Signature` header
   itself and applies only events newer than the account's
   `subscription_updated_at`, so duplicates and out-of-order deliveries are
-  no-ops. The checkout links a subscription to an account through
+  no-ops; `paid_through` only ever moves later, and another subscription
+  takes the account over only while the provider still bills it. With the
+  secret unset every account reads as never subscribed, whatever a webhook
+  stored earlier. The checkout links a subscription to an account through
   `custom_data.user_id`.
 
 **Client IP** — resolve it with `getClientIp(event)` (`server/utils/clientIp.ts`,

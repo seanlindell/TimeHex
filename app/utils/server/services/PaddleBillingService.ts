@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { IBillingService, WebhookOutcome } from "./interfaces/IBillingService";
 import type { IUserRepository, SubscriptionEventState } from "../repositories/interfaces/IUserRepository";
 import type { SubscriptionView } from "~~/shared/types/view/SubscriptionView";
-import { isSubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
+import { isLiveSubscriptionStatus, isSubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
 
 interface PaddleBillingServiceDependencies {
     userRepository: IUserRepository;
@@ -67,6 +67,13 @@ export class PaddleBillingService implements IBillingService {
     }
 
     async getSubscription(userId: number): Promise<SubscriptionView> {
+        // Billing off means nobody is subscribed, whatever a webhook stored
+        // while it was on; the lapsed-plan rules must not fire on an instance
+        // that has switched billing off.
+        if (!this.isConfigured()) {
+            return { Status: null, PaidThrough: null };
+        }
+
         const user = await this.userRepository.getUserById(userId);
 
         return {
@@ -122,9 +129,16 @@ export class PaddleBillingService implements IBillingService {
             subscription_updated_at: occurredAt,
         };
 
-        const applied = await this.userRepository.applySubscriptionEvent(userId, state);
+        // A second subscription (a new checkout while the old one still runs)
+        // takes over the account only while the provider bills it; the old
+        // one's eventual cancellation must not unseat it.
+        const applied = await this.userRepository.applySubscriptionEvent(
+            userId,
+            state,
+            isLiveSubscriptionStatus(subscription.status),
+        );
         if (!applied) {
-            return { Status: "ignored", Reason: `Event ${event.event_id} is older than the stored state` };
+            return { Status: "ignored", Reason: `Event ${event.event_id} does not supersede the stored state` };
         }
 
         return { Status: "applied", UserId: userId, EventType: event.event_type };
