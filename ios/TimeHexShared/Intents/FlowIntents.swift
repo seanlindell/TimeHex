@@ -14,10 +14,11 @@ import Foundation
 // that way does *not* work — see `BucketEntity`, which is app-only — so the
 // intents here take primitives.
 //
-// Both are `LiveActivityIntent`, which is what makes them run **in the app's
-// process** even when they were tapped in a widget. That matters because only
-// an app may start a Live Activity: an intent running in the widget extension
-// could stop a flow but would leave the Dynamic Island showing it forever.
+// All of them are `LiveActivityIntent`, which is what makes them run **in the
+// app's process** even when they were tapped in a widget. That matters because
+// only an app may start a Live Activity: an intent running in the widget
+// extension could stop a flow but would leave the Dynamic Island showing it
+// forever.
 
 // MARK: - Start
 
@@ -90,6 +91,36 @@ nonisolated struct StopFlowIntent: LiveActivityIntent {
     }
 }
 
+// MARK: - Refresh
+
+/// Re-reads the account and brings the Live Activity and the widgets up to
+/// date: the manual counterpart to the background poll, for a shortcut, an
+/// automation, or the refresh button on the activity itself.
+///
+/// Being a `LiveActivityIntent` makes it more than the poll can be. The system
+/// grants an intent the user set off the right to *start* an activity, so a
+/// flow started on the web reaches the island from here without opening the
+/// app — which a background run is refused (see `FlowRefreshTask`).
+nonisolated struct RefreshFlowIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Refresh Flow"
+    static let description = IntentDescription(
+        """
+        Checks the server for the running flow and updates the Live Activity and \
+        the widgets to match. Use it in a shortcut or an automation to keep the \
+        Dynamic Island current without opening TimeHex.
+        """,
+        categoryName: "Tracking"
+    )
+
+    static let openAppWhenRun = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let client = try FlowIntentSupport.client()
+        let dialog = try await FlowIntentSupport.refresh(client: client)
+        return .result(dialog: IntentDialog(dialog))
+    }
+}
+
 // MARK: - Shared plumbing
 
 /// The two things every flow intent has to do the same way: get a client, and
@@ -104,6 +135,47 @@ nonisolated enum FlowIntentSupport {
         await TrackingSync.refresh(client: client)
 
         return .result(dialog: "Tracking \(bucketName).")
+    }
+
+    /// The body of `RefreshFlowIntent`: the flow first and on its own, then
+    /// the rest of the snapshot as best effort.
+    ///
+    /// The flow is what the Live Activity draws, and the person who tapped
+    /// Refresh wants the island right even when the goals request behind the
+    /// widgets happens to fail. So it is read and published before anything
+    /// else is asked for, and it is the one read whose failure is reported
+    /// rather than swallowed — `TrackingSync.refresh` then re-reads it along
+    /// with the goals and buckets for the widgets, a second cheap GET rather
+    /// than a second loader.
+    static func refresh(
+        client: APIClient,
+        store: TrackingSnapshotStore = TrackingSnapshotStore()
+    ) async throws -> LocalizedStringResource {
+        let flow: CurrentFlow
+        do {
+            flow = try await client.currentFlow()
+        } catch let error as APIError {
+            throw IntentFailure(message: error.userMessage)
+        }
+        await TrackingSync.publish(flow: TrackingSnapshot.Flow(flow), store: store)
+        await TrackingSync.refresh(client: client, store: store)
+
+        guard flow.isRunning else {
+            return dialog(bucket: nil, elapsed: nil)
+        }
+        return dialog(bucket: flow.timeBucketName ?? "an unnamed bucket", elapsed: flow.elapsed())
+    }
+
+    /// What an intent says about the flow it just read, shared so every action
+    /// that reports one reports it the same way.
+    static func dialog(bucket: String?, elapsed: TimeInterval?) -> LocalizedStringResource {
+        guard let bucket else {
+            return "Nothing is running."
+        }
+        guard let elapsed else {
+            return "You're tracking \(bucket)."
+        }
+        return "You've been tracking \(bucket) for \(DurationFormatter.compact(seconds: elapsed))."
     }
 
     static func client() throws -> APIClient {

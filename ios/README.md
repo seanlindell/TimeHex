@@ -71,7 +71,8 @@ TimeHexShared/           compiled into BOTH targets
   Auth/          Keychain device-token storage (shared access group)
   DesignSystem/  Theme tokens, colour parsing, duration/gradient formatting
   Intents/       The intents widget buttons run
-  LiveActivity/  ActivityKit attributes and the start/update/end controller
+  LiveActivity/  ActivityKit attributes, the start/update/end controller, and
+                 the background poll that keeps a showing activity current
   Shared/        App Group access, the cached TrackingSnapshot, bucket recents,
                  the widget refresh policy
 
@@ -180,6 +181,21 @@ Sharing, Sign in with Apple, and Associated Domains, and the group itself to
 exist. Xcode's automatic signing normally updates these on the first device
 run; confirm the capabilities on `net.timehex.app` in the Apple Developer portal
 if profile generation reports a mismatch.
+
+**Background App Refresh** is the fourth capability, declared in
+`TimeHex/Info.plist` rather than the entitlements: `UIBackgroundModes: fetch`
+and one `BGTaskSchedulerPermittedIdentifiers` entry,
+`$(TIMEHEX_APP_BUNDLE_ID).flow-refresh`, which `FlowRefreshTask` reads back at
+runtime. While a Live Activity is showing, the app keeps one refresh request
+pending so iOS re-reads the flow every few minutes with the app closed; see
+`FlowRefreshTask` for what iOS does and doesn't allow. **The Simulator cannot
+test it**: `BGTaskScheduler.submit` there fails with `.unavailable` even with
+Background App Refresh on, so nothing is ever pending to simulate. On a device,
+run the app from Xcode with an activity showing, pause, and:
+
+```
+e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"net.timehex.app.flow-refresh"]
+```
 
 The server exposes the universal-link association at
 `/.well-known/apple-app-site-association`. Production email links open the app

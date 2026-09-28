@@ -12,7 +12,8 @@ import WidgetKit
 ///
 /// Nothing here re-renders on a timer: `FlowTimerText` is a system-drawn
 /// interval, so the activity ticks with no updates from the app at all. The
-/// only things that push an update are a change to the flow itself and the
+/// only things that push an update are a change to the flow itself — read by
+/// the app, by the background poll, or by the refresh button here — and the
 /// stale date going by (see `FlowActivityController`).
 struct FlowLiveActivity: Widget {
     var body: some WidgetConfiguration {
@@ -48,7 +49,10 @@ struct FlowLiveActivity: Widget {
                         if context.isStale {
                             StaleNotice()
                         }
-                        StopFlowButton(colorHex: context.state.bucketColorHex)
+                        HStack(spacing: 10) {
+                            StopFlowButton(colorHex: context.state.bucketColorHex)
+                            RefreshFlowButton(colorHex: context.state.bucketColorHex)
+                        }
                     }
                 }
             } compactLeading: {
@@ -97,6 +101,7 @@ private struct LockScreenFlowView: View {
 
             Spacer(minLength: 0)
 
+            RefreshFlowButton(colorHex: context.state.bucketColorHex)
             StopFlowButton(colorHex: context.state.bucketColorHex)
         }
         .padding()
@@ -127,17 +132,42 @@ private struct StopFlowButton: View {
     }
 }
 
+/// Re-reads the flow without opening the app, for when the island doesn't
+/// match what the web just did and the background poll hasn't caught up yet.
+///
+/// `RefreshFlowIntent` is a `LiveActivityIntent` like the stop button's, so the
+/// same run that re-reads the flow may also update or end this activity.
+private struct RefreshFlowButton: View {
+    let colorHex: String?
+
+    var body: some View {
+        Button(intent: RefreshFlowIntent()) {
+            Image(systemName: "arrow.clockwise")
+                .font(.subheadline.weight(.semibold))
+                .padding(8)
+        }
+        .buttonStyle(.plain)
+        .background(Color.bucket(colorHex).opacity(0.12), in: .circle)
+        .tint(Color.bucket(colorHex))
+        .accessibilityLabel(Text("Refresh"))
+    }
+}
+
 /// Shown once the content passes its stale date.
 ///
-/// TimeHex has no push channel, so a flow stopped on the web leaves this
-/// activity counting time that isn't being tracked. Rather than let it lie, the
-/// activity admits it hasn't heard from the server lately.
+/// TimeHex has no push channel, so a flow stopped on the web can leave this
+/// activity counting time that isn't being tracked until the next read. Rather
+/// than let it lie, the activity admits it hasn't heard from the server lately
+/// — and, since the fix is one read away, the notice itself is that read.
 private struct StaleNotice: View {
     var body: some View {
-        Label("May be out of date — open TimeHex", systemImage: "exclamationmark.triangle.fill")
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+        Button(intent: RefreshFlowIntent()) {
+            Label("May be out of date — tap to refresh", systemImage: "exclamationmark.triangle.fill")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .buttonStyle(.plain)
     }
 }
