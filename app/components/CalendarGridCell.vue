@@ -3,7 +3,7 @@
     {{ date.toFormat("EEE, MMM d") }}
   </div>
   <div v-if="dayRecord?.totalPercentage != null" class="flex flex-col justify-center items-center gap-2">
-    <DayCompletion :percentage="dayRecord.totalPercentage" :variant="style" class="self-stretch" />
+    <DayCompletion :percentage="dayRecord.totalPercentage" :variant="variant" class="self-stretch" />
     <template v-for="goal in dayRecord.goalStatuses" :key="goal.name">
       <span class="text-xs font-bold" :style="'color: ' + goal.color">
         {{ goal.code }} - {{ formatDuration(goal.duration) }}: {{ getGoalStatus(goal) }}
@@ -22,7 +22,8 @@ import type { DayCompletionStyle } from '~~/shared/utils/dayCompletionStyle';
 const _props = defineProps<{
   dayRecord: dayRecordType | undefined,
   date: DateTime,
-  style: DayCompletionStyle
+  /** Not `style`: Vue normalises a `style` binding as CSS before a component sees it. */
+  variant: DayCompletionStyle
 }>();
 
 function getGoalStatus(goal: { 

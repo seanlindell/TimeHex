@@ -1,4 +1,4 @@
-import { uniqueSuffix } from "./support/data";
+import { accountNow, accountTime, uniqueSuffix } from "./support/data";
 import { expect, test } from "./support/fixtures";
 
 test.describe("account settings", () => {
@@ -65,5 +65,24 @@ test.describe("account settings", () => {
 		await expect(page.getByText("Password reset needs an email provider, which this server doesn't have configured.")).toBeVisible();
 		await expect(page.getByRole("button", { name: "Verify Email" })).toHaveCount(0);
 		await expect(page.getByRole("button", { name: "Reset Password" })).toHaveCount(0);
+	});
+	test("the chosen day-completion style reaches every calendar cell", async ({ page, nav, api }) => {
+		// A day with an entry gives the calendar a cell with a percentage to draw.
+		const bucket = await api.createBucket();
+		await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600 });
+		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0) });
+
+		await nav.open("/dashboard");
+		await nav.to("Settings");
+		await page.getByRole("combobox", { name: "Day Completion on the Month Report" }).click();
+		await page.getByRole("option", { name: "Five blocks" }).click();
+		await page.getByRole("button", { name: "Save" }).click();
+		await page.waitForURL("**/dashboard");
+
+		await nav.to("Month Report");
+		await expect(page.getByText(/Average Goal Completion: \d+\.\d\d%/)).toBeVisible();
+		// The blocks are five spans in an aria-hidden row; today's cell link holds one such row.
+		const today = page.getByRole("link", { name: accountNow().toFormat("cccc, LLLL d, yyyy") });
+		await expect(today.locator('[aria-hidden="true"] > span')).toHaveCount(5);
 	});
 });

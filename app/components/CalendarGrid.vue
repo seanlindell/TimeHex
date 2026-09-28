@@ -49,7 +49,7 @@
         <div class="text-xs space-y-1">
           <div v-if="!loading">
             <ClientOnly>
-              <CalendarGridCell :date="date.date" :day-record="date.dayRecord" :style="style" />
+              <CalendarGridCell :date="date.date" :day-record="date.dayRecord" :variant="style" />
             </ClientOnly>
           </div>
           <div v-else>
