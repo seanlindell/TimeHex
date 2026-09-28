@@ -3,9 +3,9 @@
     <!-- Calendar Header -->
 
     <div class="flex items-center justify-around mb-6">
-      <div v-if="averagePercentage != null" class="flex flex-col items-center gap-3">
-        <div class="text-4xl font-bold text-center">Average Goal Completion: <span class="tabular-nums">{{ averagePercentage.toFixed(2) }}%</span></div>
-        <CompletionBar :percentage="averagePercentage" class="w-64" thick />
+      <div v-if="averagePercentage != null" class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-4xl font-bold text-center">
+        Average Goal Completion:
+        <DayCompletion :percentage="averagePercentage" :variant="style" summary />
       </div>
     </div>
 
@@ -27,21 +27,29 @@
         :key="`${date.month}-${date.day}`"
         :to="`/day/${formatDateString(date)}`"
         :class="[
-          'block min-h-40 p-2 border-3 rounded-lg transition-all motion-reduce:transition-none hover:bg-elevated cursor-pointer duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+          'relative overflow-hidden block min-h-40 p-2 border-3 rounded-lg transition-all motion-reduce:transition-none hover:bg-elevated cursor-pointer duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           {
             'text-muted': !date.isCurrentMonth,
             'border-gray-200': date.isCurrentMonth && !date.isToday,
             'border-blue-300': date.isToday,
           }
         ]"
+        :style="cellChromeStyle(date.dayRecord?.totalPercentage)"
       >
+        <template v-if="date.dayRecord?.totalPercentage != null">
+          <div v-if="style === 'top_stripe'" class="absolute inset-x-0 top-0 h-1.5" :style="{ backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" aria-hidden="true" />
+          <div v-else-if="style === 'left_rail'" class="absolute left-0 inset-y-0 w-1.5 bg-accented" aria-hidden="true">
+            <div class="absolute bottom-0 inset-x-0" :style="{ height: `${date.dayRecord.totalPercentage}%`, backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" />
+          </div>
+          <div v-else-if="style === 'corner_dot'" class="absolute top-2 right-2 rounded-full" :style="{ width: '12px', height: '12px', backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" aria-hidden="true" />
+        </template>
         <span class="sr-only">{{ date.date.toFormat("cccc, LLLL d, yyyy") }}</span>
         <div class="text-lg font-medium mb-1 hidden md:block" aria-hidden="true">{{ date.day }}</div>
         
         <div class="text-xs space-y-1">
           <div v-if="!loading">
             <ClientOnly>
-              <CalendarGridCell :date="date.date" :day-record="date.dayRecord" />
+              <CalendarGridCell :date="date.date" :day-record="date.dayRecord" :style="style" />
             </ClientOnly>
           </div>
           <div v-else>
@@ -57,6 +65,18 @@
 import { ref, computed } from 'vue'
 import { computedAsync } from '@vueuse/core';
 import { DateTime } from 'luxon';
+
+// The styles that colour the cell itself rather than the number; see DayCompletion.
+const { style } = useDayCompletionStyle();
+
+function cellChromeStyle(percentage: number | null | undefined): Record<string, string> {
+  if (percentage == null) return {};
+  const colour = getGradientColor(percentage);
+  const tint = `color-mix(in oklab, ${colour} 12%, transparent)`;
+  if (style.value === "tint") return { backgroundColor: tint };
+  if (style.value === "tint_border") return { backgroundColor: tint, borderColor: colour };
+  return {};
+}
 
 type dayDataType = {
   date: DateTime;

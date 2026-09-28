@@ -3,10 +3,7 @@
     {{ date.toFormat("EEE, MMM d") }}
   </div>
   <div v-if="dayRecord?.totalPercentage != null" class="flex flex-col justify-center items-center gap-2">
-    <span class="text-lg font-bold text-center tabular-nums text-highlighted">
-      {{ dayRecord?.totalPercentage.toFixed(2) }}%
-    </span>
-    <CompletionBar :percentage="dayRecord.totalPercentage" class="self-stretch" />
+    <DayCompletion :percentage="dayRecord.totalPercentage" :variant="style" class="self-stretch" />
     <template v-for="goal in dayRecord.goalStatuses" :key="goal.name">
       <span class="text-xs font-bold" :style="'color: ' + goal.color">
         {{ goal.code }} - {{ formatDuration(goal.duration) }}: {{ getGoalStatus(goal) }}
@@ -20,10 +17,12 @@
 
 <script lang="ts" setup>
 import type { DateTime } from 'luxon';
+import type { DayCompletionStyle } from '~~/shared/utils/dayCompletionStyle';
 
 const _props = defineProps<{
   dayRecord: dayRecordType | undefined,
-  date: DateTime
+  date: DateTime,
+  style: DayCompletionStyle
 }>();
 
 function getGoalStatus(goal: { 

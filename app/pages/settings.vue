@@ -34,6 +34,9 @@
 				<UFormField label="Entry Day Ownership" name="entryOwnership" size="xl">
 					<USelect v-model="formState.entryOwnership" :items="entryBelongingOptions" value-key="value" label-key="label" class="min-w-80" />
 				</UFormField>
+				<UFormField label="Day Completion on the Month Report" name="dayCompletionStyle" size="xl" help="How each day's goal completion is drawn on the calendar.">
+					<USelect v-model="formState.dayCompletionStyle" :items="DAY_COMPLETION_STYLE_OPTIONS" value-key="value" label-key="label" class="min-w-80" />
+				</UFormField>
 
 				<div class="flex gap-4">
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
@@ -213,11 +216,13 @@ const formState = reactive<{
 	email: string | undefined;
 	timezoneId: number | undefined;
 	entryOwnership: string | undefined;
+	dayCompletionStyle: DayCompletionStyle;
 }>({
 	username: undefined,
 	email: undefined,
 	timezoneId: undefined,
 	entryOwnership: undefined,
+	dayCompletionStyle: DEFAULT_DAY_COMPLETION_STYLE,
 });
 
 const loginMethods = reactive<{
@@ -282,6 +287,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				email: event.data.email,
 				timeZoneId: event.data.timezoneId,
 				entryFillType: event.data.entryOwnership,
+				dayCompletionStyle: event.data.dayCompletionStyle,
 			},
 		}),
 		{ pending: submitting, errorTitle: "Couldn't save settings" }
@@ -334,6 +340,7 @@ onMounted(() => run(async () => {
 
 	formState.timezoneId = currentUserSettings.TimezoneId;
 	formState.entryOwnership = currentUserSettings.EntryFillType;
+	formState.dayCompletionStyle = currentUserSettings.DayCompletionStyle;
 
 	emailVerified.value = currentUserSettings.EmailVerified;
 

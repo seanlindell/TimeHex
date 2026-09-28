@@ -9,6 +9,8 @@ export type UpdateSettingsInput = {
   timeZoneId: number;
   entryFillType: Settings["EntryFillType"];
   percentageCalculationType?: Settings["GoalPercentageCalculationType"];
+  /** Omitted leaves the stored style unchanged; anything not in the list is rejected. */
+  dayCompletionStyle?: unknown;
 };
 
 /** The identity of the user whose settings are being updated. */
