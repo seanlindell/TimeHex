@@ -374,9 +374,10 @@ The flow is **endpoint → service → repository → db**:
     the contrast check (`EXCLUDED`): the colour is the user's own data, and
     the same code or name is always repeated in default-coloured text or in
     the control's accessible name. Paint such text with an inline `color:`
-    style, which is what the exclusion matches, and paint nothing else that
-    way: the completion-percentage gradient is never text, it is the fill of
-    a `CompletionBar` under a plain-text number.
+    style, which is what the exclusion matches. The one app colour painted
+    that way is the "Coloured percentage" day-completion style, an opt-in
+    the account picks on the settings page; the default and every other
+    style keep the completion gradient out of text (`DayCompletion.vue`).
   - Reka UI's hidden native form inputs (`input[data-hidden]`) are not
     scanned: every named Nuxt UI control inside a form renders one for a
     native submit, clipped and `tabindex="-1"` but not `aria-hidden`, so axe

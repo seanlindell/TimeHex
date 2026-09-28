@@ -12,9 +12,9 @@ import { expect, test, type Page } from "./support/fixtures";
  * - Text painted in a bucket, tag or goal colour (`EXCLUDED`) is not
  *   contrast-checked. The colour is the user's own choice for their data, and
  *   the app has no say in it; the code beside it is always repeated in
- *   default-coloured text or in the control's accessible name. Nothing else
- *   paints text with an inline `color:`: the app's own percentage gradient
- *   only fills the decorative `CompletionBar` under a plain-text number.
+ *   default-coloured text or in the control's accessible name. The only app
+ *   colour painted that way is the opt-in "Coloured percentage" day-completion
+ *   style; the default keeps the gradient out of text (`DayCompletion.vue`).
  * - Reka UI's hidden native inputs (`input[data-hidden]`) are not scanned.
  *   Every named Nuxt UI control inside a form renders one so a native submit
  *   would carry its value; it is clipped off screen with `tabindex="-1"`,
