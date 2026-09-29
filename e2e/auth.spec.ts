@@ -13,10 +13,10 @@ test.describe("email signup, login and logout", () => {
 		await nav.open("/signup");
 		await expect(page.getByText("Sign Up", { exact: true }).first()).toBeVisible();
 
-		await page.getByPlaceholder("Name").fill(`Signup ${suffix}`);
-		await page.getByPlaceholder("Email").fill(email);
-		await page.getByPlaceholder("Password", { exact: true }).fill(password);
-		await page.getByPlaceholder("Retype Password").fill(password);
+		await page.getByLabel("Name").fill(`Signup ${suffix}`);
+		await page.getByLabel("Email").fill(email);
+		await page.getByLabel("Password", { exact: true }).fill(password);
+		await page.getByLabel("Retype Password").fill(password);
 		await page.getByRole("button", { name: "Sign Up" }).click();
 
 		// Signup refreshes the session and routes to the dashboard client-side.
@@ -30,8 +30,8 @@ test.describe("email signup, login and logout", () => {
 		await page.goto("/buckets");
 		await page.waitForURL("**/login");
 
-		await page.getByPlaceholder("Email").fill(email);
-		await page.getByPlaceholder("Password").fill(password);
+		await page.getByLabel("Email").fill(email);
+		await page.getByLabel("Password", { exact: true }).fill(password);
 		await page.getByRole("button", { name: "Login" }).click();
 
 		await page.waitForURL("**/dashboard");
@@ -42,8 +42,8 @@ test.describe("email signup, login and logout", () => {
 	test("a wrong password is reported on the form", async ({ page, nav, account }) => {
 		await nav.open("/login");
 
-		await page.getByPlaceholder("Email").fill(account.email);
-		await page.getByPlaceholder("Password").fill("not the password");
+		await page.getByLabel("Email").fill(account.email);
+		await page.getByLabel("Password", { exact: true }).fill("not the password");
 		await page.getByRole("button", { name: "Login" }).click();
 
 		// The inline alert carries the server's own message, not a generic one.

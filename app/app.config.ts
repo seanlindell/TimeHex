@@ -1,0 +1,17 @@
+export default defineAppConfig({
+	ui: {
+		// The brand green. Shades per mode are set in assets/css/main.css.
+		colors: { primary: "emerald" },
+		button: {
+			// Nuxt UI hovers a solid button at 75% of its shade, which drops white
+			// text under 4.5:1 on the mid shades light mode uses. Step to a fixed
+			// darker shade instead (and a lighter one in dark mode, where the
+			// button text is near-black).
+			compoundVariants: [
+				{ color: "primary", variant: "solid", class: "hover:bg-primary-800 active:bg-primary-800 dark:hover:bg-primary-300 dark:active:bg-primary-300" },
+				{ color: "error", variant: "solid", class: "hover:bg-error-800 active:bg-error-800 dark:hover:bg-error-300 dark:active:bg-error-300" },
+				{ color: "warning", variant: "solid", class: "hover:bg-warning-900 active:bg-warning-900 dark:hover:bg-warning-300 dark:active:bg-warning-300" },
+			],
+		},
+	},
+});

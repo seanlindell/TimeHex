@@ -1,16 +1,6 @@
 <template>
 	<div v-if="deletedBuckets?.length" class="mt-8">
-		<div class="flex items-center justify-center gap-2 cursor-pointer select-none" @click="deletedOpen = !deletedOpen">
-			<h2 class="text-2xl font-bold text-center">Deleted Buckets</h2>
-			<UIcon
-			name="i-heroicons:chevron-down"
-			size="35"
-			:class="[
-				'transition-transform duration-300',
-				deletedOpen ? 'rotate-180' : 'rotate-0'
-			]"
-			/>
-		</div>
+		<CollapsibleTitle v-model:open="deletedOpen">Deleted Buckets</CollapsibleTitle>
 		<UCollapsible :open="deletedOpen" :unmount-on-hide="false">
 			<template #content>
 				<div class="flex gap-2 flex-wrap justify-center py-2">

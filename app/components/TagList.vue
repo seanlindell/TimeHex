@@ -2,7 +2,7 @@
 	<div class="flex gap-2 flex-wrap justify-center">
 		<div v-for="tag in tags" :key="tag.Id">
 
-			<div :style="{ borderColor: tag.Color }" class="md:p-2 rounded-xl border-4 md:m-3 cursor-pointer hover:bg-elevated" @click="navigateTo(`/tag/${tag.Id}`)">
+			<NuxtLink :to="`/tag/${tag.Id}`" :style="{ borderColor: tag.Color }" class="block md:p-2 rounded-xl border-4 md:m-3 cursor-pointer hover:bg-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :aria-label="`Edit tag ${tag.Name}`">
 				<div class="flex items-center justify-between gap-1">
 					<div class="flex flex-col gap-2 p-3 md:min-w-40 min-w-27">
 						<div class="md:text-5xl text-2xl font-bold text-center" :style="'color: ' + tag.Color">{{ tag.Code }}</div>
@@ -10,10 +10,10 @@
 					</div>
 
 					<div class="flex gap-4 justify-end items-center">
-						<Icon :style="{color: tag.Color}" class="cursor-pointer" name="i-heroicons:tag-solid" :size="iconSize" @click="navigateTo(`/tag/${tag.Id}`)" />
+						<Icon :style="{color: tag.Color}" name="i-heroicons:tag-solid" :size="iconSize" aria-hidden="true" />
 					</div>
 				</div>
-			</div>
+			</NuxtLink>
 		</div>
 	</div>
 </template>

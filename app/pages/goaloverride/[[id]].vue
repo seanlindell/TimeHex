@@ -2,7 +2,7 @@
 	<div v-if="!loading">
 		<div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<div class="text-2xl"> {{ formState.id ? "Edit Goal Override" : "Create Goal Override" }}</div>
+				<h1 class="text-2xl">{{ formState.id ? "Edit Goal Override" : "Create Goal Override" }}</h1>
 				<p class="text-sm text-muted">
 					A goal override replaces the goal's normal minimum/maximum for a single day.
 				</p>
@@ -33,14 +33,14 @@
 								<div class="flex gap-1 items-center">
 									<div class="font-bold text-center">Min:</div>
 									<InputDuration v-if="formState.minimum !== null" v-model="formState.minimum" type="number" />
-									<UButton v-if="formState.minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" @click="(formState.minimum = 0)" />
-									<UButton v-if="formState.minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" @click="(formState.minimum = null)" />
+									<UButton v-if="formState.minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" aria-label="Set a minimum" @click="(formState.minimum = 0)" />
+									<UButton v-if="formState.minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" aria-label="Remove the minimum" @click="(formState.minimum = null)" />
 								</div>
 								<div class="flex gap-1 items-center">
 									<div class="font-bold text-center">Max:</div>
 									<InputDuration v-if="formState.maximum !== null" v-model="formState.maximum" type="number" />
-									<UButton v-if="formState.maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" @click="(formState.maximum = 0)" />
-									<UButton v-if="formState.maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" @click="(formState.maximum = null)" />
+									<UButton v-if="formState.maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" aria-label="Set a maximum" @click="(formState.maximum = 0)" />
+									<UButton v-if="formState.maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" aria-label="Remove the maximum" @click="(formState.maximum = null)" />
 								</div>
 							</div>
 						</UFormField>

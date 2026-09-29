@@ -1,5 +1,5 @@
 {
-  "id": "bfb69c80-8b25-4127-92aa-b7f63df312e0",
+  "id": "3b520641-a70b-4242-842e-f4560a530f9a",
   "prevId": "cb7d2f60-14ca-42c2-982f-56b7f4d6ffaa",
   "version": "7",
   "dialect": "postgresql",
@@ -950,6 +950,14 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'weight_per_goal'"
+        },
+        "day_completion_style": {
+          "name": "day_completion_style",
+          "type": "day_completion_style",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'dot'"
         }
       },
       "indexes": {
@@ -2033,74 +2041,9 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
-        },
-        "subscription_status": {
-          "name": "subscription_status",
-          "type": "subscription_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paid_through": {
-          "name": "paid_through",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billing_customer_id": {
-          "name": "billing_customer_id",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billing_subscription_id": {
-          "name": "billing_subscription_id",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billing_subscription_created_at": {
-          "name": "billing_subscription_created_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "subscription_cancels_at": {
-          "name": "subscription_cancels_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "subscription_resumes_at": {
-          "name": "subscription_resumes_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "subscription_updated_at": {
-          "name": "subscription_updated_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
         }
       },
-      "indexes": {
-        "users_billing_subscription_id_idx": {
-          "name": "users_billing_subscription_id_idx",
-          "columns": [
-            {
-              "expression": "billing_subscription_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
@@ -2136,6 +2079,23 @@
       "values": [
         "read_only",
         "edit"
+      ]
+    },
+    "public.day_completion_style": {
+      "name": "day_completion_style",
+      "schema": "public",
+      "values": [
+        "dot",
+        "corner_dot",
+        "bar",
+        "blocks",
+        "ticks",
+        "underline",
+        "top_stripe",
+        "left_rail",
+        "tint",
+        "tint_border",
+        "colored_text"
       ]
     },
     "public.entry_split_type": {
@@ -2178,17 +2138,6 @@
         "ip",
         "email",
         "user"
-      ]
-    },
-    "public.subscription_status": {
-      "name": "subscription_status",
-      "schema": "public",
-      "values": [
-        "trialing",
-        "active",
-        "past_due",
-        "paused",
-        "canceled"
       ]
     }
   },

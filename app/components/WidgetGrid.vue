@@ -34,17 +34,7 @@
 					/>
 				</div>
 
-				<div
-					class="flex items-center justify-center gap-2 mb-3 cursor-pointer select-none"
-					@click="toggleCollapsed(widget.uid)"
-				>
-					<h3 class="text-2xl font-bold text-center">{{ registry[widget.widgetType].title }}</h3>
-					<UIcon
-						name="i-heroicons:chevron-down"
-						class="size-7 shrink-0 transition-transform duration-300"
-						:class="isCollapsed(widget.uid) ? 'rotate-0' : 'rotate-180'"
-					/>
-				</div>
+				<CollapsibleTitle :open="!isCollapsed(widget.uid)" class="mb-3" @update:open="toggleCollapsed(widget.uid)">{{ registry[widget.widgetType].title }}</CollapsibleTitle>
 
 				<UCollapsible :open="!isCollapsed(widget.uid)" :unmount-on-hide="false">
 					<template #content>
@@ -56,7 +46,7 @@
 
 		<!-- Per-widget settings, opened from the gear button. The config editor a
 		     widget registers v-models the widget's own config object. -->
-		<UModal v-model:open="configOpen" :title="configTitle">
+		<UModal v-model:open="configOpen" :title="configTitle" description="Changes apply to this widget as you make them.">
 			<template #body>
 				<component :is="configComponent" v-model="configModel" />
 			</template>

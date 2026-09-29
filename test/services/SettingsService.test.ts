@@ -42,6 +42,7 @@ describe("SettingsService", () => {
 		timezone_id: 100,
 		entry_fill_type: "end_time",
 		goal_percentage_calculation_type: "weight_per_goal",
+		day_completion_style: "dot",
 		...overrides,
 	});
 
@@ -60,6 +61,7 @@ describe("SettingsService", () => {
 				timezone_id: 100,
 				entry_fill_type: "split_time",
 				goal_percentage_calculation_type: "weight_per_minute",
+				day_completion_style: "bar",
 			});
 
 			expect(await service.getUserSettings(7)).toEqual({
@@ -69,6 +71,7 @@ describe("SettingsService", () => {
 				TimezoneId: 100,
 				EntryFillType: "split_time",
 				GoalPercentageCalculationType: "weight_per_minute",
+				DayCompletionStyle: "bar",
 			});
 		});
 	});
@@ -80,6 +83,7 @@ describe("SettingsService", () => {
 			timeZoneId: 100,
 			entryFillType: "end_time" as const,
 			percentageCalculationType: "weight_per_goal" as const,
+			dayCompletionStyle: "dot" as const,
 		};
 
 		it("rejects when the email is already used by another account", async () => {
@@ -105,6 +109,7 @@ describe("SettingsService", () => {
 				timezone_id: 100,
 				entry_fill_type: "end_time",
 				goal_percentage_calculation_type: "weight_per_goal",
+				day_completion_style: "dot",
 			});
 			expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, {
 				username: "sean2",
@@ -113,6 +118,26 @@ describe("SettingsService", () => {
 			});
 			// Timezone unchanged → no history row written.
 			expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
+		});
+
+		it("rejects a day completion style that is not in the list", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+
+			const result = await service.updateUserSettings(currentUser, { ...input, dayCompletionStyle: "neon" });
+
+			expect(result).toEqual({ Success: false, Message: "Unknown day completion style", MarkEmailVerified: false });
+			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
+			expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+		});
+
+		it("leaves the day completion style alone when the client does not send one", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings());
+
+			const result = await service.updateUserSettings(currentUser, { ...input, dayCompletionStyle: undefined });
+
+			expect(result.Success).toBe(true);
+			expect(settingsRepository.updateSettings).toHaveBeenCalledWith(7, expect.objectContaining({ day_completion_style: undefined }));
 		});
 
 		it("marks email unverified when the email changes", async () => {

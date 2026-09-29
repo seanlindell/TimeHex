@@ -2,7 +2,7 @@
 	<div v-show="!loading">
 		<div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<div class="text-2xl"> {{ formState.id ? "Edit Bucket" : "Create Bucket" }}</div>
+				<h1 class="text-2xl">{{ formState.id ? "Edit Bucket" : "Create Bucket" }}</h1>
 
 				<UFormField label="Name" name="name" placeholder="Bucket Name" size="xl"> 
 					<UInput v-model="formState.name" />

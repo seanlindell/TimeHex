@@ -1,12 +1,14 @@
 <template>
-	<main class="w-full flex h-full">
+	<div class="w-full flex h-full">
 		<MainSidebar />
 		<div class="flex-1 h-full pl-0 md:pl-50 pb-10">
 			<MainHeader />
-			<slot />
+			<main>
+				<slot />
+			</main>
 		</div>
 		<TimezoneMismatchPrompt />
-	</main>
+	</div>
 </template>
 
 <script lang="ts" setup>

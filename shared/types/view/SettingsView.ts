@@ -1,3 +1,5 @@
+import type { DayCompletionStyle } from "../../utils/dayCompletionStyle";
+
 export type SettingsView = {
     Username: string;
     Email: string;
@@ -5,4 +7,5 @@ export type SettingsView = {
     TimezoneId: number;
     EntryFillType: "end_time" | "start_time" | "split_time";
     GoalPercentageCalculationType: "weight_per_goal" | "weight_per_minute";
+    DayCompletionStyle: DayCompletionStyle;
 };

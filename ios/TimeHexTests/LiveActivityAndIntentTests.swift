@@ -123,3 +123,161 @@ struct FlowIntentTests {
         #expect(BucketEntity(cached) == BucketEntity(bucket))
     }
 }
+
+/// The background poll only exists if the app's Info.plist lets the system
+/// launch the app for it, so the two halves are pinned to each other here.
+@Suite("Background refresh configuration")
+struct FlowRefreshConfigurationTests {
+    @Test("The plist permits the identifier the app registers, under its own bundle ID")
+    func identifierIsPermittedAndDerived() throws {
+        let identifier = try #require(FlowRefreshTask.identifier)
+        let bundleId = try #require(Bundle.main.bundleIdentifier)
+        let permitted = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String]
+
+        #expect(permitted == [identifier])
+        #expect(identifier == "\(bundleId).flow-refresh")
+    }
+
+    @Test("The app may be launched in the background for it")
+    func fetchBackgroundModeIsDeclared() {
+        let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String]
+
+        #expect(modes?.contains("fetch") == true)
+    }
+
+    /// The stale notice is the fallback for a poll iOS didn't run; a poll asked
+    /// for less often than the notice appears would make the notice the rule.
+    @Test("The poll asks for a run well inside the stale window")
+    func intervalFitsInsideStaleTolerance() {
+        #expect(FlowRefreshTask.interval >= 60)
+        #expect(FlowRefreshTask.interval * 2 <= FlowActivityController.staleTolerance)
+    }
+}
+
+/// The background poll and the read intents publish a flow on its own, so the
+/// cache and the widget reloads have to behave without the rest of a snapshot.
+@MainActor
+@Suite("Publishing a flow on its own")
+struct FlowPublishTests {
+    /// A throwaway suite, since these run in parallel and the real snapshot
+    /// lives in the App Group, which a test must not scribble on.
+    private let store: TrackingSnapshotStore
+
+    private let flow = TrackingSnapshot.Flow(
+        bucketId: 1,
+        bucketName: "Deep Work",
+        colorHex: "#22c55e",
+        description: nil,
+        startedAt: Date(timeIntervalSince1970: 1_770_010_000)
+    )
+
+    init() {
+        let name = "timehex.tests.\(UUID().uuidString)"
+        UserDefaults().removePersistentDomain(forName: name)
+        store = TrackingSnapshotStore(defaults: UserDefaults(suiteName: name)!)
+    }
+
+    @Test("A new flow is cached and counts as a change")
+    func newFlowIsAChange() async {
+        let changed = await TrackingSync.publish(flow: flow, store: store)
+
+        #expect(changed)
+        #expect(store.load()?.flow == flow)
+    }
+
+    @Test("The same flow again is not a change, so the widgets aren't reloaded for it")
+    func sameFlowIsNotAChange() async {
+        await TrackingSync.publish(flow: flow, store: store)
+
+        let changed = await TrackingSync.publish(flow: flow, store: store)
+
+        #expect(!changed)
+    }
+
+    @Test("A stopped flow clears the cached one and keeps the rest of the snapshot")
+    func stoppedFlowKeepsTheRest() async {
+        store.save(.preview)
+
+        let changed = await TrackingSync.publish(flow: nil, store: store)
+
+        #expect(changed)
+        #expect(store.load()?.flow == nil)
+        #expect(store.load()?.goals.isEmpty == false)
+    }
+
+    @Test("The background read asks for the flow alone and caches it")
+    func refreshFlowCachesTheRead() async {
+        let api = StubbedAPI { request, _ in
+            TrackingStub.read(request, flowJSON: TrackingStub.runningFlow(bucketId: 3))
+        }
+        defer { api.finish() }
+
+        await TrackingSync.refreshFlow(client: api.client, store: store)
+
+        #expect(api.requests.map(\.stubPath) == ["/api/flow/current"])
+        #expect(store.load()?.flow?.bucketId == 3)
+    }
+
+    @Test("A failed background read leaves the cache alone")
+    func failedRefreshKeepsTheCache() async {
+        await TrackingSync.publish(flow: flow, store: store)
+        let api = StubbedAPI { _, _ in (.stub(status: 500), Data()) }
+        defer { api.finish() }
+
+        await TrackingSync.refreshFlow(client: api.client, store: store)
+
+        #expect(store.load()?.flow == flow)
+    }
+
+    /// The Refresh button is about the island; a request that only the widgets
+    /// need must not stand between the tap and a corrected flow.
+    @Test("The refresh action publishes the flow even when the goals request fails")
+    func refreshSurvivesAGoalsFailure() async throws {
+        await TrackingSync.publish(flow: flow, store: store)
+        let api = StubbedAPI { request, _ in
+            switch request.stubPath {
+            case "/api/goal/progress": (.stub(status: 500), Data())
+            default: TrackingStub.read(request, flowJSON: TrackingStub.runningFlow(bucketId: 5))
+            }
+        }
+        defer { api.finish() }
+
+        let dialog = try await FlowIntentSupport.refresh(client: api.client, store: store)
+
+        #expect(store.load()?.flow?.bucketId == 5)
+        #expect(String(localized: dialog).hasPrefix("You've been tracking Deep Work"))
+    }
+
+    @Test("A failed flow read is reported to the person who asked, not swallowed")
+    func refreshReportsAFlowFailure() async {
+        let api = StubbedAPI { _, _ in (.stub(status: 500), Data()) }
+        defer { api.finish() }
+
+        await #expect(throws: IntentFailure.self) {
+            try await FlowIntentSupport.refresh(client: api.client, store: store)
+        }
+    }
+}
+
+/// Every intent that reports the flow says it the same way.
+@Suite("Flow dialog")
+struct FlowDialogTests {
+    private func text(bucket: String?, elapsed: TimeInterval?) -> String {
+        String(localized: FlowIntentSupport.dialog(bucket: bucket, elapsed: elapsed))
+    }
+
+    @Test("Nothing running is said plainly")
+    func idle() {
+        #expect(text(bucket: nil, elapsed: nil) == "Nothing is running.")
+    }
+
+    @Test("A running flow names the bucket and the elapsed time")
+    func running() {
+        #expect(text(bucket: "Deep Work", elapsed: 3725) == "You've been tracking Deep Work for 1h 2m.")
+    }
+
+    @Test("A flow with no start time still names the bucket")
+    func runningWithoutStart() {
+        #expect(text(bucket: "Deep Work", elapsed: nil) == "You're tracking Deep Work.")
+    }
+}

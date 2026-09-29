@@ -14,6 +14,7 @@ export type UserSettingsView = {
     timezone_id: number;
     entry_fill_type: Settings["entry_fill_type"];
     goal_percentage_calculation_type: Settings["goal_percentage_calculation_type"];
+    day_completion_style: Settings["day_completion_style"];
 };
 
 export interface ISettingsRepository {
@@ -24,11 +25,11 @@ export interface ISettingsRepository {
 
     getUserSettingsView(userId: number): Promise<UserSettingsView | null>;
 
-    createSettings(settings: Omit<Settings, "id" | "goal_percentage_calculation_type">): Promise<boolean>;
+    createSettings(settings: Omit<Settings, "id" | "goal_percentage_calculation_type" | "day_completion_style">): Promise<boolean>;
 
     updateSettings(
         userId: number,
-        fields: Partial<Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type">>,
+        fields: Partial<Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type" | "day_completion_style">>,
     ): Promise<boolean>;
 
     deleteSettingsByUserId(userId: number): Promise<boolean>;

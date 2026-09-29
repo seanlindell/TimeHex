@@ -55,6 +55,33 @@ nonisolated enum TrackingSync {
         reloadWidgets()
     }
 
+    /// Publishes a flow read on its own — the path of the background poll and
+    /// of the intents that only read, which have the flow and nothing else.
+    ///
+    /// The widgets are reloaded only when the flow actually changed: WidgetKit
+    /// budgets reloads per day, and a poll that reloaded them every few minutes
+    /// for identical content would spend that budget on nothing. Returns
+    /// whether it changed, for the same reason.
+    @discardableResult
+    static func publish(flow: TrackingSnapshot.Flow?, store: TrackingSnapshotStore = TrackingSnapshotStore()) async -> Bool {
+        let changed = store.load()?.flow != flow
+        store.merge { $0.flow = flow }
+        await FlowActivityController.sync(with: flow)
+        if changed {
+            reloadWidgets()
+        }
+        return changed
+    }
+
+    /// The background poll's read: `flow/current` alone, since the flow is all
+    /// a Live Activity draws and a background run has thirty seconds. A failed
+    /// read is swallowed like `refresh`'s — the cache and the activity keep
+    /// their last reading, and the next run tries again.
+    static func refreshFlow(client: APIClient, store: TrackingSnapshotStore = TrackingSnapshotStore()) async {
+        guard let flow = try? await client.currentFlow() else { return }
+        await publish(flow: TrackingSnapshot.Flow(flow), store: store)
+    }
+
     /// The Goals tab's half of the same snapshot.
     static func publish(
         goals: [GoalProgress],

@@ -2,13 +2,13 @@
 	<div v-if="!loading">
 		<div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<div class="text-2xl"> {{ formState.id ? "Edit Entry" : "Create Entry" }}</div>
+				<h1 class="text-2xl">{{ formState.id ? "Edit Entry" : "Create Entry" }}</h1>
 
 				<div class="flex flex-wrap gap-10">
 					<UFormField label="Bucket" name="bucket" size="xl">
 						<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-75" />
 					</UFormField>
-					<UFormField label="Include Deleted Buckets" name="includeDeletedBuckets" size="xl">
+					<UFormField label="Include Deleted Buckets" size="xl">
 						<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
 					</UFormField>
 				</div>
