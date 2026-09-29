@@ -491,16 +491,17 @@ integrations* after the table.
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth |
 | `APPLE_CLIENT_IDS` | Comma-separated audiences accepted for Sign in with Apple identity tokens posted by native clients (the iOS bundle ID, e.g. `net.timehex.app`) |
 | `NUXT_OAUTH_APPLE_TEAM_ID` / `NUXT_OAUTH_APPLE_KEY_ID` / `NUXT_OAUTH_APPLE_PRIVATE_KEY` / `NUXT_OAUTH_APPLE_CLIENT_ID` / `NUXT_OAUTH_APPLE_REDIRECT_URL` | Web Sign in with Apple (nuxt-auth-utils): Services ID as client ID, `.p8` key contents, and the absolute `https://…/api/auth/appleweb` redirect URL |
+| `PADDLE_WEBHOOK_SECRET` | Paddle Billing webhook secret (`pdl_ntfset_…`). Enables `POST /api/billing/webhook`, which keeps `users.subscription_status` / `paid_through` in step with the hosted plan; unset, the endpoint answers 404 and every account reads as never subscribed |
 
 ### Optional integrations
 
 `server/utils/integrations.ts` is the single place that decides whether an
 optional integration is configured (`isEmailDeliveryConfigured`,
 `isGoogleOAuthConfigured`, `isAppleWebOAuthConfigured`, `isTurnstileConfigured`,
-plus `verifyTurnstileIfConfigured`). It lives in `server/utils` so Nitro
-auto-imports it and none of it reaches the browser. Use those helpers instead of
-reading the environment variables directly, and extend them when a new optional
-integration is added.
+`isBillingConfigured`, plus `verifyTurnstileIfConfigured`). It lives in
+`server/utils` so Nitro auto-imports it and none of it reaches the browser. Use
+those helpers instead of reading the environment variables directly, and extend
+them when a new optional integration is added.
 
 - **Email (`RESEND_API_KEY`)** — endpoints check `isEmailDeliveryConfigured()`
   and return an `ActionResult` explaining that email isn't configured; the two
@@ -514,6 +515,24 @@ integration is added.
   reports which integrations this instance has, and the frontend's
   `useAuthProviders()` hides the buttons and email-driven controls accordingly.
   Unlink buttons stay visible for already-linked accounts.
+- **Billing (`PADDLE_WEBHOOK_SECRET`)** — `isBillingConfigured()` gates the
+  webhook endpoint; `PaddleBillingService` (behind `IBillingService`,
+  registered as `billingService`) verifies the `Paddle-Signature` header
+  itself and applies only events newer than the account's
+  `subscription_updated_at`, so duplicates and out-of-order deliveries are
+  no-ops; `paid_through` only ever moves later; an account tracks one
+  subscription, and another takes it over only when the provider created it
+  later. A subscription stays with the account that tracks it (unique index).
+  With the secret unset every account reads as never subscribed, whatever a
+  webhook stored earlier. `UserService.deleteAccount` refuses while
+  `isStillBilling()` is true — a billed status with no cancellation scheduled,
+  or a paused one scheduled to resume (`AccountStillSubscribedError`) —
+  because deleting the account would not stop the charges. It reads stored
+  webhook state and tracks one subscription per account, so a subscription
+  whose first event has not landed, or a second live one, is invisible to it;
+  the checkout work (#133) brings the provider's API to close that, and must
+  refuse a checkout while `isStillBilling()`. The checkout links a subscription to an account
+  through `custom_data.user_id`.
 
 **Client IP** — resolve it with `getClientIp(event)` (`server/utils/clientIp.ts`,
 auto-imported), **never** `getRequestIP`, anywhere it feeds a rate limit or the

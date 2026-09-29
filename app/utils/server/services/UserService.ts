@@ -12,7 +12,7 @@ import type {
 import type { AppleIdentity } from "./interfaces/IAppleAuthService";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import { UserIdentityConflictError } from "../repositories/interfaces/IUserRepository";
-import { SignupsClosedError } from "./interfaces/IUserService";
+import { SignupsClosedError, AccountStillSubscribedError } from "./interfaces/IUserService";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "../repositories/interfaces/IDashboardWidgetRepository";
@@ -27,6 +27,7 @@ import type { IApiKeyRepository } from "../repositories/interfaces/IApiKeyReposi
 import type { IEmailVerificationTokenRepository } from "../repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
 import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
+import type { IBillingService } from "./interfaces/IBillingService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
@@ -47,6 +48,7 @@ interface UserServiceDependencies {
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
   passwordResetTokenRepository: IPasswordResetTokenRepository;
   accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+  billingService: IBillingService;
   transactionManager: ITransactionManager;
 }
 
@@ -67,6 +69,7 @@ export class UserService implements IUserService {
     private emailVerificationTokenRepository: IEmailVerificationTokenRepository;
     private passwordResetTokenRepository: IPasswordResetTokenRepository;
     private accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+    private billingService: IBillingService;
     private transactionManager: ITransactionManager;
 
     constructor({
@@ -85,6 +88,7 @@ export class UserService implements IUserService {
         emailVerificationTokenRepository,
         passwordResetTokenRepository,
         accountDeletionTokenRepository,
+        billingService,
         transactionManager,
     }: UserServiceDependencies) {
         this.userRepository = userRepository;
@@ -102,6 +106,7 @@ export class UserService implements IUserService {
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.accountDeletionTokenRepository = accountDeletionTokenRepository;
+        this.billingService = billingService;
         this.transactionManager = transactionManager;
     }
 
@@ -115,6 +120,14 @@ export class UserService implements IUserService {
             GoogleId: user.google_id,
             AppleId: user.apple_id,
             SuspendedUntil: user.suspended_until,
+            SubscriptionStatus: user.subscription_status,
+            PaidThrough: user.paid_through,
+            BillingCustomerId: user.billing_customer_id,
+            BillingSubscriptionId: user.billing_subscription_id,
+            BillingSubscriptionCreatedAt: user.billing_subscription_created_at,
+            SubscriptionCancelsAt: user.subscription_cancels_at,
+            SubscriptionResumesAt: user.subscription_resumes_at,
+            SubscriptionUpdatedAt: user.subscription_updated_at,
         };
     }
 
@@ -463,6 +476,16 @@ export class UserService implements IUserService {
     }
 
     async deleteAccount(userId: number): Promise<boolean> {
+        // Deleting the account does not tell the billing provider anything, so
+        // a subscription it will charge again would go on billing a customer
+        // who no longer exists here. The customer cancels first. This reads
+        // what the webhooks have stored; a subscription whose first event has
+        // not landed yet is invisible to it, and confirming with the provider
+        // needs its API credentials, which arrive with the checkout (#133).
+        if (await this.billingService.isStillBilling(userId)) {
+            throw new AccountStillSubscribedError();
+        }
+
         // Every row the user owns must disappear together — one transaction,
         // deleting children before their parents to satisfy FK constraints.
         await this.transactionManager.run(async () => {

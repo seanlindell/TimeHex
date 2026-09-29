@@ -30,6 +30,17 @@ export class SignupsClosedError extends Error {
   }
 }
 
+/**
+ * Thrown by `deleteAccount` while the billing provider still bills the
+ * account's subscription: deleting the account would not stop the charges.
+ */
+export class AccountStillSubscribedError extends Error {
+  constructor() {
+    super("The account still has a live subscription.");
+    this.name = "AccountStillSubscribedError";
+  }
+}
+
 export type GoogleLoginOutcome =
   | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean }
   | { Status: "signups_disabled" }
@@ -124,6 +135,10 @@ export interface IUserService {
     signupsEnabledByConfig: boolean,
   ): Promise<AppleLoginOutcome>;
 
-  /** Permanently deletes the user and every row they own, in one transaction. */
+  /**
+   * Permanently deletes the user and every row they own, in one transaction.
+   * Throws `AccountStillSubscribedError` while the billing provider still
+   * bills the account (see `IBillingService.getSubscription`).
+   */
   deleteAccount(userId: number): Promise<boolean>;
 }

@@ -33,6 +33,7 @@ import type { IEntryService } from "../../app/utils/server/services/interfaces/I
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
 import type { IRateLimitService } from "../../app/utils/server/services/interfaces/IRateLimitService";
 import type { IDashboardWidgetService } from "../../app/utils/server/services/interfaces/IDashboardWidgetService";
+import type { IBillingService } from "../../app/utils/server/services/interfaces/IBillingService";
 import type { ITransactionManager } from "../../app/utils/server/interfaces/ITransactionManager";
 import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepository";
 import { BucketRepository } from "../../app/utils/server/repositories/BucketRepository";
@@ -68,6 +69,7 @@ import { EntryService } from "../../app/utils/server/services/EntryService";
 import { TagService } from "../../app/utils/server/services/TagService";
 import { RateLimitService } from "../../app/utils/server/services/RateLimitService";
 import { DashboardWidgetService } from "../../app/utils/server/services/DashboardWidgetService";
+import { PaddleBillingService } from "../../app/utils/server/services/PaddleBillingService";
 import { TransactionManager } from "../../app/utils/server/TransactionManager";
 
 // Type map so container.resolve() is fully typed
@@ -106,6 +108,8 @@ export interface AppContainer {
   tagService: ITagService;
   rateLimitService: IRateLimitService;
   dashboardWidgetService: IDashboardWidgetService;
+  // Bound to one provider here; the rest of the app only sees IBillingService.
+  billingService: IBillingService;
   transactionManager: ITransactionManager;
 }
 
@@ -154,6 +158,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     tagService: asClass(TagService).singleton(),
     rateLimitService: asClass(RateLimitService).singleton(),
     dashboardWidgetService: asClass(DashboardWidgetService).singleton(),
+    billingService: asClass(PaddleBillingService).singleton(),
     transactionManager: asClass(TransactionManager).singleton(),
   });
 

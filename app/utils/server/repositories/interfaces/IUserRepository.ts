@@ -1,4 +1,5 @@
 import type { User } from "~~/shared/types/repository/User";
+import type { SubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
 
 /** The values needed to create a user (password/google_id/apple_id are optional auth methods). */
 export type CreateUserInput = {
@@ -8,6 +9,28 @@ export type CreateUserInput = {
     password?: string | null;
     google_id?: string | null;
     apple_id?: string | null;
+};
+
+/** The subscription state one billing webhook event reports, ready to store. */
+export type SubscriptionEventState = {
+    subscription_status: SubscriptionStatus;
+    /**
+     * The end of the billing period the event carries, or null when it has
+     * none (a canceled or paused subscription). The stored value only ever
+     * moves later: a null leaves it alone, because the customer has still
+     * paid up to it, and an earlier date never pulls it back.
+     */
+    paid_through: number | null;
+    billing_customer_id: string;
+    billing_subscription_id: string;
+    /** Epoch ms the provider created the subscription. */
+    billing_subscription_created_at: number;
+    /** Epoch ms a scheduled cancellation takes effect, or null when none is. */
+    subscription_cancels_at: number | null;
+    /** Epoch ms a paused subscription is scheduled to resume, or null. */
+    subscription_resumes_at: number | null;
+    /** Epoch microseconds `occurred_at` of the event (see the schema). */
+    subscription_updated_at: number;
 };
 
 /** A users-table uniqueness conflict that callers may safely handle. */
@@ -73,4 +96,30 @@ export interface IUserRepository {
     updatePassword(userId: number, password: string): Promise<boolean>;
 
     deleteUserById(userId: number): Promise<boolean>;
+
+    /** The account a billing subscription id is attached to, if any. */
+    getUserByBillingSubscriptionId(subscriptionId: string): Promise<User | null>;
+
+    /**
+     * Store the state a billing webhook event reports. The account tracks one
+     * subscription, and the decision and the write are one statement, so two
+     * deliveries racing each other cannot both win:
+     *
+     * - an event about the tracked subscription (or the first ever) applies
+     *   only when it is newer than the last one applied;
+     * - an event about another subscription takes the account over only when
+     *   the provider created that subscription later than the tracked one,
+     *   whatever its status — so a new subscription's cancellation delivered
+     *   ahead of its activation still lands, and an old subscription's events
+     *   never unseat the new one.
+     *
+     * An event that loses on age can still raise `paid_through` when it names
+     * the tracked subscription: a cancellation with no period delivered ahead
+     * of the activation that had one must not lose that date.
+     *
+     * Returns false when the status was not applied: the event lost on age or
+     * on creation time, the subscription already belongs to another account,
+     * or the user does not exist.
+     */
+    applySubscriptionEvent(userId: number, state: SubscriptionEventState): Promise<boolean>;
 }

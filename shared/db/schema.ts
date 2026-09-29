@@ -50,6 +50,18 @@ export const dayCompletionStyleEnum = pgEnum("day_completion_style", DAY_COMPLET
 // re-deriving it from the action name.
 export const rateLimitKeyTypeEnum = pgEnum("rate_limit_key_type", ["ip", "email", "user"]);
 
+// The hosted plan's subscription state, as the billing provider reports it.
+// These are Paddle's own status names; a swap to another provider maps onto
+// them in its IBillingService implementation. Null on `users` means the
+// account has never had a subscription.
+export const subscriptionStatusEnum = pgEnum("subscription_status", [
+	"trialing",
+	"active",
+	"past_due",
+	"paused",
+	"canceled",
+]);
+
 export const users = pgTable("users", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	username: varchar({ length: 255 }).notNull(),
@@ -63,7 +75,40 @@ export const users = pgTable("users", {
 	// Enforced in authorizeRequest, so it stops both API keys and web sessions.
 	// A timestamp rather than a boolean so a suspension can lapse on its own.
 	suspended_until: bigint({ mode: "number" }),
-});
+	// Hosted-plan subscription state (issue #132), written only by the billing
+	// webhook. Null status = never subscribed.
+	subscription_status: subscriptionStatusEnum(),
+	// Epoch ms the account is paid through: the end of the last billing period
+	// the provider reported. Kept on cancellation, because the customer has
+	// paid up to it, so a lapse check is `paid_through < now`.
+	paid_through: bigint({ mode: "number" }),
+	// The provider's customer and subscription ids, so a webhook can be matched
+	// to the account and so a portal session can be opened later. An account
+	// tracks one subscription: the one the provider created most recently.
+	billing_customer_id: varchar({ length: 255 }),
+	billing_subscription_id: varchar({ length: 255 }),
+	// Epoch ms the provider created the tracked subscription. A webhook about
+	// a different subscription takes the account over only when that one was
+	// created later, so an old subscription's events cannot unseat the new one.
+	billing_subscription_created_at: bigint({ mode: "number" }),
+	// Epoch ms a cancellation the provider has accepted takes effect, or null
+	// when none is scheduled. The status stays live until then, but no
+	// further charge is due, which is what the account-deletion guard asks.
+	subscription_cancels_at: bigint({ mode: "number" }),
+	// Epoch ms a paused subscription is scheduled to resume, or null. A paused
+	// subscription with this set will be charged again.
+	subscription_resumes_at: bigint({ mode: "number" }),
+	// Epoch MICROseconds `occurred_at` of the last webhook event applied —
+	// the provider stamps events to the microsecond, and two events inside
+	// one millisecond must still order. Webhooks are delivered at least once
+	// and in no guaranteed order, so an event older than this is dropped
+	// rather than applied. Only ever compared, never shown.
+	subscription_updated_at: bigint({ mode: "number" }),
+}, (table) => ({
+	// The webhook looks an account up by the subscription it names, and a
+	// subscription belongs to one account only.
+	billingSubscriptionIdIdx: uniqueIndex("users_billing_subscription_id_idx").on(table.billing_subscription_id),
+}));
 
 export const apiKeys = pgTable("api_keys", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),

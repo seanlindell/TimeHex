@@ -1,3 +1,5 @@
+import type { SubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
+
 export type User = {
     Id: number;
     Username: string;
@@ -7,4 +9,12 @@ export type User = {
     GoogleId: string | null;
     AppleId: string | null;
     SuspendedUntil: number | null;
+    SubscriptionStatus: SubscriptionStatus | null;
+    PaidThrough: number | null;
+    BillingCustomerId: string | null;
+    BillingSubscriptionId: string | null;
+    BillingSubscriptionCreatedAt: number | null;
+    SubscriptionCancelsAt: number | null;
+    SubscriptionResumesAt: number | null;
+    SubscriptionUpdatedAt: number | null;
 };

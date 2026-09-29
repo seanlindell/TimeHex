@@ -1,10 +1,11 @@
-import { eq, and, or, not, isNull, sql } from "drizzle-orm";
+import { eq, and, or, not, isNull, lt, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
 import {
     UserIdentityConflictError,
     type IUserRepository,
     type CreateUserInput,
+    type SubscriptionEventState,
 } from "./interfaces/IUserRepository";
 import type { User } from "~~/shared/types/repository/User";
 import { isUniqueViolation } from "./isUniqueViolation";
@@ -224,5 +225,77 @@ export class UserRepository implements IUserRepository {
             .where(eq(users.id, userId));
 
         return true;
+    }
+
+    async getUserByBillingSubscriptionId(subscriptionId: string): Promise<User | null> {
+        const result = await getDb()
+            .select()
+            .from(users)
+            .where(eq(users.billing_subscription_id, subscriptionId));
+
+        return result.length > 0 ? result[0]! : null;
+    }
+
+    async applySubscriptionEvent(userId: number, state: SubscriptionEventState): Promise<boolean> {
+        // GREATEST ignores a null, so a period-less event keeps the stored
+        // date and no event can move it earlier.
+        const laterPaidThrough = sql`GREATEST(${users.paid_through}, ${state.paid_through})`;
+
+        // `or` is typed as possibly undefined (for an empty argument list),
+        // which `not` refuses; with two operands it never is.
+        const isTrackedSubscription = or(
+            isNull(users.billing_subscription_id),
+            eq(users.billing_subscription_id, state.billing_subscription_id),
+        )!;
+        const isNewerEvent = or(
+            isNull(users.subscription_updated_at),
+            lt(users.subscription_updated_at, state.subscription_updated_at),
+        );
+        const isNewerSubscription = or(
+            isNull(users.billing_subscription_created_at),
+            lt(users.billing_subscription_created_at, state.billing_subscription_created_at),
+        );
+
+        let updated: { id: number }[];
+        try {
+            updated = await getDb()
+                .update(users)
+                .set({
+                    subscription_status: state.subscription_status,
+                    paid_through: laterPaidThrough,
+                    billing_customer_id: state.billing_customer_id,
+                    billing_subscription_id: state.billing_subscription_id,
+                    billing_subscription_created_at: state.billing_subscription_created_at,
+                    subscription_cancels_at: state.subscription_cancels_at,
+                    subscription_resumes_at: state.subscription_resumes_at,
+                    subscription_updated_at: state.subscription_updated_at,
+                })
+                .where(
+                    and(
+                        eq(users.id, userId),
+                        or(
+                            and(isTrackedSubscription, isNewerEvent),
+                            and(not(isTrackedSubscription), isNewerSubscription),
+                        ),
+                    ),
+                )
+                .returning({ id: users.id });
+        } catch (error) {
+            // The subscription already belongs to another account; the unique
+            // index is what keeps that true under concurrent deliveries.
+            if (isUniqueViolation(error)) return false;
+            throw error;
+        }
+
+        if (updated.length > 0) return true;
+
+        if (state.paid_through !== null) {
+            await getDb()
+                .update(users)
+                .set({ paid_through: laterPaidThrough })
+                .where(and(eq(users.id, userId), eq(users.billing_subscription_id, state.billing_subscription_id)));
+        }
+
+        return false;
     }
 }

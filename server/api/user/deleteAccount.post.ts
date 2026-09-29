@@ -1,5 +1,6 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { AccountStillSubscribedError } from "~/utils/server/services/interfaces/IUserService";
 
 // Permanently deletes the signed-in user's account and all of their data.
 // Accepts session or device-token auth (App Store guideline 5.1.1(v) requires
@@ -39,7 +40,18 @@ export default defineEventHandler(async (event) => {
 		}
 	}
 
-	await userService.deleteAccount(user.Id);
+	try {
+		await userService.deleteAccount(user.Id);
+	} catch (error) {
+		if (error instanceof AccountStillSubscribedError) {
+			return new ActionResult<string>(
+				false,
+				"Account still subscribed",
+				"Your subscription is still active. Cancel it first, then delete your account.",
+			);
+		}
+		throw error;
+	}
 	await clearUserSession(event);
 
 	return new ActionResult<null>(true, "Account deleted", null);
