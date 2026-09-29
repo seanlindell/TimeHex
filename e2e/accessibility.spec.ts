@@ -89,10 +89,11 @@ test.describe("signed out", () => {
 });
 
 test.describe("signed in", () => {
-	test("the dashboard, the catalog, the timer and the settings scan clean @mobile", async ({ page, nav, api }) => {
+	// Three tests rather than one: thirteen scans in a single body took 27 to
+	// 30 s on the CI runner, which is the whole test timeout (#206).
+	test("the dashboard, its menu and the add-widget dialog scan clean @mobile", async ({ page, nav, api }) => {
 		const suffix = uniqueSuffix();
 		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });
-		await api.createTag({ name: `Tag ${suffix}` });
 		await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, name: `Goal ${suffix}` });
 
 		await nav.open("/dashboard");
@@ -121,6 +122,22 @@ test.describe("signed in", () => {
 		await page.getByRole("button", { name: "Done" }).click();
 		await expectNoViolations(page, "/dashboard with a widget");
 
+		// Dark mode swaps every semantic shade. A fresh account follows the
+		// system scheme, so the browser's media query switches it: no toggle
+		// button whose label changes under the click.
+		await page.emulateMedia({ colorScheme: "dark" });
+		await expect(page.locator("html")).toHaveClass(/dark/);
+		await expectNoViolations(page, "/dashboard in dark mode");
+		await page.emulateMedia({ colorScheme: "light" });
+		await expect(page.locator("html")).not.toHaveClass(/dark/);
+	});
+
+	test("the timer scans clean, idle, running and hovered @mobile", async ({ page, nav, api }) => {
+		const suffix = uniqueSuffix();
+		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });
+
+		await nav.open("/dashboard");
+
 		// axe reads computed styles, so a hovered button is scanned in its hover
 		// colours: Nuxt UI paints a solid button at 75% of its shade while hovered.
 		await page.getByRole("button", { name: "Start" }).hover();
@@ -136,25 +153,34 @@ test.describe("signed in", () => {
 		await expectNoViolations(page, "a hovered error button", "header");
 		await page.getByRole("button", { name: "Stop timer" }).click();
 		await expect(page.getByText("Nothing running")).toBeVisible();
+	});
 
+	test("the catalog and the settings scan clean @mobile", async ({ page, nav, api }) => {
+		const suffix = uniqueSuffix();
+		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });
+		await api.createTag({ name: `Tag ${suffix}` });
+		await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, name: `Goal ${suffix}` });
+
+		// Each scan waits for its own page's heading. Straight after the click
+		// the page before is still on screen, and a scan that starts there reads
+		// the sidebar link halfway through its colour transition.
+		await nav.open("/dashboard");
 		await nav.to("Buckets");
 		await expect(page.getByRole("link", { name: `Edit bucket Bucket ${suffix}` })).toBeVisible();
 		await expectNoViolations(page, "/buckets");
 		await nav.to("Goals");
+		await expect(page.getByRole("heading", { level: 1, name: "Goals" })).toBeAttached();
 		await expectNoViolations(page, "/goals");
 		await nav.to("Tags");
+		await expect(page.getByRole("heading", { level: 1, name: "Tags" })).toBeAttached();
 		await expectNoViolations(page, "/tags");
 		await nav.to("Settings");
+		await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeAttached();
 		await expectNoViolations(page, "/settings");
 
-		// Dark mode swaps every semantic shade. A fresh account follows the
-		// system scheme, so the browser's media query switches it: no toggle
-		// button whose label changes under the click.
 		await page.emulateMedia({ colorScheme: "dark" });
 		await expect(page.locator("html")).toHaveClass(/dark/);
 		await expectNoViolations(page, "/settings in dark mode");
-		await nav.to("Dashboard");
-		await expectNoViolations(page, "/dashboard in dark mode");
 		await page.emulateMedia({ colorScheme: "light" });
 		await expect(page.locator("html")).not.toHaveClass(/dark/);
 	});
