@@ -8,11 +8,11 @@ import Foundation
 
 /// The running flow, as the Dynamic Island and Lock Screen see it.
 ///
-/// There are **no static attributes**. It would be natural to pin the bucket
-/// here, but `flow/replace` can move a running flow to another bucket and
-/// `flow/split` can move its start time, both without ending the session — so
-/// everything the activity draws has to be updatable, and belongs in
-/// `ContentState`.
+/// **Nothing about the flow is a static attribute.** It would be natural to
+/// pin the bucket here, but `flow/replace` can move a running flow to another
+/// bucket and `flow/split` can move its start time, both without ending the
+/// session — so everything the activity draws has to be updatable, and belongs
+/// in `ContentState`.
 ///
 /// `startedAt` is the load-bearing field: the elapsed time is rendered with
 /// SwiftUI's `Text(timerInterval:)`, which counts on its own from that date.
@@ -27,6 +27,13 @@ nonisolated struct FlowActivityAttributes: ActivityAttributes {
         var flowDescription: String?
         var startedAt: Date
     }
+
+    /// When the activity was requested, which is the moment iOS counts its
+    /// eight hours from. It is about the activity rather than the flow — one
+    /// activity carries on through every switch of bucket, so it can be far
+    /// older than the timer it shows — and ActivityKit offers no such date
+    /// itself. Nil on an activity started by a build that didn't record it.
+    var requestedAt: Date?
 }
 
 extension FlowActivityAttributes.ContentState {
