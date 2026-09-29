@@ -78,7 +78,7 @@ struct GoalCompletionWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottomTrailing) {
             if entry.isFromCache {
-                StaleBadge(capturedAt: entry.snapshot.capturedAt)
+                StaleBadge(capturedAt: entry.snapshot.capturedAt(of: .goals))
             }
         }
     }

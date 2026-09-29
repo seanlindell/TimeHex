@@ -24,8 +24,23 @@ nonisolated struct TrackingSnapshot: Codable, Hashable, Sendable {
     var overallPercentage: Double?
     /// Buckets offered as quick-start buttons, already in picker order.
     var quickStartBuckets: [QuickStartBucket]
-    /// When the data was captured, so a stale render can say so.
+    /// When the app last confirmed *anything* with the server.
     var capturedAt: Date
+    /// When each part was last confirmed. The Track tab, the Goals tab and the
+    /// background poll each write one part, so one timestamp can't describe
+    /// both. Nil in a cache written before these existed, and in a snapshot
+    /// built as a whole, where `capturedAt` speaks for both parts. Read them
+    /// through `capturedAt(of:)`.
+    var flowCapturedAt: Date?
+    var goalsCapturedAt: Date?
+
+    /// The parts of a snapshot that are fetched, and so age, separately.
+    nonisolated enum Part: Sendable {
+        /// The flow and the quick-start buckets: what the Current Flow widget draws.
+        case flow
+        /// The goals and the overall percentage: what the Goal Completion widget draws.
+        case goals
+    }
 
     nonisolated struct Flow: Codable, Hashable, Sendable {
         var bucketId: Int?
@@ -61,6 +76,14 @@ nonisolated struct TrackingSnapshot: Codable, Hashable, Sendable {
         capturedAt: .distantPast
     )
 
+    /// When the given part was captured, so a stale render of it can say so.
+    func capturedAt(of part: Part) -> Date {
+        switch part {
+        case .flow: flowCapturedAt ?? capturedAt
+        case .goals: goalsCapturedAt ?? capturedAt
+        }
+    }
+
     /// True once the snapshot is old enough that the widget should say so
     /// rather than presenting it as current.
     func isStale(asOf now: Date = Date(), tolerance: TimeInterval = 60 * 60) -> Bool {
@@ -88,7 +111,9 @@ extension TrackingSnapshot {
             goals: goals.map(Goal.init),
             overallPercentage: overallPercentage,
             quickStartBuckets: orderedBuckets.prefix(quickStartLimit).map(QuickStartBucket.init),
-            capturedAt: capturedAt
+            capturedAt: capturedAt,
+            flowCapturedAt: capturedAt,
+            goalsCapturedAt: capturedAt
         )
     }
 }
@@ -155,17 +180,33 @@ nonisolated struct TrackingSnapshotStore: @unchecked Sendable {
         defaults.set(data, forKey: Self.key)
     }
 
-    /// Updates part of the stored snapshot, keeping the rest.
+    /// Updates one part of the stored snapshot, keeping the rest.
     ///
     /// The app refreshes the flow and the goals on different screens, and
     /// re-fetching the other half just to write a whole snapshot would double
     /// the request count of every tab. `capturedAt` is bumped either way: it
-    /// records when the app last confirmed *anything* with the server, which is
-    /// what the widget's "may be out of date" hint is really asking about.
+    /// records when the app last confirmed *anything* with the server. Only
+    /// the stamp of `part` moves with it; the other part keeps its own, so a
+    /// widget's "may be out of date" hint is about the data that widget draws.
     @discardableResult
-    func merge(now: Date = Date(), _ transform: (inout TrackingSnapshot) -> Void) -> TrackingSnapshot {
-        var snapshot = load() ?? .empty
+    func merge(
+        _ part: TrackingSnapshot.Part,
+        now: Date = Date(),
+        _ transform: (inout TrackingSnapshot) -> Void
+    ) -> TrackingSnapshot {
+        var snapshot = TrackingSnapshot.empty
+        if let stored = load() {
+            snapshot = stored
+            // Pinned before `capturedAt` moves: for a part with no stamp of
+            // its own, the old `capturedAt` is the latest it can have been read.
+            snapshot.flowCapturedAt = stored.capturedAt(of: .flow)
+            snapshot.goalsCapturedAt = stored.capturedAt(of: .goals)
+        }
         transform(&snapshot)
+        switch part {
+        case .flow: snapshot.flowCapturedAt = now
+        case .goals: snapshot.goalsCapturedAt = now
+        }
         snapshot.capturedAt = now
         save(snapshot)
         return snapshot
