@@ -18,8 +18,12 @@ test.describe("manual entries and the entry query", () => {
 		await page.getByRole("button", { name: "Save" }).click();
 
 		// Saving goes back to the query page; a query on the description finds it.
+		// The URL changes before the entry form has unmounted, so wait for the
+		// query page's own heading, or the fill lands in the form that is leaving.
 		await page.waitForURL("**/entryquery");
+		await expect(page.getByRole("heading", { name: "Entry Query" })).toBeVisible();
 		await page.getByLabel("Description").fill(description);
+		await expect(page.getByLabel("Description")).toHaveValue(description);
 		await page.getByRole("button", { name: "Query" }).click();
 
 		await expect(page.getByText("Query Results")).toBeVisible();

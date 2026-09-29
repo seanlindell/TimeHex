@@ -1,5 +1,5 @@
 <template>
-  <div class="sticky top-0 z-10 py-2 px-2 w-full flex items-center justify-between border-b" style="background-color: var(--ui-bg);">
+  <header class="sticky top-0 z-10 py-2 px-2 w-full flex items-center justify-between border-b" style="background-color: var(--ui-bg);">
     <div>
       <CurrentFlow />
     </div>
@@ -8,13 +8,13 @@
       <ColorModeButton class="md:block hidden" />
       <UPopover v-model:open="isOpen">
         <UButton color="neutral" variant="subtle" aria-label="Account menu">
-          <Icon name="i-heroicons:user-circle" size="35" />
+          <Icon name="i-heroicons:user-circle" size="35" aria-hidden="true" />
         </UButton>
 
         <template #content>
           <div class="flex flex-col gap-2 p-5 min-w-80">
             <div class="text-lg text-center">{{ user?.username }}</div>
-            <div class="md:hidden flex flex-col gap-3">
+            <nav aria-label="Main" class="md:hidden flex flex-col gap-3">
               <UButton block size="xl" class="cursor-pointer" to="/dashboard" icon="heroicons:presentation-chart-bar-solid">Dashboard</UButton>
               <UButton block size="xl" class="cursor-pointer" to="/buckets" icon="heroicons:archive-box-solid">Buckets</UButton>
               <UButton block size="xl" class="cursor-pointer" to="/goals" icon="heroicons:chart-bar-solid">Goals</UButton>
@@ -23,7 +23,7 @@
               <UButton block size="xl" class="cursor-pointer" :to="daySummaryLink" icon="heroicons:sun-solid">Day Summary</UButton>
               <UButton block size="xl" class="cursor-pointer" to="/monthreport" icon="heroicons:calendar-days-solid">Month Report</UButton>
               <hr>
-            </div>
+            </nav>
             <UButton block size="xl" class="cursor-pointer" to="/settings" icon="heroicons:cog-6-tooth-solid">Settings</UButton>
             <UButton block size="xl" class="cursor-pointer" icon="heroicons:power-solid" @click.prevent="logout">Logout</UButton>
           </div>
@@ -34,7 +34,7 @@
     <div v-else>
       <UButton class="cursor-pointer" to="/login">Login</UButton>
     </div>
-  </div>
+  </header>
 </template>
 
 <script lang="ts" setup>

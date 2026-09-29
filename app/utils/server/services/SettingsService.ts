@@ -11,6 +11,7 @@ import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRe
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
+import { isDayCompletionStyle } from "~~/shared/utils/dayCompletionStyle";
 
 interface SettingsServiceDependencies {
   settingsRepository: ISettingsRepository;
@@ -44,6 +45,7 @@ export class SettingsService implements ISettingsService {
             TimezoneId: settings.timezone_id,
             EntryFillType: settings.entry_fill_type,
             GoalPercentageCalculationType: settings.goal_percentage_calculation_type,
+            DayCompletionStyle: settings.day_completion_style,
         };
     }
 
@@ -53,12 +55,17 @@ export class SettingsService implements ISettingsService {
             return { Success: false, Message: "Email already in use", MarkEmailVerified: false };
         }
 
+        if (input.dayCompletionStyle !== undefined && !isDayCompletionStyle(input.dayCompletionStyle)) {
+            return { Success: false, Message: "Unknown day completion style", MarkEmailVerified: false };
+        }
+
         const previousSettings = await this.settingsRepository.getSettingsByUserId(currentUser.id);
 
         await this.settingsRepository.updateSettings(currentUser.id, {
             timezone_id: input.timeZoneId,
             entry_fill_type: input.entryFillType,
             goal_percentage_calculation_type: input.percentageCalculationType,
+            day_completion_style: input.dayCompletionStyle,
         });
 
         const markEmailVerified = currentUser.emailVerified && currentUser.email === input.email;

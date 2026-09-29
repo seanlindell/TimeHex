@@ -12,7 +12,7 @@ test.describe("buckets", () => {
 
 		await nav.open("/dashboard");
 		await nav.to("Buckets");
-		await page.getByRole("button", { name: "Create bucket" }).click();
+		await page.getByRole("link", { name: "Create bucket" }).click();
 		await expect(page.getByText("Create Bucket")).toBeVisible();
 
 		await page.getByLabel("Name").fill(`Bucket ${suffix}`);
@@ -38,7 +38,7 @@ test.describe("buckets", () => {
 
 	test("an invalid code is rejected on the form before anything is sent", async ({ page, nav }) => {
 		await nav.open("/buckets");
-		await page.getByRole("button", { name: "Create bucket" }).click();
+		await page.getByRole("link", { name: "Create bucket" }).click();
 
 		await page.getByLabel("Name").fill(`Bucket ${uniqueSuffix()}`);
 		await page.getByLabel("Code").fill("no");
@@ -57,7 +57,7 @@ test.describe("tags", () => {
 
 		await nav.open("/dashboard");
 		await nav.to("Tags");
-		await page.getByRole("button", { name: "Create tag" }).click();
+		await page.getByRole("link", { name: "Create tag" }).click();
 		await expect(page.getByText("Create Tag")).toBeVisible();
 
 		await page.getByLabel("Name").fill(`Tag ${suffix}`);
@@ -84,7 +84,7 @@ test.describe("goals", () => {
 
 		await nav.open("/dashboard");
 		await nav.to("Goals");
-		await page.getByRole("button", { name: "Create goal" }).click();
+		await page.getByRole("link", { name: "Create goal" }).click();
 		await expect(page.getByText("Create Goal")).toBeVisible();
 
 		await page.getByLabel("Goal Name").fill(`Goal ${suffix}`);

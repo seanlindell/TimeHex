@@ -1,3 +1,26 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+/*
+ * Contrast (#168). Nuxt UI paints `primary`, `error` and `warning` with the
+ * 500 shade in light mode, and white text on them falls short of WCAG AA
+ * (emerald-500 is 2.5:1, red-500 is 3.8:1). The 700/800 shades clear 4.5:1
+ * as a button background under white text, as text on white, as the text
+ * of a subtle (tinted) alert, and as an outline button's text over its
+ * hover tint. Solid-button hover is handled in app.config.ts.
+ *
+ * Dark mode uses emerald-500, the brand green the app always had there.
+ * Restated on purpose: these rules sit outside Nuxt UI's `@layer theme`, so
+ * the `:root` rule alone would beat the layered `.dark` rule.
+ */
+:root {
+	--ui-primary: var(--ui-color-primary-700);
+	--ui-error: var(--ui-color-error-700);
+	--ui-warning: var(--ui-color-warning-800);
+}
+
+.dark {
+	--ui-primary: var(--ui-color-primary-500);
+	--ui-error: var(--ui-color-error-400);
+	--ui-warning: var(--ui-color-warning-400);
+}

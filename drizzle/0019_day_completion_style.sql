@@ -1,0 +1,2 @@
+CREATE TYPE "public"."day_completion_style" AS ENUM('dot', 'corner_dot', 'bar', 'blocks', 'ticks', 'underline', 'top_stripe', 'left_rail', 'tint', 'tint_border', 'colored_text');--> statement-breakpoint
+ALTER TABLE "settings" ADD COLUMN "day_completion_style" "day_completion_style" DEFAULT 'dot' NOT NULL;
