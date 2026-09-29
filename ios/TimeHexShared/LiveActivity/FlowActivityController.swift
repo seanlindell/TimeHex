@@ -5,6 +5,7 @@
 
 import ActivityKit
 import Foundation
+import os
 
 /// Starts, updates, and ends the running flow's Live Activity.
 ///
@@ -36,7 +37,32 @@ import Foundation
 /// `pushType: .token` with a server-side APNs sender is still the real fix —
 /// the server knows the moment a flow changes — and is the one piece of this
 /// that needs backend work; it is noted as follow-up in the roadmap.
+///
+/// ### Tracking that outlives its activity
+///
+/// iOS ends every Live Activity eight hours after it was requested. The clock
+/// is the activity's, not the flow's: a switch of bucket updates the activity
+/// in place, so a day of back-to-back flows is one activity, and it ends in
+/// the middle of a flow whose own timer may read twenty minutes. The island
+/// lets go of an ended activity at once, but its card stays on the Lock Screen
+/// for up to four more hours, and stays in `Activity.activities`, in a state
+/// that ignores every update. Two rules keep that from being what the user
+/// looks at:
+///
+/// - **Renewal.** Once an activity is `renewalAge` old, the next sync that is
+///   allowed to start one replaces it, so the clock starts again long before
+///   it runs out.
+/// - **Replacement.** An activity that has ended all the same is replaced
+///   rather than updated.
+///
+/// Both need the right to start an activity, which a background run doesn't
+/// have. There an old activity is updated as before, and an ended card stays
+/// for as long as it still describes the flow — its timer counts on, and its
+/// buttons are intents that may do the replacing — and is dismissed once it
+/// doesn't.
 nonisolated enum FlowActivityController {
+    typealias Content = ActivityContent<FlowActivityAttributes.ContentState>
+
     /// How long an activity's content is presented as current. Every sync
     /// pushes the date out again, so this only bites when neither the app nor
     /// the background poll has looked at the flow for an hour.
@@ -47,9 +73,21 @@ nonisolated enum FlowActivityController {
         ActivityAuthorizationInfo().areActivitiesEnabled
     }
 
-    private static var running: [Activity<FlowActivityAttributes>] {
+    /// How old an activity gets before a sync replaces it with a new one. Half
+    /// the system's eight hours: renewing is only possible while the app is in
+    /// the foreground or an intent runs, so the window it has to land in
+    /// should be as long as the life it buys.
+    static let renewalAge: TimeInterval = 4 * 60 * 60
+
+    private static var showing: [Activity<FlowActivityAttributes>] {
         Activity<FlowActivityAttributes>.activities
     }
+
+    /// Held while a sync reads the activities and decides, which includes
+    /// starting one. Syncs arrive from the app, from intents and from the
+    /// background poll, on different threads, and two that both found the
+    /// same old activity would each start its replacement.
+    private static let deciding = NSLock()
 
     /// Makes the Live Activity match `flow`: starts one, updates the running
     /// one, or ends it when `flow` is nil — and arms or disarms the background
@@ -57,50 +95,148 @@ nonisolated enum FlowActivityController {
     static func sync(with flow: TrackingSnapshot.Flow?, asOf now: Date = Date()) async {
         defer { FlowRefreshTask.reconcile(asOf: now) }
 
+        var started = false
+        let (found, steps) = deciding.withLock {
+            let found = showing
+            let steps = plan(found, with: flow, asOf: now) { content in
+                started = start(content, at: now)
+                return started
+            }
+            return (found, steps)
+        }
+
+        let summary = found.map { "\($0.activityState), \(Int($0.age(asOf: now) / 60)) min old" }
+        log.notice("""
+        sync: flow \(flow == nil ? "stopped" : "running", privacy: .public); \
+        found [\(summary.joined(separator: "; "), privacy: .public)]; \
+        started \(started, privacy: .public), updating \(steps.update != nil, privacy: .public), \
+        dismissing \(steps.dismiss.count, privacy: .public)
+        """)
+        await steps.run()
+    }
+
+    /// One line per sync, readable in Console without a debugger: a card that
+    /// has stopped following the flow is an hours-later, on-a-device kind of
+    /// fault, and what the sync found and did is the evidence for it.
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "TimeHex", category: "live-activity")
+
+    /// What is left to do once a sync has decided: the one activity to update,
+    /// and the ones to take off the screen.
+    nonisolated struct Steps {
+        var update: (activity: any FlowActivityHandle, content: Content)?
+        var dismiss: [any FlowActivityHandle] = []
+
+        /// `.immediate` takes a card off the Lock Screen too, rather than
+        /// leaving its final frame there, and works on an activity that has
+        /// already ended.
+        func run() async {
+            if let update {
+                await update.activity.update(update.content)
+            }
+            for activity in dismiss {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+
+    /// The rules of `sync(with:)`, over activities and a way to start one that
+    /// the caller supplies: ActivityKit starts nothing in a test host, and
+    /// these are the rules a test has to be able to hold still.
+    static func plan(
+        _ showing: [any FlowActivityHandle],
+        with flow: TrackingSnapshot.Flow?,
+        asOf now: Date,
+        start: (Content) -> Bool
+    ) -> Steps {
         guard let flow else {
-            await endAll()
-            return
+            return Steps(dismiss: showing)
         }
 
         let content = ActivityContent(
             state: FlowActivityAttributes.ContentState(flow),
             staleDate: now.addingTimeInterval(staleTolerance)
         )
+        // The youngest, so that a sync which follows a renewal settles on the
+        // activity the renewal started, whatever order ActivityKit lists them.
+        let current = showing
+            .filter(\.activityState.takesUpdates)
+            .min { $0.age(asOf: now) < $1.age(asOf: now) }
 
-        if let activity = running.first {
-            await activity.update(content)
-            // Defensive: two activities can only appear if a request raced an
-            // existing one, and a duplicate island entry is worse than none.
-            for extra in running.dropFirst() {
-                await extra.end(nil, dismissalPolicy: .immediate)
-            }
-            return
+        // A new activity is wanted when nothing showing takes an update, and
+        // when what does is old enough to renew. The others are dismissed
+        // only once it has started, so a start that is refused costs nothing.
+        let isDue = current.map { $0.age(asOf: now) >= renewalAge } ?? true
+        if isDue, start(content) {
+            return Steps(dismiss: showing)
         }
 
-        guard isEnabled else { return }
+        guard let current else {
+            // Only ended cards, and nothing to replace them with.
+            return Steps(dismiss: showing.filter { $0.content.state != content.state })
+        }
+
+        // Dismissed beside it: ended cards, and defensively any second
+        // activity, since a duplicate island entry is worse than none.
+        return Steps(update: (current, content), dismiss: showing.filter { $0 !== current })
+    }
+
+    /// Ends every TimeHex activity immediately: once the flow is stopped there
+    /// is nothing left to say, and a lingering card reads as "still tracking".
+    static func end() async {
+        await Steps(dismiss: showing).run()
+        FlowRefreshTask.reconcile()
+    }
+
+    private static func start(_ content: Content, at now: Date) -> Bool {
+        guard isEnabled else { return false }
         // Throws in a widget-extension process (only an app may start one),
         // from a background run (`ActivityAuthorizationError.visibility`: the
         // app has to be in the foreground or running a `LiveActivityIntent`),
         // and when the user has hit the system's activity limit. None is worth
         // failing a flow start over.
-        _ = try? Activity.request(
-            attributes: FlowActivityAttributes(),
+        let activity = try? Activity.request(
+            attributes: FlowActivityAttributes(requestedAt: now),
             content: content,
             pushType: nil
         )
+        return activity != nil
     }
+}
 
-    /// Ends every TimeHex activity immediately, rather than leaving the final
-    /// frame on the Lock Screen: once the flow is stopped there is nothing left
-    /// to say, and a lingering card reads as "still tracking".
-    static func end() async {
-        await endAll()
-        FlowRefreshTask.reconcile()
+/// What `FlowActivityController` asks of an activity. `Activity` is the one
+/// implementation in the app; the tests bring their own.
+nonisolated protocol FlowActivityHandle: AnyObject {
+    var activityState: ActivityState { get }
+    /// When it was requested; see `FlowActivityAttributes.requestedAt`.
+    var requestedAt: Date? { get }
+    var content: FlowActivityController.Content { get }
+
+    func update(_ content: FlowActivityController.Content) async
+    func end(_ content: FlowActivityController.Content?, dismissalPolicy: ActivityUIDismissalPolicy) async
+}
+
+nonisolated extension Activity: FlowActivityHandle where Attributes == FlowActivityAttributes {
+    var requestedAt: Date? {
+        attributes.requestedAt
     }
+}
 
-    private static func endAll() async {
-        for activity in running {
-            await activity.end(nil, dismissalPolicy: .immediate)
+nonisolated extension FlowActivityHandle {
+    /// An activity that didn't record when it was requested counts as the
+    /// oldest there is: it may be any age up to the system's limit.
+    func age(asOf now: Date) -> TimeInterval {
+        now.timeIntervalSince(requestedAt ?? .distantPast)
+    }
+}
+
+nonisolated extension ActivityState {
+    /// Whether an activity in this state still shows what it is sent. An ended
+    /// one is still on the Lock Screen — after the eight-hour limit, for up to
+    /// four hours — but "won't update its content anymore".
+    var takesUpdates: Bool {
+        switch self {
+        case .ended, .dismissed: false
+        default: true
         }
     }
 }
