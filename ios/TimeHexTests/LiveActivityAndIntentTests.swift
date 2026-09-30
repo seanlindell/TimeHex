@@ -205,6 +205,18 @@ struct FlowPublishTests {
         #expect(store.load()?.goals.isEmpty == false)
     }
 
+    @Test("A flow read on its own does not make the cached goals look newer")
+    func flowReadLeavesTheGoalsTimestampAlone() async throws {
+        let goalsRead = Date(timeIntervalSince1970: 1_770_100_000)
+        store.merge(.goals, now: goalsRead) { $0.overallPercentage = 10 }
+
+        await TrackingSync.publish(flow: flow, store: store)
+
+        let loaded = try #require(store.load())
+        #expect(loaded.capturedAt(of: .goals) == goalsRead)
+        #expect(loaded.capturedAt(of: .flow) > goalsRead)
+    }
+
     @Test("The background read asks for the flow alone and caches it")
     func refreshFlowCachesTheRead() async {
         let api = StubbedAPI { request, _ in

@@ -47,7 +47,7 @@ nonisolated enum TrackingSync {
         orderedBuckets: [Bucket],
         store: TrackingSnapshotStore = TrackingSnapshotStore()
     ) async {
-        store.merge {
+        store.merge(.flow) {
             $0.flow = flow
             $0.quickStartBuckets = orderedBuckets.prefix(quickStartLimit).map(TrackingSnapshot.QuickStartBucket.init)
         }
@@ -65,7 +65,7 @@ nonisolated enum TrackingSync {
     @discardableResult
     static func publish(flow: TrackingSnapshot.Flow?, store: TrackingSnapshotStore = TrackingSnapshotStore()) async -> Bool {
         let changed = store.load()?.flow != flow
-        store.merge { $0.flow = flow }
+        store.merge(.flow) { $0.flow = flow }
         await FlowActivityController.sync(with: flow)
         if changed {
             reloadWidgets()
@@ -88,7 +88,7 @@ nonisolated enum TrackingSync {
         overallPercentage: Double?,
         store: TrackingSnapshotStore = TrackingSnapshotStore()
     ) {
-        store.merge {
+        store.merge(.goals) {
             $0.goals = goals.map(TrackingSnapshot.Goal.init)
             // Only overwritten when the (best-effort) percentage request
             // actually returned; a failed one shouldn't blank the ring.

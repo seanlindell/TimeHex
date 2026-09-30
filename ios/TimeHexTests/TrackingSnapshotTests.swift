@@ -103,7 +103,7 @@ struct TrackingSnapshotTests {
         let store = store()
         store.save(.preview)
 
-        store.merge { $0.flow = nil }
+        store.merge(.flow) { $0.flow = nil }
 
         let loaded = try #require(store.load())
         #expect(loaded.flow == nil)
@@ -114,7 +114,7 @@ struct TrackingSnapshotTests {
     @Test("Merging into an empty store starts from the empty snapshot")
     func mergeWithoutExistingSnapshot() throws {
         let store = store()
-        store.merge { $0.overallPercentage = 42 }
+        store.merge(.goals) { $0.overallPercentage = 42 }
 
         let loaded = try #require(store.load())
         #expect(loaded.overallPercentage == 42)
@@ -126,9 +126,69 @@ struct TrackingSnapshotTests {
         let store = store()
         let now = Date(timeIntervalSince1970: 1_770_100_000)
 
-        store.merge(now: now) { $0.overallPercentage = 10 }
+        store.merge(.goals, now: now) { $0.overallPercentage = 10 }
 
         #expect(try #require(store.load()).capturedAt == now)
+    }
+
+    /// The background poll confirms the flow every few minutes for hours. The
+    /// Goal Completion widget's badge must keep saying how old the goals are.
+    @Test("Merging one part leaves the other part's timestamp alone")
+    func mergeStampsOnlyItsPart() throws {
+        let store = store()
+        let goalsRead = Date(timeIntervalSince1970: 1_770_100_000)
+        let flowRead = goalsRead.addingTimeInterval(60 * 60)
+
+        store.merge(.goals, now: goalsRead) { $0.overallPercentage = 10 }
+        store.merge(.flow, now: flowRead) { $0.flow = nil }
+
+        let loaded = try #require(store.load())
+        #expect(loaded.capturedAt(of: .goals) == goalsRead)
+        #expect(loaded.capturedAt(of: .flow) == flowRead)
+        #expect(loaded.capturedAt == flowRead)
+    }
+
+    @Test("A snapshot fetched whole stamps both parts")
+    func wholeSnapshotStampsBothParts() {
+        let fetched = Date(timeIntervalSince1970: 1_770_100_000)
+        let snapshot = TrackingSnapshot(
+            flow: flow(),
+            goals: [],
+            overallPercentage: nil,
+            orderedBuckets: [],
+            capturedAt: fetched
+        )
+
+        #expect(snapshot.flowCapturedAt == fetched)
+        #expect(snapshot.goalsCapturedAt == fetched)
+    }
+
+    /// A cache written by the version before the per-part stamps is still on
+    /// the phone after the update, and must not read as "no cache".
+    @Test("A cache without the per-part timestamps still decodes, and speaks for both parts")
+    func cacheWithoutPartStampsDecodes() throws {
+        let written = Date(timeIntervalSince1970: 1_770_100_000)
+        let json = #"{"goals":[],"quickStartBuckets":[],"capturedAt":\#(written.timeIntervalSinceReferenceDate)}"#
+
+        let decoded = try JSONDecoder().decode(TrackingSnapshot.self, from: Data(json.utf8))
+
+        #expect(decoded.flowCapturedAt == nil)
+        #expect(decoded.goalsCapturedAt == nil)
+        #expect(decoded.capturedAt(of: .flow) == written)
+        #expect(decoded.capturedAt(of: .goals) == written)
+    }
+
+    @Test("Merging into a cache without the per-part timestamps keeps its age for the other part")
+    func mergeIntoCacheWithoutPartStamps() throws {
+        let store = store()
+        let written = Date(timeIntervalSince1970: 1_770_100_000)
+        var old = TrackingSnapshot.preview
+        old.capturedAt = written
+        store.save(old)
+
+        store.merge(.flow, now: written.addingTimeInterval(60 * 60)) { $0.flow = nil }
+
+        #expect(try #require(store.load()).capturedAt(of: .goals) == written)
     }
 
     @Test("Signing out leaves nothing behind")

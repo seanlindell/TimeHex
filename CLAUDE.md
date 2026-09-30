@@ -459,7 +459,7 @@ Before handing a pull request to the user for review, get an independent review 
 
 The procedure is the **`review-loop` skill** (`/review-loop` in Claude Code, `$review-loop` in Codex; see *Skills* below). In short:
 
-- **Anthropic models** (Claude Code, Claude Opus/Sonnet/Haiku, Claude inside Jean) request the review from the **newest Sol-class Codex model** — currently **GPT-6 Sol**: `codex review -c model="gpt-6-sol" --base <sha>`. The binary is at `~/.local/bin/codex` on this machine (or `codex` on `PATH`); a pass takes roughly 10–18 minutes, longer than the Bash tool cap, so run it detached and poll its log.
+- **Anthropic models** (Claude Code, Claude Opus/Sonnet/Haiku, Claude inside Jean) request the review from the **newest Sol-class Codex model**, whichever version that is when the review runs: `codex review -c model="<newest Sol slug>" --base <sha>`. No version is named here on purpose. Take the slug from the live catalog (`codex debug models`), not from `~/.codex/models_cache.json`, which can be out of date. The binary is at `~/.local/bin/codex` on this machine (or `codex` on `PATH`); a pass takes roughly 10–18 minutes, longer than the Bash tool cap, so run it detached and poll its log.
 - **OpenAI models** (Codex, GPT) request the review from **Claude Opus 5** — `claude -p --model claude-opus-5 --permission-mode plan`, or the newest available Opus model if that exact version is unavailable.
 - `<sha>` is `git merge-base HEAD origin/main` after `git fetch origin main`, **never** `main`: local `main` has been behind the branch's real base before, and a review against it reports other people's work as yours.
 
