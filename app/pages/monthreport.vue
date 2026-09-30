@@ -17,7 +17,8 @@
           </svg>
         </button>
         
-        <h2 class="text-5xl font-semibold flex items-center flex-col text-center">
+        <!-- Smaller below md: at 48px "September" plus the two arrows is wider than a phone, and the row cannot wrap a word. -->
+        <h2 class="text-3xl md:text-5xl font-semibold flex items-center flex-col text-center">
           {{ monthNames[(currentMonth - 1)] }} {{ currentYear }}
         </h2>
         

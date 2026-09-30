@@ -11,7 +11,8 @@
 				</svg>
 			</button>
 			
-			<h1 class="text-5xl font-semibold flex items-center flex-col text-center">
+			<!-- Smaller below md: at 48px "Wednesday," plus the two arrows is wider than a phone, and the row cannot wrap a word. -->
+			<h1 class="text-3xl md:text-5xl font-semibold flex items-center flex-col text-center">
 				{{ fomattedDate }}
 			</h1>
 			
@@ -81,15 +82,25 @@
 				"
 				class="p-5"
 			>
-				<ChartsDurationDonutChart
-					:categories="chartCategories"
-					:size="doughnutSize"
-					:arc-width="40"
-				>
-					<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
-						Buckets
-					</div>
-				</ChartsDurationDonutChart>
+				<!--
+					Client-only: `doughnutSize` reads the window, which the server does not
+					have, so the server would paint the desktop size and production hydration
+					keeps a mismatched inline width — on a phone that is wider than the screen.
+				-->
+				<ClientOnly>
+					<ChartsDurationDonutChart
+						:categories="chartCategories"
+						:size="doughnutSize"
+						:arc-width="40"
+					>
+						<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
+							Buckets
+						</div>
+					</ChartsDurationDonutChart>
+					<template #fallback>
+						<div :style="{ height: `${doughnutSize}px` }" />
+					</template>
+				</ClientOnly>
 			</div>
 			<ClientOnly>
 				<EntryList :date="dateString" />
