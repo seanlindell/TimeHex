@@ -44,14 +44,14 @@
 								<div class="flex gap-1 items-center">
 									<div class="font-bold text-center">Min:</div>
 									<InputDuration v-if="range.Minimum !== null" v-model="range.Minimum" type="number" />
-									<UButton v-if="range.Minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" aria-label="Set a minimum" @click="(range.Minimum = 0)" />
-									<UButton v-if="range.Minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" aria-label="Remove the minimum" @click="(range.Minimum = null)" />
+									<UButton v-if="range.Minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a minimum" @click="(range.Minimum = 0)" />
+									<UButton v-if="range.Minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the minimum" @click="(range.Minimum = null)" />
 								</div>
 								<div class="flex gap-1 items-center">
 									<div class="font-bold text-center">Max:</div>
 									<InputDuration v-if="range.Maximum !== null" v-model="range.Maximum" type="number" />
-									<UButton v-if="range.Maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-heroicons:plus" aria-label="Set a maximum" @click="(range.Maximum = 0)"/>
-									<UButton v-if="range.Maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-heroicons:x-mark" size="xl" aria-label="Remove the maximum" @click="(range.Maximum = null)"/>
+									<UButton v-if="range.Maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a maximum" @click="(range.Maximum = 0)"/>
+									<UButton v-if="range.Maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the maximum" @click="(range.Maximum = null)"/>
 								</div>
 							</div>
 						</div>

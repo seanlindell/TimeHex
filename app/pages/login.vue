@@ -6,7 +6,7 @@
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
 				<div class="flex justify-center gap-3 mt-3">
-					<UIcon name="mingcute:user-security-line" size="48" aria-hidden="true" />
+					<UIcon name="i-lucide-shield-user" size="48" aria-hidden="true" />
 				</div>
 				<div class="flex justify-center gap-3 mb-6">
 					<h2 class="text-4xl font-bold">Login</h2>
@@ -20,7 +20,7 @@
 					</UFormField>
 					<UCheckbox v-model="rememberMe" class="self-center" label="Remember me" />
 					<div v-if="signInError !== null" class="my-4" role="alert">
-						<UAlert title="Login Error" icon="mingcute:warning-line" :description="signInError ?? ''" color="error" variant="subtle" />
+						<UAlert title="Login Error" icon="i-lucide-triangle-alert" :description="signInError ?? ''" color="error" variant="subtle" />
 					</div>
 					<UButton size="xl" block class="cursor-pointer" type="submit">Login</UButton>
 					<div v-if="providers.Google || providers.Apple" class="text-center text-sm">or</div>

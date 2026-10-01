@@ -12,9 +12,7 @@
           aria-label="Previous month"
           @click="previousMonth"
         >
-          <svg class="w-12 h-12" fill="none" aria-hidden="true" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M15 19l-7-7 7-7" />
-          </svg>
+          <Icon name="i-lucide-chevron-left" size="48" class="block" aria-hidden="true" />
         </button>
         
         <!-- Smaller below md: at 48px "September" plus the two arrows is wider than a phone, and the row cannot wrap a word. -->
@@ -27,9 +25,7 @@
           aria-label="Next month"
           @click="nextMonth"
         >
-          <svg class="w-12 h-12" fill="none" aria-hidden="true" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M9 5l7 7-7 7" />
-          </svg>
+          <Icon name="i-lucide-chevron-right" size="48" class="block" aria-hidden="true" />
         </button>
       </div>
 

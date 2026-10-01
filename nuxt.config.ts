@@ -24,6 +24,15 @@ export default defineNuxtConfig({
 		"@nuxtjs/turnstile",
 	],
 	css: ["~/assets/css/main.css"],
+	icon: {
+		// Every icon comes from the locally installed Lucide collection
+		// (@iconify-json/lucide). The ones the source names are compiled into
+		// the client bundle, the rest (Nuxt UI's defaults) are served by this
+		// server, and nothing falls back to api.iconify.design — a self-hosted
+		// or offline instance must not need it.
+		clientBundle: { scan: true },
+		fallbackToApi: false,
+	},
 	routeRules: {
 		// The Custom Query page became Entry Query; keep old bookmarks working.
 		"/customquery": { redirect: "/entryquery" },

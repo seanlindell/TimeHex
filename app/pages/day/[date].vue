@@ -6,9 +6,7 @@
 				aria-label="Previous day"
 				@click="previousDay"
 			>
-				<svg class="w-12 h-12" fill="none" aria-hidden="true" stroke="currentColor" viewBox="0 0 24 24">
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M15 19l-7-7 7-7" />
-				</svg>
+				<Icon name="i-lucide-chevron-left" size="48" class="block" aria-hidden="true" />
 			</button>
 			
 			<!-- Smaller below md: at 48px "Wednesday," plus the two arrows is wider than a phone, and the row cannot wrap a word. -->
@@ -21,14 +19,12 @@
 				aria-label="Next day"
 				@click="nextDay"
 			>
-				<svg class="w-12 h-12" fill="none" aria-hidden="true" stroke="currentColor" viewBox="0 0 24 24">
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M9 5l7 7-7 7" />
-				</svg>
+				<Icon name="i-lucide-chevron-right" size="48" class="block" aria-hidden="true" />
 			</button>
 		</div>
 		<div class="flex justify-center p-3">
 			<UPopover>
-					<UButton class="cursor-pointer" label="Calendar" size="xl" color="neutral" variant="subtle" icon="i-heroicons:calendar" />
+					<UButton class="cursor-pointer" label="Calendar" size="xl" color="neutral" variant="subtle" icon="i-lucide-calendar" />
 					<template #content>
 						<div class="w-80 p-5">
 							<!-- @vue-ignore -->
@@ -49,7 +45,7 @@
 					size="xl"
 					color="neutral"
 					variant="subtle"
-					icon="i-heroicons:adjustments-horizontal"
+					icon="i-lucide-sliders-horizontal"
 				/>
 			</div>
 			<div class="flex flex-col md:flex-row items-center justify-center py-4 gap-20">

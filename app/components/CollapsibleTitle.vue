@@ -9,7 +9,7 @@
 		>
 			<slot />
 			<UIcon
-				name="i-heroicons:chevron-down"
+				name="i-lucide-chevron-down"
 				class="size-9 shrink-0 transition-transform duration-300 motion-reduce:transition-none"
 				:class="open ? 'rotate-180' : 'rotate-0'"
 				aria-hidden="true"

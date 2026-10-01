@@ -5,7 +5,7 @@
 			<div class="flex gap-2">
 				<UButton
 					v-if="editMode"
-					icon="i-heroicons:plus"
+					icon="i-lucide-plus"
 					color="neutral"
 					variant="outline"
 					class="cursor-pointer"
@@ -15,7 +15,7 @@
 				</UButton>
 				<UButton
 					:variant="editMode ? 'solid' : 'outline'"
-					:icon="editMode ? 'i-heroicons:check' : 'i-heroicons:pencil-square'"
+					:icon="editMode ? 'i-lucide-check' : 'i-lucide-square-pen'"
 					class="cursor-pointer"
 					@click="toggleEdit"
 				>

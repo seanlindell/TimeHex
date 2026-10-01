@@ -6,7 +6,7 @@
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
 				<div class="flex justify-center gap-3 mt-3">
-					<UIcon name="mingcute:user-security-line" size="48" aria-hidden="true" />
+					<UIcon name="i-lucide-shield-user" size="48" aria-hidden="true" />
 				</div>
 				<div class="flex justify-center gap-3 mb-6">
 					<h2 class="text-4xl font-bold">Reset Password</h2>
@@ -22,7 +22,7 @@
 						<NuxtTurnstile v-model="turnstileToken" />
 					</div>
 					<div v-if="resetError !== null" class="my-4" role="alert">
-						<UAlert title="Reset Error" icon="mingcute:warning-line" :description="resetError ?? ''" color="error" variant="subtle" />
+						<UAlert title="Reset Error" icon="i-lucide-triangle-alert" :description="resetError ?? ''" color="error" variant="subtle" />
 					</div>
 					<UButton size="xl" block class="cursor-pointer" :loading="submitting" type="submit">Password Reset</UButton>
 				</form>

@@ -10,7 +10,7 @@
 					</div>
 
 					<div class="flex gap-4 justify-end items-center">
-						<Icon :style="{color: tag.Color}" name="i-heroicons:tag-solid" :size="iconSize" aria-hidden="true" />
+						<Icon :style="{color: tag.Color}" name="i-lucide-tag" :size="iconSize" aria-hidden="true" />
 					</div>
 				</div>
 			</NuxtLink>

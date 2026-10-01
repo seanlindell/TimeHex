@@ -28,7 +28,7 @@
 						<span v-for="tag in formState.tags" :key="tag">
 							<div :style="{ color: getTagValue(tag)?.Color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl text-center hover:bg-elevated cursor-pointer">
 								{{ getTagValue(tag)?.Name ?? "" }}
-								<Icon :style="{color: getTagValue(tag)?.Color ?? '#FFFFFF'}" class="cursor-pointer" name="i-heroicons:tag-solid" :size="22" />
+								<Icon :style="{color: getTagValue(tag)?.Color ?? '#FFFFFF'}" class="cursor-pointer" name="i-lucide-tag" :size="22" />
 							</div>
 						</span>
 					</div>

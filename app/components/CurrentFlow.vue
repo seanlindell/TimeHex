@@ -21,20 +21,20 @@
 								:key="tag.Id"
 								class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
 								:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-							><Icon name="i-heroicons:tag-solid" class="shrink-0" />{{ tag.Code }}</span>
+							><Icon name="i-lucide-tag" class="shrink-0" />{{ tag.Code }}</span>
 						</button>
 					</div>
 				</div>
 
 				<div class="flex gap-1 items-center shrink-0">
-					<UButton color="error" icon="i-heroicons:stop-solid" class="cursor-pointer" aria-label="Stop timer" :loading="pending" @click="stopFlow">
+					<UButton color="error" icon="i-lucide-circle-stop" class="cursor-pointer" aria-label="Stop timer" :loading="pending" @click="stopFlow">
 						<span class="hidden md:inline">Stop</span>
 					</UButton>
-					<UButton color="neutral" variant="subtle" icon="i-heroicons:arrows-right-left" class="cursor-pointer" aria-label="Switch bucket" :disabled="pending" @click="startOpen = true">
+					<UButton color="neutral" variant="subtle" icon="i-lucide-arrow-left-right" class="cursor-pointer" aria-label="Switch bucket" :disabled="pending" @click="startOpen = true">
 						<span class="hidden md:inline">Switch</span>
 					</UButton>
 					<UDropdownMenu :items="moreItems">
-						<UButton color="neutral" variant="ghost" icon="i-heroicons:ellipsis-horizontal-circle" square class="cursor-pointer" aria-label="More timer actions" :disabled="pending" />
+						<UButton color="neutral" variant="ghost" icon="i-lucide-circle-ellipsis" square class="cursor-pointer" aria-label="More timer actions" :disabled="pending" />
 					</UDropdownMenu>
 				</div>
 			</div>
@@ -44,7 +44,7 @@
 		</div>
 		<div v-else class="flex gap-3 items-center">
 			<span class="text-muted">Nothing running</span>
-			<UButton icon="i-heroicons:play-solid" class="cursor-pointer" @click="startOpen = true">Start</UButton>
+			<UButton icon="i-lucide-play" class="cursor-pointer" @click="startOpen = true">Start</UButton>
 		</div>
 
 		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags ?? []" :mode="data?.Id != null ? 'switch' : 'start'" @saved="refreshAll" />
@@ -96,8 +96,8 @@ useIntervalFn(() => {
 }, 30000);
 
 const moreItems: DropdownMenuItem[] = [
-	{ label: "Adjust timer…", icon: "i-heroicons:pencil-square", onSelect: () => { adjustOpen.value = true; } },
-	{ label: "Split timer…", icon: "i-heroicons:scissors", onSelect: () => { splitOpen.value = true; } },
+	{ label: "Adjust timer…", icon: "i-lucide-square-pen", onSelect: () => { adjustOpen.value = true; } },
+	{ label: "Split timer…", icon: "i-lucide-scissors", onSelect: () => { splitOpen.value = true; } },
 ];
 
 const flowTags = computed(() => {

@@ -10,7 +10,8 @@
 					</div>
 
 					<div class="flex gap-4 justify-end items-center">
-						<Icon :style="{color: goal.Color}" :name="goal.Favorite ? 'i-heroicons-solid:star' : 'i-heroicons:star'" :size="iconSize" aria-hidden="true" />
+						<!-- Lucide has no solid star: the favourite is the same outline, filled. That needs the inline SVG, as the default CSS mask has no path to fill. -->
+						<Icon :style="{color: goal.Color}" name="i-lucide-star" mode="svg" :class="{ '[&_path]:fill-current': goal.Favorite }" :size="iconSize" aria-hidden="true" />
 					</div>
 				</div>
 			</NuxtLink>
