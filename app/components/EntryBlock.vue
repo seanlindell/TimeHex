@@ -14,13 +14,13 @@
               :key="tag.id"
               class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
               :style="{ color: tag.color, backgroundColor: tag.color + '22' }"
-            ><Icon name="i-heroicons:tag-solid" class="shrink-0" aria-hidden="true" />{{ tag.code }}</span>
+            ><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" />{{ tag.code }}</span>
           </div>
         </div>
 
         <div class="flex items-center gap-2 md:justify-between md:gap-5 md:col-span-11">
           <div class="text-lg md:text-xl lg:text-3xl font-bold">{{ props.entryBlock.start }}</div>
-          <div class="flex items-center shrink-0"><Icon name="i-heroicons:arrow-right" :size="iconSize" aria-hidden="true" /></div>
+          <div class="flex items-center shrink-0"><Icon name="i-lucide-arrow-right" :size="iconSize" aria-hidden="true" /></div>
           <div class="text-lg md:text-xl lg:text-3xl font-bold">{{ props.entryBlock.end }}</div>
         </div>
       </div>

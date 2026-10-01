@@ -7,7 +7,7 @@
 				<div v-if="editMode" class="absolute top-2 right-2 flex items-center gap-1 z-10">
 					<UButton
 						v-if="registry[widget.widgetType].configComponent"
-						icon="i-heroicons:cog-6-tooth"
+						icon="i-lucide-settings"
 						color="neutral"
 						variant="ghost"
 						size="xs"
@@ -17,14 +17,14 @@
 					/>
 					<UButton
 						class="widget-drag-handle cursor-grab active:cursor-grabbing"
-						icon="i-heroicons:bars-3"
+						icon="i-lucide-grip-vertical"
 						color="neutral"
 						variant="ghost"
 						size="xs"
 						aria-label="Drag to reorder"
 					/>
 					<UButton
-						icon="i-heroicons:x-mark"
+						icon="i-lucide-x"
 						color="error"
 						variant="ghost"
 						size="xs"

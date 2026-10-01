@@ -19,13 +19,13 @@
 						</div>
 						<div>
 							<template v-if="goal.status === 'complete'">
-								<Icon name="i-heroicons:check" :size="iconSize" style="color: greenyellow" />
+								<Icon name="i-lucide-check" :size="iconSize" style="color: greenyellow" />
 							</template>
 							<template v-if="goal.status === 'incomplete'">
-								<Icon name="i-heroicons:minus" :size="iconSize" />
+								<Icon name="i-lucide-minus" :size="iconSize" />
 							</template>
 							<template v-if="goal.status === 'over' || goal.status === 'fail'">
-								<Icon name="i-heroicons:x-mark" :size="iconSize" style="color: red" />
+								<Icon name="i-lucide-x" :size="iconSize" style="color: red" />
 							</template>
 						</div>
 					</div>

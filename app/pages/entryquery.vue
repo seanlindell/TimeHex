@@ -2,7 +2,7 @@
 	<div v-if="!loading" class="m-4">
 		<h1 class="text-2xl mb-4">Entry Query</h1>
 
-		<UButton size="xl" class="cursor-pointer mb-6" icon="i-heroicons:plus-circle" @click="navigateTo('/entry')">Create Manual Entry</UButton>
+		<UButton size="xl" class="cursor-pointer mb-6" icon="i-lucide-circle-plus" @click="navigateTo('/entry')">Create Manual Entry</UButton>
 
 		<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 			<div class="flex flex-wrap gap-10">
@@ -40,7 +40,7 @@
 					<USelect v-model="formState.matchRule" :items="matchRuleOptions" class="w-75" />
 				</UFormField>
 			</div>
-			<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="heroicons:magnifying-glass">Query</UButton>
+			<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="i-lucide-search">Query</UButton>
 		</UForm>
 
 		<div v-if="queryResults != null">
@@ -113,7 +113,7 @@
 										:key="tag.Id"
 										class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
 										:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-									><Icon name="i-heroicons:tag-solid" class="shrink-0" aria-hidden="true" />{{ tag.Code }}</span>
+									><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" />{{ tag.Code }}</span>
 								</div>
 							</NuxtLink>
 						</div>

@@ -11,7 +11,7 @@
           to="/dashboard" 
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="heroicons:presentation-chart-bar-solid" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-layout-dashboard" class="size-10" aria-hidden="true"/>
           <span>Dashboard</span>
         </ULink>
         <ULink
@@ -20,7 +20,7 @@
           to="/buckets"
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="heroicons:archive-box-solid" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-archive" class="size-10" aria-hidden="true"/>
           <span>Buckets</span>
         </ULink>
         <ULink
@@ -29,7 +29,7 @@
           to="/goals"
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="heroicons:chart-bar-solid" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-target" class="size-10" aria-hidden="true"/>
           <span>Goals</span>
         </ULink>
         <ULink
@@ -38,7 +38,7 @@
           to="/tags"
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="heroicons:tag-solid" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-tag" class="size-10" aria-hidden="true"/>
           <span>Tags</span>
         </ULink>
         <ULink
@@ -47,7 +47,7 @@
           to="/entryquery"
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="heroicons:magnifying-glass-solid" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-search" class="size-10" aria-hidden="true"/>
           <span>Entry Query</span>
         </ULink>
         <ULink
@@ -56,7 +56,7 @@
           :to="daySummaryLink"
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="heroicons:sun-solid" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-sun" class="size-10" aria-hidden="true"/>
           <span>Day Summary</span>
         </ULink>
         <ULink 
@@ -65,7 +65,7 @@
           to="/monthreport" 
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="heroicons:calendar-days-solid" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-calendar-days" class="size-10" aria-hidden="true"/>
           <span>Month Report</span>
         </ULink>
       </div>

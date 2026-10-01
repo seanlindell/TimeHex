@@ -58,7 +58,7 @@
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.13.0",
-		"@iconify-json/heroicons": "^1.2.3",
+		"@iconify-json/lucide": "^1.2.124",
 		"@nuxtjs/tailwindcss": "7.0.0-beta.0",
 		"@playwright/test": "^1.63.0",
 		"@types/luxon": "^3.7.1",

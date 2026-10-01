@@ -35,5 +35,6 @@ playwright-report
 test-results
 blob-report
 *.md
+!THIRD_PARTY_NOTICES.md
 Dockerfile
 docker-compose.yml

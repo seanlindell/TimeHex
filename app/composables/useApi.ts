@@ -23,7 +23,7 @@ export function useApi() {
 			title,
 			description: getFetchErrorMessage(error),
 			color: "error",
-			icon: "i-heroicons:exclamation-triangle",
+			icon: "i-lucide-triangle-alert",
 		});
 	}
 

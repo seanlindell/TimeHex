@@ -34,6 +34,8 @@ ENV NODE_ENV=production \
 # applies on boot from ./drizzle relative to the working directory.
 COPY --from=build --chown=node:node /app/.output ./.output
 COPY --from=build --chown=node:node /app/drizzle ./drizzle
+# The bundled icon set's license notices travel with the image that ships it.
+COPY --from=build --chown=node:node /app/THIRD_PARTY_NOTICES.md ./THIRD_PARTY_NOTICES.md
 
 USER node
 

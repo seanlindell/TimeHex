@@ -5,7 +5,7 @@
       v-model="searchInput" 
       autofocus 
       placeholder="Search Buckets" 
-      icon="i-heroicons:magnifying-glass"
+      icon="i-lucide-search"
       @keydown="handleSearchKeydown"
     />
     <div ref="listContainerRef" class="flex flex-col max-h-110 overflow-y-auto py-4">

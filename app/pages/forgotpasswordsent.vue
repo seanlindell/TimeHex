@@ -6,7 +6,7 @@
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
 				<div class="flex justify-center gap-3 mt-3">
-					<UIcon name="mingcute:user-security-line" size="48" aria-hidden="true" />
+					<UIcon name="i-lucide-shield-user" size="48" aria-hidden="true" />
 				</div>
 				<div class="mb-8">
 					<h2 class="text-4xl font-bold text-center">Password Reset<br>Email Sent</h2>

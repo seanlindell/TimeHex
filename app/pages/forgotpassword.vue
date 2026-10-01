@@ -6,7 +6,7 @@
 		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
 			<UCard>
 				<div class="flex justify-center gap-3 mt-3">
-					<UIcon name="mingcute:user-security-line" size="48" aria-hidden="true" />
+					<UIcon name="i-lucide-shield-user" size="48" aria-hidden="true" />
 				</div>
 				<div class="flex justify-center gap-3 mb-6">
 					<h2 class="text-4xl font-bold">Forgot Password</h2>
@@ -14,7 +14,7 @@
 				<div v-if="!providers.Email" class="flex flex-col gap-2">
 					<UAlert
 						title="Password reset unavailable"
-						icon="mingcute:warning-line"
+						icon="i-lucide-triangle-alert"
 						description="This server has no email provider configured, so reset emails can't be sent. Ask its administrator to reset your password."
 						color="warning"
 						variant="subtle"
@@ -31,7 +31,7 @@
 						<NuxtTurnstile v-model="turnstileToken" />
 					</div>
 					<div v-if="forgotError !== null" class="my-4" role="alert">
-						<UAlert title="Forgot Error" icon="mingcute:warning-line" :description="forgotError ?? ''" color="error" variant="subtle" />
+						<UAlert title="Forgot Error" icon="i-lucide-triangle-alert" :description="forgotError ?? ''" color="error" variant="subtle" />
 					</div>
 					<UButton size="xl" block class="cursor-pointer" :loading="submitting" type="submit">Send Reset Email</UButton>
 				</form>

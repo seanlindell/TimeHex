@@ -5,7 +5,7 @@
 				<h1 class="text-3xl">Settings</h1>
 
 				<div v-if="saveError !== null" class="my-4" role="alert">
-					<UAlert title="Save Settings Error" icon="mingcute:warning-line" :description="saveError ?? ''" color="error" variant="subtle" />
+					<UAlert title="Save Settings Error" icon="i-lucide-triangle-alert" :description="saveError ?? ''" color="error" variant="subtle" />
 				</div>
 
 				<UFormField label="Username" name="username" size="xl">
@@ -62,7 +62,7 @@
 		<div class="m-4 space-y-4">
 			<div class="text-3xl">Authentication</div>
 			<div v-if="authError !== null" class="my-4" role="alert">
-				<UAlert title="Authentication Settings Error" icon="mingcute:warning-line" :description="authError ?? ''" color="error" variant="subtle" />
+				<UAlert title="Authentication Settings Error" icon="i-lucide-triangle-alert" :description="authError ?? ''" color="error" variant="subtle" />
 			</div>
 			<!-- Both the reset and the "add a password" flows are driven by an
 			     emailed link, so neither is offered without an email provider. -->
@@ -137,7 +137,7 @@
 				Permanently delete your account and all of its data — entries, buckets, goals, tags, reports, and API keys. This cannot be undone.
 			</div>
 			<div v-if="deleteError !== null" class="my-4" role="alert">
-				<UAlert title="Delete Account Error" icon="mingcute:warning-line" :description="deleteError ?? ''" color="error" variant="subtle" />
+				<UAlert title="Delete Account Error" icon="i-lucide-triangle-alert" :description="deleteError ?? ''" color="error" variant="subtle" />
 			</div>
 			<div v-if="loginMethods.password" class="space-y-4">
 				<UFormField label="Confirm your password" size="xl">

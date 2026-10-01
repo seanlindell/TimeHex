@@ -19,7 +19,7 @@ const isDark = computed({
       :aria-label="`Switch to ${isDark ? 'light' : 'dark'} mode`"
       @click="isDark = !isDark"
     >
-        <Icon :name="isDark ? 'i-heroicons:moon' : 'i-heroicons:sun'" size="30" aria-hidden="true" />
+        <Icon :name="isDark ? 'i-lucide-moon' : 'i-lucide-sun'" size="30" aria-hidden="true" />
     </UButton>
 
     <template #fallback>

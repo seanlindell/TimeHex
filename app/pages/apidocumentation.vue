@@ -7,7 +7,7 @@
 
 		<UAlert
 			title="Beta Disclaimer"
-			icon="mingcute:warning-line"
+			icon="i-lucide-triangle-alert"
 			description="TimeHex is in beta. There may be downtime, bugs, and breaking changes. Input validation is minimal — please don't try to break things."
 			color="warning"
 			variant="subtle"
