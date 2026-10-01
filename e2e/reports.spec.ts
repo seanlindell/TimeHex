@@ -65,4 +65,28 @@ test.describe("the day summary and the month report", () => {
 		await page.getByRole("button", { name: "Previous month" }).click();
 		await expect(page.getByText(accountNow().minus({ months: 1 }).toFormat("LLLL yyyy"))).toBeVisible();
 	});
+
+	test("the widest day and month headings fit a phone without a horizontal scroll @mobile", async ({ page, nav }) => {
+		// "Wednesday," and "September" are the longest names, and a word cannot
+		// wrap. Anything wider than the phone — a heading, or the day's donut at
+		// its server-rendered desktop size — widens the whole page, the sticky
+		// header with it, and the account menu drifts out of reach: that is how
+		// this suite failed on CI on Wednesday, September 30, and on no other day.
+		// 360px is the narrow end of common phones; it also overflows with the
+		// host's fonts, where the 393px Pixel width only does with CI's wider ones.
+		await page.setViewportSize({ width: 360, height: 800 });
+		const fitsTheViewport = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+
+		await nav.open("/day/2026-09-30");
+		await expect(page.getByRole("heading", { level: 1, name: "Wednesday, September 30, 2026" })).toBeVisible();
+		await fitsTheViewport();
+
+		await page.evaluate(() => {
+			sessionStorage.setItem("monthlyReportCurrentMonth", "9");
+			sessionStorage.setItem("monthlyReportCurrentYear", "2026");
+		});
+		await nav.open("/monthreport");
+		await expect(page.getByRole("heading", { level: 2, name: "September 2026" })).toBeVisible();
+		await fitsTheViewport();
+	});
 });
