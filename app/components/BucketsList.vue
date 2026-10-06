@@ -1,5 +1,5 @@
 <template>
-	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+	<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-4">
 		<CatalogTile
 			v-for="bucket in buckets"
 			:key="bucket.Id"
@@ -9,7 +9,7 @@
 			:color="bucket.Color"
 			:label="`Edit bucket ${bucket.Name}`"
 		>
-			<template #detail>{{ bucket.Code }}</template>
+			<template #detail>Bucket</template>
 		</CatalogTile>
 		<NewTile to="/bucket" text="New bucket" label="Create bucket" />
 	</div>

@@ -20,7 +20,7 @@
 
 			<div class="flex items-center justify-between gap-3 border-t border-default pt-5 mt-1">
 				<UButton :loading="submitting" size="lg" type="submit" icon="i-lucide-check">Save</UButton>
-				<ConfirmationPopup :title="'Delete tag'" :body="'Delete this tag? It will be removed from every entry it is attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
+				<ConfirmationPopup confirm-label="Delete" :title="'Delete tag'" :body="'Delete this tag? It will be removed from every entry it is attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
 					<UButton v-if="isExistingTag" size="lg" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
 				</ConfirmationPopup>
 			</div>

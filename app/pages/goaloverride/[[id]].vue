@@ -40,7 +40,7 @@
 
 			<div class="flex items-center justify-between gap-3 border-t border-default pt-5 mt-1">
 				<UButton :loading="submitting" size="lg" type="submit" icon="i-lucide-check">Save</UButton>
-				<ConfirmationPopup v-if="formState.id" :title="'Delete goal override'" :body="'Delete this goal override?'" @confirm="async () => await deleteOverride()">
+				<ConfirmationPopup v-if="formState.id" confirm-label="Delete" :title="'Delete goal override'" :body="'Delete this goal override?'" @confirm="async () => await deleteOverride()">
 					<UButton size="lg" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
 				</ConfirmationPopup>
 			</div>

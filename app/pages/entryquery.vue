@@ -1,70 +1,78 @@
 <template>
-	<div v-if="!loading" class="m-4">
-		<h1 class="text-2xl mb-4">Entry Query</h1>
+	<div v-if="!loading">
+		<PageHeader title="Entry query" subtitle="Find entries by time, bucket, tag or text">
+			<template #action>
+				<UButton to="/entry" size="lg" icon="i-lucide-plus">Add entry</UButton>
+			</template>
+		</PageHeader>
 
-		<UButton size="xl" class="cursor-pointer mb-6" icon="i-lucide-circle-plus" @click="navigateTo('/entry')">Create Manual Entry</UButton>
-
-		<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-			<div class="flex flex-wrap gap-10">
-				<UFormField label="Start Time" name="startTime" size="xl">
+		<UForm :validate="validate" :state="formState" class="surface p-5 md:p-6 flex flex-col gap-5" @submit="onSubmit">
+			<div class="grid gap-5 lg:grid-cols-2">
+				<UFormField label="From" name="startTime" size="xl">
 					<InputTimestamp v-model="formState.startTime" />
 				</UFormField>
-				<UFormField label="End Time" name="endTime" size="xl">
+				<UFormField label="To" name="endTime" size="xl">
 					<InputTimestamp v-model="formState.endTime" />
 				</UFormField>
-			</div>
-			<div class="flex flex-wrap gap-10">
-				<UFormField label="Min Duration" name="minDuration" size="xl">
+				<UFormField label="Shortest" name="minDuration" size="xl">
 					<InputDuration v-model="formState.minDuration" />
 				</UFormField>
-				<UFormField label="Max Duration" name="maxDuration" size="xl">
+				<UFormField label="Longest" name="maxDuration" size="xl">
 					<InputDuration v-model="formState.maxDuration" />
 				</UFormField>
-				<UFormField label="Description" name="description" size="xl">
-					<UInput v-model="formState.description" class="w-75"/>
-				</UFormField>
 			</div>
-			<div class="flex flex-wrap gap-10">
+			<UFormField label="Description contains" name="description" size="xl">
+				<UInput v-model="formState.description" placeholder="Any description" class="w-full" />
+			</UFormField>
+			<div class="grid gap-5 lg:grid-cols-2">
 				<UFormField label="Buckets" name="buckets" size="xl">
-					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" class="md:w-125 w-80" />
+					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" placeholder="Any bucket" class="w-full" />
 				</UFormField>
-				<UFormField label="Include Deleted Buckets" size="xl">
-					<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
-				</UFormField>
-			</div>
-			<div v-if="activeTags.length > 0" class="flex flex-wrap gap-10">
-				<UFormField label="Tags" name="tags" size="xl">
-					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-80" />
-				</UFormField>
-				<UFormField label="Matching Rules" name="matchRule" size="xl">
-					<USelect v-model="formState.matchRule" :items="matchRuleOptions" class="w-75" />
+				<UFormField v-if="activeTags.length > 0" label="Tags" name="tags" size="xl">
+					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" placeholder="Any tag" class="w-full" />
 				</UFormField>
 			</div>
-			<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="i-lucide-search">Query</UButton>
+			<UCheckbox v-model="includeDeletedBuckets" label="Include deleted buckets" />
+			<UFormField v-if="activeTags.length > 0" label="An entry matches when" name="matchRule" size="xl">
+				<USelect v-model="formState.matchRule" :items="matchRuleOptions" class="w-full lg:w-1/2" />
+			</UFormField>
+			<div class="border-t border-default pt-5 mt-1">
+				<UButton :loading="submitting" size="lg" type="submit" icon="i-lucide-search">Query</UButton>
+			</div>
 		</UForm>
 
-		<div v-if="queryResults != null">
-			<div :style="{'borderColor': customColor as string}" class="p-2 rounded-xl border-6 m-3 space-y-3">
-				<div class="text-6xl font-bold text-center" :style="{'color': customColor as string}">Query Results</div>
-				<div class="text-4xl text-center">Total Entries: <span class="font-bold">{{ queryResults.EntryCount }}</span></div>
-				<div class="text-4xl text-center">Total Duration: <span class="font-bold">{{ queryResults.FormattedDuration }}</span></div>
-				<div v-if="queryResults.Query.length > 0" class="flex flex-wrap justify-center gap-x-10 gap-y-4">
-					<UFormField label="Chart Type" size="xl">
-						<USelect v-model="chartType" :items="chartTypeOptions" class="w-50" />
+		<section v-if="queryResults != null" class="mt-8" aria-labelledby="results-heading">
+			<h2 id="results-heading" class="text-lg font-semibold text-highlighted mb-3">Results</h2>
+
+			<div class="grid grid-cols-2 gap-3 md:gap-4 max-w-xl">
+				<div class="rounded-tile p-4 md:p-5" :style="resultPaint">
+					<div class="text-sm font-medium opacity-85">Entries</div>
+					<div class="mt-2 text-4xl md:text-5xl font-semibold tracking-tight tabular leading-none">{{ queryResults.EntryCount }}</div>
+				</div>
+				<div class="rounded-tile p-4 md:p-5" :style="resultPaint">
+					<div class="text-sm font-medium opacity-85">Total time</div>
+					<div class="mt-2 text-4xl md:text-5xl font-semibold tracking-tight tabular leading-none">{{ queryResults.FormattedDuration }}</div>
+				</div>
+			</div>
+
+			<div v-if="queryResults.Query.length > 0" class="surface p-5 md:p-6 mt-4">
+				<div class="flex flex-wrap gap-4">
+					<UFormField label="Chart" size="lg">
+						<USelect v-model="chartType" :items="chartTypeOptions" class="w-40" />
 					</UFormField>
-					<UFormField label="Group Data By" size="xl">
-						<USelect v-model="chartGroupBy" :items="chartGroupByOptions" class="w-50" />
+					<UFormField label="Group by" size="lg">
+						<USelect v-model="chartGroupBy" :items="chartGroupByOptions" class="w-40" />
 					</UFormField>
 				</div>
-				<div v-if="queryResults.Query.length > 0" class="flex justify-center p-3">
+				<div class="flex justify-center pt-5">
 					<ChartsDurationDonutChart
 						v-if="chartType === 'donut'"
 						:categories="chartCategories"
 						:size="doughnutSize"
-						:arc-width="40"
+						:arc-width="34"
 						:hide-legend="hideChartLegend"
 					>
-						<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
+						<div v-if="doughnutSize > 300" class="text-center font-semibold text-highlighted">
 							{{ chartGroupLabels[chartGroupBy] }}
 						</div>
 					</ChartsDurationDonutChart>
@@ -76,51 +84,35 @@
 						/>
 					</div>
 				</div>
-				<CollapsibleTitle v-model:open="entriesPanelOpen">All Entries in Query</CollapsibleTitle>
+			</div>
+
+			<div v-if="queryResults.Query.length > 0" class="mt-6">
+				<CollapsibleTitle v-model:open="entriesPanelOpen" align="start" heading="h3">Every entry in the query</CollapsibleTitle>
 				<UCollapsible :open="entriesPanelOpen" :unmount-on-hide="false">
 					<template #content>
-						<div class="flex flex-wrap items-center gap-x-10 gap-y-4 mx-4 mb-2">
-							<UFormField label="Sort By" size="xl">
-								<USelect v-model="sortBy" :items="sortOptions" class="w-75" />
+						<div class="flex flex-wrap items-start gap-x-8 gap-y-4 py-4">
+							<UFormField label="Sort by" size="lg">
+								<USelect v-model="sortBy" :items="sortOptions" class="w-60" />
 							</UFormField>
-							<UFormField label="Show" size="xl">
-								<div class="flex flex-wrap gap-x-6 gap-y-2">
-									<UCheckbox v-model="displayOptions.description" label="Description" size="xl" />
-									<UCheckbox v-model="displayOptions.bucketName" label="Bucket Name" size="xl" />
-									<UCheckbox v-model="displayOptions.startTime" label="Start Time" size="xl" />
-									<UCheckbox v-model="displayOptions.startDate" label="Start Date" size="xl" />
-									<UCheckbox v-model="displayOptions.endTime" label="End Time" size="xl" />
-									<UCheckbox v-model="displayOptions.endDate" label="End Date" size="xl" />
-									<UCheckbox v-model="displayOptions.tags" label="Tags" size="xl" />
+							<UFormField label="Show" size="lg">
+								<div class="flex flex-wrap gap-x-5 gap-y-2 pt-1.5">
+									<UCheckbox v-model="displayOptions.description" label="Description" />
+									<UCheckbox v-model="displayOptions.bucketName" label="Bucket name" />
+									<UCheckbox v-model="displayOptions.startTime" label="Start time" />
+									<UCheckbox v-model="displayOptions.startDate" label="Start date" />
+									<UCheckbox v-model="displayOptions.endTime" label="End time" />
+									<UCheckbox v-model="displayOptions.endDate" label="End date" />
+									<UCheckbox v-model="displayOptions.tags" label="Tags" />
 								</div>
 							</UFormField>
 						</div>
-						<div class="flex flex-wrap gap-4 justify-center">
-							<NuxtLink
-								v-for="entry in sortedEntries"
-								:key="entry.Id"
-								:to="`/entry/${entry.Id}`"
-								:style="{borderColor: entry.TimeBucketColor ?? undefined}"
-								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-elevated cursor-pointer max-w-120 flex flex-col justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-							>
-								<div class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketCode }}: {{ formatDuration(entry.EndTime - entry.StartTime) }}</div>
-								<div v-if="displayOptions.bucketName && entry.TimeBucketName" class="md:text-2xl text-sm font-bold" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketName }}</div>
-								<div v-if="displayOptions.description && entry.Description" class="md:text-2xl text-sm font-bold wrap-break-word">{{ entry.Description }}</div>
-								<div v-if="entryTimesLine(entry)" class="md:text-2xl text-sm font-bold">{{ entryTimesLine(entry) }}</div>
-								<div v-if="displayOptions.tags && entry.Tags.length" class="flex flex-wrap justify-center gap-1 mt-1">
-									<span
-										v-for="tag in entry.Tags"
-										:key="tag.Id"
-										class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
-										:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-									><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" />{{ tag.Code }}</span>
-								</div>
-							</NuxtLink>
+						<div class="flex flex-col gap-2">
+							<EntryPill v-for="entry in sortedEntries" :key="entry.Id" :entry="pillFor(entry)" />
 						</div>
 					</template>
 				</UCollapsible>
 			</div>
-		</div>
+		</section>
 	</div>
 </template>
 
@@ -169,7 +161,7 @@ const {
 } = useAccountTimezone();
 
 const { width } = useWindowSize();
-const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
+const doughnutSize = computed(() => (width.value > 768 ? 320 : 220));
 
 const entriesPanelOpen = ref(false);
 
@@ -225,6 +217,24 @@ function formatEntryTimestamp(seconds: number, withDate: boolean, withTime: bool
 	if (withDate && withTime) return dateTime.toLocaleString(DateTime.DATETIME_MED);
 	if (withDate) return dateTime.toLocaleString(DateTime.DATE_MED);
 	return dateTime.toLocaleString(DateTime.TIME_SIMPLE);
+}
+
+/** What a result row shows, given the "Show" checkboxes. */
+function pillFor(entry: EntryView) {
+	const description = displayOptions.description && entry.Description ? entry.Description : "";
+	const bucketName = displayOptions.bucketName && entry.TimeBucketName ? entry.TimeBucketName : "";
+
+	return {
+		id: entry.Id,
+		code: entry.TimeBucketCode ?? "",
+		color: entry.TimeBucketColor ?? "#5f7a70",
+		description: description || bucketName || (entry.TimeBucketCode ?? ""),
+		// The bucket name drops to the second line only when a description holds the first.
+		detail: description && bucketName ? bucketName : undefined,
+		when: entryTimesLine(entry),
+		duration: formatDuration(entry.EndTime - entry.StartTime) ?? "",
+		tags: displayOptions.tags ? entry.Tags.map((tag) => ({ id: tag.Id, code: tag.Code, color: tag.Color })) : [],
+	};
 }
 
 function entryTimesLine(entry: EntryView) {
@@ -351,6 +361,12 @@ const customColor = computed(() => {
 	}
 
 	return mostCommon?.color ?? null;
+});
+
+/** The two result tiles are painted in the query's dominant bucket colour, lettered by contrast. */
+const resultPaint = computed(() => {
+	const paint = customColor.value ?? "#13a06e";
+	return { backgroundColor: paint, color: textColorOn(paint) };
 });
 
 const chartTypeOptions = [

@@ -16,17 +16,21 @@ import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResul
  * - `stop` (`flow/stop`) banks it and leaves nothing running.
  * - Adjust (`flow/replace`) and Split (`flow/split`) live in their own dialogs.
  */
-export function useFlowData() {
+export function useFlowData(options: { reportErrors?: boolean } = {}) {
 	const { run, watchFetchError } = useApi();
 
 	const { data: flow, refresh: refreshFlow, error: flowError } = useFetch<CurrentFlowView>("/api/flow/current", { key: "flow-current" });
-	watchFetchError(flowError, "Couldn't load current timer");
-
 	const { data: bucketData, error: bucketsError } = useFetch<Bucket[]>("/api/bucket/all", { key: "buckets-all" });
-	watchFetchError(bucketsError, "Couldn't load buckets");
-
 	const { data: tagData, error: tagsError } = useFetch<Tag[]>("/api/tag/all", { key: "tags-all" });
-	watchFetchError(tagsError, "Couldn't load tags");
+
+	// Several components read this at once (the tiles, the tab bar, the sheet),
+	// and each would toast the same failure. The layout's timer sheet is always
+	// mounted, so it alone reports.
+	if (options.reportErrors) {
+		watchFetchError(flowError, "Couldn't load current timer");
+		watchFetchError(bucketsError, "Couldn't load buckets");
+		watchFetchError(tagsError, "Couldn't load tags");
+	}
 
 	const buckets = computed<Bucket[]>(() => bucketData.value ?? []);
 	const tags = computed<Tag[]>(() => tagData.value ?? []);

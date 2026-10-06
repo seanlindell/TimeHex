@@ -12,15 +12,24 @@
 					<UInput v-model="description" size="xl" placeholder="What are you working on?" class="w-full" />
 				</UFormField>
 				<UFormField v-if="tags.length > 0" label="Tags" size="xl">
-					<USelect v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-full" />
+					<div class="flex flex-wrap gap-2" role="group" aria-label="Tags">
+						<TagChip
+							v-for="tag in tags"
+							:key="tag.Id"
+							:tag="tag"
+							toggle
+							:selected="tagIds.includes(tag.Id)"
+							@toggle="toggleTag(tag.Id)"
+						/>
+					</div>
 				</UFormField>
 			</div>
 		</template>
 
 		<template #footer="{ close }">
 			<div class="flex justify-end gap-3 w-full">
-				<UButton size="xl" color="neutral" variant="outline" class="cursor-pointer" @click="close">Cancel</UButton>
-				<UButton size="xl" class="cursor-pointer" :disabled="!canSave" :loading="pending" @click="save">Save</UButton>
+				<UButton size="lg" color="neutral" variant="outline" @click="close">Cancel</UButton>
+				<UButton size="lg" icon="i-lucide-check" :disabled="!canSave" :loading="pending" @click="save">Save</UButton>
 			</div>
 		</template>
 	</UModal>
@@ -79,6 +88,10 @@ const canSave = computed(() => bucketId.value != null && !startInFuture.value);
 // reorder or an unchanged selection sends no `newTags` and the server leaves
 // the tags untouched.
 const tagsChanged = computed(() => !sameIdSet(props.flow.Tags, tagIds.value));
+
+function toggleTag(id: number) {
+	tagIds.value = tagIds.value.includes(id) ? tagIds.value.filter((tagId) => tagId !== id) : [...tagIds.value, id];
+}
 
 async function save() {
 	if (!canSave.value || pending.value) return;

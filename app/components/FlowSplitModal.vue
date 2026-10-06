@@ -11,7 +11,6 @@
 							size="sm"
 							color="neutral"
 							variant="outline"
-							class="cursor-pointer"
 							@click="splitPoint = now - minutes * 60"
 						>{{ minutes }}m ago</UButton>
 					</div>
@@ -31,8 +30,8 @@
 
 		<template #footer="{ close }">
 			<div class="flex justify-end gap-3 w-full">
-				<UButton size="xl" color="neutral" variant="outline" class="cursor-pointer" @click="close">Cancel</UButton>
-				<UButton size="xl" class="cursor-pointer" :disabled="!canSplit" :loading="pending" @click="split">Split</UButton>
+				<UButton size="lg" color="neutral" variant="outline" @click="close">Cancel</UButton>
+				<UButton size="lg" icon="i-lucide-scissors" :disabled="!canSplit" :loading="pending" @click="split">Split</UButton>
 			</div>
 		</template>
 	</UModal>

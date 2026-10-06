@@ -20,7 +20,7 @@
 
 			<div class="flex items-center justify-between gap-3 border-t border-default pt-5 mt-1">
 				<UButton :loading="submitting" size="lg" type="submit" icon="i-lucide-check">Save</UButton>
-				<ConfirmationPopup :title="'Delete bucket'" :body="'Delete this bucket? Existing entries keep it, but you will not be able to start new timers in it.'" @confirm="async () => await deleteBucket()">
+				<ConfirmationPopup confirm-label="Delete" :title="'Delete bucket'" :body="'Delete this bucket? Existing entries keep it, but you will not be able to start new timers in it.'" @confirm="async () => await deleteBucket()">
 					<UButton v-if="isExistingBucket" size="lg" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
 				</ConfirmationPopup>
 			</div>

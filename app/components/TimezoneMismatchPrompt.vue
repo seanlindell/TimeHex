@@ -6,7 +6,6 @@
 					size="lg"
 					variant="outline"
 					color="neutral"
-					class="cursor-pointer"
 					:disabled="submitting"
 					@click="onReject(close)"
 				>
@@ -15,7 +14,6 @@
 				<UButton
 					size="lg"
 					color="primary"
-					class="cursor-pointer"
 					:loading="submitting"
 					@click="onAccept(close)"
 				>

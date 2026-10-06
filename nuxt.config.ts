@@ -32,6 +32,10 @@ export default defineNuxtConfig({
 		// or offline instance must not need it.
 		clientBundle: { scan: true },
 		fallbackToApi: false,
+		// Put the icon rules in a cascade layer. Unlayered, their `width: 1em`
+		// beats every Tailwind `size-*` utility (which live in `@layer
+		// utilities`), so an icon could only ever be sized by its font size.
+		cssLayer: "components",
 	},
 	routeRules: {
 		// The Custom Query page became Entry Query; keep old bookmarks working.

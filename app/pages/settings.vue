@@ -135,7 +135,7 @@
 								<div class="text-sm font-medium text-highlighted truncate">{{ apiKey.Name }}</div>
 								<div class="text-xs text-muted">{{ apiKey.Permission === 'edit' ? 'Full access' : 'Read only' }} · created {{ new Date(apiKey.CreatedAt).toLocaleDateString() }}</div>
 							</div>
-							<ConfirmationPopup title="Delete API key" :body="`Delete '${apiKey.Name}'? Anything using it will stop working.`" @confirm="() => deleteKey(apiKey.Id)">
+							<ConfirmationPopup confirm-label="Delete" title="Delete API key" :body="`Delete '${apiKey.Name}'? Anything using it will stop working.`" @confirm="() => deleteKey(apiKey.Id)">
 								<UButton color="error" variant="ghost" size="sm" icon="i-lucide-trash-2" square :aria-label="`Delete key ${apiKey.Name}`" />
 							</ConfirmationPopup>
 						</li>
@@ -156,8 +156,8 @@
 					<UFormField label="Confirm your password" size="xl">
 						<UInput v-model="deletePassword" type="password" autocomplete="current-password" class="w-full" />
 					</UFormField>
-					<ConfirmationPopup title="Delete account" body="Permanently delete your account and all of its data?" @confirm="deleteAccount">
-						<UButton color="error" variant="outline" size="lg" icon="i-lucide-trash-2" :disabled="!deletePassword" :loading="deleting">Delete account</UButton>
+					<ConfirmationPopup title="Delete account" body="Permanently delete your account and all of its data?" confirm-label="Delete my account" @confirm="deleteAccount">
+						<UButton color="error" variant="outline" size="lg" icon="i-lucide-trash-2" class="self-start" :disabled="!deletePassword" :loading="deleting">Delete account</UButton>
 					</ConfirmationPopup>
 				</div>
 				<!-- A password-less account is confirmed by an emailed code, so
@@ -175,8 +175,8 @@
 					<UFormField label="Confirmation code" size="xl">
 						<UInput v-model="deleteToken" class="w-full" />
 					</UFormField>
-					<ConfirmationPopup title="Delete account" body="Permanently delete your account and all of its data?" @confirm="deleteAccount">
-						<UButton color="error" variant="outline" size="lg" icon="i-lucide-trash-2" :disabled="!deleteToken" :loading="deleting">Delete account</UButton>
+					<ConfirmationPopup title="Delete account" body="Permanently delete your account and all of its data?" confirm-label="Delete my account" @confirm="deleteAccount">
+						<UButton color="error" variant="outline" size="lg" icon="i-lucide-trash-2" class="self-start" :disabled="!deleteToken" :loading="deleting">Delete account</UButton>
 					</ConfirmationPopup>
 				</div>
 			</section>

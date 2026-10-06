@@ -1,13 +1,18 @@
 <template>
 	<div>
-		<PageHeader :title="reportReady ? `${monthNames[(currentMonth - 1)]} ${currentYear}` : 'Month'" subtitle="Goal completion by day">
-			<template #action>
-				<div class="flex items-center gap-2">
-					<UButton color="neutral" variant="outline" size="lg" icon="i-lucide-chevron-left" square aria-label="Previous month" :disabled="!reportReady" @click="previousMonth" />
-					<UButton color="neutral" variant="outline" size="lg" icon="i-lucide-chevron-right" square aria-label="Next month" :disabled="!reportReady" @click="nextMonth" />
-				</div>
-			</template>
-		</PageHeader>
+		<header class="flex items-center justify-between gap-4 mb-6 md:mb-8">
+			<div class="min-w-0">
+				<h1 class="text-4xl md:text-6xl font-semibold tracking-tight text-highlighted leading-none">
+					{{ reportReady ? monthNames[(currentMonth - 1)] : "Month" }}
+					<span v-if="reportReady" class="text-muted font-normal tabular">{{ currentYear }}</span>
+				</h1>
+				<p class="text-sm text-muted mt-2">Goal completion, day by day</p>
+			</div>
+			<div class="flex shrink-0 items-center gap-2">
+				<UButton color="neutral" variant="outline" size="xl" icon="i-lucide-chevron-left" square aria-label="Previous month" :disabled="!reportReady" @click="previousMonth" />
+				<UButton color="neutral" variant="outline" size="xl" icon="i-lucide-chevron-right" square aria-label="Next month" :disabled="!reportReady" @click="nextMonth" />
+			</div>
+		</header>
 
 		<ClientOnly>
 			<template v-if="reportReady">

@@ -8,8 +8,8 @@
 	-->
 	<ClientOnly>
 		<div>
-			<div class="flex items-center justify-between gap-3 mb-3">
-				<h2 class="text-lg font-semibold text-highlighted">{{ heading }}</h2>
+			<div class="flex items-center gap-3 mb-3" :class="heading ? 'justify-between' : 'justify-end'">
+				<h2 v-if="heading" class="text-lg font-semibold text-highlighted">{{ heading }}</h2>
 				<label class="flex items-center gap-2 text-sm text-muted">
 					<span class="whitespace-nowrap">Hide under</span>
 					<UInputNumber v-model="minimumMiniutes" size="sm" :min="0" class="w-24" aria-label="Minimum minutes to show" />
@@ -27,17 +27,12 @@
 						color: entry.TimeBucketColor ?? '#5f7a70',
 						description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
 						duration: formatDuration(entry.EndTime - entry.StartTime) ?? '',
-						start: fromSeconds(entry.StartTime)
-							.setLocale('en-US')
-							.toLocaleString(DateTime.TIME_SIMPLE),
-						end: fromSeconds(entry.EndTime)
-							.setLocale('en-US')
-							.toLocaleString(DateTime.TIME_SIMPLE),
+						when: `${clock(entry.StartTime)} – ${clock(entry.EndTime)}`,
 						tags: entry.Tags.map((tag) => ({ id: tag.Id, code: tag.Code, color: tag.Color })),
 					}"
 				/>
 			</div>
-			<p v-else class="surface border-dashed p-6 text-center text-sm text-muted">
+			<p v-else class="rounded-tile border border-dashed border-accented p-6 text-center text-sm text-muted">
 				{{ (entries?.length ?? 0) > 0 ? "Every entry is shorter than the minimum." : "Nothing tracked yet." }}
 			</p>
 		</div>
@@ -49,11 +44,19 @@ import { DateTime } from "luxon";
 import formatDuration from "~/utils/formatDuration";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 
-const { date = undefined, heading = "Entries" } = defineProps<{ date?: string; heading?: string }>();
+const { date = undefined, heading = "Entries" } = defineProps<{
+	date?: string;
+	/** The list's own heading; pass an empty string where a parent already titles it. */
+	heading?: string;
+}>();
 
 // Entry times are rendered in the account's timezone, matching the day the
 // server grouped them into — see useAccountTimezone.
 const { fromSeconds } = useAccountTimezone();
+
+function clock(seconds: number) {
+	return fromSeconds(seconds).setLocale("en-US").toLocaleString(DateTime.TIME_SIMPLE);
+}
 
 const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";
 const { watchFetchError } = useApi();

@@ -1,5 +1,5 @@
 <template>
-	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+	<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-4">
 		<CatalogTile
 			v-for="tag in tags"
 			:key="tag.Id"
@@ -9,8 +9,9 @@
 			:color="tag.Color"
 			:label="`Edit tag ${tag.Name}`"
 		>
+			<template #detail>Tag</template>
 			<template #trailing>
-				<UIcon name="i-lucide-tag" class="size-5 text-dimmed" aria-hidden="true" />
+				<UIcon name="i-lucide-tag" class="size-5" aria-hidden="true" />
 			</template>
 		</CatalogTile>
 		<NewTile to="/tag" text="New tag" label="Create tag" />

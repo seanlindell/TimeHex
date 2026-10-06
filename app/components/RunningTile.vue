@@ -11,31 +11,20 @@
 						<span class="absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping motion-reduce:animate-none" :style="{ backgroundColor: ink }" />
 						<span class="relative inline-flex size-2.5 rounded-full" :style="{ backgroundColor: ink }" />
 					</span>
-					<span class="text-xs font-medium opacity-80">Running</span>
+					<span class="text-xs font-medium opacity-85">Running since {{ startedAt }}</span>
 				</div>
 				<h2 id="running-tile-title" class="mt-1 text-2xl md:text-3xl font-semibold tracking-tight leading-tight truncate">
 					{{ flow.TimeBucketName }}
 				</h2>
 			</div>
-
-			<UDropdownMenu :items="menuItems" :content="{ align: 'end' }">
-				<button
-					type="button"
-					class="flex size-10 shrink-0 items-center justify-center rounded-full cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
-					:style="{ backgroundColor: wash, outlineColor: ink }"
-					aria-label="More timer actions"
-					:disabled="pending"
-				>
-					<UIcon name="i-lucide-ellipsis" class="size-5" aria-hidden="true" />
-				</button>
-			</UDropdownMenu>
+			<span class="shrink-0 text-2xl md:text-3xl font-semibold tracking-tight leading-none opacity-60" aria-hidden="true">{{ flow.TimeBucketCode }}</span>
 		</div>
 
 		<div class="mt-4 md:mt-6 flex-1">
 			<ClientOnly>
-				<div class="text-5xl md:text-7xl font-semibold tracking-tight tabular leading-none" aria-live="off">{{ displayTime }}</div>
+				<div class="text-5xl md:text-6xl xl:text-7xl font-semibold tracking-tight tabular leading-none" role="timer" aria-live="off">{{ displayTime }}</div>
 				<template #fallback>
-					<div class="text-5xl md:text-7xl font-semibold tracking-tight tabular leading-none">0:00:00</div>
+					<div class="text-5xl md:text-6xl xl:text-7xl font-semibold tracking-tight tabular leading-none">0:00:00</div>
 				</template>
 			</ClientOnly>
 			<p v-if="flow.Description" class="mt-3 text-base md:text-lg font-medium leading-snug line-clamp-2">{{ flow.Description }}</p>
@@ -44,29 +33,31 @@
 			</div>
 		</div>
 
-		<div class="mt-5 flex items-center gap-3">
+		<div class="mt-5 flex flex-wrap items-center gap-2">
+			<!-- Rose with a rim in the tile's ink, so Stop stands off a pink or red bucket too. -->
 			<UButton
 				color="error"
 				size="xl"
 				icon="i-lucide-square"
-				class="rounded-full"
-				aria-label="Stop timer"
+				class="border-2"
+				:style="{ borderColor: rim }"
 				:loading="pending"
 				@click="stop"
 			>
 				Stop
 			</UButton>
 			<button
+				v-for="action in actions"
+				:key="action.label"
 				type="button"
-				class="inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
+				class="inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium cursor-pointer transition-opacity motion-reduce:transition-none hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2"
 				:style="{ backgroundColor: wash, outlineColor: ink }"
 				:disabled="pending"
-				@click="show"
+				@click="action.run"
 			>
-				<UIcon name="i-lucide-arrow-left-right" class="size-4" aria-hidden="true" />
-				Switch
+				<UIcon :name="action.icon" class="size-4" aria-hidden="true" />
+				{{ action.label }}
 			</button>
-			<span class="ml-auto text-xs opacity-80 tabular hidden sm:inline">since {{ startedAt }}</span>
 		</div>
 
 		<FlowAdjustModal v-model:open="adjustOpen" :flow="flow" :buckets="buckets" :tags="tags" @saved="refreshAll" />
@@ -75,7 +66,6 @@
 </template>
 
 <script setup lang="ts">
-import type { DropdownMenuItem } from "@nuxt/ui";
 import { useTimestamp } from "@vueuse/core";
 import { DateTime } from "luxon";
 import type { Bucket } from "~~/shared/types/service/Bucket";
@@ -84,9 +74,10 @@ import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 
 /**
  * The raised, living tile: the running timer painted in its bucket's colour
- * with the clock inside it. Stop and Switch are the two big actions; Adjust
- * (`flow/replace`) and Split (`flow/split`) sit behind the menu because they
- * are corrections rather than the next thing you do.
+ * with the clock inside it. Stop is the big action. Adjust (`flow/replace`)
+ * and Split (`flow/split`) are corrections, so they are the two quieter pills
+ * beside it. Switching is not here at all: tapping any other tile is the
+ * switch.
  */
 const props = defineProps<{
 	flow: CurrentFlowView;
@@ -96,7 +87,6 @@ const props = defineProps<{
 }>();
 
 const { stop: stopFlow, refreshAll } = useFlowData();
-const { show } = useTimerSheet();
 const { fromSeconds } = useAccountTimezone();
 
 const pending = ref(false);
@@ -105,8 +95,10 @@ const splitOpen = ref(false);
 
 const paint = computed(() => props.flow.TimeBucketColor ?? "#13a06e");
 const ink = computed(() => textColorOn(paint.value));
+const onDark = computed(() => !isLightColor(paint.value));
 /** A translucent wash of the ink, for the secondary controls on the paint. */
-const wash = computed(() => (ink.value === "#ffffff" ? "rgb(255 255 255 / 0.18)" : "rgb(11 21 17 / 0.1)"));
+const wash = computed(() => (onDark.value ? "rgb(255 255 255 / 0.18)" : "rgb(11 21 17 / 0.1)"));
+const rim = computed(() => (onDark.value ? "rgb(255 255 255 / 0.55)" : "rgb(11 21 17 / 0.45)"));
 
 // The readout only shows whole seconds, so tick once a second rather than on
 // every animation frame (VueUse's default).
@@ -122,9 +114,9 @@ const startedAt = computed(() => {
 	return fromSeconds(props.flow.StartTime).setLocale("en-US").toLocaleString(DateTime.TIME_SIMPLE);
 });
 
-const menuItems: DropdownMenuItem[] = [
-	{ label: "Adjust timer…", icon: "i-lucide-square-pen", onSelect: () => { adjustOpen.value = true; } },
-	{ label: "Split timer…", icon: "i-lucide-scissors", onSelect: () => { splitOpen.value = true; } },
+const actions = [
+	{ label: "Adjust", icon: "i-lucide-square-pen", run: () => { adjustOpen.value = true; } },
+	{ label: "Split", icon: "i-lucide-scissors", run: () => { splitOpen.value = true; } },
 ];
 
 async function stop() {

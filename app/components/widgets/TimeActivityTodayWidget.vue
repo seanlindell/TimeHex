@@ -1,5 +1,6 @@
 <template>
-	<EntryList />
+	<!-- The widget's own title already says what this is, so the list goes untitled. -->
+	<EntryList heading="" />
 </template>
 
 <script setup lang="ts">

@@ -6,35 +6,25 @@
 			</template>
 		</PageHeader>
 
-		<div class="flex items-center justify-between gap-3 mb-6">
-			<div class="flex items-center gap-2">
-				<UButton color="neutral" variant="outline" size="lg" icon="i-lucide-chevron-left" square aria-label="Previous day" @click="previousDay" />
-				<UButton color="neutral" variant="outline" size="lg" icon="i-lucide-chevron-right" square aria-label="Next day" @click="nextDay" />
-				<UPopover>
-					<UButton color="neutral" variant="outline" size="lg" icon="i-lucide-calendar" label="Pick a day" />
-					<template #content>
-						<div class="w-80 p-4">
-							<!-- @vue-ignore -->
-							<UCalendar v-model="calendar" />
-						</div>
-					</template>
-				</UPopover>
-			</div>
-			<UButton
-				:to="{ path: '/goaloverride', query: { date: isoDate } }"
-				color="neutral"
-				variant="ghost"
-				size="lg"
-				icon="i-lucide-sliders-horizontal"
-				class="hidden sm:inline-flex"
-			>
-				Goal override
-			</UButton>
+		<div class="flex items-center gap-2 mb-6">
+			<UButton color="neutral" variant="outline" size="lg" icon="i-lucide-chevron-left" square aria-label="Previous day" @click="previousDay" />
+			<UButton color="neutral" variant="outline" size="lg" icon="i-lucide-chevron-right" square aria-label="Next day" @click="nextDay" />
+			<UPopover>
+				<UButton color="neutral" variant="outline" size="lg" icon="i-lucide-calendar" label="Pick a day" />
+				<template #content>
+					<div class="w-80 p-4">
+						<!-- @vue-ignore -->
+						<UCalendar v-model="calendar" />
+					</div>
+				</template>
+			</UPopover>
 		</div>
 
 		<div v-if="status === 'success' && data != null">
-			<section class="surface p-5 md:p-6 flex flex-col lg:flex-row items-center gap-6 lg:gap-10" aria-labelledby="day-summary-heading">
-				<h2 id="day-summary-heading" class="sr-only">Summary</h2>
+			<div class="grid gap-3 md:gap-4 lg:grid-cols-2">
+			<section class="surface min-w-0 p-5 md:p-6" aria-labelledby="day-composition-heading">
+				<h2 id="day-composition-heading" class="text-lg font-semibold text-highlighted mb-4">Where the day went</h2>
+				<div class="flex flex-col sm:flex-row items-center gap-6">
 				<ClientOnly>
 					<ChartsDurationDonutChart :categories="chartCategories" :size="donutSize" :arc-width="26" :hide-legend="true">
 						<div class="flex flex-col items-center">
@@ -49,30 +39,36 @@
 					</template>
 				</ClientOnly>
 
-				<div class="flex flex-col gap-4 min-w-0 w-full">
-					<div v-if="chartCategories.length > 0" class="flex flex-wrap gap-2">
-						<span v-for="category in chartCategories" :key="category.Label" class="inline-flex items-center gap-1.5 rounded-full border border-default px-2.5 h-7 text-xs font-medium text-default">
-							<span class="size-2.5 rounded-full" :style="{ backgroundColor: category.Color }" aria-hidden="true" />
-							{{ category.Label }}
-							<span class="text-muted tabular">{{ formatDuration(category.Seconds) }}</span>
-						</span>
-					</div>
-					<div v-if="data.goalStatuses.length > 0" class="flex gap-1 overflow-x-auto max-w-full pb-1 -mx-2 px-2">
-						<GoalJar v-for="goal in data.goalStatuses" :key="goal.goalId" :goal="goal" />
-					</div>
-					<p v-else class="text-sm text-muted">No goals applied to this day.</p>
+				<ul v-if="chartCategories.length > 0" class="flex w-full min-w-0 flex-col gap-2">
+					<li v-for="category in chartCategories" :key="category.Label" class="flex items-center gap-2 rounded-full border border-default pl-3 pr-4 h-9 text-sm">
+						<span class="size-2.5 rounded-full shrink-0" :style="{ backgroundColor: category.Color }" aria-hidden="true" />
+						<span class="font-medium text-default">{{ category.Label }}</span>
+						<span class="ml-auto text-muted tabular">{{ formatDuration(category.Seconds) }}</span>
+					</li>
+				</ul>
+				<p v-else class="text-sm text-muted">Nothing tracked on this day.</p>
+				</div>
+			</section>
+
+			<section class="surface min-w-0 p-5 md:p-6 flex flex-col" aria-labelledby="day-goals-heading">
+				<div class="flex items-center justify-between gap-3 mb-2">
+					<h2 id="day-goals-heading" class="text-lg font-semibold text-highlighted">Goals</h2>
 					<UButton
 						:to="{ path: '/goaloverride', query: { date: isoDate } }"
 						color="neutral"
 						variant="outline"
 						size="sm"
 						icon="i-lucide-sliders-horizontal"
-						class="self-start sm:hidden"
 					>
 						Goal override
 					</UButton>
 				</div>
+				<div v-if="data.goalStatuses.length > 0" class="flex flex-1 items-center gap-1 overflow-x-auto pb-1">
+					<GoalJar v-for="goal in data.goalStatuses" :key="goal.goalId" :goal="goal" />
+				</div>
+				<p v-else class="flex-1 text-sm text-muted">No goals applied to this day.</p>
 			</section>
+			</div>
 
 			<div class="mt-8">
 				<ClientOnly>
