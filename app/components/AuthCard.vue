@@ -1,4 +1,5 @@
 <template>
+	<div class="min-h-dvh flex flex-col items-center justify-center px-4 py-10">
 	<div class="w-full max-w-md">
 		<NuxtLink to="/" class="flex items-center justify-center gap-2.5 mb-8 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary" aria-label="TimeHex home">
 			<span class="flex size-10 items-center justify-center rounded-full paint-brand" aria-hidden="true"><UIcon name="i-lucide-hexagon" class="size-5" /></span>
@@ -14,6 +15,7 @@
 		<div v-if="$slots.footer" class="mt-5 text-center text-sm text-muted">
 			<slot name="footer" />
 		</div>
+	</div>
 	</div>
 </template>
 

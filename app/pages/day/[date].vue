@@ -105,9 +105,9 @@ if (year == undefined || month == undefined || day == undefined) {
 
 const calendar = ref(new CalendarDate(year!, month!, day!));
 
-const { width } = useWindowSize();
-
-const donutSize = computed(() => (width.value > 768 ? 220 : 190));
+// One size at every width: a size read off the window differs between the
+// server, which has none, and a phone — and hydration keeps the server's.
+const donutSize = 208;
 
 // The route date may be unpadded (e.g. 2026-7-2); the override form needs ISO.
 const isoDate = DateTime.fromObject({ year, month, day }).toISODate() ?? undefined;

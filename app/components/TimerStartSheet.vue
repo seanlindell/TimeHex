@@ -7,7 +7,7 @@
 				</UFormField>
 
 				<div v-if="tags.length > 0">
-					<div class="text-sm font-medium text-default mb-2" id="start-sheet-tags">Tags</div>
+					<div id="start-sheet-tags" class="text-base font-medium text-default mb-2">Tags</div>
 					<div class="flex flex-wrap gap-2" role="group" aria-labelledby="start-sheet-tags">
 						<TagChip
 							v-for="tag in tags"
@@ -22,7 +22,7 @@
 
 				<div>
 					<div class="flex items-center justify-between mb-2">
-						<div class="text-sm font-medium text-default" id="start-sheet-buckets">Bucket</div>
+						<div id="start-sheet-buckets" class="text-base font-medium text-default">Bucket</div>
 						<UInput v-if="buckets.length > 8" v-model="search" size="sm" placeholder="Search" icon="i-lucide-search" class="w-40" aria-label="Search buckets" />
 					</div>
 					<div v-if="filteredBuckets.length > 0" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5" role="group" aria-labelledby="start-sheet-buckets">

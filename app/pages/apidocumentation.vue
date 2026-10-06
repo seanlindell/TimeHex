@@ -1,5 +1,5 @@
 <template>
-	<div class="max-w-4xl mx-auto p-6 space-y-10">
+	<div class="w-full min-w-0 max-w-4xl mx-auto px-4 py-6 md:p-8 space-y-10">
 		<div>
 			<h1 class="text-3xl md:text-4xl font-semibold tracking-tight text-highlighted mb-2">TimeHex API documentation</h1>
 			<div class="text-sm text-muted">Last updated: 2026-09-26</div>
