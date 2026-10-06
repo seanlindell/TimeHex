@@ -61,7 +61,7 @@
 						:key="bucket"
 						class="inline-flex items-center gap-2 rounded-full border border-default bg-elevated pl-1 pr-3 h-8 text-sm"
 					>
-						<span class="flex size-6 items-center justify-center rounded-full text-[10px] font-semibold" :style="{ backgroundColor: getBucketValue(bucket)?.Color ?? '#d9e5df', color: textColorOn(getBucketValue(bucket)?.Color ?? '#d9e5df') }">{{ getBucketValue(bucket)?.Code ?? "" }}</span>
+						<span class="flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold" :style="{ backgroundColor: getBucketValue(bucket)?.Color ?? '#d9e5df', color: textColorOn(getBucketValue(bucket)?.Color ?? '#d9e5df') }">{{ getBucketValue(bucket)?.Code ?? "" }}</span>
 						<span class="font-medium">{{ getBucketValue(bucket)?.Name ?? "" }}</span>
 					</span>
 				</div>

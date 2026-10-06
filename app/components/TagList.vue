@@ -9,7 +9,6 @@
 			:color="tag.Color"
 			:label="`Edit tag ${tag.Name}`"
 		>
-			<template #detail>Tag</template>
 			<template #trailing>
 				<UIcon name="i-lucide-tag" class="size-5" aria-hidden="true" />
 			</template>

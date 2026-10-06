@@ -8,9 +8,7 @@
 			:name="bucket.Name"
 			:color="bucket.Color"
 			:label="`Edit bucket ${bucket.Name}`"
-		>
-			<template #detail>Bucket</template>
-		</CatalogTile>
+		/>
 		<NewTile to="/bucket" text="New bucket" label="Create bucket" />
 	</div>
 </template>

@@ -43,6 +43,9 @@ const props = defineProps<{
 
 const { textColor, borderColor, bgColor } = useChartTheme();
 
+// The canvas cannot inherit the page's font, so it is named here.
+const CHART_FONT = '"Rubik Variable", ui-sans-serif, system-ui, sans-serif';
+
 // echarts paints to a canvas, so it can't consume our CSS custom properties: the
 // theme tokens are resolved to concrete values and merged into the caller's option.
 // The tooltip is a DOM node, but it's still styled through echarts' own options
@@ -54,7 +57,7 @@ const themedOption = computed<EChartsOption>(() => {
 
 	return {
 		...base,
-		textStyle: { color: textColor.value, ...(base.textStyle ?? {}) },
+		textStyle: { color: textColor.value, fontFamily: CHART_FONT, ...(base.textStyle ?? {}) },
 		tooltip: base.tooltip
 			? {
 					// `confine` is the whole reason for this migration: echarts keeps the
@@ -65,7 +68,7 @@ const themedOption = computed<EChartsOption>(() => {
 					borderColor: borderColor.value,
 					borderWidth: 1,
 					padding: [8, 12],
-					textStyle: { color: textColor.value, fontSize: 14 },
+					textStyle: { color: textColor.value, fontSize: 14, fontFamily: CHART_FONT },
 					// A surface like any other: the 20px radius and no shadow.
 					extraCssText: "border-radius:20px;box-shadow:none;",
 					...base.tooltip,

@@ -26,7 +26,7 @@
         :key="`${date.month}-${date.day}`"
         :to="`/day/${formatDateString(date)}`"
         :class="[
-          'relative overflow-hidden block min-h-28 md:min-h-36 p-2.5 rounded-tile border transition-colors motion-reduce:transition-none hover:border-accented focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+          'relative overflow-hidden block min-h-14 md:min-h-36 p-2.5 rounded-tile border transition-colors motion-reduce:transition-none hover:border-accented focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           {
             'opacity-50': !date.isCurrentMonth,
             'border-default': !date.isToday,

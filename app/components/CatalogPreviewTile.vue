@@ -6,7 +6,7 @@
 		</div>
 		<div class="flex flex-col gap-2">
 			<span class="inline-flex items-center gap-2 rounded-full border border-default bg-elevated pl-1 pr-3 h-9 text-sm w-fit">
-				<span class="flex size-7 items-center justify-center rounded-full text-[11px] font-semibold" :style="{ backgroundColor: paint, color: textColorOn(paint) }">{{ code || "CODE" }}</span>
+				<span class="flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-[11px] font-semibold" :style="{ backgroundColor: paint, color: textColorOn(paint) }">{{ code || "CODE" }}</span>
 				<span class="font-medium text-highlighted">{{ name || "Name" }}</span>
 			</span>
 			<span class="text-xs text-muted">How it will look as a tile and as a badge.</span>

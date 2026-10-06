@@ -21,23 +21,6 @@
 					<UButton to="/signup" size="xl" icon="i-lucide-play">Sign up</UButton>
 					<UButton to="/login" size="xl" color="neutral" variant="outline">Log in</UButton>
 				</div>
-				<ul class="mt-10 grid sm:grid-cols-3 gap-5 text-sm">
-					<li class="flex flex-col gap-1.5">
-						<UIcon name="i-lucide-grid-2x2" class="size-5 text-primary" aria-hidden="true" />
-						<span class="font-semibold text-highlighted">One tap</span>
-						<span class="text-muted">Start and switch from a grid of tiles, on a phone or a desk.</span>
-					</li>
-					<li class="flex flex-col gap-1.5">
-						<UIcon name="i-lucide-target" class="size-5 text-primary" aria-hidden="true" />
-						<span class="font-semibold text-highlighted">Daily goals</span>
-						<span class="text-muted">Minimums and limits per bucket, filling up as the day goes.</span>
-					</li>
-					<li class="flex flex-col gap-1.5">
-						<UIcon name="i-lucide-calendar-days" class="size-5 text-primary" aria-hidden="true" />
-						<span class="font-semibold text-highlighted">A month at a glance</span>
-						<span class="text-muted">Every day tinted by how much of its goals it met.</span>
-					</li>
-				</ul>
 			</div>
 
 			<!-- A static mock of the Home grid; decorative, the copy beside it says what it shows. -->
@@ -65,6 +48,26 @@
 					<span class="text-sm font-medium opacity-90">{{ tile.name }}</span>
 				</div>
 			</div>
+		</section>
+
+		<section class="mx-auto w-full max-w-6xl px-5 md:px-10 pb-10 md:pb-14" aria-label="What TimeHex does">
+			<ul class="grid sm:grid-cols-3 gap-6 md:gap-10 text-sm border-t border-default pt-8">
+				<li class="flex flex-col gap-1.5">
+					<UIcon name="i-lucide-grid-2x2" class="size-6 text-primary" aria-hidden="true" />
+					<span class="font-semibold text-highlighted">One tap</span>
+					<span class="text-muted">Start and switch from a grid of tiles, on a phone or a desk.</span>
+				</li>
+				<li class="flex flex-col gap-1.5">
+					<UIcon name="i-lucide-target" class="size-6 text-primary" aria-hidden="true" />
+					<span class="font-semibold text-highlighted">Daily goals</span>
+					<span class="text-muted">Minimums and limits per bucket, filling up as the day goes.</span>
+				</li>
+				<li class="flex flex-col gap-1.5">
+					<UIcon name="i-lucide-calendar-days" class="size-6 text-primary" aria-hidden="true" />
+					<span class="font-semibold text-highlighted">A month at a glance</span>
+					<span class="text-muted">Every day tinted by how much of its goals it met.</span>
+				</li>
+			</ul>
 		</section>
 
 		<footer class="mx-auto w-full max-w-6xl px-5 md:px-10 py-6 text-xs text-muted">
