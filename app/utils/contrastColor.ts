@@ -5,9 +5,14 @@
  * name on it have to be black or white by contrast rather than a fixed colour.
  * The choice is WCAG relative luminance: white wins below the threshold where
  * white and black have equal contrast against the paint, black above it.
+ *
+ * It is true black, not the app's softer ink, on purpose. Black and white tie
+ * at 4.58:1, so whichever wins always clears the 4.5:1 that small text needs,
+ * for any colour at all; a softened black gives that guarantee away around
+ * the threshold.
  */
 
-const INK = "#0b1511";
+const INK = "#000000";
 const PAPER = "#ffffff";
 
 function channel(hex: string): number {

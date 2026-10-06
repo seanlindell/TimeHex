@@ -40,7 +40,7 @@
 				<button
 					type="button"
 					class="tab-link w-full"
-					:class="{ 'tab-link-active': libraryActive }"
+					:class="{ 'tab-link-active': libraryActive || route.path === '/settings' }"
 					:aria-expanded="libraryOpen"
 				>
 					<UIcon name="i-lucide-library" class="size-6" aria-hidden="true" />
@@ -48,7 +48,7 @@
 				</button>
 
 				<template #content>
-					<LibraryMenu @navigate="libraryOpen = false" />
+					<LibraryMenu account @navigate="libraryOpen = false" />
 				</template>
 			</UPopover>
 		</div>
@@ -58,11 +58,15 @@
 <script setup lang="ts">
 /**
  * The mobile shell: five tabs with the Timer button raised in the centre,
- * everything within a thumb's reach. The desktop shell is AppRail.
+ * everything within a thumb's reach. The desktop shell is AppRail. A phone
+ * has no rail foot, so the Library popover also carries Settings, the colour
+ * mode and Log out.
  */
 const { items, libraryActive } = useShellNavigation();
 const { show } = useTimerSheet();
 const { isRunning } = useFlowData();
+
+const route = useRoute();
 
 const libraryOpen = ref(false);
 </script>

@@ -13,7 +13,7 @@
         <UIcon v-else name="i-lucide-x" class="size-3 text-error shrink-0 ml-auto" aria-hidden="true" />
         <span class="sr-only">{{ isMet(goal) ? "met" : "missed" }}</span>
         <UTooltip v-if="goal.overrideId != null || goal.goalAddedUpdated" :text="getAsteriskTooltip(goal)">
-          <span class="text-sm font-bold align-middle text-primary">*</span>
+          <span class="text-sm font-semibold align-middle text-primary">*</span>
         </UTooltip>
       </li>
     </ul>

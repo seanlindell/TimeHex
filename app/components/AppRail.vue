@@ -37,6 +37,21 @@
 		</div>
 
 		<div class="mt-auto flex flex-col items-center gap-2">
+			<!-- The running timer, wherever you are: its bucket's colour and code. -->
+			<UTooltip v-if="flow != null && flow.Id != null" :text="`${flow.TimeBucketName} is running`" :content="{ side: 'right' }" :delay-duration="200">
+				<NuxtLink
+					to="/dashboard"
+					class="relative flex size-11 items-center justify-center rounded-full text-[10px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+					:style="{ backgroundColor: flow.TimeBucketColor ?? undefined, color: textColorOn(flow.TimeBucketColor) }"
+					:aria-label="`${flow.TimeBucketName} is running. Go to Home.`"
+				>
+					{{ flow.TimeBucketCode }}
+					<span class="absolute -top-0.5 -right-0.5 flex size-3" aria-hidden="true">
+						<span class="absolute inline-flex h-full w-full rounded-full bg-(--tiles-rose) opacity-60 animate-ping motion-reduce:animate-none" />
+						<span class="relative inline-flex size-3 rounded-full border-2 border-(--tiles-surface) bg-(--tiles-rose)" />
+					</span>
+				</NuxtLink>
+			</UTooltip>
 			<ColorModeButton />
 			<AccountMenu />
 		</div>
@@ -49,6 +64,7 @@
  * AppTabBar; the two share the item list through useShellNavigation.
  */
 const { items, libraryActive } = useShellNavigation();
+const { flow } = useFlowData();
 
 const libraryOpen = ref(false);
 </script>
