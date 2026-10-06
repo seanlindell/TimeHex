@@ -36,7 +36,7 @@ const option = computed<EChartsOption>(() => ({
 		formatter: (params: unknown) => {
 			const p = params as { name: string; color: string; value: number };
 			return `<div style="display:flex;align-items:center;gap:0.5rem;font-weight:700">
-				<span style="width:0.75rem;height:0.75rem;border-radius:9999px;background:${p.color}"></span>
+				<span style="width:0.75rem;height:0.75rem;border-radius:2px;background:${p.color}"></span>
 				<span>${escapeHtml(p.name)}</span>
 			</div>
 			<div>Total: ${formatDuration(p.value)}</div>`;
@@ -67,7 +67,7 @@ const option = computed<EChartsOption>(() => ({
 			data: props.categories.map((category) => ({
 				name: category.Label,
 				value: category.Seconds,
-				itemStyle: { color: category.Color, borderRadius: [4, 4, 0, 0] },
+				itemStyle: { color: category.Color, borderRadius: [2, 2, 0, 0] },
 			})),
 		},
 	],

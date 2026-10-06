@@ -6,7 +6,7 @@
 			:x-axis-span="xAxisSpan"
 			:height="height"
 		/>
-		<p v-else class="text-center text-gray-500 dark:text-gray-400 py-10">
+		<p v-else class="text-center text-sm text-muted py-10">
 			No goal activity yet today.
 		</p>
 	</div>

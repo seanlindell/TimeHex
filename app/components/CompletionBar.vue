@@ -1,7 +1,7 @@
 <template>
-	<div :class="['rounded-full bg-accented overflow-hidden', thick ? 'h-1.5' : 'h-1']" aria-hidden="true">
+	<div :class="['rounded-sm bg-accented overflow-hidden', thick ? 'h-1.5' : 'h-1']" aria-hidden="true">
 		<div
-			class="h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
+			class="h-full rounded-sm transition-[width] duration-500 ease-out motion-reduce:transition-none"
 			:style="{ width: `${Math.max(0, Math.min(100, percentage))}%`, backgroundColor: getGradientColor(percentage) }"
 		/>
 	</div>

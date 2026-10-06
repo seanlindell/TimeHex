@@ -1,12 +1,12 @@
 <template>
-	<div class="flex flex-wrap justify-center gap-x-4 gap-y-1 max-w-full">
+	<div class="flex flex-wrap justify-center gap-x-4 gap-y-1 max-w-full readout">
 		<span
 			v-for="category in categories"
 			:key="category.Label"
 			class="flex items-center gap-1.5 text-sm"
 		>
 			<span
-				class="size-2.5 rounded-full shrink-0"
+				class="size-2 rounded-full shrink-0"
 				:style="{ backgroundColor: category.Color }"
 			/>
 			{{ category.Label }}

@@ -8,24 +8,24 @@
 export function useChartTheme() {
 	const colorMode = useColorMode();
 
-	// Fallbacks match Nuxt UI's neutral palette so SSR and the pre-hydration frame
-	// don't flash a wrong colour.
+	// Fallbacks match the panel tokens in assets/css/main.css so SSR and the
+	// pre-hydration frame don't flash a wrong colour.
 	const fallbacks = {
 		light: {
-			text: "#111827",
-			muted: "#6b7280",
-			border: "#e5e7eb",
+			text: "#101a1c",
+			muted: "#52655f",
+			border: "#d5dedb",
 			bg: "#ffffff",
 		},
 		dark: {
-			text: "#f9fafb",
-			muted: "#9ca3af",
-			border: "#374151",
-			bg: "#111827",
+			text: "#e4ecea",
+			muted: "#8fa3a0",
+			border: "#26363b",
+			bg: "#1b282c",
 		},
 	};
 
-	const tokens = ref(fallbacks.light);
+	const tokens = ref(fallbacks.dark);
 
 	function read() {
 		if (typeof window === "undefined") return;
@@ -40,7 +40,8 @@ export function useChartTheme() {
 			text: pick("--ui-text", defaults.text),
 			muted: pick("--ui-text-muted", defaults.muted),
 			border: pick("--ui-border", defaults.border),
-			bg: pick("--ui-bg", defaults.bg),
+			// A tooltip is a raised panel, one step lighter than the card it floats over.
+			bg: pick("--ui-bg-elevated", defaults.bg),
 		};
 	}
 
