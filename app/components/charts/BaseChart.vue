@@ -66,8 +66,8 @@ const themedOption = computed<EChartsOption>(() => {
 					borderWidth: 1,
 					padding: [8, 12],
 					textStyle: { color: textColor.value, fontSize: 14 },
-					extraCssText:
-						"border-radius:8px;box-shadow:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);",
+					// A surface like any other: the 20px radius and no shadow.
+					extraCssText: "border-radius:20px;box-shadow:none;",
 					...base.tooltip,
 				}
 			: undefined,

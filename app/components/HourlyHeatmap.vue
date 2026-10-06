@@ -1,9 +1,9 @@
 <template>
-  <div class="p-4 sm:p-6">
+  <div class="pt-4">
     <!-- View toggle -->
     <div class="pb-4">
       <p class="text-center text-sm text-muted">
-        Most Frequently Tracked Bucket Per Hour
+        The bucket tracked most often in each hour
       </p>
       <div class="flex justify-center pt-3">
         <USwitch v-model="splitByDay" label="Split by day" />
@@ -53,12 +53,12 @@
             <button
               v-if="cellBucketId(hour - 1, col - 1) != null"
               type="button"
-              class="h-6 rounded-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              class="h-6 rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               :style="cellStyle(cellBucketId(hour - 1, col - 1))"
               :aria-label="`${cellTimeLabel(hour - 1, col - 1)}: ${nameById.get(cellBucketId(hour - 1, col - 1)!) ?? 'Unknown'}`"
               @click="onCellClick($event, hour - 1, col - 1)"
             />
-            <div v-else class="h-6 rounded-sm bg-elevated" />
+            <div v-else class="h-6 rounded-full bg-accented/60" />
           </template>
         </template>
       </div>
@@ -84,7 +84,7 @@
       v-if="tooltip"
       ref="tooltipEl"
       :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }"
-      class="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-md border border-default bg-default px-3 py-2 shadow-lg"
+      class="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-tile border border-default bg-elevated px-4 py-2.5"
       :class="tooltipReady ? 'visible' : 'invisible'"
     >
       <div class="flex items-center gap-2">

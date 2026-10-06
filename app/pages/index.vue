@@ -2,7 +2,7 @@
 	<div class="min-h-dvh bg-default text-default flex flex-col">
 		<header class="mx-auto w-full max-w-6xl px-5 md:px-10 py-5 flex items-center justify-between">
 			<div class="flex items-center gap-2.5">
-				<span class="flex size-10 items-center justify-center rounded-full bg-primary text-inverted font-bold text-lg" aria-hidden="true">T</span>
+				<span class="flex size-10 items-center justify-center rounded-full paint-brand" aria-hidden="true"><UIcon name="i-lucide-hexagon" class="size-5" /></span>
 				<span class="text-xl font-semibold tracking-tight text-highlighted">TimeHex</span>
 			</div>
 			<nav aria-label="Account" class="flex items-center gap-2">
@@ -51,8 +51,8 @@
 					<div class="mt-5 md:mt-7 text-5xl md:text-6xl font-semibold tracking-tight tabular leading-none">1:24:07</div>
 					<div class="mt-3 text-sm md:text-base font-medium opacity-90">{{ mock.running.description }}</div>
 					<div class="mt-auto pt-5 flex items-center gap-3">
-						<span class="inline-flex h-10 items-center gap-2 rounded-full bg-error text-inverted px-4 text-sm font-medium"><UIcon name="i-lucide-square" class="size-4" />Stop</span>
-						<span class="inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium" :style="{ backgroundColor: textColorOn(mock.running.color) === '#ffffff' ? 'rgb(255 255 255 / 0.18)' : 'rgb(11 21 17 / 0.1)' }"><UIcon name="i-lucide-arrow-left-right" class="size-4" />Switch</span>
+						<span class="inline-flex h-10 items-center gap-2 rounded-full paint-rose px-4 text-sm font-medium"><UIcon name="i-lucide-square" class="size-4" />Stop</span>
+						<span class="inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium" :style="{ backgroundColor: textColorOn(mock.running.color) === '#ffffff' ? 'rgb(255 255 255 / 0.18)' : 'rgb(11 21 17 / 0.1)' }"><UIcon name="i-lucide-square-pen" class="size-4" />Adjust</span>
 					</div>
 				</div>
 				<div

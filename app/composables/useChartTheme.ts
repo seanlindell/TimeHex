@@ -8,20 +8,20 @@
 export function useChartTheme() {
 	const colorMode = useColorMode();
 
-	// Fallbacks match Nuxt UI's neutral palette so SSR and the pre-hydration frame
-	// don't flash a wrong colour.
+	// Fallbacks match the tokens in assets/css/main.css so SSR and the
+	// pre-hydration frame don't flash a wrong colour.
 	const fallbacks = {
 		light: {
-			text: "#111827",
-			muted: "#6b7280",
-			border: "#e5e7eb",
+			text: "#0f2e24",
+			muted: "#5f7a70",
+			border: "#d9e5df",
 			bg: "#ffffff",
 		},
 		dark: {
-			text: "#f9fafb",
-			muted: "#9ca3af",
-			border: "#374151",
-			bg: "#111827",
+			text: "#eaf3ee",
+			muted: "#93aba0",
+			border: "#24362f",
+			bg: "#16241f",
 		},
 	};
 
@@ -40,7 +40,8 @@ export function useChartTheme() {
 			text: pick("--ui-text", defaults.text),
 			muted: pick("--ui-text-muted", defaults.muted),
 			border: pick("--ui-border", defaults.border),
-			bg: pick("--ui-bg", defaults.bg),
+			// Chart tooltips are surfaces, not paper.
+			bg: pick("--tiles-surface", defaults.bg),
 		};
 	}
 

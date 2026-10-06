@@ -44,8 +44,8 @@ function onClick() {
   background-color: #131314;
   background-image: none;
   border: 1px solid #747775;
-  -webkit-border-radius: 4px;
-  border-radius: 4px;
+  -webkit-border-radius: 9999px;
+  border-radius: 9999px;
   -webkit-box-sizing: border-box;
   box-sizing: border-box;
   color: #e3e3e3;

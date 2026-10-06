@@ -16,7 +16,7 @@
 			<div class="flex justify-center -translate-y-4">
 				<button
 					type="button"
-					class="flex size-14 items-center justify-center rounded-full bg-primary text-inverted shadow-tile cursor-pointer tile-press active:tile-press-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+					class="flex size-14 items-center justify-center rounded-full paint-brand border-4 border-(--tiles-surface) cursor-pointer tile-press active:tile-press-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 					:aria-label="isRunning ? 'Switch timer' : 'Start timer'"
 					@click="show"
 				>

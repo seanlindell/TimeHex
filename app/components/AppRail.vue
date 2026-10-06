@@ -1,7 +1,7 @@
 <template>
 	<nav aria-label="Main" class="fixed inset-y-0 left-0 z-20 w-18 flex-col items-center py-4 border-r border-default bg-elevated">
-		<NuxtLink to="/dashboard" class="flex size-11 items-center justify-center rounded-full bg-primary text-inverted font-bold text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" aria-label="TimeHex home">
-			T
+		<NuxtLink to="/dashboard" class="flex size-11 items-center justify-center rounded-full paint-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" aria-label="TimeHex home">
+			<UIcon name="i-lucide-hexagon" class="size-6" aria-hidden="true" />
 		</NuxtLink>
 
 		<div class="mt-6 flex flex-col items-center gap-2">

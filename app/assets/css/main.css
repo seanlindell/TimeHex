@@ -80,15 +80,25 @@
 	--ui-text-inverted: #ffffff;
 
 	/*
-	 * Brand and rose. The 500 shades are the brief's exact colours; white text
-	 * on them clears 4.5:1 only for the rose, so the brand steps to 600 as a
-	 * button background in light mode (3.9:1 at 500, 4.7:1 at 600) and the
-	 * tile paint stays the user's own colour.
+	 * Brand and rose. The brief's brand (#13a06e) and rose (#e85d75) are paint:
+	 * white text on them is only about 3.3:1, so anything lettered on them takes
+	 * the dark ink instead (5.6:1), the same black-or-white-by-luminance rule
+	 * the bucket tiles follow. Solid buttons are painted that way in
+	 * app.config.ts. `--ui-primary` and `--ui-error` are what Nuxt UI uses for
+	 * *text* (links, outline buttons, help lines) and for small controls, so in
+	 * light mode they are the 700 shades, which clear 4.5:1 on paper and white.
 	 */
-	--ui-primary: var(--color-brand-600);
-	--ui-error: var(--color-blush-600);
-	--ui-warning: var(--color-amber-700);
+	--ui-primary: var(--color-brand-700);
+	--ui-error: var(--color-blush-700);
+	--ui-warning: var(--color-amber-800);
 	--ui-success: var(--color-brand-700);
+
+	--tiles-brand: #13a06e;
+	--tiles-rose: #e85d75;
+	/* The ink that goes on brand and rose paint, in both modes. */
+	--tiles-on-paint: #0a110e;
+	/* The scrim behind a sheet or dialog. */
+	--tiles-scrim: rgb(15 46 36 / 0.32);
 
 	/*
 	 * Two radii. `rounded-full` is the pill; everything Nuxt UI draws with
@@ -126,6 +136,10 @@
 	--ui-warning: var(--color-amber-400);
 	--ui-success: var(--color-brand-400);
 
+	--tiles-brand: #3fd69a;
+	--tiles-rose: #ff7a90;
+	--tiles-scrim: rgb(0 0 0 / 0.6);
+
 	--tile-shadow: 0 18px 36px -14px rgb(0 0 0 / 0.65);
 	--tiles-paper: #0f1a16;
 	--tiles-surface: #16241f;
@@ -135,8 +149,6 @@ html {
 	background-color: var(--ui-bg);
 	color: var(--ui-text);
 	font-family: var(--font-sans);
-	/* Rubik's figures line up when asked; every clock and duration relies on it. */
-	font-feature-settings: "tnum" 0;
 	-webkit-font-smoothing: antialiased;
 }
 
@@ -172,4 +184,14 @@ html {
 }
 @utility tile-press-active {
 	transform: scale(0.975);
+}
+
+/* Brand and rose paint, lettered in ink (see the token comment above). */
+@utility paint-brand {
+	background-color: var(--tiles-brand);
+	color: var(--tiles-on-paint);
+}
+@utility paint-rose {
+	background-color: var(--tiles-rose);
+	color: var(--tiles-on-paint);
 }

@@ -84,7 +84,7 @@ function cellChromeStyle(percentage: number | null | undefined, inMonth: boolean
   if (style.value === "tint") return { backgroundColor: tint };
   if (style.value === "tint_border") return { backgroundColor: tint, borderColor: colour };
   const strength = 4 + Math.max(0, Math.min(100, percentage)) * 0.34;
-  return { backgroundColor: `color-mix(in oklab, var(--ui-primary) ${strength}%, var(--tiles-surface))` };
+  return { backgroundColor: `color-mix(in oklab, var(--tiles-brand) ${strength}%, var(--tiles-surface))` };
 }
 
 type dayDataType = {

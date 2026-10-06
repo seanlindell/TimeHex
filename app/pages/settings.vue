@@ -59,7 +59,7 @@
 							:key="option.value"
 							type="button"
 							class="inline-flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-							:class="colorMode.preference === option.value ? 'bg-primary text-inverted' : 'text-muted hover:text-default'"
+							:class="colorMode.preference === option.value ? 'paint-brand' : 'text-muted hover:text-default'"
 							:aria-pressed="colorMode.preference === option.value"
 							@click="colorMode.preference = option.value"
 						>

@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<{
 	stroke?: number;
 	label?: string;
 	color?: string;
-}>(), { size: 160, stroke: 14, label: undefined, color: "var(--ui-primary)" });
+}>(), { size: 160, stroke: 14, label: undefined, color: "var(--tiles-brand)" });
 
 const rounded = computed(() => Math.max(0, Math.min(100, Math.floor(props.value))));
 const center = computed(() => props.size / 2);

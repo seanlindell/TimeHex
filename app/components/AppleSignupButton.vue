@@ -39,7 +39,7 @@ function onClick() {
   align-items: center;
   background-color: #000000;
   border: 1px solid #000000;
-  border-radius: 4px;
+  border-radius: 9999px;
   box-sizing: border-box;
   color: #ffffff;
   cursor: pointer;
@@ -53,7 +53,7 @@ function onClick() {
   max-width: 400px;
   min-width: min-content;
   outline: none;
-  padding: 0 12px;
+  padding: 0 18px;
   text-align: center;
   transition: background-color .218s;
   vertical-align: middle;
