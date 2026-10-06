@@ -1,28 +1,31 @@
 <template>
-	<div class="p-4">
-		<div class="flex items-center justify-between gap-2 mb-4">
-			<h1 class="text-2xl font-bold">Dashboard</h1>
+	<div class="flex flex-col gap-4">
+		<div class="flex items-center justify-between gap-2">
+			<h1 class="text-xl font-semibold">Dashboard</h1>
 			<div class="flex gap-2">
 				<UButton
 					v-if="editMode"
 					icon="i-lucide-plus"
 					color="neutral"
 					variant="outline"
-					class="cursor-pointer"
+					size="sm"
 					@click="pickerOpen = true"
 				>
 					Add widget
 				</UButton>
 				<UButton
+					:color="editMode ? 'primary' : 'neutral'"
 					:variant="editMode ? 'solid' : 'outline'"
 					:icon="editMode ? 'i-lucide-check' : 'i-lucide-square-pen'"
-					class="cursor-pointer"
+					size="sm"
 					@click="toggleEdit"
 				>
 					{{ editMode ? "Done" : "Customize" }}
 				</UButton>
 			</div>
 		</div>
+
+		<CockpitQuickSwitchRow />
 
 		<ClientOnly>
 			<WidgetGrid v-model="items" :edit-mode="editMode" @remove="removeWidget" />
@@ -44,7 +47,7 @@
 						:key="entry.key"
 						color="neutral"
 						variant="outline"
-						class="justify-between cursor-pointer"
+						class="justify-between"
 						@click="addWidget(entry.key)"
 					>
 						<span>{{ entry.title }}</span>

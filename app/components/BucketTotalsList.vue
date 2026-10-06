@@ -1,24 +1,32 @@
 <template>
-  <div v-if="bucketTotals != null" class="flex gap-2 flex-wrap justify-center">
-    <div v-for="bucket in bucketTotals" :key="bucket.TimeBucketId">
-      <div :style="{ 'border-color': bucket.Color ?? '#FFFFFF' }" class="flex flex-col gap-0.5 rounded-xl border-3 md:m-2 m-0.5 md:p-3 p-1.5">
-        <div :style="'color: ' + bucket.Color" class="items-start md:text-2xl text-lg font-bold">
-          {{ bucket.Name }}
-        </div>
-
-        <div class="flex flex-col align-baseline">
-          <div class="text-sm md:text-lg"><span class="font-bold md:text-2xl">{{ Math.round(bucket.TotalDuration / ( 3600 )) }}</span> Hours Total</div>
-          <div class="text-sm md:text-lg"><span class="font-bold md:text-2xl">{{ (bucket.TotalDuration / ( 3600 * (daysInMonth ?? 30 ))).toFixed(1) }}</span> Hours Average</div>
-        </div>
-      </div>
-    </div>
-  </div>
+	<div v-if="bucketTotals != null">
+		<div v-if="bucketTotals.length > 0" class="flex flex-col">
+			<div class="totals-grid px-2 py-1 text-xs text-muted border-b border-default" aria-hidden="true">
+				<span />
+				<span>Bucket</span>
+				<span class="text-right">Total</span>
+				<span class="text-right">Per day</span>
+				<span />
+			</div>
+			<ul class="divide-y divide-muted">
+				<li v-for="bucket in bucketTotals" :key="bucket.TimeBucketId" class="totals-grid items-center px-2 py-1.5">
+					<span class="size-2.5 rounded-sm shrink-0" :style="{ backgroundColor: bucket.Color ?? 'var(--ui-text-dimmed)' }" aria-hidden="true" />
+					<span class="text-sm text-highlighted truncate">{{ bucket.Name }}</span>
+					<span class="readout text-sm text-highlighted text-right">{{ hours(bucket.TotalDuration) }}<span class="text-muted text-xs"> h</span></span>
+					<span class="readout text-sm text-default text-right">{{ (bucket.TotalDuration / (3600 * (daysInMonth ?? 30))).toFixed(1) }}<span class="text-muted text-xs"> h</span></span>
+					<span class="h-1.5 rounded-sm bg-accented overflow-hidden" aria-hidden="true">
+						<span class="block h-full rounded-sm" :style="{ width: `${(bucket.TotalDuration / maxDuration) * 100}%`, backgroundColor: bucket.Color ?? 'var(--ui-text-dimmed)' }" />
+					</span>
+				</li>
+			</ul>
+		</div>
+		<p v-else class="text-sm text-muted py-3 text-center">No time tracked this month.</p>
+	</div>
 </template>
 
 <script lang="ts" setup>
 import type { BucketTotalView } from "~~/shared/types/view/BucketTotalView";
 import { elapsedDaysInMonth, monthRange } from "~~/shared/reports/monthRange";
-
 
 const props = defineProps<{
   year: number,
@@ -45,9 +53,18 @@ const bucketTotals = asyncComputed(async () => {
   return (response ?? []).toSorted((a, b) => b.TotalDuration - a.TotalDuration);
 });
 
+const maxDuration = computed(() => Math.max(1, ...(bucketTotals.value ?? []).map((bucket) => bucket.TotalDuration)));
 
+function hours(seconds: number): string {
+  const value = seconds / 3600;
+  return value >= 10 ? Math.round(value).toString() : value.toFixed(1);
+}
 </script>
 
-<style>
-
+<style scoped>
+.totals-grid {
+	display: grid;
+	grid-template-columns: 0.75rem minmax(6rem, 1fr) 4rem 4rem minmax(4rem, 10rem);
+	column-gap: 0.75rem;
+}
 </style>

@@ -1,27 +1,36 @@
 <template>
-	<div v-if="deletedBuckets?.length" class="mt-8">
-		<CollapsibleTitle v-model:open="deletedOpen">Deleted Buckets</CollapsibleTitle>
+	<section v-if="deletedBuckets?.length" class="flex flex-col gap-2">
+		<CollapsibleTitle v-model:open="deletedOpen" size="md">Deleted buckets</CollapsibleTitle>
 		<UCollapsible :open="deletedOpen" :unmount-on-hide="false">
 			<template #content>
-				<div class="flex gap-2 flex-wrap justify-center py-2">
-					<div v-for="bucket in deletedBuckets" :key="bucket.Id" :style="{ borderColor: bucket.Color }" class="md:p-2 rounded-xl border-4 md:m-3 opacity-60">
-						<div class="flex flex-col gap-4 p-3 md:min-w-40 min-w-27">
-							<div class="md:text-5xl text-4xl font-bold text-center" :style="'color: ' + bucket.Color">{{ bucket.Code }}</div>
-							<div class="lg:text-2xl md:text-xl text-sm font-bold text-center">{{ bucket.Name }}</div>
-							<div class="flex justify-center gap-4">
+				<div class="panel overflow-hidden">
+					<div class="deleted-grid px-3 py-1.5 text-xs text-muted border-b border-default" aria-hidden="true">
+						<span />
+						<span>Code</span>
+						<span>Name</span>
+						<span>Entries</span>
+						<span />
+					</div>
+					<ul class="divide-y divide-muted">
+						<li v-for="bucket in deletedBuckets" :key="bucket.Id" class="deleted-grid items-center px-3 py-1.5">
+							<span class="size-3 rounded-sm shrink-0 opacity-60" :style="{ backgroundColor: bucket.Color }" aria-hidden="true" />
+							<span class="readout text-sm font-semibold opacity-70" :style="{ color: bucket.Color }">{{ bucket.Code }}</span>
+							<span class="text-sm text-muted truncate">{{ bucket.Name }}</span>
+							<span class="readout text-sm text-muted">{{ entryCounts[bucket.Id] ?? "…" }}</span>
+							<div class="flex justify-end gap-1">
 								<ConfirmationPopup :title="'Restore Bucket'" :body="'Are you sure you want to restore this bucket? You will be able to start new timers with it again.'" @confirm="async () => await restoreBucket(bucket.Id)">
-									<UButton icon="i-lucide-archive-restore" aria-label="Restore bucket" size="xl" class="cursor-pointer" variant="outline" color="neutral" />
+									<UButton icon="i-lucide-archive-restore" aria-label="Restore bucket" size="xs" variant="outline" color="neutral" />
 								</ConfirmationPopup>
 								<ConfirmationPopup :title="'Permanently Delete Bucket'" :body="permanentDeleteBody(bucket.Id)" @confirm="async () => await permanentlyDeleteBucket(bucket.Id)">
-									<UButton icon="i-lucide-trash-2" aria-label="Permanently delete bucket" size="xl" class="cursor-pointer" variant="outline" color="error" :disabled="entryCounts[bucket.Id] == undefined" />
+									<UButton icon="i-lucide-trash-2" aria-label="Permanently delete bucket" size="xs" variant="outline" color="error" :disabled="entryCounts[bucket.Id] == undefined" />
 								</ConfirmationPopup>
 							</div>
-						</div>
-					</div>
+						</li>
+					</ul>
 				</div>
 			</template>
 		</UCollapsible>
-	</div>
+	</section>
 </template>
 
 <script setup lang="ts">
@@ -89,3 +98,11 @@ async function permanentlyDeleteBucket(bucketId: number) {
 	}
 }
 </script>
+
+<style scoped>
+.deleted-grid {
+	display: grid;
+	grid-template-columns: 1rem 5rem minmax(8rem, 1fr) 4rem 4.5rem;
+	column-gap: 0.75rem;
+}
+</style>

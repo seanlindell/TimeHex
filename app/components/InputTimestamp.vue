@@ -3,11 +3,11 @@
         <div class="flex flex-wrap gap-2 min-w-0">
             <div class="min-w-0">
                  <!-- @vue-ignore -->
-                 <UInputDate v-model="calendarValue" :size="fieldSize" />
+                 <UInputDate v-model="calendarValue" :size="fieldSize" class="readout" />
              </div>
              <div class="min-w-0">
                  <!-- @vue-ignore -->
-                 <UInputTime v-model="timeValue" granularity="second" :size="fieldSize" />
+                 <UInputTime v-model="timeValue" granularity="second" :size="fieldSize" class="readout" />
              </div>
         </div>
         <div v-if="zoneLabel" class="text-xs text-muted mt-1">{{ zoneLabel }}</div>
@@ -24,7 +24,7 @@ import { useMediaQuery } from '@vueuse/core'
 // fit. `useMediaQuery` reports false during SSR, so the server renders the
 // desktop size and the client corrects it on mount.
 const isNarrow = useMediaQuery('(max-width: 639px)');
-const fieldSize = computed(() => isNarrow.value ? 'md' : 'xl');
+const fieldSize = computed(() => isNarrow.value ? 'sm' : 'md');
 
 const timestamp = defineModel<number>({ required: true });
 

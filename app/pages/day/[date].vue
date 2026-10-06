@@ -1,111 +1,74 @@
 <template>
-	<div class="md:m-10">
-		<div class="flex items-center justify-around">
-			<button 
-				class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-				aria-label="Previous day"
-				@click="previousDay"
-			>
-				<Icon name="i-lucide-chevron-left" size="48" class="block" aria-hidden="true" />
-			</button>
-			
-			<!-- Smaller below md: at 48px "Wednesday," plus the two arrows is wider than a phone, and the row cannot wrap a word. -->
-			<h1 class="text-3xl md:text-5xl font-semibold flex items-center flex-col text-center">
-				{{ fomattedDate }}
-			</h1>
-			
-			<button 
-				class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-				aria-label="Next day"
-				@click="nextDay"
-			>
-				<Icon name="i-lucide-chevron-right" size="48" class="block" aria-hidden="true" />
-			</button>
-		</div>
-		<div class="flex justify-center p-3">
-			<UPopover>
-					<UButton class="cursor-pointer" label="Calendar" size="xl" color="neutral" variant="subtle" icon="i-lucide-calendar" />
+	<div class="flex flex-col gap-4">
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<div class="flex items-center gap-2 min-w-0">
+				<UButton icon="i-lucide-chevron-left" color="neutral" variant="outline" size="sm" square aria-label="Previous day" @click="previousDay" />
+				<h1 class="text-xl font-semibold leading-tight truncate">{{ formattedDate }}</h1>
+				<UButton icon="i-lucide-chevron-right" color="neutral" variant="outline" size="sm" square aria-label="Next day" @click="nextDay" />
+			</div>
+			<div class="flex items-center gap-2">
+				<UPopover>
+					<UButton label="Calendar" size="sm" color="neutral" variant="outline" icon="i-lucide-calendar" />
 					<template #content>
-						<div class="w-80 p-5">
+						<div class="p-3">
 							<!-- @vue-ignore -->
 							<UCalendar v-model="calendar" />
 						</div>
 					</template>
 				</UPopover>
-		</div>
-		<div v-if="status === 'success' && data != null">
-			<div class="flex gap-2 flex-wrap justify-center">
-				<GoalStatusBlock v-for="goal in data.goalStatuses" :key="goal.name" :goal="goal" />
-			</div>
-			<div class="flex justify-center py-3">
 				<UButton
 					:to="{ path: '/goaloverride', query: { date: isoDate } }"
-					class="cursor-pointer"
-					label="Create Goal Override"
-					size="xl"
+					label="Goal override"
+					size="sm"
 					color="neutral"
-					variant="subtle"
+					variant="outline"
 					icon="i-lucide-sliders-horizontal"
 				/>
 			</div>
-			<div class="flex flex-col md:flex-row items-center justify-center py-4 gap-20">
-				<div class="flex flex-col items-center justify-center space-y-2">
-					<ProgressCircle
-						:value="Math.floor(data.dayPercentage)"
-						:size="200"
-						:stroke-width="12"
-						:text-size="'25'"
-						:show-label="false"
-					/>
-					<span class="text-center md:text-2xl text-lg font-bold">Goal Progress</span>
-				</div>
-				<div class="hidden md:block">
-					<CategoryDistribution
-						:primary-value="'Time Tracked: ' + formatDuration(timeTracked)"
-						:gap="2"
-						:categories="goalCategories"
-						:trend="timeTrackedTrend"
-						legend-class="mt-4"
-						class=""
-					/>
-				</div>
-			</div>
-			<div
-				style="
-					display: flex;
-					justify-content: space-around;
-					align-items: center;
-				"
-				class="p-5"
-			>
-				<!--
-					Client-only: `doughnutSize` reads the window, which the server does not
-					have, so the server would paint the desktop size and production hydration
-					keeps a mismatched inline width — on a phone that is wider than the screen.
-				-->
-				<ClientOnly>
-					<ChartsDurationDonutChart
-						:categories="chartCategories"
-						:size="doughnutSize"
-						:arc-width="40"
-					>
-						<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
-							Buckets
-						</div>
-					</ChartsDurationDonutChart>
-					<template #fallback>
-						<div :style="{ height: `${doughnutSize}px` }" />
-					</template>
-				</ClientOnly>
-			</div>
-			<ClientOnly>
-				<EntryList :date="dateString" />
-			</ClientOnly>
 		</div>
 
-		<div v-else>
-			<div v-if="status === 'pending'">Loading...</div>
-			<div v-else>Error</div>
+		<template v-if="status === 'success' && data != null">
+			<section class="panel p-3" aria-labelledby="day-hours-title">
+				<div class="flex items-baseline justify-between gap-2 mb-2">
+					<h2 id="day-hours-title" class="text-sm font-semibold">Activity by hour</h2>
+					<span class="readout text-sm text-muted">{{ formatDuration(timeTracked) }} tracked</span>
+				</div>
+				<CockpitHourStrip :entries="data.entries" :day-start="dayStartSeconds" />
+			</section>
+
+			<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
+				<section class="panel p-3" aria-labelledby="day-goals-title">
+					<h2 id="day-goals-title" class="text-sm font-semibold mb-3">Goals</h2>
+					<div v-if="data.goalStatuses.length > 0" class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+						<CockpitGoalGauge v-for="goal in data.goalStatuses" :key="goal.goalId" :goal="goal" />
+					</div>
+					<p v-else class="text-sm text-muted">No goals applied to this day.</p>
+				</section>
+
+				<section class="panel p-3 flex flex-col items-center justify-center gap-1" aria-labelledby="day-pct-title">
+					<h2 id="day-pct-title" class="text-sm font-semibold self-start">Day</h2>
+					<CockpitRadialGauge :value="Math.floor(data.dayPercentage)" :size="150" :stroke="10" label="of goals" />
+					<span class="readout text-sm text-muted">{{ goalsMet }}<span class="text-dimmed">/{{ data.goalStatuses.length }}</span> <span class="ui-text">goals met</span></span>
+				</section>
+			</div>
+
+			<section class="panel p-3" aria-labelledby="day-mix-title">
+				<h2 id="day-mix-title" class="text-sm font-semibold mb-2">Composition</h2>
+				<CockpitCompositionBar v-if="chartCategories.length > 0" :categories="chartCategories" />
+				<p v-else class="text-sm text-muted">No time tracked.</p>
+			</section>
+
+			<section class="panel p-3" aria-labelledby="day-log-title">
+				<h2 id="day-log-title" class="text-sm font-semibold mb-2">Log</h2>
+				<ClientOnly>
+					<EntryList :date="dateString" />
+				</ClientOnly>
+			</section>
+		</template>
+
+		<div v-else class="panel p-6 text-sm text-muted text-center">
+			<span v-if="status === 'pending'">Loading…</span>
+			<span v-else>Couldn't load this day.</span>
 		</div>
 	</div>
 </template>
@@ -127,10 +90,6 @@ if (year == undefined || month == undefined || day == undefined) {
 
 const calendar = ref(new CalendarDate(year!, month!, day!));
 
-const { width } = useWindowSize();
-
-const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
-
 // The route date may be unpadded (e.g. 2026-7-2); the override form needs ISO.
 const isoDate = DateTime.fromObject({ year, month, day }).toISODate() ?? undefined;
 
@@ -140,9 +99,7 @@ watch(calendar, (newCalendar, _oldCalendar) => {
 	);
 });
 
-const fomattedDate = DateTime.fromObject({ year, month, day }).toLocaleString(
-	DateTime.DATE_HUGE,
-);
+const formattedDate = DateTime.fromObject({ year, month, day }).toFormat("cccc, d LLLL yyyy");
 
 const previousDay = () => {
 	const currentLuxonDate = DateTime.fromObject({ year, month, day });
@@ -154,6 +111,10 @@ const nextDay = () => {
 	const nextLuxonDate = currentLuxonDate.plus({ days: 1 });
 	navigateTo(`/day/${nextLuxonDate.year}-${nextLuxonDate.month}-${nextLuxonDate.day}`);
 };
+
+// The hour strip slices the day at the account's midnight — see useAccountTimezone.
+const { fromObject } = useAccountTimezone();
+const dayStartSeconds = computed(() => fromObject({ year, month, day }).toSeconds());
 
 const { watchFetchError } = useApi();
 const {
@@ -180,6 +141,7 @@ const timeTracked = computed(() => {
 	return timeTracked;
 });
 
+const goalsMet = computed(() => (data.value?.goalStatuses ?? []).filter((goal) => goal.status === "complete").length);
 
 const chartCategories = computed<ChartCategory[]>(() => {
 	if (data.value == null) return [];
@@ -189,7 +151,7 @@ const chartCategories = computed<ChartCategory[]>(() => {
 	for (const entry of data.value.entries) {
 		const currentValue = aggregatedMap.get(entry.time_bucket_code ?? "") || {
 			value: 0,
-			color: entry.time_bucket_color ?? "#FFFFFF",
+			color: entry.time_bucket_color ?? "#8fa3a0",
 		};
 		currentValue.value += entry.end_time - entry.start_time;
 		aggregatedMap.set(entry.time_bucket_code ?? "", currentValue);
@@ -208,32 +170,4 @@ const chartCategories = computed<ChartCategory[]>(() => {
 		Seconds: entry.value.value,
 	}));
 });
-
-const goalCategories = computed(() => {
-	if (data.value == null) return [];
-
-	let totalDuration = 0;
-	for (const goal of data.value.goalStatuses) {
-		totalDuration += goal.duration;
-	}
-
-	return data.value.goalStatuses.toSorted((a, b) => b.duration - a.duration).map((goal) => ({
-		label: goal.name,
-		percentage: Math.round((goal.duration / totalDuration) * 100),
-		color: goal.color,
-		value: formatDuration(goal.duration) ?? "0",
-	}));
-});
-
-const timeTrackedTrend = computed(() => {
-	return {
-		value: "",
-		direction: "up" as const,
-	};
-	return {
-		value: formatDuration(timeTracked.value) ?? "",
-		direction: "up" as const,
-	};
-});
-
 </script>

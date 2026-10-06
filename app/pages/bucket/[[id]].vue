@@ -1,30 +1,40 @@
 <template>
 	<div v-show="!loading">
-		<div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Bucket" : "Create Bucket" }}</h1>
+		<UForm :validate="validate" :state="formState" @submit="onSubmit">
+			<CockpitFormShell :title="formState.id ? 'Edit bucket' : 'New bucket'" description="A category of time. Its code and colour are how it reads on every instrument.">
+				<UFormField label="Name" name="name">
+					<UInput v-model="formState.name" class="w-full" placeholder="Bucket name" />
+				</UFormField>
+				<UFormField label="Code" name="code" help="Up to four characters, shown on the readouts.">
+					<UInput v-model="formState.code" class="w-40 readout" placeholder="CODE" />
+				</UFormField>
+				<UFormField label="Colour" name="color">
+					<div class="flex flex-wrap items-start gap-4">
+						<UColorPicker v-model="formState.color" size="sm" />
+						<div class="flex flex-col gap-2">
+							<div class="panel-raised px-3 py-2 flex items-center gap-3">
+								<span class="size-3 rounded-sm" :style="{ backgroundColor: formState.color ?? 'transparent' }" aria-hidden="true" />
+								<span class="readout text-lg font-semibold" :style="{ color: formState.color ?? undefined }">{{ formState.code || "CODE" }}</span>
+								<span class="readout text-xs text-muted">{{ formState.color ?? "—" }}</span>
+							</div>
+							<div>
+								<UButton size="xs" variant="outline" color="neutral" icon="i-lucide-dices" @click="setRandomColor()">Random colour</UButton>
+							</div>
+						</div>
+					</div>
+				</UFormField>
 
-				<UFormField label="Name" name="name" placeholder="Bucket Name" size="xl"> 
-					<UInput v-model="formState.name" />
-				</UFormField>
-				<UFormField label="Code" name="code" placeholder="Bucket Code" size="xl">
-					<UInput v-model="formState.code" />
-				</UFormField>
-				<UFormField label="Color" name="color" size="xl">
-					<UColorPicker v-model="formState.color" />
-				</UFormField>
-				<div class="pb-8">
-					<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
-				</div>
-
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+				<template #actions>
+					<UButton :loading="submitting" type="submit">Save</UButton>
+					<UButton color="neutral" variant="ghost" @click="router.back()">Cancel</UButton>
+				</template>
+				<template v-if="isExistingBucket" #danger>
 					<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this bucket? (Existing entries for this bucket will remain, but you will not be able to start new timers with this bucket)'" @confirm="async () => await deleteBucket()">
-						<UButton v-if="isExistingBucket" size="xl" class="cursor-pointer" color="error">Delete</UButton>
+						<UButton color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
 					</ConfirmationPopup>
-				</div>
-			</UForm>
-		</div>
+				</template>
+			</CockpitFormShell>
+		</UForm>
 	</div>
 </template>
 

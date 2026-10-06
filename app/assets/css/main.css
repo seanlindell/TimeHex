@@ -1,26 +1,232 @@
+/*
+ * Cockpit — an instrument panel for your day.
+ *
+ * One variable typeface (Recursive) carries both voices: the sans axis for UI
+ * text and the mono axis, with tabular figures, for every readout. The colours
+ * follow instrument conventions — amber for the primary readout and controls,
+ * green for "on target", red for "over" or "failed" — and the surfaces layer by
+ * luminance (inner panels lighter than the background), never by drop shadow.
+ * Dark is the default; "daylight" is the light panel.
+ */
+@import "@fontsource-variable/recursive/full.css";
 @import "tailwindcss";
 @import "@nuxt/ui";
 
 /*
- * Contrast (#168). Nuxt UI paints `primary`, `error` and `warning` with the
- * 500 shade in light mode, and white text on them falls short of WCAG AA
- * (emerald-500 is 2.5:1, red-500 is 3.8:1). The 700/800 shades clear 4.5:1
- * as a button background under white text, as text on white, as the text
- * of a subtle (tinted) alert, and as an outline button's text over its
- * hover tint. Solid-button hover is handled in app.config.ts.
- *
- * Dark mode uses emerald-500, the brand green the app always had there.
- * Restated on purpose: these rules sit outside Nuxt UI's `@layer theme`, so
- * the `:root` rule alone would beat the layered `.dark` rule.
+ * Palettes. Nuxt UI resolves `ui.colors` in app.config.ts against these
+ * `--color-<name>-<shade>` tokens, so each semantic colour (primary, neutral,
+ * success, error) is a ramp here and a one-word alias there.
  */
-:root {
-	--ui-primary: var(--ui-color-primary-700);
-	--ui-error: var(--ui-color-error-700);
-	--ui-warning: var(--ui-color-warning-800);
+@theme static {
+	/* Amber: the primary readout and controls. 500 is the dark-mode amber, 800 the daylight one. */
+	--color-cockpit-50: #fff8e6;
+	--color-cockpit-100: #ffefc2;
+	--color-cockpit-200: #ffe08f;
+	--color-cockpit-300: #fdd06a;
+	--color-cockpit-400: #f9c254;
+	--color-cockpit-500: #f5b541;
+	--color-cockpit-600: #d99a1f;
+	--color-cockpit-700: #b47a0a;
+	--color-cockpit-800: #9a6a00;
+	--color-cockpit-900: #6e4b00;
+	--color-cockpit-950: #432d00;
+
+	/* On target. */
+	--color-okgreen-50: #e8fbf4;
+	--color-okgreen-100: #c9f5e6;
+	--color-okgreen-200: #9aebd0;
+	--color-okgreen-300: #66e0ba;
+	--color-okgreen-400: #2ed3a3;
+	--color-okgreen-500: #1fbe90;
+	--color-okgreen-600: #159f78;
+	--color-okgreen-700: #0e8c68;
+	--color-okgreen-800: #0b6b50;
+	--color-okgreen-900: #084f3c;
+	--color-okgreen-950: #042f24;
+
+	/* Over, or failed. */
+	--color-alarm-50: #ffefef;
+	--color-alarm-100: #ffdada;
+	--color-alarm-200: #ffb9b9;
+	--color-alarm-300: #ff9393;
+	--color-alarm-400: #ff6b6b;
+	--color-alarm-500: #ee4b4b;
+	--color-alarm-600: #d63b42;
+	--color-alarm-700: #c8323b;
+	--color-alarm-800: #a3262e;
+	--color-alarm-900: #7a1c22;
+	--color-alarm-950: #4a0e12;
+
+	/* The deep teal-slate the panel is built from: 950 is the dark background, 100 the daylight one. */
+	--color-tealslate-50: #f8faf9;
+	--color-tealslate-100: #eef2f1;
+	--color-tealslate-200: #d5dedb;
+	--color-tealslate-300: #b7c5c1;
+	--color-tealslate-400: #8fa3a0;
+	--color-tealslate-500: #6b7e7b;
+	--color-tealslate-600: #52655f;
+	--color-tealslate-700: #26363b;
+	--color-tealslate-800: #1b282c;
+	--color-tealslate-900: #141e21;
+	--color-tealslate-950: #0e1517;
 }
 
+@theme {
+	--font-sans: "Recursive Variable", ui-sans-serif, system-ui, sans-serif;
+	--font-mono: "Recursive Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+	/* 4px everywhere: every Nuxt UI radius step collapses to the base. */
+	--radius-xs: 0.125rem;
+	--radius-sm: 0.25rem;
+	--radius-md: 0.25rem;
+	--radius-lg: 0.25rem;
+	--radius-xl: 0.25rem;
+	--radius-2xl: 0.25rem;
+	--radius-3xl: 0.25rem;
+
+	/* Layering is by luminance, so the shadow scale is flat. */
+	--shadow-sm: 0 0 #0000;
+	--shadow-md: 0 0 #0000;
+	--shadow-lg: 0 0 #0000;
+	--shadow-xl: 0 0 #0000;
+	--shadow-2xl: 0 0 #0000;
+}
+
+/*
+ * Semantic tokens. These sit outside Nuxt UI's `@layer theme`, so they beat the
+ * layered defaults in both modes.
+ *
+ * Daylight panel: background #EEF2F1, panel #F8FAF9, raised #FFFFFF, line #D5DEDB.
+ */
+:root {
+	--ui-bg: #eef2f1;
+	--ui-bg-muted: #f8faf9;
+	--ui-bg-elevated: #ffffff;
+	--ui-bg-accented: #d5dedb;
+	--ui-bg-inverted: #101a1c;
+
+	--ui-text-dimmed: #7d8f8a;
+	--ui-text-muted: #52655f;
+	--ui-text-toned: #3a4b47;
+	--ui-text: #101a1c;
+	--ui-text-highlighted: #060c0d;
+	--ui-text-inverted: #ffffff;
+
+	--ui-border: #d5dedb;
+	--ui-border-muted: #e2e9e6;
+	--ui-border-accented: #b7c5c1;
+	--ui-border-inverted: #101a1c;
+
+	--ui-radius: 0.25rem;
+
+	/* Amber darkened for contrast on light surfaces; green and red likewise. */
+	--ui-primary: var(--ui-color-primary-800);
+	--ui-success: var(--ui-color-success-700);
+	--ui-error: var(--ui-color-error-700);
+	--ui-warning: var(--ui-color-primary-800);
+
+	/* Instrument colours for inline styles and canvases, which cannot read a Tailwind class. */
+	--cp-amber: #9a6a00;
+	--cp-ok: #0e8c68;
+	--cp-alarm: #c8323b;
+	--cp-panel: #f8faf9;
+	--cp-raised: #ffffff;
+	--cp-line: #d5dedb;
+}
+
+/* Dark (default): background #0E1517, panel #141E21, raised #1B282C, line #26363B. */
 .dark {
+	--ui-bg: #0e1517;
+	--ui-bg-muted: #141e21;
+	--ui-bg-elevated: #1b282c;
+	--ui-bg-accented: #26363b;
+	--ui-bg-inverted: #e4ecea;
+
+	--ui-text-dimmed: #6b7e7b;
+	--ui-text-muted: #8fa3a0;
+	--ui-text-toned: #b7c5c1;
+	--ui-text: #e4ecea;
+	--ui-text-highlighted: #f4f8f7;
+	--ui-text-inverted: #0e1517;
+
+	--ui-border: #26363b;
+	--ui-border-muted: #1f2d31;
+	--ui-border-accented: #34474d;
+	--ui-border-inverted: #e4ecea;
+
 	--ui-primary: var(--ui-color-primary-500);
+	--ui-success: var(--ui-color-success-400);
 	--ui-error: var(--ui-color-error-400);
-	--ui-warning: var(--ui-color-warning-400);
+	--ui-warning: var(--ui-color-primary-500);
+
+	--cp-amber: #f5b541;
+	--cp-ok: #2ed3a3;
+	--cp-alarm: #ff6b6b;
+	--cp-panel: #141e21;
+	--cp-raised: #1b282c;
+	--cp-line: #26363b;
+}
+
+/*
+ * The two voices of the typeface. `readout` is the mono axis with tabular
+ * figures, for the timer clock, durations, times, percentages and calendar
+ * numbers; `ui-text` is the sans axis for everything else. CASL stays 0 in both.
+ */
+@utility readout {
+	font-variation-settings: "MONO" 1, "CASL" 0, "CRSV" 0.5;
+	font-variant-numeric: tabular-nums slashed-zero;
+	letter-spacing: -0.01em;
+}
+
+@utility ui-text {
+	font-variation-settings: "MONO" 0, "CASL" 0, "CRSV" 0.5;
+	font-variant-numeric: normal;
+}
+
+/* Surfaces. A panel is one step lighter than what it sits on; a raised panel one more. */
+@utility panel {
+	background-color: var(--ui-bg-muted);
+	border: 1px solid var(--ui-border);
+	border-radius: var(--ui-radius);
+}
+
+@utility panel-raised {
+	background-color: var(--ui-bg-elevated);
+	border: 1px solid var(--ui-border);
+	border-radius: var(--ui-radius);
+}
+
+/* The focus ring every raw link and button in the app shares. */
+@utility focus-ring {
+	outline: none;
+	&:focus-visible {
+		outline: 2px solid var(--ui-primary);
+		outline-offset: 2px;
+	}
+}
+
+@layer base {
+	html {
+		font-family: var(--font-sans);
+		font-variation-settings: "MONO" 0, "CASL" 0, "CRSV" 0.5;
+		font-feature-settings: "ss01";
+	}
+
+	body {
+		color: var(--ui-text);
+		background-color: var(--ui-bg);
+	}
+
+	/* Headings carry weight, not colour, and never accent a single word. */
+	h1, h2, h3 {
+		font-weight: 600;
+		letter-spacing: -0.015em;
+		color: var(--ui-text-highlighted);
+	}
+
+	/* Every scrollbar sits on a panel; keep it thin and in the line colour. */
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: var(--ui-border-accented) transparent;
+	}
 }

@@ -1,56 +1,50 @@
 <template>
-  <div>
-    <h1 class="text-4xl text-center font-bold py-2">
-      Month Report
-    </h1>
-
+  <div class="flex flex-col gap-4">
     <ClientOnly>
       <template v-if="reportReady">
-      <div class="flex items-center justify-around">
-        <button 
-          class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-          aria-label="Previous month"
-          @click="previousMonth"
-        >
-          <Icon name="i-lucide-chevron-left" size="48" class="block" aria-hidden="true" />
-        </button>
-        
-        <!-- Smaller below md: at 48px "September" plus the two arrows is wider than a phone, and the row cannot wrap a word. -->
-        <h2 class="text-3xl md:text-5xl font-semibold flex items-center flex-col text-center">
-          {{ monthNames[(currentMonth - 1)] }} {{ currentYear }}
-        </h2>
-        
-        <button 
-          class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-          aria-label="Next month"
-          @click="nextMonth"
-        >
-          <Icon name="i-lucide-chevron-right" size="48" class="block" aria-hidden="true" />
-        </button>
-      </div>
+        <div class="flex items-center gap-2">
+          <UButton icon="i-lucide-chevron-left" color="neutral" variant="outline" size="sm" square aria-label="Previous month" @click="previousMonth" />
+          <h1 class="text-xl font-semibold leading-tight">{{ monthNames[(currentMonth - 1)] }} <span class="readout">{{ currentYear }}</span></h1>
+          <UButton icon="i-lucide-chevron-right" color="neutral" variant="outline" size="sm" square aria-label="Next month" @click="nextMonth" />
+        </div>
 
-      <CollapsibleTitle v-model:open="summariesOpen" class="mt-4">Bucket Summaries</CollapsibleTitle>
-      <UCollapsible :open="summariesOpen" :unmount-on-hide="false">
-        <template #content>
-          <div class="text-center md:text-lg md:font-medium py-2">
-            <BucketTotalsList :year="currentYear" :month="currentMonth" />
-          </div>
-        </template>
-      </UCollapsible>
+        <section class="panel p-3 flex flex-col gap-3">
+          <CollapsibleTitle v-model:open="calendarOpen" size="md">Goal completion</CollapsibleTitle>
+          <UCollapsible :open="calendarOpen" :unmount-on-hide="false">
+            <template #content>
+              <CalendarGrid :month="currentMonth" :year="currentYear" />
+            </template>
+          </UCollapsible>
+        </section>
 
-      <CollapsibleTitle v-model:open="calendarOpen" class="mt-4">Goal Completion Calendar</CollapsibleTitle>
-      <UCollapsible :open="calendarOpen" :unmount-on-hide="false">
-        <template #content>
-          <CalendarGrid :month="currentMonth" :year="currentYear" />
-        </template>
-      </UCollapsible>
+        <div class="grid gap-4 lg:grid-cols-2">
+          <section class="panel p-3 flex flex-col gap-3">
+            <CollapsibleTitle v-model:open="summariesOpen" size="md">Bucket totals</CollapsibleTitle>
+            <UCollapsible :open="summariesOpen" :unmount-on-hide="false">
+              <template #content>
+                <BucketTotalsList :year="currentYear" :month="currentMonth" />
+              </template>
+            </UCollapsible>
+          </section>
 
-      <CollapsibleTitle v-model:open="heatmapOpen" class="mt-4">Hourly Activity Heatmap</CollapsibleTitle>
-      <UCollapsible :open="heatmapOpen" :unmount-on-hide="false">
-        <template #content>
-          <HourlyHeatmap :start-date="heatmapStart" :end-date="heatmapEnd" :open="heatmapOpen" />
-        </template>
-      </UCollapsible>
+          <section class="panel p-3 flex flex-col gap-3">
+            <CollapsibleTitle v-model:open="heatmapOpen" size="md">Hourly activity</CollapsibleTitle>
+            <UCollapsible :open="heatmapOpen" :unmount-on-hide="false">
+              <template #content>
+                <HourlyHeatmap :start-date="heatmapStart" :end-date="heatmapEnd" :open="heatmapOpen" />
+              </template>
+            </UCollapsible>
+          </section>
+        </div>
+      </template>
+      <template v-else>
+        <h1 class="text-xl font-semibold">Month</h1>
+        <div class="panel p-6 text-sm text-muted text-center">Loading…</div>
+      </template>
+
+      <template #fallback>
+        <h1 class="text-xl font-semibold">Month</h1>
+        <div class="panel p-6 text-sm text-muted text-center">Loading…</div>
       </template>
     </ClientOnly>
   </div>
@@ -128,7 +122,3 @@ const nextMonth = () => {
 }
 
 </script>
-
-<style>
-
-</style>

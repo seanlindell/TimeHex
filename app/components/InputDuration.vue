@@ -1,7 +1,7 @@
 <template>
     <div>
         <!-- @vue-ignore -->
-        <UInputTime v-model="timeValue" granularity="second" :hour-cycle="24" size="xl"/>
+        <UInputTime v-model="timeValue" granularity="second" :hour-cycle="24" size="md" class="readout"/>
     </div>
 </template>
 

@@ -1,31 +1,41 @@
 <template>
 	<div v-if="!loading">
-        <div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Tag" : "Create Tag" }}</h1>
+		<UForm :validate="validate" :state="formState" @submit="onSubmit">
+			<CockpitFormShell :title="formState.id ? 'Edit tag' : 'New tag'" description="A label that can sit on any entry, whatever its bucket.">
+				<UFormField label="Name" name="name">
+					<UInput v-model="formState.name" class="w-full" placeholder="Tag name" />
+				</UFormField>
+				<UFormField label="Code" name="code" help="Up to four characters, shown on the readouts.">
+					<UInput v-model="formState.code" class="w-40 readout" placeholder="CODE" />
+				</UFormField>
+				<UFormField label="Colour" name="color">
+					<div class="flex flex-wrap items-start gap-4">
+						<UColorPicker v-model="formState.color" size="sm" />
+						<div class="flex flex-col gap-2">
+							<div class="panel-raised px-3 py-2 flex items-center gap-3">
+								<Icon name="i-lucide-tag" :size="14" :style="{ color: formState.color ?? undefined }" aria-hidden="true" />
+								<span class="readout text-lg font-semibold" :style="{ color: formState.color ?? undefined }">{{ formState.code || "CODE" }}</span>
+								<span class="readout text-xs text-muted">{{ formState.color ?? "—" }}</span>
+							</div>
+							<div>
+								<UButton size="xs" variant="outline" color="neutral" icon="i-lucide-dices" @click="setRandomColor()">Random colour</UButton>
+							</div>
+						</div>
+					</div>
+				</UFormField>
 
-				<UFormField label="Name" name="name" placeholder="Tag Name" size="xl">
-					<UInput v-model="formState.name" />
-				</UFormField>
-				<UFormField label="Code" name="code" placeholder="Tag Code" size="xl">
-					<UInput v-model="formState.code" />
-				</UFormField>
-				<UFormField label="Color" name="color" size="xl">
-					<UColorPicker v-model="formState.color" />
-				</UFormField>
-				<div class="pb-8">
-					<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
-				</div>
-
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
-						<UButton v-if="isExistingTag" size="xl" class="cursor-pointer" color="error">Delete</UButton>
+				<template #actions>
+					<UButton :loading="submitting" type="submit">Save</UButton>
+					<UButton color="neutral" variant="ghost" @click="router.back()">Cancel</UButton>
+				</template>
+				<template v-if="isExistingTag" #danger>
+					<ConfirmationPopup :title="'Delete Tag'" :body="'Are you sure you want to delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
+						<UButton color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
 					</ConfirmationPopup>
-				</div>
-			</UForm>
-		</div>
-    </div>
+				</template>
+			</CockpitFormShell>
+		</UForm>
+	</div>
 </template>
 
 <script lang="ts" setup>

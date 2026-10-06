@@ -14,16 +14,16 @@ const isDark = computed({
 <template>
   <ClientOnly v-if="!colorMode?.forced">
     <UButton
+      size="xs"
       color="neutral"
-      variant="subtle"
-      :aria-label="`Switch to ${isDark ? 'light' : 'dark'} mode`"
+      variant="ghost"
+      :icon="isDark ? 'i-lucide-sun' : 'i-lucide-moon'"
+      :aria-label="isDark ? 'Switch to the daylight panel' : 'Switch to the dark panel'"
       @click="isDark = !isDark"
-    >
-        <Icon :name="isDark ? 'i-lucide-moon' : 'i-lucide-sun'" size="30" aria-hidden="true" />
-    </UButton>
+    />
 
     <template #fallback>
-      <div class="size-8" />
+      <div class="size-7" />
     </template>
   </ClientOnly>
 </template>

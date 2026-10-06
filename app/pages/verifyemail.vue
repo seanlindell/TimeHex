@@ -1,10 +1,8 @@
 <template>
-	<div class="min-h-screen flex flex-col items-center justify-center p-4">
-    <h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
-    <ULink class="text-xl mb-8 text-center max-w-2xl" href="/login">
-      {{ message }}
-    </ULink>
-  </div>
+	<CockpitAuthPanel title="Email verification">
+		<p class="text-sm text-default">{{ message || "Verifying…" }}</p>
+		<UButton to="/login" block color="neutral" variant="outline">Go to log in</UButton>
+	</CockpitAuthPanel>
 </template>
 
 <script setup lang="ts">
@@ -29,12 +27,12 @@ onMounted(async () => {
 	);
 
 	if (!response) {
-		message.value = "There was an error verifying your email. Click here to try signing in.";
+		message.value = "There was an error verifying your email. Try signing in.";
 		return;
 	}
 
 	if (response.Success) {
-		message.value = "Your email has been verified. Click here to sign in.";
+		message.value = "Your email has been verified. You can sign in.";
 	}
 	else {
 		message.value = "There was an error verifying your email: " + response.Message;

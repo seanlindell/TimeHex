@@ -24,6 +24,12 @@ export default defineNuxtConfig({
 		"@nuxtjs/turnstile",
 	],
 	css: ["~/assets/css/main.css"],
+	// The Cockpit design is dark-first: a visitor who has never chosen gets the
+	// dark panel, and the toggle in the status panel flips to the daylight one.
+	colorMode: {
+		preference: "dark",
+		fallback: "dark",
+	},
 	icon: {
 		// Every icon comes from the locally installed Lucide collection
 		// (@iconify-json/lucide). The ones the source names are compiled into

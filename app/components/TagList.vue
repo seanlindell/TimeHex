@@ -1,20 +1,24 @@
 <template>
-	<div class="flex gap-2 flex-wrap justify-center">
-		<div v-for="tag in tags" :key="tag.Id">
-
-			<NuxtLink :to="`/tag/${tag.Id}`" :style="{ borderColor: tag.Color }" class="block md:p-2 rounded-xl border-4 md:m-3 cursor-pointer hover:bg-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :aria-label="`Edit tag ${tag.Name}`">
-				<div class="flex items-center justify-between gap-1">
-					<div class="flex flex-col gap-2 p-3 md:min-w-40 min-w-27">
-						<div class="md:text-5xl text-2xl font-bold text-center" :style="'color: ' + tag.Color">{{ tag.Code }}</div>
-						<div class="lg:text-2xl md:text-xl text-sm font-bold text-center">{{ tag.Name }}</div>
-					</div>
-
-					<div class="flex gap-4 justify-end items-center">
-						<Icon :style="{color: tag.Color}" name="i-lucide-tag" :size="iconSize" aria-hidden="true" />
-					</div>
-				</div>
-			</NuxtLink>
+	<div class="panel overflow-hidden">
+		<div class="catalog-grid px-3 py-1.5 text-xs text-muted border-b border-default" aria-hidden="true">
+			<span />
+			<span>Code</span>
+			<span>Name</span>
+			<span>Colour</span>
+			<span />
 		</div>
+		<ul v-if="tags && tags.length > 0" class="divide-y divide-muted">
+			<li v-for="tag in tags" :key="tag.Id">
+				<NuxtLink :to="`/tag/${tag.Id}`" class="catalog-grid items-center px-3 py-2 hover:bg-elevated focus-ring transition-colors motion-reduce:transition-none" :aria-label="`Edit tag ${tag.Name}`">
+					<Icon name="i-lucide-tag" :size="14" :style="{ color: tag.Color }" aria-hidden="true" />
+					<span class="readout text-sm font-semibold" :style="{ color: tag.Color }">{{ tag.Code }}</span>
+					<span class="text-sm text-highlighted truncate">{{ tag.Name }}</span>
+					<span class="readout text-xs text-muted">{{ tag.Color }}</span>
+					<UIcon name="i-lucide-chevron-right" class="size-4 text-dimmed justify-self-end" aria-hidden="true" />
+				</NuxtLink>
+			</li>
+		</ul>
+		<p v-else-if="tags" class="px-3 py-6 text-sm text-muted text-center">No tags yet.</p>
 	</div>
 </template>
 
@@ -24,8 +28,12 @@ import type { Tag } from "~~/shared/types/service/Tag";
 const { watchFetchError } = useApi();
 const { data: tags, error: tagsError } = useFetch<Tag[]>("/api/tag/all");
 watchFetchError(tagsError, "Couldn't load tags");
-
-const { width } = useWindowSize();
-
-const iconSize = computed(() => (width.value > 768 ? 50 : 25));
 </script>
+
+<style scoped>
+.catalog-grid {
+	display: grid;
+	grid-template-columns: 1rem 5rem minmax(8rem, 1fr) 6rem 1.5rem;
+	column-gap: 0.75rem;
+}
+</style>

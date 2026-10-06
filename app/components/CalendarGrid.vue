@@ -1,64 +1,60 @@
 <template>
-  <div class="rounded-lg shadow-lg p-6">
-    <!-- Calendar Header -->
+	<div class="flex flex-col gap-3">
+		<div v-if="averagePercentage != null" class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+			<span class="text-sm text-muted">Average completion</span>
+			<DayCompletion :percentage="averagePercentage" :variant="style" summary />
+		</div>
 
-    <div class="flex items-center justify-around mb-6">
-      <div v-if="averagePercentage != null" class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-4xl font-bold text-center">
-        Average Goal Completion:
-        <DayCompletion :percentage="averagePercentage" :variant="style" summary />
-      </div>
-    </div>
+		<!-- Day-of-week heads, aligned with the seven columns below. -->
+		<div class="grid grid-cols-7 gap-1" aria-hidden="true">
+			<div v-for="day in dayNames" :key="day" class="text-center text-xs text-muted py-1">
+				{{ day }}
+			</div>
+		</div>
 
-    <!-- Days of Week Header -->
-    <div class="grid grid-cols-7 gap-1 mb-2">
-      <div 
-        v-for="day in dayNames" 
-        :key="day"
-        class="text-center text-lg font-medium py-2 hidden md:block"
-      >
-        {{ day }}
-      </div>
-    </div>
+		<!-- The heat grid: one cell per day, tinted by its completion. -->
+		<div class="grid grid-cols-7 gap-1">
+			<NuxtLink
+				v-for="date in calendarDays"
+				:key="`${date.month}-${date.day}`"
+				:to="`/day/${formatDateString(date)}`"
+				class="relative overflow-hidden flex flex-col justify-between min-h-16 sm:min-h-20 p-1.5 rounded-sm border transition-colors motion-reduce:transition-none hover:border-accented focus-ring"
+				:class="[
+					date.isCurrentMonth ? 'border-default' : 'border-transparent opacity-50',
+					date.isToday ? 'ring-1 ring-primary border-primary' : '',
+				]"
+				:style="cellStyle(date.dayRecord?.totalPercentage)"
+			>
+				<template v-if="date.dayRecord?.totalPercentage != null">
+					<div v-if="style === 'top_stripe'" class="absolute inset-x-0 top-0 h-0.5" :style="{ backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" aria-hidden="true" />
+					<div v-else-if="style === 'left_rail'" class="absolute left-0 inset-y-0 w-0.5 bg-accented" aria-hidden="true">
+						<div class="absolute bottom-0 inset-x-0" :style="{ height: `${date.dayRecord.totalPercentage}%`, backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" />
+					</div>
+					<div v-else-if="style === 'corner_dot'" class="absolute top-1.5 right-1.5 size-1.5 rounded-full" :style="{ backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" aria-hidden="true" />
+				</template>
 
-    <!-- Calendar Grid -->
-    <div class="grid md:grid-cols-7 grid-cols-2 gap-1">
-      <NuxtLink
-        v-for="date in calendarDays"
-        :key="`${date.month}-${date.day}`"
-        :to="`/day/${formatDateString(date)}`"
-        :class="[
-          'relative overflow-hidden block min-h-40 p-2 border-3 rounded-lg transition-all motion-reduce:transition-none hover:bg-elevated cursor-pointer duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-          {
-            'text-muted': !date.isCurrentMonth,
-            'border-gray-200': date.isCurrentMonth && !date.isToday,
-            'border-blue-300': date.isToday,
-          }
-        ]"
-        :style="cellChromeStyle(date.dayRecord?.totalPercentage)"
-      >
-        <template v-if="date.dayRecord?.totalPercentage != null">
-          <div v-if="style === 'top_stripe'" class="absolute inset-x-0 top-0 h-1.5" :style="{ backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" aria-hidden="true" />
-          <div v-else-if="style === 'left_rail'" class="absolute left-0 inset-y-0 w-1.5 bg-accented" aria-hidden="true">
-            <div class="absolute bottom-0 inset-x-0" :style="{ height: `${date.dayRecord.totalPercentage}%`, backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" />
-          </div>
-          <div v-else-if="style === 'corner_dot'" class="absolute top-2 right-2 rounded-full" :style="{ width: '12px', height: '12px', backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" aria-hidden="true" />
-        </template>
-        <span class="sr-only">{{ date.date.toFormat("cccc, LLLL d, yyyy") }}</span>
-        <div class="text-lg font-medium mb-1 hidden md:block" aria-hidden="true">{{ date.day }}</div>
-        
-        <div class="text-xs space-y-1">
-          <div v-if="!loading">
-            <ClientOnly>
-              <CalendarGridCell :date="date.date" :day-record="date.dayRecord" :variant="style" />
-            </ClientOnly>
-          </div>
-          <div v-else>
-            <USkeleton class="h-20" />
-          </div>
-        </div>
-      </NuxtLink>
-    </div>
-  </div>
+				<span class="sr-only">{{ date.date.toFormat("cccc, LLLL d, yyyy") }}{{ cellSummary(date.dayRecord) }}</span>
+
+				<div class="flex items-start justify-between gap-1" aria-hidden="true">
+					<span class="readout text-xs leading-none" :class="date.isToday ? 'text-primary font-semibold' : 'text-muted'">{{ date.day }}</span>
+					<DayCompletion v-if="!loading && date.dayRecord?.totalPercentage != null" :percentage="date.dayRecord.totalPercentage" :variant="style" compact class="hidden sm:flex" />
+				</div>
+
+				<div v-if="!loading && date.dayRecord?.totalPercentage != null" class="flex flex-col gap-1" aria-hidden="true">
+					<span class="readout text-xs leading-none text-highlighted sm:hidden">{{ Math.round(date.dayRecord.totalPercentage) }}%</span>
+					<div class="flex flex-wrap gap-0.5">
+						<UTooltip v-for="goal in date.dayRecord.goalStatuses" :key="goal.goalId ?? goal.name ?? ''" :text="goalTooltip(goal)">
+							<span
+								class="block size-1.5 rounded-[1px]"
+								:style="{ backgroundColor: isGoalMet(goal) ? (goal.color ?? 'var(--cp-ok)') : 'var(--cp-alarm)' }"
+							/>
+						</UTooltip>
+					</div>
+				</div>
+				<USkeleton v-else-if="loading" class="h-3 w-2/3" />
+			</NuxtLink>
+		</div>
+	</div>
 </template>
 
 <script lang="ts" setup>
@@ -69,13 +65,42 @@ import { DateTime } from 'luxon';
 // The styles that colour the cell itself rather than the number; see DayCompletion.
 const { style } = useDayCompletionStyle();
 
-function cellChromeStyle(percentage: number | null | undefined): Record<string, string> {
-  if (percentage == null) return {};
+/**
+ * The heat tint: every cell with a record is washed with its completion
+ * colour, a little for 0% and plainly for 100%, over the panel surface. The
+ * tint styles the account can choose lean on it harder, and the bordered
+ * one paints the line too.
+ */
+function cellStyle(percentage: number | null | undefined): Record<string, string> {
+  if (percentage == null) return { backgroundColor: "var(--ui-bg-muted)" };
   const colour = getGradientColor(percentage);
-  const tint = `color-mix(in oklab, ${colour} 12%, transparent)`;
-  if (style.value === "tint") return { backgroundColor: tint };
+  const strength = style.value === "tint" || style.value === "tint_border" ? 10 + percentage * 0.3 : 6 + percentage * 0.18;
+  const tint = `color-mix(in oklab, ${colour} ${strength}%, var(--ui-bg-muted))`;
   if (style.value === "tint_border") return { backgroundColor: tint, borderColor: colour };
-  return {};
+  return { backgroundColor: tint };
+}
+
+type GoalStatus = dayRecordType["goalStatuses"][number];
+
+function isGoalMet(goal: GoalStatus): boolean {
+  if (goal.min == null && goal.max == null) return true;
+  if (goal.min != null && goal.duration < goal.min) return false;
+  if (goal.max != null && goal.duration > goal.max) return false;
+  return true;
+}
+
+function goalTooltip(goal: GoalStatus): string {
+  const parts = [`${goal.code ?? goal.name}: ${formatDuration(goal.duration)}`, isGoalMet(goal) ? "met" : "missed"];
+  if (goal.overrideId != null) parts.push(goal.overrideReason ?? "goal override");
+  else if (goal.goalAddedUpdated) parts.push("goal added or updated this day");
+  return parts.join(" — ");
+}
+
+/** The screen-reader text for a cell: the completion and each goal's outcome. */
+function cellSummary(record: dayRecordType | undefined): string {
+  if (record?.totalPercentage == null) return "";
+  const goals = record.goalStatuses.map((goal) => goalTooltip(goal)).join("; ");
+  return `. ${Math.round(record.totalPercentage)}% complete${goals ? `. ${goals}` : ""}`;
 }
 
 type dayDataType = {
@@ -93,7 +118,6 @@ const props = defineProps<{
   year: number
 }>();
 
-// Reactive state
 // Computed, not a one-off const: the account timezone resolves asynchronously,
 // so "today" has to re-evaluate once it lands or the highlight sticks to
 // whatever the device clock said first.
@@ -142,27 +166,19 @@ const dayRecords = computedAsync(async () => {
 new Array<dayRecordType>(42),
 loading);
 
-// Computed properties
 const calendarDays = computed(() => {
   const year = props.year;
   const month = props.month;
-  
-  // First day of the month
-  // const firstDay = new Date(year, month, 1);
-  
-  // // Start from the Sunday before the first day of the month
-  // const startDate = new Date(firstDay);
-  // startDate.setDate(startDate.getDate() - firstDay.getDay());
-  
+
   const days = new Array<dayDataType>();
   let currentDate = startDate.value;
 
   const currentDayRecords = dayRecords.value;
-  
+
   for (let i = 0; i < totalDays.value; i++) {
     const isCurrentMonth = currentDate.get('month') === month && currentDate.get('year') === year;
     const isToday = isSameDay(currentDate, today.value);
-    
+
     const dayRecord = currentDayRecords != null && ((currentDayRecords.length ?? -1) >= i) ? currentDayRecords[i] : undefined
 
     days.push({
@@ -174,10 +190,10 @@ const calendarDays = computed(() => {
       isCurrentMonth,
       isToday,
     });
-    
+
     currentDate = currentDate.plus({ days: 1 });
   }
-  
+
   return days;
 })
 

@@ -1,21 +1,21 @@
 <template>
-	<div class="flex flex-col items-center gap-2" :class="summary ? 'gap-3' : ''">
+	<div class="flex flex-col items-center" :class="summary ? 'gap-2' : compact ? 'gap-0.5' : 'gap-1.5'">
 		<span v-if="effective === 'colored_text'" :class="numberClass" :style="{ color: colour }">{{ label }}</span>
 
-		<span v-else-if="effective === 'dot'" :class="[numberClass, 'flex items-center gap-1.5']">
-			<span class="rounded-full shrink-0" :style="{ width: summary ? '14px' : '10px', height: summary ? '14px' : '10px', backgroundColor: colour }" aria-hidden="true" />{{ label }}
+		<span v-else-if="effective === 'dot'" :class="[numberClass, 'flex items-center gap-1']">
+			<span class="rounded-full shrink-0" :style="{ width: dotSize, height: dotSize, backgroundColor: colour }" aria-hidden="true" />{{ label }}
 		</span>
 
-		<span v-else-if="effective === 'underline'" :class="numberClass" :style="{ textDecoration: 'underline', textDecorationColor: colour, textDecorationThickness: '3px', textUnderlineOffset: '4px' }">{{ label }}</span>
+		<span v-else-if="effective === 'underline'" :class="numberClass" :style="{ textDecoration: 'underline', textDecorationColor: colour, textDecorationThickness: '2px', textUnderlineOffset: '3px' }">{{ label }}</span>
 
 		<template v-else>
 			<span :class="numberClass">{{ label }}</span>
-			<CompletionBar v-if="effective === 'bar'" :percentage="percentage" :thick="summary" :class="summary ? 'w-64' : 'self-stretch'" />
-			<div v-else-if="effective === 'blocks'" class="flex gap-1" aria-hidden="true">
-				<span v-for="i in 5" :key="i" class="h-1.5 rounded-sm" :style="{ width: summary ? '2.5rem' : '1.25rem', backgroundColor: i <= Math.round(percentage / 20) ? colour : 'var(--ui-bg-accented)' }" />
+			<CompletionBar v-if="effective === 'bar'" :percentage="percentage" :thick="summary" :class="summary ? 'w-48' : 'self-stretch min-w-8'" />
+			<div v-else-if="effective === 'blocks'" class="flex gap-px" aria-hidden="true">
+				<span v-for="i in 5" :key="i" class="h-1 rounded-[1px]" :style="{ width: summary ? '1.5rem' : '0.4rem', backgroundColor: i <= Math.round(percentage / 20) ? colour : 'var(--ui-bg-accented)' }" />
 			</div>
-			<div v-else-if="effective === 'ticks'" :class="summary ? 'w-64' : 'self-stretch'" class="grid gap-0.5" style="grid-template-columns: repeat(10, minmax(0, 1fr))" aria-hidden="true">
-				<span v-for="i in 10" :key="i" class="h-2 rounded-sm" :style="{ backgroundColor: i <= Math.round(percentage / 10) ? colour : 'var(--ui-bg-accented)' }" />
+			<div v-else-if="effective === 'ticks'" :class="summary ? 'w-48' : 'self-stretch min-w-8'" class="grid gap-px" style="grid-template-columns: repeat(10, minmax(0, 1fr))" aria-hidden="true">
+				<span v-for="i in 10" :key="i" class="h-1 rounded-[1px]" :style="{ backgroundColor: i <= Math.round(percentage / 10) ? colour : 'var(--ui-bg-accented)' }" />
 			</div>
 		</template>
 	</div>
@@ -33,7 +33,9 @@ const props = withDefaults(defineProps<{
 	variant: DayCompletionStyle;
 	/** The month's average line: bigger, and never a cell-chrome style. */
 	summary?: boolean;
-}>(), { summary: false });
+	/** The heat-grid cell: a small whole number. */
+	compact?: boolean;
+}>(), { summary: false, compact: false });
 
 const CELL_CHROME: DayCompletionStyle[] = ["top_stripe", "left_rail", "tint", "tint_border", "corner_dot"];
 
@@ -43,7 +45,12 @@ const effective = computed<DayCompletionStyle | "plain">(() => {
 	return props.variant;
 });
 
-const label = computed(() => `${props.percentage.toFixed(2)}%`);
+const label = computed(() => (props.compact ? `${Math.round(props.percentage)}%` : `${props.percentage.toFixed(2)}%`));
 const colour = computed(() => getGradientColor(props.percentage));
-const numberClass = computed(() => (props.summary ? "text-4xl font-bold tabular-nums" : "text-lg font-bold tabular-nums text-highlighted"));
+const dotSize = computed(() => (props.summary ? "10px" : props.compact ? "6px" : "8px"));
+const numberClass = computed(() => {
+	if (props.summary) return "readout text-2xl font-semibold text-highlighted";
+	if (props.compact) return "readout text-xs leading-none text-highlighted";
+	return "readout text-base font-semibold text-highlighted";
+});
 </script>

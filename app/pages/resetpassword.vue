@@ -1,34 +1,21 @@
 <template>
-    <div class="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
-		<div class="text-center">
-			<h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
-    	</div>
-		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
-			<UCard>
-				<div class="flex justify-center gap-3 mt-3">
-					<UIcon name="i-lucide-shield-user" size="48" aria-hidden="true" />
-				</div>
-				<div class="flex justify-center gap-3 mb-6">
-					<h2 class="text-4xl font-bold">Reset Password</h2>
-				</div>
-				<form class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
-					<UFormField label="New Password" name="password">
-						<UInput v-model="password" class="w-full" type="password" autocomplete="new-password" />
-					</UFormField>
-					<UFormField label="Retype Password" name="retypePassword">
-						<UInput v-model="retypePassword" class="w-full" type="password" autocomplete="new-password" />
-					</UFormField>
-					<div v-if="providers.Turnstile" class="flex justify-center">
-						<NuxtTurnstile v-model="turnstileToken" />
-					</div>
-					<div v-if="resetError !== null" class="my-4" role="alert">
-						<UAlert title="Reset Error" icon="i-lucide-triangle-alert" :description="resetError ?? ''" color="error" variant="subtle" />
-					</div>
-					<UButton size="xl" block class="cursor-pointer" :loading="submitting" type="submit">Password Reset</UButton>
-				</form>
-			</UCard>
-		</div>
-	</div>
+	<CockpitAuthPanel title="Reset password" description="Choose a new password for your account.">
+		<form class="flex flex-col gap-3" novalidate @submit.prevent="onSubmit">
+			<UFormField label="New password" name="password">
+				<UInput v-model="password" class="w-full" type="password" autocomplete="new-password" />
+			</UFormField>
+			<UFormField label="Retype password" name="retypePassword">
+				<UInput v-model="retypePassword" class="w-full" type="password" autocomplete="new-password" />
+			</UFormField>
+			<div v-if="providers.Turnstile" class="flex justify-center">
+				<NuxtTurnstile v-model="turnstileToken" />
+			</div>
+			<div v-if="resetError !== null" role="alert">
+				<UAlert title="Reset Error" icon="i-lucide-triangle-alert" :description="resetError ?? ''" color="error" variant="subtle" />
+			</div>
+			<UButton block :loading="submitting" type="submit" class="mt-1">Set password</UButton>
+		</form>
+	</CockpitAuthPanel>
 </template>
 
 <script setup lang="ts">
@@ -55,7 +42,7 @@ const route = useRoute();
 
 onMounted(async () => {
 	token.value = route.query.token as string;
-	
+
     loading.value = false;
 });
 

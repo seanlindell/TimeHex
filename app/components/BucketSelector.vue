@@ -8,13 +8,14 @@
       icon="i-lucide-search"
       @keydown="handleSearchKeydown"
     />
-    <div ref="listContainerRef" class="flex flex-col max-h-110 overflow-y-auto py-4">
+    <div ref="listContainerRef" class="flex flex-col max-h-110 overflow-y-auto mt-2 panel-raised divide-y divide-muted">
       <div 
         v-for="(bucket, index) in bucketSearchList"
         :key="bucket.Id"
         :ref="el => setBucketRef(el, index)"
         :tabindex="0"
-        :class="{ 'bg-elevated rounded-xl  m-1': focusedIndex === index }"
+        :class="{ 'bg-accented/60': focusedIndex === index }"
+        class="focus-ring"
         @mouseover="focusedIndex = index"
         @keydown="handleBucketKeydown($event, bucket.Id)"
         @focus="focusedIndex = index"
@@ -140,8 +141,10 @@ const handleBucketKeydown = (event: KeyboardEvent, bucketId: number | undefined)
 </script>
 
 <style>
-/* Optional: Add smooth focus transitions */
 [tabindex="0"] {
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  [tabindex="0"] { transition: none; }
 }
 </style>

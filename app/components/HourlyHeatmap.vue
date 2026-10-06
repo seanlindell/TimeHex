@@ -1,13 +1,9 @@
 <template>
-  <div class="p-4 sm:p-6">
+  <div>
     <!-- View toggle -->
-    <div class="pb-4">
-      <p class="text-center text-sm text-muted">
-        Most Frequently Tracked Bucket Per Hour
-      </p>
-      <div class="flex justify-center pt-3">
-        <USwitch v-model="splitByDay" label="Split by day" />
-      </div>
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-3">
+      <p class="text-xs text-muted">Most tracked bucket per hour</p>
+      <USwitch v-model="splitByDay" label="Split by day" size="sm" />
     </div>
 
     <!-- Loading -->
@@ -36,7 +32,7 @@
         <div
           v-for="(label, i) in columnLabels"
           :key="`head-${i}`"
-          class="pb-1 text-center text-[10px] font-medium text-muted sm:text-xs"
+          class="pb-1 text-center text-[10px] text-muted sm:text-xs readout"
         >
           {{ label }}
         </div>
@@ -44,7 +40,7 @@
         <!-- Hour rows -->
         <template v-for="hour in 24" :key="`row-${hour - 1}`">
           <div
-            class="flex items-center justify-end pr-1.5 text-[10px] leading-none text-muted sm:text-xs"
+            class="flex items-center justify-end pr-1.5 text-[10px] leading-none text-muted sm:text-xs readout"
           >
             {{ hourLabel(hour - 1) }}
           </div>
@@ -53,18 +49,18 @@
             <button
               v-if="cellBucketId(hour - 1, col - 1) != null"
               type="button"
-              class="h-6 rounded-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              class="h-5 rounded-[2px] cursor-pointer focus-ring"
               :style="cellStyle(cellBucketId(hour - 1, col - 1))"
               :aria-label="`${cellTimeLabel(hour - 1, col - 1)}: ${nameById.get(cellBucketId(hour - 1, col - 1)!) ?? 'Unknown'}`"
               @click="onCellClick($event, hour - 1, col - 1)"
             />
-            <div v-else class="h-6 rounded-sm bg-elevated" />
+            <div v-else class="h-5 rounded-[2px] bg-accented/60" />
           </template>
         </template>
       </div>
 
       <!-- Legend -->
-      <div class="flex flex-wrap justify-center gap-x-4 gap-y-1.5 pt-5 text-xs sm:text-sm">
+      <div class="flex flex-wrap gap-x-4 gap-y-1.5 pt-4 text-xs">
         <div
           v-for="bucket in data!.Buckets"
           :key="`legend-${bucket.Id}`"
@@ -84,7 +80,7 @@
       v-if="tooltip"
       ref="tooltipEl"
       :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }"
-      class="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-md border border-default bg-default px-3 py-2 shadow-lg"
+      class="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-sm border border-default bg-elevated px-3 py-2"
       :class="tooltipReady ? 'visible' : 'invisible'"
     >
       <div class="flex items-center gap-2">

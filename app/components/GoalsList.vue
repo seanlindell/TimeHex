@@ -1,21 +1,27 @@
 <template>
-	<div class="flex gap-2 flex-wrap justify-center">
-		<div v-for="goal in goals" :key="goal.Id">
-
-			<NuxtLink :to="`/goal/${goal.Id}`" :style="{ borderColor: goal.Color }" class="block md:p-2 rounded-xl border-4 md:m-3 cursor-pointer hover:bg-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :aria-label="`Edit goal ${goal.Name}${goal.Favorite ? ' (favorite)' : ''}`">
-				<div class="flex items-center justify-between gap-1">
-					<div class="flex flex-col gap-2 p-3 md:min-w-40 min-w-27">
-						<div class="md:text-5xl text-2xl font-bold text-center" :style="'color: ' + goal.Color">{{ goal.Code }}</div>
-						<div class="lg:text-2xl md:text-xl text-sm font-bold text-center">{{ goal.Name }}</div>
-					</div>
-
-					<div class="flex gap-4 justify-end items-center">
-						<!-- Lucide has no solid star: the favourite is the same outline, filled. That needs the inline SVG, as the default CSS mask has no path to fill. -->
-						<Icon :style="{color: goal.Color}" name="i-lucide-star" mode="svg" :class="{ '[&_path]:fill-current': goal.Favorite }" :size="iconSize" aria-hidden="true" />
-					</div>
-				</div>
-			</NuxtLink>
+	<div class="panel overflow-hidden">
+		<div class="catalog-grid px-3 py-1.5 text-xs text-muted border-b border-default" aria-hidden="true">
+			<span />
+			<span>Code</span>
+			<span>Name</span>
+			<span class="text-right">Weight</span>
+			<span>Favourite</span>
+			<span />
 		</div>
+		<ul v-if="goals && goals.length > 0" class="divide-y divide-muted">
+			<li v-for="goal in goals" :key="goal.Id">
+				<NuxtLink :to="`/goal/${goal.Id}`" class="catalog-grid items-center px-3 py-2 hover:bg-elevated focus-ring transition-colors motion-reduce:transition-none" :aria-label="`Edit goal ${goal.Name}${goal.Favorite ? ' (favourite)' : ''}`">
+					<span class="size-3 rounded-sm shrink-0" :style="{ backgroundColor: goal.Color }" aria-hidden="true" />
+					<span class="readout text-sm font-semibold" :style="{ color: goal.Color }">{{ goal.Code }}</span>
+					<span class="text-sm text-highlighted truncate">{{ goal.Name }}</span>
+					<span class="readout text-sm text-default text-right">{{ Math.round(Number(goal.Weight) * 100) }}%</span>
+					<!-- Lucide has no solid star: the favourite is the same outline, filled. That needs the inline SVG, as the default CSS mask has no path to fill. -->
+					<Icon name="i-lucide-star" mode="svg" :class="goal.Favorite ? 'text-primary [&_path]:fill-current' : 'text-dimmed'" :size="16" aria-hidden="true" />
+					<UIcon name="i-lucide-chevron-right" class="size-4 text-dimmed justify-self-end" aria-hidden="true" />
+				</NuxtLink>
+			</li>
+		</ul>
+		<p v-else-if="goals" class="px-3 py-6 text-sm text-muted text-center">No goals yet.</p>
 	</div>
 </template>
 
@@ -25,7 +31,12 @@ import type { Goal } from "~~/shared/types/service/Goal";
 const { watchFetchError } = useApi();
 const { data: goals, error: goalsError } = useFetch<Goal[]>("/api/goal/all");
 watchFetchError(goalsError, "Couldn't load goals");
-
-const iconSize = computed(() => (window !== undefined && window.innerWidth > 768 ? 50 : 25));
-
 </script>
+
+<style scoped>
+.catalog-grid {
+	display: grid;
+	grid-template-columns: 1rem 5rem minmax(8rem, 1fr) 4rem 4.5rem 1.5rem;
+	column-gap: 0.75rem;
+}
+</style>

@@ -1,10 +1,11 @@
 <template>
-	<div ref="containerEl" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+	<div ref="containerEl" class="grid grid-cols-1 md:grid-cols-2 gap-3">
 		<!-- No items-start: grid items stretch, so paired small widgets share a row height. -->
 		<div v-for="widget in widgets" :key="widget.uid" :class="cellClass(widget.widgetType)">
-			<div class="border border-default rounded-lg p-4 relative h-full">
+			<!-- An instrument card: a panel surface, one line, a title row with its status light. -->
+			<div class="panel p-3 relative h-full">
 				<!-- Edit controls sit in the corner (absolute) so they don't push the centered title off-centre. -->
-				<div v-if="editMode" class="absolute top-2 right-2 flex items-center gap-1 z-10">
+				<div v-if="editMode" class="absolute top-1.5 right-1.5 flex items-center gap-0.5 z-10">
 					<UButton
 						v-if="registry[widget.widgetType].configComponent"
 						icon="i-lucide-settings"
@@ -34,7 +35,7 @@
 					/>
 				</div>
 
-				<CollapsibleTitle :open="!isCollapsed(widget.uid)" class="mb-3" @update:open="toggleCollapsed(widget.uid)">{{ registry[widget.widgetType].title }}</CollapsibleTitle>
+				<CollapsibleTitle :open="!isCollapsed(widget.uid)" class="mb-3 pr-24" @update:open="toggleCollapsed(widget.uid)">{{ registry[widget.widgetType].title }}</CollapsibleTitle>
 
 				<UCollapsible :open="!isCollapsed(widget.uid)" :unmount-on-hide="false">
 					<template #content>
