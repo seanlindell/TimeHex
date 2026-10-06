@@ -1,30 +1,30 @@
 <template>
-	<div v-show="!loading">
-		<div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Bucket" : "Create Bucket" }}</h1>
+	<div v-show="!loading" class="max-w-[36rem]">
+		<PageHeader :title="formState.id ? 'Edit bucket' : 'New bucket'" subtitle="A bucket is what a timer runs in" />
 
-				<UFormField label="Name" name="name" placeholder="Bucket Name" size="xl"> 
-					<UInput v-model="formState.name" />
-				</UFormField>
-				<UFormField label="Code" name="code" placeholder="Bucket Code" size="xl">
-					<UInput v-model="formState.code" />
-				</UFormField>
-				<UFormField label="Color" name="color" size="xl">
+		<UForm :validate="validate" :state="formState" class="surface p-5 md:p-6 flex flex-col gap-5" @submit="onSubmit">
+			<CatalogPreviewTile :name="formState.name" :code="formState.code" :color="formState.color" />
+
+			<UFormField label="Name" name="name" size="xl">
+				<UInput v-model="formState.name" placeholder="Reading" class="w-full" />
+			</UFormField>
+			<UFormField label="Code" name="code" size="xl" help="Three or four letters, shown on the tile.">
+				<UInput v-model="formState.code" placeholder="RDG" class="w-full sm:w-48" />
+			</UFormField>
+			<UFormField label="Colour" name="color" size="xl">
+				<div class="flex flex-col gap-3">
 					<UColorPicker v-model="formState.color" />
-				</UFormField>
-				<div class="pb-8">
-					<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
+					<UButton size="sm" variant="outline" color="neutral" icon="i-lucide-dices" class="self-start" @click="setRandomColor()">Random colour</UButton>
 				</div>
+			</UFormField>
 
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this bucket? (Existing entries for this bucket will remain, but you will not be able to start new timers with this bucket)'" @confirm="async () => await deleteBucket()">
-						<UButton v-if="isExistingBucket" size="xl" class="cursor-pointer" color="error">Delete</UButton>
-					</ConfirmationPopup>
-				</div>
-			</UForm>
-		</div>
+			<div class="flex items-center justify-between gap-3 border-t border-default pt-5 mt-1">
+				<UButton :loading="submitting" size="lg" type="submit" icon="i-lucide-check">Save</UButton>
+				<ConfirmationPopup :title="'Delete bucket'" :body="'Delete this bucket? Existing entries keep it, but you will not be able to start new timers in it.'" @confirm="async () => await deleteBucket()">
+					<UButton v-if="isExistingBucket" size="lg" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
+				</ConfirmationPopup>
+			</div>
+		</UForm>
 	</div>
 </template>
 
@@ -135,6 +135,7 @@ async function deleteBucket() {
 
 onMounted(async () => {
 	if (!isExistingBucket.value) {
+		formState.color = randomHexColor();
 		loading.value = false;
 		return;
 	}
@@ -158,5 +159,3 @@ onMounted(async () => {
 });
 
 </script>
-
-<style></style>

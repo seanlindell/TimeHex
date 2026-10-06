@@ -64,9 +64,10 @@ const option = computed<EChartsOption>(() => {
 				avoidLabelOverlap: false,
 				label: { show: false },
 				labelLine: { show: false },
-				// A hair of padding between slices, standing in for the old padAngle.
-				padAngle: 1,
-				itemStyle: { borderRadius: 2 },
+				// Segments read as separate rounded beads: a clear gap and a radius
+				// that follows the ring's thickness.
+				padAngle: 3,
+				itemStyle: { borderRadius: Math.min(12, ring / 2) },
 				// Pinned rather than left to the default so the headroom reserved
 				// above always matches what the hover actually adds.
 				emphasis: { scale: true, scaleSize: HOVER_GROWTH },

@@ -1,17 +1,22 @@
 <template>
-  <div class="block md:hidden m-1 text-center font-bold text-2xl" aria-hidden="true">
+  <div class="block md:hidden mb-1 font-semibold text-sm text-default" aria-hidden="true">
     {{ date.toFormat("EEE, MMM d") }}
   </div>
-  <div v-if="dayRecord?.totalPercentage != null" class="flex flex-col justify-center items-center gap-2">
+  <div v-if="dayRecord?.totalPercentage != null" class="flex flex-col gap-1.5">
     <DayCompletion :percentage="dayRecord.totalPercentage" :variant="variant" class="self-stretch" />
-    <template v-for="goal in dayRecord.goalStatuses" :key="goal.name">
-      <span class="text-xs font-bold" :style="'color: ' + goal.color">
-        {{ goal.code }} - {{ formatDuration(goal.duration) }}: {{ getGoalStatus(goal) }}
+    <ul class="flex flex-col gap-0.5">
+      <li v-for="goal in dayRecord.goalStatuses" :key="goal.name ?? ''" class="flex items-center gap-1 text-[11px] leading-tight text-default">
+        <span class="size-2 rounded-full shrink-0" :style="{ backgroundColor: goal.color ?? undefined }" aria-hidden="true" />
+        <span class="font-medium truncate">{{ goal.code }}</span>
+        <span class="text-muted tabular shrink-0">{{ formatDuration(goal.duration) }}</span>
+        <UIcon v-if="isMet(goal)" name="i-lucide-check" class="size-3 text-primary shrink-0 ml-auto" aria-hidden="true" />
+        <UIcon v-else name="i-lucide-x" class="size-3 text-error shrink-0 ml-auto" aria-hidden="true" />
+        <span class="sr-only">{{ isMet(goal) ? "met" : "missed" }}</span>
         <UTooltip v-if="goal.overrideId != null || goal.goalAddedUpdated" :text="getAsteriskTooltip(goal)">
-          <span class="text-base font-bold align-middle">*</span>
+          <span class="text-sm font-bold align-middle text-primary">*</span>
         </UTooltip>
-      </span>
-    </template>
+      </li>
+    </ul>
   </div>
 </template>
 
@@ -26,25 +31,15 @@ const _props = defineProps<{
   variant: DayCompletionStyle
 }>();
 
-function getGoalStatus(goal: { 
-    name: string | null, 
-    code: string | null, 
-    color: string | null, 
-    min: number | null, 
-    max: number | null, 
-    duration: number, 
-    weight: string | number | null 
+function isMet(goal: {
+    min: number | null,
+    max: number | null,
+    duration: number,
   }) {
-  if (goal.min == null && goal.max == null) {
-    return "✅";
-  }
-  if (goal.min != null && goal.duration < goal.min) {
-    return "❌";
-  }
-  if (goal.max != null && goal.duration > goal.max) {
-    return "❌";
-  }
-  return "✅";
+  if (goal.min == null && goal.max == null) return true;
+  if (goal.min != null && goal.duration < goal.min) return false;
+  if (goal.max != null && goal.duration > goal.max) return false;
+  return true;
 }
 
 function getAsteriskTooltip(goal: { overrideId: number | null, overrideReason: string | null, goalAddedUpdated: boolean }) {
@@ -54,7 +49,3 @@ function getAsteriskTooltip(goal: { overrideId: number | null, overrideReason: s
   return "Goal added or updated this day";
 }
 </script>
-
-<style>
-
-</style>

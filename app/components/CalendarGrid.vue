@@ -1,52 +1,54 @@
 <template>
-  <div class="rounded-lg shadow-lg p-6">
-    <!-- Calendar Header -->
-
-    <div class="flex items-center justify-around mb-6">
-      <div v-if="averagePercentage != null" class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-4xl font-bold text-center">
-        Average Goal Completion:
-        <DayCompletion :percentage="averagePercentage" :variant="style" summary />
+  <div>
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <h3 class="text-lg font-semibold text-highlighted">Calendar</h3>
+      <div v-if="averagePercentage != null" class="inline-flex items-center gap-3 rounded-full border border-default bg-elevated px-4 h-10 text-sm">
+        <span class="text-muted">Average completion</span>
+        <DayCompletion :percentage="averagePercentage" :variant="style" summary compact />
       </div>
     </div>
 
     <!-- Days of Week Header -->
-    <div class="grid grid-cols-7 gap-1 mb-2">
-      <div 
-        v-for="day in dayNames" 
+    <div class="hidden md:grid grid-cols-7 gap-2 mb-2">
+      <div
+        v-for="day in dayNames"
         :key="day"
-        class="text-center text-lg font-medium py-2 hidden md:block"
+        class="text-center text-xs font-medium text-muted py-1"
       >
         {{ day }}
       </div>
     </div>
 
     <!-- Calendar Grid -->
-    <div class="grid md:grid-cols-7 grid-cols-2 gap-1">
+    <div class="grid md:grid-cols-7 grid-cols-2 gap-2">
       <NuxtLink
         v-for="date in calendarDays"
         :key="`${date.month}-${date.day}`"
         :to="`/day/${formatDateString(date)}`"
         :class="[
-          'relative overflow-hidden block min-h-40 p-2 border-3 rounded-lg transition-all motion-reduce:transition-none hover:bg-elevated cursor-pointer duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+          'relative overflow-hidden block min-h-28 md:min-h-36 p-2.5 rounded-tile border transition-colors motion-reduce:transition-none hover:border-accented focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           {
-            'text-muted': !date.isCurrentMonth,
-            'border-gray-200': date.isCurrentMonth && !date.isToday,
-            'border-blue-300': date.isToday,
+            'opacity-50': !date.isCurrentMonth,
+            'border-default': !date.isToday,
+            'border-primary border-2': date.isToday,
           }
         ]"
-        :style="cellChromeStyle(date.dayRecord?.totalPercentage)"
+        :style="cellChromeStyle(date.dayRecord?.totalPercentage, date.isCurrentMonth)"
       >
         <template v-if="date.dayRecord?.totalPercentage != null">
           <div v-if="style === 'top_stripe'" class="absolute inset-x-0 top-0 h-1.5" :style="{ backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" aria-hidden="true" />
           <div v-else-if="style === 'left_rail'" class="absolute left-0 inset-y-0 w-1.5 bg-accented" aria-hidden="true">
             <div class="absolute bottom-0 inset-x-0" :style="{ height: `${date.dayRecord.totalPercentage}%`, backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" />
           </div>
-          <div v-else-if="style === 'corner_dot'" class="absolute top-2 right-2 rounded-full" :style="{ width: '12px', height: '12px', backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" aria-hidden="true" />
+          <div v-else-if="style === 'corner_dot'" class="absolute top-2.5 right-2.5 rounded-full" :style="{ width: '10px', height: '10px', backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" aria-hidden="true" />
         </template>
         <span class="sr-only">{{ date.date.toFormat("cccc, LLLL d, yyyy") }}</span>
-        <div class="text-lg font-medium mb-1 hidden md:block" aria-hidden="true">{{ date.day }}</div>
-        
-        <div class="text-xs space-y-1">
+        <div class="hidden md:flex items-center justify-between mb-1" aria-hidden="true">
+          <span class="text-sm font-semibold tabular" :class="date.isToday ? 'text-primary' : 'text-default'">{{ date.day }}</span>
+          <span v-if="date.isToday" class="text-[10px] font-medium text-primary">Today</span>
+        </div>
+
+        <div class="text-xs">
           <div v-if="!loading">
             <ClientOnly>
               <CalendarGridCell :date="date.date" :day-record="date.dayRecord" :variant="style" />
@@ -69,13 +71,20 @@ import { DateTime } from 'luxon';
 // The styles that colour the cell itself rather than the number; see DayCompletion.
 const { style } = useDayCompletionStyle();
 
-function cellChromeStyle(percentage: number | null | undefined): Record<string, string> {
-  if (percentage == null) return {};
+/**
+ * Every cell is tinted by its completion: a faint wash of the brand green that
+ * deepens with the percentage. The account's own cell-colouring styles (tint,
+ * tinted border) use the completion gradient instead, since that is what the
+ * setting promises.
+ */
+function cellChromeStyle(percentage: number | null | undefined, inMonth: boolean): Record<string, string> {
+  if (percentage == null || !inMonth) return {};
   const colour = getGradientColor(percentage);
-  const tint = `color-mix(in oklab, ${colour} 12%, transparent)`;
+  const tint = `color-mix(in oklab, ${colour} 14%, var(--tiles-surface))`;
   if (style.value === "tint") return { backgroundColor: tint };
   if (style.value === "tint_border") return { backgroundColor: tint, borderColor: colour };
-  return {};
+  const strength = 4 + Math.max(0, Math.min(100, percentage)) * 0.34;
+  return { backgroundColor: `color-mix(in oklab, var(--ui-primary) ${strength}%, var(--tiles-surface))` };
 }
 
 type dayDataType = {
@@ -142,27 +151,19 @@ const dayRecords = computedAsync(async () => {
 new Array<dayRecordType>(42),
 loading);
 
-// Computed properties
 const calendarDays = computed(() => {
   const year = props.year;
   const month = props.month;
-  
-  // First day of the month
-  // const firstDay = new Date(year, month, 1);
-  
-  // // Start from the Sunday before the first day of the month
-  // const startDate = new Date(firstDay);
-  // startDate.setDate(startDate.getDate() - firstDay.getDay());
-  
+
   const days = new Array<dayDataType>();
   let currentDate = startDate.value;
 
   const currentDayRecords = dayRecords.value;
-  
+
   for (let i = 0; i < totalDays.value; i++) {
     const isCurrentMonth = currentDate.get('month') === month && currentDate.get('year') === year;
     const isToday = isSameDay(currentDate, today.value);
-    
+
     const dayRecord = currentDayRecords != null && ((currentDayRecords.length ?? -1) >= i) ? currentDayRecords[i] : undefined
 
     days.push({
@@ -174,10 +175,10 @@ const calendarDays = computed(() => {
       isCurrentMonth,
       isToday,
     });
-    
+
     currentDate = currentDate.plus({ days: 1 });
   }
-  
+
   return days;
 })
 

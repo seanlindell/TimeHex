@@ -1,25 +1,30 @@
 <template>
 	<!--
 		Client-only by design: the minimum-duration filter below is seeded from
-		localStorage in setup, and both call sites (day/[date].vue, the dashboard
-		widget grid) already wrap this component in ClientOnly of their own. Kept
+		localStorage in setup, and both call sites (day/[date].vue, the widget
+		board) already wrap this component in ClientOnly of their own. Kept
 		deliberately rather than made SSR-safe — this list is behind auth and
 		below the fold, so it gains nothing from server rendering.
 	-->
 	<ClientOnly>
 		<div>
-			<div class="flex justify-center">
-				<UInputNumber v-model="minimumMiniutes" style="font-size: 16px;" class="mt-2" placeholder="Minimum Minutes" />
+			<div class="flex items-center justify-between gap-3 mb-3">
+				<h2 class="text-lg font-semibold text-highlighted">{{ heading }}</h2>
+				<label class="flex items-center gap-2 text-sm text-muted">
+					<span class="whitespace-nowrap">Hide under</span>
+					<UInputNumber v-model="minimumMiniutes" size="sm" :min="0" class="w-24" aria-label="Minimum minutes to show" />
+					<span>min</span>
+				</label>
 			</div>
-			<div class="text-sm text-center">Minimum Duration to Show</div>
 
-			<div v-for="entry in entries" :key="entry.Id">
-				<EntryBlock
-					v-if="isNaN(minimumMiniutes) || entry.EndTime - entry.StartTime >= minimumMiniutes * 60"
-					:entry-block="{
+			<div v-if="visibleEntries.length > 0" class="flex flex-col gap-2">
+				<EntryPill
+					v-for="entry in visibleEntries"
+					:key="entry.Id"
+					:entry="{
 						id: entry.Id,
 						code: entry.TimeBucketCode ?? '',
-						color: entry.TimeBucketColor ?? '#000000',
+						color: entry.TimeBucketColor ?? '#5f7a70',
 						description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
 						duration: formatDuration(entry.EndTime - entry.StartTime) ?? '',
 						start: fromSeconds(entry.StartTime)
@@ -32,6 +37,9 @@
 					}"
 				/>
 			</div>
+			<p v-else class="surface border-dashed p-6 text-center text-sm text-muted">
+				{{ (entries?.length ?? 0) > 0 ? "Every entry is shorter than the minimum." : "Nothing tracked yet." }}
+			</p>
 		</div>
 	</ClientOnly>
 </template>
@@ -41,7 +49,7 @@ import { DateTime } from "luxon";
 import formatDuration from "~/utils/formatDuration";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 
-const { date = undefined } = defineProps<{ date?: string }>();
+const { date = undefined, heading = "Entries" } = defineProps<{ date?: string; heading?: string }>();
 
 // Entry times are rendered in the account's timezone, matching the day the
 // server grouped them into — see useAccountTimezone.
@@ -58,4 +66,5 @@ watch(minimumMiniutes, (newValue: number) => {
 	localStorage.setItem("minimumMiniutes", newValue.toString());
 });
 
+const visibleEntries = computed(() => (entries.value ?? []).filter((entry) => isNaN(minimumMiniutes.value) || entry.EndTime - entry.StartTime >= minimumMiniutes.value * 60));
 </script>

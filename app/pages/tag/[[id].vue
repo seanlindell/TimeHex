@@ -1,31 +1,31 @@
 <template>
-	<div v-if="!loading">
-        <div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Tag" : "Create Tag" }}</h1>
+	<div v-if="!loading" class="max-w-[36rem]">
+		<PageHeader :title="formState.id ? 'Edit tag' : 'New tag'" subtitle="A label an entry can carry, whatever its bucket" />
 
-				<UFormField label="Name" name="name" placeholder="Tag Name" size="xl">
-					<UInput v-model="formState.name" />
-				</UFormField>
-				<UFormField label="Code" name="code" placeholder="Tag Code" size="xl">
-					<UInput v-model="formState.code" />
-				</UFormField>
-				<UFormField label="Color" name="color" size="xl">
+		<UForm :validate="validate" :state="formState" class="surface p-5 md:p-6 flex flex-col gap-5" @submit="onSubmit">
+			<CatalogPreviewTile :name="formState.name" :code="formState.code" :color="formState.color" />
+
+			<UFormField label="Name" name="name" size="xl">
+				<UInput v-model="formState.name" placeholder="Deep work" class="w-full" />
+			</UFormField>
+			<UFormField label="Code" name="code" size="xl" help="Three or four letters, shown on the chip.">
+				<UInput v-model="formState.code" placeholder="DEEP" class="w-full sm:w-48" />
+			</UFormField>
+			<UFormField label="Colour" name="color" size="xl">
+				<div class="flex flex-col gap-3">
 					<UColorPicker v-model="formState.color" />
-				</UFormField>
-				<div class="pb-8">
-					<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
+					<UButton size="sm" variant="outline" color="neutral" icon="i-lucide-dices" class="self-start" @click="setRandomColor()">Random colour</UButton>
 				</div>
+			</UFormField>
 
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
-						<UButton v-if="isExistingTag" size="xl" class="cursor-pointer" color="error">Delete</UButton>
-					</ConfirmationPopup>
-				</div>
-			</UForm>
-		</div>
-    </div>
+			<div class="flex items-center justify-between gap-3 border-t border-default pt-5 mt-1">
+				<UButton :loading="submitting" size="lg" type="submit" icon="i-lucide-check">Save</UButton>
+				<ConfirmationPopup :title="'Delete tag'" :body="'Delete this tag? It will be removed from every entry it is attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
+					<UButton v-if="isExistingTag" size="lg" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
+				</ConfirmationPopup>
+			</div>
+		</UForm>
+	</div>
 </template>
 
 <script lang="ts" setup>
@@ -135,6 +135,7 @@ async function deleteTag() {
 
 onMounted(async () => {
 	if (!isExistingTag.value) {
+		formState.color = randomHexColor();
 		loading.value = false;
 		return;
 	}

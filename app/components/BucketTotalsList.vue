@@ -1,18 +1,20 @@
 <template>
-  <div v-if="bucketTotals != null" class="flex gap-2 flex-wrap justify-center">
-    <div v-for="bucket in bucketTotals" :key="bucket.TimeBucketId">
-      <div :style="{ 'border-color': bucket.Color ?? '#FFFFFF' }" class="flex flex-col gap-0.5 rounded-xl border-3 md:m-2 m-0.5 md:p-3 p-1.5">
-        <div :style="'color: ' + bucket.Color" class="items-start md:text-2xl text-lg font-bold">
-          {{ bucket.Name }}
-        </div>
-
-        <div class="flex flex-col align-baseline">
-          <div class="text-sm md:text-lg"><span class="font-bold md:text-2xl">{{ Math.round(bucket.TotalDuration / ( 3600 )) }}</span> Hours Total</div>
-          <div class="text-sm md:text-lg"><span class="font-bold md:text-2xl">{{ (bucket.TotalDuration / ( 3600 * (daysInMonth ?? 30 ))).toFixed(1) }}</span> Hours Average</div>
-        </div>
-      </div>
+  <div v-if="bucketTotals != null && bucketTotals.length > 0" class="flex flex-wrap gap-2">
+    <div
+      v-for="bucket in bucketTotals"
+      :key="bucket.TimeBucketId"
+      class="inline-flex items-center gap-2.5 rounded-full border border-default bg-elevated pl-3 pr-4 h-11 text-sm"
+    >
+      <span class="size-3 rounded-full shrink-0" :style="{ backgroundColor: bucket.Color ?? '#5f7a70' }" aria-hidden="true" />
+      <span class="font-medium text-highlighted">{{ bucket.Name }}</span>
+      <span class="text-muted tabular whitespace-nowrap">
+        <span class="font-semibold text-default">{{ Math.round(bucket.TotalDuration / 3600) }}h</span>
+        <span class="mx-1.5" aria-hidden="true">·</span>
+        <span class="font-semibold text-default">{{ (bucket.TotalDuration / ( 3600 * (daysInMonth ?? 30 ))).toFixed(1) }}h</span>/day
+      </span>
     </div>
   </div>
+  <p v-else-if="bucketTotals != null" class="text-sm text-muted">Nothing tracked this month.</p>
 </template>
 
 <script lang="ts" setup>
@@ -47,7 +49,3 @@ const bucketTotals = asyncComputed(async () => {
 
 
 </script>
-
-<style>
-
-</style>

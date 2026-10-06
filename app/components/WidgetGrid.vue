@@ -2,7 +2,7 @@
 	<div ref="containerEl" class="grid grid-cols-1 md:grid-cols-2 gap-4">
 		<!-- No items-start: grid items stretch, so paired small widgets share a row height. -->
 		<div v-for="widget in widgets" :key="widget.uid" :class="cellClass(widget.widgetType)">
-			<div class="border border-default rounded-lg p-4 relative h-full">
+			<div class="surface p-5 relative h-full">
 				<!-- Edit controls sit in the corner (absolute) so they don't push the centered title off-centre. -->
 				<div v-if="editMode" class="absolute top-2 right-2 flex items-center gap-1 z-10">
 					<UButton
@@ -34,7 +34,7 @@
 					/>
 				</div>
 
-				<CollapsibleTitle :open="!isCollapsed(widget.uid)" class="mb-3" @update:open="toggleCollapsed(widget.uid)">{{ registry[widget.widgetType].title }}</CollapsibleTitle>
+				<CollapsibleTitle :open="!isCollapsed(widget.uid)" class="mb-4" align="start" @update:open="toggleCollapsed(widget.uid)">{{ registry[widget.widgetType].title }}</CollapsibleTitle>
 
 				<UCollapsible :open="!isCollapsed(widget.uid)" :unmount-on-hide="false">
 					<template #content>

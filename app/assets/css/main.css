@@ -1,26 +1,175 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+@import "@fontsource-variable/rubik";
 
 /*
- * Contrast (#168). Nuxt UI paints `primary`, `error` and `warning` with the
- * 500 shade in light mode, and white text on them falls short of WCAG AA
- * (emerald-500 is 2.5:1, red-500 is 3.8:1). The 700/800 shades clear 4.5:1
- * as a button background under white text, as text on white, as the text
- * of a subtle (tinted) alert, and as an outline button's text over its
- * hover tint. Solid-button hover is handled in app.config.ts.
+ * "Tiles" design tokens.
  *
- * Dark mode uses emerald-500, the brand green the app always had there.
- * Restated on purpose: these rules sit outside Nuxt UI's `@layer theme`, so
- * the `:root` rule alone would beat the layered `.dark` rule.
+ * One typeface (Rubik, a variable font bundled from @fontsource-variable so a
+ * self-hosted instance never reaches a font CDN), three colour scales, two
+ * radii and one shadow. The scales are declared as Tailwind theme colours so
+ * Nuxt UI can adopt them as its semantic colours (see app.config.ts):
+ *
+ *   brand  – the mint green that paints primary actions and the Timer button
+ *   blush  – the rose used for Stop and every destructive action
+ *   mint   – the tinted neutrals: paper, ink, lines, muted text
+ */
+@theme static {
+	--font-sans: "Rubik Variable", ui-sans-serif, system-ui, sans-serif;
+
+	--color-brand-50: #e9f8f1;
+	--color-brand-100: #cdeedf;
+	--color-brand-200: #9fdfc3;
+	--color-brand-300: #6fd0a7;
+	--color-brand-400: #3fd69a;
+	--color-brand-500: #13a06e;
+	--color-brand-600: #118a5f;
+	--color-brand-700: #0e7350;
+	--color-brand-800: #0b5a3f;
+	--color-brand-900: #08422f;
+	--color-brand-950: #04291d;
+
+	--color-blush-50: #fdeef1;
+	--color-blush-100: #fbd9e0;
+	--color-blush-200: #f7b3c1;
+	--color-blush-300: #f28da2;
+	--color-blush-400: #ff7a90;
+	--color-blush-500: #e85d75;
+	--color-blush-600: #cf3f5a;
+	--color-blush-700: #ad2f47;
+	--color-blush-800: #862437;
+	--color-blush-900: #5f1a27;
+	--color-blush-950: #3b0f18;
+
+	--color-mint-50: #f1f6f3;
+	--color-mint-100: #e4ede8;
+	--color-mint-200: #d9e5df;
+	--color-mint-300: #b8cbc2;
+	--color-mint-400: #93aba0;
+	--color-mint-500: #5f7a70;
+	--color-mint-600: #456056;
+	--color-mint-700: #24362f;
+	--color-mint-800: #16241f;
+	--color-mint-900: #0f1a16;
+	--color-mint-950: #0a110e;
+}
+
+/*
+ * The semantic tokens Nuxt UI paints with. Restated outside its `@layer theme`
+ * on purpose: an unlayered `:root` rule always beats a layered one, and the
+ * `.dark` rule below has to beat the `:root` rule the same way.
  */
 :root {
-	--ui-primary: var(--ui-color-primary-700);
-	--ui-error: var(--ui-color-error-700);
-	--ui-warning: var(--ui-color-warning-800);
+	/* Paper, surfaces and lines */
+	--ui-bg: #f1f6f3;
+	--ui-bg-muted: #ffffff;
+	--ui-bg-elevated: #ffffff;
+	--ui-bg-accented: #e4ede8;
+	--ui-bg-inverted: #0f2e24;
+	--ui-border: #d9e5df;
+	--ui-border-muted: #d9e5df;
+	--ui-border-accented: #b8cbc2;
+	--ui-border-inverted: #0f2e24;
+
+	/* Ink */
+	--ui-text-dimmed: #93aba0;
+	--ui-text-muted: #5f7a70;
+	--ui-text-toned: #456056;
+	--ui-text: #0f2e24;
+	--ui-text-highlighted: #0f2e24;
+	--ui-text-inverted: #ffffff;
+
+	/*
+	 * Brand and rose. The 500 shades are the brief's exact colours; white text
+	 * on them clears 4.5:1 only for the rose, so the brand steps to 600 as a
+	 * button background in light mode (3.9:1 at 500, 4.7:1 at 600) and the
+	 * tile paint stays the user's own colour.
+	 */
+	--ui-primary: var(--color-brand-600);
+	--ui-error: var(--color-blush-600);
+	--ui-warning: var(--color-amber-700);
+	--ui-success: var(--color-brand-700);
+
+	/*
+	 * Two radii. `rounded-full` is the pill; everything Nuxt UI draws with
+	 * `rounded-lg` (cards, modals, drawers, popovers) comes out at 20px.
+	 */
+	--ui-radius: 0.625rem;
+
+	/* The one shadow: under the running tile, cast downward. */
+	--tile-shadow: 0 18px 36px -14px rgb(15 46 36 / 0.35);
+	/* The surface the design calls "paper": the page itself. */
+	--tiles-paper: #f1f6f3;
+	--tiles-surface: #ffffff;
 }
 
 .dark {
-	--ui-primary: var(--ui-color-primary-500);
-	--ui-error: var(--ui-color-error-400);
-	--ui-warning: var(--ui-color-warning-400);
+	--ui-bg: #0f1a16;
+	--ui-bg-muted: #16241f;
+	--ui-bg-elevated: #16241f;
+	--ui-bg-accented: #24362f;
+	--ui-bg-inverted: #eaf3ee;
+	--ui-border: #24362f;
+	--ui-border-muted: #24362f;
+	--ui-border-accented: #456056;
+	--ui-border-inverted: #eaf3ee;
+
+	--ui-text-dimmed: #5f7a70;
+	--ui-text-muted: #93aba0;
+	--ui-text-toned: #b8cbc2;
+	--ui-text: #eaf3ee;
+	--ui-text-highlighted: #ffffff;
+	--ui-text-inverted: #0f1a16;
+
+	--ui-primary: var(--color-brand-400);
+	--ui-error: var(--color-blush-400);
+	--ui-warning: var(--color-amber-400);
+	--ui-success: var(--color-brand-400);
+
+	--tile-shadow: 0 18px 36px -14px rgb(0 0 0 / 0.65);
+	--tiles-paper: #0f1a16;
+	--tiles-surface: #16241f;
+}
+
+html {
+	background-color: var(--ui-bg);
+	color: var(--ui-text);
+	font-family: var(--font-sans);
+	/* Rubik's figures line up when asked; every clock and duration relies on it. */
+	font-feature-settings: "tnum" 0;
+	-webkit-font-smoothing: antialiased;
+}
+
+/* The two radii, as utilities, so a template never spells the number. */
+@utility rounded-tile {
+	border-radius: 20px;
+}
+
+/* The running tile's single shadow. */
+@utility shadow-tile {
+	box-shadow: var(--tile-shadow);
+}
+
+/* Tabular figures for clocks and durations. */
+@utility tabular {
+	font-variant-numeric: tabular-nums;
+	font-feature-settings: "tnum" 1;
+}
+
+/* A surface: white on the paper, with the 1px line where they meet. */
+@utility surface {
+	background-color: var(--tiles-surface);
+	border: 1px solid var(--ui-border);
+	border-radius: 20px;
+}
+
+/* Tiles stretch and settle a little on press, unless motion is reduced. */
+@utility tile-press {
+	transition:
+		transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+		box-shadow 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+		opacity 160ms;
+}
+@utility tile-press-active {
+	transform: scale(0.975);
 }

@@ -1,47 +1,45 @@
 <template>
-	<div v-if="!loading">
-		<div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Entry" : "Create Entry" }}</h1>
+	<div v-if="!loading" class="max-w-[36rem]">
+		<PageHeader :title="formState.id ? 'Edit entry' : 'New entry'" subtitle="A block of time in one bucket" />
 
-				<div class="flex flex-wrap gap-10">
-					<UFormField label="Bucket" name="bucket" size="xl">
-						<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-75" />
-					</UFormField>
-					<UFormField label="Include Deleted Buckets" size="xl">
-						<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
-					</UFormField>
+		<UForm :validate="validate" :state="formState" class="surface p-5 md:p-6 flex flex-col gap-5" @submit="onSubmit">
+			<UFormField label="Bucket" name="bucket" size="xl">
+				<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" placeholder="Choose a bucket" class="w-full" />
+			</UFormField>
+			<UCheckbox v-model="includeDeletedBuckets" label="Include deleted buckets" />
+
+			<UFormField label="Start" name="startTime" size="xl">
+				<InputTimestamp v-model="formState.startTime" />
+			</UFormField>
+			<UFormField label="End" name="endTime" size="xl">
+				<InputTimestamp v-model="formState.endTime" />
+			</UFormField>
+			<p class="text-sm text-muted -mt-2 tabular">Duration {{ formatDuration(Math.max(0, formState.endTime - formState.startTime)) }}</p>
+
+			<UFormField label="Description" name="description" size="xl">
+				<UInput v-model="formState.description" placeholder="What was this?" class="w-full" />
+			</UFormField>
+
+			<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl">
+				<div class="flex flex-wrap gap-2" role="group" aria-label="Tags">
+					<TagChip
+						v-for="tag in availableTags"
+						:key="tag.Id"
+						:tag="tag"
+						toggle
+						:selected="formState.tags.includes(tag.Id)"
+						@toggle="toggleTag(tag.Id)"
+					/>
 				</div>
-				<UFormField label="Start Time" name="startTime" size="xl">
-					<InputTimestamp v-model="formState.startTime" />
-				</UFormField>
-				<UFormField label="End Time" name="endTime" size="xl">
-					<InputTimestamp v-model="formState.endTime" />
-				</UFormField>
-				<UFormField label="Description" name="description" size="xl">
-					<UInput v-model="formState.description" />
-				</UFormField>
-				<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl">
-					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" class="w-75" />
+			</UFormField>
 
-					<div class="flex gap-3 mt-4 flex-wrap">
-						<span v-for="tag in formState.tags" :key="tag">
-							<div :style="{ color: getTagValue(tag)?.Color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl text-center hover:bg-elevated cursor-pointer">
-								{{ getTagValue(tag)?.Name ?? "" }}
-								<Icon :style="{color: getTagValue(tag)?.Color ?? '#FFFFFF'}" class="cursor-pointer" name="i-lucide-tag" :size="22" />
-							</div>
-						</span>
-					</div>
-				</UFormField>
-
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<ConfirmationPopup :title="'Delete Entry'" :body="'Are you sure you want to delete this entry?'" @confirm="async () => await deleteEntry()">
-						<UButton v-if="isExistingEntry" size="xl" class="cursor-pointer" color="error">Delete</UButton>
-					</ConfirmationPopup>
-				</div>
-			</UForm>
-		</div>
+			<div class="flex items-center justify-between gap-3 border-t border-default pt-5 mt-1">
+				<UButton :loading="submitting" size="lg" type="submit" icon="i-lucide-check">Save</UButton>
+				<ConfirmationPopup :title="'Delete entry'" :body="'Delete this entry?'" @confirm="async () => await deleteEntry()">
+					<UButton v-if="isExistingEntry" size="lg" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
+				</ConfirmationPopup>
+			</div>
+		</UForm>
 	</div>
 </template>
 
@@ -117,6 +115,10 @@ function validate(state: Partial<Schema>): FormError[] {
 	  errors.push({ name: 'endTime', message: 'Start time must be before end time' })
   }
   return errors
+}
+
+function toggleTag(id: number) {
+	formState.tags = formState.tags.includes(id) ? formState.tags.filter((tagId) => tagId !== id) : [...formState.tags, id];
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -196,11 +198,4 @@ onMounted(() => run(async () => {
 	}
 }, { pending: loading, errorTitle: "Couldn't load entry" }));
 
-function getTagValue(tagId: number | undefined) {
-	if (tagId == null) return null;
-	return availableTags.value.find((tag) => tag.Id === tagId);
-}
-
 </script>
-
-<style></style>

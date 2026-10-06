@@ -1,59 +1,37 @@
 <template>
-  <div>
-    <h1 class="text-4xl text-center font-bold py-2">
-      Month Report
-    </h1>
+	<div>
+		<PageHeader :title="reportReady ? `${monthNames[(currentMonth - 1)]} ${currentYear}` : 'Month'" subtitle="Goal completion by day">
+			<template #action>
+				<div class="flex items-center gap-2">
+					<UButton color="neutral" variant="outline" size="lg" icon="i-lucide-chevron-left" square aria-label="Previous month" :disabled="!reportReady" @click="previousMonth" />
+					<UButton color="neutral" variant="outline" size="lg" icon="i-lucide-chevron-right" square aria-label="Next month" :disabled="!reportReady" @click="nextMonth" />
+				</div>
+			</template>
+		</PageHeader>
 
-    <ClientOnly>
-      <template v-if="reportReady">
-      <div class="flex items-center justify-around">
-        <button 
-          class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-          aria-label="Previous month"
-          @click="previousMonth"
-        >
-          <Icon name="i-lucide-chevron-left" size="48" class="block" aria-hidden="true" />
-        </button>
-        
-        <!-- Smaller below md: at 48px "September" plus the two arrows is wider than a phone, and the row cannot wrap a word. -->
-        <h2 class="text-3xl md:text-5xl font-semibold flex items-center flex-col text-center">
-          {{ monthNames[(currentMonth - 1)] }} {{ currentYear }}
-        </h2>
-        
-        <button 
-          class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-          aria-label="Next month"
-          @click="nextMonth"
-        >
-          <Icon name="i-lucide-chevron-right" size="48" class="block" aria-hidden="true" />
-        </button>
-      </div>
+		<ClientOnly>
+			<template v-if="reportReady">
+				<section class="mb-6" aria-labelledby="summaries-heading">
+					<h2 id="summaries-heading" class="text-lg font-semibold text-highlighted mb-3">Buckets this month</h2>
+					<BucketTotalsList :year="currentYear" :month="currentMonth" />
+				</section>
 
-      <CollapsibleTitle v-model:open="summariesOpen" class="mt-4">Bucket Summaries</CollapsibleTitle>
-      <UCollapsible :open="summariesOpen" :unmount-on-hide="false">
-        <template #content>
-          <div class="text-center md:text-lg md:font-medium py-2">
-            <BucketTotalsList :year="currentYear" :month="currentMonth" />
-          </div>
-        </template>
-      </UCollapsible>
+				<section aria-labelledby="calendar-heading">
+					<h2 id="calendar-heading" class="sr-only">Goal completion calendar</h2>
+					<CalendarGrid :month="currentMonth" :year="currentYear" />
+				</section>
 
-      <CollapsibleTitle v-model:open="calendarOpen" class="mt-4">Goal Completion Calendar</CollapsibleTitle>
-      <UCollapsible :open="calendarOpen" :unmount-on-hide="false">
-        <template #content>
-          <CalendarGrid :month="currentMonth" :year="currentYear" />
-        </template>
-      </UCollapsible>
-
-      <CollapsibleTitle v-model:open="heatmapOpen" class="mt-4">Hourly Activity Heatmap</CollapsibleTitle>
-      <UCollapsible :open="heatmapOpen" :unmount-on-hide="false">
-        <template #content>
-          <HourlyHeatmap :start-date="heatmapStart" :end-date="heatmapEnd" :open="heatmapOpen" />
-        </template>
-      </UCollapsible>
-      </template>
-    </ClientOnly>
-  </div>
+				<section class="surface mt-6 p-4 md:p-5" aria-labelledby="heatmap-title">
+					<CollapsibleTitle id="heatmap-title" v-model:open="heatmapOpen" align="start">Hourly activity heatmap</CollapsibleTitle>
+					<UCollapsible :open="heatmapOpen" :unmount-on-hide="false">
+						<template #content>
+							<HourlyHeatmap :start-date="heatmapStart" :end-date="heatmapEnd" :open="heatmapOpen" />
+						</template>
+					</UCollapsible>
+				</section>
+			</template>
+		</ClientOnly>
+	</div>
 </template>
 
 <script lang="ts" setup>
@@ -74,10 +52,6 @@ const reportReady = computed(() => currentMonth.value >= 1 && currentMonth.value
 const heatmapRange = computed(() => monthRange(currentYear.value, currentMonth.value));
 const heatmapStart = computed(() => heatmapRange.value.startDate);
 const heatmapEnd = computed(() => heatmapRange.value.endDate);
-
-// Open by default, matching the dashboard's collapsible.
-const summariesOpen = ref(true);
-const calendarOpen = ref(true);
 
 // Closed by default — the heatmap only fetches its data once expanded.
 const heatmapOpen = ref(false);
@@ -128,7 +102,3 @@ const nextMonth = () => {
 }
 
 </script>
-
-<style>
-
-</style>

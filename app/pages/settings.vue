@@ -1,171 +1,185 @@
 <template>
-	<div v-if="!loading">
-		<div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-3xl">Settings</h1>
+	<div v-if="!loading" class="max-w-[36rem]">
+		<PageHeader title="Settings" subtitle="Your account, your days, your keys" />
 
-				<div v-if="saveError !== null" class="my-4" role="alert">
-					<UAlert title="Save Settings Error" icon="i-lucide-triangle-alert" :description="saveError ?? ''" color="error" variant="subtle" />
-				</div>
+		<div class="flex flex-col gap-6">
+			<section class="surface p-5 md:p-6" aria-labelledby="profile-heading">
+				<h2 id="profile-heading" class="text-lg font-semibold text-highlighted mb-4">Profile</h2>
+				<UForm :validate="validate" :state="formState" class="flex flex-col gap-5" @submit="onSubmit">
+					<div v-if="saveError !== null" role="alert">
+						<UAlert title="Couldn't save settings" icon="i-lucide-triangle-alert" :description="saveError ?? ''" color="error" variant="subtle" />
+					</div>
 
-				<UFormField label="Username" name="username" size="xl">
-					<UInput v-model="formState.username" class="min-w-80" />
-				</UFormField>
-				<UFormField label="Email" name="email" size="xl">
-					<div class="flex gap-4">
-						<UInput v-model="formState.email" class="min-w-80" />
-					</div>
-					<div v-if="!emailVerified && !providers.Email" class="text-sm text-warning">
-						This server has no email provider configured, so your email can't be verified and password reset is unavailable.
-					</div>
-					<div v-else-if="!emailVerificationSent && !emailVerified" class="text-sm text-red-500">
-						Your email is not verified, you will not be able to change or reset your password.
-					</div>
-					<div v-if="emailVerificationSent" class="text-sm text-warning">
-						You have been sent a verification email. Please check your inbox and spam folder.
-					</div>
-					<div v-if="!emailVerificationSent && emailVerified" class="text-sm text-green-500">
-						Email is verified.
-					</div>
-				</UFormField>
-				<UFormField label="Timezone" name="timezone" size="xl"> 
-					<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="Id" label-key="Name" class="min-w-80" />
-				</UFormField>
-				<UFormField label="Entry Day Ownership" name="entryOwnership" size="xl">
-					<USelect v-model="formState.entryOwnership" :items="entryBelongingOptions" value-key="value" label-key="label" class="min-w-80" />
-				</UFormField>
-				<UFormField label="Day Completion on the Month Report" name="dayCompletionStyle" size="xl" help="How each day's goal completion is drawn on the calendar.">
-					<USelect v-model="formState.dayCompletionStyle" :items="DAY_COMPLETION_STYLE_OPTIONS" value-key="value" label-key="label" class="min-w-80" />
-				</UFormField>
-
-				<div class="flex gap-4">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<UButton
-						v-if="!emailVerified && providers.Email"
-						:disabled="emailVerificationSent || (originalEmail != formState.email)"
-						class="cursor-pointer" 
-						color="secondary" 
-						@click="startEmailVerification"
-					>
-						Verify Email
-					</UButton>
-				</div>
-			</UForm>
-		</div>
-		<div class="m-4 space-y-4">
-			<div class="text-3xl">Theme</div>
-			<div class="flex gap-2 items-center">
-				<ColorModeButton /> 
-				<div class="text-2xl font-bold">{{ isDark ? "Dark Mode" : "Light Mode" }}</div>
-			</div>
-		</div>
-		<div class="m-4 space-y-4">
-			<div class="text-3xl">Authentication</div>
-			<div v-if="authError !== null" class="my-4" role="alert">
-				<UAlert title="Authentication Settings Error" icon="i-lucide-triangle-alert" :description="authError ?? ''" color="error" variant="subtle" />
-			</div>
-			<!-- Both the reset and the "add a password" flows are driven by an
-			     emailed link, so neither is offered without an email provider. -->
-			<div v-if="!providers.Email" class="text-sm text-warning">
-				{{ loginMethods.password ? "Password reset" : "Adding password login" }} needs an email provider, which this server doesn't have configured.
-			</div>
-			<div v-else-if="loginMethods.password">
-				<UButton class="cursor-pointer" size="xl" color="error" :disabled="!emailVerified" @click="startPasswordReset" >Reset Password</UButton>
-			</div>
-			<div v-else>
-				<UButton class="cursor-pointer" size="xl" color="error" :disabled="!emailVerified" @click="startPasswordReset">Add Password Login</UButton>
-			</div>
-			<div v-if="passwordResetSent" class="text-sm text-warning">
-				{{ passwordResetMessage || "You have been sent a password reset email. Please check your inbox and spam folder." }}
-			</div>
-			<!-- Unlinking stays available even if the provider was later
-			     unconfigured, so an account is never stuck linked to it. -->
-			<div v-if="loginMethods.google">
-				<GoogleSignupButton :button-text="'Unlink Google Account'" :link-url="null" @click="unlinkGoogle" />
-			</div>
-			<div v-else-if="providers.Google" class="flex items-center gap-2" >
-				<GoogleSignupButton :button-text="'Link Google Account'" :link-url="'/api/auth/googlelink'" />
-			</div>
-			<div v-if="loginMethods.apple">
-				<AppleSignupButton :button-text="'Unlink Apple Account'" :link-url="null" @click="unlinkApple" />
-			</div>
-			<div v-else-if="providers.Apple" class="flex items-center gap-2" >
-				<AppleSignupButton :button-text="'Link Apple Account'" :link-url="'/api/auth/applelink'" />
-			</div>
-		</div>
-		<div class="m-4 space-y-4">
-			<div class="text-3xl">API Access</div>
-			<ULink href="/apidocumentation">
-				API Documentation
-			</ULink>
-
-			<div v-if="newKeyValue" class="p-3 rounded border border-yellow-500 bg-yellow-50 dark:bg-yellow-950 space-y-1">
-				<div class="text-sm font-semibold text-yellow-700 dark:text-yellow-300">Copy your new API key — it will not be shown again:</div>
-				<div class="font-mono text-sm break-all select-all">{{ newKeyValue }}</div>
-			</div>
-
-			<div class="space-y-2">
-				<div class="text-xl">Create New Key</div>
-				<div class="flex gap-2 items-end flex-wrap">
-					<UFormField label="Name">
-						<UInput v-model="newKeyName" placeholder="e.g. Home Server" class="min-w-48" />
+					<UFormField label="Name" name="username" size="xl">
+						<UInput v-model="formState.username" class="w-full" autocomplete="name" />
 					</UFormField>
-					<UFormField label="Permission">
-						<USelect v-model="newKeyPermission" :items="permissionOptions" value-key="value" label-key="label" class="min-w-40" />
+					<UFormField label="Email" name="email" size="xl">
+						<UInput v-model="formState.email" class="w-full" type="email" autocomplete="email" />
+						<template #help>
+							<span v-if="!emailVerified && !providers.Email" class="text-warning">This server has no email provider configured, so your email can't be verified and password reset is unavailable.</span>
+							<span v-else-if="!emailVerificationSent && !emailVerified" class="text-error">Not verified yet — you won't be able to change or reset your password until it is.</span>
+							<span v-else-if="emailVerificationSent" class="text-warning">Verification email sent. Check your inbox and spam folder.</span>
+							<span v-else class="text-primary">Verified.</span>
+						</template>
 					</UFormField>
-					<UButton class="cursor-pointer" :disabled="!newKeyName" @click="createApiKey">Create</UButton>
-				</div>
-			</div>
+					<UFormField label="Timezone" name="timezone" size="xl" help="Days are cut at midnight in this zone.">
+						<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="Id" label-key="Name" class="w-full" />
+					</UFormField>
+					<UFormField label="An entry across midnight belongs to" name="entryOwnership" size="xl">
+						<USelect v-model="formState.entryOwnership" :items="entryBelongingOptions" value-key="value" label-key="label" class="w-full" />
+					</UFormField>
+					<UFormField label="Day completion on the month calendar" name="dayCompletionStyle" size="xl" help="How each day's goal completion is drawn.">
+						<USelect v-model="formState.dayCompletionStyle" :items="DAY_COMPLETION_STYLE_OPTIONS" value-key="value" label-key="label" class="w-full" />
+					</UFormField>
 
-			<div class="space-y-2">
-				<div class="text-xl">Your Keys</div>
-				<div v-if="apiKeyList.length === 0" class="text-sm text-muted">No API keys yet.</div>
-				<div v-for="apiKey in apiKeyList" :key="apiKey.Id" class="flex items-center gap-4 justify-between border rounded p-2 max-w-lg">
-					<div>
-						<div class="font-medium">{{ apiKey.Name }}</div>
-						<div class="text-xs text-muted">{{ apiKey.Permission === 'edit' ? 'Full Access' : 'Read Only' }} · Created {{ new Date(apiKey.CreatedAt).toLocaleDateString() }}</div>
+					<div class="flex flex-wrap items-center gap-3 border-t border-default pt-5">
+						<UButton :loading="submitting" size="lg" type="submit" icon="i-lucide-check">Save</UButton>
+						<UButton
+							v-if="!emailVerified && providers.Email"
+							:disabled="emailVerificationSent || (originalEmail != formState.email)"
+							size="lg"
+							color="neutral"
+							variant="outline"
+							icon="i-lucide-mail-check"
+							@click="startEmailVerification"
+						>
+							Verify email
+						</UButton>
 					</div>
-					<ConfirmationPopup title="Delete API Key" :body="`Are you sure you want to delete '${apiKey.Name}'?`" @confirm="() => deleteKey(apiKey.Id)">
-						<UButton color="error" size="sm" class="cursor-pointer">Delete</UButton>
+				</UForm>
+			</section>
+
+			<section class="surface p-5 md:p-6" aria-labelledby="appearance-heading">
+				<h2 id="appearance-heading" class="text-lg font-semibold text-highlighted mb-1">Appearance</h2>
+				<p class="text-sm text-muted mb-4">Both modes are designed; pick the one your eyes prefer.</p>
+				<ClientOnly>
+					<div class="inline-flex rounded-full border border-default bg-elevated p-1" role="group" aria-label="Colour mode">
+						<button
+							v-for="option in colorModeOptions"
+							:key="option.value"
+							type="button"
+							class="inline-flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+							:class="colorMode.preference === option.value ? 'bg-primary text-inverted' : 'text-muted hover:text-default'"
+							:aria-pressed="colorMode.preference === option.value"
+							@click="colorMode.preference = option.value"
+						>
+							<UIcon :name="option.icon" class="size-4" aria-hidden="true" />
+							{{ option.label }}
+						</button>
+					</div>
+				</ClientOnly>
+			</section>
+
+			<section class="surface p-5 md:p-6" aria-labelledby="auth-heading">
+				<h2 id="auth-heading" class="text-lg font-semibold text-highlighted mb-4">Signing in</h2>
+				<div class="flex flex-col gap-4">
+					<div v-if="authError !== null" role="alert">
+						<UAlert title="Couldn't change sign-in settings" icon="i-lucide-triangle-alert" :description="authError ?? ''" color="error" variant="subtle" />
+					</div>
+					<!-- Both the reset and the "add a password" flows are driven by an
+					     emailed link, so neither is offered without an email provider. -->
+					<p v-if="!providers.Email" class="text-sm text-warning">
+						{{ loginMethods.password ? "Password reset" : "Adding password login" }} needs an email provider, which this server doesn't have configured.
+					</p>
+					<div v-else>
+						<UButton size="lg" color="neutral" variant="outline" icon="i-lucide-key-round" :disabled="!emailVerified" @click="startPasswordReset">
+							{{ loginMethods.password ? "Reset password" : "Add password login" }}
+						</UButton>
+					</div>
+					<p v-if="passwordResetSent" class="text-sm text-warning">
+						{{ passwordResetMessage || "You have been sent a password reset email. Please check your inbox and spam folder." }}
+					</p>
+					<!-- Unlinking stays available even if the provider was later
+					     unconfigured, so an account is never stuck linked to it. -->
+					<div v-if="loginMethods.google">
+						<GoogleSignupButton :button-text="'Unlink Google account'" :link-url="null" @click="unlinkGoogle" />
+					</div>
+					<div v-else-if="providers.Google">
+						<GoogleSignupButton :button-text="'Link Google account'" :link-url="'/api/auth/googlelink'" />
+					</div>
+					<div v-if="loginMethods.apple">
+						<AppleSignupButton :button-text="'Unlink Apple account'" :link-url="null" @click="unlinkApple" />
+					</div>
+					<div v-else-if="providers.Apple">
+						<AppleSignupButton :button-text="'Link Apple account'" :link-url="'/api/auth/applelink'" />
+					</div>
+				</div>
+			</section>
+
+			<section class="surface p-5 md:p-6" aria-labelledby="api-heading">
+				<div class="flex items-center justify-between gap-3 mb-4">
+					<h2 id="api-heading" class="text-lg font-semibold text-highlighted">API access</h2>
+					<ULink href="/apidocumentation" class="text-sm font-medium text-primary hover:underline underline-offset-2">Documentation</ULink>
+				</div>
+
+				<div v-if="newKeyValue" class="rounded-tile border border-warning/50 bg-warning/10 p-4 mb-4" role="status">
+					<div class="text-sm font-semibold text-highlighted">Copy your new key now — it won't be shown again.</div>
+					<div class="font-mono text-sm break-all select-all mt-1">{{ newKeyValue }}</div>
+				</div>
+
+				<div class="flex flex-col gap-3">
+					<div class="flex flex-wrap items-end gap-3">
+						<UFormField label="Key name" size="lg" class="flex-1 min-w-40">
+							<UInput v-model="newKeyName" placeholder="e.g. Home server" class="w-full" />
+						</UFormField>
+						<UFormField label="Permission" size="lg" class="min-w-40">
+							<USelect v-model="newKeyPermission" :items="permissionOptions" value-key="value" label-key="label" class="w-full" />
+						</UFormField>
+						<UButton size="lg" :disabled="!newKeyName" icon="i-lucide-plus" @click="createApiKey">Create</UButton>
+					</div>
+
+					<ul v-if="apiKeyList.length > 0" class="flex flex-col gap-2 mt-2">
+						<li v-for="apiKey in apiKeyList" :key="apiKey.Id" class="flex items-center gap-3 rounded-full border border-default pl-4 pr-2 py-2">
+							<UIcon name="i-lucide-key-round" class="size-4 text-muted shrink-0" aria-hidden="true" />
+							<div class="min-w-0 flex-1">
+								<div class="text-sm font-medium text-highlighted truncate">{{ apiKey.Name }}</div>
+								<div class="text-xs text-muted">{{ apiKey.Permission === 'edit' ? 'Full access' : 'Read only' }} · created {{ new Date(apiKey.CreatedAt).toLocaleDateString() }}</div>
+							</div>
+							<ConfirmationPopup title="Delete API key" :body="`Delete '${apiKey.Name}'? Anything using it will stop working.`" @confirm="() => deleteKey(apiKey.Id)">
+								<UButton color="error" variant="ghost" size="sm" icon="i-lucide-trash-2" square :aria-label="`Delete key ${apiKey.Name}`" />
+							</ConfirmationPopup>
+						</li>
+					</ul>
+					<p v-else class="text-sm text-muted">No API keys yet.</p>
+				</div>
+			</section>
+
+			<section class="rounded-tile border border-error/40 p-5 md:p-6" aria-labelledby="delete-heading">
+				<h2 id="delete-heading" class="text-lg font-semibold text-error mb-1">Delete account</h2>
+				<p class="text-sm text-muted mb-4">
+					Permanently deletes your account and all of its data: entries, buckets, goals, tags, reports and API keys. This cannot be undone.
+				</p>
+				<div v-if="deleteError !== null" class="mb-4" role="alert">
+					<UAlert title="Couldn't delete the account" icon="i-lucide-triangle-alert" :description="deleteError ?? ''" color="error" variant="subtle" />
+				</div>
+				<div v-if="loginMethods.password" class="flex flex-col gap-4">
+					<UFormField label="Confirm your password" size="xl">
+						<UInput v-model="deletePassword" type="password" autocomplete="current-password" class="w-full" />
+					</UFormField>
+					<ConfirmationPopup title="Delete account" body="Permanently delete your account and all of its data?" @confirm="deleteAccount">
+						<UButton color="error" variant="outline" size="lg" icon="i-lucide-trash-2" :disabled="!deletePassword" :loading="deleting">Delete account</UButton>
 					</ConfirmationPopup>
 				</div>
-			</div>
-		</div>
-		<div class="m-4 space-y-4">
-			<div class="text-3xl">Delete Account</div>
-			<div class="text-sm max-w-lg">
-				Permanently delete your account and all of its data — entries, buckets, goals, tags, reports, and API keys. This cannot be undone.
-			</div>
-			<div v-if="deleteError !== null" class="my-4" role="alert">
-				<UAlert title="Delete Account Error" icon="i-lucide-triangle-alert" :description="deleteError ?? ''" color="error" variant="subtle" />
-			</div>
-			<div v-if="loginMethods.password" class="space-y-4">
-				<UFormField label="Confirm your password" size="xl">
-					<UInput v-model="deletePassword" type="password" class="min-w-80" />
-				</UFormField>
-				<ConfirmationPopup title="Delete Account" body="Are you sure you want to permanently delete your account and all of its data?" @confirm="deleteAccount">
-					<UButton color="error" size="xl" class="cursor-pointer" :disabled="!deletePassword" :loading="deleting">Delete Account</UButton>
-				</ConfirmationPopup>
-			</div>
-			<!-- A password-less account is confirmed by an emailed code, so
-			     without an email provider there is nothing to offer here. -->
-			<div v-else-if="!providers.Email" class="text-sm text-warning">
-				Deleting an account that has no password is confirmed with an emailed code, and this server has no email provider configured. Ask its administrator to remove the account.
-			</div>
-			<div v-else class="space-y-4">
-				<div>
-					<UButton color="secondary" class="cursor-pointer" :disabled="deletionEmailSent" @click="startAccountDeletion">Email Me a Confirmation Code</UButton>
+				<!-- A password-less account is confirmed by an emailed code, so
+				     without an email provider there is nothing to offer here. -->
+				<p v-else-if="!providers.Email" class="text-sm text-warning">
+					Deleting an account that has no password is confirmed with an emailed code, and this server has no email provider configured. Ask its administrator to remove the account.
+				</p>
+				<div v-else class="flex flex-col gap-4">
+					<div>
+						<UButton color="neutral" variant="outline" size="lg" icon="i-lucide-mail" :disabled="deletionEmailSent" @click="startAccountDeletion">Email me a confirmation code</UButton>
+					</div>
+					<p v-if="deletionEmailSent" class="text-sm text-warning">
+						A confirmation code has been sent to your email. Paste it below to delete your account.
+					</p>
+					<UFormField label="Confirmation code" size="xl">
+						<UInput v-model="deleteToken" class="w-full" />
+					</UFormField>
+					<ConfirmationPopup title="Delete account" body="Permanently delete your account and all of its data?" @confirm="deleteAccount">
+						<UButton color="error" variant="outline" size="lg" icon="i-lucide-trash-2" :disabled="!deleteToken" :loading="deleting">Delete account</UButton>
+					</ConfirmationPopup>
 				</div>
-				<div v-if="deletionEmailSent" class="text-sm text-warning">
-					A confirmation code has been sent to your email. Paste it below to delete your account.
-				</div>
-				<UFormField label="Confirmation code" size="xl">
-					<UInput v-model="deleteToken" class="min-w-80" />
-				</UFormField>
-				<ConfirmationPopup title="Delete Account" body="Are you sure you want to permanently delete your account and all of its data?" @confirm="deleteAccount">
-					<UButton color="error" size="xl" class="cursor-pointer" :disabled="!deleteToken" :loading="deleting">Delete Account</UButton>
-				</ConfirmationPopup>
-			</div>
+			</section>
 		</div>
 	</div>
 </template>
@@ -181,14 +195,11 @@ import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResul
 
 const colorMode = useColorMode();
 
-const isDark = computed({
-  get() {
-    return colorMode.value === 'dark'
-  },
-  set(_isDark) {
-    colorMode.preference = _isDark ? 'dark' : 'light'
-  }
-})
+const colorModeOptions = [
+	{ value: "light", label: "Light", icon: "i-lucide-sun" },
+	{ value: "dark", label: "Dark", icon: "i-lucide-moon" },
+	{ value: "system", label: "System", icon: "i-lucide-monitor" },
+];
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -297,8 +308,8 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 
 	if (response.Success) {
 		// The saved timezone is cached app-wide and survives this client-side
-		// navigation, so re-read it before leaving — otherwise the dashboard
-		// renders the old zone until a full reload.
+		// navigation, so re-read it before leaving — otherwise Home renders the
+		// old zone until a full reload.
 		await refreshAccountTimezone();
 		navigateTo("/dashboard");
 	}
@@ -313,16 +324,16 @@ const newKeyValue = ref("");
 const newKeyName = ref("");
 const newKeyPermission = ref<"read_only" | "edit">("read_only");
 const permissionOptions = [
-	{ label: "Read Only", value: "read_only" },
-	{ label: "Full Access", value: "edit" },
+	{ label: "Read only", value: "read_only" },
+	{ label: "Full access", value: "edit" },
 ];
 const apiKeyList = ref<ApiKeyView[]>([]);
 
-const entryBelongingOptions = 
+const entryBelongingOptions =
 [
-	{ label: "The day the entry ends during", value: "end_time" },
-	{ label: "The day the entry starts during", value: "start_time" },
-	{ label: "Split the entry across the days", value: "split_time" }
+	{ label: "The day it ends in", value: "end_time" },
+	{ label: "The day it starts in", value: "start_time" },
+	{ label: "Both days, split at midnight", value: "split_time" }
 ]
 
 onMounted(() => run(async () => {
@@ -454,5 +465,3 @@ async function startPasswordReset() {
 }
 
 </script>
-
-<style></style>

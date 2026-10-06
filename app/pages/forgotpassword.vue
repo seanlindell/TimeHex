@@ -1,43 +1,30 @@
 <template>
-    <div class="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
-		<div class="text-center">
-			<h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
-    	</div>
-		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
-			<UCard>
-				<div class="flex justify-center gap-3 mt-3">
-					<UIcon name="i-lucide-shield-user" size="48" aria-hidden="true" />
-				</div>
-				<div class="flex justify-center gap-3 mb-6">
-					<h2 class="text-4xl font-bold">Forgot Password</h2>
-				</div>
-				<div v-if="!providers.Email" class="flex flex-col gap-2">
-					<UAlert
-						title="Password reset unavailable"
-						icon="i-lucide-triangle-alert"
-						description="This server has no email provider configured, so reset emails can't be sent. Ask its administrator to reset your password."
-						color="warning"
-						variant="subtle"
-					/>
-					<div class="text-center text-sm">
-						<ULink block class="cursor-pointer" to="/login">Back to sign in</ULink>
-					</div>
-				</div>
-				<form v-else class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
-					<UFormField label="Email" name="email">
-						<UInput v-model="email" class="w-full" type="email" autocomplete="email" />
-					</UFormField>
-					<div v-if="providers.Turnstile" class="flex justify-center">
-						<NuxtTurnstile v-model="turnstileToken" />
-					</div>
-					<div v-if="forgotError !== null" class="my-4" role="alert">
-						<UAlert title="Forgot Error" icon="i-lucide-triangle-alert" :description="forgotError ?? ''" color="error" variant="subtle" />
-					</div>
-					<UButton size="xl" block class="cursor-pointer" :loading="submitting" type="submit">Send Reset Email</UButton>
-				</form>
-			</UCard>
+	<AuthCard title="Forgot your password?" subtitle="We'll email you a link to set a new one.">
+		<div v-if="!providers.Email" class="flex flex-col gap-4">
+			<UAlert
+				title="Password reset unavailable"
+				icon="i-lucide-triangle-alert"
+				description="This server has no email provider configured, so reset emails can't be sent. Ask its administrator to reset your password."
+				color="warning"
+				variant="subtle"
+			/>
 		</div>
-	</div>
+		<form v-else class="flex flex-col gap-4" novalidate @submit.prevent="onSubmit">
+			<UFormField label="Email" name="email" size="xl">
+				<UInput v-model="email" class="w-full" type="email" autocomplete="email" />
+			</UFormField>
+			<div v-if="providers.Turnstile" class="flex justify-center">
+				<NuxtTurnstile v-model="turnstileToken" />
+			</div>
+			<div v-if="forgotError !== null" role="alert">
+				<UAlert title="Couldn't send the email" icon="i-lucide-triangle-alert" :description="forgotError ?? ''" color="error" variant="subtle" />
+			</div>
+			<UButton size="xl" block :loading="submitting" type="submit">Send reset email</UButton>
+		</form>
+		<template #footer>
+			<ULink class="text-primary font-medium hover:underline underline-offset-2" to="/login">Back to log in</ULink>
+		</template>
+	</AuthCard>
 </template>
 
 <script setup lang="ts">
@@ -63,7 +50,7 @@ const route = useRoute();
 
 onMounted(async () => {
 	token.value = route.query.token as string;
-	
+
     loading.value = false;
 });
 

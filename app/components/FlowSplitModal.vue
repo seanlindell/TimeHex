@@ -19,7 +19,7 @@
 
 				<div class="text-sm text-muted">{{ preview }}</div>
 
-				<div class="text-xs font-semibold uppercase tracking-wide text-muted">Keep tracking as</div>
+				<div class="text-sm font-semibold text-highlighted border-t border-default pt-4">Keep tracking as</div>
 				<UFormField label="Bucket" size="xl">
 					<USelect v-model="bucketId" :items="buckets" value-key="Id" label-key="Name" size="xl" placeholder="Choose a bucket" class="w-full" />
 				</UFormField>

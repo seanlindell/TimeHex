@@ -1,8 +1,8 @@
 <template>
-	<component :is="heading" class="flex justify-center">
+	<component :is="heading" class="flex" :class="align === 'start' ? 'justify-start' : 'justify-center'">
 		<button
 			type="button"
-			class="flex items-center justify-center gap-2 cursor-pointer select-none rounded-md text-2xl font-bold text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			class="flex items-center gap-2 cursor-pointer select-none rounded-full text-lg font-semibold text-highlighted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 			:aria-expanded="open"
 			:aria-controls="controls"
 			@click="open = !open"
@@ -10,7 +10,7 @@
 			<slot />
 			<UIcon
 				name="i-lucide-chevron-down"
-				class="size-9 shrink-0 transition-transform duration-300 motion-reduce:transition-none"
+				class="size-5 shrink-0 text-muted transition-transform duration-300 motion-reduce:transition-none"
 				:class="open ? 'rotate-180' : 'rotate-0'"
 				aria-hidden="true"
 			/>
@@ -26,7 +26,9 @@ withDefaults(defineProps<{
 	heading?: "h2" | "h3";
 	/** The id of the panel the button controls, when the panel has one. */
 	controls?: string;
-}>(), { heading: "h2", controls: undefined });
+	/** Where the title sits: centred (the default) or at the start of the line. */
+	align?: "start" | "center";
+}>(), { heading: "h2", controls: undefined, align: "center" });
 
 const open = defineModel<boolean>("open", { required: true });
 </script>

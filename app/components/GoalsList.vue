@@ -1,21 +1,21 @@
 <template>
-	<div class="flex gap-2 flex-wrap justify-center">
-		<div v-for="goal in goals" :key="goal.Id">
-
-			<NuxtLink :to="`/goal/${goal.Id}`" :style="{ borderColor: goal.Color }" class="block md:p-2 rounded-xl border-4 md:m-3 cursor-pointer hover:bg-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :aria-label="`Edit goal ${goal.Name}${goal.Favorite ? ' (favorite)' : ''}`">
-				<div class="flex items-center justify-between gap-1">
-					<div class="flex flex-col gap-2 p-3 md:min-w-40 min-w-27">
-						<div class="md:text-5xl text-2xl font-bold text-center" :style="'color: ' + goal.Color">{{ goal.Code }}</div>
-						<div class="lg:text-2xl md:text-xl text-sm font-bold text-center">{{ goal.Name }}</div>
-					</div>
-
-					<div class="flex gap-4 justify-end items-center">
-						<!-- Lucide has no solid star: the favourite is the same outline, filled. That needs the inline SVG, as the default CSS mask has no path to fill. -->
-						<Icon :style="{color: goal.Color}" name="i-lucide-star" mode="svg" :class="{ '[&_path]:fill-current': goal.Favorite }" :size="iconSize" aria-hidden="true" />
-					</div>
-				</div>
-			</NuxtLink>
-		</div>
+	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+		<CatalogTile
+			v-for="goal in goals"
+			:key="goal.Id"
+			:to="`/goal/${goal.Id}`"
+			:code="goal.Code"
+			:name="goal.Name"
+			:color="goal.Color"
+			:label="`Edit goal ${goal.Name}${goal.Favorite ? ' (favorite)' : ''}`"
+		>
+			<template #detail>Weight {{ Math.round(Number(goal.Weight) * 100) }}%</template>
+			<template #trailing>
+				<!-- Lucide has no solid star: the favourite is the same outline, filled. That needs the inline SVG, as the default CSS mask has no path to fill. -->
+				<Icon name="i-lucide-star" mode="svg" :class="goal.Favorite ? '[&_path]:fill-current text-amber-500' : 'text-dimmed'" :size="20" aria-hidden="true" />
+			</template>
+		</CatalogTile>
+		<NewTile to="/goal" text="New goal" label="Create goal" />
 	</div>
 </template>
 
@@ -25,7 +25,4 @@ import type { Goal } from "~~/shared/types/service/Goal";
 const { watchFetchError } = useApi();
 const { data: goals, error: goalsError } = useFetch<Goal[]>("/api/goal/all");
 watchFetchError(goalsError, "Couldn't load goals");
-
-const iconSize = computed(() => (window !== undefined && window.innerWidth > 768 ? 50 : 25));
-
 </script>
