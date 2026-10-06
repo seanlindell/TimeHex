@@ -18,7 +18,8 @@
  * success, error) is a ramp here and a one-word alias there.
  */
 @theme static {
-	/* Amber: the primary readout and controls. 500 is the dark-mode amber, 800 the daylight one. */
+	/* Amber: the primary readout and controls. 500 is the dark-mode amber, 800 the daylight one
+	   (#9A6A00 in the brief; a shade deeper here so it clears 4.5:1 as text on the daylight background). */
 	--color-cockpit-50: #fff8e6;
 	--color-cockpit-100: #ffefc2;
 	--color-cockpit-200: #ffe08f;
@@ -27,11 +28,11 @@
 	--color-cockpit-500: #f5b541;
 	--color-cockpit-600: #d99a1f;
 	--color-cockpit-700: #b47a0a;
-	--color-cockpit-800: #9a6a00;
+	--color-cockpit-800: #8f6200;
 	--color-cockpit-900: #6e4b00;
 	--color-cockpit-950: #432d00;
 
-	/* On target. */
+	/* On target. 400 in the dark; 700 in daylight (#0E8C68 in the brief, deepened to clear 4.5:1 as text). */
 	--color-okgreen-50: #e8fbf4;
 	--color-okgreen-100: #c9f5e6;
 	--color-okgreen-200: #9aebd0;
@@ -39,8 +40,8 @@
 	--color-okgreen-400: #2ed3a3;
 	--color-okgreen-500: #1fbe90;
 	--color-okgreen-600: #159f78;
-	--color-okgreen-700: #0e8c68;
-	--color-okgreen-800: #0b6b50;
+	--color-okgreen-700: #0b7d5c;
+	--color-okgreen-800: #096548;
 	--color-okgreen-900: #084f3c;
 	--color-okgreen-950: #042f24;
 
@@ -105,7 +106,7 @@
 	--ui-bg-accented: #d5dedb;
 	--ui-bg-inverted: #101a1c;
 
-	--ui-text-dimmed: #7d8f8a;
+	--ui-text-dimmed: #5f726d;
 	--ui-text-muted: #52655f;
 	--ui-text-toned: #3a4b47;
 	--ui-text: #101a1c;
@@ -126,8 +127,8 @@
 	--ui-warning: var(--ui-color-primary-800);
 
 	/* Instrument colours for inline styles and canvases, which cannot read a Tailwind class. */
-	--cp-amber: #9a6a00;
-	--cp-ok: #0e8c68;
+	--cp-amber: #8f6200;
+	--cp-ok: #0b7d5c;
 	--cp-alarm: #c8323b;
 	--cp-panel: #f8faf9;
 	--cp-raised: #ffffff;
@@ -142,7 +143,7 @@
 	--ui-bg-accented: #26363b;
 	--ui-bg-inverted: #e4ecea;
 
-	--ui-text-dimmed: #6b7e7b;
+	--ui-text-dimmed: #80948f;
 	--ui-text-muted: #8fa3a0;
 	--ui-text-toned: #b7c5c1;
 	--ui-text: #e4ecea;

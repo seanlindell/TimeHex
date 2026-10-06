@@ -90,7 +90,7 @@ function to12Hour(time: string): string {
 const { mutedColor, borderColor } = useChartTheme();
 
 const option = computed<EChartsOption>(() => ({
-	grid: { left: 8, right: 12, top: 12, bottom: 34, containLabel: true },
+	grid: { left: 18, right: 12, top: 12, bottom: 34, containLabel: true },
 	tooltip: {
 		trigger: "axis",
 		axisPointer: { type: "line" },
@@ -123,7 +123,7 @@ const option = computed<EChartsOption>(() => ({
 		type: "value",
 		name: "Goal completion",
 		nameLocation: "middle",
-		nameGap: 38,
+		nameGap: 46,
 		nameTextStyle: { color: mutedColor.value },
 		min: 0,
 		max: 100,

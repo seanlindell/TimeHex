@@ -64,7 +64,7 @@ function hours(seconds: number): string {
 <style scoped>
 .totals-grid {
 	display: grid;
-	grid-template-columns: 0.75rem minmax(6rem, 1fr) 4rem 4rem minmax(4rem, 10rem);
+	grid-template-columns: 0.75rem minmax(0, 1fr) 3.5rem 3.5rem minmax(2.5rem, 10rem);
 	column-gap: 0.75rem;
 }
 </style>

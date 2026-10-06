@@ -47,7 +47,7 @@ const props = withDefaults(defineProps<{
 	label?: string;
 }>(), { size: 120, stroke: 8, label: undefined });
 
-const START_ANGLE = 135; // degrees, measured clockwise from 12 o'clock
+const START_ANGLE = 225; // degrees clockwise from 12 o'clock: the lower left, so the gap sits at the bottom
 const SWEEP = 270;
 const ticks = [0, 0.25, 0.5, 0.75, 1];
 
@@ -57,12 +57,18 @@ const center = computed(() => props.size / 2);
 
 const fillColor = computed(() => (props.value >= 100 ? "var(--cp-ok)" : "var(--cp-amber)"));
 
+/**
+ * Rounded to a hundredth of a pixel: Node and the browser disagree in the last
+ * digit of a sine, and an unrounded path would hydrate as a mismatch.
+ */
+const round = (value: number) => Math.round(value * 100) / 100;
+
 function pointAt(fractionOfSweep: number, r: number) {
 	const angle = ((START_ANGLE + SWEEP * fractionOfSweep) * Math.PI) / 180;
 	// 0° is up, angles grow clockwise.
 	return {
-		x: center.value + r * Math.sin(angle),
-		y: center.value - r * Math.cos(angle),
+		x: round(center.value + r * Math.sin(angle)),
+		y: round(center.value - r * Math.cos(angle)),
 	};
 }
 

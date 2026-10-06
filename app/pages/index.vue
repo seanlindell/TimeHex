@@ -51,7 +51,7 @@
 							<span class="text-sm text-default">Instrument panel layout</span>
 						</div>
 						<div class="flex gap-1">
-							<span class="readout inline-flex items-center text-[11px] leading-none px-1.5 py-0.5 rounded-sm border" style="color: #0ea5e9; border-color: #0ea5e966">DEEP</span>
+							<CockpitTagChip code="DEEP" color="#0ea5e9" />
 						</div>
 						<div class="flex items-center gap-1.5 pt-1">
 							<span class="inline-flex items-center gap-1.5 rounded-sm bg-error text-inverted text-xs font-medium px-2.5 py-1.5"><UIcon name="i-lucide-square" class="size-4" />Stop</span>

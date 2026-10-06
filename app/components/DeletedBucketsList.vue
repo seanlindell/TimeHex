@@ -8,7 +8,7 @@
 						<span />
 						<span>Code</span>
 						<span>Name</span>
-						<span>Entries</span>
+						<span class="hidden sm:block">Entries</span>
 						<span />
 					</div>
 					<ul class="divide-y divide-muted">
@@ -16,7 +16,7 @@
 							<span class="size-3 rounded-sm shrink-0 opacity-60" :style="{ backgroundColor: bucket.Color }" aria-hidden="true" />
 							<span class="readout text-sm font-semibold opacity-70" :style="{ color: bucket.Color }">{{ bucket.Code }}</span>
 							<span class="text-sm text-muted truncate">{{ bucket.Name }}</span>
-							<span class="readout text-sm text-muted">{{ entryCounts[bucket.Id] ?? "…" }}</span>
+							<span class="readout text-sm text-muted hidden sm:block">{{ entryCounts[bucket.Id] ?? "…" }}</span>
 							<div class="flex justify-end gap-1">
 								<ConfirmationPopup :title="'Restore Bucket'" :body="'Are you sure you want to restore this bucket? You will be able to start new timers with it again.'" @confirm="async () => await restoreBucket(bucket.Id)">
 									<UButton icon="i-lucide-archive-restore" aria-label="Restore bucket" size="xs" variant="outline" color="neutral" />
@@ -102,7 +102,12 @@ async function permanentlyDeleteBucket(bucketId: number) {
 <style scoped>
 .deleted-grid {
 	display: grid;
-	grid-template-columns: 1rem 5rem minmax(8rem, 1fr) 4rem 4.5rem;
+	grid-template-columns: 1rem 4rem minmax(0, 1fr) 4.5rem;
 	column-gap: 0.75rem;
+}
+@media (min-width: 640px) {
+	.deleted-grid {
+		grid-template-columns: 1rem 5rem minmax(0, 1fr) 4rem 4.5rem;
+	}
 }
 </style>

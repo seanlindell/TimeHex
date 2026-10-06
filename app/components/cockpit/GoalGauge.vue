@@ -22,13 +22,13 @@
 			<!-- Min and max markers: thin ticks that stand above the track. -->
 			<span
 				v-if="minPercent != null"
-				class="absolute -top-0.5 -bottom-0.5 w-px bg-highlighted"
+				class="absolute -top-[3px] -bottom-[3px] w-0.5 -translate-x-1/2 rounded-[1px] bg-inverted"
 				:style="{ left: `${minPercent}%` }"
 				aria-hidden="true"
 			/>
 			<span
 				v-if="maxPercent != null"
-				class="absolute -top-0.5 -bottom-0.5 w-px bg-highlighted"
+				class="absolute -top-[3px] -bottom-[3px] w-0.5 -translate-x-1/2 rounded-[1px] bg-inverted"
 				:style="{ left: `${maxPercent}%` }"
 				aria-hidden="true"
 			/>

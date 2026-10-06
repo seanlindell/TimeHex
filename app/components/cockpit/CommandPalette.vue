@@ -6,7 +6,7 @@
 				placeholder="Bucket, page or action…"
 				icon="i-lucide-command"
 				close
-				:ui="{ root: 'max-h-[70vh]' }"
+				:ui="{ root: 'max-h-[min(88dvh,50rem)]' }"
 				@update:open="open = $event"
 			>
 				<template #bucket-leading="{ item }">

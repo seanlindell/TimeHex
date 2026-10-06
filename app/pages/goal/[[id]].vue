@@ -5,7 +5,7 @@
 				<UFormField label="Name" name="name">
 					<UInput v-model="formState.name" class="w-full" placeholder="Goal name" />
 				</UFormField>
-				<div class="grid gap-4 sm:grid-cols-2">
+				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 					<UFormField label="Code" name="code" help="Up to four characters.">
 						<UInput v-model="formState.code" class="w-full readout" placeholder="CODE" />
 					</UFormField>
@@ -41,7 +41,7 @@
 					</UFormField>
 					<UFormField label="Duration limits" name="goalDurationLimits" help="A minimum, a maximum, or both, for each day the goal applies to.">
 						<div class="flex flex-col divide-y divide-muted panel-raised">
-							<div v-for="range in formState.timeGoalRanges" :key="range.TimeType" class="grid gap-3 p-3 sm:grid-cols-[7rem_1fr_1fr] sm:items-center">
+							<div v-for="range in formState.timeGoalRanges" :key="range.TimeType" class="grid grid-cols-1 gap-3 p-3 sm:grid-cols-[7rem_1fr_1fr] sm:items-center">
 								<div class="text-sm font-medium text-highlighted">{{ goalTypeLabels[range.TimeType] }}</div>
 								<div class="flex items-center gap-2">
 									<span class="readout text-xs text-muted w-7">min</span>

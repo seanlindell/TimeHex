@@ -21,7 +21,8 @@
 				<span class="size-2 rounded-full shrink-0" :style="{ backgroundColor: bucket.Color }" aria-hidden="true" />
 				<span class="readout font-semibold" :style="{ color: bucket.Color }">{{ bucket.Code }}</span>
 				<span class="text-muted group-hover:text-default hidden sm:inline">{{ bucket.Name }}</span>
-				<span v-if="isRunning(bucket)" class="readout text-xs text-muted">{{ elapsed }}</span>
+				<!-- Client-only: the server's clock and the browser's never read the same second. -->
+				<ClientOnly><span v-if="isRunning(bucket)" class="readout text-xs text-muted">{{ elapsed }}</span></ClientOnly>
 			</button>
 		</div>
 		<p v-else-if="buckets" class="text-sm text-muted px-1 pb-1">

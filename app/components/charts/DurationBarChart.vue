@@ -30,7 +30,7 @@ const { mutedColor, borderColor } = useChartTheme();
 // category blows past the browser's max backing-store size and renders blank.
 // Labels are hidden for the same reason; the legend and tooltip identify segments.
 const option = computed<EChartsOption>(() => ({
-	grid: { left: 8, right: 8, top: 12, bottom: 8, containLabel: true },
+	grid: { left: 18, right: 8, top: 12, bottom: 8, containLabel: true },
 	tooltip: {
 		trigger: "item",
 		formatter: (params: unknown) => {
@@ -53,7 +53,7 @@ const option = computed<EChartsOption>(() => ({
 		type: "value",
 		name: "Hours",
 		nameLocation: "middle",
-		nameGap: 34,
+		nameGap: 40,
 		nameTextStyle: { color: mutedColor.value },
 		axisLabel: {
 			color: mutedColor.value,

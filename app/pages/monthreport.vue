@@ -17,7 +17,7 @@
           </UCollapsible>
         </section>
 
-        <div class="grid gap-4 lg:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <section class="panel p-3 flex flex-col gap-3">
             <CollapsibleTitle v-model:open="summariesOpen" size="md">Bucket totals</CollapsibleTitle>
             <UCollapsible :open="summariesOpen" :unmount-on-hide="false">
@@ -73,8 +73,10 @@ const heatmapEnd = computed(() => heatmapRange.value.endDate);
 const summariesOpen = ref(true);
 const calendarOpen = ref(true);
 
-// Closed by default — the heatmap only fetches its data once expanded.
-const heatmapOpen = ref(false);
+// Open by default: it sits beside the bucket totals as one of the page's three
+// instruments, and a collapsed card there reads as a hole in the panel. It
+// still fetches only while open.
+const heatmapOpen = ref(true);
 
 const monthNames = [
   'January', 'February', 'March', 'April', 'May', 'June',

@@ -28,12 +28,7 @@
 					:disabled="pending"
 					@click="adjustOpen = true"
 				>
-					<span
-						v-for="tag in flowTags"
-						:key="tag.Id"
-						class="readout inline-flex items-center gap-0.5 text-[11px] font-medium leading-none px-1.5 py-0.5 rounded-sm border"
-						:style="{ color: tag.Color, borderColor: tag.Color + '66' }"
-					><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" />{{ tag.Code }}</span>
+					<CockpitTagChip v-for="tag in flowTags" :key="tag.Id" :code="tag.Code" :color="tag.Color" />
 				</button>
 
 				<div class="flex items-center gap-1.5 pt-1">
@@ -53,7 +48,7 @@
 					<span>Timer</span>
 					<span class="readout">idle</span>
 				</div>
-				<div class="readout text-[2.4rem] leading-none font-semibold text-dimmed">0:00:00</div>
+				<div class="readout text-[2.4rem] leading-none font-semibold text-dimmed" aria-hidden="true">0:00:00</div>
 				<div class="text-sm text-muted">No timer running</div>
 				<div class="pt-1">
 					<UButton size="sm" icon="i-lucide-play" @click="startOpen = true">

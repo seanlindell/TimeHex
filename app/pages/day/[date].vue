@@ -36,10 +36,10 @@
 				<CockpitHourStrip :entries="data.entries" :day-start="dayStartSeconds" />
 			</section>
 
-			<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
+			<div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
 				<section class="panel p-3" aria-labelledby="day-goals-title">
 					<h2 id="day-goals-title" class="text-sm font-semibold mb-3">Goals</h2>
-					<div v-if="data.goalStatuses.length > 0" class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+					<div v-if="data.goalStatuses.length > 0" class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
 						<CockpitGoalGauge v-for="goal in data.goalStatuses" :key="goal.goalId" :goal="goal" />
 					</div>
 					<p v-else class="text-sm text-muted">No goals applied to this day.</p>

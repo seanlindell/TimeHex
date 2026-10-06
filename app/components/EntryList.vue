@@ -40,12 +40,7 @@
 								<span class="readout text-sm font-semibold" :style="{ color: entry.TimeBucketColor ?? undefined }">{{ entry.TimeBucketCode ?? "—" }}</span>
 								<span class="text-sm text-highlighted truncate">{{ entryTitle(entry) }}</span>
 								<span class="flex flex-wrap gap-1 min-w-0">
-									<span
-										v-for="tag in entry.Tags"
-										:key="tag.Id"
-										class="readout inline-flex items-center gap-0.5 text-[11px] leading-none px-1 py-0.5 rounded-sm border"
-										:style="{ color: tag.Color, borderColor: tag.Color + '66' }"
-									>{{ tag.Code }}</span>
+									<CockpitTagChip v-for="tag in entry.Tags" :key="tag.Id" :code="tag.Code" :color="tag.Color" />
 								</span>
 								<span class="readout text-sm text-highlighted text-right">{{ formatDuration(entry.EndTime - entry.StartTime) }}</span>
 							</NuxtLink>

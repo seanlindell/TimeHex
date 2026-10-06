@@ -4,7 +4,7 @@
 			<span />
 			<span>Code</span>
 			<span>Name</span>
-			<span>Colour</span>
+			<span class="hidden sm:block">Colour</span>
 			<span />
 		</div>
 		<ul v-if="tags && tags.length > 0" class="divide-y divide-muted">
@@ -13,7 +13,7 @@
 					<Icon name="i-lucide-tag" :size="14" :style="{ color: tag.Color }" aria-hidden="true" />
 					<span class="readout text-sm font-semibold" :style="{ color: tag.Color }">{{ tag.Code }}</span>
 					<span class="text-sm text-highlighted truncate">{{ tag.Name }}</span>
-					<span class="readout text-xs text-muted">{{ tag.Color }}</span>
+					<span class="readout text-xs text-muted hidden sm:block">{{ tag.Color }}</span>
 					<UIcon name="i-lucide-chevron-right" class="size-4 text-dimmed justify-self-end" aria-hidden="true" />
 				</NuxtLink>
 			</li>
@@ -31,9 +31,15 @@ watchFetchError(tagsError, "Couldn't load tags");
 </script>
 
 <style scoped>
+/* A phone drops the hex column; the code and the name are what identify a row. */
 .catalog-grid {
 	display: grid;
-	grid-template-columns: 1rem 5rem minmax(8rem, 1fr) 6rem 1.5rem;
+	grid-template-columns: 1rem 4rem minmax(0, 1fr) 1.25rem;
 	column-gap: 0.75rem;
+}
+@media (min-width: 640px) {
+	.catalog-grid {
+		grid-template-columns: 1rem 5rem minmax(0, 1fr) 6rem 1.5rem;
+	}
 }
 </style>

@@ -5,7 +5,7 @@
 			<span>Code</span>
 			<span>Name</span>
 			<span class="text-right">Weight</span>
-			<span>Favourite</span>
+			<span><span class="hidden sm:inline">Favourite</span></span>
 			<span />
 		</div>
 		<ul v-if="goals && goals.length > 0" class="divide-y divide-muted">
@@ -36,7 +36,12 @@ watchFetchError(goalsError, "Couldn't load goals");
 <style scoped>
 .catalog-grid {
 	display: grid;
-	grid-template-columns: 1rem 5rem minmax(8rem, 1fr) 4rem 4.5rem 1.5rem;
+	grid-template-columns: 1rem 4rem minmax(0, 1fr) 3.25rem 1rem 1.25rem;
 	column-gap: 0.75rem;
+}
+@media (min-width: 640px) {
+	.catalog-grid {
+		grid-template-columns: 1rem 5rem minmax(0, 1fr) 4rem 4.5rem 1.5rem;
+	}
 }
 </style>

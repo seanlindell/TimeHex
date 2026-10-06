@@ -18,12 +18,7 @@
 				<UFormField v-if="availableTags.length > 0" label="Tags" name="tags">
 					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" placeholder="Tags" class="w-full" />
 					<div v-if="formState.tags.length > 0" class="flex gap-1.5 mt-2 flex-wrap">
-						<span
-							v-for="tag in formState.tags"
-							:key="tag"
-							class="readout inline-flex items-center gap-1 text-xs leading-none px-1.5 py-1 rounded-sm border"
-							:style="{ color: getTagValue(tag)?.Color ?? undefined, borderColor: (getTagValue(tag)?.Color ?? '#888888') + '66' }"
-						><Icon name="i-lucide-tag" :size="12" aria-hidden="true" />{{ getTagValue(tag)?.Code ?? "" }}</span>
+						<CockpitTagChip v-for="tag in formState.tags" :key="tag" :code="getTagValue(tag)?.Code ?? ''" :color="getTagValue(tag)?.Color ?? '#888888'" />
 					</div>
 				</UFormField>
 

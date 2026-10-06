@@ -6,7 +6,7 @@
 		</div>
 
 		<UForm :validate="validate" :state="formState" class="panel p-4 flex flex-col gap-4" @submit="onSubmit">
-			<div class="grid gap-4 md:grid-cols-2">
+			<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 				<UFormField label="From" name="startTime">
 					<InputTimestamp v-model="formState.startTime" />
 				</UFormField>
@@ -14,7 +14,7 @@
 					<InputTimestamp v-model="formState.endTime" />
 				</UFormField>
 			</div>
-			<div class="grid gap-4 md:grid-cols-3">
+			<div class="grid grid-cols-1 gap-4 md:grid-cols-3">
 				<UFormField label="Minimum duration" name="minDuration">
 					<InputDuration v-model="formState.minDuration" />
 				</UFormField>
@@ -25,13 +25,13 @@
 					<UInput v-model="formState.description" class="w-full" />
 				</UFormField>
 			</div>
-			<div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+			<div class="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
 				<UFormField label="Buckets" name="buckets">
 					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" placeholder="Any bucket" class="w-full" />
 				</UFormField>
 				<UCheckbox v-model="includeDeletedBuckets" label="Include deleted buckets" class="md:pb-2" />
 			</div>
-			<div v-if="activeTags.length > 0" class="grid gap-4 md:grid-cols-2">
+			<div v-if="activeTags.length > 0" class="grid grid-cols-1 gap-4 md:grid-cols-2">
 				<UFormField label="Tags" name="tags">
 					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" placeholder="Any tag" class="w-full" />
 				</UFormField>
@@ -132,12 +132,7 @@
 										<span v-if="displayOptions.bucketName && entry.TimeBucketName" class="text-sm text-muted">{{ entry.TimeBucketName }}</span>
 										<span v-if="displayOptions.description && entry.Description" class="text-sm text-default min-w-0 truncate flex-1">{{ entry.Description }}</span>
 										<span v-if="displayOptions.tags && entry.Tags.length" class="flex flex-wrap gap-1">
-											<span
-												v-for="tag in entry.Tags"
-												:key="tag.Id"
-												class="readout inline-flex items-center gap-0.5 text-[11px] leading-none px-1 py-0.5 rounded-sm border"
-												:style="{ color: tag.Color, borderColor: tag.Color + '66' }"
-											>{{ tag.Code }}</span>
+											<CockpitTagChip v-for="tag in entry.Tags" :key="tag.Id" :code="tag.Code" :color="tag.Color" />
 										</span>
 									</NuxtLink>
 								</li>
