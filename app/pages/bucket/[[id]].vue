@@ -1,30 +1,41 @@
 <template>
 	<div v-show="!loading">
-		<div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Bucket" : "Create Bucket" }}</h1>
+		<UForm :validate="validate" :state="formState" @submit="onSubmit">
+			<FormShell :title="formState.id ? 'Edit bucket' : 'New bucket'" description="A short code and a colour: both paint every entry in this bucket on the timeline.">
+				<UFormField label="Name" name="name">
+					<UInput v-model="formState.name" placeholder="Deep work" />
+				</UFormField>
+				<UFormField label="Code" name="code" help="Two to four characters, shown on every block.">
+					<UInput v-model="formState.code" placeholder="DW" class="max-w-32" />
+				</UFormField>
+				<UFormField label="Colour" name="color">
+					<div class="flex flex-wrap items-start gap-5">
+						<UColorPicker v-model="formState.color" />
+						<div class="flex flex-col gap-3">
+							<div class="flex items-center gap-2 rounded-md border-l-[3px] px-3 py-2 text-sm" :style="previewStyle">
+								<span class="display font-semibold" :style="{ color: formState.color ?? undefined }">{{ formState.code || "CODE" }}</span>
+								<span class="text-highlighted">{{ formState.name || "Bucket name" }}</span>
+							</div>
+							<UButton size="sm" variant="outline" color="neutral" class="cursor-pointer self-start" icon="i-lucide-dices" @click="setRandomColor()">Random colour</UButton>
+						</div>
+					</div>
+				</UFormField>
 
-				<UFormField label="Name" name="name" placeholder="Bucket Name" size="xl"> 
-					<UInput v-model="formState.name" />
-				</UFormField>
-				<UFormField label="Code" name="code" placeholder="Bucket Code" size="xl">
-					<UInput v-model="formState.code" />
-				</UFormField>
-				<UFormField label="Color" name="color" size="xl">
-					<UColorPicker v-model="formState.color" />
-				</UFormField>
-				<div class="pb-8">
-					<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
-				</div>
+				<template #actions>
+					<UButton :loading="submitting" class="cursor-pointer" type="submit">Save bucket</UButton>
+					<UButton color="neutral" variant="ghost" class="cursor-pointer" @click="router.back()">Cancel</UButton>
+				</template>
 
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this bucket? (Existing entries for this bucket will remain, but you will not be able to start new timers with this bucket)'" @confirm="async () => await deleteBucket()">
-						<UButton v-if="isExistingBucket" size="xl" class="cursor-pointer" color="error">Delete</UButton>
-					</ConfirmationPopup>
-				</div>
-			</UForm>
-		</div>
+				<template v-if="isExistingBucket" #danger>
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<p class="text-sm text-muted">Delete this bucket. Its entries stay, but no new timer can use it. It can be restored from the Buckets page.</p>
+						<ConfirmationPopup :title="'Delete bucket'" :body="'Delete this bucket? Existing entries keep it, but you will not be able to start new timers with it.'" @confirm="async () => await deleteBucket()">
+							<UButton class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete bucket</UButton>
+						</ConfirmationPopup>
+					</div>
+				</template>
+			</FormShell>
+		</UForm>
 	</div>
 </template>
 
@@ -32,7 +43,6 @@
 import type { Bucket } from '~~/shared/types/service/Bucket';
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
-import { UColorPicker, UFormField } from '#components'
 import { isHexColor, normalizeHexColor, randomHexColor } from '~~/shared/utils/color'
 import { catalogIdentityErrors } from '~~/shared/utils/catalogValidation'
 import type { CatalogIdentity } from '~~/shared/utils/catalogValidation'
@@ -60,6 +70,11 @@ const formState = reactive<{
 })
 
 type Schema = typeof formState
+
+const previewStyle = computed(() => ({
+	borderLeftColor: formState.color ?? "var(--ui-border)",
+	backgroundColor: formState.color ? `color-mix(in oklab, ${formState.color} var(--block-tint), var(--ui-bg))` : "var(--ui-bg-elevated)",
+}));
 
 // What the row held when the form opened, or null for a new one. The server
 // lets a stored value back through unchanged even when it breaks a current
@@ -158,5 +173,3 @@ onMounted(async () => {
 });
 
 </script>
-
-<style></style>

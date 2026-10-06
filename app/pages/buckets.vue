@@ -1,10 +1,11 @@
 <template>
-  <div>
-    <h1 class="sr-only">Buckets</h1>
-    <NuxtLink to="/bucket" aria-label="Create bucket" class="p-2 rounded-xl border-4 m-4 cursor-pointer border-gray-400 hover:bg-elevated flex items-center justify-around focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-      <Icon name="i-lucide-circle-plus" :size="38" aria-hidden="true" />
-    </NuxtLink>
-    <BucketsList />
-    <DeletedBucketsList />
-  </div>
+	<div>
+		<PageHeader title="Buckets" description="Where the time goes. Every timer and entry belongs to one bucket, and its colour paints the timeline.">
+			<template #actions>
+				<UButton to="/bucket" icon="i-lucide-plus" class="cursor-pointer">New bucket</UButton>
+			</template>
+		</PageHeader>
+		<BucketsList class="mt-6" />
+		<DeletedBucketsList class="mt-8" />
+	</div>
 </template>

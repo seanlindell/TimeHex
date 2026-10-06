@@ -1,9 +1,7 @@
 <template>
-	<main>
+	<div class="min-h-dvh flex flex-col">
 		<slot />
-	</main>
+	</div>
 </template>
 
 <script lang="ts" setup></script>
-
-<style></style>

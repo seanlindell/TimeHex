@@ -1,20 +1,19 @@
 <template>
-	<div class="flex gap-2 flex-wrap justify-center">
-		<div v-for="tag in tags" :key="tag.Id">
-
-			<NuxtLink :to="`/tag/${tag.Id}`" :style="{ borderColor: tag.Color }" class="block md:p-2 rounded-xl border-4 md:m-3 cursor-pointer hover:bg-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :aria-label="`Edit tag ${tag.Name}`">
-				<div class="flex items-center justify-between gap-1">
-					<div class="flex flex-col gap-2 p-3 md:min-w-40 min-w-27">
-						<div class="md:text-5xl text-2xl font-bold text-center" :style="'color: ' + tag.Color">{{ tag.Code }}</div>
-						<div class="lg:text-2xl md:text-xl text-sm font-bold text-center">{{ tag.Name }}</div>
-					</div>
-
-					<div class="flex gap-4 justify-end items-center">
-						<Icon :style="{color: tag.Color}" name="i-lucide-tag" :size="iconSize" aria-hidden="true" />
-					</div>
-				</div>
-			</NuxtLink>
-		</div>
+	<div class="surface divide-y divide-default overflow-hidden">
+		<CatalogRow
+			v-for="tag in tags"
+			:key="tag.Id"
+			:to="`/tag/${tag.Id}`"
+			:code="tag.Code"
+			:name="tag.Name"
+			:color="tag.Color"
+			:label="`Edit tag ${tag.Name}`"
+		>
+			<template #trailing>
+				<UIcon name="i-lucide-tag" class="size-4" :style="{ color: tag.Color }" aria-hidden="true" />
+			</template>
+		</CatalogRow>
+		<p v-if="tags != null && tags.length === 0" class="px-4 py-6 text-sm text-muted">No tags yet.</p>
 	</div>
 </template>
 
@@ -24,8 +23,4 @@ import type { Tag } from "~~/shared/types/service/Tag";
 const { watchFetchError } = useApi();
 const { data: tags, error: tagsError } = useFetch<Tag[]>("/api/tag/all");
 watchFetchError(tagsError, "Couldn't load tags");
-
-const { width } = useWindowSize();
-
-const iconSize = computed(() => (width.value > 768 ? 50 : 25));
 </script>

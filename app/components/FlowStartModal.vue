@@ -2,8 +2,8 @@
 	<UModal v-model:open="open" :title="title" :description="hint">
 		<template #body>
 			<div class="flex flex-col gap-3.5">
-				<UInput v-model="description" size="xl" placeholder="Description" />
-				<USelect v-if="tags.length > 0" v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" />
+				<UInput v-model="description" placeholder="Description" />
+				<USelect v-if="tags.length > 0" v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" placeholder="Tags" />
 				<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number | undefined) => start(bucketId)" />
 			</div>
 		</template>

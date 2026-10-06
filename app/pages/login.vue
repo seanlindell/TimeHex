@@ -1,45 +1,24 @@
 <template>
-	<div class="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
-		<div class="text-center">
-			<h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
-    	</div>
-		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
-			<UCard>
-				<div class="flex justify-center gap-3 mt-3">
-					<UIcon name="i-lucide-shield-user" size="48" aria-hidden="true" />
-				</div>
-				<div class="flex justify-center gap-3 mb-6">
-					<h2 class="text-4xl font-bold">Login</h2>
-				</div>
-				<form class="flex flex-col gap-2" novalidate @submit.prevent="login">
-					<UFormField label="Email" name="email">
-						<UInput v-model="email" class="block w-full" type="email" autocomplete="email" />
-					</UFormField>
-					<UFormField label="Password" name="password">
-						<UInput v-model="password" class="block w-full" type="password" autocomplete="current-password" />
-					</UFormField>
-					<UCheckbox v-model="rememberMe" class="self-center" label="Remember me" />
-					<div v-if="signInError !== null" class="my-4" role="alert">
-						<UAlert title="Login Error" icon="i-lucide-triangle-alert" :description="signInError ?? ''" color="error" variant="subtle" />
-					</div>
-					<UButton size="xl" block class="cursor-pointer" type="submit">Login</UButton>
-					<div v-if="providers.Google || providers.Apple" class="text-center text-sm">or</div>
-					<div v-if="providers.Google" class="text-center">
-						<GoogleSignupButton :button-text="'Sign In with Google'" />
-					</div>
-					<div v-if="providers.Apple" class="text-center">
-						<AppleSignupButton :button-text="'Sign In with Apple'" />
-					</div>
-					<div class="text-center text-sm">
-						<ULink block class="cursor-pointer" to="/signup">Don't have an account? Sign Up</ULink>
-					</div>
-					<div v-if="providers.Email" class="text-center text-sm">
-						<ULink block class="cursor-pointer" to="/forgotpassword">Forgot Password?</ULink>
-					</div>
-				</form>
-			</UCard>
-		</div>
-	</div>
+	<AuthShell title="Log in" description="Pick up where the timer left off.">
+		<form class="flex flex-col gap-4" novalidate @submit.prevent="login">
+			<UFormField label="Email" name="email">
+				<UInput v-model="email" type="email" autocomplete="email" />
+			</UFormField>
+			<UFormField label="Password" name="password">
+				<UInput v-model="password" type="password" autocomplete="current-password" />
+			</UFormField>
+			<UCheckbox v-model="rememberMe" label="Remember me" />
+			<div v-if="signInError !== null" role="alert">
+				<UAlert title="Couldn't log in" icon="i-lucide-triangle-alert" :description="signInError ?? ''" color="error" variant="subtle" />
+			</div>
+			<UButton block class="cursor-pointer" type="submit">Log in</UButton>
+			<AuthProviderButtons google-text="Sign in with Google" apple-text="Sign in with Apple" />
+		</form>
+		<template #footer>
+			<p>New here? <ULink to="/signup" class="font-medium text-primary hover:underline">Create an account</ULink></p>
+			<p v-if="providers.Email"><ULink to="/forgotpassword" class="hover:text-highlighted hover:underline">Forgot your password?</ULink></p>
+		</template>
+	</AuthShell>
 </template>
 
 <script lang="ts" setup>
@@ -53,8 +32,7 @@ definePageMeta({
 const route = useRoute();
 const query = route.query;
 
-// Google/Apple sign-in and the password-reset link are only offered when this
-// instance has the integration behind them configured.
+// The password-reset link is only offered when this instance can send email.
 const { providers } = useAuthProviders();
 
 const email = ref("");
@@ -86,12 +64,10 @@ async function login() {
 		// is still "logged out". Refresh it before navigating through the router,
 		// which also applies the base path on a sub-path deployment (#200).
 		await refreshSession();
-		await navigateTo("/dashboard");
+		await navigateTo("/today");
 	}
 	else {
 		signInError.value = response.Message ?? "A login error occurred";
 	}
 }
 </script>
-
-<style></style>

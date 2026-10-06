@@ -1,22 +1,24 @@
 <template>
-	<div v-if="deletedBuckets?.length" class="mt-8">
-		<CollapsibleTitle v-model:open="deletedOpen">Deleted Buckets</CollapsibleTitle>
+	<div v-if="deletedBuckets?.length">
+		<CollapsibleTitle v-model:open="deletedOpen">Deleted buckets ({{ deletedBuckets.length }})</CollapsibleTitle>
 		<UCollapsible :open="deletedOpen" :unmount-on-hide="false">
 			<template #content>
-				<div class="flex gap-2 flex-wrap justify-center py-2">
-					<div v-for="bucket in deletedBuckets" :key="bucket.Id" :style="{ borderColor: bucket.Color }" class="md:p-2 rounded-xl border-4 md:m-3 opacity-60">
-						<div class="flex flex-col gap-4 p-3 md:min-w-40 min-w-27">
-							<div class="md:text-5xl text-4xl font-bold text-center" :style="'color: ' + bucket.Color">{{ bucket.Code }}</div>
-							<div class="lg:text-2xl md:text-xl text-sm font-bold text-center">{{ bucket.Name }}</div>
-							<div class="flex justify-center gap-4">
-								<ConfirmationPopup :title="'Restore Bucket'" :body="'Are you sure you want to restore this bucket? You will be able to start new timers with it again.'" @confirm="async () => await restoreBucket(bucket.Id)">
-									<UButton icon="i-lucide-archive-restore" aria-label="Restore bucket" size="xl" class="cursor-pointer" variant="outline" color="neutral" />
-								</ConfirmationPopup>
-								<ConfirmationPopup :title="'Permanently Delete Bucket'" :body="permanentDeleteBody(bucket.Id)" @confirm="async () => await permanentlyDeleteBucket(bucket.Id)">
-									<UButton icon="i-lucide-trash-2" aria-label="Permanently delete bucket" size="xl" class="cursor-pointer" variant="outline" color="error" :disabled="entryCounts[bucket.Id] == undefined" />
-								</ConfirmationPopup>
-							</div>
-						</div>
+				<div class="mt-3 surface divide-y divide-default overflow-hidden">
+					<div v-for="bucket in deletedBuckets" :key="bucket.Id" class="grid grid-cols-[auto_3.5rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5">
+						<span class="size-3 rounded-[3px] opacity-60" :style="{ backgroundColor: bucket.Color }" aria-hidden="true" />
+						<span class="display truncate text-base font-semibold opacity-60" :style="{ color: bucket.Color }">{{ bucket.Code }}</span>
+						<span class="min-w-0">
+							<span class="block truncate text-sm font-medium text-highlighted">{{ bucket.Name }}</span>
+							<span class="block text-xs text-muted">{{ entryCountLabel(bucket.Id) }}</span>
+						</span>
+						<span class="flex items-center gap-1.5">
+							<ConfirmationPopup :title="'Restore bucket'" :body="'Restore this bucket? You will be able to start new timers with it again.'" @confirm="async () => await restoreBucket(bucket.Id)">
+								<UButton icon="i-lucide-archive-restore" aria-label="Restore bucket" class="cursor-pointer" variant="outline" color="neutral" />
+							</ConfirmationPopup>
+							<ConfirmationPopup :title="'Permanently delete bucket'" :body="permanentDeleteBody(bucket.Id)" @confirm="async () => await permanentlyDeleteBucket(bucket.Id)">
+								<UButton icon="i-lucide-trash-2" aria-label="Permanently delete bucket" class="cursor-pointer" variant="outline" color="error" :disabled="entryCounts[bucket.Id] == undefined" />
+							</ConfirmationPopup>
+						</span>
 					</div>
 				</div>
 			</template>
@@ -51,10 +53,16 @@ watch(deletedBuckets, async (buckets) => {
 	}, { errorTitle: "Couldn't load deleted bucket details" });
 }, { immediate: true });
 
+function entryCountLabel(bucketId: number) {
+	const count = entryCounts.value[bucketId];
+	if (count == null) return "Counting entries…";
+	return count === 1 ? "1 entry" : `${count} entries`;
+}
+
 function permanentDeleteBody(bucketId: number) {
 	const count = entryCounts.value[bucketId];
 	const entries = count === 1 ? "1 entry" : `${count ?? "?"} entries`;
-	return `Are you sure you want to permanently delete this bucket? This cannot be undone. Everything that relies on it will be deleted too including ${entries}.`;
+	return `Permanently delete this bucket? This cannot be undone. Everything that relies on it will be deleted too, including ${entries}.`;
 }
 
 async function restoreBucket(bucketId: number) {

@@ -1,47 +1,50 @@
 <template>
 	<div v-if="!loading">
-		<div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Entry" : "Create Entry" }}</h1>
-
-				<div class="flex flex-wrap gap-10">
-					<UFormField label="Bucket" name="bucket" size="xl">
-						<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-75" />
-					</UFormField>
-					<UFormField label="Include Deleted Buckets" size="xl">
-						<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
-					</UFormField>
-				</div>
-				<UFormField label="Start Time" name="startTime" size="xl">
+		<UForm :validate="validate" :state="formState" @submit="onSubmit">
+			<FormShell :title="formState.id ? 'Edit entry' : 'New entry'" description="A block of time in one bucket. It is drawn on the day it ends, unless your settings say otherwise.">
+				<UFormField label="Bucket" name="bucket">
+					<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" placeholder="Choose a bucket" />
+				</UFormField>
+				<UCheckbox v-model="includeDeletedBuckets" label="Include deleted buckets" />
+				<UFormField label="Start" name="startTime">
 					<InputTimestamp v-model="formState.startTime" />
 				</UFormField>
-				<UFormField label="End Time" name="endTime" size="xl">
+				<UFormField label="End" name="endTime">
 					<InputTimestamp v-model="formState.endTime" />
 				</UFormField>
-				<UFormField label="Description" name="description" size="xl">
-					<UInput v-model="formState.description" />
+				<p class="text-sm tabular-nums text-muted">Duration: <span class="font-medium text-highlighted">{{ durationLabel }}</span></p>
+				<UFormField label="Description" name="description">
+					<UInput v-model="formState.description" placeholder="What was this time for?" />
 				</UFormField>
-				<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl">
-					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" class="w-75" />
-
-					<div class="flex gap-3 mt-4 flex-wrap">
-						<span v-for="tag in formState.tags" :key="tag">
-							<div :style="{ color: getTagValue(tag)?.Color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl text-center hover:bg-elevated cursor-pointer">
-								{{ getTagValue(tag)?.Name ?? "" }}
-								<Icon :style="{color: getTagValue(tag)?.Color ?? '#FFFFFF'}" class="cursor-pointer" name="i-lucide-tag" :size="22" />
-							</div>
+				<UFormField v-if="availableTags.length > 0" label="Tags" name="tags">
+					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" placeholder="Add tags" />
+					<div v-if="formState.tags.length" class="mt-2 flex flex-wrap gap-1.5">
+						<span
+							v-for="tag in formState.tags"
+							:key="tag"
+							class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold"
+							:style="{ color: getTagValue(tag)?.Color ?? undefined, backgroundColor: `color-mix(in oklab, ${getTagValue(tag)?.Color ?? 'currentColor'} 12%, transparent)` }"
+						>
+							<UIcon name="i-lucide-tag" class="size-3" aria-hidden="true" />{{ getTagValue(tag)?.Name ?? "" }}
 						</span>
 					</div>
 				</UFormField>
 
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<ConfirmationPopup :title="'Delete Entry'" :body="'Are you sure you want to delete this entry?'" @confirm="async () => await deleteEntry()">
-						<UButton v-if="isExistingEntry" size="xl" class="cursor-pointer" color="error">Delete</UButton>
-					</ConfirmationPopup>
-				</div>
-			</UForm>
-		</div>
+				<template #actions>
+					<UButton :loading="submitting" class="cursor-pointer" type="submit">Save entry</UButton>
+					<UButton color="neutral" variant="ghost" class="cursor-pointer" @click="router.back()">Cancel</UButton>
+				</template>
+
+				<template v-if="isExistingEntry" #danger>
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<p class="text-sm text-muted">Delete this entry. The time it covered becomes untracked.</p>
+						<ConfirmationPopup :title="'Delete entry'" :body="'Delete this entry? This cannot be undone.'" @confirm="async () => await deleteEntry()">
+							<UButton class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete entry</UButton>
+						</ConfirmationPopup>
+					</div>
+				</template>
+			</FormShell>
+		</UForm>
 	</div>
 </template>
 
@@ -102,6 +105,11 @@ const formState = reactive<{
 })
 
 type Schema = typeof formState
+
+const durationLabel = computed(() => {
+	const seconds = formState.endTime - formState.startTime;
+	return seconds > 0 ? formatHoursMinutes(seconds) : "—";
+});
 
 function validate(state: Partial<Schema>): FormError[] {
   const errors = []
@@ -164,6 +172,7 @@ async function deleteEntry() {
 	);
 
 	if (response?.Success) {
+		await refreshNuxtData();
 		router.back();
 	}
 }
@@ -202,5 +211,3 @@ function getTagValue(tagId: number | undefined) {
 }
 
 </script>
-
-<style></style>

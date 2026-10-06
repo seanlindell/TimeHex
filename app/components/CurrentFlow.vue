@@ -1,144 +1,40 @@
 <template>
 	<ClientOnly>
-		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 rounded-xl border-3 min-w-70">
-			<div class="flex justify-between gap-3 items-center">
-				<div class="flex gap-3 items-center min-w-0">
-					<div class="text-3xl font-bold shrink-0" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
-
-					<div class="flex flex-col min-w-0">
-						<div class="md:text-lg text-sm font-bold leading-tight truncate max-w-40 md:max-w-64">{{ title }}</div>
-						<div class="text-xl font-bold leading-tight tabular-nums">{{ displayTime }}</div>
-						<button
-							v-if="flowTags.length"
-							type="button"
-							class="flex flex-wrap items-center gap-1 mt-0.5 cursor-pointer"
-							aria-label="Edit tags"
-							:disabled="pending"
-							@click="adjustOpen = true"
-						>
-							<span
-								v-for="tag in flowTags"
-								:key="tag.Id"
-								class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
-								:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-							><Icon name="i-lucide-tag" class="shrink-0" />{{ tag.Code }}</span>
-						</button>
-					</div>
+		<div v-if="flow != null && flow.Id != null" class="flex items-center gap-4">
+			<span class="size-3 shrink-0 rounded-[3px]" :style="{ backgroundColor: flow.TimeBucketColor ?? 'var(--ui-text-dimmed)' }" aria-hidden="true" />
+			<div class="min-w-0 flex-1">
+				<div class="flex items-baseline gap-2">
+					<span class="display text-lg font-semibold" :style="{ color: flow.TimeBucketColor ?? undefined }">{{ flow.Code }}</span>
+					<span class="truncate text-sm font-medium text-highlighted">{{ title }}</span>
 				</div>
-
-				<div class="flex gap-1 items-center shrink-0">
-					<UButton color="error" icon="i-lucide-circle-stop" class="cursor-pointer" aria-label="Stop timer" :loading="pending" @click="stopFlow">
-						<span class="hidden md:inline">Stop</span>
-					</UButton>
-					<UButton color="neutral" variant="subtle" icon="i-lucide-arrow-left-right" class="cursor-pointer" aria-label="Switch bucket" :disabled="pending" @click="startOpen = true">
-						<span class="hidden md:inline">Switch</span>
-					</UButton>
-					<UDropdownMenu :items="moreItems">
-						<UButton color="neutral" variant="ghost" icon="i-lucide-circle-ellipsis" square class="cursor-pointer" aria-label="More timer actions" :disabled="pending" />
-					</UDropdownMenu>
+				<div class="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+					<span>since {{ startedAt }}</span>
+					<span v-for="tag in flowTags" :key="tag.Id" class="inline-flex items-center gap-0.5 font-semibold" :style="{ color: tag.Color }">
+						<UIcon name="i-lucide-tag" class="size-3" aria-hidden="true" />{{ tag.Code }}
+					</span>
 				</div>
 			</div>
-
-			<FlowAdjustModal v-model:open="adjustOpen" :flow="data" :buckets="buckets ?? []" :tags="availableTags ?? []" @saved="refreshAll" />
-			<FlowSplitModal v-model:open="splitOpen" :flow="data" :buckets="buckets ?? []" @saved="refreshAll" />
+			<output class="display text-2xl font-semibold text-highlighted" aria-label="Elapsed time">{{ displayTime }}</output>
+			<UButton color="neutral" variant="outline" icon="i-lucide-square" class="cursor-pointer" aria-label="Stop timer" :loading="pending" @click="stopFlow">
+				<span class="hidden sm:inline">Stop</span>
+			</UButton>
 		</div>
-		<div v-else class="flex gap-3 items-center">
-			<span class="text-muted">Nothing running</span>
-			<UButton icon="i-lucide-play" class="cursor-pointer" @click="startOpen = true">Start</UButton>
-		</div>
-
-		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags ?? []" :mode="data?.Id != null ? 'switch' : 'start'" @saved="refreshAll" />
+		<p v-else class="text-sm text-muted">Nothing running. Start a timer from the dock below.</p>
 	</ClientOnly>
 </template>
 
 <script lang="ts" setup>
-import type { DropdownMenuItem } from "@nuxt/ui";
-import { useTimestamp, useIntervalFn } from "@vueuse/core";
-import type { Tag } from "~~/shared/types/service/Tag";
-import type { Bucket } from "~~/shared/types/service/Bucket";
-import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
-import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import { DateTime } from "luxon";
 
-// The three ways to change a running timer are different operations on the
-// server, so they are three separate controls rather than one edit form:
-//
-// - Switch (`flow/new`) banks the elapsed time as an entry and starts fresh.
-// - Adjust (`flow/replace`) rewrites the timer in place; nothing is banked.
-// - Split (`flow/split`) banks time up to a chosen moment and carries on.
+// The Insights widget's view of the running timer. The controls that change a
+// timer live in the dock, which is always on screen; this is the read-out.
+const { flowRequest, flow, flowTags, displayTime, title, pending, stopFlow } = useCurrentFlow();
+await flowRequest;
 
-const { run, watchFetchError } = useApi();
+const { fromSeconds } = useAccountTimezone();
 
-const { data: buckets, error: bucketsError } = useFetch<Bucket[]>("/api/bucket/all");
-watchFetchError(bucketsError, "Couldn't load buckets");
-const { data: availableTags, error: tagsError } = useFetch<Tag[]>("/api/tag/all");
-watchFetchError(tagsError, "Couldn't load tags");
-
-const { data, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current");
-watchFetchError(flowError, "Couldn't load current timer");
-
-// The readout only shows whole seconds, so tick once a second rather than on
-// every animation frame (VueUse's default).
-const timeStamp = useTimestamp({ interval: 1000 });
-
-const startOpen = ref(false);
-const adjustOpen = ref(false);
-const splitOpen = ref(false);
-const pending = ref(false);
-
-const anyModalOpen = computed(() => startOpen.value || adjustOpen.value || splitOpen.value);
-
-defineShortcuts({
-	meta_s: () => startOpen.value = true,
+const startedAt = computed(() => {
+	if (flow.value?.StartTime == null) return "";
+	return fromSeconds(flow.value.StartTime).setLocale("en-US").toLocaleString(DateTime.TIME_SIMPLE);
 });
-
-useIntervalFn(() => {
-	if (!anyModalOpen.value) refresh();
-}, 30000);
-
-const moreItems: DropdownMenuItem[] = [
-	{ label: "Adjust timer…", icon: "i-lucide-square-pen", onSelect: () => { adjustOpen.value = true; } },
-	{ label: "Split timer…", icon: "i-lucide-scissors", onSelect: () => { splitOpen.value = true; } },
-];
-
-const flowTags = computed(() => {
-	const ids = data.value?.Tags ?? [];
-	const all = availableTags.value ?? [];
-	return ids
-		.map((id) => all.find((tag) => tag.Id === id))
-		.filter((tag): tag is Tag => tag != null);
-});
-
-const displayTime = computed(() => {
-	if (!data.value || data.value.StartTime == null) return "";
-
-	return formatFlowDuration(timeStamp.value, data.value.StartTime);
-});
-
-/** What the timer is for: its description, or the bucket's name when it has none. */
-const title = computed(() => {
-	if (data.value == null) return "";
-
-	return data.value.Description || data.value.TimeBucketName || "";
-});
-
-/** Every page's data can depend on the timer (today's entries, goal progress), so refresh it all. */
-async function refreshAll() {
-	await refreshNuxtData();
-}
-
-async function stopFlow() {
-	if (pending.value) return;
-
-	const result = await run(() => $fetch<IActionResult<null>>("/api/flow/stop", {
-		method: "POST",
-	}), { pending, errorTitle: "Couldn't stop timer" });
-
-	if (result == null) return;
-
-	await refreshAll();
-}
-
-const borderStyle = computed(() => ({
-	borderColor: data.value?.TimeBucketColor ?? "#000000",
-}));
 </script>

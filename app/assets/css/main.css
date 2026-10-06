@@ -1,26 +1,156 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+@import "@fontsource-variable/figtree/wght.css";
+@import "@fontsource-variable/bricolage-grotesque/wght.css";
 
 /*
- * Contrast (#168). Nuxt UI paints `primary`, `error` and `warning` with the
- * 500 shade in light mode, and white text on them falls short of WCAG AA
- * (emerald-500 is 2.5:1, red-500 is 3.8:1). The 700/800 shades clear 4.5:1
- * as a button background under white text, as text on white, as the text
- * of a subtle (tinted) alert, and as an outline button's text over its
- * hover tint. Solid-button hover is handled in app.config.ts.
+ * Agenda — design tokens.
  *
- * Dark mode uses emerald-500, the brand green the app always had there.
- * Restated on purpose: these rules sit outside Nuxt UI's `@layer theme`, so
- * the `:root` rule alone would beat the layered `.dark` rule.
+ * Two families, bundled locally (the app is self-hosted and reaches no network
+ * at runtime): Figtree for UI and body, Bricolage Grotesque for display — the
+ * date heading, the running clock, big percentages and page titles. One brand
+ * green; every other colour on screen is the user's own bucket, tag or goal
+ * colour, or the "now" line.
+ */
+@theme {
+	--font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+	--font-display: "Bricolage Grotesque Variable", "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+
+	/* The type scale: 12 / 13 / 15 / 17 / 22 / 28 / 40 / 64. */
+	--text-xs: 0.75rem;
+	--text-xs--line-height: 1rem;
+	--text-sm: 0.8125rem;
+	--text-sm--line-height: 1.25rem;
+	--text-base: 0.9375rem;
+	--text-base--line-height: 1.5rem;
+	--text-lg: 1.0625rem;
+	--text-lg--line-height: 1.5rem;
+	--text-xl: 1.375rem;
+	--text-xl--line-height: 1.75rem;
+	--text-2xl: 1.75rem;
+	--text-2xl--line-height: 2.125rem;
+	--text-3xl: 2.5rem;
+	--text-3xl--line-height: 2.75rem;
+	--text-4xl: 4rem;
+	--text-4xl--line-height: 1;
+
+	/* The "now" line on today's timeline, and the ink for its time label. */
+	--color-now: #e0533d;
+	--color-now-ink: var(--now-ink);
+
+	/* Surfaces are 10px; controls follow --ui-radius (6px at rounded-md). */
+	--radius-surface: 10px;
+}
+
+/*
+ * The brand green. 700 is the light-mode brand (#0E7C5B), 400 the dark-mode
+ * one (#3DD598). `static`, because Nuxt UI reads these through its own
+ * `--ui-color-primary-*` aliases: no utility class names them, and Tailwind
+ * drops theme variables nothing references.
+ */
+@theme static {
+	--color-brand-50: #eefaf5;
+	--color-brand-100: #d5f3e6;
+	--color-brand-200: #ade6cf;
+	--color-brand-300: #78d3b2;
+	--color-brand-400: #3dd598;
+	--color-brand-500: #1fb37f;
+	--color-brand-600: #139468;
+	--color-brand-700: #0e7c5b;
+	--color-brand-800: #0c634a;
+	--color-brand-900: #0a513d;
+	--color-brand-950: #052e23;
+}
+
+/*
+ * Nuxt UI's semantic variables, restated for both modes. These sit outside its
+ * `@layer theme`, so the `.dark` block has to repeat everything the `:root`
+ * block sets — an unlayered `:root` rule alone would beat the layered `.dark`.
  */
 :root {
+	--ui-radius: 0.25rem;
+
+	/* Light: page #F7F8FA, surface #FFFFFF, ink #15181D, muted #5B6472, line #E3E6EB. */
+	--ui-bg: #ffffff;
+	--ui-bg-muted: #f7f8fa;
+	--ui-bg-elevated: #f1f3f6;
+	--ui-bg-accented: #e3e6eb;
+	--ui-bg-inverted: #15181d;
+
+	--ui-text-dimmed: #8a93a0;
+	--ui-text-muted: #5b6472;
+	--ui-text-toned: #444c58;
+	--ui-text: #2a2f37;
+	--ui-text-highlighted: #15181d;
+	--ui-text-inverted: #ffffff;
+
+	--ui-border: #e3e6eb;
+	--ui-border-muted: #eceef2;
+	--ui-border-accented: #d2d7de;
+	--ui-border-inverted: #15181d;
+
+	/* The 700/800 shades clear 4.5:1 under white text and as text on white (#168). */
 	--ui-primary: var(--ui-color-primary-700);
 	--ui-error: var(--ui-color-error-700);
 	--ui-warning: var(--ui-color-warning-800);
+
+	/* Shell metrics the layout pads for. */
+	--dock-height: 4.25rem;
+	--tabbar-height: 3.75rem;
+
+	/* How much of a bucket's colour tints its block on the timeline. */
+	--block-tint: 16%;
+
+	/* The now line's red is 3.7:1 on white, short of AA for its 12px label; the label takes a deeper one. */
+	--now-ink: #b93a26;
 }
 
 .dark {
-	--ui-primary: var(--ui-color-primary-500);
+	/* Dark: page #121417, surface #1A1D22, ink #ECEEF1, muted #9AA3B0, line #2A2F37. */
+	--ui-bg: #1a1d22;
+	--ui-bg-muted: #121417;
+	--ui-bg-elevated: #22262d;
+	--ui-bg-accented: #2a2f37;
+	--ui-bg-inverted: #eceef1;
+
+	--ui-text-dimmed: #6e7784;
+	--ui-text-muted: #9aa3b0;
+	--ui-text-toned: #b6bdc7;
+	--ui-text: #d6dae0;
+	--ui-text-highlighted: #eceef1;
+	--ui-text-inverted: #121417;
+
+	--ui-border: #2a2f37;
+	--ui-border-muted: #232830;
+	--ui-border-accented: #363c46;
+	--ui-border-inverted: #eceef1;
+
+	--ui-primary: var(--ui-color-primary-400);
 	--ui-error: var(--ui-color-error-400);
 	--ui-warning: var(--ui-color-warning-400);
+
+	--block-tint: 26%;
+	--now-ink: #f0745f;
+}
+
+/* The page sits on the muted background; surfaces are the plain one. */
+body {
+	background-color: var(--ui-bg-muted);
+	color: var(--ui-text);
+	font-size: var(--text-base);
+	line-height: var(--text-base--line-height);
+}
+
+/* A quiet surface: 1px line, 10px corners, no shadow. */
+@utility surface {
+	background-color: var(--ui-bg);
+	border: 1px solid var(--ui-border);
+	border-radius: var(--radius-surface);
+}
+
+/* Display type always sets numerals in a column. */
+@utility display {
+	font-family: var(--font-display);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.015em;
 }

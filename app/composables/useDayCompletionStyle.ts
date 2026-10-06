@@ -9,5 +9,7 @@ import { DEFAULT_DAY_COMPLETION_STYLE, type DayCompletionStyle } from "~~/shared
 export function useDayCompletionStyle() {
 	const { data } = useFetch<SettingsView>("/api/user/settings", { key: "user-settings" });
 	const style = computed<DayCompletionStyle>(() => data.value?.DayCompletionStyle ?? DEFAULT_DAY_COMPLETION_STYLE);
-	return { style };
+	/** Which day an entry that crosses midnight belongs to; the server's default until known. */
+	const entryFillType = computed<SettingsView["EntryFillType"]>(() => data.value?.EntryFillType ?? "end_time");
+	return { style, entryFillType };
 }

@@ -6,7 +6,7 @@
 			class="flex items-center gap-1.5 text-sm"
 		>
 			<span
-				class="size-2.5 rounded-full shrink-0"
+				class="size-2.5 rounded-[3px] shrink-0"
 				:style="{ backgroundColor: category.Color }"
 			/>
 			{{ category.Label }}

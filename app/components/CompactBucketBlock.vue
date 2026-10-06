@@ -1,9 +1,8 @@
 <template>
-  <div :style="borderStyle" class="p-1 rounded-xl border-4 m-1 cursor-pointer">
-    <div class="flex items-center gap-3">
-      <div class="md:text-5xl text-2xl font-bold flex-shrink-0" :style="'color: ' + props.bucketBlock.Color">{{ props.bucketBlock.Code }}</div>
-      <div class="lg:text-2xl md:text-xl text-sm font-bold flex-1 flex justify-center">{{ props.bucketBlock.Name }}</div>
-    </div>
+  <div class="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2">
+    <span class="size-3 shrink-0 rounded-[3px]" :style="{ backgroundColor: props.bucketBlock.Color }" aria-hidden="true" />
+    <span class="display w-12 shrink-0 text-base font-semibold" :style="{ color: props.bucketBlock.Color }">{{ props.bucketBlock.Code }}</span>
+    <span class="min-w-0 flex-1 truncate text-sm font-medium text-highlighted">{{ props.bucketBlock.Name }}</span>
   </div>
 </template>
 
@@ -13,9 +12,4 @@ import type { Bucket } from "~~/shared/types/service/Bucket";
 const props = defineProps<{
   bucketBlock: Bucket
 }>();
-
-const borderStyle = computed(() => ({
-  borderColor: props.bucketBlock.Color,
-}));
-
 </script>

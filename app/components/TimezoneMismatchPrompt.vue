@@ -1,10 +1,9 @@
 <template>
 	<UModal v-model:open="open" title="Update your timezone?" :description="description">
 		<template #footer="{ close }">
-			<div class="flex justify-end gap-4 w-full">
+			<div class="flex justify-end gap-3 w-full">
 				<UButton
-					size="lg"
-					variant="outline"
+					variant="ghost"
 					color="neutral"
 					class="cursor-pointer"
 					:disabled="submitting"
@@ -13,7 +12,6 @@
 					Keep current
 				</UButton>
 				<UButton
-					size="lg"
 					color="primary"
 					class="cursor-pointer"
 					:loading="submitting"

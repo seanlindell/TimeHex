@@ -36,5 +36,8 @@ export default defineNuxtConfig({
 	routeRules: {
 		// The Custom Query page became Entry Query; keep old bookmarks working.
 		"/customquery": { redirect: "/entryquery" },
+		// `/today` resolves the account's current day on the client, where the
+		// saved timezone can be awaited, then redirects to `/day/<date>`.
+		"/today": { ssr: false },
 	},
 });

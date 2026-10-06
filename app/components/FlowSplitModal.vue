@@ -2,7 +2,7 @@
 	<UModal v-model:open="open" title="Split timer" description="Saves the time up to the split point as an entry, then keeps the timer running from there.">
 		<template #body>
 			<div class="flex flex-col gap-4">
-				<UFormField label="Split at" size="xl" :error="splitError">
+				<UFormField label="Split at" :error="splitError">
 					<InputTimestamp v-model="splitPoint" />
 					<div v-if="quickOffsets.length > 0" class="flex flex-wrap gap-2 mt-2">
 						<UButton
@@ -19,20 +19,20 @@
 
 				<div class="text-sm text-muted">{{ preview }}</div>
 
-				<div class="text-xs font-semibold uppercase tracking-wide text-muted">Keep tracking as</div>
-				<UFormField label="Bucket" size="xl">
-					<USelect v-model="bucketId" :items="buckets" value-key="Id" label-key="Name" size="xl" placeholder="Choose a bucket" class="w-full" />
+				<p class="text-sm font-medium text-highlighted">Keep tracking as</p>
+				<UFormField label="Bucket">
+					<USelect v-model="bucketId" :items="buckets" value-key="Id" label-key="Name" placeholder="Choose a bucket" class="w-full" />
 				</UFormField>
-				<UFormField label="Description" size="xl">
-					<UInput v-model="description" size="xl" placeholder="What are you working on now?" class="w-full" />
+				<UFormField label="Description">
+					<UInput v-model="description" placeholder="What are you working on now?" class="w-full" />
 				</UFormField>
 			</div>
 		</template>
 
 		<template #footer="{ close }">
 			<div class="flex justify-end gap-3 w-full">
-				<UButton size="xl" color="neutral" variant="outline" class="cursor-pointer" @click="close">Cancel</UButton>
-				<UButton size="xl" class="cursor-pointer" :disabled="!canSplit" :loading="pending" @click="split">Split</UButton>
+				<UButton color="neutral" variant="ghost" class="cursor-pointer" @click="close">Cancel</UButton>
+				<UButton class="cursor-pointer" :disabled="!canSplit" :loading="pending" @click="split">Split</UButton>
 			</div>
 		</template>
 	</UModal>

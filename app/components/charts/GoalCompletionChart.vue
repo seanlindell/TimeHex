@@ -14,8 +14,11 @@ const props = defineProps<{
 	height: number;
 }>();
 
+const colorMode = useColorMode();
+const isDark = computed(() => colorMode.value === "dark");
+
 // Build the horizontal gradient stops: each segment takes the colour of its
-// starting sample (red→cyan via getGradientColor). We only emit a stop where the
+// starting sample (line grey to brand green, via completionHex). We only emit a stop where the
 // colour changes — holding the previous colour up to the boundary then switching —
 // so flat stretches stay one solid colour and the count stays small. Offsets are
 // 0–1 fractions of the drawn line's bounding box, which is what echarts expects.
@@ -25,11 +28,11 @@ const gradientStops = computed<{ offset: number; color: string }[]>(() => {
 	if (count < 2) return [];
 
 	const stops: { offset: number; color: string }[] = [];
-	let previous = getGradientColor(points[0]!.Completion);
+	let previous = completionHex(points[0]!.Completion, isDark.value);
 	stops.push({ offset: 0, color: previous });
 
 	for (let i = 1; i < count; i++) {
-		const color = getGradientColor(points[i]!.Completion);
+		const color = completionHex(points[i]!.Completion, isDark.value);
 		if (color !== previous) {
 			const offset = i / (count - 1);
 			stops.push({ offset, color: previous });

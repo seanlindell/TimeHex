@@ -1,13 +1,11 @@
 <template>
-  <div class="p-4 sm:p-6">
+  <div class="pt-4">
     <!-- View toggle -->
-    <div class="pb-4">
-      <p class="text-center text-sm text-muted">
-        Most Frequently Tracked Bucket Per Hour
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-4">
+      <p class="text-sm text-muted">
+        The bucket tracked most often in each hour.
       </p>
-      <div class="flex justify-center pt-3">
-        <USwitch v-model="splitByDay" label="Split by day" />
-      </div>
+      <USwitch v-model="splitByDay" label="Split by day" />
     </div>
 
     <!-- Loading -->
@@ -18,7 +16,7 @@
     <!-- Empty -->
     <div
       v-else-if="!hasData"
-      class="py-10 text-center text-muted"
+      class="py-6 text-sm text-muted"
     >
       No time tracked in this range.
     </div>
@@ -64,14 +62,14 @@
       </div>
 
       <!-- Legend -->
-      <div class="flex flex-wrap justify-center gap-x-4 gap-y-1.5 pt-5 text-xs sm:text-sm">
+      <div class="flex flex-wrap gap-x-4 gap-y-1.5 pt-5 text-xs sm:text-sm">
         <div
           v-for="bucket in data!.Buckets"
           :key="`legend-${bucket.Id}`"
           class="flex items-center gap-1.5"
         >
           <span
-            class="h-2.5 w-2.5 shrink-0 rounded-full"
+            class="h-2.5 w-2.5 shrink-0 rounded-[3px]"
             :style="{ backgroundColor: bucket.Color }"
           />
           <span class="whitespace-nowrap text-muted">{{ bucket.Name }}</span>
@@ -84,7 +82,7 @@
       v-if="tooltip"
       ref="tooltipEl"
       :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }"
-      class="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-md border border-default bg-default px-3 py-2 shadow-lg"
+      class="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-md border border-default bg-default px-3 py-2"
       :class="tooltipReady ? 'visible' : 'invisible'"
     >
       <div class="flex items-center gap-2">

@@ -2,25 +2,25 @@
 	<UModal v-model:open="open" title="Adjust timer" description="The timer keeps running from its start time. Nothing is saved to today's entries.">
 		<template #body>
 			<div class="flex flex-col gap-4">
-				<UFormField label="Bucket" size="xl">
-					<USelect v-model="bucketId" :items="buckets" value-key="Id" label-key="Name" size="xl" placeholder="Choose a bucket" class="w-full" />
+				<UFormField label="Bucket">
+					<USelect v-model="bucketId" :items="buckets" value-key="Id" label-key="Name" placeholder="Choose a bucket" class="w-full" />
 				</UFormField>
-				<UFormField label="Start time" size="xl" :error="startInFuture ? 'The start time cannot be in the future.' : undefined">
+				<UFormField label="Start time" :error="startInFuture ? 'The start time cannot be in the future.' : undefined">
 					<InputTimestamp v-model="startTime" />
 				</UFormField>
-				<UFormField label="Description" size="xl">
-					<UInput v-model="description" size="xl" placeholder="What are you working on?" class="w-full" />
+				<UFormField label="Description">
+					<UInput v-model="description" placeholder="What are you working on?" class="w-full" />
 				</UFormField>
-				<UFormField v-if="tags.length > 0" label="Tags" size="xl">
-					<USelect v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-full" />
+				<UFormField v-if="tags.length > 0" label="Tags">
+					<USelect v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" placeholder="Tags" class="w-full" />
 				</UFormField>
 			</div>
 		</template>
 
 		<template #footer="{ close }">
 			<div class="flex justify-end gap-3 w-full">
-				<UButton size="xl" color="neutral" variant="outline" class="cursor-pointer" @click="close">Cancel</UButton>
-				<UButton size="xl" class="cursor-pointer" :disabled="!canSave" :loading="pending" @click="save">Save</UButton>
+				<UButton color="neutral" variant="ghost" class="cursor-pointer" @click="close">Cancel</UButton>
+				<UButton class="cursor-pointer" :disabled="!canSave" :loading="pending" @click="save">Save</UButton>
 			</div>
 		</template>
 	</UModal>

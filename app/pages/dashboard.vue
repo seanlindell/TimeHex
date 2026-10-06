@@ -1,8 +1,7 @@
 <template>
-	<div class="p-4">
-		<div class="flex items-center justify-between gap-2 mb-4">
-			<h1 class="text-2xl font-bold">Dashboard</h1>
-			<div class="flex gap-2">
+	<div>
+		<PageHeader title="Insights" description="A board of widgets about your time. Rearrange it to taste.">
+			<template #actions>
 				<UButton
 					v-if="editMode"
 					icon="i-lucide-plus"
@@ -14,29 +13,30 @@
 					Add widget
 				</UButton>
 				<UButton
+					:color="editMode ? 'primary' : 'neutral'"
 					:variant="editMode ? 'solid' : 'outline'"
-					:icon="editMode ? 'i-lucide-check' : 'i-lucide-square-pen'"
+					:icon="editMode ? 'i-lucide-check' : 'i-lucide-layout-dashboard'"
 					class="cursor-pointer"
 					@click="toggleEdit"
 				>
 					{{ editMode ? "Done" : "Customize" }}
 				</UButton>
-			</div>
-		</div>
+			</template>
+		</PageHeader>
 
 		<ClientOnly>
-			<WidgetGrid v-model="items" :edit-mode="editMode" @remove="removeWidget" />
+			<WidgetGrid v-model="items" :edit-mode="editMode" class="mt-6" @remove="removeWidget" />
 		</ClientOnly>
 
-		<p v-if="items.length === 0" class="text-center text-sm text-muted mt-10">
+		<p v-if="items.length === 0" class="mt-6 surface p-6 text-sm text-muted">
 			{{
 				editMode
 					? 'Use the "Add widget" button to add your first widget.'
-					: 'Your dashboard is empty — use the "Customize" button to add widgets.'
+					: 'Nothing here yet — use "Customize" to add widgets.'
 			}}
 		</p>
 
-		<UModal v-model:open="pickerOpen" title="Add a widget" description="Choose a widget to add to the end of your dashboard.">
+		<UModal v-model:open="pickerOpen" title="Add a widget" description="Choose a widget to add to the end of the board.">
 			<template #body>
 				<div class="grid gap-2">
 					<UButton

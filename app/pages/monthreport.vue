@@ -1,59 +1,61 @@
 <template>
-  <div>
-    <h1 class="text-4xl text-center font-bold py-2">
-      Month Report
-    </h1>
+	<div>
+		<ClientOnly>
+			<div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+				<div class="min-w-0">
+					<p class="text-sm text-muted">{{ monthContext }}</p>
+					<h1 class="display text-2xl md:text-3xl font-semibold text-highlighted">
+						<template v-if="reportReady">{{ monthNames[(currentMonth - 1)] }} {{ currentYear }}</template>
+						<template v-else>&nbsp;</template>
+					</h1>
+				</div>
 
-    <ClientOnly>
-      <template v-if="reportReady">
-      <div class="flex items-center justify-around">
-        <button 
-          class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-          aria-label="Previous month"
-          @click="previousMonth"
-        >
-          <Icon name="i-lucide-chevron-left" size="48" class="block" aria-hidden="true" />
-        </button>
-        
-        <!-- Smaller below md: at 48px "September" plus the two arrows is wider than a phone, and the row cannot wrap a word. -->
-        <h2 class="text-3xl md:text-5xl font-semibold flex items-center flex-col text-center">
-          {{ monthNames[(currentMonth - 1)] }} {{ currentYear }}
-        </h2>
-        
-        <button 
-          class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-          aria-label="Next month"
-          @click="nextMonth"
-        >
-          <Icon name="i-lucide-chevron-right" size="48" class="block" aria-hidden="true" />
-        </button>
-      </div>
+				<div v-if="reportReady" class="flex flex-wrap items-center gap-2">
+					<div class="flex items-center gap-1">
+						<UButton color="neutral" variant="outline" icon="i-lucide-chevron-left" square class="cursor-pointer" aria-label="Previous month" @click="previousMonth" />
+						<UButton color="neutral" variant="outline" icon="i-lucide-chevron-right" square class="cursor-pointer" aria-label="Next month" @click="nextMonth" />
+					</div>
+					<UButton v-if="!isCurrentMonth" color="neutral" variant="outline" class="cursor-pointer" @click="goToThisMonth">This month</UButton>
+				</div>
+			</div>
 
-      <CollapsibleTitle v-model:open="summariesOpen" class="mt-4">Bucket Summaries</CollapsibleTitle>
-      <UCollapsible :open="summariesOpen" :unmount-on-hide="false">
-        <template #content>
-          <div class="text-center md:text-lg md:font-medium py-2">
-            <BucketTotalsList :year="currentYear" :month="currentMonth" />
-          </div>
-        </template>
-      </UCollapsible>
+			<template v-if="reportReady">
+				<section class="mt-6 surface p-4 md:p-5">
+					<CollapsibleTitle v-model:open="calendarOpen">Goal completion</CollapsibleTitle>
+					<UCollapsible :open="calendarOpen" :unmount-on-hide="false">
+						<template #content>
+							<CalendarGrid class="mt-4" :month="currentMonth" :year="currentYear" />
+						</template>
+					</UCollapsible>
+				</section>
 
-      <CollapsibleTitle v-model:open="calendarOpen" class="mt-4">Goal Completion Calendar</CollapsibleTitle>
-      <UCollapsible :open="calendarOpen" :unmount-on-hide="false">
-        <template #content>
-          <CalendarGrid :month="currentMonth" :year="currentYear" />
-        </template>
-      </UCollapsible>
+				<section class="mt-5 surface p-4 md:p-5">
+					<CollapsibleTitle v-model:open="summariesOpen">Buckets this month</CollapsibleTitle>
+					<UCollapsible :open="summariesOpen" :unmount-on-hide="false">
+						<template #content>
+							<BucketTotalsList class="mt-4" :year="currentYear" :month="currentMonth" />
+						</template>
+					</UCollapsible>
+				</section>
 
-      <CollapsibleTitle v-model:open="heatmapOpen" class="mt-4">Hourly Activity Heatmap</CollapsibleTitle>
-      <UCollapsible :open="heatmapOpen" :unmount-on-hide="false">
-        <template #content>
-          <HourlyHeatmap :start-date="heatmapStart" :end-date="heatmapEnd" :open="heatmapOpen" />
-        </template>
-      </UCollapsible>
-      </template>
-    </ClientOnly>
-  </div>
+				<section class="mt-5 surface p-4 md:p-5">
+					<CollapsibleTitle v-model:open="heatmapOpen">Hourly activity</CollapsibleTitle>
+					<UCollapsible :open="heatmapOpen" :unmount-on-hide="false">
+						<template #content>
+							<HourlyHeatmap :start-date="heatmapStart" :end-date="heatmapEnd" :open="heatmapOpen" />
+						</template>
+					</UCollapsible>
+				</section>
+			</template>
+
+			<template #fallback>
+				<div class="min-w-0">
+					<p class="text-sm text-muted">&nbsp;</p>
+					<h1 class="display text-2xl md:text-3xl font-semibold text-highlighted">Month</h1>
+				</div>
+			</template>
+		</ClientOnly>
+	</div>
 </template>
 
 <script lang="ts" setup>
@@ -69,6 +71,22 @@ const currentYear = ref(0);
 // the temporary zero values: they would request null date ranges before the
 // real month is assigned on mount.
 const reportReady = computed(() => currentMonth.value >= 1 && currentMonth.value <= 12 && currentYear.value >= 1);
+
+const isCurrentMonth = computed(() => {
+	const today = now();
+	return currentMonth.value === today.get("month") && currentYear.value === today.get("year");
+});
+
+/** The line above the heading: where this month sits relative to the current one. */
+const monthContext = computed(() => {
+	if (!reportReady.value) return "\u00a0";
+	const today = now();
+	const distance = (currentYear.value - today.get("year")) * 12 + (currentMonth.value - today.get("month"));
+	if (distance === 0) return "This month";
+	if (distance === -1) return "Last month";
+	if (distance === 1) return "Next month";
+	return distance < 0 ? `${-distance} months ago` : `In ${distance} months`;
+});
 
 // Resolve the initialized month into the inclusive ISO date range the heatmap takes.
 const heatmapRange = computed(() => monthRange(currentYear.value, currentMonth.value));
@@ -127,8 +145,10 @@ const nextMonth = () => {
   }
 }
 
+const goToThisMonth = () => {
+  const today = now();
+  currentMonth.value = today.get("month");
+  currentYear.value = today.get("year");
+}
+
 </script>
-
-<style>
-
-</style>

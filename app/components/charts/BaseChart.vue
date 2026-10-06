@@ -43,6 +43,9 @@ const props = defineProps<{
 
 const { textColor, borderColor, bgColor } = useChartTheme();
 
+// The canvas cannot read `--font-sans`, so the UI face is named here too.
+const FONT_FAMILY = "'Figtree Variable', ui-sans-serif, system-ui, sans-serif";
+
 // echarts paints to a canvas, so it can't consume our CSS custom properties: the
 // theme tokens are resolved to concrete values and merged into the caller's option.
 // The tooltip is a DOM node, but it's still styled through echarts' own options
@@ -54,7 +57,7 @@ const themedOption = computed<EChartsOption>(() => {
 
 	return {
 		...base,
-		textStyle: { color: textColor.value, ...(base.textStyle ?? {}) },
+		textStyle: { color: textColor.value, fontFamily: FONT_FAMILY, ...(base.textStyle ?? {}) },
 		tooltip: base.tooltip
 			? {
 					// `confine` is the whole reason for this migration: echarts keeps the
@@ -65,9 +68,9 @@ const themedOption = computed<EChartsOption>(() => {
 					borderColor: borderColor.value,
 					borderWidth: 1,
 					padding: [8, 12],
-					textStyle: { color: textColor.value, fontSize: 14 },
-					extraCssText:
-						"border-radius:8px;box-shadow:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);",
+					textStyle: { color: textColor.value, fontSize: 13, fontFamily: FONT_FAMILY },
+					// A quiet surface like every other: a line, no shadow.
+					extraCssText: "border-radius:6px;box-shadow:none;",
 					...base.tooltip,
 				}
 			: undefined,

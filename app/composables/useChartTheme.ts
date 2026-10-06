@@ -8,20 +8,20 @@
 export function useChartTheme() {
 	const colorMode = useColorMode();
 
-	// Fallbacks match Nuxt UI's neutral palette so SSR and the pre-hydration frame
-	// don't flash a wrong colour.
+	// Fallbacks match the tokens in assets/css/main.css so SSR and the
+	// pre-hydration frame don't flash a wrong colour.
 	const fallbacks = {
 		light: {
-			text: "#111827",
-			muted: "#6b7280",
-			border: "#e5e7eb",
+			text: "#2a2f37",
+			muted: "#5b6472",
+			border: "#e3e6eb",
 			bg: "#ffffff",
 		},
 		dark: {
-			text: "#f9fafb",
-			muted: "#9ca3af",
-			border: "#374151",
-			bg: "#111827",
+			text: "#d6dae0",
+			muted: "#9aa3b0",
+			border: "#2a2f37",
+			bg: "#1a1d22",
 		},
 	};
 

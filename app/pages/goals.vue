@@ -1,9 +1,10 @@
 <template>
-  <div>
-    <h1 class="sr-only">Goals</h1>
-    <NuxtLink to="/goal" aria-label="Create goal" class="p-2 rounded-xl border-4 m-4 cursor-pointer border-gray-400 hover:bg-elevated flex items-center justify-around focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-      <Icon name="i-lucide-circle-plus" :size="38" aria-hidden="true" />
-    </NuxtLink>
-    <GoalsList />
-  </div>
+	<div>
+		<PageHeader title="Goals" description="How much of a bucket a day should hold. Each goal is a range, and the day's percentage is how many of them it met.">
+			<template #actions>
+				<UButton to="/goal" icon="i-lucide-plus" class="cursor-pointer">New goal</UButton>
+			</template>
+		</PageHeader>
+		<GoalsList class="mt-6" />
+	</div>
 </template>

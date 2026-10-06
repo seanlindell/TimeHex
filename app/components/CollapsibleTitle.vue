@@ -1,16 +1,16 @@
 <template>
-	<component :is="heading" class="flex justify-center">
+	<component :is="heading" class="flex min-w-0">
 		<button
 			type="button"
-			class="flex items-center justify-center gap-2 cursor-pointer select-none rounded-md text-2xl font-bold text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			class="flex min-w-0 cursor-pointer select-none items-center gap-1.5 rounded-md text-base font-semibold text-highlighted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 			:aria-expanded="open"
 			:aria-controls="controls"
 			@click="open = !open"
 		>
-			<slot />
+			<span class="truncate"><slot /></span>
 			<UIcon
 				name="i-lucide-chevron-down"
-				class="size-9 shrink-0 transition-transform duration-300 motion-reduce:transition-none"
+				class="size-4 shrink-0 text-muted transition-transform duration-200 motion-reduce:transition-none"
 				:class="open ? 'rotate-180' : 'rotate-0'"
 				aria-hidden="true"
 			/>

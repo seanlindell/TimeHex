@@ -1,60 +1,56 @@
 <template>
 	<div v-if="!loading">
-		<div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Goal Override" : "Create Goal Override" }}</h1>
-				<p class="text-sm text-muted">
-					A goal override replaces the goal's normal minimum/maximum for a single day.
-				</p>
-
-				<div class="md:flex md:flex-wrap md:gap-20">
-					<div class="space-y-8">
-						<UFormField label="Goal" name="timeGoalId" size="xl">
-							<USelect v-model="formState.timeGoalId" :items="goalOptions" value-key="Id" label-key="Name" class="md:w-100 w-full" />
-						</UFormField>
-						<UFormField label="Date" name="date" size="xl">
-							<UPopover>
-								<UButton class="cursor-pointer" :label="formattedDate" size="xl" color="neutral" variant="subtle" icon="i-lucide-calendar" />
-								<template #content>
-									<div class="w-80 p-5">
-										<!-- @vue-ignore -->
-										<UCalendar v-model="calendarDate" />
-									</div>
-								</template>
-							</UPopover>
-						</UFormField>
-						<UFormField label="Reason" name="reason" size="xl">
-							<UInput v-model="formState.reason" placeholder="Why this day is different" class="md:w-100 w-full" />
-						</UFormField>
-					</div>
-					<div class="space-y-8 md:mt-0 mt-4">
-						<UFormField label="Duration Limits for the Day" name="durationLimits" size="xl">
-							<div class="my-4 flex flex-col gap-2">
-								<div class="flex gap-1 items-center">
-									<div class="font-bold text-center">Min:</div>
-									<InputDuration v-if="formState.minimum !== null" v-model="formState.minimum" type="number" />
-									<UButton v-if="formState.minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a minimum" @click="(formState.minimum = 0)" />
-									<UButton v-if="formState.minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the minimum" @click="(formState.minimum = null)" />
-								</div>
-								<div class="flex gap-1 items-center">
-									<div class="font-bold text-center">Max:</div>
-									<InputDuration v-if="formState.maximum !== null" v-model="formState.maximum" type="number" />
-									<UButton v-if="formState.maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a maximum" @click="(formState.maximum = 0)" />
-									<UButton v-if="formState.maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the maximum" @click="(formState.maximum = null)" />
-								</div>
+		<UForm :validate="validate" :state="formState" @submit="onSubmit">
+			<FormShell :title="formState.id ? 'Edit goal override' : 'New goal override'" description="Replaces a goal's normal minimum and maximum for a single day.">
+				<UFormField label="Goal" name="timeGoalId">
+					<USelect v-model="formState.timeGoalId" :items="goalOptions" value-key="Id" label-key="Name" placeholder="Choose a goal" />
+				</UFormField>
+				<UFormField label="Date" name="date">
+					<UPopover>
+						<UButton class="cursor-pointer" :label="formattedDate" color="neutral" variant="outline" icon="i-lucide-calendar" />
+						<template #content>
+							<div class="p-3">
+								<!-- @vue-ignore -->
+								<UCalendar v-model="calendarDate" />
 							</div>
-						</UFormField>
+						</template>
+					</UPopover>
+				</UFormField>
+				<UFormField label="Reason" name="reason">
+					<UInput v-model="formState.reason" placeholder="Why this day is different" />
+				</UFormField>
+				<UFormField label="Range for the day" name="durationLimits" help="A minimum, a maximum, or both.">
+					<div class="flex flex-col gap-3">
+						<div class="flex items-center gap-2">
+							<span class="w-8 text-xs text-muted">Min</span>
+							<InputDuration v-if="formState.minimum !== null" v-model="formState.minimum" />
+							<UButton v-if="formState.minimum === null" class="cursor-pointer" size="sm" variant="outline" color="neutral" icon="i-lucide-plus" aria-label="Set a minimum" @click="(formState.minimum = 0)" />
+							<UButton v-if="formState.minimum !== null" class="cursor-pointer" size="sm" variant="ghost" color="neutral" icon="i-lucide-x" aria-label="Remove the minimum" @click="(formState.minimum = null)" />
+						</div>
+						<div class="flex items-center gap-2">
+							<span class="w-8 text-xs text-muted">Max</span>
+							<InputDuration v-if="formState.maximum !== null" v-model="formState.maximum" />
+							<UButton v-if="formState.maximum === null" class="cursor-pointer" size="sm" variant="outline" color="neutral" icon="i-lucide-plus" aria-label="Set a maximum" @click="(formState.maximum = 0)" />
+							<UButton v-if="formState.maximum !== null" class="cursor-pointer" size="sm" variant="ghost" color="neutral" icon="i-lucide-x" aria-label="Remove the maximum" @click="(formState.maximum = null)" />
+						</div>
 					</div>
-				</div>
+				</UFormField>
 
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<ConfirmationPopup v-if="formState.id" :title="'Delete Goal Override'" :body="'Are you sure you want to delete this goal override?'" @confirm="async () => await deleteOverride()">
-						<UButton size="xl" class="cursor-pointer" color="error">Delete</UButton>
-					</ConfirmationPopup>
-				</div>
-			</UForm>
-		</div>
+				<template #actions>
+					<UButton :loading="submitting" class="cursor-pointer" type="submit">Save override</UButton>
+					<UButton color="neutral" variant="ghost" class="cursor-pointer" @click="router.back()">Cancel</UButton>
+				</template>
+
+				<template v-if="formState.id" #danger>
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<p class="text-sm text-muted">Delete this override. The day goes back to the goal's normal range.</p>
+						<ConfirmationPopup :title="'Delete goal override'" :body="'Delete this goal override?'" @confirm="async () => await deleteOverride()">
+							<UButton class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete override</UButton>
+						</ConfirmationPopup>
+					</div>
+				</template>
+			</FormShell>
+		</UForm>
 	</div>
 </template>
 
@@ -180,7 +176,7 @@ onMounted(() => run(async () => {
 	goalOptions.value = activeGoals.map((goal) => ({ Id: goal.Id, Name: goal.Name }));
 
 	if (!route.params.id) {
-		// Prefilled by the Day Summary gear icon; both fall back to sane defaults.
+		// Prefilled by the Today page's link; both fall back to sane defaults.
 		const goalIdParam = Number(route.query.goalId);
 		if (goalIdParam > 0) formState.timeGoalId = goalIdParam;
 
@@ -191,7 +187,7 @@ onMounted(() => run(async () => {
 
 	const currentOverride = await $fetch<GoalOverride | null>(`/api/goaloverride/${route.params.id}`);
 	if (currentOverride == null) {
-		navigateTo("/dashboard");
+		navigateTo("/today");
 		return;
 	}
 
@@ -212,5 +208,3 @@ onMounted(() => run(async () => {
 	}
 }, { pending: loading, errorTitle: "Couldn't load goal override" }));
 </script>
-
-<style scoped></style>

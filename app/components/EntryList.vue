@@ -1,36 +1,42 @@
 <template>
 	<!--
 		Client-only by design: the minimum-duration filter below is seeded from
-		localStorage in setup, and both call sites (day/[date].vue, the dashboard
-		widget grid) already wrap this component in ClientOnly of their own. Kept
-		deliberately rather than made SSR-safe — this list is behind auth and
-		below the fold, so it gains nothing from server rendering.
+		localStorage in setup, and both call sites already wrap this component in
+		ClientOnly of their own. Kept deliberately rather than made SSR-safe —
+		this list is behind auth and below the fold, so it gains nothing from
+		server rendering.
 	-->
 	<ClientOnly>
 		<div>
-			<div class="flex justify-center">
-				<UInputNumber v-model="minimumMiniutes" style="font-size: 16px;" class="mt-2" placeholder="Minimum Minutes" />
+			<div class="flex items-center justify-between gap-3">
+				<p class="text-sm text-muted">{{ countLabel }}</p>
+				<label class="flex items-center gap-2 text-sm text-muted">
+					<span>Hide entries under</span>
+					<UInputNumber v-model="minimumMiniutes" :min="0" size="sm" class="w-24" aria-label="Minimum minutes to show" />
+					<span>min</span>
+				</label>
 			</div>
-			<div class="text-sm text-center">Minimum Duration to Show</div>
 
-			<div v-for="entry in entries" :key="entry.Id">
-				<EntryBlock
-					v-if="isNaN(minimumMiniutes) || entry.EndTime - entry.StartTime >= minimumMiniutes * 60"
-					:entry-block="{
-						id: entry.Id,
-						code: entry.TimeBucketCode ?? '',
-						color: entry.TimeBucketColor ?? '#000000',
-						description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
-						duration: formatDuration(entry.EndTime - entry.StartTime) ?? '',
-						start: fromSeconds(entry.StartTime)
-							.setLocale('en-US')
-							.toLocaleString(DateTime.TIME_SIMPLE),
-						end: fromSeconds(entry.EndTime)
-							.setLocale('en-US')
-							.toLocaleString(DateTime.TIME_SIMPLE),
-						tags: entry.Tags.map((tag) => ({ id: tag.Id, code: tag.Code, color: tag.Color })),
-					}"
-				/>
+			<div class="mt-3 divide-y divide-muted">
+				<template v-for="entry in entries" :key="entry.Id">
+					<EntryBlock
+						v-if="isNaN(minimumMiniutes) || entry.EndTime - entry.StartTime >= minimumMiniutes * 60"
+						:entry-block="{
+							id: entry.Id,
+							code: entry.TimeBucketCode ?? '',
+							color: entry.TimeBucketColor ?? 'var(--ui-text-dimmed)',
+							description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
+							duration: formatHoursMinutes(entry.EndTime - entry.StartTime),
+							start: fromSeconds(entry.StartTime)
+								.setLocale('en-US')
+								.toLocaleString(DateTime.TIME_SIMPLE),
+							end: fromSeconds(entry.EndTime)
+								.setLocale('en-US')
+								.toLocaleString(DateTime.TIME_SIMPLE),
+							tags: entry.Tags.map((tag) => ({ id: tag.Id, code: tag.Code, color: tag.Color })),
+						}"
+					/>
+				</template>
 			</div>
 		</div>
 	</ClientOnly>
@@ -38,7 +44,6 @@
 
 <script setup lang="ts">
 import { DateTime } from "luxon";
-import formatDuration from "~/utils/formatDuration";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 
 const { date = undefined } = defineProps<{ date?: string }>();
@@ -58,4 +63,8 @@ watch(minimumMiniutes, (newValue: number) => {
 	localStorage.setItem("minimumMiniutes", newValue.toString());
 });
 
+const countLabel = computed(() => {
+	const count = entries.value?.length ?? 0;
+	return count === 1 ? "1 entry today" : `${count} entries today`;
+});
 </script>

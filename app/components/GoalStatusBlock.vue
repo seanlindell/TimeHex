@@ -1,61 +1,78 @@
 <template>
-	<!-- The root stretches to the tallest block in the row (flex default), and the
-	card fills it so every block matches heights even when only some show the
-	override line. -->
-	<div class="flex flex-col items-center">
-		<div
-			:style="{ borderColor: goal.color }"
-			class="flex-1 flex items-center md:p-2 rounded-xl border-4 md:m-3 transition-all duration-200 hover:bg-elevated cursor-pointer"
-			@click="navigateTo(`/goal/${goal.goalId}`)"
-		>
-			<div class="flex items-center justify-between gap-1">
-				<div class="flex flex-col p-1 md:min-w-45 min-w-25">
-					<div class="lg:text-4xl md:text-xl text-lg font-bold text-center" :style="'color: ' + goal.color">
-						{{ goal.name }}
-					</div>
-					<div class="flex justify-around items-center">
-						<div class="md:text-2xl text-sm font-bold">
-							{{ goal.formattedDuration }}
-						</div>
-						<div>
-							<template v-if="goal.status === 'complete'">
-								<Icon name="i-lucide-check" :size="iconSize" style="color: greenyellow" />
-							</template>
-							<template v-if="goal.status === 'incomplete'">
-								<Icon name="i-lucide-minus" :size="iconSize" />
-							</template>
-							<template v-if="goal.status === 'over' || goal.status === 'fail'">
-								<Icon name="i-lucide-x" :size="iconSize" style="color: red" />
-							</template>
-						</div>
-					</div>
-					<UTooltip v-if="goal.overrideId != null" :text="goal.overrideReason ?? 'Goal override'">
-						<ULink
-							:to="`/goaloverride/${goal.overrideId}`"
-							class="w-full text-center md:text-sm text-xs font-semibold text-muted hover:text-highlighted"
-							@click.stop
-						>
-							(Goal Override Active)
-						</ULink>
-					</UTooltip>
-					<UTooltip v-else-if="goal.goalAddedUpdated" text="Goal added or updated this day">
-						<div class="w-full text-center md:text-sm text-xs font-semibold text-muted">
-							(Goal Added/Updated)
-						</div>
-					</UTooltip>
-				</div>
-			</div>
+	<div class="py-2">
+		<div class="flex items-center justify-between gap-3">
+			<NuxtLink
+				:to="`/goal/${goal.goalId}`"
+				class="flex min-w-0 items-center gap-2 rounded-md text-sm font-medium text-highlighted hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			>
+				<span class="size-2.5 shrink-0 rounded-full" :style="{ backgroundColor: goal.color }" aria-hidden="true" />
+				<span class="truncate">{{ goal.name }}</span>
+			</NuxtLink>
+
+			<span class="flex shrink-0 items-center gap-1.5 text-sm tabular-nums text-muted">
+				<span class="font-medium text-highlighted">{{ formatHoursMinutes(goal.duration) }}</span>
+				<span v-if="targetLabel">{{ targetLabel }}</span>
+				<UIcon :name="status.icon" :class="['size-4', status.class]" aria-hidden="true" />
+				<span class="sr-only">{{ status.text }}</span>
+			</span>
 		</div>
+
+		<div class="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-accented" aria-hidden="true">
+			<div class="absolute inset-y-0 left-0 rounded-full" :style="{ width: `${fill}%`, backgroundColor: goal.color }" />
+			<div v-if="minMarker != null" class="absolute inset-y-0 w-0.5 bg-highlighted/70" :style="{ left: `${minMarker}%` }" />
+		</div>
+
+		<div v-if="goal.overrideId != null" class="mt-1 text-xs text-muted">
+			<ULink :to="`/goaloverride/${goal.overrideId}`" class="hover:text-highlighted underline-offset-2 hover:underline">
+				Override: {{ goal.overrideReason || "range changed for this day" }}
+			</ULink>
+		</div>
+		<div v-else-if="goal.goalAddedUpdated" class="mt-1 text-xs text-muted">Goal added or updated this day</div>
 	</div>
 </template>
 
 <script setup lang="ts">
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 
-defineProps<{
+// One goal as a progress rail: the fill is time tracked against the goal's
+// range, the tick marks the minimum when there is also a maximum, and the
+// icon says where the day stands.
+const props = defineProps<{
 	goal: dataGoalStatusType;
 }>();
 
-const { width } = useWindowSize();
-const iconSize = computed(() => (width.value > 768 ? 50 : 25));
+/** The amount the rail is drawn against: the maximum when there is one, else the minimum. */
+const scale = computed(() => props.goal.max ?? props.goal.min ?? null);
+
+const fill = computed(() => {
+	if (scale.value == null || scale.value <= 0) return props.goal.duration > 0 ? 100 : 0;
+	return Math.min(100, (props.goal.duration / scale.value) * 100);
+});
+
+const minMarker = computed(() => {
+	if (props.goal.min == null || props.goal.max == null || props.goal.max <= 0) return null;
+	if (props.goal.min <= 0 || props.goal.min >= props.goal.max) return null;
+	return (props.goal.min / props.goal.max) * 100;
+});
+
+const targetLabel = computed(() => {
+	const { min, max } = props.goal;
+	if (min != null && max != null) return `of ${formatHoursMinutes(min)}–${formatHoursMinutes(max)}`;
+	if (min != null) return `of ${formatHoursMinutes(min)}`;
+	if (max != null) return `· up to ${formatHoursMinutes(max)}`;
+	return "";
+});
+
+const status = computed(() => {
+	switch (props.goal.status) {
+		case "complete":
+			return { icon: "i-lucide-check", class: "text-primary", text: "complete" };
+		case "over":
+			return { icon: "i-lucide-x", class: "text-error", text: "over the maximum" };
+		case "fail":
+			return { icon: "i-lucide-x", class: "text-error", text: "missed" };
+		default:
+			return { icon: "i-lucide-minus", class: "text-dimmed", text: "in progress" };
+	}
+});
 </script>

@@ -1,38 +1,50 @@
 <template>
 	<div v-if="!loading">
-        <div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Tag" : "Create Tag" }}</h1>
+		<UForm :validate="validate" :state="formState" @submit="onSubmit">
+			<FormShell :title="formState.id ? 'Edit tag' : 'New tag'" description="A label that cuts across buckets. Attach it to entries and running timers, then query by it.">
+				<UFormField label="Name" name="name">
+					<UInput v-model="formState.name" placeholder="Deep focus" />
+				</UFormField>
+				<UFormField label="Code" name="code" help="Two to four characters, shown beside the entry.">
+					<UInput v-model="formState.code" placeholder="DEEP" class="max-w-32" />
+				</UFormField>
+				<UFormField label="Colour" name="color">
+					<div class="flex flex-wrap items-start gap-5">
+						<UColorPicker v-model="formState.color" />
+						<div class="flex flex-col gap-3">
+							<span
+								class="inline-flex items-center gap-1 self-start rounded-md px-1.5 py-0.5 text-xs font-semibold"
+								:style="{ color: formState.color ?? 'var(--ui-text-muted)', backgroundColor: `color-mix(in oklab, ${formState.color ?? 'currentColor'} 12%, transparent)` }"
+							>
+								<UIcon name="i-lucide-tag" class="size-3" aria-hidden="true" />{{ formState.code || "CODE" }}
+							</span>
+							<UButton size="sm" variant="outline" color="neutral" class="cursor-pointer self-start" icon="i-lucide-dices" @click="setRandomColor()">Random colour</UButton>
+						</div>
+					</div>
+				</UFormField>
 
-				<UFormField label="Name" name="name" placeholder="Tag Name" size="xl">
-					<UInput v-model="formState.name" />
-				</UFormField>
-				<UFormField label="Code" name="code" placeholder="Tag Code" size="xl">
-					<UInput v-model="formState.code" />
-				</UFormField>
-				<UFormField label="Color" name="color" size="xl">
-					<UColorPicker v-model="formState.color" />
-				</UFormField>
-				<div class="pb-8">
-					<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
-				</div>
+				<template #actions>
+					<UButton :loading="submitting" class="cursor-pointer" type="submit">Save tag</UButton>
+					<UButton color="neutral" variant="ghost" class="cursor-pointer" @click="router.back()">Cancel</UButton>
+				</template>
 
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
-						<UButton v-if="isExistingTag" size="xl" class="cursor-pointer" color="error">Delete</UButton>
-					</ConfirmationPopup>
-				</div>
-			</UForm>
-		</div>
-    </div>
+				<template v-if="isExistingTag" #danger>
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<p class="text-sm text-muted">Delete this tag. It is removed from every entry it was attached to.</p>
+						<ConfirmationPopup :title="'Delete tag'" :body="'Delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
+							<UButton class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete tag</UButton>
+						</ConfirmationPopup>
+					</div>
+				</template>
+			</FormShell>
+		</UForm>
+	</div>
 </template>
 
 <script lang="ts" setup>
 import type { Tag } from '~~/shared/types/service/Tag';
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
-import { UColorPicker, UFormField } from '#components'
 import { isHexColor, normalizeHexColor, randomHexColor } from '~~/shared/utils/color'
 import { catalogIdentityErrors } from '~~/shared/utils/catalogValidation'
 import type { CatalogIdentity } from '~~/shared/utils/catalogValidation'

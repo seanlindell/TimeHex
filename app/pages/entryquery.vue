@@ -1,74 +1,78 @@
 <template>
-	<div v-if="!loading" class="m-4">
-		<h1 class="text-2xl mb-4">Entry Query</h1>
+	<div v-if="!loading">
+		<PageHeader title="Entry query" description="Find entries by time, bucket, tag, duration or description, then chart what you found.">
+			<template #actions>
+				<UButton to="/entry" icon="i-lucide-plus" color="neutral" variant="outline" class="cursor-pointer">New entry</UButton>
+			</template>
+		</PageHeader>
 
-		<UButton size="xl" class="cursor-pointer mb-6" icon="i-lucide-circle-plus" @click="navigateTo('/entry')">Create Manual Entry</UButton>
-
-		<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-			<div class="flex flex-wrap gap-10">
-				<UFormField label="Start Time" name="startTime" size="xl">
+		<UForm :validate="validate" :state="formState" class="mt-6 surface p-5 md:p-6" @submit="onSubmit">
+			<div class="grid gap-5 md:grid-cols-2">
+				<UFormField label="From" name="startTime">
 					<InputTimestamp v-model="formState.startTime" />
 				</UFormField>
-				<UFormField label="End Time" name="endTime" size="xl">
+				<UFormField label="To" name="endTime">
 					<InputTimestamp v-model="formState.endTime" />
 				</UFormField>
-			</div>
-			<div class="flex flex-wrap gap-10">
-				<UFormField label="Min Duration" name="minDuration" size="xl">
+				<UFormField label="Minimum duration" name="minDuration">
 					<InputDuration v-model="formState.minDuration" />
 				</UFormField>
-				<UFormField label="Max Duration" name="maxDuration" size="xl">
+				<UFormField label="Maximum duration" name="maxDuration">
 					<InputDuration v-model="formState.maxDuration" />
 				</UFormField>
-				<UFormField label="Description" name="description" size="xl">
-					<UInput v-model="formState.description" class="w-75"/>
+				<UFormField label="Description contains" name="description" class="md:col-span-2">
+					<UInput v-model="formState.description" />
 				</UFormField>
+				<UFormField label="Buckets" name="buckets">
+					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" placeholder="Any bucket" />
+				</UFormField>
+				<div class="flex items-end pb-2">
+					<UCheckbox v-model="includeDeletedBuckets" label="Include deleted buckets" />
+				</div>
+				<template v-if="activeTags.length > 0">
+					<UFormField label="Tags" name="tags">
+						<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" placeholder="Any tag" />
+					</UFormField>
+					<UFormField label="Match" name="matchRule">
+						<USelect v-model="formState.matchRule" :items="matchRuleOptions" />
+					</UFormField>
+				</template>
 			</div>
-			<div class="flex flex-wrap gap-10">
-				<UFormField label="Buckets" name="buckets" size="xl">
-					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" class="md:w-125 w-80" />
-				</UFormField>
-				<UFormField label="Include Deleted Buckets" size="xl">
-					<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
-				</UFormField>
+			<div class="mt-5">
+				<UButton :loading="submitting" class="cursor-pointer" type="submit" icon="i-lucide-search">Run query</UButton>
 			</div>
-			<div v-if="activeTags.length > 0" class="flex flex-wrap gap-10">
-				<UFormField label="Tags" name="tags" size="xl">
-					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-80" />
-				</UFormField>
-				<UFormField label="Matching Rules" name="matchRule" size="xl">
-					<USelect v-model="formState.matchRule" :items="matchRuleOptions" class="w-75" />
-				</UFormField>
-			</div>
-			<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="i-lucide-search">Query</UButton>
 		</UForm>
 
-		<div v-if="queryResults != null">
-			<div :style="{'borderColor': customColor as string}" class="p-2 rounded-xl border-6 m-3 space-y-3">
-				<div class="text-6xl font-bold text-center" :style="{'color': customColor as string}">Query Results</div>
-				<div class="text-4xl text-center">Total Entries: <span class="font-bold">{{ queryResults.EntryCount }}</span></div>
-				<div class="text-4xl text-center">Total Duration: <span class="font-bold">{{ queryResults.FormattedDuration }}</span></div>
-				<div v-if="queryResults.Query.length > 0" class="flex flex-wrap justify-center gap-x-10 gap-y-4">
-					<UFormField label="Chart Type" size="xl">
-						<USelect v-model="chartType" :items="chartTypeOptions" class="w-50" />
-					</UFormField>
-					<UFormField label="Group Data By" size="xl">
-						<USelect v-model="chartGroupBy" :items="chartGroupByOptions" class="w-50" />
-					</UFormField>
+		<section v-if="queryResults != null" class="mt-6" aria-labelledby="results-heading">
+			<div class="surface p-5 md:p-6">
+				<div class="flex flex-wrap items-end justify-between gap-4">
+					<div>
+						<h2 id="results-heading" class="text-sm font-medium text-muted">Results</h2>
+						<p class="display text-3xl font-semibold text-highlighted">{{ queryResults.FormattedDuration }}</p>
+						<p class="text-sm text-muted">across {{ queryResults.EntryCount === 1 ? "1 entry" : `${queryResults.EntryCount} entries` }}</p>
+					</div>
+					<div v-if="queryResults.Query.length > 0" class="flex flex-wrap gap-3">
+						<UFormField label="Chart">
+							<USelect v-model="chartType" :items="chartTypeOptions" class="w-36" />
+						</UFormField>
+						<UFormField label="Group by">
+							<USelect v-model="chartGroupBy" :items="chartGroupByOptions" class="w-36" />
+						</UFormField>
+					</div>
 				</div>
-				<div v-if="queryResults.Query.length > 0" class="flex justify-center p-3">
+				<div v-if="queryResults.Query.length > 0" class="mt-6 flex justify-center">
 					<ChartsDurationDonutChart
 						v-if="chartType === 'donut'"
 						:categories="chartCategories"
 						:size="doughnutSize"
-						:arc-width="40"
+						:arc-width="36"
 						:hide-legend="hideChartLegend"
 					>
-						<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
+						<div v-if="doughnutSize > 300" class="text-center text-sm text-muted">
 							{{ chartGroupLabels[chartGroupBy] }}
 						</div>
 					</ChartsDurationDonutChart>
-					<div v-else class="w-full max-w-200">
+					<div v-else class="w-full max-w-3xl">
 						<ChartsDurationBarChart
 							:categories="chartCategories"
 							:height="doughnutSize"
@@ -76,51 +80,62 @@
 						/>
 					</div>
 				</div>
-				<CollapsibleTitle v-model:open="entriesPanelOpen">All Entries in Query</CollapsibleTitle>
+			</div>
+
+			<div class="mt-5 surface p-5 md:p-6">
+				<CollapsibleTitle v-model:open="entriesPanelOpen">Entries ({{ queryResults.Query.length }})</CollapsibleTitle>
 				<UCollapsible :open="entriesPanelOpen" :unmount-on-hide="false">
 					<template #content>
-						<div class="flex flex-wrap items-center gap-x-10 gap-y-4 mx-4 mb-2">
-							<UFormField label="Sort By" size="xl">
-								<USelect v-model="sortBy" :items="sortOptions" class="w-75" />
+						<div class="mt-4 flex flex-wrap items-start gap-x-8 gap-y-4">
+							<UFormField label="Sort by">
+								<USelect v-model="sortBy" :items="sortOptions" class="w-56" />
 							</UFormField>
-							<UFormField label="Show" size="xl">
-								<div class="flex flex-wrap gap-x-6 gap-y-2">
-									<UCheckbox v-model="displayOptions.description" label="Description" size="xl" />
-									<UCheckbox v-model="displayOptions.bucketName" label="Bucket Name" size="xl" />
-									<UCheckbox v-model="displayOptions.startTime" label="Start Time" size="xl" />
-									<UCheckbox v-model="displayOptions.startDate" label="Start Date" size="xl" />
-									<UCheckbox v-model="displayOptions.endTime" label="End Time" size="xl" />
-									<UCheckbox v-model="displayOptions.endDate" label="End Date" size="xl" />
-									<UCheckbox v-model="displayOptions.tags" label="Tags" size="xl" />
+							<fieldset>
+								<legend class="mb-1.5 text-sm font-medium text-highlighted">Show</legend>
+								<div class="flex flex-wrap gap-x-4 gap-y-2">
+									<UCheckbox v-model="displayOptions.description" label="Description" />
+									<UCheckbox v-model="displayOptions.bucketName" label="Bucket name" />
+									<UCheckbox v-model="displayOptions.startTime" label="Start time" />
+									<UCheckbox v-model="displayOptions.startDate" label="Start date" />
+									<UCheckbox v-model="displayOptions.endTime" label="End time" />
+									<UCheckbox v-model="displayOptions.endDate" label="End date" />
+									<UCheckbox v-model="displayOptions.tags" label="Tags" />
 								</div>
-							</UFormField>
+							</fieldset>
 						</div>
-						<div class="flex flex-wrap gap-4 justify-center">
+						<div class="mt-4 divide-y divide-muted">
 							<NuxtLink
 								v-for="entry in sortedEntries"
 								:key="entry.Id"
 								:to="`/entry/${entry.Id}`"
-								:style="{borderColor: entry.TimeBucketColor ?? undefined}"
-								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-elevated cursor-pointer max-w-120 flex flex-col justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+								class="grid grid-cols-[auto_3rem_minmax(0,1fr)_auto] items-center gap-3 -mx-2 rounded-md px-2 py-2.5 transition-colors motion-reduce:transition-none hover:bg-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+								:aria-label="`${entry.TimeBucketCode ?? ''} ${entry.Description || entry.TimeBucketName || ''}, ${formatHoursMinutes(entry.EndTime - entry.StartTime)}`"
 							>
-								<div class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketCode }}: {{ formatDuration(entry.EndTime - entry.StartTime) }}</div>
-								<div v-if="displayOptions.bucketName && entry.TimeBucketName" class="md:text-2xl text-sm font-bold" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketName }}</div>
-								<div v-if="displayOptions.description && entry.Description" class="md:text-2xl text-sm font-bold wrap-break-word">{{ entry.Description }}</div>
-								<div v-if="entryTimesLine(entry)" class="md:text-2xl text-sm font-bold">{{ entryTimesLine(entry) }}</div>
-								<div v-if="displayOptions.tags && entry.Tags.length" class="flex flex-wrap justify-center gap-1 mt-1">
-									<span
-										v-for="tag in entry.Tags"
-										:key="tag.Id"
-										class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
-										:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-									><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" />{{ tag.Code }}</span>
-								</div>
+								<span class="w-2 self-stretch rounded-full" :style="{ backgroundColor: entry.TimeBucketColor ?? 'var(--ui-text-dimmed)' }" aria-hidden="true" />
+								<span class="display truncate text-base font-semibold" :style="{ color: entry.TimeBucketColor ?? undefined }" aria-hidden="true">{{ entry.TimeBucketCode }}</span>
+								<span class="min-w-0" aria-hidden="true">
+									<span class="block truncate text-sm font-medium text-highlighted">
+										<template v-if="displayOptions.description && entry.Description">{{ entry.Description }}</template>
+										<template v-else-if="displayOptions.bucketName">{{ entry.TimeBucketName }}</template>
+										<template v-else>&nbsp;</template>
+									</span>
+									<span class="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+										<span v-if="displayOptions.bucketName && displayOptions.description && entry.Description && entry.TimeBucketName">{{ entry.TimeBucketName }}</span>
+										<span v-if="entryTimesLine(entry)" class="tabular-nums">{{ entryTimesLine(entry) }}</span>
+										<template v-if="displayOptions.tags">
+											<span v-for="tag in entry.Tags" :key="tag.Id" class="inline-flex items-center gap-0.5 font-semibold" :style="{ color: tag.Color }">
+												<UIcon name="i-lucide-tag" class="size-3" aria-hidden="true" />{{ tag.Code }}
+											</span>
+										</template>
+									</span>
+								</span>
+								<span class="text-sm tabular-nums text-highlighted" aria-hidden="true">{{ formatHoursMinutes(entry.EndTime - entry.StartTime) }}</span>
 							</NuxtLink>
 						</div>
 					</template>
 				</UCollapsible>
 			</div>
-		</div>
+		</section>
 	</div>
 </template>
 
@@ -169,16 +184,16 @@ const {
 } = useAccountTimezone();
 
 const { width } = useWindowSize();
-const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
+const doughnutSize = computed(() => (width.value > 768 ? 320 : 220));
 
 const entriesPanelOpen = ref(false);
 
 const sortOptions = [
-	{ label: "Start Time Descending", value: "start_desc" },
-	{ label: "Start Time Ascending", value: "start_asc" },
-	{ label: "Duration Descending", value: "duration_desc" },
-	{ label: "Duration Ascending", value: "duration_asc" },
-	{ label: "Bucket Name", value: "bucket_name" },
+	{ label: "Newest first", value: "start_desc" },
+	{ label: "Oldest first", value: "start_asc" },
+	{ label: "Longest first", value: "duration_desc" },
+	{ label: "Shortest first", value: "duration_asc" },
+	{ label: "Bucket name", value: "bucket_name" },
 	{ label: "Description", value: "description" },
 ];
 
@@ -236,10 +251,10 @@ function entryTimesLine(entry: EntryView) {
 }
 
 const matchRuleOptions = [
-	{ label: "Entry Bucket or All Tags Match", value: "bucket_or_all_tags" },
-	{ label: "Entry Bucket or Any Tags Match", value: "bucket_or_any_tags" },
-	{ label: "Entry Bucket and All Tags Match", value: "bucket_and_all_tags" },
-	{ label: "Entry Bucket and Any Tags Match", value: "bucket_and_any_tags" },
+	{ label: "Bucket matches, or all tags do", value: "bucket_or_all_tags" },
+	{ label: "Bucket matches, or any tag does", value: "bucket_or_any_tags" },
+	{ label: "Bucket matches, and all tags do", value: "bucket_and_all_tags" },
+	{ label: "Bucket matches, and any tag does", value: "bucket_and_any_tags" },
 ];
 
 // The range fields are edited in the account's timezone (see InputTimestamp), so
