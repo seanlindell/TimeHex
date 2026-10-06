@@ -3,7 +3,14 @@
 		<div class="flex items-baseline justify-between gap-2 min-w-0">
 			<div class="flex items-baseline gap-1.5 min-w-0">
 				<span class="size-1.5 rounded-full shrink-0 self-center" :style="{ backgroundColor: goal.color }" aria-hidden="true" />
-				<span class="text-sm truncate" :class="dense ? 'text-default' : 'text-highlighted font-medium'">{{ goal.name }}</span>
+				<!-- The name opens the goal, as the old goal block did. The landing page's mock gauges have no goal behind them. -->
+				<NuxtLink
+					v-if="goal.goalId > 0"
+					:to="`/goal/${goal.goalId}`"
+					class="text-sm truncate hover:underline focus-ring rounded-sm"
+					:class="dense ? 'text-default' : 'text-highlighted font-medium'"
+				>{{ goal.name }}</NuxtLink>
+				<span v-else class="text-sm truncate" :class="dense ? 'text-default' : 'text-highlighted font-medium'">{{ goal.name }}</span>
 				<UTooltip v-if="goal.overrideId != null" :text="goal.overrideReason ?? 'Goal override'">
 					<ULink :to="`/goaloverride/${goal.overrideId}`" class="text-xs text-muted hover:text-highlighted focus-ring rounded-sm shrink-0" aria-label="Goal override active">override</ULink>
 				</UTooltip>

@@ -15,6 +15,9 @@
 //   sheet:    open the mobile status sheet first
 //   start:    open the start/switch dialog first
 //   run:      run the query and open its entries
+//   tall:     a 1440x1340 desktop viewport, for a page longer than a laptop screen
+//   open:     expand every collapsed section in the page first
+//   edit:     put the dashboard into Customize mode first
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
@@ -47,9 +50,9 @@ async function ensureSession() {
 	await context.close();
 }
 
-async function makeContext(mobile) {
+async function makeContext(mobile, height = 900) {
 	return browser.newContext({
-		viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+		viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height },
 		deviceScaleFactor: mobile ? 2 : 1,
 		isMobile: mobile,
 		hasTouch: mobile,
@@ -62,12 +65,13 @@ async function makeContext(mobile) {
 await ensureSession();
 const desktop = await makeContext(false);
 const mobile = await makeContext(true);
+const tallDesktop = await makeContext(false, 1340);
 
 for (const shot of shots) {
 	const [name, spec] = shot.split("=");
 	let target = spec;
 	let light = false, isMobile = false, palette = false, full = false, loggedOut = false;
-	let sheet = false, start = false, runQuery = false;
+	let sheet = false, start = false, runQuery = false, tall = false, openAll = false, edit = false;
 	for (;;) {
 		if (target.startsWith("light:")) { light = true; target = target.slice(6); continue; }
 		if (target.startsWith("mobile:")) { isMobile = true; target = target.slice(7); continue; }
@@ -77,9 +81,12 @@ for (const shot of shots) {
 		if (target.startsWith("sheet:")) { sheet = true; target = target.slice(6); continue; }
 		if (target.startsWith("start:")) { start = true; target = target.slice(6); continue; }
 		if (target.startsWith("run:")) { runQuery = true; target = target.slice(4); continue; }
+		if (target.startsWith("tall:")) { tall = true; target = target.slice(5); continue; }
+		if (target.startsWith("open:")) { openAll = true; target = target.slice(5); continue; }
+		if (target.startsWith("edit:")) { edit = true; target = target.slice(5); continue; }
 		break;
 	}
-	let context = isMobile ? mobile : desktop;
+	let context = isMobile ? mobile : tall ? tallDesktop : desktop;
 	if (loggedOut) {
 		context = await browser.newContext({ viewport: isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, timezoneId: "America/New_York", colorScheme: "dark" });
 	}
@@ -98,6 +105,15 @@ for (const shot of shots) {
 	if (palette) {
 		await page.keyboard.press("Meta+k");
 		await page.waitForTimeout(600);
+	}
+	if (openAll) {
+		// Section titles only: a dialog's trigger button carries aria-expanded too.
+		for (const button of await page.locator('main :is(h2, h3) > button[aria-expanded="false"]').all()) await button.click();
+		await page.waitForTimeout(900);
+	}
+	if (edit) {
+		await page.getByRole("button", { name: "Customize" }).click();
+		await page.waitForTimeout(500);
 	}
 	if (sheet) {
 		await page.getByRole("button", { name: "Open status" }).click();
