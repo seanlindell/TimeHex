@@ -17,7 +17,12 @@
 //                          preset names `loopback`, `linklocal`, `uniquelocal`,
 //                          `private` (all three), or `*` / `all` (any peer).
 //                          Unset ⇒ trust nothing, so forwarded headers are
-//                          ignored and the socket peer is used.
+//                          ignored and the socket peer is used. Write IPv4
+//                          ranges in IPv4 notation (`10.0.0.0/8`); a mapped
+//                          `::ffff:` range needs a prefix of 96 or more
+//                          (`::ffff:10.0.0.0/104`). A shorter one matched every
+//                          client before proxy-addr 2.0.8 (#214) and matches
+//                          none of them now.
 //   TRUSTED_PROXY_HEADER — the header carrying the client IP; defaults to
 //                          `x-forwarded-for`. Set to a single-value provider
 //                          header (e.g. `cf-connecting-ip`, `x-real-ip`) when
