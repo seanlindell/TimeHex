@@ -126,6 +126,74 @@ describe("getClientIp", () => {
 		});
 	});
 
+	// A dual-stack listener (Node's default when it binds `::`) reports an IPv4
+	// peer as `::ffff:a.b.c.d`, so this is the form the trust check usually sees
+	// in production, not an edge case. proxy-addr below 2.0.8 (#214,
+	// GHSA-jqcg-44mw-7w3h) let such an address match an IPv6 trust subnet with
+	// zero leading bits — `::ffff:10.0.0.0/8` written with an IPv4-length
+	// prefix, or `::/1` — which then trusted every client as a proxy and handed
+	// it whatever rate-limit identity it put in X-Forwarded-For.
+	describe("IPv4-mapped IPv6 peer with TRUSTED_PROXIES set", () => {
+		it("honours X-Forwarded-For from a mapped peer that is a trusted IPv4 proxy", () => {
+			setTrust("10.0.0.1");
+			const event = makeEvent("::ffff:10.0.0.1", { "x-forwarded-for": "198.51.100.23" });
+			expect(getClientIp(event)).toBe("198.51.100.23");
+		});
+
+		it("honours a mapped peer inside a correctly written mapped subnet", () => {
+			// `/104` is `10.0.0.0/8` in mapped notation: 96 bits of `::ffff:` marker
+			// plus the 8-bit IPv4 prefix.
+			setTrust("::ffff:10.0.0.0/104");
+			const event = makeEvent("::ffff:10.0.0.1", { "x-forwarded-for": "198.51.100.23" });
+			expect(getClientIp(event)).toBe("198.51.100.23");
+		});
+
+		it("walks past a mapped trusted hop inside X-Forwarded-For", () => {
+			setTrust("10.0.0.0/8");
+			// Client → proxy2 (10.0.0.2, logged mapped by a dual-stack proxy1) →
+			// proxy1 (the peer).
+			const event = makeEvent("::ffff:10.0.0.1", { "x-forwarded-for": "198.51.100.23, ::ffff:10.0.0.2" });
+			expect(getClientIp(event)).toBe("198.51.100.23");
+		});
+
+		it("ignores a forged X-Forwarded-For from an untrusted mapped peer", () => {
+			setTrust("10.0.0.1");
+			const event = makeEvent("::ffff:203.0.113.7", { "x-forwarded-for": "1.1.1.1" });
+			expect(getClientIp(event)).toBe("203.0.113.7");
+		});
+
+		it("does not let a mapped subnet with an IPv4-length prefix trust every client", () => {
+			// The advisory's case: meant as 10.0.0.0/8, but `/8` on an IPv6 address
+			// keeps only eight zero bits, which every IPv4 address shares once
+			// mapped. 2.0.7 trusted the attacker here and returned 1.1.1.1.
+			setTrust("::ffff:10.0.0.0/8");
+			const event = makeEvent("::ffff:203.0.113.7", { "x-forwarded-for": "1.1.1.1" });
+			expect(getClientIp(event)).toBe("203.0.113.7");
+		});
+
+		it("does not let an IPv6 subnet with zero leading bits match a mapped peer", () => {
+			setTrust("::/1");
+			const event = makeEvent("::ffff:203.0.113.7", { "x-forwarded-for": "1.1.1.1" });
+			expect(getClientIp(event)).toBe("203.0.113.7");
+		});
+
+		it("does not trust a plain IPv4 peer through a short-prefix mapped subnet either", () => {
+			setTrust("::ffff:10.0.0.0/8");
+			const event = makeEvent("203.0.113.7", { "x-forwarded-for": "1.1.1.1" });
+			expect(getClientIp(event)).toBe("203.0.113.7");
+		});
+
+		it("applies the same trust check to a provider header from a mapped peer", () => {
+			setTrust("::ffff:10.0.0.0/8", "cf-connecting-ip");
+			const forged = makeEvent("::ffff:203.0.113.7", { "cf-connecting-ip": "1.1.1.1" });
+			expect(getClientIp(forged)).toBe("203.0.113.7");
+
+			setTrust("10.0.0.1", "cf-connecting-ip");
+			const trusted = makeEvent("::ffff:10.0.0.1", { "cf-connecting-ip": "198.51.100.23" });
+			expect(getClientIp(trusted)).toBe("198.51.100.23");
+		});
+	});
+
 	describe("provider header (TRUSTED_PROXY_HEADER)", () => {
 		it("honours a single-value provider header when the peer is trusted", () => {
 			setTrust("203.0.113.7", "cf-connecting-ip");
