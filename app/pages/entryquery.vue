@@ -274,17 +274,7 @@ const formState = reactive<{
 type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
-  const errors = []
-  if (!state.startTime) errors.push({ name: 'startTime', message: 'Required' })
-  if (!state.endTime) errors.push({ name: 'endTime', message: 'Required' })
-  if (errors.length > 0) return errors;
-  // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-  // @ts-ignore
-  if (state.startTime > state.endTime) {
-	  errors.push({ name: 'startTime', message: 'Start time must be before end time' })
-	  errors.push({ name: 'endTime', message: 'Start time must be before end time' })
-  }
-  return errors
+	return validateTimeRange(state);
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
