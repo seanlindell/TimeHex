@@ -140,7 +140,9 @@ const dayRecords = computedAsync(async () => {
   return results ?? new Array<dayRecordType>(42);
 },
 new Array<dayRecordType>(42),
-loading);
+// VueUse 14 made `sync` the default flush, which would fetch once per prop when
+// a month step changes both year and month; `pre` batches them into one fetch.
+{ evaluating: loading, flush: 'pre' });
 
 // Computed properties
 const calendarDays = computed(() => {
