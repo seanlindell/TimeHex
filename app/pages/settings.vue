@@ -1,7 +1,7 @@
 <template>
 	<div v-if="!loading">
 		<div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
+			<UForm method="post" :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 				<h1 class="text-3xl">Settings</h1>
 
 				<div v-if="saveError !== null" class="my-4" role="alert">
