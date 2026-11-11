@@ -13,7 +13,7 @@ repository/service/DI layering, domain model, and conventions) live in
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org) (LTS) and [pnpm](https://pnpm.io) (`pnpm@9`, see `packageManager` in `package.json`)
+- [Node.js](https://nodejs.org) 22 or later (`.node-version` names the major CI and the Docker image use) and [pnpm](https://pnpm.io) (`pnpm@9`, see `packageManager` in `package.json`)
 - A PostgreSQL database
 
 To run TimeHex rather than develop it, skip both and see
@@ -90,7 +90,7 @@ pnpm dev          # Start dev server (http://localhost:3000)
 pnpm ssl-dev      # Dev server with HTTPS (Safari cookie support)
 pnpm build        # Production build
 pnpm preview      # Preview the production build locally
-pnpm lint         # ESLint check
+pnpm lint         # ESLint check (fails on any warning)
 pnpm lint:fix     # ESLint auto-fix
 pnpm typecheck    # Type-check the whole app (vue-tsc)
 pnpm test         # Run the Vitest suite once

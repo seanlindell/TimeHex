@@ -3,6 +3,9 @@
 	"private": true,
 	"type": "module",
 	"packageManager": "pnpm@9.12.2",
+	"engines": {
+		"node": ">=22"
+	},
 	"scripts": {
 		"build": "nuxt build",
 		"dev": "nuxt dev",
@@ -10,8 +13,8 @@
 		"generate": "nuxt generate",
 		"preview": "nuxt preview",
 		"postinstall": "nuxt prepare",
-		"lint": "eslint .",
-		"lint:fix": "eslint . --fix",
+		"lint": "eslint . --max-warnings 0",
+		"lint:fix": "eslint . --fix --max-warnings 0",
 		"typecheck": "nuxt typecheck",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "tsx shared/db/run-migrations.ts",
@@ -26,7 +29,6 @@
 	},
 	"dependencies": {
 		"@internationalized/date": "^3.12.0",
-		"@nuxt/eslint": "1.12.1",
 		"@nuxt/icon": "^1.15.0",
 		"@nuxt/scripts": "0.13.2",
 		"@nuxt/ui": "4.3.0",
@@ -39,7 +41,6 @@
 		"dotenv": "^16.6.1",
 		"drizzle-orm": "^0.45.4",
 		"echarts": "^6.1.0",
-		"eslint": "^9.39.4",
 		"ipaddr.js": "^2.2.0",
 		"jose": "6.2.2",
 		"luxon": "^3.7.2",
@@ -52,19 +53,21 @@
 		"resend": "^6.10.0",
 		"sortablejs": "^1.15.6",
 		"tailwindcss": "4.1.18",
-		"vue": "latest",
+		"vue": "^3.5.45",
 		"vue-echarts": "^8.1.0",
-		"vue-router": "latest"
+		"vue-router": "^5.5.0"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.13.0",
 		"@iconify-json/lucide": "^1.2.124",
+		"@nuxt/eslint": "1.12.1",
 		"@playwright/test": "^1.63.0",
 		"@types/luxon": "^3.7.1",
 		"@types/pg": "^8.20.0",
 		"@types/proxy-addr": "^2.0.3",
 		"@types/sortablejs": "^1.15.8",
 		"drizzle-kit": "^0.31.11",
+		"eslint": "^9.39.4",
 		"prettier": "3.4.0",
 		"tsx": "^4.21.0",
 		"typescript": "^5.9.3",
