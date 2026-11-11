@@ -104,19 +104,11 @@ const formState = reactive<{
 type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
-  const errors = []
-  if (!state.startTime) errors.push({ name: 'startTime', message: 'Required' })
-  if (!state.endTime) errors.push({ name: 'endTime', message: 'Required' })
-  // Editing keeps the entry's existing (possibly absent) bucket, but a new entry needs one.
-  if (!isExistingEntry.value && !state.timeBucketId) errors.push({ name: 'bucket', message: 'Required' })
-  if (errors.length > 0) return errors;
-  // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-  // @ts-ignore
-  if (state.startTime > state.endTime) {
-	  errors.push({ name: 'startTime', message: 'Start time must be before end time' })
-	  errors.push({ name: 'endTime', message: 'Start time must be before end time' })
-  }
-  return errors
+	// Editing keeps the entry's existing (possibly absent) bucket, but a new entry needs one.
+	const bucketErrors: FormError[] = !isExistingEntry.value && !state.timeBucketId
+		? [{ name: 'bucket', message: 'Required' }]
+		: [];
+	return validateTimeRange(state, bucketErrors);
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
