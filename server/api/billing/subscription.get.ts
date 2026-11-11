@@ -1,6 +1,64 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import type { SubscriptionView } from "~~/shared/types/view/SubscriptionView";
 
+defineRouteMeta({
+	openAPI: {
+		tags: [
+			"Billing",
+		],
+		summary: "Get the account's hosted-plan subscription",
+		responses: {
+			200: {
+				description: "OK",
+				content: {
+					"application/json": {
+						schema: {
+							type: "object",
+							properties: {
+								Status: {
+									type: [
+										"string",
+										"null",
+									],
+									enum: [
+										"trialing",
+										"active",
+										"past_due",
+										"paused",
+										"canceled",
+									],
+									description: "null = never subscribed",
+								},
+								PaidThrough: {
+									type: [
+										"integer",
+										"null",
+									],
+									description: "Epoch ms the account is paid through; kept after cancellation",
+								},
+								CancelsAt: {
+									type: [
+										"integer",
+										"null",
+									],
+									description: "Epoch ms a scheduled cancellation takes effect; the status stays active until then",
+								},
+								ResumesAt: {
+									type: [
+										"integer",
+										"null",
+									],
+									description: "Epoch ms a paused subscription is scheduled to resume",
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 export default defineEventHandler(async (event): Promise<SubscriptionView> => {
     const user = await authorizeRequest(event);
     const billingService = event.context.container.resolve("billingService");
