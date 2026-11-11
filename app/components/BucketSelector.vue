@@ -29,6 +29,7 @@
 </template>
 
 <script lang="ts" setup>
+import type { ComponentPublicInstance } from "vue";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 
 const props = defineProps<{
@@ -46,15 +47,13 @@ const bucketSearchList = computed(() => {
 });
 
 const searchInput = ref("");
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const searchInputRef = ref<any>(null);
+const searchInputRef = ref<ComponentPublicInstance | null>(null);
 const listContainerRef = ref<HTMLElement | null>(null);
 const focusedIndex = ref(-1);
 const bucketRefs = ref<(HTMLElement | null)[]>([]);
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const setBucketRef = (el: any, index: number) => {
-  if (el) {
+const setBucketRef = (el: Element | ComponentPublicInstance | null, index: number) => {
+  if (el instanceof HTMLElement) {
     bucketRefs.value[index] = el;
   }
 };
