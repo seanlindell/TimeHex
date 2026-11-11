@@ -1,0 +1,42 @@
+# Weekly dependency updates. Minor and patch updates arrive as one grouped pull
+# request per ecosystem; a major update arrives as a pull request of its own,
+# so it can be read and tested on its own.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Covers every workflow in .github/workflows, the iOS one included.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      docker-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # The Node major is set by .node-version, which CI reads. Move the
+      # Dockerfile's base image, .node-version and the engines field together,
+      # by hand, so CI and the image never run different majors.
+      - dependency-name: node
+        update-types:
+          - version-update:semver-major

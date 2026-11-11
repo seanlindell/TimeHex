@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 pnpm dev              # Start dev server (http://localhost:3000)
 pnpm ssl-dev          # Dev server with HTTPS (required for Safari cookie support)
 pnpm build            # Production build
-pnpm lint             # ESLint check
+pnpm lint             # ESLint check (fails on any warning)
 pnpm lint:fix         # ESLint auto-fix
 pnpm typecheck        # Type-check the whole app (nuxt typecheck / vue-tsc)
 pnpm test             # Run the Vitest suite once
