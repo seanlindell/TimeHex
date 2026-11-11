@@ -30,7 +30,11 @@ pnpm db:audit             # Report bucket/tag/goal rows that break the validatio
 app into a runtime image holding only `.output/`, `drizzle/` and
 `THIRD_PARTY_NOTICES.md`, and
 `docker-compose.yml` runs it against a `postgres:17-alpine` service, wired to
-`.env` (see the README, *Self-hosting with Docker Compose*).
+`.env` (see the README, *Self-hosting with Docker Compose*). The image's
+`HEALTHCHECK` calls `GET /api/health` (`HealthService`): 200 once the boot-time
+migrations have finished and the database answers `SELECT 1`, 503 otherwise.
+It is public and rate-limit-free by design, so keep it answering a fixed status
+word and nothing else.
 
 The checks are `pnpm lint`, `pnpm typecheck`, and `pnpm test` (a Vitest suite covering the service layer, under `test/`) — CI runs all three (`.github/workflows/ci.yml`), so run them before considering a change done. When you change a service, update or add its `test/services/*.test.ts` spec.
 

@@ -182,7 +182,8 @@ with Compose v2 (`docker compose`), nothing else.
 
    The first start builds the image (a few minutes), waits for the database
    to be ready, then applies the migrations. `docker compose logs -f app`
-   shows the progress.
+   shows the progress, and `docker compose ps` shows the app as `healthy`
+   once it is ready to serve.
 
 4. Open `http://localhost:3000/signup` and create the first account. As in
    any fresh instance, the first signup is accepted even with
@@ -194,6 +195,13 @@ To update, pull and rebuild — pending migrations are applied on boot:
 git pull
 docker compose up -d --build
 ```
+
+The image's `HEALTHCHECK` calls `GET /api/health`, which answers `200`
+once the migrations have run and the database answers a trivial query, and
+`503` otherwise — so a container that has lost its database shows as
+`unhealthy` in `docker compose ps`. The route needs no authentication and
+reports nothing but `{"Status":"ok"}` or `{"Status":"unavailable"}`, so an
+external uptime monitor or a reverse proxy's health check can use it too.
 
 Your data lives in the `pgdata` volume; `docker compose down` keeps it and
 `docker compose down -v` deletes it. The database is not published on a host

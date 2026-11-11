@@ -41,4 +41,12 @@ USER node
 
 EXPOSE 3000
 
+# /api/health answers 200 only once the boot-time migrations have finished and
+# the database answers `SELECT 1`, so a container that has lost PostgreSQL
+# shows as unhealthy rather than as one that "started fine". The image has no
+# curl; Node makes the request. The start period covers the migrations, which
+# replay the whole chain on a fresh database; failures inside it don't count.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:'+(process.env.NITRO_PORT||process.env.PORT||3000)+'/api/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+
 CMD ["node", ".output/server/index.mjs"]
