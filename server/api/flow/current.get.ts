@@ -30,10 +30,10 @@ defineRouteMeta({
 								},
 								Duration: {
 									type: [
-										"integer",
+										"number",
 										"null",
 									],
-									description: "Seconds elapsed since start",
+									description: "Seconds elapsed since start, with a fractional part",
 								},
 								Description: {
 									type: [
