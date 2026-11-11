@@ -2,7 +2,7 @@
 	<div v-if="!loading" class="m-4">
 		<h1 class="text-2xl mb-4">Entry Query</h1>
 
-		<UButton size="xl" class="cursor-pointer mb-6" icon="i-lucide-circle-plus" @click="navigateTo('/entry')">Create Manual Entry</UButton>
+		<UButton size="xl" class="cursor-pointer mb-6" icon="i-lucide-circle-plus" @click="() => { navigateTo('/entry') }">Create Manual Entry</UButton>
 
 		<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 			<div class="flex flex-wrap gap-10">

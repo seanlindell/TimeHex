@@ -21,17 +21,21 @@ export default defineOAuthGoogleEventHandler({
 
     const userService = event.context.container.resolve("userService");
     const currentLoggedInUser = await authorizeRequest(event).catch(() => null);
-    const queryState = getQuery(event).state;
-    const callbackState = typeof queryState === "string" && queryState.length > 0 ? queryState : null;
+    // nuxt-auth-utils validates its own OAuth state before invoking onSuccess.
+    // Our cookies identify intent, not the provider's independently generated
+    // state. Any link artifact must stay on the link path, never sign in.
     const expectedLinkState = getCookie(event, "google_link_state") ?? null;
     const linkUserToken = getCookie(event, "google_link_user") ?? null;
     const expectedSigninState = getCookie(event, "google_signin_state") ?? null;
-    const validLinkState = callbackState != null && callbackState === expectedLinkState;
-    const validSigninState = callbackState != null && callbackState === expectedSigninState;
+    const linkAttempt = expectedLinkState != null || linkUserToken != null;
+    deleteCookie(event, "google_link_state", { path: "/" });
+    deleteCookie(event, "google_link_user", { path: "/" });
+    deleteCookie(event, "google_signin_state", { path: "/" });
 
-    if (validLinkState) {
-      deleteCookie(event, "google_link_state", { path: "/" });
-      deleteCookie(event, "google_link_user", { path: "/" });
+    if (linkAttempt) {
+      if (!expectedLinkState || !linkUserToken || expectedSigninState != null) {
+        return sendRedirect(event, "/settings?autherror=Google link attempt expired, please try again");
+      }
 
       const appleAuthService = event.context.container.resolve("appleAuthService");
       const linkUserId = linkUserToken == null
@@ -53,13 +57,11 @@ export default defineOAuthGoogleEventHandler({
         : sendRedirect(event, `/settings?autherror=${encodeURIComponent(LINK_CONFLICT_MESSAGE)}`);
     }
 
-    if (!validSigninState) {
+    if (!expectedSigninState) {
       return currentLoggedInUser == null
         ? sendRedirect(event, "/login?error=google_oauth_failed")
         : sendRedirect(event, "/settings?autherror=Google link attempt expired, please try again");
     }
-
-    deleteCookie(event, "google_signin_state", { path: "/" });
 
     const loginOutcome = await userService.findOrCreateGoogleUser(
       identity,

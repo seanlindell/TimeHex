@@ -1,8 +1,8 @@
 import { assertAccountNotSuspended } from "~/utils/authorizeRequest";
 
 // Starts a Google account-link flow from a same-site, authenticated request.
-// The random state cookie is checked on Google's callback so a code obtained
-// in an attacker's browser cannot be linked through a victim's ambient session.
+// nuxt-auth-utils validates OAuth CSRF state. Our cookies record link intent
+// and bind that intent to the authenticated account via a signed token.
 //
 // Session-only, so like `auth/applelink` and `user/newApiKey` it bypasses
 // `authorizeRequest` and applies the suspension gate itself.
@@ -20,6 +20,7 @@ export default defineEventHandler(async (event) => {
         return sendRedirect(event, "/settings?autherror=Google link could not be started");
     }
 
+    deleteCookie(event, "google_signin_state", { path: "/" });
     const state = crypto.randomUUID();
     setCookie(event, "google_link_state", state, {
         httpOnly: true,
@@ -38,5 +39,5 @@ export default defineEventHandler(async (event) => {
         path: "/",
     });
 
-    return sendRedirect(event, `/api/auth/google?state=${encodeURIComponent(state)}`);
+    return sendRedirect(event, "/api/auth/google");
 });

@@ -2,10 +2,12 @@
 	<div class="flex gap-2 flex-wrap justify-center">
 		<div v-for="goal in goals" :key="goal.Id">
 
-			<NuxtLink :to="`/goal/${goal.Id}`" :style="{ borderColor: goal.Color }" class="block md:p-2 rounded-xl border-4 md:m-3 cursor-pointer hover:bg-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :aria-label="`Edit goal ${goal.Name}${goal.Favorite ? ' (favorite)' : ''}`">
+			<NuxtLink :to="`/goal/${goal.Id}`" :style="{ borderColor: goal.Color }" class="block md:p-2 rounded-xl border-4 md:m-3 cursor-pointer hover:bg-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :aria-label="`Edit goal ${goal.Code} ${goal.Name}${goal.Favorite ? ' (favorite)' : ''}`">
 				<div class="flex items-center justify-between gap-1">
 					<div class="flex flex-col gap-2 p-3 md:min-w-40 min-w-27">
 						<div class="md:text-5xl text-2xl font-bold text-center" :style="'color: ' + goal.Color">{{ goal.Code }}</div>
+						<!-- A real space, so the text reads "CODE Name" like the aria-label (WCAG 2.5.3, axe label-content-name-mismatch). A flex column does not render it. -->
+						{{ " " }}
 						<div class="lg:text-2xl md:text-xl text-sm font-bold text-center">{{ goal.Name }}</div>
 					</div>
 

@@ -9,7 +9,7 @@
 					color="neutral"
 					variant="outline"
 					class="cursor-pointer"
-					@click="pickerOpen = true"
+					@click="() => { pickerOpen = true }"
 				>
 					Add widget
 				</UButton>

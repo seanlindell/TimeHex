@@ -12,7 +12,7 @@
 							color="neutral"
 							variant="outline"
 							class="cursor-pointer"
-							@click="splitPoint = now - minutes * 60"
+							@click="() => { splitPoint = now - minutes * 60 }"
 						>{{ minutes }}m ago</UButton>
 					</div>
 				</UFormField>

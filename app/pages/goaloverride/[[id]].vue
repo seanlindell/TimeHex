@@ -33,14 +33,14 @@
 								<div class="flex gap-1 items-center">
 									<div class="font-bold text-center">Min:</div>
 									<InputDuration v-if="formState.minimum !== null" v-model="formState.minimum" type="number" />
-									<UButton v-if="formState.minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a minimum" @click="(formState.minimum = 0)" />
-									<UButton v-if="formState.minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the minimum" @click="(formState.minimum = null)" />
+									<UButton v-if="formState.minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a minimum" @click="() => { formState.minimum = 0 }" />
+									<UButton v-if="formState.minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the minimum" @click="() => { formState.minimum = null }" />
 								</div>
 								<div class="flex gap-1 items-center">
 									<div class="font-bold text-center">Max:</div>
 									<InputDuration v-if="formState.maximum !== null" v-model="formState.maximum" type="number" />
-									<UButton v-if="formState.maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a maximum" @click="(formState.maximum = 0)" />
-									<UButton v-if="formState.maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the maximum" @click="(formState.maximum = null)" />
+									<UButton v-if="formState.maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a maximum" @click="() => { formState.maximum = 0 }" />
+									<UButton v-if="formState.maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the maximum" @click="() => { formState.maximum = null }" />
 								</div>
 							</div>
 						</UFormField>

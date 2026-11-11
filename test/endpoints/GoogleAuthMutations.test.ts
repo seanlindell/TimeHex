@@ -4,6 +4,7 @@ const authorizeRequest = vi.fn();
 const requireUserSession = vi.fn();
 const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const setCookie = vi.fn();
+const deleteCookie = vi.fn();
 const isGoogleOAuthConfigured = vi.fn();
 
 // `googlelink` gained the named suspension gate; these tests are about the
@@ -17,6 +18,7 @@ vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
 vi.stubGlobal("requireUserSession", requireUserSession);
 vi.stubGlobal("sendRedirect", sendRedirect);
 vi.stubGlobal("setCookie", setCookie);
+vi.stubGlobal("deleteCookie", deleteCookie);
 vi.stubGlobal("isGoogleOAuthConfigured", isGoogleOAuthConfigured);
 
 const googleLinkHandler = (await import("~~/server/api/auth/googlelink.get")).default as unknown as (
@@ -41,13 +43,12 @@ describe("Google auth state-changing endpoints", () => {
 		const event = { context: { container: { resolve: () => appleAuthService } } };
 
 		const redirect = await googleLinkHandler(event);
-		const state = new URL(redirect, "https://timehex.example").searchParams.get("state");
-
-		expect(state).toBeTruthy();
+		expect(deleteCookie).toHaveBeenCalledWith(event, "google_signin_state", { path: "/" });
+		expect(redirect).toBe("/api/auth/google");
 		expect(setCookie).toHaveBeenCalledWith(
 			expect.anything(),
 			"google_link_state",
-			state,
+			expect.any(String),
 			expect.objectContaining({ httpOnly: true, sameSite: "lax", maxAge: 600 }),
 		);
 		expect(setCookie).toHaveBeenCalledWith(
@@ -62,13 +63,13 @@ describe("Google auth state-changing endpoints", () => {
 		isGoogleOAuthConfigured.mockReturnValue(true);
 
 		const redirect = await googleStartHandler({});
-		const state = new URL(redirect, "https://timehex.example").searchParams.get("state");
-
-		expect(state).toBeTruthy();
+		expect(deleteCookie).toHaveBeenCalledWith({}, "google_link_state", { path: "/" });
+		expect(deleteCookie).toHaveBeenCalledWith({}, "google_link_user", { path: "/" });
+		expect(redirect).toBe("/api/auth/google");
 		expect(setCookie).toHaveBeenCalledWith(
 			expect.anything(),
 			"google_signin_state",
-			state,
+			expect.any(String),
 			expect.objectContaining({ httpOnly: true, sameSite: "lax", maxAge: 600, path: "/" }),
 		);
 	});

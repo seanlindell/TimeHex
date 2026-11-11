@@ -1,11 +1,11 @@
-// Starts a Google sign-in/sign-up flow with an OAuth state cookie. Requiring
-// the same random value on the callback prevents an authorization code created
-// in an attacker's browser from signing a victim into the attacker's account.
+// nuxt-auth-utils owns OAuth CSRF state; this cookie records sign-in intent.
 export default defineEventHandler(async (event) => {
     if (!isGoogleOAuthConfigured()) {
         return sendRedirect(event, "/login?error=google_oauth_failed");
     }
 
+    deleteCookie(event, "google_link_state", { path: "/" });
+    deleteCookie(event, "google_link_user", { path: "/" });
     const state = crypto.randomUUID();
     setCookie(event, "google_signin_state", state, {
         httpOnly: true,
@@ -15,5 +15,5 @@ export default defineEventHandler(async (event) => {
         path: "/",
     });
 
-    return sendRedirect(event, `/api/auth/google?state=${encodeURIComponent(state)}`);
+    return sendRedirect(event, "/api/auth/google");
 });

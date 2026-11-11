@@ -11,7 +11,7 @@
 				<div class="flex justify-center gap-3 mb-6">
 					<h2 class="text-4xl font-bold">Login</h2>
 				</div>
-				<form class="flex flex-col gap-2" novalidate @submit.prevent="login">
+				<form method="post" class="flex flex-col gap-2" novalidate @submit.prevent="login">
 					<UFormField label="Email" name="email">
 						<UInput v-model="email" class="block w-full" type="email" autocomplete="email" />
 					</UFormField>
