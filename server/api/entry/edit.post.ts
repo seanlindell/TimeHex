@@ -1,6 +1,68 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
+defineRouteMeta({
+	openAPI: {
+		tags: [
+			"Entries",
+		],
+		summary: "Edit an entry",
+		description: "Omitted fields keep their existing values. `newTags` replaces all existing tags on the entry.",
+		requestBody: {
+			required: true,
+			content: {
+				"application/json": {
+					schema: {
+						type: "object",
+						required: [
+							"id",
+							"newTags",
+						],
+						properties: {
+							id: {
+								type: "integer",
+							},
+							description: {
+								type: "string",
+							},
+							timeBucketId: {
+								type: "integer",
+							},
+							startTime: {
+								type: "integer",
+								description: "Unix timestamp (seconds); the resulting start must stay before the resulting end",
+							},
+							endTime: {
+								type: "integer",
+								description: "Unix timestamp (seconds)",
+							},
+							newTags: {
+								type: "array",
+								items: {
+									type: "integer",
+								},
+								description: "Tag IDs; replaces all existing tags",
+							},
+						},
+					},
+				},
+			},
+		},
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							$ref: "#/components/schemas/ActionResult",
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { id, description, timeBucketId, startTime, endTime, newTags } = await readBody(event);

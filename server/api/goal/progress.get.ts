@@ -1,5 +1,86 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 
+defineRouteMeta({
+	openAPI: {
+		tags: [
+			"Goals",
+		],
+		summary: "Get today's goal progress",
+		description: "Returns all active goals with today's accumulated duration and status, bounded to the current day in your timezone setting — entries dated in the future do not count towards it. Includes the running flow in totals, counting only the part of it that falls inside today.",
+		responses: {
+			200: {
+				description: "OK",
+				content: {
+					"application/json": {
+						schema: {
+							type: "array",
+							items: {
+								type: "object",
+								properties: {
+									GoalId: {
+										type: "integer",
+									},
+									Name: {
+										type: "string",
+									},
+									Code: {
+										type: "string",
+									},
+									Color: {
+										type: "string",
+									},
+									Min: {
+										type: [
+											"integer",
+											"null",
+										],
+										description: "Minimum duration in seconds",
+									},
+									Max: {
+										type: [
+											"integer",
+											"null",
+										],
+										description: "Maximum duration in seconds",
+									},
+									Status: {
+										type: "string",
+										description: "\"complete\" | \"incomplete\" | \"over\"",
+									},
+									Duration: {
+										type: "integer",
+										description: "Total seconds logged today",
+									},
+									FormattedDuration: {
+										type: "string",
+									},
+									OverrideId: {
+										type: [
+											"integer",
+											"null",
+										],
+										description: "Set when a goal override applies today",
+									},
+									OverrideReason: {
+										type: [
+											"string",
+											"null",
+										],
+									},
+									GoalAddedUpdated: {
+										type: "boolean",
+										description: "True when the goal was added or updated today",
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 

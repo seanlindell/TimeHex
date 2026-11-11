@@ -1,6 +1,62 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
+defineRouteMeta({
+	openAPI: {
+		tags: [
+			"Flow",
+		],
+		summary: "Replace the current flow without saving it",
+		description: "Updates the current flow in-place — the previous flow is discarded, not saved as an entry. When `newTags` is provided, all existing flow tags are replaced with it; an empty list clears them, and an omitted field leaves them unchanged.",
+		requestBody: {
+			required: true,
+			content: {
+				"application/json": {
+					schema: {
+						type: "object",
+						properties: {
+							timeBucketId: {
+								type: "integer",
+								description: "Required if code is omitted",
+							},
+							code: {
+								type: "string",
+								description: "Bucket code; required if timeBucketId is omitted",
+							},
+							description: {
+								type: "string",
+							},
+							startTime: {
+								type: "integer",
+								description: "Unix timestamp (seconds); must not be in the future",
+							},
+							newTags: {
+								type: "array",
+								items: {
+									type: "integer",
+								},
+								description: "Replaces all existing flow tags when provided",
+							},
+						},
+					},
+				},
+			},
+		},
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							$ref: "#/components/schemas/ActionResult",
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { timeBucketId, description, startTime, code, newTags } = await readBody(event);
