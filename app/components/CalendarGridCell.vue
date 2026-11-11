@@ -4,7 +4,7 @@
   </div>
   <div v-if="dayRecord?.totalPercentage != null" class="flex flex-col justify-center items-center gap-2">
     <DayCompletion :percentage="dayRecord.totalPercentage" :variant="variant" class="self-stretch" />
-    <template v-for="goal in dayRecord.goalStatuses" :key="goal.name ?? undefined">
+    <template v-for="goal in dayRecord.goalStatuses" :key="goal.goalId ?? undefined">
       <span class="text-xs font-bold" :style="'color: ' + goal.color">
         {{ goal.code }} - {{ formatDuration(goal.duration) }}: {{ getGoalStatus(goal) }}
         <UTooltip v-if="goal.overrideId != null || goal.goalAddedUpdated" :text="getAsteriskTooltip(goal)">
