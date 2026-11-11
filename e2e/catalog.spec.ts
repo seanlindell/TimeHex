@@ -15,8 +15,8 @@ test.describe("buckets", () => {
 		await page.getByRole("link", { name: "Create bucket" }).click();
 		await expect(page.getByText("Create Bucket")).toBeVisible();
 
-		await page.getByLabel("Name").fill(`Bucket ${suffix}`);
-		await page.getByLabel("Code").fill(code);
+		await page.getByLabel("Name", { exact: true }).fill(`Bucket ${suffix}`);
+		await page.getByLabel("Code", { exact: true }).fill(code);
 		await page.getByRole("button", { name: "Random Color" }).click();
 		await page.getByRole("button", { name: "Save" }).click();
 
@@ -27,8 +27,8 @@ test.describe("buckets", () => {
 
 		await card.click();
 		await expect(page.getByText("Edit Bucket")).toBeVisible();
-		await expect(page.getByLabel("Code")).toHaveValue(code);
-		await page.getByLabel("Name").fill(`Renamed ${suffix}`);
+		await expect(page.getByLabel("Code", { exact: true })).toHaveValue(code);
+		await page.getByLabel("Name", { exact: true }).fill(`Renamed ${suffix}`);
 		await page.getByRole("button", { name: "Save" }).click();
 
 		await page.waitForURL("**/buckets");
@@ -40,8 +40,8 @@ test.describe("buckets", () => {
 		await nav.open("/buckets");
 		await page.getByRole("link", { name: "Create bucket" }).click();
 
-		await page.getByLabel("Name").fill(`Bucket ${uniqueSuffix()}`);
-		await page.getByLabel("Code").fill("no");
+		await page.getByLabel("Name", { exact: true }).fill(`Bucket ${uniqueSuffix()}`);
+		await page.getByLabel("Code", { exact: true }).fill("no");
 		await page.getByRole("button", { name: "Save" }).click();
 
 		// Same rule, same words, as the server would use.
@@ -60,15 +60,15 @@ test.describe("tags", () => {
 		await page.getByRole("link", { name: "Create tag" }).click();
 		await expect(page.getByText("Create Tag")).toBeVisible();
 
-		await page.getByLabel("Name").fill(`Tag ${suffix}`);
-		await page.getByLabel("Code").fill(code);
+		await page.getByLabel("Name", { exact: true }).fill(`Tag ${suffix}`);
+		await page.getByLabel("Code", { exact: true }).fill(code);
 		await page.getByRole("button", { name: "Random Color" }).click();
 		await page.getByRole("button", { name: "Save" }).click();
 
 		await page.waitForURL("**/tags");
 		await page.getByText(code, { exact: true }).click();
 		await expect(page.getByText("Edit Tag")).toBeVisible();
-		await page.getByLabel("Name").fill(`Renamed ${suffix}`);
+		await page.getByLabel("Name", { exact: true }).fill(`Renamed ${suffix}`);
 		await page.getByRole("button", { name: "Save" }).click();
 
 		await page.waitForURL("**/tags");
@@ -87,8 +87,8 @@ test.describe("goals", () => {
 		await page.getByRole("link", { name: "Create goal" }).click();
 		await expect(page.getByText("Create Goal")).toBeVisible();
 
-		await page.getByLabel("Goal Name").fill(`Goal ${suffix}`);
-		await page.getByLabel("Code").fill(code);
+		await page.getByLabel("Goal Name", { exact: true }).fill(`Goal ${suffix}`);
+		await page.getByLabel("Code", { exact: true }).fill(code);
 		await page.getByRole("button", { name: "Random Color" }).click();
 		await page.getByRole("radio", { name: "Goal for all days" }).check();
 
@@ -103,8 +103,8 @@ test.describe("goals", () => {
 		await page.waitForURL("**/goals");
 		await page.getByText(code, { exact: true }).click();
 		await expect(page.getByText("Edit Goal")).toBeVisible();
-		await expect(page.getByLabel("Goal Name")).toHaveValue(`Goal ${suffix}`);
-		await page.getByLabel("Goal Name").fill(`Renamed ${suffix}`);
+		await expect(page.getByLabel("Goal Name", { exact: true })).toHaveValue(`Goal ${suffix}`);
+		await page.getByLabel("Goal Name", { exact: true }).fill(`Renamed ${suffix}`);
 		await page.getByRole("checkbox", { name: "Favorite" }).check();
 		await page.getByRole("button", { name: "Save" }).click();
 
