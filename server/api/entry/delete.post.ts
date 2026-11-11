@@ -7,6 +7,7 @@ defineRouteMeta({
 			"Entries",
 		],
 		summary: "Delete an entry",
+		description: "Returns `null` rather than an ActionResult when `id` is missing or not a positive number.",
 		requestBody: {
 			required: true,
 			content: {
@@ -19,11 +20,22 @@ defineRouteMeta({
 		},
 		responses: {
 			200: {
-				description: "An ActionResult; check Success.",
+				description: "An ActionResult; check Success. A body of null when id is not a positive number.",
 				content: {
 					"application/json": {
 						schema: {
-							$ref: "#/components/schemas/ActionResult",
+							type: [
+								"object",
+								"null",
+							],
+							oneOf: [
+								{
+									$ref: "#/components/schemas/ActionResult",
+								},
+								{
+									type: "null",
+								},
+							],
 						},
 					},
 				},
