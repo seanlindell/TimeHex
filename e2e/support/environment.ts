@@ -72,8 +72,8 @@ async function logTail(logFile: string, lines = 40): Promise<string> {
 }
 
 /**
- * Polls the public signup probe until the server answers. That the answer is
- * `Enabled: true` is also the check that `SIGNUPS_ENABLED` reached the process,
+ * Waits for the health probe to confirm migrations and database readiness.
+ * Then `Enabled: true` on the signup probe checks that `SIGNUPS_ENABLED` reached the process,
  * without which no test can create an account.
  */
 async function waitUntilReady(baseUrl: string, child: ChildProcess, logFile: string): Promise<void> {
@@ -87,8 +87,11 @@ async function waitUntilReady(baseUrl: string, child: ChildProcess, logFile: str
 		}
 
 		try {
-			const response = await fetch(`${baseUrl}/api/auth/signup`);
-			if (response.ok) {
+			const health = await fetch(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(4000) });
+			const response = health.ok
+				? await fetch(`${baseUrl}/api/auth/signup`, { signal: AbortSignal.timeout(4000) })
+				: null;
+			if (response?.ok) {
 				const body = (await response.json()) as { Enabled?: boolean };
 				if (body.Enabled === true) {
 					return;
@@ -99,7 +102,7 @@ async function waitUntilReady(baseUrl: string, child: ChildProcess, logFile: str
 			if (error instanceof Error && error.message.startsWith("[e2e]")) {
 				throw error;
 			}
-			// Not listening yet.
+			// Not listening or ready yet.
 		}
 
 		await sleep(250);
