@@ -23,7 +23,7 @@
 						<ULink block class="cursor-pointer" to="/login">Back to sign in</ULink>
 					</div>
 				</div>
-				<form method="post" v-else class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
+				<form v-else method="post" class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
 					<UFormField label="Email" name="email">
 						<UInput v-model="email" class="w-full" type="email" autocomplete="email" />
 					</UFormField>
