@@ -324,13 +324,13 @@ struct SessionStoreSignOutTests {
 
 // MARK: - Test seam
 
+@MainActor
 extension SessionStore {
     /// Builds a store whose client is backed by `StubURLProtocol`.
     ///
     /// The stub registration outlives the initializer, which is fine for a test
     /// process: each `SessionStore` gets its own token, so parallel suites can't
     /// cross-talk.
-    @MainActor
     convenience init(
         tokenStore: any DeviceTokenStoring,
         serverSelection: ServerSelection = ServerSelection(),

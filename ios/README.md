@@ -34,6 +34,8 @@ xcodebuild -project TimeHex.xcodeproj -scheme TimeHex \
 
 Configs live in this directory (`.swiftlint.yml`, `.swiftformat`). Neither tool is wired into the Xcode build, so builds don't depend on having them installed; CI runs them on iOS pull requests.
 
+CI pins SwiftFormat to one release (`SWIFTFORMAT_VERSION` in `.github/workflows/ios-ci.yml`), because each release adds rules that fail on code the previous one accepted. Format with that same version — `swiftformat --version` should match — or CI may disagree with your machine. The workflow says how to move the pin.
+
 ```bash
 brew install swiftlint swiftformat
 cd ios
