@@ -119,10 +119,9 @@ function typeText(
 				: [schema.type];
 
 	if (schema.enum != null) {
-		const values = schema.enum.map((value) => JSON.stringify(value));
-		if (types.includes("null") && !schema.enum.includes(null))
-			values.push("null");
-		return values.join(" | ");
+		// Shown as declared: an enum without null does not accept null, whatever
+		// `type` says (routeMeta.test.ts refuses that combination).
+		return schema.enum.map((value) => JSON.stringify(value)).join(" | ");
 	}
 
 	if (types.length === 0) {

@@ -80,6 +80,33 @@ describe("route metadata", () => {
 		}
 	});
 
+	it("never pairs a nullable type with an enum that leaves null out", () => {
+		// In OpenAPI 3.1 `enum` constrains the value on its own, so
+		// `{ type: ["string", "null"], enum: ["a"] }` rejects null. Nitro drops
+		// `null` from arrays, so the nullable form is a `oneOf` with a null branch.
+		const offenders: string[] = [];
+		const visit = (value: unknown, where: string): void => {
+			if (Array.isArray(value))
+				return value.forEach((child, index) =>
+					visit(child, `${where}[${index}]`),
+				);
+			if (value == null || typeof value !== "object") return;
+			const schema = value as { type?: unknown; enum?: unknown[] };
+			if (
+				Array.isArray(schema.type) &&
+				schema.type.includes("null") &&
+				Array.isArray(schema.enum) &&
+				!schema.enum.includes(null)
+			) {
+				offenders.push(where);
+			}
+			for (const [key, child] of Object.entries(value))
+				visit(child, `${where}.${key}`);
+		};
+		for (const file of publicFiles) visit(extractRouteMeta(file), file.file);
+		expect(offenders).toEqual([]);
+	});
+
 	it("builds a spec whose every $ref resolves", () => {
 		const spec = buildPublicApiSpec(handlersFromRouteFiles());
 		const operations = Object.values(spec.paths).flatMap((methods) =>

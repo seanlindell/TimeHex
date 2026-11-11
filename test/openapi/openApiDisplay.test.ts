@@ -71,9 +71,12 @@ describe("schemaToShape", () => {
 		expect(schemaToShape(spec, { $ref: "#/components/schemas/Kind" })).toBe(
 			'"a" | "b"',
 		);
-		expect(schemaToShape(spec, { type: ["string", "null"], enum: ["x"] })).toBe(
-			'"x" | null',
-		);
+		expect(
+			schemaToShape(spec, {
+				type: ["string", "null"],
+				oneOf: [{ type: "string", enum: ["x"] }, { type: "null" }],
+			}),
+		).toBe('"x" | null');
 		expect(
 			schemaToShape(spec, {
 				type: "array",

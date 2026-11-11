@@ -15,17 +15,26 @@ defineRouteMeta({
 						schema: {
 							type: "object",
 							properties: {
+								// Nitro drops `null` from arrays, so a nullable enum is a `oneOf`.
 								Status: {
 									type: [
 										"string",
 										"null",
 									],
-									enum: [
-										"trialing",
-										"active",
-										"past_due",
-										"paused",
-										"canceled",
+									oneOf: [
+										{
+											type: "string",
+											enum: [
+												"trialing",
+												"active",
+												"past_due",
+												"paused",
+												"canceled",
+											],
+										},
+										{
+											type: "null",
+										},
 									],
 									description: "null = never subscribed",
 								},
