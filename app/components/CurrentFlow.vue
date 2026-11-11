@@ -30,7 +30,7 @@
 					<UButton color="error" icon="i-lucide-circle-stop" class="cursor-pointer" aria-label="Stop timer" :loading="pending" @click="stopFlow">
 						<span class="hidden md:inline">Stop</span>
 					</UButton>
-					<UButton color="neutral" variant="subtle" icon="i-lucide-arrow-left-right" class="cursor-pointer" aria-label="Switch bucket" :disabled="pending" @click="startOpen = true">
+					<UButton color="neutral" variant="subtle" icon="i-lucide-arrow-left-right" class="cursor-pointer" aria-label="Switch bucket" :disabled="pending" @click="() => { startOpen = true }">
 						<span class="hidden md:inline">Switch</span>
 					</UButton>
 					<UDropdownMenu :items="moreItems">
@@ -44,7 +44,7 @@
 		</div>
 		<div v-else class="flex gap-3 items-center">
 			<span class="text-muted">Nothing running</span>
-			<UButton icon="i-lucide-play" class="cursor-pointer" @click="startOpen = true">Start</UButton>
+			<UButton icon="i-lucide-play" class="cursor-pointer" @click="() => { startOpen = true }">Start</UButton>
 		</div>
 
 		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags ?? []" :mode="data?.Id != null ? 'switch' : 'start'" @saved="refreshAll" />

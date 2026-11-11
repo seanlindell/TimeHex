@@ -353,6 +353,10 @@ The flow is **endpoint → service → repository → db**:
   `@click`. Navigation is a link, an action is a button. The title above a
   `UCollapsible` is `CollapsibleTitle`, which renders a button with
   `aria-expanded` inside the heading.
+- An `aria-label` on a control that also shows text contains that text, in
+  order (WCAG 2.5.3, axe `label-content-name-mismatch`): the catalog cards
+  read `Edit bucket <Code> <Name>`. axe joins stacked block elements with no
+  space, so the cards put a `{{ " " }}` between the code and the name.
 - Icon-only controls carry an `aria-label`; decorative icons and inline SVGs
   carry `aria-hidden="true"`.
 - Form fields sit in a `UFormField` with a `label` (auth screens included),

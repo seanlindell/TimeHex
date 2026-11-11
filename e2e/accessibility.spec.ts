@@ -166,7 +166,7 @@ test.describe("signed in", () => {
 		// the sidebar link halfway through its colour transition.
 		await nav.open("/dashboard");
 		await nav.to("Buckets");
-		await expect(page.getByRole("link", { name: `Edit bucket Bucket ${suffix}` })).toBeVisible();
+		await expect(page.getByRole("link", { name: `Edit bucket ${bucket.Code} Bucket ${suffix}` })).toBeVisible();
 		await expectNoViolations(page, "/buckets");
 		await nav.to("Goals");
 		await expect(page.getByRole("heading", { level: 1, name: "Goals" })).toBeAttached();
@@ -237,11 +237,11 @@ test.describe("signed in", () => {
 
 	test("the catalog cards and the calendar are links a keyboard can follow", async ({ page, nav, api }) => {
 		const suffix = uniqueSuffix();
-		await api.createBucket({ name: `Bucket ${suffix}` });
+		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });
 
 		await nav.open("/dashboard");
 		await nav.to("Buckets");
-		const card = page.getByRole("link", { name: `Edit bucket Bucket ${suffix}` });
+		const card = page.getByRole("link", { name: `Edit bucket ${bucket.Code} Bucket ${suffix}` });
 		await card.focus();
 		await page.keyboard.press("Enter");
 		await expect(page.getByRole("heading", { level: 1, name: "Edit Bucket" })).toBeVisible();
