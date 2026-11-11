@@ -11,7 +11,7 @@
 				<div class="flex justify-center gap-3 mb-6">
 					<h2 class="text-4xl font-bold">Reset Password</h2>
 				</div>
-				<form class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
+				<form method="post" class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
 					<UFormField label="New Password" name="password">
 						<UInput v-model="password" class="w-full" type="password" autocomplete="new-password" />
 					</UFormField>
