@@ -9,6 +9,18 @@ import pg from "pg";
 const MIGRATION_LOCK_ID = 827364501;
 
 /**
+ * Set once `runMigrations` has finished in this process. Nitro starts the
+ * server without waiting for its async plugins, so `/api/health` reads this to
+ * stay unhealthy while the boot-time migrations are still running.
+ */
+let migrationsApplied = false;
+
+/** Whether `runMigrations` has completed successfully in this process. */
+export function haveMigrationsBeenApplied(): boolean {
+	return migrationsApplied;
+}
+
+/**
  * A connection that repeats what the server says while migrating.
  *
  * A migration that has to clean data up before it can add a constraint says
@@ -52,6 +64,7 @@ export async function runMigrations(): Promise<void> {
 	try {
 		await lockConnection.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
 		await migrate(drizzle(migrationConnection), { migrationsFolder: "./drizzle" });
+		migrationsApplied = true;
 	} finally {
 		await migrationConnection.end();
 		// Closing the session releases the lock, including if migrating threw.

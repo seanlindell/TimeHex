@@ -12,6 +12,7 @@ import type { IGoalRepository } from "~~/app/utils/server/repositories/interface
 import type { IGoalOverrideRepository } from "~~/app/utils/server/repositories/interfaces/IGoalOverrideRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
+import type { IHealthRepository } from "~~/app/utils/server/repositories/interfaces/IHealthRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
@@ -203,6 +204,13 @@ export function mockTagRepository(): ITagRepository {
 		deleteEntryTagsByUserId: vi.fn(),
 		deleteFlowTagsByUserId: vi.fn(),
 		deleteTagsByUserId: vi.fn(),
+	};
+}
+
+export function mockHealthRepository(): IHealthRepository {
+	return {
+		ping: vi.fn(),
+		haveMigrationsBeenApplied: vi.fn(),
 	};
 }
 
