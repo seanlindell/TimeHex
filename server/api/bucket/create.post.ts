@@ -1,6 +1,57 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
+defineRouteMeta({
+	openAPI: {
+		tags: [
+			"Buckets",
+		],
+		summary: "Create a bucket",
+		description: "On a rejected value, `Message` says which field was wrong.",
+		requestBody: {
+			required: true,
+			content: {
+				"application/json": {
+					schema: {
+						type: "object",
+						required: [
+							"name",
+							"code",
+							"color",
+						],
+						properties: {
+							name: {
+								type: "string",
+								description: "1-255 characters",
+							},
+							code: {
+								type: "string",
+								description: "3-4 letters or digits",
+							},
+							color: {
+								type: "string",
+								description: "Hex: #rgb or #rrggbb",
+							},
+						},
+					},
+				},
+			},
+		},
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							$ref: "#/components/schemas/ActionResult",
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { name, code, color } = await readBody(event);

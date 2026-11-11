@@ -33,6 +33,14 @@ export default defineNuxtConfig({
 		clientBundle: { scan: true },
 		fallbackToApi: false,
 	},
+	nitro: {
+		// Turns on Nitro's build-time extraction of `defineRouteMeta({ openAPI })`.
+		// `openAPI.production` stays unset on purpose: Nitro's own `/_openapi.json`
+		// lists every route, internal ones included, so it is dev-only here. The
+		// public spec is `server/routes/openapi.json.get.ts`, which keeps only the
+		// routes that describe themselves (`server/utils/publicApiSpec.ts`).
+		experimental: { openAPI: true },
+	},
 	routeRules: {
 		// The Custom Query page became Entry Query; keep old bookmarks working.
 		"/customquery": { redirect: "/entryquery" },

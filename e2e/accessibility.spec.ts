@@ -86,6 +86,13 @@ test.describe("signed out", () => {
 		await nav.open("/forgotpassword");
 		await expectNoViolations(page, "/forgotpassword");
 	});
+
+	test("the API documentation scans clean @mobile", async ({ page, nav }) => {
+		await nav.open("/apidocumentation");
+		await expect(page.getByRole("heading", { level: 1, name: "TimeHex API Documentation" })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 2, name: "Buckets" })).toBeVisible();
+		await expectNoViolations(page, "/apidocumentation");
+	});
 });
 
 test.describe("signed in", () => {

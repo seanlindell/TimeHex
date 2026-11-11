@@ -38,7 +38,7 @@ The web app authenticates with session cookies; a native client should not. Work
 - [x] **Bot mitigation direction** — decided and implemented in #87: **rate limiting + a verification email are the security boundary for every client; Turnstile stays on the web forms only, as an advisory filter.** See the decision note below.
 - [x] **Account deletion endpoint** — App Store guideline 5.1.1(v) requires in-app account deletion for apps with account creation/login. This doesn't exist yet (only API-key deletion). Needs `UserService` support + endpoint; benefits the web app too. (#67)
 - [x] **Manual entry creation endpoint** — `POST /api/entry/create`. Wanted independently of the mobile app: today entries can only be produced by stopping/splitting flows or editing existing ones. Respect the entry-split setting, refresh day records, document it. (#68)
-- [x] **API audit for client completeness** — confirm every roadmap read/write has an endpoint, note response shapes (PascalCase vs legacy) for the Swift models, check error-semantics consistency. Keep `app/pages/apidocumentation.vue` updated for anything added. (#69 — findings below)
+- [x] **API audit for client completeness** — confirm every roadmap read/write has an endpoint, note response shapes (PascalCase vs legacy) for the Swift models, check error-semantics consistency. Document anything added with `defineRouteMeta` (see CLAUDE.md). (#69 — findings below)
 
 ### API audit — gap analysis (2026-07-14, #69)
 
@@ -80,7 +80,7 @@ Two things that can only be checked in production, because dev can't exercise th
 ## Phase 2 — iOS foundation
 
 - [x] **API client**: thin URLSession wrapper; base URL config (dev vs prod); `Authorization` header injection; typed errors (401 → sign-out flow, `403` read-only key message). (#70)
-- [x] **Models**: Swift `Codable` structs mirroring the view/service models. Note the API returns **PascalCase** members (`Id`, `TimeBucketId`, …) and some legacy reporting endpoints (`record/*`, `composite/*`, `watch/percentages`) return older camel/snake shapes — model each endpoint from `apidocumentation.vue`, don't assume one convention. Decode `ActionResult<T>` (`Success`/`Message`/`ResponseObject`) as the envelope for all POSTs. (#71)
+- [x] **Models**: Swift `Codable` structs mirroring the view/service models. Note the API returns **PascalCase** members (`Id`, `TimeBucketId`, …) and some legacy reporting endpoints (`record/*`, `composite/*`, `watch/percentages`) return older camel/snake shapes — model each endpoint from `apidocumentation.vue` (or `/openapi.json`), don't assume one convention. Decode `ActionResult<T>` (`Success`/`Message`/`ResponseObject`) as the envelope for all POSTs. (#71)
 - [x] **Auth/session layer**: Keychain storage for the device token; sign-in screen; sign-out (revoke + clear); launch-time auth state. (#72)
 - [x] **Design system**: colors/typography matching TimeHex branding but with native components (no attempt to clone the web UI); dark mode from day one. (#73)
 - [x] **Timezone semantics**: respect the per-user timezone setting (`user/timezone`) for day boundaries, and surface the mismatch prompt behavior the web has (`TimezoneMismatchPrompt`) when device TZ ≠ account TZ. (#74)
