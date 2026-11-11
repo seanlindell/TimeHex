@@ -1,4 +1,5 @@
 import { expect, test } from "./support/fixtures";
+import { INTERNAL_ROUTE_PREFIXES } from "../server/utils/publicApiSpec";
 import type { OpenApiDocument } from "../shared/types/openApi";
 
 /**
@@ -22,9 +23,7 @@ test.describe("the API documentation", () => {
 		expect(paths).toContain("/api/bucket/{id}");
 		expect(paths).toContain("/api/billing/subscription");
 		for (const path of paths) {
-			expect(path, `${path} is internal`).not.toMatch(
-				/^\/api\/(_|auth\/|email\/|test\/|utilities\/|user\/|billing\/webhook)/,
-			);
+			expect(INTERNAL_ROUTE_PREFIXES.some((prefix) => path.startsWith(prefix)), `${path} is internal`).toBe(false);
 		}
 		expect(spec.paths["/api/bucket/create"]?.post?.summary).toBe(
 			"Create a bucket",
