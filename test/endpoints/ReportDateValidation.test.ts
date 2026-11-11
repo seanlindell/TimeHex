@@ -5,6 +5,7 @@ const getQuery = vi.fn();
 
 vi.mock("~/utils/authorizeRequest", () => ({ default: authorizeRequest }));
 vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
+vi.stubGlobal("defineRouteMeta", () => undefined);
 vi.stubGlobal("getQuery", getQuery);
 
 const daysHandler = (await import("~~/server/api/record/days.get")).default as unknown as (
