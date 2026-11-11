@@ -27,7 +27,8 @@ import type {
  * Routes that are never documented, metadata or not. The `auth`, `email`,
  * `test`, `utilities` and `user` domains are session/account plumbing (see
  * CLAUDE.md); the billing webhook is called by the payment provider, not by
- * API-key clients.
+ * API-key clients. The health probe is operational plumbing for Docker and
+ * monitors, not part of the authenticated application API; README documents it.
  */
 export const INTERNAL_ROUTE_PREFIXES = [
 	"/api/_",
@@ -37,6 +38,7 @@ export const INTERNAL_ROUTE_PREFIXES = [
 	"/api/utilities/",
 	"/api/user/",
 	"/api/billing/webhook",
+	"/api/health",
 ] as const;
 
 /**

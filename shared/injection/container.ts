@@ -14,6 +14,7 @@ import type { ITagRepository } from "../../app/utils/server/repositories/interfa
 import type { ITimezoneRepository } from "../../app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { IUserRepository } from "../../app/utils/server/repositories/interfaces/IUserRepository";
 import type { IDashboardWidgetRepository } from "../../app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
+import type { IHealthRepository } from "../../app/utils/server/repositories/interfaces/IHealthRepository";
 import type { IRateLimitViolationRepository } from "../../app/utils/server/repositories/interfaces/IRateLimitViolationRepository";
 import type { IApiKeyService } from "../../app/utils/server/services/interfaces/IApiKeyService";
 import type { IBucketService } from "../../app/utils/server/services/interfaces/IBucketService";
@@ -33,6 +34,7 @@ import type { IEntryService } from "../../app/utils/server/services/interfaces/I
 import type { ITagService } from "../../app/utils/server/services/interfaces/ITagService";
 import type { IRateLimitService } from "../../app/utils/server/services/interfaces/IRateLimitService";
 import type { IDashboardWidgetService } from "../../app/utils/server/services/interfaces/IDashboardWidgetService";
+import type { IHealthService } from "../../app/utils/server/services/interfaces/IHealthService";
 import type { IBillingService } from "../../app/utils/server/services/interfaces/IBillingService";
 import type { ITransactionManager } from "../../app/utils/server/interfaces/ITransactionManager";
 import { ApiKeyRepository } from "../../app/utils/server/repositories/ApiKeyRepository";
@@ -50,6 +52,7 @@ import { TagRepository } from "../../app/utils/server/repositories/TagRepository
 import { TimezoneRepository } from "../../app/utils/server/repositories/TimezoneRepository";
 import { UserRepository } from "../../app/utils/server/repositories/UserRepository";
 import { DashboardWidgetRepository } from "../../app/utils/server/repositories/DashboardWidgetRepository";
+import { HealthRepository } from "../../app/utils/server/repositories/HealthRepository";
 import { RateLimitViolationRepository } from "../../app/utils/server/repositories/RateLimitViolationRepository";
 import { ApiKeyService } from "../../app/utils/server/services/ApiKeyService";
 import { BucketService } from "../../app/utils/server/services/BucketService";
@@ -69,6 +72,7 @@ import { EntryService } from "../../app/utils/server/services/EntryService";
 import { TagService } from "../../app/utils/server/services/TagService";
 import { RateLimitService } from "../../app/utils/server/services/RateLimitService";
 import { DashboardWidgetService } from "../../app/utils/server/services/DashboardWidgetService";
+import { HealthService } from "../../app/utils/server/services/HealthService";
 import { PaddleBillingService } from "../../app/utils/server/services/PaddleBillingService";
 import { TransactionManager } from "../../app/utils/server/TransactionManager";
 
@@ -90,6 +94,7 @@ export interface AppContainer {
   userRepository: IUserRepository;
   dashboardWidgetRepository: IDashboardWidgetRepository;
   rateLimitViolationRepository: IRateLimitViolationRepository;
+  healthRepository: IHealthRepository;
   apiKeyService: IApiKeyService;
   bucketService: IBucketService;
   flowService: IFlowService;
@@ -108,6 +113,7 @@ export interface AppContainer {
   tagService: ITagService;
   rateLimitService: IRateLimitService;
   dashboardWidgetService: IDashboardWidgetService;
+  healthService: IHealthService;
   // Bound to one provider here; the rest of the app only sees IBillingService.
   billingService: IBillingService;
   transactionManager: ITransactionManager;
@@ -140,6 +146,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     userRepository: asClass(UserRepository).singleton(),
     dashboardWidgetRepository: asClass(DashboardWidgetRepository).singleton(),
     rateLimitViolationRepository: asClass(RateLimitViolationRepository).singleton(),
+    healthRepository: asClass(HealthRepository).singleton(),
     apiKeyService: asClass(ApiKeyService).singleton(),
     bucketService: asClass(BucketService).singleton(),
     flowService: asClass(FlowService).singleton(),
@@ -158,6 +165,7 @@ export function getContainer(): AwilixContainer<AppContainer> {
     tagService: asClass(TagService).singleton(),
     rateLimitService: asClass(RateLimitService).singleton(),
     dashboardWidgetService: asClass(DashboardWidgetService).singleton(),
+    healthService: asClass(HealthService).singleton(),
     billingService: asClass(PaddleBillingService).singleton(),
     transactionManager: asClass(TransactionManager).singleton(),
   });
