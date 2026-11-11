@@ -49,6 +49,36 @@ describe("HealthService", () => {
 		expect(await result).toBe(false);
 	});
 
+	it("shares one database ping between concurrent checks", async () => {
+		let answer!: () => void;
+		vi.mocked(healthRepository.ping).mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+
+		const checks = [service.isHealthy(), service.isHealthy(), service.isHealthy()];
+		answer();
+
+		expect(await Promise.all(checks)).toEqual([true, true, true]);
+		expect(healthRepository.ping).toHaveBeenCalledTimes(1);
+	});
+
+	it("starts no new ping while a timed-out one is still outstanding, and one once it settles", async () => {
+		vi.useFakeTimers();
+		let fail!: (error: Error) => void;
+		vi.mocked(healthRepository.ping).mockReturnValueOnce(new Promise<void>((_, reject) => (fail = reject)));
+
+		for (let i = 0; i < 3; i++) {
+			const result = service.isHealthy();
+			await vi.advanceTimersByTimeAsync(HEALTH_CHECK_DATABASE_TIMEOUT_MS);
+			expect(await result).toBe(false);
+		}
+		expect(healthRepository.ping).toHaveBeenCalledTimes(1);
+
+		fail(new Error("connection terminated"));
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(await service.isHealthy()).toBe(true);
+		expect(healthRepository.ping).toHaveBeenCalledTimes(2);
+	});
+
 	it("logs a failure once per outage, and the recovery once", async () => {
 		vi.mocked(healthRepository.ping).mockRejectedValue(new Error("down"));
 		await service.isHealthy();

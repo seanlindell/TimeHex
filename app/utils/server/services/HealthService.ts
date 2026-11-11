@@ -26,6 +26,17 @@ export class HealthService implements IHealthService {
     // Starts true so a database that is down from the first probe is logged too.
     private lastCheckPassed = true;
 
+    /**
+     * The one database ping this process has outstanding, if any. Every check
+     * that arrives while it runs waits on it instead of starting its own, and a
+     * ping that outlived its timeout stays here until the database finally
+     * answers or fails it. The timeout cannot cancel the query, so without this
+     * a hung database, or a burst of requests to this public, unthrottled
+     * route, would pile probes onto the shared connection pool that every real
+     * request needs. With it, health checks hold at most one connection.
+     */
+    private pingInFlight: Promise<void> | null = null;
+
     constructor({ healthRepository }: HealthServiceDependencies) {
         this.healthRepository = healthRepository;
     }
@@ -42,7 +53,7 @@ export class HealthService implements IHealthService {
 
         try {
             await Promise.race([
-                this.healthRepository.ping(),
+                this.ping(),
                 new Promise<never>((_, reject) => {
                     timer = setTimeout(() => reject(new DatabaseTimeoutError()), HEALTH_CHECK_DATABASE_TIMEOUT_MS);
                 }),
@@ -64,5 +75,12 @@ export class HealthService implements IHealthService {
         }
         this.lastCheckPassed = true;
         return true;
+    }
+
+    private ping(): Promise<void> {
+        this.pingInFlight ??= this.healthRepository.ping().finally(() => {
+            this.pingInFlight = null;
+        });
+        return this.pingInFlight;
     }
 }
