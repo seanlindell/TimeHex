@@ -19,7 +19,6 @@ export default defineNuxtConfig({
 		"@nuxt/icon",
 		"@nuxt/ui",
 		"@nuxt/eslint",
-		"@nuxtjs/tailwindcss",
 		"@nuxt/scripts",
 		"@nuxtjs/turnstile",
 	],
