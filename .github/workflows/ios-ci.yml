@@ -38,18 +38,39 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
-      # Both tools are preinstalled on GitHub macOS images; brew is a fallback
-      # in case an image update drops them.
-      - name: Install SwiftLint & SwiftFormat
+      # SwiftLint is preinstalled on GitHub macOS images; brew is a fallback in
+      # case an image update drops it.
+      - name: Install SwiftLint
+        run: which swiftlint || brew install swiftlint
+
+      # SwiftFormat is pinned: new releases add rules that fail on code that
+      # passed the day before, so the version only moves on purpose. To update
+      # it, take the new release's swiftformat.zip from
+      # https://github.com/nicklockwood/SwiftFormat/releases, set the version
+      # and its SHA-256 (`shasum -a 256 swiftformat.zip`) below, run
+      # `swiftformat .` in ios/ with that binary, and commit the reformatted
+      # code (or a .swiftformat rule change) together with the bump.
+      - name: Install SwiftFormat
+        env:
+          SWIFTFORMAT_VERSION: "0.64.6"
+          SWIFTFORMAT_SHA256: 70e6b2057647fb1c54d620ebbb6649274de56534c57f91f67461a129ebaaba3e
         run: |
-          which swiftlint || brew install swiftlint
-          which swiftformat || brew install swiftformat
+          dir="$RUNNER_TEMP/swiftformat"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/swiftformat.zip" \
+            "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat.zip"
+          echo "${SWIFTFORMAT_SHA256}  $dir/swiftformat.zip" | shasum -a 256 -c -
+          unzip -q -o "$dir/swiftformat.zip" -d "$dir"
+          chmod +x "$dir/swiftformat"
+          echo "$dir" >> "$GITHUB_PATH"
 
       - name: SwiftLint
         run: swiftlint --strict
 
       - name: SwiftFormat (lint only)
-        run: swiftformat --lint .
+        run: |
+          swiftformat --version
+          swiftformat --lint .
 
       # Building and running the unit tests in one invocation; UI tests are
       # skipped in CI (slow and flaky on simulators without a host app cache).

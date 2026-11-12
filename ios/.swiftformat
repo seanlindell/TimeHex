@@ -1,6 +1,7 @@
 # SwiftFormat configuration for the TimeHex iOS app.
 # Run from the ios/ directory: swiftformat .
-# Install: brew install swiftformat
+# Install: brew install swiftformat, but CI pins one release
+# (SWIFTFORMAT_VERSION in .github/workflows/ios-ci.yml); match it locally.
 
 --swiftversion 5.10
 --indent 4

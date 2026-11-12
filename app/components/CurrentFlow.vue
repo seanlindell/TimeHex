@@ -77,8 +77,8 @@ const { data, refresh, error: flowError } = await useFetch<CurrentFlowView>("/ap
 watchFetchError(flowError, "Couldn't load current timer");
 
 // The readout only shows whole seconds, so tick once a second rather than on
-// every animation frame (VueUse's default).
-const timeStamp = useTimestamp({ interval: 1000 });
+// every animation frame (VueUse's default scheduler, useRafFn).
+const timeStamp = useTimestamp({ scheduler: (tick) => useIntervalFn(tick, 1000) });
 
 const startOpen = ref(false);
 const adjustOpen = ref(false);

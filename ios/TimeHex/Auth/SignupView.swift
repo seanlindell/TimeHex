@@ -158,10 +158,9 @@ struct SignupView: View {
     }
 
     private func handleAppleCompletion(_ result: Result<ASAuthorization, any Error>) {
-        guard case let .success(authorization) = result else { return }
-        guard
-            let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-            let identityToken = AppleSignIn.identityToken(from: credential)
+        guard case let .success(authorization) = result,
+              let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let identityToken = AppleSignIn.identityToken(from: credential)
         else {
             return
         }
