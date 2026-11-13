@@ -84,8 +84,7 @@ export default defineEventHandler(async (event) => {
 		return null;
 	}
 
-	const container = event.context.container;
-	const entryService = container.resolve("entryService");
+	const entryService = resolve(event, "entryService");
 
 	return await entryService.getEntryViewModelById(entryId, user.id);
 });

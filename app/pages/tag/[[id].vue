@@ -105,7 +105,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	} else if (response != null) {
 		// A rejected save is an HTTP 200, so surface the reason here — this is
 		// how a client learns which field the server refused.
-		notifyError(new Error(response.Message || "Please try again."), "Couldn't save tag");
+		notifyError(response.Message || "Please try again.", "Couldn't save tag");
 	}
 }
 

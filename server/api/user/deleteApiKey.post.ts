@@ -5,7 +5,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { id } = await readBody(event);
 
-	const apiKeyService = event.context.container.resolve("apiKeyService");
+	const apiKeyService = resolve(event, "apiKeyService");
 
 	const deleted = await apiKeyService.deleteApiKey(user.id, Number(id));
 

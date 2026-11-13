@@ -81,7 +81,7 @@ export default defineEventHandler(async (event) => {
 		return null;
 	}
 
-	const goalOverrideService = event.context.container.resolve("goalOverrideService");
+	const goalOverrideService = resolve(event, "goalOverrideService");
 
 	return await goalOverrideService.getOverrideById(overrideId, user.id);
 });

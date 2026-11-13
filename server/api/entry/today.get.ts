@@ -101,7 +101,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const entryService = event.context.container.resolve("entryService");
+	const entryService = resolve(event, "entryService");
 
 	return await entryService.getTodayEntries(user.id);
 });

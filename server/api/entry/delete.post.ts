@@ -54,8 +54,7 @@ export default defineEventHandler(async (event) => {
         return null;
     }
 
-    const container = event.context.container;
-    const entryService = container.resolve("entryService");
+    const entryService = resolve(event, "entryService");
     
     const deleteResult = await entryService.deleteEntryById(entryId, user.id);
     return new ActionResult<null>(

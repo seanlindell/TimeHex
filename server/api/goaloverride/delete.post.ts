@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { id } = await readBody(event);
 
-	const goalOverrideService = event.context.container.resolve("goalOverrideService");
+	const goalOverrideService = resolve(event, "goalOverrideService");
 
 	const result = await goalOverrideService.deleteOverride(Number(id), user.id);
 

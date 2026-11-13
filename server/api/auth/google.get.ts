@@ -19,7 +19,7 @@ export default defineOAuthGoogleEventHandler({
         : user.email.split("@")[0]!,
     };
 
-    const userService = event.context.container.resolve("userService");
+    const userService = resolve(event, "userService");
     const currentLoggedInUser = await authorizeRequest(event).catch(() => null);
     // nuxt-auth-utils validates its own OAuth state before invoking onSuccess.
     // Our cookies identify intent, not the provider's independently generated
@@ -37,7 +37,7 @@ export default defineOAuthGoogleEventHandler({
         return sendRedirect(event, "/settings?autherror=Google link attempt expired, please try again");
       }
 
-      const appleAuthService = event.context.container.resolve("appleAuthService");
+      const appleAuthService = resolve(event, "appleAuthService");
       const linkUserId = linkUserToken == null
         ? null
         : await appleAuthService.verifyLinkToken(linkUserToken);

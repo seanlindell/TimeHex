@@ -1,16 +1,11 @@
-import { runMigrations } from "#shared/db/migrate";
+import { migrateDatabase } from "#shared/db/migrator";
 
-export default defineNitroPlugin(async () => {
-	try {
-		await runMigrations();
-	} catch (error) {
-		// Without the schema every request fails at its first query, and the
-		// original unhandled rejection was easy to miss because the server kept
-		// listening. Say what happened and stop instead.
-		console.error(
-			"[migrate] Database migrations failed. The app cannot serve requests against this database — check DATABASE_URL and that the database is reachable.",
-			error,
-		);
-		process.exit(1);
-	}
-});
+/**
+ * Applies pending migrations when the server starts, through LS Layerbase's
+ * boot plugin. On success it marks the schema ready (`isMigrated()`, which the
+ * health route reads); on failure it logs the error and stops the process with
+ * exit code 1, because every request would fail at its first query against a
+ * schema that is half applied. The folder is the layer's
+ * `layerbase.migrationsFolder` runtime config, `./drizzle` by default.
+ */
+export default defineMigrationPlugin(() => ({ migrate: migrateDatabase }));

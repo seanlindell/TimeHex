@@ -93,7 +93,7 @@ export default defineEventHandler(async (event): Promise<HourlyHeatmapView> => {
     return emptyHeatmap;
   }
 
-  const timezoneService = event.context.container.resolve("timezoneService");
+  const timezoneService = resolve(event, "timezoneService");
   const { StartTimeZoneName: zone } = await timezoneService.getTimezonesForDay(user.id, start);
 
   const startTime = DateTime.fromISO(start, { zone }).startOf("day");
@@ -105,7 +105,7 @@ export default defineEventHandler(async (event): Promise<HourlyHeatmapView> => {
     return emptyHeatmap;
   }
 
-  const entryService = event.context.container.resolve("entryService");
+  const entryService = resolve(event, "entryService");
 
   return await entryService.getHourlyBucketHeatmap(
     user.id,

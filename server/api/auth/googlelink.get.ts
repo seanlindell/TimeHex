@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
         return sendRedirect(event, "/settings?autherror=Google sign-in is not configured");
     }
 
-    const appleAuthService = event.context.container.resolve("appleAuthService");
+    const appleAuthService = resolve(event, "appleAuthService");
     const linkUserToken = await appleAuthService.createLinkToken(user.id);
     if (linkUserToken == null) {
         return sendRedirect(event, "/settings?autherror=Google link could not be started");

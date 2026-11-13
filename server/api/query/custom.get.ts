@@ -181,7 +181,7 @@ export default defineEventHandler(async (event) => {
     matchRule: rule,
   };
 
-  const entryService = event.context.container.resolve("entryService");
+  const entryService = resolve(event, "entryService");
 
   return await entryService.searchEntries(user.id, filters);
 });

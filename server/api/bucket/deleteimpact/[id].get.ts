@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
 		return null;
 	}
 
-	const bucketService = event.context.container.resolve("bucketService");
+	const bucketService = resolve(event, "bucketService");
 
 	return await bucketService.getDeleteImpact(bucketId, user.id);
 });

@@ -67,7 +67,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { id, description, timeBucketId, startTime, endTime, newTags } = await readBody(event);
 
-	const entryService = event.context.container.resolve("entryService");
+	const entryService = resolve(event, "entryService");
 
 	const updated = await entryService.editEntry(user.id, {
 		id: Number(id),

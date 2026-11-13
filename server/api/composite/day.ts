@@ -127,7 +127,7 @@ export default defineEventHandler(async (event) => {
 		return null;
 	}
 
-	const compositeService = event.context.container.resolve("compositeService");
+	const compositeService = resolve(event, "compositeService");
 
 	return await compositeService.getDayComposite(user.id, date);
 });

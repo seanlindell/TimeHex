@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 	const sessionUser = await authorizeRequest(event);
 	const { password, token } = await readBody(event);
 
-	const userService = event.context.container.resolve("userService");
+	const userService = resolve(event, "userService");
 
 	const user = await userService.getUserById(sessionUser.id);
 	if (user == null) {
@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
 			return new ActionResult<string>(false, "Invalid password", "The password you entered is incorrect.");
 		}
 	} else {
-		const emailService = event.context.container.resolve("emailService");
+		const emailService = resolve(event, "emailService");
 		const tokenResult = await emailService.verifyAccountDeletionToken(user.Id, token ?? null);
 		if (!tokenResult.Success) {
 			return new ActionResult<string>(

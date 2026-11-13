@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
         return null;
     }
 
-    const tagService = event.context.container.resolve("tagService");
+    const tagService = resolve(event, "tagService");
 
     return await tagService.getTagById(tagId, user.id);
 });

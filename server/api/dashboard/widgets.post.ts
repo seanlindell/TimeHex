@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
 	const body = await readBody(event);
 	const widgets: SaveWidgetInput[] = Array.isArray(body?.widgets) ? body.widgets : [];
 
-	const dashboardWidgetService = event.context.container.resolve("dashboardWidgetService");
+	const dashboardWidgetService = resolve(event, "dashboardWidgetService");
 
 	const result = await dashboardWidgetService.saveDashboardWidgets(user.id, widgets);
 

@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
     const user = await authorizeRequest(event);
     const { id } = await readBody(event);
 
-    const tagService = event.context.container.resolve("tagService");
+    const tagService = resolve(event, "tagService");
 
     const deleted = await tagService.deleteTag(Number(id), user.id);
 

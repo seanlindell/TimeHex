@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
 	// This form has never had a CAPTCHA, so throttle credential guessing per
 	// source IP and per target email, the same way /api/auth/token does. Both
 	// are consumed before verification so failed attempts count too.
-	const rateLimitService = event.context.container.resolve("rateLimitService");
+	const rateLimitService = resolve(event, "rateLimitService");
 
 	const ip = getClientIp(event);
 	const ipLimit = await rateLimitService.consume("loginIp", ip);
@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Rate limit exceeded (loginEmail)", null);
 	}
 
-	const userService = event.context.container.resolve("userService");
+	const userService = resolve(event, "userService");
 	const user = await userService.getUserByEmail(email);
 
 	if (user == null || user.Password == null) {

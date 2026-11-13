@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
     const user = await authorizeRequest(event);
     const { name, code, color } = await readBody(event);
 
-    const tagService = event.context.container.resolve("tagService");
+    const tagService = resolve(event, "tagService");
 
     const result = await tagService.createTag(user.id, name, code, color);
 

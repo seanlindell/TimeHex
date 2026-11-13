@@ -31,8 +31,9 @@ app into a runtime image holding only `.output/`, `drizzle/` and
 `THIRD_PARTY_NOTICES.md`, and
 `docker-compose.yml` runs it against a `postgres:17-alpine` service, wired to
 `.env` (see the README, *Self-hosting with Docker Compose*). The image's
-`HEALTHCHECK` calls `GET /api/health` (`HealthService`): 200 once the boot-time
-migrations have finished and the database answers `SELECT 1`, 503 otherwise.
+`HEALTHCHECK` calls `GET /api/health` (LS Layerbase's health probe over
+`HealthRepository.ping`): 200 once the boot-time migrations have finished and
+the database answers `SELECT 1`, 503 otherwise.
 It is public and rate-limit-free by design, so keep it answering a fixed status
 word and nothing else.
 
@@ -332,7 +333,7 @@ The flow is **endpoint → service → repository → db**:
 
 - **Repositories** (`app/utils/server/repositories/`) — the *only* place that touches Drizzle. Each method is a single, focused query and runs against `getDb()` (from `shared/db`), **not** the bare `db` export. `getDb()` returns the active transaction when one is open (see Transactions below) and the connection pool otherwise, so the same method works inside or outside a transaction. Interfaces live in `repositories/interfaces/I*Repository.ts`; their row models (one per table, snake_case fields) live in `shared/types/repository/`.
 - **Services** (`app/utils/server/services/`) — all business logic. They depend on repositories (and occasionally other services), perform ownership/validation checks, and map repository rows to service/view models. Interfaces live in `services/interfaces/I*Service.ts`. If a service gets busy, split it into a sub-service.
-- **DI container** (`shared/injection/container.ts`) — an awilix container registering every repository and service as a singleton (constructor injection by parameter name). `server/plugins/01.container.ts` attaches it to each request; endpoints resolve from it via `event.context.container.resolve("xxxService")`. **Register any new repository or service here.**
+- **DI container** (`server/container.ts`) — `registerServices` registers every repository and service as a singleton (constructor injection by parameter name), and `AppContainer` names them. The container machinery is LS Layerbase's (see *LS Layerbase* below): `server/plugins/01.container.ts` builds it with `defineContainerPlugin(registerServices)` and attaches it to each request, and endpoints resolve from it with `resolve(event, "xxxService")` (`server/utils/resolve.ts`, typed from `AppContainer`; `resolve("xxxService")` uses the root container outside a request). **Register any new repository or service here.** The endpoint unit tests stub `resolve` globally in `test/setup.ts`; the integration suite builds the same container with the layer's `buildContainer(registerServices)` (`test-integration/helpers/container.ts`).
 - **Transactions** — when a service method performs **multiple dependent writes**, wrap them in a single transaction so they commit or roll back together. Inject `transactionManager` (`ITransactionManager`) and call `await this.transactionManager.run(async () => { ...writes... })`; every repository call inside the callback automatically uses the transaction via `getDb()`, so repository methods need no `tx` parameter. Keep validation/ownership reads *before* `run()` (fail fast, no transaction overhead) and derived cache refreshes (e.g. `dayRecordService.getDayRecord`) *after* it. `run()` returns its callback's value and reuses an already-open transaction rather than nesting. `TransactionManager` (`app/utils/server/TransactionManager.ts`) is the one place besides `getDb()` that touches Drizzle's transaction machinery, so services never import `db` directly.
 - **Models:**
   - `shared/types/repository/` — DB row shapes (snake_case), returned by repositories.
@@ -416,14 +417,32 @@ When adding a feature, work bottom-up: add the repository method(s) → the serv
 
 > Note: a few complex reporting reads (`record/*`, `composite/day`, `composite/percentage`, `watch/percentages`) intentionally still return their existing data shapes (`dayRecordType`, `dataTimeEntryType`, `dataGoalStatusType`, etc. in `shared/types/`) rather than PascalCase view models, to avoid churning the calendar/day-view component pipelines. New reads should prefer service/view models.
 
+### LS Layerbase
+
+Some plumbing comes from [LS Layerbase](https://github.com/seanlindell/LS-Layerbase), a Nuxt layer shared between the user's Nuxt apps (#228). It is a git dependency pinned to a release tag in `package.json` (`"ls-layerbase": "github:seanlindell/LS-Layerbase#v0.2.0"`) and extended in `nuxt.config.ts`; its `server/utils`, `shared/utils`, `app/composables` and `app/utils` are auto-imported like the app's own. To update it, change the tag, run `pnpm install`, and read the layer's `CHANGELOG.md` for every version in between. Code that runs outside Nitro (a `tsx` script, a Vitest test) imports from it by path, e.g. `ls-layerbase/server/utils/container`, and both Vitest configs inline it because it ships TypeScript source.
+
+What the app takes from it:
+
+- **Migrations on boot** — `defineMigrationPlugin` with `postgresMigrator` (`server/plugins/00.migrate.ts`, `shared/db/migrator.ts`). The app passes its own advisory lock id (`MIGRATION_LOCK_ID`), so instances on old and new releases still serialize. `isMigrated()` is the readiness flag.
+- **Health probe** — `createLazyHealthProbe` in `server/api/health.get.ts`. The route keeps its own `{ Status: "ok" | "unavailable" }` body rather than the layer's `defineHealthHandler` body (`{ ok }`), as the layer's README describes under *Keep your own body*.
+- **DI container** — `defineContainerPlugin`, `defineResolver` and `buildContainer`. The layer keeps the request's container at `event.context.layerbase.container`; always go through `resolve(event, name)`.
+- **Fetch helper** — `app/composables/useApi.ts` is the layer's `useApi()` (`notifyError`, `watchFetchError`, `notifySuccess`, …, imported by path because the app's composable has the same name) plus the app's own `run(action, options)`. `app/plugins/notify.ts` turns the layer's `layerbase:notify` hook into Nuxt UI toasts. Pass `notifyError` a string (the message to show) or a thrown request error; any other `Error` shows the layer's fixed "Something went wrong" text, because its message was not written for a person.
+
+What stays in the app, and why:
+
+- **API keys** (`ApiKeyService`, `authorizeRequest`) — the layer's keys have no owning user, a different format and table, and are read from `Authorization: Bearer` only, while this app's keys belong to an account, are sent as the bare `Authorization` value by existing clients, and carry `read_only`/`edit` rather than route scopes. Tracked on LS Layerbase.
+- **`run(action)`** — the layer's `run(url, options)` sends one request and expects an `ActionResult` body; the app's wraps any loader (several GETs) and leaves a `Success: false` answer to the page.
+- **`ActionResult`** (`shared/types/view/ActionResult.ts`, `IActionResult`) — this app's refusals are 200 with `Success: false` and a typed payload, where the layer's type models a refusal as a 4xx with an `unknown` payload. Server files import the app's class explicitly, which shadows the layer's auto-imported `ActionResult`.
+- **The error contract** (`defineApiHandler`/`defineActionHandler`, the typed `ApiError`s) — it would change the status codes and error bodies (`statusMessage`, `data.code`) that the web and iOS clients read.
+
 ### Directory Layout
 
 - `app/` — Vue 3 frontend (pages, components, layouts, middleware, `app/utils/`) **and** the server-side repository/service layer under `app/utils/server/`
 - `server/api/` — backend REST endpoints (thin controllers that resolve services)
-- `server/plugins/` — Nitro boot plugins (`00.migrate.ts` runs migrations, `01.container.ts` attaches the DI container)
+- `server/plugins/` — Nitro boot plugins (`00.migrate.ts` runs migrations, `01.container.ts` attaches the DI container), both built on LS Layerbase
+- `server/container.ts` — the DI registrations (`registerServices`, `AppContainer`)
 - `shared/` — code shared between frontend and backend:
   - `shared/db/schema.ts` — Drizzle ORM schema (single source of truth for DB)
-  - `shared/injection/container.ts` — awilix DI container
   - `shared/types/{repository,service,view}/` — the model layers described above
 - `drizzle/` — generated SQL migration files (committed to the repo, applied at server boot)
 - `test/` — the fast Vitest suite, with every repository mocked (`pnpm test`)
@@ -438,7 +457,7 @@ PostgreSQL + Drizzle ORM. Connection via `DATABASE_URL` env var. Schema defined 
 1. Edit `shared/db/schema.ts`.
 2. Run `pnpm db:generate` to produce a SQL migration file in `drizzle/`.
 3. Commit the generated `drizzle/*.sql` and `drizzle/meta/*` files alongside the schema change.
-4. Restart the dev server — `server/plugins/00.migrate.ts` calls Drizzle's `migrate()` on Nitro boot, which applies any pending migrations. The same plugin runs on prod boot, so deploys apply migrations automatically.
+4. Restart the dev server — `server/plugins/00.migrate.ts` applies any pending migrations on Nitro boot, through LS Layerbase's `defineMigrationPlugin` and its PostgreSQL migrator (`shared/db/migrator.ts` holds the connection and the advisory lock id). The same plugin runs on prod boot, so deploys apply migrations automatically.
 
 **Data-only migrations** (e.g. backfilling a column): run `pnpm db:generate --custom --name <description>` to create an empty SQL file in `drizzle/`. Write the DML inside it; it will be applied by the same plugin on next boot.
 

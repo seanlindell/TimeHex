@@ -61,7 +61,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { timeBucketId, description, startTime, code, newTags } = await readBody(event);
 
-	const flowService = event.context.container.resolve("flowService");
+	const flowService = resolve(event, "flowService");
 
 	const success = await flowService.replaceFlow(user.id, { timeBucketId, description, startTime, code, newTags });
 

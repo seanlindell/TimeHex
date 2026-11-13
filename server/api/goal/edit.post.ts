@@ -85,7 +85,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { id, name, code, color, weight, favorite, buckets, goalRanges } = await readBody(event);
 
-	const goalService = event.context.container.resolve("goalService");
+	const goalService = resolve(event, "goalService");
 
 	const result = await goalService.updateGoal(user.id, Number(id), { name, code, color, weight, favorite, buckets, goalRanges });
 

@@ -4,7 +4,7 @@ import { ActionResult } from "~~/shared/types/view/ActionResult";
 export default defineEventHandler(async (event) => {
     const currentLoggedInUser = await authorizeRequest(event);
 
-    const userService = event.context.container.resolve("userService");
+    const userService = resolve(event, "userService");
     const databaseUser = await userService.getUserById(currentLoggedInUser.id);
 
     if (databaseUser == null) {

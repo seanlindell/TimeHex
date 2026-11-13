@@ -74,7 +74,7 @@ export default defineEventHandler(async (event) => {
 		splitTimestamp,
 	} = await readBody(event);
 
-	const entryService = event.context.container.resolve("entryService");
+	const entryService = resolve(event, "entryService");
 
 	const split = await entryService.splitEntry(user.id, {
 		id: Number(id),

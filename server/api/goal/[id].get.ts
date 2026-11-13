@@ -82,7 +82,7 @@ export default defineEventHandler(async (event) => {
 		return null;
 	}
 
-	const goalService = event.context.container.resolve("goalService");
+	const goalService = resolve(event, "goalService");
 
 	return await goalService.getGoalById(goalId, user.id);
 });

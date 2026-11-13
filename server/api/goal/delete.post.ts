@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { id } = await readBody(event);
 
-	const goalService = event.context.container.resolve("goalService");
+	const goalService = resolve(event, "goalService");
 
 	const deleted = await goalService.deleteGoal(Number(id), user.id);
 

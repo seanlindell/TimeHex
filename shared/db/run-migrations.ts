@@ -1,4 +1,4 @@
-import { runMigrations } from "./migrate";
+import { runMigrations } from "./migrator";
 
 await runMigrations();
 process.exit(0);

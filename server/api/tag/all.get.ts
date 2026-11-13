@@ -53,7 +53,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
     const user = await authorizeRequest(event);
     
-    const tagService =  event.context.container.resolve("tagService");
+    const tagService =  resolve(event, "tagService");
 
     return tagService.getAllTags(user.id);
 });

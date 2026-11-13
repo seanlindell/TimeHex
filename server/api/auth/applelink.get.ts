@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 	const { user } = await requireUserSession(event);
 	await assertAccountNotSuspended(event, user.id);
 
-	const appleAuthService = event.context.container.resolve("appleAuthService");
+	const appleAuthService = resolve(event, "appleAuthService");
 	const linkToken = await appleAuthService.createLinkToken(user.id);
 
 	if (linkToken == null) {
