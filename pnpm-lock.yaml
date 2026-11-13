@@ -54,8 +54,8 @@ importers:
         specifier: 6.2.16
         version: 6.2.16
       ls-layerbase:
-        specifier: github:seanlindell/LS-Layerbase#v0.1.0
-        version: https://codeload.github.com/seanlindell/LS-Layerbase/tar.gz/92fcc5ebe7260ff5391068b512bda73381bb29f2(z3mrywucssx3kt6noeuygi7j4i)
+        specifier: github:seanlindell/LS-Layerbase#v0.2.0
+        version: https://codeload.github.com/seanlindell/LS-Layerbase/tar.gz/4d72b82a32f654a89f946894e1b6c4e14134a186(z3mrywucssx3kt6noeuygi7j4i)
       luxon:
         specifier: ^3.7.2
         version: 3.7.2
@@ -4381,9 +4381,9 @@ packages:
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
 
-  ls-layerbase@https://codeload.github.com/seanlindell/LS-Layerbase/tar.gz/92fcc5ebe7260ff5391068b512bda73381bb29f2:
-    resolution: {tarball: https://codeload.github.com/seanlindell/LS-Layerbase/tar.gz/92fcc5ebe7260ff5391068b512bda73381bb29f2}
-    version: 0.1.0
+  ls-layerbase@https://codeload.github.com/seanlindell/LS-Layerbase/tar.gz/4d72b82a32f654a89f946894e1b6c4e14134a186:
+    resolution: {tarball: https://codeload.github.com/seanlindell/LS-Layerbase/tar.gz/4d72b82a32f654a89f946894e1b6c4e14134a186}
+    version: 0.2.0
     engines: {node: '>=22.22.3'}
     peerDependencies:
       awilix: ^13.0.0
@@ -10423,7 +10423,7 @@ snapshots:
     dependencies:
       yallist: 3.1.1
 
-  ls-layerbase@https://codeload.github.com/seanlindell/LS-Layerbase/tar.gz/92fcc5ebe7260ff5391068b512bda73381bb29f2(z3mrywucssx3kt6noeuygi7j4i):
+  ls-layerbase@https://codeload.github.com/seanlindell/LS-Layerbase/tar.gz/4d72b82a32f654a89f946894e1b6c4e14134a186(z3mrywucssx3kt6noeuygi7j4i):
     dependencies:
       awilix: 13.0.5
       drizzle-orm: 0.45.4(@libsql/client-wasm@0.15.9)(@types/pg@8.23.1)(pg@8.23.1)

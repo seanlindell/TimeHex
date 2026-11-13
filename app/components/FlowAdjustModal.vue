@@ -100,7 +100,7 @@ async function save() {
 	if (!result.Success) {
 		// A rejected save is an HTTP 200, so surface the reason here — this is
 		// how a client learns the server refused (e.g. an unowned tag).
-		notifyError(new Error(result.Message || "Please try again."), "Couldn't update timer");
+		notifyError(result.Message || "Please try again.", "Couldn't update timer");
 		return;
 	}
 

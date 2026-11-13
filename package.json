@@ -43,7 +43,7 @@
 		"echarts": "^6.1.0",
 		"ipaddr.js": "^2.2.0",
 		"jose": "6.2.16",
-		"ls-layerbase": "github:seanlindell/LS-Layerbase#v0.1.0",
+		"ls-layerbase": "github:seanlindell/LS-Layerbase#v0.2.0",
 		"luxon": "^3.7.2",
 		"nuxt": "^4.5.1",
 		"nuxt-auth-utils": "^0.5.29",

@@ -153,7 +153,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	if (response?.Success) {
 		router.back();
 	} else if (response != null) {
-		notifyError(new Error(response.ResponseObject ?? "Please try again."), "Couldn't save goal override");
+		notifyError(response.ResponseObject ?? "Please try again.", "Couldn't save goal override");
 	}
 }
 
@@ -171,7 +171,7 @@ async function deleteOverride() {
 	if (response?.Success) {
 		router.back();
 	} else if (response != null) {
-		notifyError(new Error(response.ResponseObject ?? "Please try again."), "Couldn't delete goal override");
+		notifyError(response.ResponseObject ?? "Please try again.", "Couldn't delete goal override");
 	}
 }
 

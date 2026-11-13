@@ -1,4 +1,7 @@
 import type { Ref } from "vue";
+// By path: this composable has the same name and shadows the layer's
+// auto-import, and only adds the app's own `run` on top of it.
+import { useApi as useLayerbaseApi } from "ls-layerbase/app/composables/useApi";
 
 interface RunOptions {
 	/** Loading/submitting flag set to `true` on start and back to `false` in `finally`. */
@@ -8,24 +11,19 @@ interface RunOptions {
 }
 
 /**
- * Shared error/loading handling for frontend API calls.
+ * Shared error/loading handling for frontend API calls: LS Layerbase's
+ * `useApi()` (`notifyError`, `watchFetchError`, `notifySuccess`, … which reach
+ * the user as toasts through `app/plugins/notify.ts`), with the app's own `run`.
  *
- * - `run` wraps imperative `$fetch` calls: it manages a loading flag and shows a
- *   toast if the request throws, so a failed request can never leave a spinner
- *   stuck or fail silently.
- * - `watchFetchError` surfaces errors from reactive `useFetch` calls as a toast.
+ * The layer's `run(url, options)` sends one request and expects an
+ * `ActionResult` body. This app's `run(action, options)` wraps any async work
+ * instead — a loader of several GETs, or a write whose `Success: false`
+ * (sent with status 200 here) the page handles itself — and only turns a
+ * thrown error into a toast, so a failed request can never leave a spinner
+ * stuck or fail silently.
  */
 export function useApi() {
-	const toast = useToast();
-
-	function notifyError(error: unknown, title = "Something went wrong") {
-		toast.add({
-			title,
-			description: getFetchErrorMessage(error),
-			color: "error",
-			icon: "i-lucide-triangle-alert",
-		});
-	}
+	const api = useLayerbaseApi();
 
 	/**
 	 * Awaits `action`, returning its result. On failure it shows an error toast
@@ -40,40 +38,12 @@ export function useApi() {
 		try {
 			return await action();
 		} catch (error) {
-			notifyError(error, options.errorTitle);
+			api.notifyError(error, options.errorTitle);
 			return undefined;
 		} finally {
 			if (options.pending) options.pending.value = false;
 		}
 	}
 
-	/**
-	 * Watches the `error` ref returned by `useFetch` and shows a toast when it is
-	 * set. Runs immediately so an error present at mount (e.g. after SSR) is
-	 * still surfaced, but only toasts on the client.
-	 */
-	function watchFetchError(error: Ref<unknown>, title?: string) {
-		watch(
-			error,
-			(value) => {
-				if (value && import.meta.client) notifyError(value, title);
-			},
-			{ immediate: true },
-		);
-	}
-
-	return { run, watchFetchError, notifyError };
-}
-
-/** Best-effort user-facing message from an ofetch `FetchError` (or anything else). */
-function getFetchErrorMessage(error: unknown): string {
-	if (error && typeof error === "object") {
-		const e = error as {
-			data?: { message?: string; statusMessage?: string };
-			statusMessage?: string;
-			message?: string;
-		};
-		return e.data?.message ?? e.data?.statusMessage ?? e.statusMessage ?? e.message ?? "Please try again.";
-	}
-	return "Please try again.";
+	return { ...api, run };
 }
