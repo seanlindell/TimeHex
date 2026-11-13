@@ -14,13 +14,13 @@ export default defineEventHandler(async (event) => {
         );
     }
 
-    const rateLimitService = event.context.container.resolve("rateLimitService");
+    const rateLimitService = resolve(event, "rateLimitService");
     const limit = await rateLimitService.consume("verificationEmail", String(user.id), getClientIp(event));
     if (!limit.Allowed) {
         return new ActionResult<string>(false, "Rate limit exceeded (verificationEmail)", "Too many requests. Please wait a while before trying again.");
     }
 
-    const emailService = event.context.container.resolve("emailService");
+    const emailService = resolve(event, "emailService");
 
     const sent = await emailService.sendVerificationEmail(user.id, user.email);
 

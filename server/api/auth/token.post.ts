@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
 	// No CAPTCHA on this endpoint (native clients can't render Turnstile), so
 	// throttle credential guessing per source IP and per target email instead.
 	// Both are consumed before verification so failed attempts count too.
-	const rateLimitService = event.context.container.resolve("rateLimitService");
+	const rateLimitService = resolve(event, "rateLimitService");
 
 	const ip = getClientIp(event);
 	const ipLimit = await rateLimitService.consume("deviceTokenIp", ip);
@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Rate limit exceeded (deviceTokenEmail)", null);
 	}
 
-	const userService = event.context.container.resolve("userService");
+	const userService = resolve(event, "userService");
 	const user = await userService.getUserByEmail(email);
 
 	if (user == null || user.Password == null) {
@@ -43,7 +43,7 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Invalid credentials", null);
 	}
 
-	const apiKeyService = event.context.container.resolve("apiKeyService");
+	const apiKeyService = resolve(event, "apiKeyService");
 	const newKey = await apiKeyService.createApiKey(user.Id, String(deviceName).trim(), "edit");
 
 	if (newKey == null) {

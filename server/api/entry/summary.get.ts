@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
 	const minimumDuration = query.minimumDuration?.valueOf() as number;
 	const date = query.date?.valueOf() as string;
 
-	const entryService = event.context.container.resolve("entryService");
+	const entryService = resolve(event, "entryService");
 
 	return await entryService.getSummaryEntries(user.id, { startTime, endTime, minimumDuration, date });
 });

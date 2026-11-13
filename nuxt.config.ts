@@ -1,5 +1,8 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
+	// LS Layerbase: shared plumbing (migrations on boot, the health probe, the DI
+	// container), pinned to a release tag in package.json. See #228.
+	extends: ["ls-layerbase"],
 	compatibilityDate: "2024-04-03",
 	app: {
 		head: {

@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
 	// No CAPTCHA here (native clients can't render Turnstile); bound the JWKS
 	// and DB work per source IP instead. Consumed before verification so
 	// invalid tokens count too.
-	const rateLimitService = event.context.container.resolve("rateLimitService");
+	const rateLimitService = resolve(event, "rateLimitService");
 	const ip = getClientIp(event);
 	const ipLimit = await rateLimitService.consume("appleAuthIp", ip);
 	if (!ipLimit.Allowed) {
@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
 		);
 	}
 
-	const appleAuthService = event.context.container.resolve("appleAuthService");
+	const appleAuthService = resolve(event, "appleAuthService");
 	const identity = await appleAuthService.verifyIdentityToken(
 		String(identityToken),
 		nonce ? String(nonce) : undefined,
@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Invalid Apple identity token", null);
 	}
 
-	const userService = event.context.container.resolve("userService");
+	const userService = resolve(event, "userService");
 	const currentLoggedInUser = await authorizeRequest(event).catch(() => null);
 
 	if (currentLoggedInUser) {
@@ -105,7 +105,7 @@ export default defineEventHandler(async (event) => {
 	}
 
 	if (deviceName) {
-		const apiKeyService = event.context.container.resolve("apiKeyService");
+		const apiKeyService = resolve(event, "apiKeyService");
 		const newKey = await apiKeyService.createApiKey(
 			loginOutcome.UserId,
 			String(deviceName).trim(),

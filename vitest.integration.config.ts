@@ -15,6 +15,8 @@ const root = dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
 	test: {
 		environment: "node",
+		// LS Layerbase ships TypeScript source; vitest has to transform it.
+		server: { deps: { inline: ["ls-layerbase"] } },
 		globals: true,
 		include: ["test-integration/**/*.test.ts"],
 		globalSetup: ["test-integration/setup/globalSetup.ts"],

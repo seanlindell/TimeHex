@@ -48,7 +48,7 @@ async function migrateFromEmpty(databaseUrl: string): Promise<void> {
 	// from redirecting the run at their own database.
 	process.env.DATABASE_URL = databaseUrl;
 
-	const { runMigrations } = await import("~~/shared/db/migrate");
+	const { runMigrations } = await import("~~/shared/db/migrator");
 	const { db } = await import("~~/shared/db");
 
 	try {

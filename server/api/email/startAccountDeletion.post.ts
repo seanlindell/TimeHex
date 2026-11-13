@@ -17,13 +17,13 @@ export default defineEventHandler(async (event) => {
 		);
 	}
 
-	const rateLimitService = event.context.container.resolve("rateLimitService");
+	const rateLimitService = resolve(event, "rateLimitService");
 	const limit = await rateLimitService.consume("accountDeletionEmail", String(user.id), getClientIp(event));
 	if (!limit.Allowed) {
 		return new ActionResult<string>(false, "Rate limit exceeded (accountDeletionEmail)", "Too many requests. Please wait a while before trying again.");
 	}
 
-	const emailService = event.context.container.resolve("emailService");
+	const emailService = resolve(event, "emailService");
 
 	const sent = await emailService.sendAccountDeletionEmail(user.id);
 

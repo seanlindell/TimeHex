@@ -64,7 +64,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const dashboardWidgetService = event.context.container.resolve("dashboardWidgetService");
+	const dashboardWidgetService = resolve(event, "dashboardWidgetService");
 
 	return await dashboardWidgetService.getDashboardWidgets(user.id);
 });

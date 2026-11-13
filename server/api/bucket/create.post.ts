@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { name, code, color } = await readBody(event);
 
-	const bucketService = event.context.container.resolve("bucketService");
+	const bucketService = resolve(event, "bucketService");
 
 	const result = await bucketService.createBucket(user.id, name, code, color);
 

@@ -23,8 +23,8 @@ export default defineOAuthAppleEventHandler({
 			IsPrivateEmail: truthyClaim(payload.is_private_email),
 		};
 
-		const userService = event.context.container.resolve("userService");
-		const appleAuthService = event.context.container.resolve("appleAuthService");
+		const userService = resolve(event, "userService");
+		const appleAuthService = resolve(event, "appleAuthService");
 
 		// Link flow: /api/auth/applelink stashed a short-lived SameSite=None
 		// cookie carrying the user id, because the Lax session cookie is not

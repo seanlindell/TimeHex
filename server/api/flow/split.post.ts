@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { timeBucketId, splitTimestamp, splitTimeAgo, description, code } = await readBody(event);
 
-	const flowService = event.context.container.resolve("flowService");
+	const flowService = resolve(event, "flowService");
 
 	const success = await flowService.splitFlow(user.id, { timeBucketId, splitTimestamp, splitTimeAgo, description, code });
 

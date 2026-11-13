@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const rawBody = (await readRawBody(event, "utf8")) ?? "";
-    const billingService = event.context.container.resolve("billingService");
+    const billingService = resolve(event, "billingService");
     const outcome = await billingService.handleWebhook(rawBody, getHeader(event, "paddle-signature"));
 
     if (outcome.Status === "rejected") {

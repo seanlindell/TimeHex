@@ -152,7 +152,7 @@ export default defineEventHandler(async (event) => {
     return null;
   }
 
-  const dayRecordService = event.context.container.resolve("dayRecordService");
+  const dayRecordService = resolve(event, "dayRecordService");
 
   return await dayRecordService.getDayRecord(user.id, day);
 });

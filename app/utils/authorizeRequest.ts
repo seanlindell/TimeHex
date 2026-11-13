@@ -31,7 +31,7 @@ function assertNotSuspended(suspendedUntil: number | null): void {
  * account link — which would contradict "suspension stops every request".
  */
 export async function assertAccountNotSuspended(event: H3Event, userId: number): Promise<void> {
-	const userService = event.context.container.resolve("userService");
+	const userService = resolve(event, "userService");
 	assertNotSuspended(await userService.getActiveSuspension(userId));
 }
 
@@ -39,7 +39,7 @@ export default async function (event: H3Event): Promise<User> {
 	const authHeader = event.headers.get("Authorization");
 
 	if (authHeader !== null) {
-		const apiKeyService = event.context.container.resolve("apiKeyService");
+		const apiKeyService = resolve(event, "apiKeyService");
 		const auth = await apiKeyService.authenticateApiKey(authHeader);
 
 		if (auth !== null) {

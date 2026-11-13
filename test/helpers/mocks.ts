@@ -210,7 +210,6 @@ export function mockTagRepository(): ITagRepository {
 export function mockHealthRepository(): IHealthRepository {
 	return {
 		ping: vi.fn(),
-		haveMigrationsBeenApplied: vi.fn(),
 	};
 }
 

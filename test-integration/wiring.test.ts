@@ -1,15 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { sql } from "drizzle-orm";
-import { getContainer, type AppContainer } from "~~/shared/injection/container";
+import type { AppContainer } from "~~/server/container";
 import { countRows, warmConnectionPool } from "./helpers/database";
-import { resolve } from "./helpers/container";
+import { getContainer, resolve } from "./helpers/container";
 import { createBucket, createUser } from "./helpers/factories";
 
 /**
  * The wiring every endpoint depends on: the container it resolves services out
  * of, and the transaction manager those services commit through.
  *
- * `server/plugins/01.container.ts` attaches this exact container to each
+ * `server/plugins/01.container.ts` builds this same container to each
  * request, so a registration that cannot be constructed is a 500 on the first
  * request that needs it — with nothing in the unit suite to catch it, because
  * the unit suite builds its services by hand.

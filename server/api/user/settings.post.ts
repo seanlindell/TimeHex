@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
 
 	const { username, email, timeZoneId, entryFillType, percentage_calculation_type, dayCompletionStyle } = await readBody(event);
 
-	const settingsService = event.context.container.resolve("settingsService");
+	const settingsService = resolve(event, "settingsService");
 
 	const result = await settingsService.updateUserSettings(
 		{ id: user.id, username: user.username, email: user.email, emailVerified: user.emailVerified },

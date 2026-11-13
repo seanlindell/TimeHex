@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
 	// Consumed before any validation so failed attempts count too, and before
 	// the Turnstile round-trip so a flood can't be turned into outbound
 	// requests to Cloudflare.
-	const rateLimitService = event.context.container.resolve("rateLimitService");
+	const rateLimitService = resolve(event, "rateLimitService");
 
 	const ip = getClientIp(event);
 	const ipLimit = await rateLimitService.consume("signupIp", ip);
@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Passwords do not match", null);
 	}
 
-	const userService = event.context.container.resolve("userService");
+	const userService = resolve(event, "userService");
 
 	// users.email is unique, so without this check a duplicate signup surfaces
 	// as a 500 from the insert rather than something a client can show.
@@ -88,7 +88,7 @@ export default defineEventHandler(async (event) => {
 	// provider configured there is nothing to send and the account simply
 	// stays unverified, which only costs the user password reset.
 	if (isEmailDeliveryConfigured()) {
-		const emailService = event.context.container.resolve("emailService");
+		const emailService = resolve(event, "emailService");
 		const verificationSent = await emailService.sendVerificationEmail(userId, email).catch((error) => {
 			console.error("signup: failed to send verification email", error);
 			return false;
@@ -103,7 +103,7 @@ export default defineEventHandler(async (event) => {
 	}
 
 	if (isNativeClient) {
-		const apiKeyService = event.context.container.resolve("apiKeyService");
+		const apiKeyService = resolve(event, "apiKeyService");
 		const newKey = await apiKeyService.createApiKey(userId, String(deviceName).trim(), "edit");
 
 		if (newKey == null) {

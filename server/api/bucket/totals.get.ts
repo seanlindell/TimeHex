@@ -73,7 +73,7 @@ export default defineEventHandler(async (event) => {
     return [];
   }
 
-  const timezoneService = event.context.container.resolve("timezoneService");
+  const timezoneService = resolve(event, "timezoneService");
 
   const startTimezones = await timezoneService.getTimezonesForDay(user.id, start);
   const endTimezones = await timezoneService.getTimezonesForDay(user.id, end);
@@ -87,7 +87,7 @@ export default defineEventHandler(async (event) => {
     return [];
   }
 
-  const bucketService = event.context.container.resolve("bucketService");
+  const bucketService = resolve(event, "bucketService");
 
   return await bucketService.getBucketTotals(user.id, Math.round(startTime.toSeconds()), Math.round(endTime.toSeconds()));
 });

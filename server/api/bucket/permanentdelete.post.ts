@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { id } = await readBody(event);
 
-	const bucketService = event.context.container.resolve("bucketService");
+	const bucketService = resolve(event, "bucketService");
 
 	const deleted = await bucketService.permanentlyDeleteBucket(Number(id), user.id);
 

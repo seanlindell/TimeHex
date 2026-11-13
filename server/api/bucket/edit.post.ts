@@ -60,7 +60,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { id, name, code, color } = await readBody(event);
 
-	const bucketService = event.context.container.resolve("bucketService");
+	const bucketService = resolve(event, "bucketService");
 
 	const result = await bucketService.updateBucket(Number(id), user.id, name, code, color);
 

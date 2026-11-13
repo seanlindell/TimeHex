@@ -84,7 +84,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const goalService = event.context.container.resolve("goalService");
+	const goalService = resolve(event, "goalService");
 
 	return await goalService.getProgress(user.id);
 });

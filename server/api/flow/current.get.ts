@@ -100,7 +100,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const flowService = event.context.container.resolve("flowService");
+	const flowService = resolve(event, "flowService");
 
 	return await flowService.getCurrentFlow(user.id);
 });

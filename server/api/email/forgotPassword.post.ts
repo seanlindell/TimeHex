@@ -33,7 +33,7 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<string>(false, "Invalid turnstile token", "Verification failed. Please try again.");
     }
 
-    const rateLimitService = event.context.container.resolve("rateLimitService");
+    const rateLimitService = resolve(event, "rateLimitService");
 
     // Throttle per source IP (mass enumeration) and per target email (inbox
     // spam). Both are checked before the account lookup so the response is
@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<string>(false, "Rate limit exceeded (forgotPasswordEmail)", RATE_LIMITED_MESSAGE);
     }
 
-    const passwordResetService = event.context.container.resolve("passwordResetService");
+    const passwordResetService = resolve(event, "passwordResetService");
 
     // Send the reset email when the account exists and is verified, but ignore
     // the result: the response must not reveal whether that was the case. The

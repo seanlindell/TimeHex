@@ -82,7 +82,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { timeBucketId, startTime, endTime, description, newTags } = await readBody(event);
 
-	const entryService = event.context.container.resolve("entryService");
+	const entryService = resolve(event, "entryService");
 
 	const newEntryId = await entryService.createEntry(user.id, {
 		timeBucketId: Number(timeBucketId),

@@ -87,7 +87,7 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { timeGoalId, date, minimum, maximum, reason } = await readBody(event);
 
-	const goalOverrideService = event.context.container.resolve("goalOverrideService");
+	const goalOverrideService = resolve(event, "goalOverrideService");
 
 	const result = await goalOverrideService.createOverride(user.id, {
 		timeGoalId: Number(timeGoalId),

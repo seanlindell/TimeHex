@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
 
 	const { name, permission } = await readBody(event);
 
-	const apiKeyService = event.context.container.resolve("apiKeyService");
+	const apiKeyService = resolve(event, "apiKeyService");
 
 	const newKey = await apiKeyService.createApiKey(user.id, name, permission);
 

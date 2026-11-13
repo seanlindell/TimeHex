@@ -20,7 +20,7 @@ export function signupsEnabledByConfig(): boolean {
 }
 
 export async function areSignupsOpen(event: H3Event): Promise<boolean> {
-	const userService = event.context.container.resolve("userService");
+	const userService = resolve(event, "userService");
 
 	return await userService.areSignupsOpen(signupsEnabledByConfig());
 }

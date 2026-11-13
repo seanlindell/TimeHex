@@ -1,10 +1,8 @@
-import { getContainer } from "#shared/injection/container";
+import { registerServices } from "../container";
 
-export default defineNitroPlugin((nitroApp) => {
-  const container = getContainer();
-
-  // Attach to the Nitro app so it's available in event handlers
-  nitroApp.hooks.hook("request", (event) => {
-    event.context.container = container;
-  });
-});
+/**
+ * Builds the app's container once, when the server starts, and gives each
+ * request the same one (LS Layerbase's container plugin). Endpoints resolve
+ * from it with `resolve(event, "xxxService")` (`server/utils/resolve.ts`).
+ */
+export default defineContainerPlugin(registerServices);

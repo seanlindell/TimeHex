@@ -18,13 +18,13 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<string>(false, "Email not verified", "Your email address is not verified.");
     }
 
-    const rateLimitService = event.context.container.resolve("rateLimitService");
+    const rateLimitService = resolve(event, "rateLimitService");
     const limit = await rateLimitService.consume("passwordResetEmail", String(user.id), getClientIp(event));
     if (!limit.Allowed) {
         return new ActionResult<string>(false, "Rate limit exceeded (passwordResetEmail)", "Too many requests. Please wait a while before trying again.");
     }
 
-    const passwordResetService = event.context.container.resolve("passwordResetService");
+    const passwordResetService = resolve(event, "passwordResetService");
 
     const sent = await passwordResetService.sendPasswordResetEmail(user.email);
 

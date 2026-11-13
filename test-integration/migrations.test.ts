@@ -1,16 +1,18 @@
-import { readdir, readFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import { getTableName, is, sql } from "drizzle-orm";
 import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
 import * as schema from "~~/shared/db/schema";
-import { createMigrationConnection, runMigrations } from "~~/shared/db/migrate";
+import { runMigrations } from "~~/shared/db/migrator";
 import { getDb } from "~~/shared/db";
 import { countRows, enumLabels, listIndexes, listTables, query } from "./helpers/database";
 import { createBucket, createDayRecord, createGoal, createTag, createUser } from "./helpers/factories";
 
 /**
  * The database this file inspects was empty a moment ago: the run created it
- * and `runMigrations()` applied `0000_baseline.sql` and everything after it,
+ * and `runMigrations()` (LS Layerbase's PostgreSQL migrator) applied `0000_baseline.sql` and everything after it,
  * which is the same thing `server/plugins/00.migrate.ts` does on boot. So these
  * assertions are about migration-up from nothing — the path a fresh deployment
  * and every scratch database take, and the one no unit test can reach.
@@ -53,20 +55,36 @@ describe("migrations", () => {
 		// duplicate flow it drops. node-postgres discards those unless
 		// something is listening on the connection that raised them, so
 		// without this wiring the only record of a deleted timer is gone.
+		//
+		// A one-migration folder dated far in the future, so drizzle applies it
+		// on top of the real chain; its row is removed again afterwards, so the
+		// count above stays one per file in drizzle/.
+		const when = 4_102_444_800_000; // 2100-01-01
+		const folder = await mkdtemp(join(tmpdir(), "timehex-notice-"));
+		await mkdir(join(folder, "meta"));
+		await writeFile(
+			join(folder, "meta", "_journal.json"),
+			JSON.stringify({
+				version: "7",
+				dialect: "postgresql",
+				entries: [{ idx: 0, version: "7", when, tag: "0000_notice", breakpoints: true }],
+			}),
+		);
+		await writeFile(
+			join(folder, "0000_notice.sql"),
+			"DO $$ BEGIN RAISE WARNING 'dropping something worth knowing about'; END $$;",
+		);
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-		const client = createMigrationConnection();
-		await client.connect();
 
 		try {
-			await client.query("DO $$ BEGIN RAISE WARNING 'dropping something worth knowing about'; END $$");
-			// The notice arrives on its own event, not with the query result.
-			await client.query("SELECT 1");
+			await runMigrations(folder);
 
 			expect(warn).toHaveBeenCalledWith(expect.stringContaining("dropping something worth knowing about"));
 		}
 		finally {
-			await client.end();
 			warn.mockRestore();
+			await getDb().execute(sql`DELETE FROM drizzle.__drizzle_migrations WHERE created_at = ${when}`);
+			await rm(folder, { recursive: true, force: true });
 		}
 	});
 

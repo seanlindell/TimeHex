@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "A timezone name is required", null);
 	}
 
-	const settingsService = event.context.container.resolve("settingsService");
+	const settingsService = resolve(event, "settingsService");
 
 	const result = await settingsService.updateTimezoneByName(user.id, user.username, timezoneName);
 

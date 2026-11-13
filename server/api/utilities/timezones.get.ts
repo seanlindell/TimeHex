@@ -1,5 +1,5 @@
 export default defineEventHandler(async (event) => {
-	const timezoneService = event.context.container.resolve("timezoneService");
+	const timezoneService = resolve(event, "timezoneService");
 
 	return await timezoneService.getAllTimezones();
 });

@@ -107,7 +107,8 @@ PostgreSQL + Drizzle ORM. The schema in
 migrations live in [`drizzle/`](./drizzle) and are committed to the repo.
 
 Migrations are applied automatically when the server boots
-([`server/plugins/00.migrate.ts`](./server/plugins/00.migrate.ts)), both in dev
+([`server/plugins/00.migrate.ts`](./server/plugins/00.migrate.ts), on
+[LS Layerbase](https://github.com/seanlindell/LS-Layerbase)), both in dev
 and on production deploys — you normally never run them by hand. If they fail,
 the server logs the error and exits rather than serving requests it can't
 answer.

@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
     // Reset tokens are UUIDs, so guessing one is not the threat; this just
     // bounds the work a flood can cause. Consumed before the Turnstile
     // round-trip so it also caps outbound requests to Cloudflare.
-    const rateLimitService = event.context.container.resolve("rateLimitService");
+    const rateLimitService = resolve(event, "rateLimitService");
 
     const ip = getClientIp(event);
     const ipLimit = await rateLimitService.consume("completeResetPasswordIp", ip);
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<null>(false, "Passwords do not match", null);
     }
 
-    const passwordResetService = event.context.container.resolve("passwordResetService");
+    const passwordResetService = resolve(event, "passwordResetService");
 
     const result = await passwordResetService.completePasswordReset(token, await hashPassword(password));
 
