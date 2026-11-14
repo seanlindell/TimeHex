@@ -17,6 +17,7 @@ pnpm test:integration # Run the PostgreSQL-backed suite (see Testing and local e
 pnpm test:integration:watch # The same suite in watch mode
 pnpm test:e2e         # Build, then run the Playwright browser suite (see Testing and local environments)
 pnpm test:e2e:only    # The browser suite against the last build, without rebuilding
+pnpm test:dev         # Boot `nuxt dev` and check its pages hydrate (see The dev-server check)
 pnpm prettier . --write  # Format all files
 
 pnpm db:generate          # Generate a migration file from schema changes
@@ -42,6 +43,8 @@ The checks are `pnpm lint`, `pnpm typecheck`, and `pnpm test` (a Vitest suite co
 `pnpm test:integration` is a second suite, under `test-integration/`, that runs the same repositories and services against a real PostgreSQL database instead of mocks. CI runs it as its own job. Run it too whenever a change touches SQL, the schema, a migration, a transaction, or a multi-table write — see *The integration suite* below.
 
 `pnpm test:e2e` is a third suite, under `e2e/`, that drives the built app in a real browser with Playwright: signup and login, the catalog forms, the timer, manual entries, the reports and the settings page, at a desktop and a mobile width, plus an axe accessibility scan of each of those screens (see *Accessibility* under Architecture). CI runs it as its own job. Run it when a change touches a page, a form, a component the smoke paths go through, the session, or how the app boots — see *The browser suite* below.
+
+`pnpm test:dev` is a small fourth check, `e2e/dev-server.dev.ts`, that boots `nuxt dev` instead of the build and checks that its pages hydrate. CI runs it in the browser job, before the browser suite. Run it whenever a change touches `package.json`, `pnpm-lock.yaml`, `nuxt.config.ts` or the Vite setup — see *The dev-server check* below.
 
 ## Testing and local environments
 
@@ -210,6 +213,37 @@ renders, a form posts, the session sticks, the database answers. Not whether
 the numbers are right; that is `test/` and `test-integration/`, which are
 faster and point at the line. Keep it to the handful of workflows a user would
 notice were broken within a minute.
+
+### The dev-server check
+
+```bash
+pnpm test:dev
+```
+
+The production build never pre-bundles dependencies; `nuxt dev` does, with
+Vite, before it serves any of them. When that pre-bundle fails, the dev server
+still renders every page but holds the requests for the bundled files forever,
+so nothing hydrates and no button or form works, while lint, typecheck, the
+unit and integration suites and the browser suite all pass. A lockfile that
+held `@tiptap/core` at an older version than the extensions importing from it
+did exactly that (`[MISSING_EXPORT] "getPreviousBlockSibling" is not exported
+by @tiptap/core`).
+
+This check (`playwright.dev.config.ts`, `e2e/dev-server.dev.ts`) uses the
+browser suite's global setup with `nuxt dev` in place of the build: the same
+throwaway database, `TIMEHEX_TEST_POSTGRES_URL` and `TIMEHEX_KEEP_TEST_DB`, and
+a free port, with the address read from the dev server's banner. It opens the
+signed-out pages and a few signed-in ones, fails on a page that does not
+hydrate or a dev log that reports a failed pre-bundle, and takes about 15
+seconds. `test-results/dev-server.log` holds the dev server's output.
+
+It runs `nuxt dev` in your checkout, which writes `.nuxt/` and Vite's cache
+(`node_modules/.cache/vite`) just as `pnpm dev` does, so stop your own dev
+server in the same worktree first. When a lockfile change will not pre-bundle,
+remove the stale entries for the packages concerned from both the `packages:`
+and `snapshots:` sections of `pnpm-lock.yaml` and run `pnpm install`, which
+re-resolves just that subtree. `pnpm update` rewrites unrelated `package.json`
+ranges on pnpm 9, and `pnpm.overrides` does not move a stale snapshot.
 
 ### Ports
 
