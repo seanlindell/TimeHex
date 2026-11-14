@@ -104,10 +104,33 @@ export const users = pgTable("users", {
 	// and in no guaranteed order, so an event older than this is dropped
 	// rather than applied. Only ever compared, never shown.
 	subscription_updated_at: bigint({ mode: "number" }),
+	// Complimentary plan (issue #135): an account the hosted plan does not
+	// bill — the accounts that existed at billing launch, and later comps for
+	// support goodwill. Deliberately separate from the subscription columns
+	// above: those belong to the billing webhook, which overwrites them on
+	// every event, and nothing the provider sends can grant or remove a comp.
+	// Written only by the `pnpm billing:comp` command and the launch backfill.
+	//
+	// Epoch ms the comp was granted, or null when the account has none.
+	complimentary_since: bigint({ mode: "number" }),
+	// Epoch ms the comp ends, or null when it never does. A comp past this
+	// instant has lapsed and grants nothing.
+	complimentary_until: bigint({ mode: "number" }),
+	// Why the comp was granted — an operator's note, never shown to clients.
+	complimentary_reason: varchar({ length: 255 }),
 }, (table) => [
 	// The webhook looks an account up by the subscription it names, and a
 	// subscription belongs to one account only.
 	uniqueIndex("users_billing_subscription_id_idx").on(table.billing_subscription_id),
+	// A comp is granted with a reason and may have an end; neither exists
+	// without the grant, and an end before the grant would be a comp that
+	// never applied.
+	check(
+		"users_complimentary_consistent",
+		sql`(${table.complimentary_since} IS NULL AND ${table.complimentary_until} IS NULL AND ${table.complimentary_reason} IS NULL)
+		OR (${table.complimentary_since} IS NOT NULL AND ${table.complimentary_reason} IS NOT NULL
+			AND (${table.complimentary_until} IS NULL OR ${table.complimentary_until} > ${table.complimentary_since}))`,
+	),
 ]);
 
 export const apiKeys = pgTable("api_keys", {

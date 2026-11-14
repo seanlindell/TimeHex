@@ -217,3 +217,100 @@ describe("UserRepository.applySubscriptionEvent", () => {
 		expect(await repository.applySubscriptionEvent(999_999_999, event({ billing_subscription_id: "sub_nobody_home" }))).toBe(false);
 	});
 });
+
+/**
+ * Complimentary plans live in their own columns so that the billing webhook,
+ * which rewrites the subscription columns on every event, can never grant or
+ * remove one. That separation is a property of the SQL each method writes.
+ */
+describe("UserRepository complimentary plans", () => {
+	const repository = new UserRepository();
+	const SINCE = Date.parse("2026-11-01T00:00:00Z");
+	const UNTIL = Date.parse("2027-11-01T00:00:00Z");
+
+	async function comp(userId: number) {
+		const rows = await query<{
+			complimentary_since: string | null;
+			complimentary_until: string | null;
+			complimentary_reason: string | null;
+		}>(sql`SELECT complimentary_since, complimentary_until, complimentary_reason FROM users WHERE id = ${userId}`);
+		return rows[0]!;
+	}
+
+	it("stores a comp and reads it back on the account", async () => {
+		const user = await createUser();
+
+		expect(await repository.setComplimentary(user.id, {
+			complimentary_since: SINCE,
+			complimentary_until: UNTIL,
+			complimentary_reason: "Support goodwill",
+		})).toBe(true);
+
+		const read = await repository.getUserById(user.id);
+		expect(read).toMatchObject({ complimentary_since: SINCE, complimentary_until: UNTIL, complimentary_reason: "Support goodwill" });
+	});
+
+	it("reports an account that does not exist", async () => {
+		expect(await repository.setComplimentary(999_999_999, {
+			complimentary_since: SINCE,
+			complimentary_until: null,
+			complimentary_reason: "nobody",
+		})).toBe(false);
+	});
+
+	it("clears a comp, and says when there was none to clear", async () => {
+		const user = await createUser();
+		await repository.setComplimentary(user.id, { complimentary_since: SINCE, complimentary_until: null, complimentary_reason: "launch" });
+
+		expect(await repository.clearComplimentary(user.id)).toBe(true);
+		expect(await comp(user.id)).toEqual({ complimentary_since: null, complimentary_until: null, complimentary_reason: null });
+		expect(await repository.clearComplimentary(user.id)).toBe(false);
+	});
+
+	it("survives every subscription event, and the events survive it", async () => {
+		const user = await createUser();
+		const sub = `sub_comped_${user.id}`;
+		await repository.setComplimentary(user.id, { complimentary_since: SINCE, complimentary_until: null, complimentary_reason: "launch" });
+
+		const base = {
+			paid_through: UNTIL,
+			billing_customer_id: "ctm_01",
+			billing_subscription_id: sub,
+			billing_subscription_created_at: SINCE,
+			subscription_cancels_at: null,
+			subscription_resumes_at: null,
+		};
+		await repository.applySubscriptionEvent(user.id, { ...base, subscription_status: "active", subscription_updated_at: SINCE * 1000 + 1 });
+		await repository.applySubscriptionEvent(user.id, { ...base, subscription_status: "canceled", paid_through: null, subscription_updated_at: SINCE * 1000 + 2 });
+
+		expect(await comp(user.id)).toEqual({ complimentary_since: String(SINCE), complimentary_until: null, complimentary_reason: "launch" });
+
+		// And granting or clearing a comp leaves the subscription state alone.
+		await repository.clearComplimentary(user.id);
+		const read = await repository.getUserById(user.id);
+		expect(read).toMatchObject({ subscription_status: "canceled", paid_through: UNTIL, billing_subscription_id: sub });
+	});
+
+	it("grandfathers everyone without an open-ended comp, and leaves the open-ended ones as they were", async () => {
+		const none = await createUser();
+		const openEnded = await createUser();
+		const limited = await createUser();
+		const lapsed = await createUser();
+		await repository.setComplimentary(openEnded.id, { complimentary_since: SINCE, complimentary_until: null, complimentary_reason: "early friend" });
+		await repository.setComplimentary(limited.id, { complimentary_since: SINCE, complimentary_until: UNTIL, complimentary_reason: "support" });
+		await repository.setComplimentary(lapsed.id, { complimentary_since: SINCE - 2000, complimentary_until: SINCE - 1000, complimentary_reason: "old" });
+		const at = SINCE + 5000;
+
+		const changed = await repository.grantOpenEndedComplimentaryToAll(at, "Existing account at billing launch");
+
+		const launched = { complimentary_since: String(at), complimentary_until: null, complimentary_reason: "Existing account at billing launch" };
+		expect(await comp(none.id)).toEqual(launched);
+		expect(await comp(limited.id)).toEqual(launched);
+		expect(await comp(lapsed.id)).toEqual(launched);
+		expect(await comp(openEnded.id)).toEqual({ complimentary_since: String(SINCE), complimentary_until: null, complimentary_reason: "early friend" });
+		expect(changed).toBeGreaterThanOrEqual(3);
+
+		// Everyone now holds one, so a second sweep changes nothing.
+		expect(await repository.grantOpenEndedComplimentaryToAll(at + 1, "again")).toBe(0);
+	});
+});

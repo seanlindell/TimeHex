@@ -129,6 +129,9 @@ describe("UserService", () => {
 		subscription_cancels_at: null,
 		subscription_resumes_at: null,
 		subscription_updated_at: null,
+		complimentary_since: 1_700_000_000_000,
+		complimentary_until: 1_900_000_000_000,
+		complimentary_reason: "Existing account at billing launch",
 		...overrides,
 	});
 
@@ -149,6 +152,9 @@ describe("UserService", () => {
 		SubscriptionCancelsAt: null,
 		SubscriptionResumesAt: null,
 		SubscriptionUpdatedAt: null,
+		ComplimentarySince: 1_700_000_000_000,
+		ComplimentaryUntil: 1_900_000_000_000,
+		ComplimentaryReason: "Existing account at billing launch",
 	};
 
 	describe("getUserByEmail", () => {

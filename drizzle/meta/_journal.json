@@ -148,6 +148,20 @@
       "when": 1790641068525,
       "tag": "0020_billing_subscription_state",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794665768887,
+      "tag": "0021_complimentary_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794665772218,
+      "tag": "0022_grandfather_existing_accounts",
+      "breakpoints": true
     }
   ]
 }

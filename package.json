@@ -20,6 +20,7 @@
 		"db:migrate": "tsx shared/db/run-migrations.ts",
 		"db:seed": "tsx shared/db/seed.ts",
 		"db:audit": "tsx shared/db/audit-catalog.ts",
+		"billing:comp": "tsx --tsconfig .nuxt/tsconfig.server.json shared/db/billing-comp.ts",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"test:integration": "vitest run --config vitest.integration.config.ts",

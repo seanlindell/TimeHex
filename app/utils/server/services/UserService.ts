@@ -128,6 +128,9 @@ export class UserService implements IUserService {
             SubscriptionCancelsAt: user.subscription_cancels_at,
             SubscriptionResumesAt: user.subscription_resumes_at,
             SubscriptionUpdatedAt: user.subscription_updated_at,
+            ComplimentarySince: user.complimentary_since,
+            ComplimentaryUntil: user.complimentary_until,
+            ComplimentaryReason: user.complimentary_reason,
         };
     }
 

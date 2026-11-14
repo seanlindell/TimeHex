@@ -1,7 +1,14 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { IBillingService, WebhookOutcome } from "./interfaces/IBillingService";
+import {
+    COMPLIMENTARY_REASON_MAX_LENGTH,
+    type ComplimentaryGrantOutcome,
+    type ComplimentaryRevokeOutcome,
+    type IBillingService,
+    type WebhookOutcome,
+} from "./interfaces/IBillingService";
 import type { IUserRepository, SubscriptionEventState } from "../repositories/interfaces/IUserRepository";
 import type { SubscriptionView } from "~~/shared/types/view/SubscriptionView";
+import type { User } from "~~/shared/types/repository/User";
 import { isLiveSubscriptionStatus, isSubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
 
 interface PaddleBillingServiceDependencies {
@@ -53,6 +60,10 @@ type PaddleSubscription = {
  * repository decides, in one statement, whether an event supersedes what is
  * stored.
  *
+ * Complimentary plans (#135) live in their own columns, which no webhook
+ * writes: a comp makes an account entitled whatever the provider reports, and
+ * the provider's events can neither grant one nor take one away.
+ *
  * Signature: https://developer.paddle.com/webhooks/about/signature-verification
  */
 export class PaddleBillingService implements IBillingService {
@@ -75,25 +86,84 @@ export class PaddleBillingService implements IBillingService {
         // Billing off means nobody is subscribed, whatever a webhook stored
         // while it was on; the lapsed-plan rules must not fire on an instance
         // that has switched billing off.
+        // Entitled, because there is nothing to pay for.
         if (!this.isConfigured()) {
-            return { Status: null, PaidThrough: null, CancelsAt: null, ResumesAt: null };
+            return {
+                Status: null,
+                PaidThrough: null,
+                CancelsAt: null,
+                ResumesAt: null,
+                Complimentary: false,
+                ComplimentaryUntil: null,
+                Entitled: true,
+            };
         }
 
         const user = await this.userRepository.getUserById(userId);
+        const now = Date.now();
+        const complimentary = user !== null && hasActiveComplimentary(user, now);
 
         return {
             Status: user?.subscription_status ?? null,
             PaidThrough: user?.paid_through ?? null,
             CancelsAt: user?.subscription_cancels_at ?? null,
             ResumesAt: user?.subscription_resumes_at ?? null,
+            Complimentary: complimentary,
+            ComplimentaryUntil: complimentary ? (user?.complimentary_until ?? null) : null,
+            Entitled: user !== null && (complimentary || hasPaidAccess(user, now)),
         };
     }
 
     async isStillBilling(userId: number): Promise<boolean> {
-        const subscription = await this.getSubscription(userId);
-        if (subscription.Status === null) return false;
-        if (subscription.Status === "paused") return subscription.ResumesAt !== null;
-        return isLiveSubscriptionStatus(subscription.Status) && subscription.CancelsAt === null;
+        if (!this.isConfigured()) return false;
+        const user = await this.userRepository.getUserById(userId);
+        return user !== null && providerWillCharge(user);
+    }
+
+    async isEntitled(userId: number): Promise<boolean> {
+        return (await this.getSubscription(userId)).Entitled;
+    }
+
+    async grantComplimentary(userId: number, until: number | null, reason: string): Promise<ComplimentaryGrantOutcome> {
+        const note = reason.trim();
+        if (note.length === 0) {
+            return { Status: "invalid", Reason: "A complimentary plan needs a reason" };
+        }
+        if (note.length > COMPLIMENTARY_REASON_MAX_LENGTH) {
+            return { Status: "invalid", Reason: `The reason is longer than ${COMPLIMENTARY_REASON_MAX_LENGTH} characters` };
+        }
+
+        const since = Date.now();
+        if (until !== null && (!Number.isSafeInteger(until) || until <= since)) {
+            return { Status: "invalid", Reason: "A complimentary plan's end must be a time in the future" };
+        }
+
+        const user = await this.userRepository.getUserById(userId);
+        if (user === null) return { Status: "not_found" };
+
+        const stored = await this.userRepository.setComplimentary(userId, {
+            complimentary_since: since,
+            complimentary_until: until,
+            complimentary_reason: note,
+        });
+        if (!stored) return { Status: "not_found" };
+
+        return { Status: "granted", UserId: userId, Since: since, Until: until, ProviderStillBilling: providerWillCharge(user) };
+    }
+
+    async revokeComplimentary(userId: number): Promise<ComplimentaryRevokeOutcome> {
+        if (await this.userRepository.clearComplimentary(userId)) return "revoked";
+        const user = await this.userRepository.getUserById(userId);
+        return user === null ? "not_found" : "not_complimentary";
+    }
+
+    async grandfatherAllAccounts(reason: string): Promise<number> {
+        const note = reason.trim();
+        if (note.length === 0 || note.length > COMPLIMENTARY_REASON_MAX_LENGTH) {
+            throw new Error(`A grandfathering reason must be 1–${COMPLIMENTARY_REASON_MAX_LENGTH} characters`);
+        }
+
+        return await this.userRepository.grantOpenEndedComplimentaryToAll(Date.now(), note);
     }
 
     async handleWebhook(rawBody: string, signatureHeader: string | null | undefined): Promise<WebhookOutcome> {
@@ -295,6 +365,36 @@ export class PaddleBillingService implements IBillingService {
         const parsed = Date.parse(endsAt);
         return Number.isNaN(parsed) ? null : parsed;
     }
+}
+
+/** Whether a complimentary plan covers the account at `now`. */
+function hasActiveComplimentary(user: User, now: number): boolean {
+    if (user.complimentary_since === null) return false;
+    return user.complimentary_until === null || user.complimentary_until > now;
+}
+
+/**
+ * Whether the provider's stored state gives the account the hosted plan at
+ * `now`: a subscription the provider still bills (a past-due one is in
+ * dunning, and keeps access while the provider retries), or one paid up to a
+ * later instant — a canceled or paused subscription keeps what was paid for.
+ */
+function hasPaidAccess(user: User, now: number): boolean {
+    if (user.subscription_status !== null && isLiveSubscriptionStatus(user.subscription_status)) return true;
+    return user.paid_through !== null && user.paid_through > now;
+}
+
+/**
+ * Whether the stored provider state says the account will be charged again:
+ * a subscription the provider still bills with no cancellation scheduled, or
+ * a paused one with a resume scheduled. A complimentary plan plays no part —
+ * it never makes an account billed, and never stops a subscription's charges.
+ */
+function providerWillCharge(user: User): boolean {
+    const status = user.subscription_status;
+    if (status === null) return false;
+    if (status === "paused") return user.subscription_resumes_at !== null;
+    return isLiveSubscriptionStatus(status) && user.subscription_cancels_at === null;
 }
 
 /**
