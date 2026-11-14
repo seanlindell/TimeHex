@@ -110,7 +110,10 @@
 			<h2 id="privacy-retention">How long we keep it</h2>
 			<ul>
 				<li>Your account and time-tracking data: for as long as your account exists.</li>
-				<li>Email verification, password reset and account deletion links: until they are used or expire, within six hours at most.</li>
+				<li>
+					Email verification, password reset and account deletion links: each stops working within six hours at
+					most. The record of a link can stay stored after that, and is removed at the latest with your account.
+				</li>
 				<li>
 					Backups: copies of deleted data can remain in our backups for up to {{ legalDetails.backupRetention }},
 					after which they are overwritten.
