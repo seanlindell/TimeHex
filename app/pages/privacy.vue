@@ -1,0 +1,186 @@
+<template>
+	<LegalPage title="Privacy Policy">
+		<p>
+			This policy explains what the hosted TimeHex service at {{ legalDetails.domain }} collects about you, why, who
+			else handles it, how long it is kept, and how to delete it. It covers the website, the API and the TimeHex iOS
+			app. TimeHex is operated by {{ legalDetails.operator }}, which is responsible for your data
+			(the "data controller").
+		</p>
+		<p>
+			The short version: we collect what it takes to run your account and store your time tracking, nothing more.
+			There is no advertising, no analytics or tracking scripts, and we never sell your data.
+		</p>
+
+		<section aria-labelledby="privacy-collect" class="space-y-4">
+			<h2 id="privacy-collect">What we collect</h2>
+			<ul>
+				<li>
+					<strong>Account details:</strong> your name, your email address, whether it has been verified, and your
+					password, which is stored only as a salted hash. If you sign in with Google or Apple, we store the account
+					identifier that provider gives us, and when you sign up that way we take your name and email address from
+					it. We receive nothing else from your Google or Apple account.
+				</li>
+				<li>
+					<strong>Your time-tracking data:</strong> buckets, tags, goals, time entries, the running timer, your
+					settings, your dashboard layout, and your time zone along with the dates you changed it.
+				</li>
+				<li>
+					<strong>API keys:</strong> the name and permission of each key you create. The key itself is stored only
+					as a hash.
+				</li>
+				<li>
+					<strong>Subscription details:</strong> if you buy a paid plan, the status of your subscription, the date
+					it is paid through, and the customer and subscription identifiers Paddle assigns. Your card or other
+					payment details go to Paddle and never reach us.
+				</li>
+				<li>
+					<strong>Security records:</strong> to stop abuse, we count sign-in, sign-up and similar attempts per IP
+					address and per email address, and keep a record of the attempts that exceed our limits, including the IP
+					address they came from.
+				</li>
+			</ul>
+		</section>
+
+		<section aria-labelledby="privacy-use" class="space-y-4">
+			<h2 id="privacy-use">How we use it</h2>
+			<ul>
+				<li>To provide the service: store your data, calculate your goals and reports, and show them to you.</li>
+				<li>To sign you in and keep your account secure.</li>
+				<li>
+					To send the emails the service needs: verifying your address, resetting your password, confirming an
+					account deletion, and notices about these policies or the service.
+				</li>
+				<li>To manage your subscription, together with Paddle.</li>
+			</ul>
+			<p>
+				We use your data because it is needed to provide the service you signed up for, and, for the security
+				records, because we have a legitimate interest in protecting the service and its users. We do not use it
+				for advertising or profiling, and we do not send marketing email.
+			</p>
+		</section>
+
+		<section aria-labelledby="privacy-cookies" class="space-y-4">
+			<h2 id="privacy-cookies">Cookies and local storage</h2>
+			<p>
+				The website sets one cookie of its own: an encrypted session cookie that keeps you signed in. When you sign
+				in with Google or Apple, a short-lived cookie holds the sign-in attempt for up to ten minutes. Your browser
+				also remembers your light or dark mode preference. Where the sign-up and sign-in forms show Cloudflare
+				Turnstile, Cloudflare may set cookies needed for its bot check. None of these are used for advertising or
+				tracking.
+			</p>
+			<p>
+				The iOS app keeps its sign-in key in the device keychain, and a small copy of your running timer and buckets
+				on the device so its widgets and Live Activities can show them.
+			</p>
+		</section>
+
+		<section aria-labelledby="privacy-subprocessors" class="space-y-4">
+			<h2 id="privacy-subprocessors">Who else handles your data</h2>
+			<p>We share data only with the companies that help us run the service, and only what each one needs:</p>
+			<ul>
+				<li>
+					<strong>{{ legalDetails.hostingProvider }}</strong> hosts the servers and the database that store
+					everything listed above.
+				</li>
+				<li>
+					<strong>Paddle</strong> is our reseller and Merchant of Record. It processes payments, invoices and
+					refunds, and receives the details you give at checkout. Paddle's own privacy policy covers what it does
+					with them.
+				</li>
+				<li>
+					<strong>Resend</strong> delivers the service's emails, so it receives your email address and the content
+					of those emails.
+				</li>
+				<li>
+					<strong>Cloudflare</strong> provides Turnstile, the bot check on the sign-up and sign-in forms, which
+					receives information about your browser and IP address when the check runs.
+				</li>
+			</ul>
+			<p>
+				If you choose to sign in with <strong>Google</strong> or <strong>Apple</strong>, that provider confirms who
+				you are to us under its own privacy policy. Some of these companies process data outside your country; where
+				that happens, they do so under the safeguards the law requires, such as standard contractual clauses.
+			</p>
+			<p>
+				We do not sell your data or share it with anyone else, unless the law requires us to.
+			</p>
+		</section>
+
+		<section aria-labelledby="privacy-retention" class="space-y-4">
+			<h2 id="privacy-retention">How long we keep it</h2>
+			<ul>
+				<li>Your account and time-tracking data: for as long as your account exists.</li>
+				<li>Email verification, password reset and account deletion links: until they are used or expire, within six hours at most.</li>
+				<li>
+					Backups: copies of deleted data can remain in our backups for up to {{ legalDetails.backupRetention }},
+					after which they are overwritten.
+				</li>
+				<li>
+					Security records: kept to protect the service, and not linked to your account, so they are not removed
+					when you delete it.
+				</li>
+				<li>
+					Payment records: Paddle keeps its records of your purchases for as long as tax and accounting law
+					requires.
+				</li>
+			</ul>
+		</section>
+
+		<section aria-labelledby="privacy-delete" class="space-y-4">
+			<h2 id="privacy-delete">Deleting your account and data</h2>
+			<p>
+				You can delete your account yourself at any time: sign in, open <strong>Settings</strong>, and use
+				<strong>Delete Account</strong>, confirming with your password or, for an account without one, a code we
+				email you. Deleting your account permanently removes your account and every item of
+				data stored with it, at once and in one step. If you have a subscription that will renew, cancel it first,
+				because deleting the account does not stop Paddle from charging you. If you cannot sign in, email
+				<a :href="`mailto:${legalDetails.supportEmail}`">{{ legalDetails.supportEmail }}</a> from the address on the
+				account and we will delete it for you.
+			</p>
+		</section>
+
+		<section aria-labelledby="privacy-rights" class="space-y-4">
+			<h2 id="privacy-rights">Your rights</h2>
+			<p>
+				You can see and correct your data in the app at any time, and read all of it through the API. Depending on
+				where you live, you may also have the right to ask for a copy of your data, to have it corrected or deleted,
+				to object to or restrict how we use it, and to complain to your data protection authority. To use any of
+				these rights, email <a :href="`mailto:${legalDetails.supportEmail}`">{{ legalDetails.supportEmail }}</a>.
+			</p>
+		</section>
+
+		<section aria-labelledby="privacy-children" class="space-y-4">
+			<h2 id="privacy-children">Children</h2>
+			<p>
+				TimeHex is not meant for children under 13, and we do not knowingly collect data from them. If you believe a
+				child has given us data, email us and we will delete it.
+			</p>
+		</section>
+
+		<section aria-labelledby="privacy-changes" class="space-y-4">
+			<h2 id="privacy-changes">Changes to this policy</h2>
+			<p>
+				The date at the top of this page shows when this policy last changed. If we make a significant change, we
+				will tell account holders by email before it takes effect.
+			</p>
+		</section>
+
+		<section aria-labelledby="privacy-contact" class="space-y-4">
+			<h2 id="privacy-contact">Contact</h2>
+			<p>
+				Questions about privacy go to
+				<a :href="`mailto:${legalDetails.supportEmail}`">{{ legalDetails.supportEmail }}</a>.
+			</p>
+		</section>
+	</LegalPage>
+</template>
+
+<script lang="ts" setup>
+// Public, like the other legal pages, and the privacy policy URL the App Store
+// listing points at (#92). Keep it in step with what the app actually stores:
+// shared/db/schema.ts, UserService.deleteAccount and the optional integrations
+// in server/utils/integrations.ts.
+definePageMeta({
+	layout: "auth",
+});
+</script>
