@@ -41,6 +41,7 @@
 		"dotenv": "^16.6.1",
 		"drizzle-orm": "^0.45.4",
 		"echarts": "^6.1.0",
+		"fflate": "^0.8.3",
 		"ipaddr.js": "^2.2.0",
 		"jose": "6.2.16",
 		"ls-layerbase": "github:seanlindell/LS-Layerbase#v0.2.0",

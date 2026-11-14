@@ -22,6 +22,7 @@ import type { IPercentageService } from "~~/app/utils/server/services/interfaces
 import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
 import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/IDayRecordService";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
+import type { IExportRepository } from "~~/app/utils/server/repositories/interfaces/IExportRepository";
 
 /**
  * Each factory returns a fully-mocked implementation of the corresponding
@@ -313,5 +314,22 @@ export function mockDayRecordService(): IDayRecordService {
 export function mockTransactionManager(): ITransactionManager {
 	return {
 		run: vi.fn((work: () => Promise<unknown>) => work()) as ITransactionManager["run"],
+		runReadOnlySnapshot: vi.fn((work: () => Promise<unknown>) => work()) as ITransactionManager["runReadOnlySnapshot"],
+	};
+}
+
+export function mockExportRepository(): IExportRepository {
+	return {
+		getBuckets: vi.fn(),
+		getTags: vi.fn(),
+		getEntries: vi.fn(),
+		getEntryTags: vi.fn(),
+		getGoals: vi.fn(),
+		getGoalBuckets: vi.fn(),
+		getGoalRanges: vi.fn(),
+		getGoalPeriods: vi.fn(),
+		getGoalOverrides: vi.fn(),
+		getSettings: vi.fn(),
+		getTimezoneHistory: vi.fn(),
 	};
 }

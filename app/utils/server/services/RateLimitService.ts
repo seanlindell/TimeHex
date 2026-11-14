@@ -38,6 +38,11 @@ const LIMITS: Record<RateLimitAction, { keyPrefix: string; keyType: RateLimitKey
     loginIp: { keyPrefix: "li_ip", keyType: "ip", points: 20, duration: 60 * 60 },
     loginEmail: { keyPrefix: "li_email", keyType: "email", points: 10, duration: 60 * 60 },
     completeResetPasswordIp: { keyPrefix: "crp_ip", keyType: "ip", points: 10, duration: 60 * 60 },
+    // A full-history export reads every row the account owns and, for CSV,
+    // compresses it, so it is the most expensive read there is. Generous for
+    // a person or a nightly backup job, both formats counted together; a
+    // loop requesting it back to back is what this stops.
+    dataExport: { keyPrefix: "export", keyType: "user", points: 20, duration: 60 * 60 },
 };
 
 const TABLE_NAME = "rate_limits";

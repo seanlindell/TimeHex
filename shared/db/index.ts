@@ -42,3 +42,25 @@ export async function runInTransaction<T>(work: () => Promise<T>): Promise<T> {
 
 	return await db.transaction((tx) => transactionStorage.run(tx, work));
 }
+
+/**
+ * Runs `work` inside one read-only REPEATABLE READ transaction, so every query
+ * it makes sees the database as it stood when the first one ran. For a read
+ * that spans several tables and must agree with itself — the data export
+ * reads entries, their tags and the catalog separately, and a write landing
+ * between two of those reads would otherwise leave an entry pointing at a tag
+ * the export never saw.
+ *
+ * Inside an already-open transaction it reuses that one, whose isolation level
+ * is already fixed.
+ */
+export async function runInReadOnlySnapshot<T>(work: () => Promise<T>): Promise<T> {
+	if (transactionStorage.getStore() != null) {
+		return await work();
+	}
+
+	return await db.transaction((tx) => transactionStorage.run(tx, work), {
+		isolationLevel: "repeatable read",
+		accessMode: "read only",
+	});
+}

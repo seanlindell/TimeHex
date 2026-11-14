@@ -132,6 +132,24 @@
 			</div>
 		</div>
 		<div class="m-4 space-y-4">
+			<div class="text-3xl">Export Your Data</div>
+			<div class="text-sm max-w-lg">
+				Download everything in your account — every entry since you started, your buckets (deleted ones included), tags, goals and settings. JSON is one file for programs and backups; CSV is a ZIP of spreadsheet-ready tables. The same exports are available through the
+				<ULink href="/apidocumentation#export" class="underline">API</ULink>.
+			</div>
+			<!-- Plain links rather than fetches: the browser streams the file
+			     straight to disk instead of holding a full-history export in
+			     page memory first. -->
+			<div class="flex gap-4 flex-wrap">
+				<UButton href="/api/export/json" download external icon="i-lucide-download" size="xl" color="neutral" variant="outline">
+					Download JSON
+				</UButton>
+				<UButton href="/api/export/csv" download external icon="i-lucide-download" size="xl" color="neutral" variant="outline">
+					Download CSV
+				</UButton>
+			</div>
+		</div>
+		<div class="m-4 space-y-4">
 			<div class="text-3xl">Delete Account</div>
 			<div class="text-sm max-w-lg">
 				Permanently delete your account and all of its data — entries, buckets, goals, tags, reports, and API keys. This cannot be undone.

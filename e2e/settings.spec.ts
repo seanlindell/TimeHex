@@ -1,4 +1,5 @@
-import { accountNow, accountTime, uniqueSuffix } from "./support/data";
+import { readFile } from "node:fs/promises";
+import { accountNow, accountTime, accountToday, uniqueSuffix } from "./support/data";
 import { expect, test } from "./support/fixtures";
 
 test.describe("account settings", () => {
@@ -84,5 +85,38 @@ test.describe("account settings", () => {
 		// The blocks are five spans in an aria-hidden row; today's cell link holds one such row.
 		const today = page.getByRole("link", { name: accountNow().toFormat("cccc, LLLL d, yyyy") });
 		await expect(today.locator('[aria-hidden="true"] > span')).toHaveCount(5);
+	});
+
+	test("the account's data downloads as JSON and as a ZIP of CSV files", async ({ page, nav, api }) => {
+		const description = `Exported ${uniqueSuffix()}`;
+		const bucket = await api.createBucket();
+		const tag = await api.createTag();
+		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(1, 9, 0), endTime: accountTime(1, 10, 0), description, tagIds: [tag.Id] });
+
+		await nav.open("/settings");
+		await expect(page.getByText("Export Your Data")).toBeVisible();
+
+		const [json] = await Promise.all([
+			page.waitForEvent("download"),
+			page.getByRole("link", { name: "Download JSON" }).click(),
+		]);
+		expect(json.suggestedFilename()).toBe(`timehex-export-${accountToday()}.json`);
+		const document = JSON.parse(await readFile((await json.path())!, "utf8")) as {
+			FormatVersion: number;
+			Entries: { BucketId: number; Description: string | null; TagIds: number[] }[];
+		};
+		expect(document.FormatVersion).toBe(1);
+		expect(document.Entries).toContainEqual(
+			expect.objectContaining({ BucketId: bucket.Id, Description: description, TagIds: [tag.Id] }),
+		);
+
+		const [csv] = await Promise.all([
+			page.waitForEvent("download"),
+			page.getByRole("link", { name: "Download CSV" }).click(),
+		]);
+		expect(csv.suggestedFilename()).toBe(`timehex-export-${accountToday()}.zip`);
+		const archive = await readFile((await csv.path())!);
+		// "PK\x03\x04": what every ZIP archive starts with.
+		expect([...archive.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
 	});
 });

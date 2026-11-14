@@ -5,4 +5,12 @@ export interface ITransactionManager {
 	 * Use this to wrap service methods that perform multiple dependent writes.
 	 */
 	run<T>(work: () => Promise<T>): Promise<T>;
+
+	/**
+	 * Runs `work` inside a read-only REPEATABLE READ transaction, so the
+	 * repository reads it makes all see one consistent snapshot. Use this for
+	 * a read spanning several tables that must agree with each other, such as
+	 * the data export. Any write inside it fails.
+	 */
+	runReadOnlySnapshot<T>(work: () => Promise<T>): Promise<T>;
 }
