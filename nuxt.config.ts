@@ -34,6 +34,17 @@ export default defineNuxtConfig({
 		// or offline instance must not need it.
 		clientBundle: { scan: true },
 		fallbackToApi: false,
+		// Icon CSS stays outside every cascade layer, so an icon is always
+		// 1em: the size of the text around it, or of its `size` prop. Nuxt UI
+		// asks for a layer (`base`), where the `size-*` utilities on its own
+		// components (and on ours) would win instead. Before Nuxt UI 4.6 that
+		// request arrived after this module had already set up (it is listed
+		// first above) and changed nothing, so every icon the app shipped with
+		// was 1em; since 4.6 it arrives first, and the icons grew. The empty
+		// string is a value, so Nuxt UI's default does not replace it, and
+		// @nuxt/icon reads it as "no layer". Size an icon with `size` or a
+		// `text-*` class, never `size-*`. e2e/icons.spec.ts holds this in place.
+		cssLayer: "",
 	},
 	nitro: {
 		// Turns on Nitro's build-time extraction of `defineRouteMeta({ openAPI })`.
