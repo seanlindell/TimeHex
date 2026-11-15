@@ -26,21 +26,21 @@ const SERVER_ENTRY = resolve(".output/server/index.mjs");
 const READY_TIMEOUT_MS = 90_000;
 
 /**
- * The environment the server starts with.
+ * The environment the server starts with, built or dev.
  *
  * Every optional integration is set to the empty string rather than left
  * alone: `shared/db/index.ts` loads dotenv, which fills in any variable that is
  * *unset* from the developer's `.env`, and a Turnstile or Resend key arriving
  * that way would make the CAPTCHA real or send mail. dotenv never overwrites a
  * variable that exists, and every `is*Configured()` check treats empty as
- * unconfigured, so empty is the way to say "off" that survives `.env`.
+ * unconfigured, so empty is the way to say "off" that survives `.env`. Under
+ * `nuxt dev` the empty Turnstile keys also override the always-pass test keys
+ * `@nuxtjs/turnstile` writes into the runtime config, so signup needs no
+ * round trip to Cloudflare there either.
  */
-function serverEnvironment(databaseUrl: string, port: number): NodeJS.ProcessEnv {
+function appEnvironment(databaseUrl: string): NodeJS.ProcessEnv {
 	return {
 		...process.env,
-		NODE_ENV: "production",
-		NITRO_HOST: "127.0.0.1",
-		NITRO_PORT: String(port),
 		// The app does its date maths in the account's zone; the process zone is
 		// pinned anyway so nothing can depend on the host clock by accident.
 		TZ: "UTC",
@@ -63,6 +63,16 @@ function serverEnvironment(databaseUrl: string, port: number): NodeJS.ProcessEnv
 		NUXT_OAUTH_APPLE_PRIVATE_KEY: "",
 		NUXT_OAUTH_APPLE_CLIENT_ID: "",
 		NUXT_OAUTH_APPLE_REDIRECT_URL: "",
+	};
+}
+
+/** The built server's environment: production mode, on the port it was given. */
+function serverEnvironment(databaseUrl: string, port: number): NodeJS.ProcessEnv {
+	return {
+		...appEnvironment(databaseUrl),
+		NODE_ENV: "production",
+		NITRO_HOST: "127.0.0.1",
+		NITRO_PORT: String(port),
 	};
 }
 
@@ -185,4 +195,122 @@ export async function startAppServer(options: { databaseUrl: string; logFile: st
 	}
 
 	throw new Error("[e2e] Could not find a free port for the app server after 3 attempts.", { cause: lastFailure });
+}
+
+/** `nuxt dev`, which Vite serves unbundled; see `startDevServer`. */
+const NUXT_CLI = resolve("node_modules/nuxt/bin/nuxt.mjs");
+
+/** How long `nuxt dev` may take to print its address. */
+const DEV_BANNER_TIMEOUT_MS = 120_000;
+
+/** Terminal colours and cursor codes, which the dev banner is full of. */
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001B\[[0-9;?]*[A-Za-z]/g;
+
+/**
+ * Starts `nuxt dev` against the run's database, for the dev-server check
+ * (`pnpm test:dev`, playwright.dev.config.ts).
+ *
+ * The production build never pre-bundles dependencies, so a dependency tree
+ * that only breaks Vite's dev pre-bundling passes every other suite while
+ * `pnpm dev` serves pages that never hydrate; a lockfile holding `@tiptap/core`
+ * at an older version than the extensions that import from it did exactly
+ * that. Only the dev server itself can show it.
+ *
+ * `nuxt dev --port` does not fail when the port is taken; it quietly serves on
+ * the next one. So the port asked for is only a hint, and the address the
+ * tests use is the one the startup banner prints. The CLI forks a worker, so
+ * it runs in its own process group and `stop` signals the whole group.
+ *
+ * It runs in this checkout and writes `.nuxt/` and Vite's dependency cache
+ * like `pnpm dev` does, so stop your own dev server in the same worktree
+ * before running it.
+ */
+export async function startDevServer(options: { databaseUrl: string; logFile: string }): Promise<AppServer> {
+	if (!existsSync(NUXT_CLI)) {
+		throw new Error(`[e2e] ${NUXT_CLI} does not exist; run \`pnpm install\` first.`);
+	}
+
+	await mkdir(dirname(options.logFile), { recursive: true });
+	const log = createWriteStream(options.logFile, { flags: "a" });
+
+	const child = spawn(process.execPath, [NUXT_CLI, "dev", "--port", String(await findFreePort())], {
+		cwd: process.cwd(),
+		env: { ...appEnvironment(options.databaseUrl), NUXT_TELEMETRY_DISABLED: "1" },
+		stdio: ["ignore", "pipe", "pipe"],
+		detached: true,
+	});
+
+	const stop = async () => {
+		await stopProcessGroup(child);
+		log.end();
+	};
+
+	let output = "";
+	const banner = new Promise<string>((resolveBanner, rejectBanner) => {
+		const timer = setTimeout(
+			() => rejectBanner(new Error(`[e2e] nuxt dev printed no address within ${DEV_BANNER_TIMEOUT_MS / 1000}s.`)),
+			DEV_BANNER_TIMEOUT_MS,
+		);
+		const read = (chunk: Buffer) => {
+			output += chunk.toString().replace(ANSI, "");
+			const address = /Local:\s+(http:\/\/localhost:\d+)\//.exec(output)?.[1];
+			if (address != null) {
+				clearTimeout(timer);
+				resolveBanner(address);
+			}
+		};
+		child.stdout?.on("data", read);
+		child.stderr?.on("data", read);
+		child.once("exit", (code) => {
+			clearTimeout(timer);
+			rejectBanner(new Error(`[e2e] nuxt dev exited with code ${code} before printing its address.`));
+		});
+	});
+	child.stdout?.pipe(log, { end: false });
+	child.stderr?.pipe(log, { end: false });
+
+	let baseUrl: string;
+	try {
+		baseUrl = await banner;
+	} catch (error) {
+		await stop();
+		throw new Error(`${(error as Error).message} Tail of ${options.logFile}:\n${await logTail(options.logFile)}`, { cause: error });
+	}
+
+	try {
+		await waitUntilReady(baseUrl, child, options.logFile);
+	} catch (error) {
+		await stop();
+		throw error;
+	}
+
+	return { baseUrl, logFile: options.logFile, stop };
+}
+
+/** Like `stopProcess`, for a child started with `detached: true`: signals its whole process group. */
+function stopProcessGroup(child: ChildProcess): Promise<void> {
+	return new Promise((resolveExit) => {
+		if (child.pid == null || child.exitCode != null || child.signalCode != null) {
+			resolveExit();
+			return;
+		}
+
+		const signalGroup = (signal: NodeJS.Signals) => {
+			try {
+				process.kill(-child.pid!, signal);
+			} catch {
+				// The group is already gone.
+			}
+		};
+
+		const forceKill = setTimeout(() => signalGroup("SIGKILL"), 5_000);
+		child.once("exit", () => {
+			clearTimeout(forceKill);
+			// The CLI's worker can outlive the parent for a moment; make sure it goes.
+			signalGroup("SIGKILL");
+			resolveExit();
+		});
+		signalGroup("SIGTERM");
+	});
 }

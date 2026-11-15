@@ -1,5 +1,5 @@
 <template>
-  <nav aria-label="Main" class="hidden z-11 md:block fixed w-50.3 h-full py-5 px-2 border-r">
+  <nav aria-label="Main" class="hidden z-11 md:block fixed w-50 h-full py-5 px-2 border-r">
     <div class="flex items-center justify-center flex-col">
       <div class="text-lg md:text-3xl font-extrabold">
         <span class="text-primary">Time</span>Hex
@@ -11,7 +11,7 @@
           to="/dashboard" 
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="i-lucide-layout-dashboard" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-layout-dashboard" aria-hidden="true"/>
           <span>Dashboard</span>
         </ULink>
         <ULink
@@ -20,7 +20,7 @@
           to="/buckets"
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="i-lucide-archive" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-archive" aria-hidden="true"/>
           <span>Buckets</span>
         </ULink>
         <ULink
@@ -29,7 +29,7 @@
           to="/goals"
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="i-lucide-target" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-target" aria-hidden="true"/>
           <span>Goals</span>
         </ULink>
         <ULink
@@ -38,7 +38,7 @@
           to="/tags"
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="i-lucide-tag" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-tag" aria-hidden="true"/>
           <span>Tags</span>
         </ULink>
         <ULink
@@ -47,7 +47,7 @@
           to="/entryquery"
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="i-lucide-search" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-search" aria-hidden="true"/>
           <span>Entry Query</span>
         </ULink>
         <ULink
@@ -56,7 +56,7 @@
           :to="daySummaryLink"
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="i-lucide-sun" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-sun" aria-hidden="true"/>
           <span>Day Summary</span>
         </ULink>
         <ULink 
@@ -65,7 +65,7 @@
           to="/monthreport" 
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
-          <UIcon name="i-lucide-calendar-days" class="size-10" aria-hidden="true"/>
+          <UIcon name="i-lucide-calendar-days" aria-hidden="true"/>
           <span>Month Report</span>
         </ULink>
       </div>

@@ -25,7 +25,8 @@
 		"test:integration": "vitest run --config vitest.integration.config.ts",
 		"test:integration:watch": "vitest --config vitest.integration.config.ts",
 		"test:e2e": "nuxt build && playwright test",
-		"test:e2e:only": "playwright test"
+		"test:e2e:only": "playwright test",
+		"test:dev": "playwright test --config playwright.dev.config.ts"
 	},
 	"dependencies": {
 		"@internationalized/date": "^3.12.0",
