@@ -8,14 +8,15 @@ import {
 	reportServerVersion,
 	uniqueDatabaseName,
 } from "../test-integration/setup/database";
-import { startAppServer } from "./support/environment";
+import { startAppServer, startDevServer, type AppServer } from "./support/environment";
 
 /**
  * Brings up everything the browser suite runs against, and takes it down again.
  *
  * In order: a PostgreSQL server (a throwaway cluster, or the one named by
  * `TIMEHEX_TEST_POSTGRES_URL`), an empty database of this run's own, and the
- * production build of the app pointed at that database on a free port. The app
+ * production build of the app pointed at that database on a free port (or
+ * `nuxt dev`, for the dev-server check in playwright.dev.config.ts). The app
  * applies the migration chain itself at boot, the way it does everywhere else,
  * so a fresh-database boot is one of the things every run proves.
  *
@@ -30,10 +31,26 @@ import { startAppServer } from "./support/environment";
 
 const LABEL = "e2e";
 
-export default async function globalSetup() {
+/** Which app the run is against: the production build, or `nuxt dev` (playwright.dev.config.ts). */
+interface AppKind {
+	databasePrefix: string;
+	logFile: string;
+	start: (options: { databaseUrl: string; logFile: string }) => Promise<AppServer>;
+}
+
+const BUILT: AppKind = { databasePrefix: "timehex_e2e", logFile: "test-results/app-server.log", start: startAppServer };
+
+/** The dev-server check's app; its global setup is `dev-global-setup.ts`. */
+export const DEV: AppKind = { databasePrefix: "timehex_e2e_dev", logFile: "test-results/dev-server.log", start: startDevServer };
+
+export default function globalSetup() {
+	return setUp(BUILT);
+}
+
+export async function setUp(kind: AppKind) {
 	const server = await startPostgresServer();
 
-	const databaseName = uniqueDatabaseName("timehex_e2e");
+	const databaseName = uniqueDatabaseName(kind.databasePrefix);
 	const databaseUrl = databaseUrlFor(server.adminUrl, databaseName);
 
 	let version: string;
@@ -46,10 +63,10 @@ export default async function globalSetup() {
 		throw error;
 	}
 
-	let app: Awaited<ReturnType<typeof startAppServer>>;
+	let app: AppServer;
 
 	try {
-		app = await startAppServer({ databaseUrl, logFile: resolve("test-results/app-server.log") });
+		app = await kind.start({ databaseUrl, logFile: resolve(kind.logFile) });
 	} catch (error) {
 		await dropDatabase(server.adminUrl, databaseName, LABEL);
 		await server.stop();
@@ -57,6 +74,7 @@ export default async function globalSetup() {
 	}
 
 	process.env.E2E_BASE_URL = app.baseUrl;
+	process.env.E2E_SERVER_LOG = app.logFile;
 
 	console.info(
 		`[${LABEL}] ${app.baseUrl} on ${databaseName} (${server.description}, PostgreSQL ${version}); server log: ${app.logFile}`,
