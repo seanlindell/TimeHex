@@ -4,7 +4,8 @@
 			<h1 class="text-4xl font-bold mb-2">TimeHex API Documentation</h1>
 			<p class="text-sm text-gray-500 dark:text-gray-400">
 				Generated from this server's routes. The same description is available as OpenAPI 3.1 at
-				<ULink href="/openapi.json" class="text-primary underline">/openapi.json</ULink>.
+				<!-- `external`: a server route, not a page, so the router must not try to resolve it. -->
+				<ULink href="/openapi.json" external class="text-primary underline">/openapi.json</ULink>.
 			</p>
 		</div>
 

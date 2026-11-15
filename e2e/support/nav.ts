@@ -20,12 +20,15 @@ export type NavTarget = "Dashboard" | "Buckets" | "Goals" | "Tags" | "Entry Quer
  * `isHydrating` on `app:suspense:resolve`, and the app instance Vue leaves on
  * the root element is the one place that flag can be read from outside.
  */
-export async function open(page: Page, path: string): Promise<void> {
+export async function open(page: Page, path: string, options: { timeout?: number } = {}): Promise<void> {
 	await page.goto(path);
-	await page.waitForFunction(() => {
-		const root = document.getElementById("__nuxt") as (HTMLElement & { __vue_app__?: { config: { globalProperties: { $nuxt?: { isHydrating: boolean } } } } }) | null;
-		return root?.__vue_app__?.config.globalProperties.$nuxt?.isHydrating === false;
-	});
+	await page.waitForFunction(nuxtHasHydrated, undefined, options);
+}
+
+/** Runs in the browser: whether Nuxt has finished hydrating the page. See `open`. */
+export function nuxtHasHydrated(): boolean {
+	const root = document.getElementById("__nuxt") as (HTMLElement & { __vue_app__?: { config: { globalProperties: { $nuxt?: { isHydrating: boolean } } } } }) | null;
+	return root?.__vue_app__?.config.globalProperties.$nuxt?.isHydrating === false;
 }
 
 export class Nav {

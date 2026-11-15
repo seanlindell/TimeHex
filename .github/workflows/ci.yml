@@ -152,6 +152,17 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
+      # `nuxt dev` pre-bundles dependencies with Vite, which the production
+      # build never does. A dependency that cannot be pre-bundled leaves every
+      # dev page served but never hydrated while every other check passes, so
+      # this boots the dev server on its own database and loads a few pages.
+      # It runs first because the browser suite's run clears test-results/.
+      - name: Dev server check
+        run: pnpm test:dev
+        env:
+          CI: "true"
+          TIMEHEX_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+
       # `test:e2e` builds first: the suite runs the production build, because
       # only there is the unconfigured-Turnstile path real (see CLAUDE.md). The
       # heap is raised for the same reason the Dockerfile raises it.
