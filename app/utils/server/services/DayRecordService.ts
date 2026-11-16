@@ -43,10 +43,7 @@ export class DayRecordService implements IDayRecordService {
 
     async getDayRecordsForRange(userId: number, startDate: string, endDate: string): Promise<dayRecordType[]> {
         const startTimezones = await this.timezoneService.getTimezonesForDay(userId, startDate);
-        const endTimezones = await this.timezoneService.getTimezonesForDay(userId, endDate);
-
-        const startTime = DateTime.fromISO(startDate, { setZone: true, zone: startTimezones.StartTimeZoneName });
-        const endTime = DateTime.fromISO(endDate, { setZone: true, zone: endTimezones.EndTimeZoneName });
+        const dayZone = startTimezones.StartTimeZoneName;
 
         // Resolved once for the whole range rather than per day: both are the
         // same answer for every day in it, and a month grid asks for 42.
@@ -55,10 +52,17 @@ export class DayRecordService implements IDayRecordService {
 
         const dayRecords: dayRecordType[] = [];
 
-        let current = startTime;
-        while (current <= endTime) {
-            dayRecords.push(await this.resolveDayRecord(userId, current, now, firstReportableDay));
-            current = current.plus({ days: 1 });
+        // The response carries no dates, so clients match records to days by
+        // position: it has to hold exactly one record per calendar date. Walk
+        // the dates themselves, in UTC, which has no DST and no history. The
+        // old walk compared local midnights against an end instant taken in
+        // the zone in effect on the *last* day, so a range across a move to a
+        // zone further east dropped its final day, and one across a move a
+        // whole day west gained an extra one (#250).
+        const lastDate = DateTime.fromISO(endDate, { zone: "utc" });
+        for (let date = DateTime.fromISO(startDate, { zone: "utc" }); date <= lastDate; date = date.plus({ days: 1 })) {
+            const day = DateTime.fromObject({ year: date.year, month: date.month, day: date.day }, { zone: dayZone });
+            dayRecords.push(await this.resolveDayRecord(userId, day, now, firstReportableDay));
         }
 
         return dayRecords;
