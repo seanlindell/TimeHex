@@ -218,6 +218,14 @@ export class UserService implements IUserService {
                 entry_fill_type: "end_time",
             });
 
+            // A baseline covers backdated entries too, not just the signup day.
+            await this.timezoneRepository.createTimezoneHistory({
+                user_id: userId,
+                timezone_id: userTimezoneId,
+                changed_at: 0,
+                changed_by: "signup",
+            });
+
             // Seed the default dashboard so new users start with the same widgets
             // that existing users were backfilled with.
             await this.dashboardWidgetRepository.insertWidgets(

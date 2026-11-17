@@ -2,17 +2,14 @@ import { DateTime } from "luxon";
 import type { IDayRecordService } from "./interfaces/IDayRecordService";
 import type { IPercentageService, CalculatedDayPercentage } from "./interfaces/IPercentageService";
 import type { ITimezoneService } from "./interfaces/ITimezoneService";
-import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecordRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { dayRecordType } from "~~/shared/types/dayRecord.interface";
-import getMultiTimezoneDayTimeStamps from "../../getMultiTimezoneDayTimeStamps";
-import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
+import type { DayBounds, TimezoneTimeline } from "./timezoneTimeline";
 
 interface DayRecordServiceDependencies {
   percentageService: IPercentageService;
   timezoneService: ITimezoneService;
-  settingsRepository: ISettingsRepository;
   dayRecordRepository: IDayRecordRepository;
   entryRepository: IEntryRepository;
 }
@@ -23,32 +20,27 @@ export class DayRecordService implements IDayRecordService {
 
     private percentageService: IPercentageService;
     private timezoneService: ITimezoneService;
-    private settingsRepository: ISettingsRepository;
     private dayRecordRepository: IDayRecordRepository;
     private entryRepository: IEntryRepository;
 
-    constructor({ percentageService, timezoneService, settingsRepository, dayRecordRepository, entryRepository }: DayRecordServiceDependencies) {
+    constructor({ percentageService, timezoneService, dayRecordRepository, entryRepository }: DayRecordServiceDependencies) {
         this.percentageService = percentageService;
         this.timezoneService = timezoneService;
-        this.settingsRepository = settingsRepository;
         this.dayRecordRepository = dayRecordRepository;
         this.entryRepository = entryRepository;
     }
 
     async getDayRecord(userId: number, date: DateTime, forceUpdate: boolean = false): Promise<dayRecordType> {
-        const now = await this.getUserNow(userId);
-
-        return await this.resolveDayRecord(userId, date, now, await this.getFirstReportableDay(userId, now), forceUpdate);
+        const timeline = await this.timezoneService.getTimeline(userId);
+        const now = DateTime.now().toSeconds();
+        const firstDay = await this.getFirstReportableDay(userId, timeline, now);
+        return await this.resolveDayRecord(userId, date, timeline.bounds(date.toISODate()!), now, firstDay, forceUpdate);
     }
 
     async getDayRecordsForRange(userId: number, startDate: string, endDate: string): Promise<dayRecordType[]> {
-        const startTimezones = await this.timezoneService.getTimezonesForDay(userId, startDate);
-        const dayZone = startTimezones.StartTimeZoneName;
-
-        // Resolved once for the whole range rather than per day: both are the
-        // same answer for every day in it, and a month grid asks for 42.
-        const now = await this.getUserNow(userId);
-        const firstReportableDay = await this.getFirstReportableDay(userId, now);
+        const timeline = await this.timezoneService.getTimeline(userId);
+        const now = DateTime.now().toSeconds();
+        const firstReportableDay = await this.getFirstReportableDay(userId, timeline, now);
 
         const dayRecords: dayRecordType[] = [];
 
@@ -61,8 +53,7 @@ export class DayRecordService implements IDayRecordService {
         // whole day west gained an extra one (#250).
         const lastDate = DateTime.fromISO(endDate, { zone: "utc" });
         for (let date = DateTime.fromISO(startDate, { zone: "utc" }); date <= lastDate; date = date.plus({ days: 1 })) {
-            const day = DateTime.fromObject({ year: date.year, month: date.month, day: date.day }, { zone: dayZone });
-            dayRecords.push(await this.resolveDayRecord(userId, day, now, firstReportableDay));
+            dayRecords.push(await this.resolveDayRecord(userId, date, timeline.bounds(date.toISODate()!), now, firstReportableDay));
         }
 
         return dayRecords;
@@ -71,11 +62,12 @@ export class DayRecordService implements IDayRecordService {
     private async resolveDayRecord(
         userId: number,
         date: DateTime,
-        now: DateTime,
+        bounds: DayBounds,
+        now: number,
         firstReportableDay: string | null,
         forceUpdate: boolean = false,
     ): Promise<dayRecordType> {
-        if (date.startOf("day") > now || this.isBeforeFirstEntry(date, firstReportableDay)) {
+        if (bounds.dayStart > now || bounds.dayStart === bounds.nextDayStart || this.isBeforeFirstEntry(date, firstReportableDay)) {
             await this.clearDayRecord(userId, date);
             return {
                 totalPercentage: null,
@@ -83,61 +75,23 @@ export class DayRecordService implements IDayRecordService {
             };
         }
 
-        if (date.hasSame(now, "day")) {
+        if (now < bounds.nextDayStart) {
             await this.clearDayRecord(userId, date);
-            return await this.calculateDayRecord(userId, date);
+            return await this.calculateDayRecord(userId, date, bounds, now);
         }
         else {
-            const cachedDayStats = await this.getCachedDayRecord(userId, date);
+            const cachedDayStats = await this.getCachedDayRecord(userId, date, bounds);
             if (forceUpdate || cachedDayStats.totalPercentage == null) {
-                return await this.createOrUpdateDayRecord(userId, date);
+                return await this.createOrUpdateDayRecord(userId, date, bounds, now);
             }
             return cachedDayStats;
         }
     }
 
-    /** Now, in the account's timezone — the reference point for past/today/future. */
-    private async getUserNow(userId: number): Promise<DateTime> {
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-        return DateTime.now().setZone(userTimezone?.timezoneName ?? DEFAULT_TIMEZONE_NAME);
-    }
-
-    /**
-     * The first day this account has anything to report on: the day its
-     * earliest entry landed in.
-     *
-     * Keyed off `end_time` rather than `start_time` because that is what
-     * decides which day an entry counts towards — an entry running through
-     * midnight is scored against the day it *ended* on, so the day it began on
-     * still has nothing in it.
-     *
-     * An account with no entries at all falls back to today, which leaves the
-     * whole past blank while still letting today's number tick along as the
-     * first entry gets logged.
-     */
-    private async getFirstReportableDay(userId: number, now: DateTime): Promise<string | null> {
+    /** Entry ends at the closing boundary belong to the day that just closed. */
+    private async getFirstReportableDay(userId: number, timeline: TimezoneTimeline, now: number): Promise<string> {
         const firstEntryEnd = await this.entryRepository.getFirstEntryEndTime(userId);
-
-        if (firstEntryEnd == null) {
-            return now.toISODate();
-        }
-
-        // Bucketed with the zone in effect when that entry ended, which is the
-        // zone calculateDayRecord() draws the same day's boundaries with. Read
-        // in the account's *current* zone instead, the cutoff slides across
-        // midnight for anyone who has since travelled, blanking — and deleting
-        // the cache for — the very day their first entry landed on.
-        const zoneName = await this.timezoneService.getTimezoneNameAt(userId, firstEntryEnd);
-        const endedAt = DateTime.fromSeconds(firstEntryEnd, { zone: zoneName });
-
-        // Midnight belongs to the day it opens, so an entry ending exactly then
-        // finished in the day that just closed — the same rule the entry queries
-        // attribute by, and the day this one is therefore reportable on. Taking
-        // the raw ISO date would name the following day and blank the day the
-        // entry actually counts towards, cache and all.
-        const owningDay = endedAt.equals(endedAt.startOf("day")) ? endedAt.minus({ days: 1 }) : endedAt;
-
-        return owningDay.toISODate();
+        return timeline.dateAt(firstEntryEnd ?? now, firstEntryEnd != null);
     }
 
     /**
@@ -155,7 +109,7 @@ export class DayRecordService implements IDayRecordService {
         return isoDate < firstReportableDay;
     }
 
-    private async getCachedDayRecord(userId: number, date: DateTime): Promise<dayRecordType> {
+    private async getCachedDayRecord(userId: number, date: DateTime, bounds: DayBounds): Promise<dayRecordType> {
         const dayRecord = await this.dayRecordRepository.getDayRecordByDate(userId, date.toISODate() ?? "");
 
         if (dayRecord == null) {
@@ -169,8 +123,7 @@ export class DayRecordService implements IDayRecordService {
 
         // A goal is "added/updated" on this day if its active period began within
         // the day, taken as the half-open `[dayStart, nextDayStart)`.
-        const dayStart = date.startOf("day").toSeconds();
-        const nextDayStart = date.startOf("day").plus({ days: 1 }).toSeconds();
+        const { dayStart, nextDayStart } = bounds;
 
         return {
             totalPercentage: Number(dayRecord.cached_percentage),
@@ -191,7 +144,7 @@ export class DayRecordService implements IDayRecordService {
         };
     }
 
-    private async createOrUpdateDayRecord(userId: number, date: DateTime): Promise<CalculatedDayRecord> {
+    private async createOrUpdateDayRecord(userId: number, date: DateTime, bounds: DayBounds, now: number): Promise<CalculatedDayRecord> {
         const validIsoDate = date.toISODate();
 
         if (validIsoDate == null)
@@ -204,7 +157,7 @@ export class DayRecordService implements IDayRecordService {
             await this.dayRecordRepository.deleteDayRecord(existingRecord.id, userId);
         }
 
-        const newRecord = await this.calculateDayRecord(userId, date);
+        const newRecord = await this.calculateDayRecord(userId, date, bounds, now);
 
         const newDayRecordId = await this.dayRecordRepository.createDayRecord({
             user_id: userId,
@@ -240,18 +193,11 @@ export class DayRecordService implements IDayRecordService {
         }
     }
 
-    private async calculateDayRecord(userId: number, date: DateTime): Promise<CalculatedDayRecord> {
-        const isoDate = date.toISODate();
-        if (isoDate == null)
-            throw new Error("Invalid date");
-
-        const timezones = await this.timezoneService.getTimezonesForDay(userId, isoDate);
-
-        const { dayStart, nextDayStart } = getMultiTimezoneDayTimeStamps(date, timezones.StartTimeZoneName, timezones.EndTimeZoneName);
-
-        const markIncompleteAsFail =
-            date.setZone(timezones.EndTimeZoneName).endOf("day") > DateTime.now().setZone(timezones.EndTimeZoneName).startOf("day");
-
-        return await this.percentageService.calculateDayPercentageFromRange(userId, date, dayStart, nextDayStart, markIncompleteAsFail);
+    private async calculateDayRecord(userId: number, date: DateTime, bounds: DayBounds, now: number): Promise<CalculatedDayRecord> {
+        // The date is a calendar label; bounds carry its historical civil clock.
+        // Only a day that has closed should mark an unmet goal as failed.
+        return await this.percentageService.calculateDayPercentageFromRange(
+            userId, date, bounds.dayStart, bounds.nextDayStart, now >= bounds.nextDayStart,
+        );
     }
 }

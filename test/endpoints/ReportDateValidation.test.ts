@@ -19,14 +19,12 @@ const heatmapHandler = (await import("~~/server/api/entry/heatmap.get")).default
 ) => Promise<{ Buckets: unknown[] }>;
 
 const dayRecordService = { getDayRecordsForRange: vi.fn() };
-const timezoneService = { getTimezonesForDay: vi.fn() };
-const bucketService = { getBucketTotals: vi.fn() };
-const entryService = { getHourlyBucketHeatmap: vi.fn() };
+const reportService = { getBucketTotals: vi.fn(), getHourlyHeatmap: vi.fn() };
 
 const event = {
 	context: {
 		container: {
-			resolve: (name: string) => ({ dayRecordService, timezoneService, bucketService, entryService })[name as "dayRecordService" | "timezoneService" | "bucketService" | "entryService"],
+			resolve: (name: string) => ({ dayRecordService, reportService })[name as "dayRecordService" | "reportService"],
 		},
 	},
 };
@@ -45,30 +43,26 @@ describe("report endpoint date validation", () => {
 
 	it("does not look up timezones for invalid bucket-total dates", async () => {
 		expect(await totalsHandler(event)).toEqual([]);
-		expect(timezoneService.getTimezonesForDay).not.toHaveBeenCalled();
+		expect(reportService.getBucketTotals).not.toHaveBeenCalled();
 	});
 
 	it("does not look up timezones for invalid heatmap dates", async () => {
 		expect((await heatmapHandler(event)).Buckets).toEqual([]);
-		expect(timezoneService.getTimezonesForDay).not.toHaveBeenCalled();
+		expect(reportService.getHourlyHeatmap).not.toHaveBeenCalled();
 	});
 
 	it("allows valid dates through to the report services", async () => {
 		getQuery.mockReturnValue({ startDate: "2026-09-01", endDate: "2026-09-30" });
 		dayRecordService.getDayRecordsForRange.mockResolvedValue([{ totalPercentage: 100 }]);
-		timezoneService.getTimezonesForDay.mockResolvedValue({
-			StartTimeZoneName: "UTC",
-			EndTimeZoneName: "UTC",
-		});
-		bucketService.getBucketTotals.mockResolvedValue([{ Name: "Work" }]);
+		reportService.getBucketTotals.mockResolvedValue([{ Name: "Work" }]);
 
 		expect(await daysHandler(event)).toEqual([{ totalPercentage: 100 }]);
 		expect(dayRecordService.getDayRecordsForRange).toHaveBeenCalledWith(7, "2026-09-01", "2026-09-30");
 		expect(await totalsHandler(event)).toEqual([{ Name: "Work" }]);
-		expect(bucketService.getBucketTotals).toHaveBeenCalledOnce();
+		expect(reportService.getBucketTotals).toHaveBeenCalledOnce();
 
-		entryService.getHourlyBucketHeatmap.mockResolvedValue({ Buckets: [{ Name: "Work" }] });
+		reportService.getHourlyHeatmap.mockResolvedValue({ Buckets: [{ Name: "Work" }] });
 		expect((await heatmapHandler(event)).Buckets).toEqual([{ Name: "Work" }]);
-		expect(entryService.getHourlyBucketHeatmap).toHaveBeenCalledOnce();
+		expect(reportService.getHourlyHeatmap).toHaveBeenCalledOnce();
 	});
 });

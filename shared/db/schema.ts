@@ -322,9 +322,7 @@ export const userTimezoneHistory = pgTable("user_timezone_history", {
 	changed_at: bigint({ mode: "number" }).notNull(),
 	changed_by: varchar({ length: 255 }).notNull(),
 }, (table) => [
-	// getMostRecentTimezoneNameBefore is `WHERE user_id = ? AND changed_at < ?
-	// ORDER BY changed_at DESC LIMIT 1`, run twice per uncached day; this index
-	// answers it with one descending step instead of a scan and a sort.
+	// Read one account's chronological timeline once per report.
 	index("user_timezone_history_user_id_changed_at_idx").on(table.user_id, table.changed_at),
 ]);
 

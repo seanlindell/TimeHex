@@ -1,3 +1,4 @@
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { EntryService } from "~~/app/utils/server/services/EntryService";
@@ -49,6 +50,23 @@ describe("EntryService", () => {
 	afterEach(() => {
 		vi.useRealTimers();
 	});
+
+    it("splits heatmap hours at a mid-hour timezone change and traverses repeated DST hours", async () => {
+        const from = Date.parse("2026-11-01T05:00Z") / 1000;
+        const to = Date.parse("2026-11-01T08:00Z") / 1000;
+        vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+            buildEntryWithBucket({ time_bucket_id: 5, start_time: from, end_time: to }),
+        ]);
+        const clock = new TimezoneTimeline([
+            { ChangedAt: 0, Zone: "America/New_York" },
+            { ChangedAt: Date.parse("2026-11-01T07:30Z") / 1000, Zone: "Asia/Tokyo" },
+        ], "Asia/Tokyo");
+        const result = await service.getHourlyBucketHeatmap(7, from, to, clock);
+        expect(result.Weekly[0]![1]).toBe(5); // both fall-back 01:00 hours
+        expect(result.Weekly[0]![2]).toBe(5); // 02:00-02:30 in NY
+        expect(result.Weekly[0]![16]).toBe(5); // 16:30-17:00 in Tokyo
+        expect(result.Combined[3]).toBeNull();
+    });
 
 	const repoEntry = (overrides: Partial<RepositoryEntry> = {}): RepositoryEntry => ({
 		id: 1,

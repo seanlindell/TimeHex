@@ -1,3 +1,4 @@
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
 import { vi } from "vitest";
 import type { IBillingService } from "~~/app/utils/server/services/interfaces/IBillingService";
 import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfaces/IApiKeyRepository";
@@ -218,7 +219,7 @@ export function mockTimezoneRepository(): ITimezoneRepository {
 	return {
 		getAllTimezones: vi.fn(),
 		getTimezoneByName: vi.fn(),
-		getMostRecentTimezoneNameBefore: vi.fn(),
+		getTimezoneHistory: vi.fn().mockResolvedValue([]),
 		createTimezoneHistory: vi.fn(),
 		deleteTimezoneHistoryByUserId: vi.fn(),
 	};
@@ -309,8 +310,7 @@ export function mockPercentageService(): IPercentageService {
 export function mockTimezoneService(): ITimezoneService {
 	return {
 		getAllTimezones: vi.fn(),
-		getTimezonesForDay: vi.fn(),
-		getTimezoneNameAt: vi.fn(),
+		getTimeline: vi.fn().mockResolvedValue(new TimezoneTimeline([], "America/New_York")),
 	};
 }
 

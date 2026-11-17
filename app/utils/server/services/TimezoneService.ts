@@ -1,49 +1,28 @@
 import type { Timezone } from "~~/shared/types/service/Timezone";
-import type { ITimezoneService, DayTimezones } from "./interfaces/ITimezoneService";
+import type { ITimezoneService } from "./interfaces/ITimezoneService";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
+import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
+import { TimezoneTimeline } from "./timezoneTimeline";
 
 interface TimezoneServiceDependencies {
-  timezoneRepository: ITimezoneRepository;
+    timezoneRepository: ITimezoneRepository;
+    settingsRepository: ISettingsRepository;
 }
 
-/**
- * The zone used when a user has no timezone we recognise — an unknown name at
- * signup, or a day that predates their timezone history.
- */
+/** Last resort for an account with neither settings nor timezone history. */
 export const DEFAULT_TIMEZONE_NAME = "America/New_York";
 
 export class TimezoneService implements ITimezoneService {
-
-    private timezoneRepository: ITimezoneRepository;
-
-    constructor({ timezoneRepository }: TimezoneServiceDependencies) {
-        this.timezoneRepository = timezoneRepository;
-    }
+    constructor(private dependencies: TimezoneServiceDependencies) {}
 
     async getAllTimezones(): Promise<Timezone[]> {
-        const timezones = await this.timezoneRepository.getAllTimezones();
-
-        return timezones.map((timezone) => ({
-            Id: timezone.id,
-            Name: timezone.name,
-        }));
+        const timezones = await this.dependencies.timezoneRepository.getAllTimezones();
+        return timezones.map((timezone) => ({ Id: timezone.id, Name: timezone.name }));
     }
 
-    async getTimezoneNameAt(userId: number, timestamp: number): Promise<string> {
-        return await this.timezoneRepository.getMostRecentTimezoneNameBefore(userId, timestamp)
-            ?? DEFAULT_TIMEZONE_NAME;
-    }
-
-    async getTimezonesForDay(userId: number, date: string): Promise<DayTimezones> {
-        const dayStartUTC = Math.floor(new Date(date + "T00:00:00Z").getTime() / 1000);
-        const dayEndUTC = Math.floor(new Date(date + "T23:59:59Z").getTime() / 1000);
-
-        const startTimeZoneName = await this.timezoneRepository.getMostRecentTimezoneNameBefore(userId, dayStartUTC);
-        const endTimeZoneName = await this.timezoneRepository.getMostRecentTimezoneNameBefore(userId, dayEndUTC);
-
-        return {
-            StartTimeZoneName: startTimeZoneName ?? DEFAULT_TIMEZONE_NAME,
-            EndTimeZoneName: endTimeZoneName ?? DEFAULT_TIMEZONE_NAME,
-        };
+    async getTimeline(userId: number): Promise<TimezoneTimeline> {
+        const history = await this.dependencies.timezoneRepository.getTimezoneHistory(userId);
+        const settings = await this.dependencies.settingsRepository.getUserTimezone(userId);
+        return new TimezoneTimeline(history, settings?.timezoneName ?? DEFAULT_TIMEZONE_NAME);
     }
 }

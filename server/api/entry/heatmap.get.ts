@@ -1,4 +1,3 @@
-import { DateTime } from "luxon";
 import authorizeRequest from "~/utils/authorizeRequest";
 import type { HourlyHeatmapView } from "~~/shared/types/view/HourlyHeatmapView";
 import isIsoDate from "~~/shared/utils/isIsoDate";
@@ -15,7 +14,7 @@ defineRouteMeta({
 			"Entries",
 		],
 		summary: "Get an hourly activity heatmap over a date range",
-		description: "For each day-of-week / hour-of-day slot, returns the bucket with the most logged time. Both query parameters are required; the range is interpreted in your timezone (start of `startDate` through end of `endDate`). Returns an empty heatmap if either parameter is missing or invalid.",
+		description: "For each day-of-week / hour-of-day slot, returns the bucket with the most logged time. Both query parameters are required; the range follows your timezone history (start of `startDate` through end of `endDate`). Returns an empty heatmap if either parameter is missing or invalid.",
 		parameters: [
 			{
 				$ref: "#/components/parameters/StartDate",
@@ -93,24 +92,5 @@ export default defineEventHandler(async (event): Promise<HourlyHeatmapView> => {
     return emptyHeatmap;
   }
 
-  const timezoneService = resolve(event, "timezoneService");
-  const { StartTimeZoneName: zone } = await timezoneService.getTimezonesForDay(user.id, start);
-
-  const startTime = DateTime.fromISO(start, { zone }).startOf("day");
-  // Exclusive upper bound: the first instant after the last requested day,
-  // matching the half-open `[start, end)` convention the entry reads use.
-  const endTime = DateTime.fromISO(end, { zone }).startOf("day").plus({ days: 1 });
-
-  if (!startTime.isValid || !endTime.isValid) {
-    return emptyHeatmap;
-  }
-
-  const entryService = resolve(event, "entryService");
-
-  return await entryService.getHourlyBucketHeatmap(
-    user.id,
-    Math.round(startTime.toSeconds()),
-    Math.round(endTime.toSeconds()),
-    zone,
-  );
+  return await resolve(event, "reportService").getHourlyHeatmap(user.id, start, end);
 });

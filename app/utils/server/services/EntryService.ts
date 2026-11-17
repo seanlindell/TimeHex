@@ -1,3 +1,4 @@
+import type { TimezoneTimeline } from "./timezoneTimeline";
 import { DateTime } from "luxon";
 import type { Entry } from "~~/shared/types/service/Entry";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
@@ -347,7 +348,7 @@ export class EntryService implements IEntryService {
         userId: number,
         startTimestamp: number,
         endTimestamp: number,
-        zone: string,
+        zone: string | TimezoneTimeline,
     ): Promise<HourlyHeatmapView> {
         const entries = await this.entryRepository.getEntriesWithBucketOverlappingRange(
             userId,
@@ -380,13 +381,14 @@ export class EntryService implements IEntryService {
             const segmentEnd = Math.min(entry.end_time, endTimestamp);
             if (segmentEnd <= segmentStart) continue;
 
-            let cursor = DateTime.fromSeconds(segmentStart, { zone });
-            const end = DateTime.fromSeconds(segmentEnd, { zone });
-
-            while (cursor < end) {
-                const nextHour = cursor.startOf("hour").plus({ hours: 1 });
-                const sliceEnd = nextHour < end ? nextHour : end;
-                const durationSeconds = sliceEnd.toSeconds() - cursor.toSeconds();
+            let timestamp = segmentStart;
+            while (timestamp < segmentEnd) {
+                const currentZone = typeof zone === "string" ? zone : zone.zoneAt(timestamp);
+                const cursor = DateTime.fromSeconds(timestamp, { zone: currentZone });
+                const nextHour = cursor.startOf("hour").plus({ hours: 1 }).toSeconds();
+                const nextChange = typeof zone === "string" ? Infinity : zone.nextChangeAfter(timestamp);
+                const sliceEnd = Math.min(nextHour, nextChange, segmentEnd);
+                const durationSeconds = sliceEnd - timestamp;
 
                 if (durationSeconds > 0) {
                     const dayIndex = cursor.weekday % 7; // luxon 1=Mon..7=Sun -> 0=Sun..6=Sat
@@ -394,7 +396,7 @@ export class EntryService implements IEntryService {
                     cell.set(bucketId, (cell.get(bucketId) ?? 0) + durationSeconds);
                 }
 
-                cursor = nextHour;
+                timestamp = sliceEnd;
             }
         }
 

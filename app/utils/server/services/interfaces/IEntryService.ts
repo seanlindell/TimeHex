@@ -1,3 +1,4 @@
+import type { TimezoneTimeline } from "../timezoneTimeline";
 import type { Entry } from "~~/shared/types/service/Entry";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
@@ -78,6 +79,6 @@ export interface IEntryService {
     userId: number,
     startTimestamp: number,
     endTimestamp: number,
-    zone: string,
+    zone: string | TimezoneTimeline,
   ): Promise<HourlyHeatmapView>;
 }
