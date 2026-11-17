@@ -18,6 +18,9 @@
 				<UFormField label="End Time" name="endTime" size="xl">
 					<InputTimestamp v-model="formState.endTime" />
 				</UFormField>
+				<p class="text-lg" aria-live="polite">
+					<span class="text-muted">Duration:</span> {{ entryLength ?? "—" }}
+				</p>
 				<UFormField label="Description" name="description" size="xl">
 					<UInput v-model="formState.description" />
 				</UFormField>
@@ -35,7 +38,10 @@
 				</UFormField>
 
 				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+					<div class="flex gap-3">
+						<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+						<UButton size="xl" color="neutral" variant="subtle" class="cursor-pointer" @click="leave">Cancel</UButton>
+					</div>
 					<ConfirmationPopup :title="'Delete Entry'" :body="'Are you sure you want to delete this entry?'" @confirm="async () => await deleteEntry()">
 						<UButton v-if="isExistingEntry" size="xl" class="cursor-pointer" color="error">Delete</UButton>
 					</ConfirmationPopup>
@@ -47,6 +53,8 @@
 
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
+import { DateTime } from "luxon";
+import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { Tag } from "~~/shared/types/service/Tag";
@@ -85,6 +93,19 @@ const router = useRouter();
 
 const isExistingEntry = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
 
+// `?date=yyyy-MM-dd`: the day page's "Add entry" opens the form on that day.
+const requestedDate = computed(() => {
+	const value = route.query.date;
+	if (isExistingEntry.value || typeof value !== "string") return null;
+
+	const date = DateTime.fromISO(value);
+	if (!date.isValid || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+
+	return { year: date.year, month: date.month, day: date.day, iso: value };
+});
+
+const { whenLoaded, fromObject } = useAccountTimezone();
+
 const formState = reactive<{
 	id: number | undefined;
 	startTime: number;
@@ -100,6 +121,8 @@ const formState = reactive<{
 	timeBucketId: undefined,
 	tags: []
 })
+
+const entryLength = computed(() => describeEntryLength(formState.startTime, formState.endTime));
 
 type Schema = typeof formState
 
@@ -140,7 +163,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 
 	if (response?.Success) {
 		await refreshNuxtData();
-		router.back();
+		leave();
 	}
 }
 
@@ -156,7 +179,7 @@ async function deleteEntry() {
 	);
 
 	if (response?.Success) {
-		router.back();
+		leave();
 	}
 }
 
@@ -166,9 +189,9 @@ onMounted(() => run(async () => {
 	availableTags.value = await $fetch<Tag[]>("/api/tag/all");
 
 	if (!isExistingEntry.value) {
-		const now = Math.floor(Date.now() / 1000);
-		formState.startTime = now - 3600;
-		formState.endTime = now;
+		const range = await rangeForNewEntry();
+		formState.startTime = range.startTime;
+		formState.endTime = range.endTime;
 		return;
 	}
 
@@ -187,6 +210,49 @@ onMounted(() => run(async () => {
 		includeDeletedBuckets.value = true;
 	}
 }, { pending: loading, errorTitle: "Couldn't load entry" }));
+
+/**
+ * Where a new entry starts and ends. Reached from a day's page (`?date=`), it
+ * lands on that day, after the day's last entry (see `newEntryRange`);
+ * otherwise it is the hour up to now.
+ */
+async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number }> {
+	const now = Math.floor(Date.now() / 1000);
+	if (requestedDate.value == null) {
+		return { startTime: now - 3600, endTime: now };
+	}
+
+	// The day's bounds are the account's midnights, as the server's are.
+	await whenLoaded();
+	const { year, month, day } = requestedDate.value;
+	const dayStart = fromObject({ year, month, day });
+	const entries = await $fetch<EntryView[]>("/api/entry/summary", { query: { date: requestedDate.value.iso } });
+	const ends = entries.map((entry) => entry.EndTime);
+
+	// Luxon steps a zoned time by calendar days, so these are the account's
+	// next midnight and 9:00 whatever the clocks do in between.
+	return newEntryRange({
+		dayStart: Math.floor(dayStart.toSeconds()),
+		dayEnd: Math.floor(dayStart.plus({ days: 1 }).toSeconds()),
+		morning: Math.floor(dayStart.set({ hour: 9 }).toSeconds()),
+		now,
+		lastEntryEnd: ends.length > 0 ? Math.max(...ends) : null,
+	});
+}
+
+/**
+ * Back to wherever the form was opened from — the list, the day, the query.
+ * Opened from a link or a bookmark there is nowhere to go back to inside the
+ * app, so it goes to the day the form was for, or to the entry query.
+ */
+function leave() {
+	if (import.meta.client && window.history.state?.back != null) {
+		router.back();
+		return;
+	}
+
+	navigateTo(requestedDate.value != null ? `/day/${requestedDate.value.iso}` : "/entryquery", { replace: true });
+}
 
 function getTagValue(tagId: number | undefined) {
 	if (tagId == null) return null;
