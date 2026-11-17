@@ -249,6 +249,9 @@ export class FlowService implements IFlowService {
     }
 
     async splitFlow(userId: number, input: SplitFlowInput): Promise<boolean> {
+        // Request bodies are untrusted even though the service interface is typed.
+        if (input.newTags != null && (!Array.isArray(input.newTags) ||
+            !input.newTags.every((id: unknown) => typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 2147483647))) return false;
         const newTags = input.newTags != null ? [...new Set(input.newTags)] : null;
         if (!(await this.ownsAllTags(userId, newTags))) return false;
         let resolvedBucketId: number | null = null;

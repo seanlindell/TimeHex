@@ -117,3 +117,59 @@ test("both command shortcuts work on signed-in public pages", async ({
 		await expect(dialog).toBeHidden();
 	}
 });
+
+test("late command responses survive closing and reopening @mobile", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	await nav.open("/dashboard");
+	const opener = page.getByRole("button", { name: "Quick entry", exact: true });
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	for (const success of [false, true]) {
+		let release!: () => void;
+		let received!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const requested = new Promise<void>((resolve) => {
+			received = resolve;
+		});
+		await page.route("**/api/entry/create", async (route) => {
+			received();
+			await gate;
+			await route.fulfill({
+				json: {
+					Success: success,
+					Message: "Delayed refusal",
+					ResponseObject: null,
+				},
+			});
+		});
+		await opener.click();
+		await expect(command).toBeEnabled();
+		await command.fill(`${bucket.Code} 30m`);
+		await command.press("Enter");
+		await requested;
+		await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+		await expect(dialog).toBeHidden();
+		if (success) await opener.click();
+		release();
+		if (success) {
+			await expect(
+				page.getByText("Entry created", { exact: true }).first(),
+			).toBeVisible();
+			await expect(dialog).toBeVisible();
+			await expect(command).toBeEnabled();
+			await expect(command).toHaveValue("");
+			await command.press("Escape");
+		} else {
+			await expect(
+				page.getByText("Delayed refusal", { exact: true }).first(),
+			).toBeVisible();
+		}
+		await page.unroute("**/api/entry/create");
+	}
+});

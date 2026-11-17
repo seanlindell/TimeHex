@@ -16,7 +16,7 @@ defineRouteMeta({
 						properties: {
 							newTags: {
 								type: "array",
-								items: { type: "integer" },
+								items: { type: "integer", minimum: 1, maximum: 2147483647 },
 								description:
 									"Tag IDs for the continuing flow; omitted keeps existing tags, [] clears them",
 							},

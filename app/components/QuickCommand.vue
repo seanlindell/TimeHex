@@ -113,7 +113,7 @@ import { quickCommandRequest } from "~/utils/quickCommandRequest";
 
 const { open } = useQuickCommand();
 const { timezone, refresh: refreshTimezone } = useAccountTimezone();
-const { run, notifySuccess } = useApi();
+const { run, notifySuccess, notifyError } = useApi();
 const text = ref("");
 const buckets = ref<Bucket[]>([]);
 const tags = ref<Tag[]>([]);
@@ -127,6 +127,7 @@ const input = useTemplateRef("input");
 const listId = useId();
 const now = useNowSeconds(open);
 let opener: HTMLElement | null = null;
+let session = 0;
 
 async function loadContext() {
 	loading.value = true;
@@ -152,6 +153,7 @@ async function loadContext() {
 }
 watch(open, (value) => {
 	if (!value) return;
+	session++;
 	opener =
 		document.activeElement instanceof HTMLElement
 			? document.activeElement
@@ -271,6 +273,7 @@ async function submit() {
 		await navigateTo(intent.Path);
 		return;
 	}
+	const submittedSession = session;
 	const request = quickCommandRequest(intent);
 	const answer = await run(
 		() =>
@@ -282,9 +285,11 @@ async function submit() {
 	);
 	if (!answer) return;
 	if (!answer.Success) {
-		actionError.value =
+		const message =
 			answer.Message ||
 			"The action was refused. Reopen Quick entry to reload the timer and try again.";
+		if (open.value && session === submittedSession) actionError.value = message;
+		else notifyError(message);
 		return;
 	}
 	notifySuccess(
@@ -294,7 +299,7 @@ async function submit() {
 				? "Timer stopped"
 				: "Timer saved",
 	);
-	open.value = false;
+	if (session === submittedSession) open.value = false;
 	await refreshNuxtData();
 }
 </script>

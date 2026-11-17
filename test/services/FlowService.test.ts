@@ -302,6 +302,15 @@ describe("FlowService", () => {
 	});
 
 	describe("splitFlow", () => {
+        it.each([5, {}, "12", ["1"], [1.5], [null], [Number.MAX_SAFE_INTEGER + 1], [2147483648], [0], [-1]])(
+            "refuses malformed tag IDs %j before any repository call",
+            async (newTags) => {
+                expect(await service.splitFlow(7, { newTags: newTags as number[] })).toBe(false);
+                expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+                expect(flowRepository.getCurrentFlowForUpdate).not.toHaveBeenCalled();
+                expect(entryRepository.createEntry).not.toHaveBeenCalled();
+            },
+        );
 		it("returns false and does nothing when there is no current flow", async () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 
