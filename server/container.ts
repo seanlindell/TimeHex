@@ -1,6 +1,6 @@
-import { ReportService } from "~/utils/server/services/ReportService";
-import type { IReportService } from "~/utils/server/services/interfaces/IReportService";
 // Imported by path, not auto-imported: the integration suite loads this file outside Nitro.
+import { ReportService } from "../app/utils/server/services/ReportService";
+import type { IReportService } from "../app/utils/server/services/interfaces/IReportService";
 import type { ContainerSetup } from "ls-layerbase/server/utils/container";
 import type { IApiKeyRepository } from "../app/utils/server/repositories/interfaces/IApiKeyRepository";
 import type { IBucketRepository } from "../app/utils/server/repositories/interfaces/IBucketRepository";

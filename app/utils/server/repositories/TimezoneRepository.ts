@@ -1,3 +1,4 @@
+import type { TimezoneHistoryRow } from "~~/shared/types/repository/TimezoneHistoryRow";
 import { eq, asc } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { timeZones, userTimezoneHistory } from "~~/shared/db/schema";
@@ -22,9 +23,9 @@ export class TimezoneRepository implements ITimezoneRepository {
         return result.length > 0 ? result[0]! : null;
     }
 
-    async getTimezoneHistory(userId: number): Promise<{ ChangedAt: number; Zone: string }[]> {
+    async getTimezoneHistory(userId: number): Promise<TimezoneHistoryRow[]> {
         return await getDb()
-            .select({ ChangedAt: userTimezoneHistory.changed_at, Zone: timeZones.name })
+            .select({ changed_at: userTimezoneHistory.changed_at, zone: timeZones.name })
             .from(userTimezoneHistory)
             .innerJoin(timeZones, eq(userTimezoneHistory.timezone_id, timeZones.id))
             .where(eq(userTimezoneHistory.user_id, userId))

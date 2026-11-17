@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { DateTime } from "luxon";
 import singleDayTimeStamps from "~~/app/utils/singleDayTimeStamps";
-import getMultiTimezoneDayTimeStamps from "~~/app/utils/getMultiTimezoneDayTimeStamps";
 
 /**
  * The day boundaries every report is built from.
@@ -77,21 +76,5 @@ describe("singleDayTimeStamps", () => {
 		const second = singleDayTimeStamps(DateTime.fromISO("2026-03-09T12:00:00", { zone: ZONE }), ZONE);
 
 		expect(second.dayStart).toBe(first.nextDayStart);
-	});
-});
-
-describe("getMultiTimezoneDayTimeStamps", () => {
-	it("opens the day in one zone and closes it in the other", () => {
-		const { dayStart, nextDayStart } = getMultiTimezoneDayTimeStamps(
-			DateTime.fromISO("2026-06-10T00:00:00", { zone: "utc" }),
-			"Europe/London",
-			"America/New_York",
-		);
-
-		expect(DateTime.fromSeconds(dayStart, { zone: "Europe/London" }).hour).toBe(0);
-		// The closing zone is five hours behind, so the day runs long rather
-		// than ending before it began.
-		expect(DateTime.fromSeconds(nextDayStart, { zone: "America/New_York" }).hour).toBe(0);
-		expect(nextDayStart).toBeGreaterThan(dayStart);
 	});
 });

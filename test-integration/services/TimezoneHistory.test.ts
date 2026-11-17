@@ -16,7 +16,7 @@ describe("timezone-history reports", () => {
         const input = { username: "signup", email: `${randomUUID()}@integration.test`, password: "already-hashed", emailVerified: true, timezone: "America/Chicago" };
         const userId = await resolve("userService").createUser(input, true);
         const rows = await resolve("timezoneRepository").getTimezoneHistory(userId);
-        expect(rows).toEqual([{ ChangedAt: 0, Zone: "America/Chicago" }]);
+        expect(rows).toEqual([{ changed_at: 0, zone: "America/Chicago" }]);
         const clock = await resolve("timezoneService").getTimeline(userId);
         expect(clock.bounds("2023-11-14").dayStart).toBe(seconds("2023-11-14T06:00Z"));
         const bucketId = await createBucket(userId);
@@ -41,6 +41,17 @@ describe("timezone-history reports", () => {
         const user = await createUser({ timezone: "Asia/Tokyo" });
         const clock = await resolve("timezoneService").getTimeline(user.id);
         expect(clock.bounds("2023-11-14").dayStart).toBe(seconds("2023-11-13T15:00Z"));
+    });
+
+    it.each(["name", "settings"])("preserves a legacy baseline on the first %s zone change", async (path) => {
+        const user = await createUser({ timezone: "America/Chicago" });
+        const before = (await resolve("timezoneService").getTimeline(user.id)).bounds("2023-11-14");
+        if (path === "name") await resolve("settingsService").updateTimezoneByName(user.id, user.username, "America/Los_Angeles");
+        else await resolve("settingsService").updateUserSettings({ id: user.id, username: user.username, email: user.email, emailVerified: true }, {
+            username: user.username, email: user.email, timeZoneId: await timezoneIdFor("America/Los_Angeles"), entryFillType: "end_time", percentageCalculationType: "weight_per_goal",
+        });
+        expect((await resolve("timezoneService").getTimeline(user.id)).bounds("2023-11-14")).toEqual(before);
+        expect(await resolve("timezoneRepository").getTimezoneHistory(user.id)).toHaveLength(2);
     });
 
     it.each([
@@ -96,6 +107,10 @@ describe("timezone-history reports", () => {
         await expect(resolve("transactionManager").run(async () => {
             await resolve("dayRecordService").getDayRecordsForRange(user.id, "2023-11-14", "2023-11-14");
             for (const statement of migration.split("--> statement-breakpoint")) await getDb().execute(sql.raw(statement));
+            expect(await resolve("timezoneRepository").getTimezoneHistory(user.id)).toEqual([{ changed_at: 0, zone: user.timezoneName }]);
+            // A second application cannot duplicate a signup or migrated baseline.
+            for (const statement of migration.split("--> statement-breakpoint")) await getDb().execute(sql.raw(statement));
+            expect(await resolve("timezoneRepository").getTimezoneHistory(user.id)).toHaveLength(1);
             expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${user.id}`)).toEqual([]);
             const rebuilt = await resolve("dayRecordService").getDayRecordsForRange(user.id, "2023-11-14", "2023-11-14");
             expect(rebuilt[0]!.goalStatuses[0]!.duration).toBe(3600);

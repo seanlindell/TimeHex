@@ -19,7 +19,7 @@ export type UserSettingsView = {
 
 export interface ISettingsRepository {
 
-    getSettingsByUserId(userId: number): Promise<Settings | null>;
+    getSettingsByUserId(userId: number, lock?: boolean): Promise<Settings | null>;
 
     getUserTimezone(userId: number): Promise<UserTimezone | null>;
 

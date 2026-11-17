@@ -160,7 +160,7 @@ describe("SettingsService", () => {
 
 			await service.updateUserSettings(currentUser, input);
 
-			expect(timezoneRepository.createTimezoneHistory).toHaveBeenCalledTimes(1);
+			expect(timezoneRepository.createTimezoneHistory).toHaveBeenCalledTimes(2);
 			expect(timezoneRepository.createTimezoneHistory).toHaveBeenCalledWith({
 				user_id: 7,
 				timezone_id: 100,

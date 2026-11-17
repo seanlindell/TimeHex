@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { TimezoneService } from "~~/app/utils/server/services/TimezoneService";
-import { TimezoneTimeline, nextCalendarDate } from "~~/app/utils/server/services/timezoneTimeline";
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
 import { mockTimezoneRepository, mockSettingsRepository } from "../helpers/mocks";
 
 const seconds = (iso: string) => DateTime.fromISO(iso, { zone: "utc" }).toSeconds();
@@ -22,6 +22,12 @@ describe("TimezoneService", () => {
     it("maps repository rows to service models", async () => {
         vi.mocked(timezoneRepository.getAllTimezones).mockResolvedValue([{ id: 1, name: "Asia/Tokyo" }]);
         expect(await service.getAllTimezones()).toEqual([{ Id: 1, Name: "Asia/Tokyo" }]);
+    });
+
+    it("maps snake_case history and skips settings when history exists", async () => {
+        vi.mocked(timezoneRepository.getTimezoneHistory).mockResolvedValue([{ changed_at: 0, zone: "Asia/Tokyo" }]);
+        expect((await service.getTimeline(7)).zoneAt(1)).toBe("Asia/Tokyo");
+        expect(settingsRepository.getUserTimezone).not.toHaveBeenCalled();
     });
 
     it("uses settings with no history and reads history once for an entire range", async () => {
@@ -107,7 +113,12 @@ describe("historical civil-day boundaries", () => {
             for (const date of ["2026-10-31", "2026-11-01", "2026-11-02", "2026-11-03"]) {
                 const { dayStart, nextDayStart } = clock.bounds(date);
                 expect(nextDayStart).toBeGreaterThanOrEqual(dayStart);
-                expect(nextDayStart).toBe(clock.bounds(nextCalendarDate(date)).dayStart);
+                // Independently locate the first crossing for this one-change history.
+                const changeAt = seconds(at);
+                const oldMidnight = DateTime.fromISO(date, { zone: before }).startOf("day").toSeconds();
+                const newMidnight = DateTime.fromISO(date, { zone: after }).startOf("day").toSeconds();
+                const expectedStart = oldMidnight < changeAt ? oldMidnight : Math.max(changeAt, newMidnight);
+                expect(dayStart).toBe(expectedStart);
                 if (dayStart < nextDayStart) {
                     expect(clock.dateAt(nextDayStart, true)).toBe(date);
                     expect(clock.dateAt(dayStart)).toBe(date);
@@ -116,4 +127,28 @@ describe("historical civil-day boundaries", () => {
             }
         }
     });
+});
+
+// Independent minute scan: uses civil dates and raw history, never timeline methods.
+it("matches a brute-force first-crossing oracle across deterministic multi-change histories", () => {
+    const zones = ["America/New_York", "America/Los_Angeles", "Asia/Tokyo", "Asia/Kolkata", "Asia/Kathmandu", "Pacific/Kiritimati", "Pacific/Pago_Pago", "Europe/London", "Atlantic/Azores", "America/Santiago", "Australia/Lord_Howe", "UTC"];
+    let seed = 252;
+    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed; };
+    const start = seconds("2026-10-24T00:00Z");
+    for (let trial = 0; trial < 30; trial++) {
+        const history = [{ ChangedAt: 0, Zone: zones[random() % zones.length]! }];
+        const count = 1 + random() % 4;
+        for (let i = 0; i < count; i++) history.push({ ChangedAt: start + (random() % (48 * 60)) * 60, Zone: zones[random() % zones.length]! });
+        history.sort((a, b) => a.ChangedAt - b.ChangedAt);
+        const expected = new Map<string, number>();
+        const dates = ["2026-10-25", "2026-10-26", "2026-10-27", "2026-10-28"];
+        let index = 0;
+        for (let t = start; t <= start + 5 * 86400; t += 60) {
+            while (history[index + 1] && history[index + 1]!.ChangedAt <= t) index++;
+            const civil = DateTime.fromSeconds(t, { zone: history[index]!.Zone }).toISODate()!;
+            for (const date of dates) if (!expected.has(date) && civil >= date) expected.set(date, t);
+        }
+        const clock = new TimezoneTimeline(history, "UTC");
+        for (const date of dates) expect(clock.boundary(date)).toBe(expected.get(date));
+    }
 });

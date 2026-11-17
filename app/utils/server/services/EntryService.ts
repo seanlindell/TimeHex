@@ -348,7 +348,7 @@ export class EntryService implements IEntryService {
         userId: number,
         startTimestamp: number,
         endTimestamp: number,
-        zone: string | TimezoneTimeline,
+        zone: TimezoneTimeline,
     ): Promise<HourlyHeatmapView> {
         const entries = await this.entryRepository.getEntriesWithBucketOverlappingRange(
             userId,
@@ -383,10 +383,10 @@ export class EntryService implements IEntryService {
 
             let timestamp = segmentStart;
             while (timestamp < segmentEnd) {
-                const currentZone = typeof zone === "string" ? zone : zone.zoneAt(timestamp);
+                const currentZone = zone.zoneAt(timestamp);
                 const cursor = DateTime.fromSeconds(timestamp, { zone: currentZone });
                 const nextHour = cursor.startOf("hour").plus({ hours: 1 }).toSeconds();
-                const nextChange = typeof zone === "string" ? Infinity : zone.nextChangeAfter(timestamp);
+                const nextChange = zone.nextChangeAfter(timestamp);
                 const sliceEnd = Math.min(nextHour, nextChange, segmentEnd);
                 const durationSeconds = sliceEnd - timestamp;
 

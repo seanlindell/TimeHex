@@ -79,6 +79,6 @@ export interface IEntryService {
     userId: number,
     startTimestamp: number,
     endTimestamp: number,
-    zone: string | TimezoneTimeline,
+    zone: TimezoneTimeline,
   ): Promise<HourlyHeatmapView>;
 }

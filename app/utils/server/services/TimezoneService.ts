@@ -22,7 +22,7 @@ export class TimezoneService implements ITimezoneService {
 
     async getTimeline(userId: number): Promise<TimezoneTimeline> {
         const history = await this.dependencies.timezoneRepository.getTimezoneHistory(userId);
-        const settings = await this.dependencies.settingsRepository.getUserTimezone(userId);
-        return new TimezoneTimeline(history, settings?.timezoneName ?? DEFAULT_TIMEZONE_NAME);
+        const settings = history.length === 0 ? await this.dependencies.settingsRepository.getUserTimezone(userId) : null;
+        return new TimezoneTimeline(history.map((row) => ({ ChangedAt: row.changed_at, Zone: row.zone })), settings?.timezoneName ?? DEFAULT_TIMEZONE_NAME);
     }
 }

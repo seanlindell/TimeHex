@@ -23,7 +23,9 @@ export function nextCalendarDate(date: string): string {
  * applies. Multiple valid midnights use the first; skipped dates may have equal
  * boundaries. This is monotone by construction (reaching D+1 implies reaching
  * D), so [B(D), B(D+1)) partitions time without gaps or overlaps, even across
- * the date line. End-time entry queries use (B(D), B(D+1)] instead.
+ * the date line. First-crossing also preserves causality: later zone changes
+ * cannot move already-crossed boundaries. Last-crossing would also partition
+ * time, but would rewrite closed days. End-time entry queries use (B(D), B(D+1)] instead.
  *
  * Before recorded history we extend its initial zone backwards, so current
  * settings cannot rewrite the account's initial days. With no history we use
@@ -41,25 +43,34 @@ export class TimezoneTimeline {
     }
 
     zoneAt(timestamp: number): string {
-        let zone = this.initialZone;
-        for (const change of this.changes) {
-            if (change.ChangedAt > timestamp) break;
-            zone = change.Zone;
+        return this.changes[this.firstChangeAfter(timestamp) - 1]?.Zone ?? this.initialZone;
+    }
+
+    private firstChangeAfter(timestamp: number): number {
+        let lo = 0;
+        let hi = this.changes.length;
+        while (lo < hi) {
+            const mid = Math.floor((lo + hi) / 2);
+            if (this.changes[mid]!.ChangedAt <= timestamp) lo = mid + 1;
+            else hi = mid;
         }
-        return zone;
+        return lo;
     }
 
     nextChangeAfter(timestamp: number): number {
-        return this.changes.find((change) => change.ChangedAt > timestamp)?.ChangedAt ?? Infinity;
+        return this.changes[this.firstChangeAfter(timestamp)]?.ChangedAt ?? Infinity;
     }
 
     boundary(date: string): number {
         const cached = this.boundaries.get(date);
         if (cached !== undefined) return cached;
 
-        let start = -Infinity;
-        let zone = this.initialZone;
-        for (let i = 0; i <= this.changes.length; i++) {
+        // No IANA midnight for D can precede UTC D minus 26 hours.
+        const earliest = DateTime.fromISO(date, { zone: "utc" }).toSeconds() - 26 * 3600;
+        const first = this.firstChangeAfter(earliest);
+        let start = this.changes[first - 1]?.ChangedAt ?? -Infinity;
+        let zone = this.changes[first - 1]?.Zone ?? this.initialZone;
+        for (let i = first; i <= this.changes.length; i++) {
             const change = this.changes[i];
             const end = change?.ChangedAt ?? Infinity;
             // Luxon resolves a DST midnight gap to the first valid instant.
