@@ -42,6 +42,32 @@ test.describe("the day summary and the month report", () => {
 		await expect(page.getByText(`Late ${suffix}`)).toHaveCount(0);
 	});
 
+	test("the day summary's arrows and calendar navigate to padded dates, and an unpadded link still opens", async ({ page, nav }) => {
+		// An old link or bookmark may carry an unpadded date; the page still reads it.
+		await nav.open("/day/2026-7-2");
+		await expect(page.getByRole("heading", { level: 1, name: "Thursday, July 2, 2026" })).toBeVisible();
+
+		// Stepping back from a day in the first nine days of a month once landed on
+		// /day/2026-7-1, a second URL for a day the sidebar and month calendar call
+		// /day/2026-07-01.
+		await page.getByRole("button", { name: "Previous day" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-07-01$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Wednesday, July 1, 2026" })).toBeVisible();
+
+		await page.getByRole("button", { name: "Previous day" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-06-30$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Tuesday, June 30, 2026" })).toBeVisible();
+
+		await page.getByRole("button", { name: "Next day" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-07-01$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Wednesday, July 1, 2026" })).toBeVisible();
+
+		await page.getByRole("button", { name: "Calendar", exact: true }).click();
+		await page.getByRole("button", { name: "Sunday, July 5, 2026" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-07-05$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Sunday, July 5, 2026" })).toBeVisible();
+	});
+
 	test("the month report renders bucket totals and the goal completion calendar", async ({ page, nav, api }) => {
 		const suffix = uniqueSuffix();
 		const bucket = await api.createBucket({ name: `Monthly ${suffix}` });
