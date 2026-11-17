@@ -312,5 +312,101 @@ describe("DayRecordService", () => {
 			expect(entryRepository.getFirstEntryEndTime).toHaveBeenCalledTimes(1);
 			expect(settingsRepository.getUserTimezone).toHaveBeenCalledTimes(1);
 		});
+
+		describe("one record per calendar date (#250)", () => {
+			beforeEach(() => {
+				vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
+				vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([]);
+			});
+
+			/**
+			 * The account's timezone history, as `getTimezonesForDay` reads it:
+			 * `before` until `switchDate`, `after` from then on. The day of the
+			 * switch opens in `before` and closes in `after`.
+			 */
+			function zoneHistory(before: string, after: string, switchDate: string) {
+				vi.mocked(timezoneService.getTimezonesForDay).mockImplementation(async (_userId, date) => ({
+					StartTimeZoneName: date <= switchDate ? before : after,
+					EndTimeZoneName: date < switchDate ? before : after,
+				}));
+			}
+
+			/** Every calendar date from `start` through `end`, inclusive. */
+			function datesBetween(start: string, end: string): string[] {
+				const dates: string[] = [];
+				for (let date = DateTime.fromISO(start, { zone: "utc" }); date.toISODate()! <= end; date = date.plus({ days: 1 })) {
+					dates.push(date.toISODate()!);
+				}
+				return dates;
+			}
+
+			/** The dates the service read, in the order it read them — one read per day. */
+			const datesRead = () => vi.mocked(dayRecordRepository.getDayRecordByDate).mock.calls.map(([, date]) => date);
+
+			it("returns 26 records for 2026-10-21 through 2026-11-15 after a move east", async () => {
+				// The reported query, run the morning after. The range opens in
+				// Chicago and closes in New York, an hour further east, so the
+				// last local midnight fell after the end boundary and was dropped.
+				vi.setSystemTime(new Date("2026-11-16T09:45:00.000Z"));
+				zoneHistory("America/Chicago", "America/New_York", "2026-11-01");
+
+				const results = await service.getDayRecordsForRange(7, "2026-10-21", "2026-11-15");
+
+				expect(results).toHaveLength(26);
+				expect(datesRead()).toEqual(datesBetween("2026-10-21", "2026-11-15"));
+			});
+
+			it("does not add a day after a move a whole day west", async () => {
+				// Kiritimati (UTC+14) to Pago Pago (UTC-11): the old walk's end
+				// boundary sat more than a day past the last local midnight.
+				vi.setSystemTime(new Date("2026-11-16T09:45:00.000Z"));
+				zoneHistory("Pacific/Kiritimati", "Pacific/Pago_Pago", "2026-11-01");
+
+				const results = await service.getDayRecordsForRange(7, "2026-10-21", "2026-11-15");
+
+				expect(results).toHaveLength(26);
+				expect(datesRead()).toEqual(datesBetween("2026-10-21", "2026-11-15"));
+			});
+
+			it.each([
+				["the autumn DST change", "2026-10-21", "2026-11-15"],
+				["the spring DST change", "2026-02-20", "2026-03-20"],
+				["a leap day and a year end", "2027-12-20", "2028-03-05"],
+			])("returns one record per date across %s in a single zone", async (_label, start, end) => {
+				vi.setSystemTime(new Date("2028-06-01T12:00:00.000Z"));
+
+				const results = await service.getDayRecordsForRange(7, start, end);
+
+				expect(results).toHaveLength(datesBetween(start, end).length);
+				expect(datesRead()).toEqual(datesBetween(start, end));
+			});
+
+			it("returns one record across a DST change whose clocks skip midnight", async () => {
+				// Santiago springs forward at midnight, so 2026-09-06 has no 00:00.
+				vi.setSystemTime(new Date("2026-11-16T12:00:00.000Z"));
+				zoneHistory("America/Santiago", "America/Santiago", "2026-01-01");
+
+				const results = await service.getDayRecordsForRange(7, "2026-09-01", "2026-09-10");
+
+				expect(results).toHaveLength(10);
+				expect(datesRead()).toEqual(datesBetween("2026-09-01", "2026-09-10"));
+			});
+
+			it("returns one record for a single-day range, even on the day of a move", async () => {
+				vi.setSystemTime(new Date("2026-11-16T09:45:00.000Z"));
+				zoneHistory("America/Chicago", "America/New_York", "2026-11-15");
+
+				const results = await service.getDayRecordsForRange(7, "2026-11-15", "2026-11-15");
+
+				expect(results).toHaveLength(1);
+				expect(datesRead()).toEqual(["2026-11-15"]);
+			});
+
+			it("returns nothing when the range ends before it starts", async () => {
+				const results = await service.getDayRecordsForRange(7, "2026-06-12", "2026-06-08");
+
+				expect(results).toEqual([]);
+			});
+		});
 	});
 });
