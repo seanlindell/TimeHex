@@ -1,10 +1,11 @@
 <template>
-  <header class="sticky top-0 z-10 py-2 px-2 w-full flex items-center justify-between border-b" style="background-color: var(--ui-bg);">
+  <header class="sticky top-0 z-10 py-2 px-2 w-full flex flex-wrap gap-2 items-center justify-between border-b" style="background-color: var(--ui-bg);">
     <div>
       <CurrentFlow />
     </div>
     
     <div v-if="loggedIn" class="flex items-center gap-2">
+      <UButton icon="i-lucide-command" color="neutral" variant="outline" aria-label="Quick entry" @click="quickOpen = true"><span class="hidden md:inline">Quick entry</span></UButton>
       <ColorModeButton class="md:block hidden" />
       <UPopover v-model:open="isOpen">
         <UButton color="neutral" variant="subtle" aria-label="Account menu">
@@ -38,6 +39,7 @@
 </template>
 
 <script lang="ts" setup>
+const { open: quickOpen } = useQuickCommand();
 const { loggedIn, user, clear } = useUserSession();
 
 // "Today" is the account's day, not the device's — see useAccountTimezone.
