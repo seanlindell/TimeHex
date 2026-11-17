@@ -15,6 +15,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import getDaysAcrossTimezones from "../../getPotentiallyAffectedDays";
+import { entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 interface EntryServiceDependencies {
   entryRepository: IEntryRepository;
@@ -195,7 +196,9 @@ export class EntryService implements IEntryService {
     }
 
     async createEntry(userId: number, input: CreateEntryInput): Promise<number | null> {
-        if (!(input.startTime < input.endTime)) return null;
+        // Ordered, and bounded in time and length (`shared/utils/entryBounds`):
+        // the day-record refresh below walks every day the entry touches.
+        if (entryIntervalProblem(input.startTime, input.endTime, Math.floor(Date.now() / 1000)) != null) return null;
 
         // Deleted buckets are intentionally allowed (matching entry edit); only ownership is enforced.
         const bucket = await this.bucketRepository.getBucketById(input.timeBucketId, userId);
@@ -242,6 +245,15 @@ export class EntryService implements IEntryService {
         const resolvedStartTime = input.startTime ?? entry.start_time;
         const resolvedEndTime = input.endTime ?? entry.end_time;
         if (!(resolvedStartTime < resolvedEndTime)) return false;
+
+        // The time bounds `createEntry` enforces, when this edit moves the
+        // entry. An edit that keeps its times (say, of the description) still
+        // works on an entry stored before the bounds existed, such as a long
+        // forgotten timer.
+        const timesChanged = resolvedStartTime !== entry.start_time || resolvedEndTime !== entry.end_time;
+        if (timesChanged && entryIntervalProblem(resolvedStartTime, resolvedEndTime, Math.floor(Date.now() / 1000)) != null) {
+            return false;
+        }
 
         if (input.newTags.length !== databaseTags.length) return false;
 

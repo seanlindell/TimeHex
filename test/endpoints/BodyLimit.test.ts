@@ -1,0 +1,95 @@
+import { PassThrough } from "node:stream";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	DEFAULT_MAX_BODY_BYTES,
+	UNAUTHENTICATED_MAX_BODY_BYTES,
+	maxRequestBodyBytes,
+} from "~~/server/utils/bodyLimit";
+
+// Hackathon security review S3: h3 buffers a whole request body with no
+// limit, and the sign-in routes read theirs before any rate limit, so an
+// unauthenticated client could post gigabytes. The middleware below runs
+// before every route.
+
+const setResponseHeader = vi.fn();
+
+class MockHttpError extends Error {
+	statusCode: number;
+	data: unknown;
+	constructor(input: { statusCode: number; statusMessage: string; data: unknown }) {
+		super(input.statusMessage);
+		this.statusCode = input.statusCode;
+		this.data = input.data;
+	}
+}
+
+vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
+vi.stubGlobal("setResponseHeader", setResponseHeader);
+vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string; data: unknown }) => new MockHttpError(input));
+
+const bodyLimit = (await import("~~/server/middleware/00.bodyLimit")).default as unknown as (
+	event: unknown,
+) => Promise<void>;
+
+const RAW_BODY = Symbol.for("h3RawBody");
+
+function requestTo(path: string, headers: Record<string, string>, method = "POST") {
+	const req = Object.assign(new PassThrough(), { headers }) as PassThrough & {
+		headers: Record<string, string>;
+		[RAW_BODY]?: Promise<Buffer>;
+	};
+	return { event: { method, path, node: { req } }, req };
+}
+
+describe("request body limit", () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	it("gives the unauthenticated sign-in and email routes a lower cap than the rest", () => {
+		expect(maxRequestBodyBytes("/api/auth/login")).toBe(UNAUTHENTICATED_MAX_BODY_BYTES);
+		expect(maxRequestBodyBytes("/api/email/forgotPassword?x=1")).toBe(UNAUTHENTICATED_MAX_BODY_BYTES);
+		expect(maxRequestBodyBytes("/api/entry/create")).toBe(DEFAULT_MAX_BODY_BYTES);
+		expect(maxRequestBodyBytes("/api/authority")).toBe(DEFAULT_MAX_BODY_BYTES);
+	});
+
+	it("refuses a declared length over the cap with 413, before reading any of it", async () => {
+		const { event, req } = requestTo("/api/auth/login", { "content-length": String(50 * 1024 * 1024) });
+		const read = vi.spyOn(req, "on");
+
+		await expect(bodyLimit(event)).rejects.toMatchObject({ statusCode: 413, data: { code: "body_too_large" } });
+		expect(read).not.toHaveBeenCalled();
+		expect(setResponseHeader).toHaveBeenCalledWith(event, "Connection", "close");
+	});
+
+	it("lets a declared length within the cap through untouched", async () => {
+		const { event, req } = requestTo("/api/entry/create", { "content-length": "512" });
+
+		await expect(bodyLimit(event)).resolves.toBeUndefined();
+		expect(req[RAW_BODY]).toBeUndefined();
+	});
+
+	it("counts a chunked body as it arrives and refuses it once it passes the cap", async () => {
+		const { event, req } = requestTo("/api/auth/login", { "transfer-encoding": "chunked" });
+
+		const checking = bodyLimit(event);
+		req.write(Buffer.alloc(UNAUTHENTICATED_MAX_BODY_BYTES));
+		req.write(Buffer.alloc(1));
+
+		await expect(checking).rejects.toMatchObject({ statusCode: 413 });
+	});
+
+	it("hands a chunked body within the cap to h3, so the handler reads it once", async () => {
+		const { event, req } = requestTo("/api/entry/create", { "transfer-encoding": "chunked" });
+
+		const checking = bodyLimit(event);
+		req.end(Buffer.from('{"a":1}'));
+		await checking;
+
+		expect((await req[RAW_BODY]!).toString()).toBe('{"a":1}');
+	});
+
+	it("leaves requests without a body alone", async () => {
+		const { event } = requestTo("/api/entry/today", { "content-length": String(10 * 1024 * 1024) }, "GET");
+
+		await expect(bodyLimit(event)).resolves.toBeUndefined();
+	});
+});

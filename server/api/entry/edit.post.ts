@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Entries",
 		],
 		summary: "Edit an entry",
-		description: "Omitted fields keep their existing values. `newTags` replaces all existing tags on the entry.",
+		description: "Omitted fields keep their existing values. `newTags` replaces all existing tags on the entry.\n\nAn edit that moves the entry is held to the same bounds as creating one: start on or after 2000-01-01T00:00:00Z, end no more than 7 days from now, last at most 31 days.",
 		requestBody: {
 			required: true,
 			content: {

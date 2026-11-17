@@ -9,6 +9,7 @@ import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import formatDuration from "../../formatDuration";
 import { sameIdSet } from "~~/shared/utils/sameIdSet";
+import { isFlowStartAllowed } from "~~/shared/utils/entryBounds";
 
 interface FlowServiceDependencies {
   flowRepository: IFlowRepository;
@@ -136,6 +137,10 @@ export class FlowService implements IFlowService {
         // entry this guard exists to prevent.
         if (input.startTime != null && input.startTime > this.nowSeconds()) return false;
 
+        // Nor be backdated further than an entry may last (`shared/utils/
+        // entryBounds`): stopping it banks that whole span as one entry.
+        if (input.startTime != null && !isFlowStartAllowed(input.startTime, this.nowSeconds())) return false;
+
         const resolvedBucketId = await this.resolveOwnedBucketId(userId, input.timeBucketId, input.code);
         if (resolvedBucketId == null) return false;
 
@@ -193,8 +198,10 @@ export class FlowService implements IFlowService {
     async replaceFlow(userId: number, input: FlowInput): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
 
-        // Same rule as `newFlow`: a running flow cannot start in the future.
+        // Same rules as `newFlow`: a running flow cannot start in the future,
+        // nor further back than an entry may last.
         if (input.startTime != null && input.startTime > this.nowSeconds()) return false;
+        if (input.startTime != null && !isFlowStartAllowed(input.startTime, this.nowSeconds())) return false;
 
         const resolvedBucketId = await this.resolveOwnedBucketId(userId, input.timeBucketId, input.code);
         if (resolvedBucketId == null) return false;

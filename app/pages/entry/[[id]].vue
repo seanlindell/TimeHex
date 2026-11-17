@@ -51,6 +51,7 @@ import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
+import { entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -85,6 +86,10 @@ const router = useRouter();
 
 const isExistingEntry = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
 
+// The times an existing entry was loaded with: the server holds an edit to the
+// entry bounds only when it moves the entry, and so does the form.
+const loadedTimes = ref<{ startTime: number; endTime: number } | null>(null);
+
 const formState = reactive<{
 	id: number | undefined;
 	startTime: number;
@@ -108,7 +113,14 @@ function validate(state: Partial<Schema>): FormError[] {
 	const bucketErrors: FormError[] = !isExistingEntry.value && !state.timeBucketId
 		? [{ name: 'bucket', message: 'Required' }]
 		: [];
-	return validateTimeRange(state, bucketErrors);
+	const errors = validateTimeRange(state, bucketErrors);
+	if (errors.length > 0) return errors;
+
+	const moved = loadedTimes.value == null
+		|| state.startTime !== loadedTimes.value.startTime
+		|| state.endTime !== loadedTimes.value.endTime;
+	const problem = moved ? entryIntervalProblem(state.startTime, state.endTime, Math.floor(Date.now() / 1000)) : null;
+	return problem == null ? [] : [{ name: "endTime", message: problem }];
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -177,6 +189,7 @@ onMounted(() => run(async () => {
 	formState.id = existingEntry.Id;
 	formState.startTime = existingEntry.StartTime;
 	formState.endTime = existingEntry.EndTime;
+	loadedTimes.value = { startTime: existingEntry.StartTime, endTime: existingEntry.EndTime };
 	formState.description = existingEntry.Description;
 	formState.timeBucketId = existingEntry.TimeBucketId;
 

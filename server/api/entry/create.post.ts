@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Entries",
 		],
 		summary: "Create an entry manually",
-		description: "Creates a completed entry directly, without a flow. On success the `ResponseObject` is the new entry's ID.",
+		description: "Creates a completed entry directly, without a flow. On success the `ResponseObject` is the new entry's ID.\n\nThe entry must start on or after 2000-01-01T00:00:00Z, end no more than 7 days from now, and last at most 31 days; otherwise `Success` is false.",
 		requestBody: {
 			required: true,
 			content: {
