@@ -3,11 +3,10 @@ import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 defineRouteMeta({
 	openAPI: {
-		tags: [
-			"Flow",
-		],
+		tags: ["Flow"],
 		summary: "Split the current flow at a point in time",
-		description: "Saves the portion before the split as a completed entry, then continues the flow from the split point. Provide either `splitTimestamp` or `splitTimeAgo`, not both.",
+		description:
+			"Saves the portion before the split as a completed entry, then continues the flow from the split point. Provide either `splitTimestamp` or `splitTimeAgo`, not both. Returns Success: false if no flow is running. Omit newTags to keep the current tags; supply a list (including an empty list) to replace only the continuing flow’s tags. The banked entry keeps the original tags.",
 		requestBody: {
 			required: true,
 			content: {
@@ -15,17 +14,26 @@ defineRouteMeta({
 					schema: {
 						type: "object",
 						properties: {
+							newTags: {
+								type: "array",
+								items: { type: "integer" },
+								description:
+									"Tag IDs for the continuing flow; omitted keeps existing tags, [] clears them",
+							},
 							splitTimestamp: {
 								type: "integer",
-								description: "Unix timestamp to split at (seconds); must fall after the flow start and not in the future",
+								description:
+									"Unix timestamp to split at (seconds); must fall after the flow start and not in the future",
 							},
 							splitTimeAgo: {
 								type: "integer",
-								description: "Seconds ago to split at (alternative to splitTimestamp)",
+								description:
+									"Seconds ago to split at (alternative to splitTimestamp)",
 							},
 							timeBucketId: {
 								type: "integer",
-								description: "New bucket for continuing flow; defaults to current",
+								description:
+									"New bucket for continuing flow; defaults to current",
 							},
 							code: {
 								type: "string",
@@ -57,11 +65,25 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { timeBucketId, splitTimestamp, splitTimeAgo, description, code } = await readBody(event);
+	const {
+		timeBucketId,
+		splitTimestamp,
+		splitTimeAgo,
+		description,
+		code,
+		newTags,
+	} = await readBody(event);
 
 	const flowService = resolve(event, "flowService");
 
-	const success = await flowService.splitFlow(user.id, { timeBucketId, splitTimestamp, splitTimeAgo, description, code });
+	const success = await flowService.splitFlow(user.id, {
+		timeBucketId,
+		splitTimestamp,
+		splitTimeAgo,
+		description,
+		code,
+		newTags,
+	});
 
 	return new ActionResult<null>(
 		success,

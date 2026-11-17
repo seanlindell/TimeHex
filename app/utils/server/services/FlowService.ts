@@ -249,6 +249,8 @@ export class FlowService implements IFlowService {
     }
 
     async splitFlow(userId: number, input: SplitFlowInput): Promise<boolean> {
+        const newTags = input.newTags != null ? [...new Set(input.newTags)] : null;
+        if (!(await this.ownsAllTags(userId, newTags))) return false;
         let resolvedBucketId: number | null = null;
 
         if (input.timeBucketId != null) {
@@ -275,7 +277,7 @@ export class FlowService implements IFlowService {
             // the stretch up to the split point.
             const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
 
-            if (currentFlow == null) return true;
+            if (currentFlow == null) return false;
 
             // The split point has to fall strictly inside the running flow, for
             // the reason `EntryService.splitEntry` requires the same: on or
@@ -290,6 +292,12 @@ export class FlowService implements IFlowService {
                 start_time: splitPoint,
                 time_bucket_id: resolvedBucketId ?? currentFlow.time_bucket_id,
             });
+
+            // The banked entry keeps the old tags; only the continuing timer changes.
+            if (newTags != null) {
+                await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
+                if (newTags.length) await this.tagRepository.createFlowTags(currentFlow.id, newTags);
+            }
 
             return true;
         });

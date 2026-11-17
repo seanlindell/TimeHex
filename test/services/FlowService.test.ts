@@ -302,12 +302,44 @@ describe("FlowService", () => {
 	});
 
 	describe("splitFlow", () => {
-		it("returns true and does nothing when there is no current flow", async () => {
+		it("returns false and does nothing when there is no current flow", async () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 
-			expect(await service.splitFlow(7, { splitTimestamp: 2000 })).toBe(true);
+			expect(await service.splitFlow(7, { splitTimestamp: 2000 })).toBe(false);
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
 			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+		});
+
+		it.each([[[4, 4]], [[]]])(
+			"replaces continuing tags with %j after banking the old tags",
+			async (ids) => {
+				vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(
+					flow({ id: 1, start_time: 1000 }),
+				);
+				vi.mocked(tagRepository.getTagsByIds).mockResolvedValue(
+					ids.length ? [tagRow({ id: 4 })] : [],
+				);
+				vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([
+					{ id: 1, flow_id: 1, tag_id: 3 },
+				]);
+				vi.mocked(entryRepository.createEntry).mockResolvedValue(60);
+				expect(
+					await service.splitFlow(7, { splitTimestamp: 2000, newTags: ids }),
+				).toBe(true);
+				expect(tagRepository.createEntryTags).toHaveBeenCalledWith(60, [3]);
+				expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
+				if (ids.length)
+					expect(tagRepository.createFlowTags).toHaveBeenCalledWith(1, [4]);
+				else expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+			},
+		);
+
+		it("refuses foreign replacement tags before banking anything", async () => {
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+			expect(
+				await service.splitFlow(7, { splitTimestamp: 2000, newTags: [99] }),
+			).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
 		});
 
 		it("closes the elapsed portion into an entry and restarts the flow at the split point", async () => {

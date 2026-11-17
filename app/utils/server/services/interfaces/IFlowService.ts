@@ -10,7 +10,9 @@ export type FlowInput = {
 };
 
 /** Body for the flow split endpoint. */
+/** Omit newTags to keep tags; supply a set (including []) to replace continuing tags. */
 export type SplitFlowInput = {
+  newTags?: number[] | null;
   timeBucketId?: number | null;
   splitTimestamp?: number | null;
   splitTimeAgo?: number | null;

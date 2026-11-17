@@ -212,6 +212,52 @@ describe("FlowService", () => {
 	});
 
 	describe("splitFlow", () => {
+		it("banks original tags and atomically replaces only the continuing tags", async () => {
+			const oldTag = await createTag(user.id, { code: "OLD" });
+			const newTag = await createTag(user.id, { code: "NEW" });
+			const startTime = Math.floor(Date.now() / 1000) - 2 * HOUR;
+			await flowService.newFlow(user.id, {
+				timeBucketId: bucketId,
+				startTime,
+				newTags: [oldTag],
+			});
+			expect(
+				await flowService.splitFlow(user.id, {
+					splitTimestamp: startTime + HOUR,
+					timeBucketId: otherBucketId,
+					newTags: [newTag, newTag],
+				}),
+			).toBe(true);
+			const entries = await entriesOf(user.id);
+			expect(
+				await countRows(
+					sql`SELECT COUNT(*) AS count FROM entry_tags WHERE entry_id = ${entries[0]!.id} AND tag_id = ${oldTag}`,
+				),
+			).toBe(1);
+			expect((await flowService.getCurrentFlow(user.id)).Tags).toEqual([
+				newTag,
+			]);
+			const stranger = await createUser();
+			const foreignTag = await createTag(stranger.id);
+			expect(
+				await flowService.splitFlow(user.id, {
+					splitTimestamp: startTime + HOUR + 60,
+					newTags: [foreignTag],
+				}),
+			).toBe(false);
+			expect(await entriesOf(user.id)).toHaveLength(1);
+			expect((await flowService.getCurrentFlow(user.id)).Tags).toEqual([
+				newTag,
+			]);
+			expect(
+				await flowService.splitFlow(user.id, {
+					splitTimestamp: startTime + HOUR + 60,
+					newTags: [],
+				}),
+			).toBe(true);
+			expect((await flowService.getCurrentFlow(user.id)).Tags).toEqual([]);
+		});
+
 		it("banks the time up to the split point and restarts the flow there", async () => {
 			const startTime = Math.floor(Date.now() / 1000) - 2 * HOUR;
 			const splitTimestamp = startTime + HOUR;
