@@ -242,7 +242,7 @@ export function mockUserRepository(): IUserRepository {
 		tryClaimGoogleId: vi.fn(),
 		updateUserAppleId: vi.fn(),
 		tryClaimAppleId: vi.fn(),
-		setEmailVerified: vi.fn(),
+		verifyEmailIfCurrent: vi.fn(),
 		updatePassword: vi.fn(),
 		deleteUserById: vi.fn(),
 		getUserByBillingSubscriptionId: vi.fn(),

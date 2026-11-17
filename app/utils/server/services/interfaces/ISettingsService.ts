@@ -21,6 +21,21 @@ export type SettingsUser = {
   emailVerified: boolean;
 };
 
+/**
+ * What the request proved about who is making it, for the one change that
+ * needs more than being signed in: the email address, which is where password
+ * resets and the account-deletion code are sent.
+ */
+export type SettingsCredentials = {
+  /** The request carried the account's current password, and it matched. */
+  PasswordVerified: boolean;
+  /**
+   * Epoch ms the browser session signed in, or null when the request was
+   * authorized by an API key (or the session does not say).
+   */
+  BrowserSignedInAt: number | null;
+};
+
 /** Result of a settings update, including the value the endpoint needs to refresh the session. */
 export type SettingsUpdateResult = {
   Success: boolean;
@@ -37,7 +52,17 @@ export type TimezoneUpdateResult = {
 export interface ISettingsService {
   getUserSettings(userId: number): Promise<SettingsView | null>;
 
-  updateUserSettings(currentUser: SettingsUser, input: UpdateSettingsInput): Promise<SettingsUpdateResult>;
+  /**
+   * Save the settings page. Changing the email additionally needs the
+   * current password when the account has one, or, for an account that signs
+   * in only with Google or Apple, a browser session that signed in within
+   * `RECENT_SIGN_IN_MS`. Every other field needs only an authorized request.
+   */
+  updateUserSettings(
+    currentUser: SettingsUser,
+    input: UpdateSettingsInput,
+    credentials: SettingsCredentials,
+  ): Promise<SettingsUpdateResult>;
 
   getUserTimezone(userId: number): Promise<UserTimezoneView | null>;
 

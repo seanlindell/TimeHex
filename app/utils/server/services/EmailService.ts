@@ -3,11 +3,13 @@ import type { IEmailService, EmailResult } from "./interfaces/IEmailService";
 import type { IEmailVerificationTokenRepository } from "../repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
+import type { ITransactionManager } from "../interfaces/ITransactionManager";
 
 interface EmailServiceDependencies {
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
   accountDeletionTokenRepository: IAccountDeletionTokenRepository;
   userRepository: IUserRepository;
+  transactionManager: ITransactionManager;
 }
 
 export class EmailService implements IEmailService {
@@ -15,11 +17,13 @@ export class EmailService implements IEmailService {
     private emailVerificationTokenRepository: IEmailVerificationTokenRepository;
     private accountDeletionTokenRepository: IAccountDeletionTokenRepository;
     private userRepository: IUserRepository;
+    private transactionManager: ITransactionManager;
 
-    constructor({ emailVerificationTokenRepository, accountDeletionTokenRepository, userRepository }: EmailServiceDependencies) {
+    constructor({ emailVerificationTokenRepository, accountDeletionTokenRepository, userRepository, transactionManager }: EmailServiceDependencies) {
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
         this.accountDeletionTokenRepository = accountDeletionTokenRepository;
         this.userRepository = userRepository;
+        this.transactionManager = transactionManager;
     }
 
     /**
@@ -95,20 +99,30 @@ export class EmailService implements IEmailService {
             };
         }
 
-        const tokenUser = await this.userRepository.getUserById(tokenRecord.user_id);
-        if (tokenUser != null && tokenUser.email !== tokenRecord.sent_to) {
+        const now = Math.floor(Date.now() / 1000);
+        if (tokenRecord.expires_at < now) {
+            return { Success: false, Message: "Token expired" };
+        }
+
+        // A token attests to the address it was sent to, never to whatever the
+        // account's email is when the link is opened. The check and the write
+        // are one conditional UPDATE, so an email change that commits after the
+        // token was read cannot be verified by it (D18); a change since the
+        // token was sent also deleted it (`SettingsService`).
+        const verified = await this.transactionManager.run(async () => {
+            const matched = await this.userRepository.verifyEmailIfCurrent(tokenRecord.user_id, tokenRecord.sent_to);
+            if (matched) {
+                await this.emailVerificationTokenRepository.deleteExpiredOrById(tokenRecord.id, now);
+            }
+            return matched;
+        });
+
+        if (!verified) {
             return {
                 Success: false,
                 Message: "This account's email does not match the email the verification token was sent to",
             };
         }
-
-        if (tokenRecord.expires_at < Math.floor(Date.now() / 1000)) {
-            return { Success: false, Message: "Token expired" };
-        }
-
-        await this.userRepository.setEmailVerified(tokenRecord.user_id, true);
-        await this.emailVerificationTokenRepository.deleteExpiredOrById(tokenRecord.id, Math.floor(Date.now() / 1000));
 
         return { Success: true, Message: "Email verified" };
     }

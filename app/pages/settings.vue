@@ -28,6 +28,20 @@
 						Email is verified.
 					</div>
 				</UFormField>
+				<!-- The email is where password resets go, so changing it asks for the
+				     current password (an account without one signs in again instead). -->
+				<UFormField
+					v-if="emailChanged && loginMethods.password"
+					label="Current Password"
+					name="currentPassword"
+					size="xl"
+					help="Required to change your email address."
+				>
+					<UInput v-model="formState.currentPassword" type="password" autocomplete="current-password" class="min-w-80" />
+				</UFormField>
+				<div v-else-if="emailChanged" class="text-sm text-warning">
+					Your account has no password, so changing its email needs a recent sign-in: if saving is refused, sign out, sign in again, and change it within 10 minutes.
+				</div>
 				<UFormField label="Timezone" name="timezone" size="xl"> 
 					<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="Id" label-key="Name" class="min-w-80" />
 				</UFormField>
@@ -239,13 +253,17 @@ const formState = reactive<{
 	timezoneId: number | undefined;
 	entryOwnership: string | undefined;
 	dayCompletionStyle: DayCompletionStyle;
+	currentPassword: string;
 }>({
 	username: undefined,
 	email: undefined,
 	timezoneId: undefined,
 	entryOwnership: undefined,
 	dayCompletionStyle: DEFAULT_DAY_COMPLETION_STYLE,
+	currentPassword: "",
 });
+
+const emailChanged = computed(() => (formState.email ?? "").trim() !== originalEmail.value);
 
 const loginMethods = reactive<{
 	google: boolean;
@@ -297,6 +315,9 @@ function validate(state: Partial<Schema>): FormError[] {
   const errors = []
   if (!state.timezoneId) errors.push({ name: 'timezone', message: 'Required' })
   if (!state.entryOwnership) errors.push({ name: 'entryOwnership', message: 'Required' })
+  if (emailChanged.value && loginMethods.password && !state.currentPassword) {
+    errors.push({ name: 'currentPassword', message: 'Required to change your email' })
+  }
   return errors
 }
 
@@ -310,6 +331,8 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				timeZoneId: event.data.timezoneId,
 				entryFillType: event.data.entryOwnership,
 				dayCompletionStyle: event.data.dayCompletionStyle,
+				// Only an email change needs it; not sent otherwise.
+				currentPassword: emailChanged.value ? event.data.currentPassword : undefined,
 			},
 		}),
 		{ pending: submitting, errorTitle: "Couldn't save settings" }

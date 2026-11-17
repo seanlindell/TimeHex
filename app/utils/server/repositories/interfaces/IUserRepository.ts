@@ -103,7 +103,13 @@ export interface IUserRepository {
 
     tryClaimAppleId(userId: number, appleId: string): Promise<boolean>;
 
-    setEmailVerified(userId: number, verified: boolean): Promise<boolean>;
+    /**
+     * Mark the account's email verified, but only while it is still `email`
+     * (the address a verification link was sent to). One conditional UPDATE,
+     * so an email change committed in between makes it match no row. True
+     * when a row was updated.
+     */
+    verifyEmailIfCurrent(userId: number, email: string): Promise<boolean>;
 
     updatePassword(userId: number, password: string): Promise<boolean>;
 

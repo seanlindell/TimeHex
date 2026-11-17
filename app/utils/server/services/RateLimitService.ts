@@ -43,6 +43,10 @@ const LIMITS: Record<RateLimitAction, { keyPrefix: string; keyType: RateLimitKey
     // a person or a nightly backup job, both formats counted together; a
     // loop requesting it back to back is what this stops.
     dataExport: { keyPrefix: "export", keyType: "user", points: 20, duration: 60 * 60 },
+    // The current password an email change re-enters. Per account, because
+    // the caller is already authorized (possibly by a leaked API key) and
+    // this is the one place it could guess the password.
+    emailChangePassword: { keyPrefix: "ecp", keyType: "user", points: 10, duration: 60 * 60 },
 };
 
 const TABLE_NAME = "rate_limits";

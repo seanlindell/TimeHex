@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { EmailService } from "~~/app/utils/server/services/EmailService";
-import { mockEmailVerificationTokenRepository, mockAccountDeletionTokenRepository, mockUserRepository } from "../helpers/mocks";
+import { mockEmailVerificationTokenRepository, mockAccountDeletionTokenRepository, mockUserRepository, mockTransactionManager } from "../helpers/mocks";
 import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
+import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { AccountDeletionToken } from "~~/shared/types/repository/AccountDeletionToken";
 import type { EmailVerificationToken } from "~~/shared/types/repository/EmailVerificationToken";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
@@ -20,6 +21,7 @@ describe("EmailService", () => {
 	let tokenRepository: IEmailVerificationTokenRepository;
 	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
 	let userRepository: IUserRepository;
+	let transactionManager: ITransactionManager;
 	let service: EmailService;
 
 	const NOW_MS = Date.parse("2026-06-13T12:00:00.000Z");
@@ -37,7 +39,13 @@ describe("EmailService", () => {
 		tokenRepository = mockEmailVerificationTokenRepository();
 		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
 		userRepository = mockUserRepository();
-		service = new EmailService({ emailVerificationTokenRepository: tokenRepository, accountDeletionTokenRepository, userRepository });
+		transactionManager = mockTransactionManager();
+		service = new EmailService({
+			emailVerificationTokenRepository: tokenRepository,
+			accountDeletionTokenRepository,
+			userRepository,
+			transactionManager,
+		});
 	});
 
 	afterEach(() => {
@@ -109,12 +117,15 @@ describe("EmailService", () => {
 			const result = await service.completeVerification("abc");
 
 			expect(result.Success).toBe(false);
-			expect(userRepository.setEmailVerified).not.toHaveBeenCalled();
+			expect(userRepository.verifyEmailIfCurrent).not.toHaveBeenCalled();
 		});
 
-		it("fails when the account email no longer matches the address the token was sent to", async () => {
+		// D18: the address check and the write are one conditional UPDATE, so
+		// an email change that lands after the token is read cannot be verified
+		// by a link sent to the old address.
+		it("fails, keeping the token, when the account email no longer matches the address the token was sent to", async () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord({ sent_to: "old@example.com" }));
-			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email: "new@example.com" }));
+			vi.mocked(userRepository.verifyEmailIfCurrent).mockResolvedValue(false);
 
 			const result = await service.completeVerification("abc");
 
@@ -122,7 +133,8 @@ describe("EmailService", () => {
 				Success: false,
 				Message: "This account's email does not match the email the verification token was sent to",
 			});
-			expect(userRepository.setEmailVerified).not.toHaveBeenCalled();
+			expect(userRepository.verifyEmailIfCurrent).toHaveBeenCalledWith(7, "old@example.com");
+			expect(tokenRepository.deleteExpiredOrById).not.toHaveBeenCalled();
 		});
 
 		it("fails when the token has expired", async () => {
@@ -132,17 +144,20 @@ describe("EmailService", () => {
 			const result = await service.completeVerification("abc");
 
 			expect(result).toEqual({ Success: false, Message: "Token expired" });
-			expect(userRepository.setEmailVerified).not.toHaveBeenCalled();
+			expect(userRepository.verifyEmailIfCurrent).not.toHaveBeenCalled();
 		});
 
 		it("verifies the email and clears the token on success", async () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 
+			vi.mocked(userRepository.verifyEmailIfCurrent).mockResolvedValue(true);
+
 			const result = await service.completeVerification("abc");
 
 			expect(result).toEqual({ Success: true, Message: "Email verified" });
-			expect(userRepository.setEmailVerified).toHaveBeenCalledWith(7, true);
+			expect(userRepository.verifyEmailIfCurrent).toHaveBeenCalledWith(7, "sean@example.com");
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledTimes(1);
 			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledWith(1, NOW_S);
 		});

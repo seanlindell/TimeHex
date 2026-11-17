@@ -35,7 +35,31 @@ export async function assertAccountNotSuspended(event: H3Event, userId: number):
 	assertNotSuspended(await userService.getActiveSuspension(userId));
 }
 
+/**
+ * How a request was authorized. Most endpoints only need the user; the few
+ * that write the session cookie, or ask for more than being signed in, need
+ * to know whether a browser session or an API key is calling.
+ */
+export type AuthorizedRequest = {
+	user: User;
+	/** "session": the browser's session cookie. "apiKey": an `Authorization` key. */
+	via: "session" | "apiKey";
+	/** Epoch ms the session signed in; null for an API key or a session that does not say. */
+	signedInAt: number | null;
+};
+
+function parseSignedInAt(value: unknown): number | null {
+	if (!(typeof value === "string" || typeof value === "number" || value instanceof Date)) return null;
+	const ms = new Date(value).getTime();
+	return Number.isFinite(ms) ? ms : null;
+}
+
 export default async function (event: H3Event): Promise<User> {
+	return (await authorizeRequestDetailed(event)).user;
+}
+
+/** `authorizeRequest`, plus how the request was authorized. */
+export async function authorizeRequestDetailed(event: H3Event): Promise<AuthorizedRequest> {
 	const authHeader = event.headers.get("Authorization");
 
 	if (authHeader !== null) {
@@ -52,11 +76,16 @@ export default async function (event: H3Event): Promise<User> {
 					data: { code: "read_only_key" },
 				});
 			}
-			return { id: auth.id, username: auth.name, email: auth.email, emailVerified: auth.emailVerified };
+			return {
+				user: { id: auth.id, username: auth.name, email: auth.email, emailVerified: auth.emailVerified },
+				via: "apiKey",
+				signedInAt: null,
+			};
 		}
 	}
 
-	const { user } = await requireUserSession(event);
+	const session = await requireUserSession(event);
+	const user = session.user;
 
 	// The session cookie carries the identity but not the suspension, so unlike
 	// the API-key branch above this needs a lookup. It is a primary-key read on
@@ -64,5 +93,5 @@ export default async function (event: H3Event): Promise<User> {
 	// already signed in.
 	await assertAccountNotSuspended(event, user.id);
 
-	return user;
+	return { user, via: "session", signedInAt: parseSignedInAt(session.loggedInAt) };
 }

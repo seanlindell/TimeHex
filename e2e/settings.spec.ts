@@ -33,6 +33,30 @@ test.describe("account settings", () => {
 		await page.waitForURL("**/dashboard");
 	});
 
+	// The email is where password resets go, so changing it asks for the
+	// current password. Only the refusal is driven here: a successful change
+	// would move the worker's shared account to another address.
+	test("changing the email asks for the current password and refuses a wrong one", async ({ page, nav }) => {
+		await nav.open("/settings");
+		await expect(page.getByText("Entry Day Ownership")).toBeVisible();
+		await expect(page.getByLabel("Current Password")).toHaveCount(0);
+
+		const email = page.getByLabel("Email", { exact: true });
+		const original = await email.inputValue();
+		await email.fill(`changed-${uniqueSuffix()}@example.com`);
+		await expect(page.getByLabel("Current Password")).toBeVisible();
+
+		await page.getByLabel("Current Password").fill("not-the-password");
+		await page.getByRole("button", { name: "Save" }).click();
+		await expect(
+			page.getByRole("alert").filter({ hasText: "Enter your current password to change your email address" }),
+		).toBeVisible();
+		await expect(page).toHaveURL(/\/settings/);
+
+		await email.fill(original);
+		await expect(page.getByLabel("Current Password")).toHaveCount(0);
+	});
+
 	test("an API key is created, shown once, and deleted after confirmation", async ({ page, nav }) => {
 		const name = `Key ${uniqueSuffix()}`;
 
