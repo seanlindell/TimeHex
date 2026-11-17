@@ -45,7 +45,7 @@ The checks are `pnpm lint`, `pnpm typecheck`, and `pnpm test` (a Vitest suite co
 
 `pnpm test:e2e` is a third suite, under `e2e/`, that drives the built app in a real browser with Playwright: signup and login, the catalog forms, the timer, manual entries, the reports and the settings page, at a desktop and a mobile width, plus an axe accessibility scan of each of those screens (see *Accessibility* under Architecture). CI runs it as its own job. Run it when a change touches a page, a form, a component the smoke paths go through, the session, or how the app boots — see *The browser suite* below.
 
-`pnpm test:dev` is a small fourth check, `e2e/dev-server.dev.ts`, that boots `nuxt dev` instead of the build and checks that its pages hydrate. CI runs it in the browser job, before the browser suite. Run it whenever a change touches `package.json`, `pnpm-lock.yaml`, `nuxt.config.ts` or the Vite setup — see *The dev-server check* below.
+`pnpm test:dev` is a small fourth check, `e2e/dev-server.dev.ts`, that boots `nuxt dev` instead of the build and checks that its pages hydrate, and hydrate without a mismatch. CI runs it in the browser job, before the browser suite. Run it whenever a change touches `package.json`, `pnpm-lock.yaml`, `nuxt.config.ts` or the Vite setup, or what a page renders on the server — see *The dev-server check* below.
 
 ## Testing and local environments
 
@@ -237,6 +237,17 @@ a free port, with the address read from the dev server's banner. It opens the
 signed-out pages and a few signed-in ones, fails on a page that does not
 hydrate or a dev log that reports a failed pre-bundle, and takes about 15
 seconds. `test-results/dev-server.log` holds the dev server's output.
+
+It also fails on any hydration mismatch Vue reports on those pages (#246), and
+runs the tests tagged `@mobile` a second time at a phone width (the
+`dev-mobile` project). This guard lives here rather than in the browser suite
+because a production build does not compare attributes while hydrating: a
+`style` or `class` that differs between the server and the browser is neither
+reported nor corrected there, and the page simply keeps the server's value.
+Under `nuxt dev` Vue reports every mismatch, with the element and both values.
+Any spec can opt in with `test.use({ failOnHydrationMismatch: true })`
+(`e2e/support/fixtures.ts`, `e2e/support/hydration.ts`); under the browser
+suite that catches only text and node mismatches.
 
 It runs `nuxt dev` in your checkout, which writes `.nuxt/` and Vite's cache
 (`node_modules/.cache/vite`) just as `pnpm dev` does, so stop your own dev
@@ -443,6 +454,8 @@ The flow is **endpoint → service → repository → db**:
   (`nav`, `header`, `main`) and each control's name.
 
 **Frontend conventions** (`app/`): the frontend uses `$fetch()`/`useFetch()` to call `/api/*`. Give every call an explicit return type (`useFetch<Tag[]>(...)`, `$fetch<IActionResult<null>>(...)`) and consume the PascalCase service/view-model fields.
+
+**Sizing by screen width** (#246): the server cannot know the window width, so never compute a size from it in script (`window.innerWidth`, `useWindowSize()`) for markup the server renders — the server and the browser disagree, and a production build keeps the server's value. Size with Tailwind breakpoint classes instead (`class="text-[25px] md:text-[50px]"` on an icon, `h-[220px] md:h-[260px]` on a chart's box; `BaseChart` fills its parent when given no `height`). Where a number is unavoidable (the donut's radius), read `useMediaQuery("(min-width: 768px)")`, which is false on the server and until the component mounts, render that piece inside `<ClientOnly>`, and size its placeholder with the same breakpoint in CSS.
 
 **Icons** — one set, [Lucide](https://lucide.dev), which is also what Nuxt UI's own controls default to. Name an icon `i-lucide-<name>` as a literal string (`<Icon name="i-lucide-tag" />`, `icon="i-lucide-plus"`): `nuxt.config.ts` scans the source for those literals and compiles them into the client bundle, serves the rest from the locally installed `@iconify-json/lucide`, and turns off the fallback to `api.iconify.design`, so an icon from any other collection — or a name assembled at runtime — renders as nothing rather than reaching the network. `e2e/icons.spec.ts` checks that the icons on a few screens are drawn and that the browser requests nothing from another origin. Every icon is 1em, the size of the text around it: `icon.cssLayer` in `nuxt.config.ts` keeps the icon CSS outside Tailwind's cascade layers, so it beats the `size-*` utilities Nuxt UI and the app put on icons. Size an icon with its `size` prop or a `text-*` class, never `size-*`; `e2e/icons.spec.ts` fails when an icon is not 1em. Lucide is outline-only; where a filled state matters (the favourite star in `GoalsList.vue`) render the icon with `mode="svg"` and fill its paths. The Google and Apple sign-in marks are brand artwork and stay inline SVG. Lucide's license notices are in `THIRD_PARTY_NOTICES.md`; add to that file when another asset set is bundled.
 

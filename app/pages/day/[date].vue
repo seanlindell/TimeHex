@@ -79,9 +79,11 @@
 				class="p-5"
 			>
 				<!--
-					Client-only: `doughnutSize` reads the window, which the server does not
-					have, so the server would paint the desktop size and production hydration
-					keeps a mismatched inline width — on a phone that is wider than the screen.
+					Client-only: the chart needs its size as a number, and the server cannot
+					know the width it is for. The placeholder is sized by the same breakpoint
+					in CSS, so the server and the browser render it alike (#246); a size read
+					from the window in script would differ, and production hydration keeps the
+					server's — on a phone, wider than the screen.
 				-->
 				<ClientOnly>
 					<ChartsDurationDonutChart
@@ -94,7 +96,7 @@
 						</div>
 					</ChartsDurationDonutChart>
 					<template #fallback>
-						<div :style="{ height: `${doughnutSize}px` }" />
+						<div class="h-[150px] md:h-[325px]" />
 					</template>
 				</ClientOnly>
 			</div>
@@ -127,9 +129,11 @@ if (year == undefined || month == undefined || day == undefined) {
 
 const calendar = ref(new CalendarDate(year!, month!, day!));
 
-const { width } = useWindowSize();
-
-const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
+// Tailwind's `md`, as the placeholder above uses. False on the server and until
+// this page has mounted, so it is safe to read anywhere, but only the chart
+// inside <ClientOnly> needs it.
+const isMd = useMediaQuery("(min-width: 768px)");
+const doughnutSize = computed(() => (isMd.value ? 325 : 150));
 
 // The route date may be unpadded (e.g. 2026-7-2); the override form needs ISO.
 const isoDate = DateTime.fromObject({ year, month, day }).toISODate() ?? undefined;

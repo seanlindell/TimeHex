@@ -168,8 +168,11 @@ const {
 	whenLoaded: whenTimezoneLoaded,
 } = useAccountTimezone();
 
-const { width } = useWindowSize();
-const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
+// Tailwind's `md`. False on the server and until the page has mounted, so the
+// server and the browser agree while hydrating (#246); the charts that read it
+// only appear once a query has run.
+const isMd = useMediaQuery("(min-width: 768px)");
+const doughnutSize = computed(() => (isMd.value ? 325 : 150));
 
 const entriesPanelOpen = ref(false);
 
