@@ -128,8 +128,10 @@ const listId = useId();
 const now = useNowSeconds(open);
 let opener: HTMLElement | null = null;
 let session = 0;
+let contextLoad = 0;
 
 async function loadContext() {
+	const load = ++contextLoad;
 	loading.value = true;
 	loadError.value = "";
 	const loaded = await run(async () => {
@@ -139,11 +141,13 @@ async function loadContext() {
 			$fetch<CurrentFlowView>("/api/flow/current"),
 			refreshTimezone(),
 		]);
+		if (load !== contextLoad) return true;
 		buckets.value = bucketList.filter((bucket) => !bucket.Deleted);
 		tags.value = tagList;
 		flow.value = currentFlow;
 		return true;
 	});
+	if (load !== contextLoad) return;
 	if (!loaded || !timezone.value)
 		loadError.value =
 			"Couldn't load command context. Your saved timezone is required.";
@@ -300,6 +304,7 @@ async function submit() {
 				: "Timer saved",
 	);
 	if (session === submittedSession) open.value = false;
+	else if (open.value) await loadContext();
 	await refreshNuxtData();
 }
 </script>

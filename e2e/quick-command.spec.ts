@@ -173,3 +173,59 @@ test("late command responses survive closing and reopening @mobile", async ({
 		await page.unroute("**/api/entry/create");
 	}
 });
+
+test("reopened command reloads timer context after a late success @mobile", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	await nav.open("/dashboard");
+	let running = false;
+	await page.route("**/api/flow/current", (route) =>
+		route.fulfill({
+			json: {
+				IsRunning: running,
+				StartTime: running ? Math.floor(Date.now() / 1000) - 60 : null,
+			},
+		}),
+	);
+	let release!: () => void;
+	let received!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const requested = new Promise<void>((resolve) => {
+		received = resolve;
+	});
+	await page.route("**/api/flow/new", async (route) => {
+		received();
+		await gate;
+		running = true;
+		await route.fulfill({
+			json: { Success: true, Message: "Started", ResponseObject: null },
+		});
+	});
+	const opener = page.getByRole("button", { name: "Quick entry", exact: true });
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	await opener.click();
+	await expect(command).toBeEnabled();
+	await command.fill(`start ${bucket.Code}`);
+	await command.press("Enter");
+	await requested;
+	await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect(dialog).toBeHidden();
+	await opener.click();
+	// The reopened dialog initially reads the pre-command timer state.
+	await expect(
+		dialog.getByText("Loading buckets, tags and account timezone…"),
+	).toBeHidden();
+	release();
+	await expect(command).toBeEnabled();
+	await command.fill(`switch ${bucket.Code}`);
+	await expect(dialog.getByRole("status")).toContainText(
+		`Switch to ${bucket.Code}`,
+	);
+	await command.press("Escape");
+});
