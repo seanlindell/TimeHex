@@ -104,6 +104,10 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Apple sign-in failed", null);
 	}
 
+	if (loginOutcome.Status === "unverified_account") {
+		return new ActionResult<null>(false, unverifiedAccountMessage("Apple"), null);
+	}
+
 	if (deviceName) {
 		const apiKeyService = resolve(event, "apiKeyService");
 		const newKey = await apiKeyService.createApiKey(

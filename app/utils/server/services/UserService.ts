@@ -336,6 +336,15 @@ export class UserService implements IUserService {
                 return { Status: "identity_conflict" };
             }
 
+            // Nor merge into a local account that never proved it owns the
+            // address: anyone can sign up with someone else's email, and the
+            // real owner's first provider sign-in would then land in an account
+            // whose password the squatter knows. The owner of such an account
+            // signs in with the password and links the provider from Settings.
+            if (!emailUser.email_verified) {
+                return { Status: "unverified_account" };
+            }
+
             const claimed = await this.userRepository.tryClaimGoogleId(emailUser.id, identity.GoogleUserId);
             if (claimed) {
                 return this.loginOutcome(emailUser);
@@ -415,6 +424,12 @@ export class UserService implements IUserService {
         if (emailUser != null) {
             if (!identity.EmailVerified || emailUser.apple_id != null) {
                 return { Status: "identity_conflict" };
+            }
+
+            // The same rule as the Google flow: never merge into an account
+            // whose own address is unverified.
+            if (!emailUser.email_verified) {
+                return { Status: "unverified_account" };
             }
 
             const claimed = await this.userRepository.tryClaimAppleId(emailUser.id, identity.AppleUserId);

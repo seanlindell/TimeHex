@@ -587,6 +587,32 @@ describe("UserService", () => {
 			expect(userRepository.createUser).not.toHaveBeenCalled();
 		});
 
+		// Hackathon security review S2 (account pre-hijacking): someone signs up
+		// first with the victim's address and a password of their own; the
+		// address is never verified. The real owner's later Google sign-in must
+		// not land in that account.
+		it("refuses to merge a verified Google email into an account whose own address is unverified", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([
+				repoUser({ email_verified: false, password: "squatter-knows-this-hash" }),
+			]);
+
+			const outcome = await service.findOrCreateGoogleUser(identity, "Europe/London", true);
+
+			expect(outcome).toEqual({ Status: "unverified_account" });
+			expect(userRepository.tryClaimGoogleId).not.toHaveBeenCalled();
+			expect(userRepository.createUser).not.toHaveBeenCalled();
+		});
+
+		it("still signs in an unverified account already linked to this Google identity", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([
+				repoUser({ email_verified: false, google_id: "g-1" }),
+			]);
+
+			const outcome = await service.findOrCreateGoogleUser(identity, "Europe/London", false);
+
+			expect(outcome).toMatchObject({ Status: "ok", UserId: 7, EmailVerified: false });
+		});
+
 		it("creates an account for a new identity when signups are enabled", async () => {
 			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([]);
 			vi.mocked(userRepository.createUser).mockResolvedValue(99);
@@ -751,6 +777,18 @@ describe("UserService", () => {
 					true,
 				),
 			).toEqual({ Status: "identity_conflict" });
+			expect(userRepository.createUser).not.toHaveBeenCalled();
+		});
+
+		it("refuses to merge a verified Apple email into an account whose own address is unverified", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([
+				repoUser({ email_verified: false, password: "squatter-knows-this-hash" }),
+			]);
+
+			const outcome = await service.findOrCreateAppleUser(identity, undefined, "Europe/London", true);
+
+			expect(outcome).toEqual({ Status: "unverified_account" });
+			expect(userRepository.tryClaimAppleId).not.toHaveBeenCalled();
 			expect(userRepository.createUser).not.toHaveBeenCalled();
 		});
 

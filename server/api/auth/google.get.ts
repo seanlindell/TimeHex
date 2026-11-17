@@ -77,6 +77,10 @@ export default defineOAuthGoogleEventHandler({
       return sendRedirect(event, "/login?error=google_oauth_failed");
     }
 
+    if (loginOutcome.Status === "unverified_account") {
+      return sendRedirect(event, `/login?error=${encodeURIComponent(unverifiedAccountMessage("Google"))}`);
+    }
+
     await setUserSession(
       event,
       {
