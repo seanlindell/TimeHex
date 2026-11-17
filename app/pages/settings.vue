@@ -139,12 +139,13 @@
 			</div>
 			<!-- Plain links rather than fetches: the browser streams the file
 			     straight to disk instead of holding a full-history export in
-			     page memory first. -->
+			     page memory first. An external link skips the app's base path, so
+			     it is added here. -->
 			<div class="flex gap-4 flex-wrap">
-				<UButton href="/api/export/json" download external icon="i-lucide-download" size="xl" color="neutral" variant="outline">
+				<UButton :href="exportUrl('json')" download external icon="i-lucide-download" size="xl" color="neutral" variant="outline">
 					Download JSON
 				</UButton>
-				<UButton href="/api/export/csv" download external icon="i-lucide-download" size="xl" color="neutral" variant="outline">
+				<UButton :href="exportUrl('csv')" download external icon="i-lucide-download" size="xl" color="neutral" variant="outline">
 					Download CSV
 				</UButton>
 			</div>
@@ -226,6 +227,9 @@ const passwordResetSent = ref(false);
 const passwordResetMessage = ref("");
 
 const route = useRoute();
+
+// app.baseURL always ends in a slash ("/" unless the app is served under a prefix).
+const exportUrl = (format: "json" | "csv") => `${useRuntimeConfig().app.baseURL}api/export/${format}`;
 const query = route.query;
 const authError = ref<string | null>(query.autherror as string || null);
 
