@@ -1,3 +1,5 @@
+import type { ITransactionManager } from "../interfaces/ITransactionManager";
+import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import { DateTime } from "luxon";
 import type { IDayRecordService } from "./interfaces/IDayRecordService";
 import type { IPercentageService, CalculatedDayPercentage } from "./interfaces/IPercentageService";
@@ -8,6 +10,8 @@ import type { dayRecordType } from "~~/shared/types/dayRecord.interface";
 import type { DayBounds, TimezoneTimeline } from "./timezoneTimeline";
 
 interface DayRecordServiceDependencies {
+  transactionManager: ITransactionManager;
+  settingsRepository: ISettingsRepository;
   percentageService: IPercentageService;
   timezoneService: ITimezoneService;
   dayRecordRepository: IDayRecordRepository;
@@ -18,12 +22,16 @@ type CalculatedDayRecord = CalculatedDayPercentage;
 
 export class DayRecordService implements IDayRecordService {
 
+    private transactionManager: ITransactionManager;
+    private settingsRepository: ISettingsRepository;
     private percentageService: IPercentageService;
     private timezoneService: ITimezoneService;
     private dayRecordRepository: IDayRecordRepository;
     private entryRepository: IEntryRepository;
 
-    constructor({ percentageService, timezoneService, dayRecordRepository, entryRepository }: DayRecordServiceDependencies) {
+    constructor({ transactionManager, settingsRepository, percentageService, timezoneService, dayRecordRepository, entryRepository }: DayRecordServiceDependencies) {
+        this.transactionManager = transactionManager;
+        this.settingsRepository = settingsRepository;
         this.percentageService = percentageService;
         this.timezoneService = timezoneService;
         this.dayRecordRepository = dayRecordRepository;
@@ -31,6 +39,14 @@ export class DayRecordService implements IDayRecordService {
     }
 
     async getDayRecord(userId: number, date: DateTime, forceUpdate: boolean = false): Promise<dayRecordType> {
+        return await this.transactionManager.run(async () => {
+            // Hold the same account row as zone writes before reading history.
+            await this.settingsRepository.getSettingsByUserId(userId, true);
+            return await this.getDayRecordLocked(userId, date, forceUpdate);
+        });
+    }
+
+    private async getDayRecordLocked(userId: number, date: DateTime, forceUpdate: boolean = false): Promise<dayRecordType> {
         const timeline = await this.timezoneService.getTimeline(userId);
         const now = DateTime.now().toSeconds();
         const firstDay = await this.getFirstReportableDay(userId, timeline, now);
@@ -38,6 +54,14 @@ export class DayRecordService implements IDayRecordService {
     }
 
     async getDayRecordsForRange(userId: number, startDate: string, endDate: string): Promise<dayRecordType[]> {
+        return await this.transactionManager.run(async () => {
+            // Hold the same account row as zone writes before reading history.
+            await this.settingsRepository.getSettingsByUserId(userId, true);
+            return await this.getDayRecordsForRangeLocked(userId, startDate, endDate);
+        });
+    }
+
+    private async getDayRecordsForRangeLocked(userId: number, startDate: string, endDate: string): Promise<dayRecordType[]> {
         const timeline = await this.timezoneService.getTimeline(userId);
         const now = DateTime.now().toSeconds();
         const firstReportableDay = await this.getFirstReportableDay(userId, timeline, now);

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { DayRecordService } from "~~/app/utils/server/services/DayRecordService";
 import {
-	mockPercentageService,
+	mockTransactionManager, mockSettingsRepository, mockPercentageService,
 	mockTimezoneService,
 	mockDayRecordRepository,
 	mockEntryRepository,
@@ -32,7 +32,7 @@ describe("DayRecordService", () => {
 		timezoneService = mockTimezoneService();
 		dayRecordRepository = mockDayRecordRepository();
 		entryRepository = mockEntryRepository();
-		service = new DayRecordService({ percentageService, timezoneService, dayRecordRepository, entryRepository });
+		service = new DayRecordService({ transactionManager: mockTransactionManager(), settingsRepository: mockSettingsRepository(), percentageService, timezoneService, dayRecordRepository, entryRepository });
 
 		vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], ZONE));
 		// Long before every day these tests ask about, so the first-entry cutoff
@@ -420,7 +420,7 @@ describe("DayRecordService historical range decisions", () => {
         vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(Date.parse("2026-11-08T12:00Z") / 1000);
         vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
         vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue({ totalPercentage: 50, goalStatuses: [] });
-        const service = new DayRecordService({ timezoneService, entryRepository, dayRecordRepository, percentageService });
+        const service = new DayRecordService({ transactionManager: mockTransactionManager(), settingsRepository: mockSettingsRepository(), timezoneService, entryRepository, dayRecordRepository, percentageService });
         const records = await service.getDayRecordsForRange(7, "2026-11-08", "2026-11-10");
         expect(records.map((r) => r.totalPercentage)).toEqual([50, 50, null]);
         expect(percentageService.calculateDayPercentageFromRange).toHaveBeenNthCalledWith(2, 7, expect.anything(), Date.parse("2026-11-09T05:00Z") / 1000, Date.parse("2026-11-10T08:00Z") / 1000, false);

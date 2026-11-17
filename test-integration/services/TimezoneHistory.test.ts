@@ -61,6 +61,40 @@ describe("timezone-history reports", () => {
         } finally { vi.useRealTimers(); }
     });
 
+    it("serializes a zone write with an in-flight parent/child cache publication", async () => {
+        const user = await createUser({ timezone: "America/Chicago" });
+        const bucketId = await createBucket(user.id);
+        await createGoal(user.id, { bucketIds: [bucketId] });
+        await createEntry(user.id, { bucketId, startTime: seconds("2023-11-14T12:00Z"), endTime: seconds("2023-11-14T13:00Z") });
+        let parentReady!: () => void;
+        let resume!: () => void;
+        let writeAttempted!: () => void;
+        const parent = new Promise<void>((r) => { parentReady = r; });
+        const gate = new Promise<void>((r) => { resume = r; });
+        const attempted = new Promise<void>((r) => { writeAttempted = r; });
+        const repo = resolve("dayRecordRepository");
+        const insert = repo.createDayRecord.bind(repo);
+        const spy = vi.spyOn(repo, "createDayRecord").mockImplementationOnce(async (row) => {
+            const id = await insert(row);
+            parentReady();
+            await gate;
+            return id;
+        });
+        const settingsRepo = resolve("settingsRepository");
+        const read = settingsRepo.getSettingsByUserId.bind(settingsRepo);
+        let readSpy: ReturnType<typeof vi.spyOn> | undefined;
+        try {
+            const report = resolve("dayRecordService").getDayRecordsForRange(user.id, "2023-11-14", "2023-11-14");
+            await parent;
+            readSpy = vi.spyOn(settingsRepo, "getSettingsByUserId").mockImplementation(async (...args) => { writeAttempted(); return await read(...args); });
+            const change = resolve("settingsService").updateTimezoneByName(user.id, user.username, "America/Los_Angeles");
+            await attempted;
+            resume();
+            await Promise.all([report, change]);
+            expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${user.id}`)).toEqual([]);
+        } finally { resume(); spy.mockRestore(); readSpy?.mockRestore(); }
+    });
+
     it.each(["name", "settings"])("preserves a legacy baseline on the first %s zone change", async (path) => {
         const user = await createUser({ timezone: "America/Chicago" });
         const before = (await resolve("timezoneService").getTimeline(user.id)).bounds("2023-11-14");
