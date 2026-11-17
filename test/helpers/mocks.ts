@@ -247,14 +247,29 @@ export function mockUserRepository(): IUserRepository {
 		deleteUserById: vi.fn(),
 		getUserByBillingSubscriptionId: vi.fn(),
 		applySubscriptionEvent: vi.fn(),
+		setComplimentary: vi.fn(),
+		clearComplimentary: vi.fn(),
+		grantOpenEndedComplimentaryToAll: vi.fn(),
 	};
 }
 
 export function mockBillingService(): IBillingService {
 	return {
 		isConfigured: vi.fn().mockReturnValue(false),
-		getSubscription: vi.fn().mockResolvedValue({ Status: null, PaidThrough: null, CancelsAt: null, ResumesAt: null }),
+		getSubscription: vi.fn().mockResolvedValue({
+			Status: null,
+			PaidThrough: null,
+			CancelsAt: null,
+			ResumesAt: null,
+			Complimentary: false,
+			ComplimentaryUntil: null,
+			Entitled: true,
+		}),
 		isStillBilling: vi.fn().mockResolvedValue(false),
+		isEntitled: vi.fn().mockResolvedValue(true),
+		grantComplimentary: vi.fn(),
+		revokeComplimentary: vi.fn(),
+		grandfatherAllAccounts: vi.fn(),
 		handleWebhook: vi.fn(),
 	};
 }

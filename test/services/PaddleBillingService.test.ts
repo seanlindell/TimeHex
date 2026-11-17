@@ -29,6 +29,9 @@ function user(overrides: Partial<User> = {}): User {
 		subscription_cancels_at: null,
 		subscription_resumes_at: null,
 		subscription_updated_at: null,
+		complimentary_since: null,
+		complimentary_until: null,
+		complimentary_reason: null,
 		...overrides,
 	};
 }
@@ -102,13 +105,23 @@ describe("PaddleBillingService", () => {
 		});
 	});
 
+	const noSubscription = { Status: null, PaidThrough: null, CancelsAt: null, ResumesAt: null };
+	const notComped = { Complimentary: false, ComplimentaryUntil: null };
+
 	describe("getSubscription", () => {
 		it("reads the status and the paid-through instant off the account", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(
 				user({ subscription_status: "active", paid_through: 1_800_000_000_000 }),
 			);
 
-			expect(await service.getSubscription(7)).toEqual({ Status: "active", PaidThrough: 1_800_000_000_000, CancelsAt: null, ResumesAt: null });
+			expect(await service.getSubscription(7)).toEqual({
+				Status: "active",
+				PaidThrough: 1_800_000_000_000,
+				CancelsAt: null,
+				ResumesAt: null,
+				...notComped,
+				Entitled: true,
+			});
 		});
 
 		it("reports a scheduled cancellation", async () => {
@@ -116,23 +129,195 @@ describe("PaddleBillingService", () => {
 				user({ subscription_status: "active", paid_through: 1_800_000_000_000, subscription_cancels_at: 1_800_000_000_000 }),
 			);
 
-			expect(await service.getSubscription(7)).toEqual({ Status: "active", PaidThrough: 1_800_000_000_000, CancelsAt: 1_800_000_000_000, ResumesAt: null });
+			expect(await service.getSubscription(7)).toEqual({
+				Status: "active",
+				PaidThrough: 1_800_000_000_000,
+				CancelsAt: 1_800_000_000_000,
+				ResumesAt: null,
+				...notComped,
+				Entitled: true,
+			});
 		});
 
-		it("reports no subscription for an unknown account", async () => {
+		it("reports no subscription, and no entitlement, for an unknown account", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
 
-			expect(await service.getSubscription(99)).toEqual({ Status: null, PaidThrough: null, CancelsAt: null, ResumesAt: null });
+			expect(await service.getSubscription(99)).toEqual({ ...noSubscription, ...notComped, Entitled: false });
 		});
 
-		it("reads every account as never subscribed while billing is off, whatever was stored", async () => {
+		it("reports an open-ended comp alongside the provider's state", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(
+				user({ subscription_status: "canceled", paid_through: NOW - 1000, complimentary_since: NOW - 5000, complimentary_reason: "launch" }),
+			);
+
+			expect(await service.getSubscription(7)).toEqual({
+				Status: "canceled",
+				PaidThrough: NOW - 1000,
+				CancelsAt: null,
+				ResumesAt: null,
+				Complimentary: true,
+				ComplimentaryUntil: null,
+				Entitled: true,
+			});
+		});
+
+		it("reports when a time-limited comp ends", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(
+				user({ complimentary_since: NOW - 5000, complimentary_until: NOW + 60_000, complimentary_reason: "support" }),
+			);
+
+			expect(await service.getSubscription(7)).toMatchObject({ Complimentary: true, ComplimentaryUntil: NOW + 60_000, Entitled: true });
+		});
+
+		it("reads every account as never subscribed, and entitled, while billing is off, whatever was stored", async () => {
 			vi.stubEnv("PADDLE_WEBHOOK_SECRET", "");
 			vi.mocked(userRepository.getUserById).mockResolvedValue(
 				user({ subscription_status: "active", paid_through: 1_800_000_000_000 }),
 			);
 
-			expect(await service.getSubscription(7)).toEqual({ Status: null, PaidThrough: null, CancelsAt: null, ResumesAt: null });
+			expect(await service.getSubscription(7)).toEqual({ ...noSubscription, ...notComped, Entitled: true });
 			expect(userRepository.getUserById).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("isEntitled", () => {
+		const entitled = async (overrides: Partial<User>) => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(user(overrides));
+			return await service.isEntitled(7);
+		};
+
+		it("is true for every account while billing is off", async () => {
+			vi.stubEnv("PADDLE_WEBHOOK_SECRET", "");
+
+			expect(await entitled({})).toBe(true);
+			expect(await entitled({ subscription_status: "canceled", paid_through: NOW - 1000 })).toBe(true);
+		});
+
+		it("is false for an account that never subscribed and has no comp", async () => {
+			expect(await entitled({})).toBe(false);
+		});
+
+		it("is false for an account that does not exist", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
+
+			expect(await service.isEntitled(99)).toBe(false);
+		});
+
+		it("is true for a subscription the provider still bills, past due included", async () => {
+			expect(await entitled({ subscription_status: "trialing" })).toBe(true);
+			expect(await entitled({ subscription_status: "active", paid_through: NOW - 1000 })).toBe(true);
+			expect(await entitled({ subscription_status: "past_due", paid_through: NOW - 1000 })).toBe(true);
+		});
+
+		it("keeps a canceled or paused subscription entitled until the end of what was paid for", async () => {
+			expect(await entitled({ subscription_status: "canceled", paid_through: NOW + 1000 })).toBe(true);
+			expect(await entitled({ subscription_status: "paused", paid_through: NOW + 1000 })).toBe(true);
+			expect(await entitled({ subscription_status: "canceled", paid_through: NOW - 1000 })).toBe(false);
+			expect(await entitled({ subscription_status: "paused", paid_through: NOW })).toBe(false);
+			expect(await entitled({ subscription_status: "canceled", paid_through: null })).toBe(false);
+		});
+
+		it("is true under an open-ended comp, whatever the provider reports", async () => {
+			const comp = { complimentary_since: NOW - 5000, complimentary_until: null, complimentary_reason: "launch" };
+
+			expect(await entitled(comp)).toBe(true);
+			expect(await entitled({ ...comp, subscription_status: "canceled", paid_through: NOW - 1000 })).toBe(true);
+		});
+
+		it("is true under a time-limited comp until it ends, and not after", async () => {
+			const comp = { complimentary_since: NOW - 5000, complimentary_reason: "support" };
+
+			expect(await entitled({ ...comp, complimentary_until: NOW + 1 })).toBe(true);
+			expect(await entitled({ ...comp, complimentary_until: NOW })).toBe(false);
+			expect(await entitled({ ...comp, complimentary_until: NOW - 1000, subscription_status: "active" })).toBe(true);
+		});
+	});
+
+	describe("grantComplimentary", () => {
+		beforeEach(() => {
+			vi.mocked(userRepository.setComplimentary).mockResolvedValue(true);
+		});
+
+		it("stores an open-ended comp starting now, with the trimmed reason", async () => {
+			const outcome = await service.grantComplimentary(7, null, "  Early friend  ");
+
+			expect(outcome).toEqual({ Status: "granted", UserId: 7, Since: NOW, Until: null, ProviderStillBilling: false });
+			expect(userRepository.setComplimentary).toHaveBeenCalledWith(7, {
+				complimentary_since: NOW,
+				complimentary_until: null,
+				complimentary_reason: "Early friend",
+			});
+		});
+
+		it("stores a time-limited comp", async () => {
+			const outcome = await service.grantComplimentary(7, NOW + 86_400_000, "Support goodwill");
+
+			expect(outcome).toMatchObject({ Status: "granted", Until: NOW + 86_400_000 });
+			expect(userRepository.setComplimentary).toHaveBeenCalledWith(7, expect.objectContaining({ complimentary_until: NOW + 86_400_000 }));
+		});
+
+		it("refuses an end that is not in the future", async () => {
+			expect(await service.grantComplimentary(7, NOW, "x")).toMatchObject({ Status: "invalid" });
+			expect(await service.grantComplimentary(7, NOW - 1000, "x")).toMatchObject({ Status: "invalid" });
+			expect(await service.grantComplimentary(7, Number.NaN, "x")).toMatchObject({ Status: "invalid" });
+			expect(userRepository.setComplimentary).not.toHaveBeenCalled();
+		});
+
+		it("refuses an empty or overlong reason", async () => {
+			expect(await service.grantComplimentary(7, null, "   ")).toMatchObject({ Status: "invalid" });
+			expect(await service.grantComplimentary(7, null, "x".repeat(256))).toMatchObject({ Status: "invalid" });
+			expect(userRepository.setComplimentary).not.toHaveBeenCalled();
+		});
+
+		it("reports an unknown account without writing", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
+
+			expect(await service.grantComplimentary(99, null, "x")).toEqual({ Status: "not_found" });
+			expect(userRepository.setComplimentary).not.toHaveBeenCalled();
+		});
+
+		it("says when the account still has a subscription the provider will charge, even with billing off here", async () => {
+			vi.stubEnv("PADDLE_WEBHOOK_SECRET", "");
+			vi.mocked(userRepository.getUserById).mockResolvedValue(user({ subscription_status: "active" }));
+
+			expect(await service.grantComplimentary(7, null, "x")).toMatchObject({ Status: "granted", ProviderStillBilling: true });
+		});
+
+		it("does not touch the subscription state", async () => {
+			await service.grantComplimentary(7, null, "x");
+
+			expect(userRepository.applySubscriptionEvent).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("revokeComplimentary", () => {
+		it("reports a removed comp", async () => {
+			vi.mocked(userRepository.clearComplimentary).mockResolvedValue(true);
+
+			expect(await service.revokeComplimentary(7)).toBe("revoked");
+		});
+
+		it("tells an account without a comp from one that does not exist", async () => {
+			vi.mocked(userRepository.clearComplimentary).mockResolvedValue(false);
+
+			expect(await service.revokeComplimentary(7)).toBe("not_complimentary");
+
+			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
+			expect(await service.revokeComplimentary(99)).toBe("not_found");
+		});
+	});
+
+	describe("grandfatherAllAccounts", () => {
+		it("grants every account an open-ended comp starting now and reports how many changed", async () => {
+			vi.mocked(userRepository.grantOpenEndedComplimentaryToAll).mockResolvedValue(3);
+
+			expect(await service.grandfatherAllAccounts(" Existing account at billing launch ")).toBe(3);
+			expect(userRepository.grantOpenEndedComplimentaryToAll).toHaveBeenCalledWith(NOW, "Existing account at billing launch");
+		});
+
+		it("refuses an empty reason", async () => {
+			await expect(service.grandfatherAllAccounts("  ")).rejects.toThrow();
+			expect(userRepository.grantOpenEndedComplimentaryToAll).not.toHaveBeenCalled();
 		});
 	});
 
@@ -166,6 +351,18 @@ describe("PaddleBillingService", () => {
 			vi.stubEnv("PADDLE_WEBHOOK_SECRET", "");
 
 			expect(await stillBilling({ subscription_status: "active" })).toBe(false);
+		});
+
+		it("is false for a comped account with no subscription, so it can be deleted", async () => {
+			expect(await stillBilling({ complimentary_since: NOW - 5000, complimentary_reason: "launch" })).toBe(false);
+		});
+
+		it("stays true for a comped account whose own subscription the provider still charges", async () => {
+			expect(await stillBilling({
+				complimentary_since: NOW - 5000,
+				complimentary_reason: "launch",
+				subscription_status: "active",
+			})).toBe(true);
 		});
 	});
 

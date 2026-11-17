@@ -33,6 +33,18 @@ export type SubscriptionEventState = {
     subscription_updated_at: number;
 };
 
+/**
+ * A complimentary plan to store on an account (see the `complimentary_*`
+ * columns in the schema). Replaces whatever comp the account held.
+ */
+export type ComplimentaryGrant = {
+    /** Epoch ms the comp is granted. */
+    complimentary_since: number;
+    /** Epoch ms it ends, later than `complimentary_since`, or null for never. */
+    complimentary_until: number | null;
+    complimentary_reason: string;
+};
+
 /** A users-table uniqueness conflict that callers may safely handle. */
 export class UserIdentityConflictError extends Error {
     constructor(options?: ErrorOptions) {
@@ -122,4 +134,23 @@ export interface IUserRepository {
      * or the user does not exist.
      */
     applySubscriptionEvent(userId: number, state: SubscriptionEventState): Promise<boolean>;
+
+    /**
+     * Store a complimentary plan on the account, replacing any it held.
+     * Touches only the `complimentary_*` columns, never the subscription
+     * state. False when there is no such user.
+     */
+    setComplimentary(userId: number, grant: ComplimentaryGrant): Promise<boolean>;
+
+    /** Remove the account's complimentary plan. False when it had none. */
+    clearComplimentary(userId: number): Promise<boolean>;
+
+    /**
+     * Give every account that does not already hold an open-ended comp one
+     * that starts at `since` and never ends — the billing-launch grandfathering.
+     * An account with an open-ended comp keeps its own date and reason; one with
+     * a time-limited comp, lapsed or not, has it replaced. Returns how many
+     * accounts changed.
+     */
+    grantOpenEndedComplimentaryToAll(since: number, reason: string): Promise<number>;
 }

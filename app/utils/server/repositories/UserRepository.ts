@@ -1,4 +1,4 @@
-import { eq, and, or, not, isNull, lt, sql } from "drizzle-orm";
+import { eq, and, or, not, isNull, isNotNull, lt, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
 import {
@@ -6,6 +6,7 @@ import {
     type IUserRepository,
     type CreateUserInput,
     type SubscriptionEventState,
+    type ComplimentaryGrant,
 } from "./interfaces/IUserRepository";
 import type { User } from "~~/shared/types/repository/User";
 import { isUniqueViolation } from "./isUniqueViolation";
@@ -297,5 +298,39 @@ export class UserRepository implements IUserRepository {
         }
 
         return false;
+    }
+
+    async setComplimentary(userId: number, grant: ComplimentaryGrant): Promise<boolean> {
+        const updated = await getDb()
+            .update(users)
+            .set({
+                complimentary_since: grant.complimentary_since,
+                complimentary_until: grant.complimentary_until,
+                complimentary_reason: grant.complimentary_reason,
+            })
+            .where(eq(users.id, userId))
+            .returning({ id: users.id });
+
+        return updated.length > 0;
+    }
+
+    async clearComplimentary(userId: number): Promise<boolean> {
+        const updated = await getDb()
+            .update(users)
+            .set({ complimentary_since: null, complimentary_until: null, complimentary_reason: null })
+            .where(and(eq(users.id, userId), isNotNull(users.complimentary_since)))
+            .returning({ id: users.id });
+
+        return updated.length > 0;
+    }
+
+    async grantOpenEndedComplimentaryToAll(since: number, reason: string): Promise<number> {
+        const updated = await getDb()
+            .update(users)
+            .set({ complimentary_since: since, complimentary_until: null, complimentary_reason: reason })
+            .where(or(isNull(users.complimentary_since), isNotNull(users.complimentary_until)))
+            .returning({ id: users.id });
+
+        return updated.length;
     }
 }

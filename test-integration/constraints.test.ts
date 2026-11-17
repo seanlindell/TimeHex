@@ -130,6 +130,44 @@ describe("database constraints", () => {
 	});
 
 	describe("column rules", () => {
+		// A comp has a grant date and a reason, and an end only alongside them,
+		// later than the grant: anything else is a half-written comp that the
+		// entitlement check would read one way or the other by accident.
+		it("refuses a complimentary plan without a grant date or a reason", async () => {
+			const user = await createUser();
+
+			for (const assignment of [
+				sql`complimentary_reason = 'x'`,
+				sql`complimentary_since = 1000`,
+				sql`complimentary_until = 2000`,
+				sql`complimentary_until = 2000, complimentary_reason = 'x'`,
+			]) {
+				const error = await expectDatabaseError(async () =>
+					getDb().execute(sql`UPDATE users SET ${assignment} WHERE id = ${user.id}`),
+				);
+				expect(error.code).toBe("23514");
+			}
+		});
+
+		it("refuses a complimentary plan that ends before it starts", async () => {
+			const user = await createUser();
+
+			const error = await expectDatabaseError(async () =>
+				getDb().execute(
+					sql`UPDATE users SET complimentary_since = 2000, complimentary_until = 2000, complimentary_reason = 'x' WHERE id = ${user.id}`,
+				),
+			);
+
+			expect(error.code).toBe("23514");
+		});
+
+		it("accepts a complete complimentary plan, with or without an end", async () => {
+			const user = await createUser();
+
+			await getDb().execute(sql`UPDATE users SET complimentary_since = 1000, complimentary_until = 2000, complimentary_reason = 'x' WHERE id = ${user.id}`);
+			await getDb().execute(sql`UPDATE users SET complimentary_until = NULL WHERE id = ${user.id}`);
+		});
+
 		it("refuses an entry with no end time", async () => {
 			const user = await createUser();
 			const bucketId = await createBucket(user.id);

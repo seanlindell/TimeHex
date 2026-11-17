@@ -25,6 +25,7 @@ pnpm db:generate --custom # Generate an empty SQL migration for data backfills
 pnpm db:migrate           # Manually apply pending migrations (rarely needed; the server applies them on boot)
 pnpm db:seed              # Fill a scratch database with sample data (see Testing and local environments)
 pnpm db:audit             # Report bucket/tag/goal rows that break the validation rules (read-only)
+pnpm billing:comp         # Grant, show or revoke complimentary plans, or grandfather every account (see Optional integrations → Billing)
 ```
 
 `docker compose up -d --build` is the self-host path: `Dockerfile` builds the
@@ -599,6 +600,29 @@ them when a new optional integration is added.
   the checkout work (#133) brings the provider's API to close that, and must
   refuse a checkout while `isStillBilling()`. The checkout links a subscription to an account
   through `custom_data.user_id`.
+- **Complimentary plans (#135)** — an account the hosted plan never bills. A
+  comp lives in its own `users.complimentary_since` / `_until` / `_reason`
+  columns (a check constraint keeps them consistent), which no webhook
+  writes, so the provider can neither grant nor remove one; a fake
+  far-future `paid_through` was rejected because the webhook owns that
+  column. `until` null means it never ends. **`billingService.isEntitled()`
+  is the one answer for "may this account use the hosted plan"** — true when
+  billing is off, under an active comp, or when the subscription is
+  trialing/active/past due or paid up to a later instant — and
+  `GET /api/billing/subscription` carries it as `Entitled` (plus
+  `Complimentary`, `ComplimentaryUntil`) for the web and iOS clients. Gate the
+  lapsed-plan rules (#134) on it, never on `Status` or `PaidThrough`. A comp
+  never makes an account billed, so `isStillBilling()` ignores it: a comped
+  account with no subscription can be deleted, while one whose own
+  subscription is still charged cannot. Migration `0022` grandfathered every
+  account that existed when it deployed; `pnpm billing:comp grandfather`
+  repeats that for accounts created since and **must be run on the hosted
+  database the day checkout (#133) opens**. Single comps:
+  `pnpm billing:comp grant --email <a> --reason <text> [--until <date>]`,
+  `revoke`, `show` — a `tsx` script over the app's own container, so it runs
+  from a checkout with `DATABASE_URL` pointed at the target (the runtime
+  image has no source); it warns when the account still has a subscription
+  the provider will charge, which a comp does not cancel.
 
 **Client IP** — resolve it with `getClientIp(event)` (`server/utils/clientIp.ts`,
 auto-imported), **never** `getRequestIP`, anywhere it feeds a rate limit or the

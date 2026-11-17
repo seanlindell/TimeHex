@@ -17,4 +17,7 @@ export type User = {
     SubscriptionCancelsAt: number | null;
     SubscriptionResumesAt: number | null;
     SubscriptionUpdatedAt: number | null;
+    ComplimentarySince: number | null;
+    ComplimentaryUntil: number | null;
+    ComplimentaryReason: string | null;
 };

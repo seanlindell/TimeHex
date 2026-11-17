@@ -237,6 +237,40 @@ describe("migrations", () => {
 		}
 	});
 
+	it("grandfathers the accounts a deployment already has onto an open-ended comp", async () => {
+		// Migration 0022. A database migrated from empty has no accounts when
+		// it runs, so replay its statement over accounts in each state.
+		const none = await createUser();
+		const openEnded = await createUser();
+		const limited = await createUser();
+		await getDb().execute(
+			sql`UPDATE users SET complimentary_since = 1000, complimentary_reason = 'early friend' WHERE id = ${openEnded.id}`,
+		);
+		await getDb().execute(
+			sql`UPDATE users SET complimentary_since = 1000, complimentary_until = 2000, complimentary_reason = 'support' WHERE id = ${limited.id}`,
+		);
+		const before = Date.now();
+
+		const migration = await readFile("drizzle/0022_grandfather_existing_accounts.sql", "utf8");
+		for (const statement of migration.split("--> statement-breakpoint")) {
+			await getDb().execute(sql.raw(statement));
+		}
+
+		const rows = await query<{ id: number; complimentary_since: string; complimentary_until: string | null; complimentary_reason: string }>(
+			sql`SELECT id, complimentary_since, complimentary_until, complimentary_reason FROM users WHERE id IN (${none.id}, ${openEnded.id}, ${limited.id})`,
+		);
+		const byId = new Map(rows.map((row) => [row.id, row]));
+
+		for (const id of [none.id, limited.id]) {
+			const row = byId.get(id)!;
+			expect(row.complimentary_until).toBeNull();
+			expect(row.complimentary_reason).toBe("Existing account at billing launch");
+			expect(Number(row.complimentary_since)).toBeGreaterThanOrEqual(before - 1000);
+		}
+		// An open-ended comp keeps its own date and reason.
+		expect(byId.get(openEnded.id)).toMatchObject({ complimentary_since: "1000", complimentary_until: null, complimentary_reason: "early friend" });
+	});
+
 	it("allows an account only one running flow", async () => {
 		// Migration 0014. Two starts arriving together both saw no flow and both
 		// inserted one, and the loser's row was then unreachable — this is the
