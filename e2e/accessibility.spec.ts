@@ -93,6 +93,19 @@ test.describe("signed out", () => {
 		await expect(page.getByRole("heading", { level: 2, name: "Buckets" })).toBeVisible();
 		await expectNoViolations(page, "/apidocumentation");
 	});
+
+	test("the legal pages scan clean in light and dark mode @mobile", async ({ page, nav }) => {
+		for (const path of ["/terms", "/privacy", "/refund", "/contact"]) {
+			await nav.open(path);
+			await expectNoViolations(page, path);
+		}
+
+		await page.emulateMedia({ colorScheme: "dark" });
+		await expect(page.locator("html")).toHaveClass(/dark/);
+		await expectNoViolations(page, "/contact in dark mode");
+		await nav.open("/privacy");
+		await expectNoViolations(page, "/privacy in dark mode");
+	});
 });
 
 test.describe("signed in", () => {

@@ -18,6 +18,9 @@
 			Login
 		</UButton>
 	</div>
+	<footer class="mt-16">
+		<LegalLinks />
+	</footer>
   </div>
 </template>
 
