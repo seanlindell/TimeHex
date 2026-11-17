@@ -1,0 +1,416 @@
+import { DateTime } from "luxon";
+import type {
+	QuickCatalogItem,
+	QuickEntryContext,
+	QuickEntryResult,
+	QuickIntent,
+} from "./types";
+
+type Token = {
+	value: string;
+	raw: string;
+	quoted: boolean;
+	start: number;
+	end: number;
+};
+class ParseError extends Error {
+	constructor(
+		message: string,
+		readonly suggestions: string[] = [],
+	) {
+		super(message);
+	}
+}
+function fail(message: string): never {
+	throw new ParseError(message);
+}
+
+function tokenize(text: string): Token[] {
+	const tokens: Token[] = [];
+	const pattern = /"[^"]*"|'[^']*'|[^\s]+/g;
+	for (const match of text.matchAll(pattern)) {
+		const raw = match[0];
+		const quoted = raw.startsWith('"') || raw.startsWith("'");
+		if (quoted && (raw.length < 2 || raw.at(-1) !== raw[0]))
+			fail("Close the quoted name or description.");
+		tokens.push({
+			value: quoted ? raw.slice(1, -1) : raw,
+			raw,
+			quoted,
+			start: match.index,
+			end: match.index + raw.length,
+		});
+	}
+	return tokens;
+}
+const lower = (value: string) => value.toLocaleLowerCase("en-US");
+const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+function isDay(value: string): boolean {
+	return /^(today|yesterday|mon(day)?|tue(sday)?|wed(nesday)?|thu(rsday)?|fri(day)?|sat(urday)?|sun(day)?|\d{4}-\d{2}-\d{2})$/i.test(
+		value,
+	);
+}
+function duration(value: string): number | null {
+	let seconds: number;
+	if (/^\d+:\d{2}$/.test(value)) {
+		const [h, m] = value.split(":").map(Number) as [number, number];
+		if (m > 59) fail("Duration minutes must be between 00 and 59.");
+		seconds = h * 3600 + m * 60;
+	} else if (/^(?:\d+(?:\.\d+)?h(?:\d+m)?|\d+m)$/i.test(value)) {
+		const match = /^(?:(\d+(?:\.\d+)?)h)?(?:(\d+)m)?$/i.exec(value)!;
+		seconds = Number(match[1] ?? 0) * 3600 + Number(match[2] ?? 0) * 60;
+	} else return null;
+	if (!Number.isSafeInteger(seconds) || seconds <= 0)
+		fail("Use a positive duration in whole seconds, such as 30m or 1h30m.");
+	return seconds;
+}
+function clock(value: string): { hour: number; minute: number } {
+	if (lower(value) === "noon") return { hour: 12, minute: 0 };
+	const match = /^(\d{1,2})(?::(\d{2}))?(am|pm)?$/i.exec(value);
+	if (!match) return fail(`Unknown time “${value}”. Use 9am, 15:30 or noon.`);
+	let hour = Number(match[1]);
+	const minute = Number(match[2] ?? 0);
+	if (minute > 59 || (match[3] ? hour < 1 || hour > 12 : hour > 23))
+		fail(`Invalid clock time “${value}”.`);
+	if (match[3]) hour = (hour % 12) + (lower(match[3]) === "pm" ? 12 : 0);
+	return { hour, minute };
+}
+function localTime(day: DateTime, value: string): DateTime {
+	const { hour, minute } = clock(value);
+	const result = DateTime.fromObject(
+		{ year: day.year, month: day.month, day: day.day, hour, minute },
+		{ zone: day.zoneName! },
+	);
+	// Luxon normalizes a skipped hour forward instead of marking it invalid.
+	if (!result.isValid || result.hour !== hour || result.minute !== minute)
+		fail(
+			`“${value}” does not exist on ${day.toISODate()} in ${day.zoneName} (daylight saving time).`,
+		);
+	if (result.getPossibleOffsets().length > 1)
+		fail(
+			`“${value}” occurs twice on ${day.toISODate()} in ${day.zoneName}. Choose an unambiguous time outside the repeated hour.`,
+		);
+	return result;
+}
+function resolveDay(value: string, now: DateTime): DateTime {
+	const word = lower(value);
+	if (word === "today") return now.startOf("day");
+	if (word === "yesterday") return now.minus({ days: 1 }).startOf("day");
+	const weekday = weekdays.indexOf(word.slice(0, 3));
+	if (weekday >= 0)
+		return now
+			.minus({ days: (now.weekday - weekday - 1 + 7) % 7 || 7 })
+			.startOf("day");
+	const date = DateTime.fromISO(value, { zone: now.zoneName! });
+	if (!date.isValid || date.toISODate() !== value)
+		fail(`Invalid calendar date “${value}”.`);
+	return date.startOf("day");
+}
+function distance(a: string, b: string): number {
+	const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+	for (let i = 1; i <= a.length; i++) {
+		let previous = row[0]!;
+		row[0] = i;
+		for (let j = 1; j <= b.length; j++) {
+			const old = row[j]!;
+			row[j] = Math.min(
+				row[j]! + 1,
+				row[j - 1]! + 1,
+				previous + (a[i - 1] === b[j - 1] ? 0 : 1),
+			);
+			previous = old;
+		}
+	}
+	return row[b.length]!;
+}
+function resolveItem(
+	value: string,
+	items: readonly QuickCatalogItem[],
+	kind: string,
+): QuickCatalogItem {
+	const matches = items.filter(
+		(item) =>
+			lower(item.Code) === lower(value) || lower(item.Name) === lower(value),
+	);
+	if (matches.length > 1)
+		fail(
+			`Ambiguous ${kind} “${value}”: ${matches.map((item) => `${item.Code} (${item.Name})`).join(", ")}. Use a unique name or rename duplicate items.`,
+		);
+	if (matches[0]) return matches[0];
+	const suggestions = [...items]
+		.sort(
+			(a, b) =>
+				distance(lower(value), lower(a.Code)) -
+				distance(lower(value), lower(b.Code)),
+		)
+		.slice(0, 3)
+		.map((item) => `${item.Code} (${item.Name})`);
+	throw new ParseError(
+		`Unknown ${kind} “${value}”.${suggestions.length ? ` Try ${suggestions.join(", ")}.` : ` Create a ${kind} first.`}`,
+		suggestions,
+	);
+}
+
+export const quickPages = [
+	{ Label: "Dashboard", Path: "/dashboard", aliases: ["dashboard", "home"] },
+	{
+		Label: "Day Summary",
+		Path: "/day/",
+		aliases: ["day", "today", "day summary"],
+	},
+	{
+		Label: "Month Report",
+		Path: "/monthreport",
+		aliases: ["month", "month report"],
+	},
+	{
+		Label: "Entry Query",
+		Path: "/entryquery",
+		aliases: ["query", "entries", "entry query"],
+	},
+	{ Label: "Buckets", Path: "/buckets", aliases: ["buckets"] },
+	{ Label: "Goals", Path: "/goals", aliases: ["goals"] },
+	{ Label: "Tags", Path: "/tags", aliases: ["tags"] },
+	{ Label: "Settings", Path: "/settings", aliases: ["settings"] },
+	{
+		Label: "API documentation",
+		Path: "/apidocumentation",
+		aliases: ["api", "api documentation"],
+	},
+] as const;
+
+/** Strict grammar: temporal tokens precede free text; quote literal reserved words. */
+export function parseQuickEntry(
+	text: string,
+	context: QuickEntryContext,
+): QuickEntryResult {
+	try {
+		if (!Number.isFinite(context.now)) fail("The current time is unavailable.");
+		const now = DateTime.fromSeconds(context.now, { zone: context.zone });
+		if (!now.isValid)
+			fail(
+				"The account timezone or current time is unavailable. Try again after loading Settings.",
+			);
+		const tokens = tokenize(text);
+		if (!tokens.length)
+			fail("Type a bucket, e.g. WRK 30m, start WRK, stop, or go month.");
+		const navigation = lower(text.trim()).replace(/^go\s+/, "");
+		const page = quickPages.find((item) =>
+			(item.aliases as readonly string[]).includes(navigation),
+		);
+		// Bare page names yield to an exact bucket match; “go …” is always navigation.
+		const bucketNamedPage = context.buckets.some(
+			(item) =>
+				!item.Deleted &&
+				[item.Code, item.Name].some(
+					(value) => lower(value) === lower(text.trim()),
+				),
+		);
+		if (page && (!bucketNamedPage || /^go\s/i.test(text)))
+			return {
+				Ok: true,
+				Intent: {
+					Kind: "navigate",
+					Label: page.Label,
+					Path: page.Path === "/day/" ? `/day/${now.toISODate()}` : page.Path,
+				},
+			};
+		let mode = "";
+		if (
+			!tokens[0]!.quoted &&
+			/^(start|switch|stop|log)$/i.test(tokens[0]!.value)
+		)
+			mode = lower(tokens.shift()!.value);
+		if (mode === "stop") {
+			if (tokens.length) fail("Use “stop” on its own.");
+			return { Ok: true, Intent: { Kind: "stop" } };
+		}
+		if (!tokens.length) fail(`Choose a bucket after “${mode}”.`);
+		const buckets = context.buckets.filter((item) => !item.Deleted);
+		// Unquoted multi-word names are supported. Conflicting prefix matches must be quoted.
+		const candidates = buckets
+			.flatMap((item) => [item.Code, item.Name])
+			.filter((value) => {
+				const count = value.split(/\s+/).length;
+				return (
+					lower(
+						tokens
+							.slice(0, count)
+							.map((t) => t.value)
+							.join(" "),
+					) === lower(value)
+				);
+			});
+		const lengths = [
+			...new Set(candidates.map((value) => value.split(/\s+/).length)),
+		];
+		if (!tokens[0]!.quoted && lengths.length > 1)
+			fail(
+				"This bucket name has an ambiguous prefix. Quote the full bucket name.",
+			);
+		const count = tokens[0]!.quoted ? 1 : (lengths[0] ?? 1);
+		const bucket = resolveItem(
+			tokens
+				.splice(0, count)
+				.map((t) => t.value)
+				.join(" "),
+			buckets,
+			"bucket",
+		);
+		const tagItems: QuickCatalogItem[] = [];
+		const rest = tokens.filter((token) => {
+			if (token.quoted || !token.value.startsWith("#")) return true;
+			tagItems.push(resolveItem(token.value.slice(1), context.tags, "tag"));
+			return false;
+		});
+		const base = {
+			BucketId: bucket.Id,
+			BucketCode: bucket.Code,
+			BucketName: bucket.Name,
+			TagIds: [...new Set(tagItems.map((tag) => tag.Id))],
+			TagCodes: [...new Set(tagItems.map((tag) => tag.Code))],
+			Description: "",
+		};
+		let intent: QuickIntent;
+		const first = rest[0];
+		const amount =
+			first && !first.quoted && rest[1]?.value !== "-"
+				? duration(first.value)
+				: null;
+		if (amount != null && lower(rest[1]?.value ?? "") === "ago") {
+			if (mode === "log")
+				fail(
+					"“ago” switches a running timer. For a completed entry, omit “ago”.",
+				);
+			if (!context.runningFlow)
+				fail(
+					"Nothing is running. Use “start CODE” or log a completed duration without “ago”.",
+				);
+			if (context.now - amount <= context.runningFlow.StartTime)
+				fail(
+					"The switch must be after the running timer started. Use a shorter “ago” duration.",
+				);
+			rest.splice(0, 2);
+			intent = { ...base, Kind: "switch", SplitTimeAgo: amount };
+		} else if (mode === "start" || mode === "switch") {
+			if (amount != null)
+				fail("For a timer use “CODE 10m ago”; for an entry use “CODE 10m”.");
+			if (mode === "switch" && !context.runningFlow)
+				fail("Nothing is running. Use “start CODE” instead.");
+			intent = context.runningFlow
+				? { ...base, Kind: "switch", SplitTimeAgo: 0 }
+				: { ...base, Kind: "start" };
+		} else {
+			let day: DateTime = now.startOf("day");
+			let hasDay = false;
+			if (amount != null) rest.shift();
+			if (rest[0] && !rest[0].quoted && isDay(rest[0].value)) {
+				day = resolveDay(rest.shift()!.value, now);
+				hasDay = true;
+			}
+			let start: DateTime | undefined;
+			let end: DateTime | undefined;
+			if (amount != null) {
+				const anchor = /^(from|at)$/i.test(rest[0]?.value ?? "");
+				if (anchor) rest.shift();
+				if (rest[0] && !rest[0].quoted && /^(\d|noon$)/i.test(rest[0].value)) {
+					start = localTime(day, rest.shift()!.value);
+					end = start.plus({ seconds: amount });
+				} else {
+					if (hasDay || anchor)
+						fail(
+							"Add a start time after the day, e.g. “WRK 2h yesterday 3pm”.",
+						);
+					end = now;
+					start = end.minus({ seconds: amount });
+				}
+			} else {
+				// TIME-TIME or TIME - TIME; a bare 1:30 is a duration by design.
+				const joined = rest[0]?.value.match(/^(.+)-(.+)$/);
+				let times: string[] | undefined;
+				if (joined && !rest[0]!.quoted && /^(\d|noon)/i.test(rest[0]!.value)) {
+					times = [joined[1]!, joined[2]!];
+					rest.shift();
+				} else if (
+					rest[1]?.value === "-" &&
+					rest[0] &&
+					!rest[0].quoted &&
+					rest[2] &&
+					!rest[2].quoted &&
+					/^(\d|noon)/i.test(rest[0].value)
+				) {
+					times = [rest[0].value, rest[2].value];
+					rest.splice(0, 3);
+				}
+				if (times) {
+					start = localTime(day, times[0]!);
+					const startClock = clock(times[0]!);
+					const endClock = clock(times[1]!);
+					if (
+						endClock.hour * 60 + endClock.minute <
+						startClock.hour * 60 + startClock.minute
+					)
+						day = day.plus({ days: 1 });
+					end = localTime(day, times[1]!);
+				} else if (mode === "log" || hasDay)
+					fail(
+						"Specify a duration or time range, e.g. “WRK 30m” or “WRK yesterday 9am-10am”.",
+					);
+			}
+			if (start && end) {
+				if (!start.isValid || !end.isValid)
+					fail("This duration is outside the supported date range.");
+				if (end.toSeconds() > context.now)
+					fail("The entry ends in the future. Choose an earlier day or time.");
+				if (end <= start)
+					fail(
+						"The entry must have a positive duration; equal clock times are ambiguous.",
+					);
+				intent = {
+					...base,
+					Kind: "log",
+					StartTime: Math.floor(start.toSeconds()),
+					EndTime: Math.floor(end.toSeconds()),
+				};
+			} else
+				intent = context.runningFlow
+					? { ...base, Kind: "switch", SplitTimeAgo: 0 }
+					: { ...base, Kind: "start" };
+		}
+		for (const token of rest) {
+			if (token.quoted) continue;
+			if (buckets.some((item) => lower(item.Code) === lower(token.value)))
+				fail(
+					`A second bucket “${token.value}” is ambiguous. Quote it if it is description text.`,
+				);
+			if (
+				isDay(token.value) ||
+				/^(at|from|ago|tomorrow)$/i.test(token.value) ||
+				/^([+-]?\d|noon$)/i.test(token.value)
+			)
+				fail(
+					`Unexpected time or number “${token.value}”. Put time before the description, or quote literal text.`,
+				);
+		}
+		// Preserve the original free text and whitespace, excluding unquoted tags.
+		if (rest.length) {
+			const start = rest[0]!.start;
+			let description = text.slice(start);
+			for (const tag of [...tokens].reverse()) {
+				if (!tag.quoted && tag.value.startsWith("#") && tag.start >= start)
+					description =
+						description.slice(0, tag.start - start) +
+						description.slice(tag.end - start);
+			}
+			intent.Description = description.trim();
+		}
+		return { Ok: true, Intent: intent };
+	} catch (error) {
+		if (!(error instanceof ParseError)) throw error;
+		return {
+			Ok: false,
+			Errors: [error.message],
+			Suggestions: error.suggestions,
+		};
+	}
+}
