@@ -1,13 +1,14 @@
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { test as base, request as playwrightRequest, type Page } from "@playwright/test";
+import { test as base, expect, request as playwrightRequest, type Page } from "@playwright/test";
 import type { IActionResult } from "../../shared/types/view/interfaces/IActionResult";
 import type { NewApiKeyView } from "../../shared/types/view/NewApiKeyView";
 import { Api } from "./api";
 import { ACCOUNT_TIMEZONE, uniqueSuffix } from "./data";
+import { recordHydrationMismatches } from "./hydration";
 import { Nav } from "./nav";
 
-export { expect } from "@playwright/test";
+export { expect };
 
 /** The account a worker signs up once and then uses for every test it runs. */
 export interface Account {
@@ -29,6 +30,13 @@ interface WorkerFixtures {
 interface TestFixtures {
 	api: Api;
 	nav: Nav;
+	/**
+	 * Fails the test when Vue reports a hydration mismatch on any page it
+	 * opened. Off by default; a spec opts in with
+	 * `test.use({ failOnHydrationMismatch: true })`. See support/hydration.ts
+	 * for what each build reports.
+	 */
+	failOnHydrationMismatch: boolean;
 }
 
 /** The address global setup published; the fixtures turn it into Playwright's `baseURL`. */
@@ -133,6 +141,21 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
 	nav: async ({ page }, use) => {
 		await use(new Nav(page));
+	},
+
+	failOnHydrationMismatch: [false, { option: true }],
+
+	// The same page, listened to from before the test's first `goto` when the
+	// spec opted in, and checked once the test is done with it.
+	page: async ({ page, failOnHydrationMismatch }, use) => {
+		if (!failOnHydrationMismatch) {
+			await use(page);
+			return;
+		}
+
+		const stopRecording = recordHydrationMismatches(page);
+		await use(page);
+		expect(stopRecording(), "Vue reported hydration mismatches").toEqual([]);
 	},
 });
 

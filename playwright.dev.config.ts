@@ -31,5 +31,15 @@ export default defineConfig({
 		trace: "retain-on-failure",
 		screenshot: "only-on-failure",
 	},
-	projects: [{ name: "dev", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } }],
+	projects: [
+		{ name: "dev", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
+		{
+			// A phone renders different markup from the server wherever a size
+			// is read from the window width in script (#246), so the tests
+			// tagged @mobile hydrate at this width as well.
+			name: "dev-mobile",
+			use: { ...devices["Pixel 5"] },
+			grep: /@mobile/,
+		},
+	],
 });

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { accountTime, accountToday } from "./support/data";
 import { expect, test, type Page } from "./support/fixtures";
 import { nuxtHasHydrated } from "./support/nav";
 
@@ -13,6 +14,12 @@ import { nuxtHasHydrated } from "./support/nav";
  * no button or form works, and the production build the other suites run is
  * fine. Each page here has to hydrate, and the dev server's output must not
  * report a failed pre-bundle.
+ *
+ * Every page here must also hydrate without a mismatch (#246). Under
+ * `nuxt dev` Vue compares every attribute as it hydrates and reports any that
+ * differ; a production build compares none, so a `style` sized from the
+ * window width on one side only passes the browser suite silently. See
+ * support/hydration.ts.
  *
  * Uncaught page errors are deliberately not checked. A cold start always finds
  * a dependency or two at runtime (Nuxt DevTools' client among them), re-bundles
@@ -64,6 +71,8 @@ async function expectHydrated(page: Page, path: string): Promise<void> {
 }
 
 test.describe("nuxt dev", () => {
+	test.use({ failOnHydrationMismatch: true });
+
 	test.afterEach(async () => {
 		expect(await prebundleFailures(), "the dev server reported a failed dependency pre-bundle").toEqual([]);
 	});
@@ -88,5 +97,23 @@ test.describe("nuxt dev", () => {
 		// A hydrated page answers a click.
 		await page.getByRole("button", { name: "Create Manual Entry" }).click();
 		await expect(page.getByRole("heading", { name: "Create Entry" })).toBeVisible();
+	});
+
+	// The pages that sized things from the window width in script (#246). A
+	// phone and a desktop each disagreed with the server on a different one.
+	test("the goals, tags and day pages hydrate without a mismatch @mobile", async ({ page, api }) => {
+		const bucket = await api.createBucket();
+		const tag = await api.createTag();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600 });
+		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0), tagIds: [tag.Id] });
+
+		await expectHydrated(page, "/goals");
+		await expect(page.getByRole("link", { name: new RegExp(`Edit goal ${goal.Code}`) })).toBeVisible();
+
+		await expectHydrated(page, "/tags");
+		await expect(page.getByRole("link", { name: new RegExp(`Edit tag ${tag.Code}`) })).toBeVisible();
+
+		await expectHydrated(page, `/day/${accountToday()}`);
+		await expect(page.getByText(goal.Name)).toBeVisible();
 	});
 });
