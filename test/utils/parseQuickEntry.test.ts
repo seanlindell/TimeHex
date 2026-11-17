@@ -267,9 +267,26 @@ describe("quick entry grammar", () => {
 
 	it("quoted clock-like descriptions remain literal", () => {
 		expect(intent('WRK "9am" - "10am"')).toMatchObject({
-			Kind: "start", Description: '"9am" - "10am"',
+			Kind: "start",
+			Description: '"9am" - "10am"',
 		});
 	});
+
+	it.each(['"ago"', '"at"', '"from"'])(
+		"quoted %s after a duration is description text",
+		(word) => {
+			expect(
+				intent(`WRK 30m ${word} note`, {
+					runningFlow: { StartTime: context.now - 3600 },
+				}),
+			).toMatchObject({
+				Kind: "log",
+				StartTime: context.now - 1800,
+				EndTime: context.now,
+				Description: `${word} note`,
+			});
+		},
+	);
 
 	it("rejects out-of-range elapsed durations", () =>
 		error("WRK 99999999999h", "supported date range"));

@@ -277,7 +277,11 @@ export function parseQuickEntry(
 			first && !first.quoted && rest[1]?.value !== "-"
 				? duration(first.value)
 				: null;
-		if (amount != null && lower(rest[1]?.value ?? "") === "ago") {
+		if (
+			amount != null &&
+			!rest[1]?.quoted &&
+			lower(rest[1]?.value ?? "") === "ago"
+		) {
 			if (mode === "log")
 				fail(
 					"“ago” switches a running timer. For a completed entry, omit “ago”.",
@@ -311,7 +315,8 @@ export function parseQuickEntry(
 			let start: DateTime | undefined;
 			let end: DateTime | undefined;
 			if (amount != null) {
-				const anchor = /^(from|at)$/i.test(rest[0]?.value ?? "");
+				const anchor =
+					!rest[0]?.quoted && /^(from|at)$/i.test(rest[0]?.value ?? "");
 				if (anchor) rest.shift();
 				if (rest[0] && !rest[0].quoted && /^(\d|noon$)/i.test(rest[0].value)) {
 					start = localTime(day, rest.shift()!.value);
