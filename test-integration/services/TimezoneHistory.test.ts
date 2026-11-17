@@ -43,6 +43,24 @@ describe("timezone-history reports", () => {
         expect(clock.bounds("2023-11-14").dayStart).toBe(seconds("2023-11-13T15:00Z"));
     });
 
+    it("evicts a closed cache when a rounded zone change reopens midnight", async () => {
+        const user = await createUser({ timezone: "America/Los_Angeles" });
+        const bucketId = await createBucket(user.id);
+        await createGoal(user.id, { bucketIds: [bucketId] });
+        const midnight = seconds("2023-11-15T08:00Z");
+        await createEntry(user.id, { bucketId, startTime: midnight - 600, endTime: midnight });
+        try {
+            vi.useFakeTimers({ toFake: ["Date"] });
+            vi.setSystemTime(new Date(midnight * 1000 + 400));
+            await resolve("dayRecordService").getDayRecordsForRange(user.id, "2023-11-14", "2023-11-14");
+            expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${user.id}`)).toHaveLength(1);
+            vi.setSystemTime(new Date(midnight * 1000 + 600));
+            await resolve("settingsService").updateTimezoneByName(user.id, user.username, "Pacific/Honolulu");
+            expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${user.id}`)).toEqual([]);
+            expect((await resolve("timezoneService").getTimeline(user.id)).bounds("2023-11-14").nextDayStart).toBe(midnight + 7200);
+        } finally { vi.useRealTimers(); }
+    });
+
     it.each(["name", "settings"])("preserves a legacy baseline on the first %s zone change", async (path) => {
         const user = await createUser({ timezone: "America/Chicago" });
         const before = (await resolve("timezoneService").getTimeline(user.id)).bounds("2023-11-14");

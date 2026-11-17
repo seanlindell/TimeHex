@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { SettingsService } from "~~/app/utils/server/services/SettingsService";
-import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager } from "../helpers/mocks";
+import { mockDayRecordRepository, mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager } from "../helpers/mocks";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
@@ -13,6 +13,7 @@ describe("SettingsService", () => {
 	let userRepository: IUserRepository;
 	let timezoneRepository: ITimezoneRepository;
 	let transactionManager: ITransactionManager;
+	const dayRecordRepository = mockDayRecordRepository();
 	let service: SettingsService;
 
 	beforeEach(() => {
@@ -22,7 +23,7 @@ describe("SettingsService", () => {
 		userRepository = mockUserRepository();
 		timezoneRepository = mockTimezoneRepository();
 		transactionManager = mockTransactionManager();
-		service = new SettingsService({ settingsRepository, userRepository, timezoneRepository, transactionManager });
+		service = new SettingsService({ dayRecordRepository, settingsRepository, userRepository, timezoneRepository, transactionManager });
 	});
 
 	afterEach(() => {

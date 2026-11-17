@@ -1,3 +1,4 @@
+import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecordRepository";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { UserTimezoneView } from "~~/shared/types/view/UserTimezoneView";
 import type {
@@ -14,6 +15,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { isDayCompletionStyle } from "~~/shared/utils/dayCompletionStyle";
 
 interface SettingsServiceDependencies {
+    dayRecordRepository: IDayRecordRepository;
 	settingsRepository: ISettingsRepository;
 	userRepository: IUserRepository;
 	timezoneRepository: ITimezoneRepository;
@@ -21,17 +23,20 @@ interface SettingsServiceDependencies {
 }
 
 export class SettingsService implements ISettingsService {
+	private dayRecordRepository: IDayRecordRepository;
 	private settingsRepository: ISettingsRepository;
 	private userRepository: IUserRepository;
 	private timezoneRepository: ITimezoneRepository;
 	private transactionManager: ITransactionManager;
 
 	constructor({
+        dayRecordRepository,
 		settingsRepository,
 		userRepository,
 		timezoneRepository,
 		transactionManager,
 	}: SettingsServiceDependencies) {
+		this.dayRecordRepository = dayRecordRepository;
 		this.settingsRepository = settingsRepository;
 		this.userRepository = userRepository;
 		this.timezoneRepository = timezoneRepository;
@@ -105,6 +110,7 @@ export class SettingsService implements ISettingsService {
 				previousSettings != null &&
 				previousSettings.timezone_id !== input.timeZoneId
 			) {
+				await this.clearTimezoneCache(currentUser.id);
 				await this.ensureBaseline(currentUser.id, previousSettings.timezone_id);
 				await this.timezoneRepository.createTimezoneHistory({
 					user_id: currentUser.id,
@@ -155,6 +161,7 @@ export class SettingsService implements ISettingsService {
 				previousSettings != null &&
 				previousSettings.timezone_id !== timezone.id
 			) {
+				await this.clearTimezoneCache(userId);
 				await this.ensureBaseline(userId, previousSettings.timezone_id);
 				await this.timezoneRepository.createTimezoneHistory({
 					user_id: userId,
@@ -167,7 +174,13 @@ export class SettingsService implements ISettingsService {
 
 		return { Success: true, Message: "Timezone updated" };
 	}
-	private async ensureBaseline(
+	private async clearTimezoneCache(userId: number): Promise<void> {
+        // Rounded timestamps (and instance clock skew) can reopen a cached day.
+        await this.dayRecordRepository.deleteDayRecordGoalInstancesByUserId(userId);
+        await this.dayRecordRepository.deleteDayRecordsByUserId(userId);
+    }
+
+    private async ensureBaseline(
 		userId: number,
 		timezoneId: number,
 	): Promise<void> {
