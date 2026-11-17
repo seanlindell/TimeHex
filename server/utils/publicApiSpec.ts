@@ -101,6 +101,11 @@ export const PUBLIC_API_TAGS: OpenApiTag[] = [
 			"The widget layout of the web dashboard. The widget types and their configuration follow the web app and may change with it.",
 	},
 	{
+		name: "Export",
+		description:
+			"Every entry, bucket, tag, goal and setting the account owns, over its whole history, as JSON or as CSV files. Available to read-only keys, and whatever the account's subscription state. Both formats share a limit of 20 exports per account per hour.",
+	},
+	{
 		name: "Billing",
 		description:
 			"The hosted plan's subscription state. On an instance without billing configured, every account reads as never subscribed.",

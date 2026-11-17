@@ -1,4 +1,4 @@
-import { runInTransaction } from "~~/shared/db";
+import { runInReadOnlySnapshot, runInTransaction } from "~~/shared/db";
 import type { ITransactionManager } from "./interfaces/ITransactionManager";
 
 /**
@@ -9,5 +9,9 @@ import type { ITransactionManager } from "./interfaces/ITransactionManager";
 export class TransactionManager implements ITransactionManager {
 	async run<T>(work: () => Promise<T>): Promise<T> {
 		return await runInTransaction(work);
+	}
+
+	async runReadOnlySnapshot<T>(work: () => Promise<T>): Promise<T> {
+		return await runInReadOnlySnapshot(work);
 	}
 }

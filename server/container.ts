@@ -17,6 +17,7 @@ import type { IUserRepository } from "../app/utils/server/repositories/interface
 import type { IDashboardWidgetRepository } from "../app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
 import type { IHealthRepository } from "../app/utils/server/repositories/interfaces/IHealthRepository";
 import type { IRateLimitViolationRepository } from "../app/utils/server/repositories/interfaces/IRateLimitViolationRepository";
+import type { IExportRepository } from "../app/utils/server/repositories/interfaces/IExportRepository";
 import type { IApiKeyService } from "../app/utils/server/services/interfaces/IApiKeyService";
 import type { IBucketService } from "../app/utils/server/services/interfaces/IBucketService";
 import type { IFlowService } from "../app/utils/server/services/interfaces/IFlowService";
@@ -36,6 +37,7 @@ import type { ITagService } from "../app/utils/server/services/interfaces/ITagSe
 import type { IRateLimitService } from "../app/utils/server/services/interfaces/IRateLimitService";
 import type { IDashboardWidgetService } from "../app/utils/server/services/interfaces/IDashboardWidgetService";
 import type { IBillingService } from "../app/utils/server/services/interfaces/IBillingService";
+import type { IDataExportService } from "../app/utils/server/services/interfaces/IDataExportService";
 import type { ITransactionManager } from "../app/utils/server/interfaces/ITransactionManager";
 import { ApiKeyRepository } from "../app/utils/server/repositories/ApiKeyRepository";
 import { BucketRepository } from "../app/utils/server/repositories/BucketRepository";
@@ -54,6 +56,7 @@ import { UserRepository } from "../app/utils/server/repositories/UserRepository"
 import { DashboardWidgetRepository } from "../app/utils/server/repositories/DashboardWidgetRepository";
 import { HealthRepository } from "../app/utils/server/repositories/HealthRepository";
 import { RateLimitViolationRepository } from "../app/utils/server/repositories/RateLimitViolationRepository";
+import { ExportRepository } from "../app/utils/server/repositories/ExportRepository";
 import { ApiKeyService } from "../app/utils/server/services/ApiKeyService";
 import { BucketService } from "../app/utils/server/services/BucketService";
 import { FlowService } from "../app/utils/server/services/FlowService";
@@ -73,6 +76,7 @@ import { TagService } from "../app/utils/server/services/TagService";
 import { RateLimitService } from "../app/utils/server/services/RateLimitService";
 import { DashboardWidgetService } from "../app/utils/server/services/DashboardWidgetService";
 import { PaddleBillingService } from "../app/utils/server/services/PaddleBillingService";
+import { DataExportService } from "../app/utils/server/services/DataExportService";
 import { TransactionManager } from "../app/utils/server/TransactionManager";
 
 /**
@@ -97,6 +101,7 @@ export interface AppContainer {
   dashboardWidgetRepository: IDashboardWidgetRepository;
   rateLimitViolationRepository: IRateLimitViolationRepository;
   healthRepository: IHealthRepository;
+  exportRepository: IExportRepository;
   apiKeyService: IApiKeyService;
   bucketService: IBucketService;
   flowService: IFlowService;
@@ -115,6 +120,7 @@ export interface AppContainer {
   tagService: ITagService;
   rateLimitService: IRateLimitService;
   dashboardWidgetService: IDashboardWidgetService;
+  dataExportService: IDataExportService;
   // Bound to one provider here; the rest of the app only sees IBillingService.
   billingService: IBillingService;
   transactionManager: ITransactionManager;
@@ -146,6 +152,7 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     dashboardWidgetRepository: service(DashboardWidgetRepository),
     rateLimitViolationRepository: service(RateLimitViolationRepository),
     healthRepository: service(HealthRepository),
+    exportRepository: service(ExportRepository),
     apiKeyService: service(ApiKeyService),
     bucketService: service(BucketService),
     flowService: service(FlowService),
@@ -164,6 +171,7 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     tagService: service(TagService),
     rateLimitService: service(RateLimitService),
     dashboardWidgetService: service(DashboardWidgetService),
+    dataExportService: service(DataExportService),
     billingService: service(PaddleBillingService),
     transactionManager: service(TransactionManager),
   });
