@@ -1,13 +1,18 @@
 <template>
 	<ClientOnly>
-		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 rounded-xl border-3 min-w-70">
-			<div class="flex justify-between gap-3 items-center">
-				<div class="flex gap-3 items-center min-w-0">
-					<div class="text-3xl font-bold shrink-0" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
+		<!--
+			On a phone the card fills what the account button leaves of the header
+			and everything but the code, the clock and the buttons gives way: the
+			title truncates to the room it has. Above md it keeps its own width.
+		-->
+		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 rounded-xl border-3 min-w-0 flex-1 md:flex-initial md:min-w-70">
+			<div class="flex justify-between gap-2 md:gap-3 items-center">
+				<div class="flex flex-1 gap-2 md:gap-3 items-center min-w-0">
+					<div class="text-xl md:text-3xl font-bold shrink-0" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
 
 					<div class="flex flex-col min-w-0">
-						<div class="md:text-lg text-sm font-bold leading-tight truncate max-w-40 md:max-w-64">{{ title }}</div>
-						<div class="text-xl font-bold leading-tight tabular-nums">{{ displayTime }}</div>
+						<div class="md:text-lg text-sm font-bold leading-tight truncate md:max-w-64">{{ title }}</div>
+						<div class="text-lg md:text-xl font-bold leading-tight tabular-nums">{{ displayTime }}</div>
 						<button
 							v-if="flowTags.length"
 							type="button"
@@ -27,10 +32,10 @@
 				</div>
 
 				<div class="flex gap-1 items-center shrink-0">
-					<UButton color="error" icon="i-lucide-circle-stop" class="cursor-pointer" aria-label="Stop timer" :loading="pending" @click="stopFlow">
+					<UButton color="error" icon="i-lucide-circle-stop" class="cursor-pointer px-1.5 md:px-2.5" aria-label="Stop timer" :loading="pending" @click="stopFlow">
 						<span class="hidden md:inline">Stop</span>
 					</UButton>
-					<UButton color="neutral" variant="subtle" icon="i-lucide-arrow-left-right" class="cursor-pointer" aria-label="Switch bucket" :disabled="pending" @click="() => { startOpen = true }">
+					<UButton color="neutral" variant="subtle" icon="i-lucide-arrow-left-right" class="cursor-pointer px-1.5 md:px-2.5" aria-label="Switch bucket" :disabled="pending" @click="() => { startOpen = true }">
 						<span class="hidden md:inline">Switch</span>
 					</UButton>
 					<UDropdownMenu :items="moreItems">

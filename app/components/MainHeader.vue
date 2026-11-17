@@ -1,10 +1,16 @@
 <template>
-  <header class="sticky top-0 z-10 py-2 px-2 w-full flex items-center justify-between border-b" style="background-color: var(--ui-bg);">
-    <div>
+  <!--
+    The timer is the part that gives way when the header runs out of room: it
+    may shrink, while the account button, which is the only navigation on a
+    phone, never does. Nothing in here may be wider than the screen, or every
+    signed-in page scrolls sideways (e2e/header.spec.ts).
+  -->
+  <header class="sticky top-0 z-10 py-2 px-2 w-full flex items-center justify-between gap-2 border-b" style="background-color: var(--ui-bg);">
+    <div class="flex min-w-0 flex-1">
       <CurrentFlow />
     </div>
     
-    <div v-if="loggedIn" class="flex items-center gap-2">
+    <div v-if="loggedIn" class="flex items-center gap-2 shrink-0">
       <ColorModeButton class="md:block hidden" />
       <UPopover v-model:open="isOpen">
         <UButton color="neutral" variant="subtle" aria-label="Account menu">
