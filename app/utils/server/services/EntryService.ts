@@ -15,7 +15,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import getDaysAcrossTimezones from "../../getPotentiallyAffectedDays";
-import { MAX_ENTRY_DURATION_SECONDS, editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 interface EntryServiceDependencies {
   entryRepository: IEntryRepository;
@@ -267,12 +267,13 @@ export class EntryService implements IEntryService {
             if (bucket == null) return false;
         }
 
-        // An edit that stores more than the cap is valid only because the
-        // entry was already at least that long when read. Another edit may
-        // have shortened it since, so such a write goes through only while the
-        // entry still has the times this one was checked against.
-        const reliesOnStoredLength = timesChanged && resolvedEndTime - resolvedStartTime > MAX_ENTRY_DURATION_SECONDS;
-        const expectedTimes = reliesOnStoredLength ? { start_time: entry.start_time, end_time: entry.end_time } : undefined;
+        // An edit that moves the entry goes through only while it still has
+        // the times this one read and checked. Another edit may have moved or
+        // shortened it since: an over-cap length allowance would then be
+        // stale, an omitted time would pair with a value nobody validated, and
+        // the days refreshed below would miss the interval actually replaced.
+        // A refused edit is retried by the client against the fresh times.
+        const expectedTimes = timesChanged ? { start_time: entry.start_time, end_time: entry.end_time } : undefined;
 
         const written = await this.transactionManager.run(async () => {
             // Times this edit does not change are left out of the write, so a

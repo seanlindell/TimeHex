@@ -430,6 +430,41 @@ describe("EntryService", () => {
 			expect(stored).toEqual({ start_time: 1_700_000_000, end_time: 1_700_003_600 });
 		});
 
+		// Two moves of the same entry: the one that read the old times must not
+		// overwrite the other, or the days it refreshes would miss the
+		// interval it replaced, which keeps counting an entry no longer there.
+		it("refuses a move that read times another move has replaced", async () => {
+			const day = 24 * 3600;
+			const now = Math.floor(Date.now() / 1000);
+			const entryId = await createEntry(user.id, { bucketId, startTime: now - 3 * day, endTime: now - 3 * day + 3600 });
+
+			let markRead!: () => void;
+			let release!: () => void;
+			const read = new Promise<void>((done) => (markRead = done));
+			const proceed = new Promise<void>((done) => (release = done));
+			const getEntry = entryRepository.getEntryByIdUnscoped.bind(entryRepository);
+			vi.spyOn(entryRepository, "getEntryByIdUnscoped").mockImplementationOnce(async (id) => {
+				const row = await getEntry(id);
+				markRead();
+				await proceed;
+				return row;
+			});
+
+			try {
+				const toDayC = entryService.editEntry(user.id, { id: entryId, startTime: now - day, endTime: now - day + 3600, newTags: [] });
+				await read;
+				expect(await entryService.editEntry(user.id, { id: entryId, startTime: now - 2 * day, endTime: now - 2 * day + 3600, newTags: [] })).toBe(true);
+				release();
+
+				expect(await toDayC).toBe(false);
+			} finally {
+				release();
+				vi.restoreAllMocks();
+			}
+
+			expect((await entryRepository.getEntryById(entryId, user.id))?.start_time).toBe(now - 2 * day);
+		});
+
 		it("refuses an interval that a create would have refused, and writes nothing", async () => {
 			// `createEntry` requires `start < end`; an edit has to hold to the
 			// same rule, or the impossible interval gets in through the side

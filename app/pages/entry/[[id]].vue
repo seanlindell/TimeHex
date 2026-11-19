@@ -142,18 +142,18 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				},
 			});
 		}
-		// Times the user left as loaded are not sent: the server keeps what it
-		// has, so a description edit cannot put back times another tab has
-		// changed since (or be refused for them).
-		const startChanged = event.data.startTime !== loadedTimes.value?.startTime;
-		const endChanged = event.data.endTime !== loadedTimes.value?.endTime;
+		// A metadata-only edit sends no times, so it cannot put back times
+		// another tab changed since the form loaded (or be refused for them).
+		// Changing either time sends both, the pair the form validated, rather
+		// than one the server would pair with a stored value nobody checked.
+		const timesChanged = event.data.startTime !== loadedTimes.value?.startTime
+			|| event.data.endTime !== loadedTimes.value?.endTime;
 		return await $fetch<IActionResult<null>>("/api/entry/edit", {
 			method: "POST",
 			body: {
 				id: event.data.id,
 				timeBucketId: event.data.timeBucketId,
-				...(startChanged ? { startTime: event.data.startTime } : {}),
-				...(endChanged ? { endTime: event.data.endTime } : {}),
+				...(timesChanged ? { startTime: event.data.startTime, endTime: event.data.endTime } : {}),
 				description: event.data.description,
 				newTags: event.data.tags
 			},

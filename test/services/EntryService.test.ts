@@ -457,6 +457,18 @@ describe("EntryService", () => {
 			expect(new Set(refreshedDays).size).toBe(refreshedDays.length);
 		});
 
+		// Another edit may have moved the entry since it was read: the write
+		// goes through only over the times this edit checked.
+		it("refuses a move when the entry no longer has the times it was read with", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+			vi.mocked(entryRepository.updateEntry).mockResolvedValue(null);
+
+			expect(await service.editEntry(7, { id: 1, startTime: T0 + 10, endTime: T0 + 200, newTags: [] })).toBe(false);
+			expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, expect.anything(), { start_time: T0, end_time: T0 + 100 });
+			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
+		});
+
 		it("still edits the description of an entry stored before the bounds existed", async () => {
 			// A 40-day banked timer from 1999: out of bounds, but its times stay put.
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(
@@ -535,7 +547,7 @@ describe("EntryService", () => {
 				start_time: T0,
 				end_time: T0 + 100,
 				time_bucket_id: 11,
-			}, undefined);
+			}, { start_time: 0, end_time: 100 });
 			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(1, [9]);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
