@@ -345,7 +345,13 @@ export class UserService implements IUserService {
                 return { Status: "unverified_account" };
             }
 
-            const claimed = await this.userRepository.tryClaimGoogleId(emailUser.id, identity.GoogleUserId);
+            // The claim re-checks the address and its verification as it
+            // writes, so a concurrent email change cannot slip in between.
+            const claimed = await this.userRepository.tryClaimGoogleId(
+                emailUser.id,
+                identity.GoogleUserId,
+                emailUser.email,
+            );
             if (claimed) {
                 return this.loginOutcome(emailUser);
             }
@@ -432,7 +438,11 @@ export class UserService implements IUserService {
                 return { Status: "unverified_account" };
             }
 
-            const claimed = await this.userRepository.tryClaimAppleId(emailUser.id, identity.AppleUserId);
+            const claimed = await this.userRepository.tryClaimAppleId(
+                emailUser.id,
+                identity.AppleUserId,
+                emailUser.email,
+            );
             if (claimed) {
                 return this.loginOutcome(emailUser);
             }

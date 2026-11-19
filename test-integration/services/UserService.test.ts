@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { accountDeletionTokens, emailVerificationTokens, passwordResetTokens, userTimezoneHistory, users } from "~~/shared/db/schema";
@@ -245,6 +245,58 @@ describe("UserService provider sign-in by email", () => {
 
 		expect(outcome).toEqual({ Status: "unverified_account" });
 		const [row] = await getDb().select().from(users).where(eq(users.id, squatted.id));
+		expect(row!.apple_id).toBeNull();
+	});
+
+	it("does not attach Google when the address loses its verification between the lookup and the claim", async () => {
+		const owner = await createUser({ emailVerified: true });
+		const userRepository = resolve("userRepository");
+		const lookup = userRepository.getUsersByEmailOrGoogleId.bind(userRepository);
+		// A concurrent email change lands after the service has read the row.
+		const spy = vi.spyOn(userRepository, "getUsersByEmailOrGoogleId").mockImplementationOnce(async (...args) => {
+			const rows = await lookup(...args);
+			await getDb().update(users).set({ email_verified: false }).where(eq(users.id, owner.id));
+			return rows;
+		});
+
+		try {
+			const outcome = await resolve("userService").findOrCreateGoogleUser(
+				{ GoogleUserId: `g-${owner.id}`, Email: owner.email, EmailVerified: true, Username: "Owner" },
+				"Europe/London",
+				false,
+			);
+
+			expect(outcome).toEqual({ Status: "identity_conflict" });
+		} finally {
+			spy.mockRestore();
+		}
+		const [row] = await getDb().select().from(users).where(eq(users.id, owner.id));
+		expect(row!.google_id).toBeNull();
+	});
+
+	it("does not attach Apple when the address changes between the lookup and the claim", async () => {
+		const owner = await createUser({ emailVerified: true });
+		const userRepository = resolve("userRepository");
+		const lookup = userRepository.getUsersByEmailOrAppleId.bind(userRepository);
+		const spy = vi.spyOn(userRepository, "getUsersByEmailOrAppleId").mockImplementationOnce(async (...args) => {
+			const rows = await lookup(...args);
+			await getDb().update(users).set({ email: `moved-${owner.email}` }).where(eq(users.id, owner.id));
+			return rows;
+		});
+
+		try {
+			const outcome = await resolve("userService").findOrCreateAppleUser(
+				{ AppleUserId: `a-${owner.id}`, Email: owner.email, EmailVerified: true, IsPrivateEmail: false },
+				undefined,
+				"Europe/London",
+				false,
+			);
+
+			expect(outcome).toEqual({ Status: "identity_conflict" });
+		} finally {
+			spy.mockRestore();
+		}
+		const [row] = await getDb().select().from(users).where(eq(users.id, owner.id));
 		expect(row!.apple_id).toBeNull();
 	});
 

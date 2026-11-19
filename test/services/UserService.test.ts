@@ -551,7 +551,8 @@ describe("UserService", () => {
 			const outcome = await service.findOrCreateGoogleUser(identity, "Europe/London", false);
 
 			expect(outcome).toMatchObject({ Status: "ok", UserId: 7 });
-			expect(userRepository.tryClaimGoogleId).toHaveBeenCalledWith(7, "g-1");
+			// The email link re-checks the address and its verification as it writes.
+			expect(userRepository.tryClaimGoogleId).toHaveBeenCalledWith(7, "g-1", "sean@example.com");
 		});
 
 		it("signs in when another callback wins the same email-link claim", async () => {
@@ -763,7 +764,7 @@ describe("UserService", () => {
 			const outcome = await service.findOrCreateAppleUser(identity, undefined, "Europe/London", false);
 
 			expect(outcome).toMatchObject({ Status: "ok", UserId: 7 });
-			expect(userRepository.tryClaimAppleId).toHaveBeenCalledWith(7, "a-1");
+			expect(userRepository.tryClaimAppleId).toHaveBeenCalledWith(7, "a-1", "sean@example.com");
 		});
 
 		it("returns a controlled conflict for an unverified email already in use", async () => {
