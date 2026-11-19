@@ -265,6 +265,12 @@ const formState = reactive<{
 
 const emailChanged = computed(() => (formState.email ?? "").trim() !== originalEmail.value);
 
+// Undoing the email edit forgets the password typed for it, so a later edit
+// in the same tab asks for it again rather than sending it along unseen.
+watch(emailChanged, (changed) => {
+	if (!changed) formState.currentPassword = "";
+});
+
 const loginMethods = reactive<{
 	google: boolean;
 	apple: boolean;

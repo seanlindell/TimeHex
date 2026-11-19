@@ -55,6 +55,11 @@ test.describe("account settings", () => {
 
 		await email.fill(original);
 		await expect(page.getByLabel("Current Password")).toHaveCount(0);
+
+		// Editing it again asks for the password again: the one typed for the
+		// abandoned edit is not kept.
+		await email.fill(`changed-again-${uniqueSuffix()}@example.com`);
+		await expect(page.getByLabel("Current Password")).toHaveValue("");
 	});
 
 	test("an API key is created, shown once, and deleted after confirmation", async ({ page, nav }) => {
