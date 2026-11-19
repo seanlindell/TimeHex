@@ -60,6 +60,15 @@
 			</p>
 			<pre :class="preClass">{{ suspendedErrorShape }}</pre>
 			<p class="text-sm text-gray-500 dark:text-gray-400">
+				A request body larger than <strong>1 MiB</strong> answers <strong>413</strong> before the endpoint
+				sees it, with <code :class="codeClass">data.code</code>
+				<code :class="codeClass">body_too_large</code> and the cap in
+				<code :class="codeClass">data.maxBytes</code>. It is not an
+				<code :class="codeClass">ActionResult</code>: nothing was attempted, so send the data in smaller
+				requests rather than retrying.
+			</p>
+			<pre :class="preClass">{{ bodyTooLargeShape }}</pre>
+			<p class="text-sm text-gray-500 dark:text-gray-400">
 				Response objects use <strong>PascalCase</strong> field names. POST request bodies use
 				<strong>camelCase</strong>. POST endpoints return an
 				<code :class="codeClass">ActionResult</code>:
@@ -213,6 +222,15 @@ const suspendedErrorShape = `{
   data: {
     code: "account_suspended"
     suspendedUntil: number   // Epoch ms the suspension lifts
+  }
+}`;
+
+const bodyTooLargeShape = `{
+  statusCode: 413
+  statusMessage: "Request body too large"
+  data: {
+    code: "body_too_large"
+    maxBytes: number         // The cap the body exceeded
   }
 }`;
 
