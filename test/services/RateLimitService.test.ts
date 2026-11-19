@@ -75,6 +75,17 @@ describe("RateLimitService", () => {
 		expect(console.error).toHaveBeenCalledTimes(1);
 	});
 
+	// The email-change password check is a password guess; while the store
+	// cannot count attempts, refusing is the safe answer.
+	it("fails closed for the email-change password check when the store errors", async () => {
+		consumeMock.mockRejectedValue(new Error("db down"));
+
+		const result = await service.consume("emailChangePassword", "7");
+
+		expect(result).toEqual({ Allowed: false, RetryAfterSeconds: 60 });
+		expect(console.error).toHaveBeenCalledTimes(1);
+	});
+
 	it("configures one limiter per action, all sharing the rate_limits table", () => {
 		expect(constructed).toHaveLength(14);
 		for (const opts of constructed) {

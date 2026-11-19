@@ -19,7 +19,17 @@ interface RateLimitServiceDependencies {
  * never collide. `keyType` is what the key *is*, recorded on every violation so
  * the log can be grouped without parsing action names.
  */
-const LIMITS: Record<RateLimitAction, { keyPrefix: string; keyType: RateLimitKeyType; points: number; duration: number }> = {
+const LIMITS: Record<
+    RateLimitAction,
+    {
+        keyPrefix: string;
+        keyType: RateLimitKeyType;
+        points: number;
+        duration: number;
+        /** Refuse, rather than allow, while the limiter's store is failing. */
+        failClosed?: true;
+    }
+> = {
     forgotPasswordIp: { keyPrefix: "fp_ip", keyType: "ip", points: 10, duration: 60 * 60 },
     forgotPasswordEmail: { keyPrefix: "fp_email", keyType: "email", points: 3, duration: 60 * 60 },
     verificationEmail: { keyPrefix: "verify", keyType: "user", points: 5, duration: 60 * 60 },
@@ -46,7 +56,9 @@ const LIMITS: Record<RateLimitAction, { keyPrefix: string; keyType: RateLimitKey
     // The current password an email change re-enters. Per account, because
     // the caller is already authorized (possibly by a leaked API key) and
     // this is the one place it could guess the password.
-    emailChangePassword: { keyPrefix: "ecp", keyType: "user", points: 10, duration: 60 * 60 },
+    // Fail closed: unlike an email that must still go out, an unlimited
+    // password guess is the thing to prevent, and the email can wait.
+    emailChangePassword: { keyPrefix: "ecp", keyType: "user", points: 10, duration: 60 * 60, failClosed: true },
 };
 
 const TABLE_NAME = "rate_limits";
@@ -89,8 +101,13 @@ export class RateLimitService implements IRateLimitService {
             // rate-limiter-flexible rejects with a RateLimiterRes when the limit
             // is hit, but with an Error when the store itself fails.
             if (rejected instanceof Error) {
-                // Fail open: a limiter/storage outage must never block a
-                // legitimate password-reset or verification email.
+                // A guard on a password guess refuses while it cannot count.
+                if (LIMITS[action].failClosed) {
+                    console.error(`RateLimitService: '${action}' limiter error, refusing request`, rejected);
+                    return { Allowed: false, RetryAfterSeconds: 60 };
+                }
+                // Otherwise fail open: a limiter/storage outage must never
+                // block a legitimate password-reset or verification email.
                 console.error(`RateLimitService: '${action}' limiter error, allowing request`, rejected);
                 return { Allowed: true, RetryAfterSeconds: 0 };
             }

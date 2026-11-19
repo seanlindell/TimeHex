@@ -297,15 +297,21 @@ describe("a settings save does not write over what it did not see", () => {
 		const before = await countRows(sql`SELECT COUNT(*) AS count FROM user_timezone_history WHERE user_id = ${user.id}`);
 
 		const changing = saveZone(other);
-		await reached.promise;
-		// Started from the test, so it runs on its own connection and has to
-		// wait for the first save's row lock.
-		const reverting = saveZone(original);
-		await waitForBlockedStatement("settings");
-		proceed.release();
+		let reverting: ReturnType<typeof saveZone> | undefined;
+		try {
+			await reached.promise;
+			// Started from the test, so it runs on its own connection and has
+			// to wait for the first save's row lock.
+			reverting = saveZone(original);
+			await waitForBlockedStatement("settings");
+		} finally {
+			// Never leave the first save holding its lock and connection.
+			proceed.release();
+			await Promise.allSettled([changing, reverting]);
+		}
 
 		expect((await changing).Success).toBe(true);
-		expect((await reverting).Success).toBe(true);
+		expect((await reverting!).Success).toBe(true);
 		const history = await query<{ timezone_id: number }>(
 			sql`SELECT timezone_id FROM user_timezone_history WHERE user_id = ${user.id} ORDER BY id`,
 		);
