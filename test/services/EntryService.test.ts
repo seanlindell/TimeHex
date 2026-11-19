@@ -531,10 +531,9 @@ describe("EntryService", () => {
 			const result = await service.editEntry(7, { id: 1, newTags: [] });
 
 			expect(result).toBe(true);
+			// Unchanged times are left out, so the write cannot put back stale ones.
 			expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, {
 				description: "old",
-				start_time: 0,
-				end_time: 100,
 				time_bucket_id: 5,
 			}, undefined);
 			expect(tagRepository.createEntryTags).not.toHaveBeenCalled();

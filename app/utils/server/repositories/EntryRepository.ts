@@ -237,7 +237,7 @@ export class EntryRepository implements IEntryRepository {
 
     async updateEntry(
         entryId: number,
-        fields: Pick<Entry, "description" | "start_time" | "end_time" | "time_bucket_id">,
+        fields: Pick<Entry, "description" | "time_bucket_id"> & Partial<Pick<Entry, "start_time" | "end_time">>,
         expected?: Pick<Entry, "start_time" | "end_time">,
     ): Promise<boolean> {
         const timesUnchanged = expected === undefined

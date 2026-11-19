@@ -275,11 +275,13 @@ export class EntryService implements IEntryService {
         const expectedTimes = reliesOnStoredLength ? { start_time: entry.start_time, end_time: entry.end_time } : undefined;
 
         const written = await this.transactionManager.run(async () => {
+            // Times this edit does not change are left out of the write, so a
+            // description or bucket edit cannot put back the times it read over
+            // a correction committed since (an over-long entry shortened, say).
             const updated = await this.entryRepository.updateEntry(input.id, {
                 description: input.description ?? entry.description,
-                start_time: resolvedStartTime,
-                end_time: resolvedEndTime,
                 time_bucket_id: input.timeBucketId ?? entry.time_bucket_id,
+                ...(timesChanged ? { start_time: resolvedStartTime, end_time: resolvedEndTime } : {}),
             }, expectedTimes);
             if (expectedTimes !== undefined && !updated) return false;
 

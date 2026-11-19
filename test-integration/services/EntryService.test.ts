@@ -384,6 +384,43 @@ describe("EntryService", () => {
 			expect((await entryRepository.getEntryById(entryId, user.id))?.start_time).toBe(start + 20 * day);
 		});
 
+		it("does not let a description edit put back times a concurrent edit corrected", async () => {
+			const day = 24 * 3600;
+			const now = Math.floor(Date.now() / 1000);
+			const start = now - 61 * day;
+			const entryId = await createEntry(user.id, { bucketId, startTime: start, endTime: now - day });
+
+			let markRead!: () => void;
+			let release!: () => void;
+			const read = new Promise<void>((done) => (markRead = done));
+			const proceed = new Promise<void>((done) => (release = done));
+			const getEntry = entryRepository.getEntryByIdUnscoped.bind(entryRepository);
+			vi.spyOn(entryRepository, "getEntryByIdUnscoped").mockImplementationOnce(async (id) => {
+				const row = await getEntry(id);
+				markRead();
+				await proceed;
+				return row;
+			});
+
+			try {
+				// A rename reads the 60-day entry...
+				const renaming = entryService.editEntry(user.id, { id: entryId, description: "renamed", newTags: [] });
+				await read;
+				// ...while another edit shortens it to an hour, and commits.
+				expect(await entryService.editEntry(user.id, { id: entryId, startTime: now - day - 3600, newTags: [] })).toBe(true);
+				release();
+
+				expect(await renaming).toBe(true);
+			} finally {
+				release();
+				vi.restoreAllMocks();
+			}
+
+			const stored = await entryRepository.getEntryById(entryId, user.id);
+			expect(stored?.description).toBe("renamed");
+			expect(stored?.start_time).toBe(now - day - 3600);
+		});
+
 		it("refuses an interval that a create would have refused, and writes nothing", async () => {
 			// `createEntry` requires `start < end`; an edit has to hold to the
 			// same rule, or the impossible interval gets in through the side
