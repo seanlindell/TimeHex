@@ -201,7 +201,17 @@ export class FlowService implements IFlowService {
         // Same rules as `newFlow`: a running flow cannot start in the future,
         // nor further back than an entry may last.
         if (input.startTime != null && input.startTime > this.nowSeconds()) return false;
-        if (input.startTime != null && !isFlowStartAllowed(input.startTime, this.nowSeconds())) return false;
+
+        // The adjust form resends the start it loaded with every edit, so a
+        // timer running longer than the cap would refuse even a description
+        // change. A start equal to the stored one is no change: leave it out
+        // of the write rather than refuse it. Only a new start is bounded.
+        let startTime = input.startTime;
+        if (startTime != null && !isFlowStartAllowed(startTime, this.nowSeconds())) {
+            const currentFlow = await this.flowRepository.getCurrentFlow(userId);
+            if (currentFlow == null || currentFlow.start_time !== startTime) return false;
+            startTime = undefined;
+        }
 
         const resolvedBucketId = await this.resolveOwnedBucketId(userId, input.timeBucketId, input.code);
         if (resolvedBucketId == null) return false;
@@ -221,7 +231,7 @@ export class FlowService implements IFlowService {
             const updatedFlowId = await this.flowRepository.updateCurrentFlow(userId, {
                 description: input.description ?? null,
                 time_bucket_id: resolvedBucketId,
-                ...(input.startTime != null ? { start_time: input.startTime } : {}),
+                ...(startTime != null ? { start_time: startTime } : {}),
             });
 
             if (updatedFlowId == null) return true;

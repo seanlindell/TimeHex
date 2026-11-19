@@ -250,6 +250,25 @@ describe("FlowService", () => {
 			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
 		});
 
+		// The adjust form resends the start it loaded. A timer left running past
+		// the cap must still take a description, bucket or tag change.
+		it("keeps an unchanged start on a timer running longer than an entry may last", async () => {
+			const longAgo = NOW_S - MAX_ENTRY_DURATION_SECONDS - 3600;
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 5, start_time: longAgo }));
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+
+			expect(await service.replaceFlow(7, { timeBucketId: 10, description: "renamed", startTime: longAgo })).toBe(true);
+			expect(flowRepository.updateCurrentFlow).toHaveBeenCalledWith(7, { description: "renamed", time_bucket_id: 10 });
+		});
+
+		it("still refuses moving such a timer's start", async () => {
+			const longAgo = NOW_S - MAX_ENTRY_DURATION_SECONDS - 3600;
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 5, start_time: longAgo }));
+
+			expect(await service.replaceFlow(7, { timeBucketId: 10, startTime: longAgo - 60 })).toBe(false);
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
+		});
+
 		it("clears the tags when an empty list is given, with or without a start time", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
 			// A non-empty existing set, so the empty list has something to clear.
