@@ -56,7 +56,7 @@ import { editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBou
 const loading = ref(true);
 const submitting = ref(false);
 
-const { run } = useApi();
+const { run, notifyError } = useApi();
 
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
@@ -142,13 +142,18 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				},
 			});
 		}
+		// Times the user left as loaded are not sent: the server keeps what it
+		// has, so a description edit cannot put back times another tab has
+		// changed since (or be refused for them).
+		const startChanged = event.data.startTime !== loadedTimes.value?.startTime;
+		const endChanged = event.data.endTime !== loadedTimes.value?.endTime;
 		return await $fetch<IActionResult<null>>("/api/entry/edit", {
 			method: "POST",
 			body: {
 				id: event.data.id,
 				timeBucketId: event.data.timeBucketId,
-				startTime: event.data.startTime,
-				endTime: event.data.endTime,
+				...(startChanged ? { startTime: event.data.startTime } : {}),
+				...(endChanged ? { endTime: event.data.endTime } : {}),
 				description: event.data.description,
 				newTags: event.data.tags
 			},
@@ -158,6 +163,10 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	if (response?.Success) {
 		await refreshNuxtData();
 		router.back();
+	} else if (response != null) {
+		// A refusal (the entry changed elsewhere, or a bound) keeps the form
+		// open with the reason, rather than doing nothing.
+		notifyError(response.Message || "Please try again.", "Couldn't save entry");
 	}
 }
 
