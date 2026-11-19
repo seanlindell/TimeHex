@@ -21,9 +21,17 @@ export const PLACEHOLDER_SESSION_SECRETS: readonly string[] = [
   "change-me-to-a-random-32+-char-string",
 ];
 
-/** What is wrong with the secret, as the end of a sentence about it, or null when it will do. */
-export function sessionSecretProblem(secret: string | null | undefined): string | null {
-  const value = (secret ?? "").trim();
+/**
+ * What is wrong with the secret, as the end of a sentence about it, or null
+ * when it will do. It takes `unknown` because the runtime config parses
+ * environment values, so `NITRO_SESSION_PASSWORD=123456789` arrives as a number.
+ */
+export function sessionSecretProblem(secret: unknown): string | null {
+  if (secret == null) return "is not set";
+  if (typeof secret !== "string") {
+    return `is not text (the configuration read it as a ${typeof secret}); quote it or use a random value`;
+  }
+  const value = secret.trim();
   if (value.length === 0) return "is not set";
   if (PLACEHOLDER_SESSION_SECRETS.includes(value) || /change[-_ ]?me/i.test(value)) {
     return "is still the placeholder from .env.example";
@@ -33,6 +41,12 @@ export function sessionSecretProblem(secret: string | null | undefined): string 
   }
   if (new Set(value).size < MIN_SESSION_SECRET_DISTINCT_CHARACTERS) {
     return `uses fewer than ${MIN_SESSION_SECRET_DISTINCT_CHARACTERS} different characters, so it is not random`;
+  }
+  // A block typed once and repeated (`abcdefgh` four times) has enough
+  // different characters but is no more random than the block. A random
+  // value of this length never repeats exactly.
+  if (/^(.+?)\1+$/s.test(value)) {
+    return "is one short sequence repeated, so it is not random";
   }
   return null;
 }

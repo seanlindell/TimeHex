@@ -548,7 +548,7 @@ integrations* after the table.
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string (required) |
-| `NUXT_SESSION_PASSWORD` | Session encryption key (required). A production server refuses to boot when it is missing, under 32 characters, the `.env.example` placeholder or has fewer than 8 distinct characters (`server/utils/sessionSecret.ts`); `nuxt dev` only warns |
+| `NUXT_SESSION_PASSWORD` | Session encryption key (required). A production server refuses to boot when it is missing, under 32 characters, the `.env.example` placeholder, has fewer than 8 distinct characters or is one short sequence repeated (`server/utils/sessionSecret.ts`). It checks the value nuxt-auth-utils will use: `NUXT_SESSION_PASSWORD` whenever it is set, even empty, and the runtime config only when it is unset; `nuxt dev` only warns |
 | `RESEND_API_KEY` | Transactional email |
 | `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them. An instance with no account accepts the first signup regardless (`areSignupsOpen`, `server/utils/signups.ts`), so a fresh database never needs it |
 | `TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs/presets (`loopback`, `linklocal`, `uniquelocal`, `private`) whose `X-Forwarded-For` is believed for client-IP resolution, or `*`/`all` to trust the single nearest hop (a sole-ingress load balancer of unknown IP). Unset ⇒ only the socket peer is trusted (safe for a direct deployment) |

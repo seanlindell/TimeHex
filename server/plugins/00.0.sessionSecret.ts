@@ -11,9 +11,14 @@ import { sessionSecretMessage, sessionSecretProblem } from "../utils/sessionSecr
 export default defineNitroPlugin(() => {
 	if (import.meta.prerender) return;
 
-	// nuxt-auth-utils reads the environment variable first, then the runtime
-	// config, so the check does too.
-	const secret = process.env.NUXT_SESSION_PASSWORD || useRuntimeConfig().session?.password;
+	// Check the value nuxt-auth-utils will seal sessions with, looked up the
+	// way it does (`_useSession`): the environment variable named by Nitro's
+	// prefix wins whenever it is set, even when empty, and only an unset one
+	// falls back to the runtime config.
+	const runtimeConfig = useRuntimeConfig();
+	const envKey = `${runtimeConfig.nitro?.envPrefix || "NUXT_"}SESSION_PASSWORD`;
+	const envValue = process.env[envKey];
+	const secret = envValue !== undefined ? envValue : runtimeConfig.session?.password;
 	const problem = sessionSecretProblem(secret);
 	if (problem == null) return;
 

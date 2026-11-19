@@ -18,6 +18,14 @@ describe("session secret", () => {
 		expect(sessionSecretProblem("a1b2c3d4e5f6g7h8i9j0")).toBe("is shorter than 32 characters");
 		expect(sessionSecretProblem("a".repeat(64))).toMatch(/fewer than 8 different characters/);
 		expect(sessionSecretProblem("12".repeat(32))).toMatch(/fewer than 8 different characters/);
+		expect(sessionSecretProblem("abcdefgh".repeat(4))).toBe("is one short sequence repeated, so it is not random");
+		expect(sessionSecretProblem(randomBytes(8).toString("hex").repeat(2))).toBe("is one short sequence repeated, so it is not random");
+	});
+
+	it("explains a value the runtime config parsed as something other than text", () => {
+		expect(sessionSecretProblem(123456789)).toMatch(/^is not text \(the configuration read it as a number\)/);
+		expect(sessionSecretProblem(true)).toMatch(/read it as a boolean/);
+		expect(sessionSecretProblem(null)).toBe("is not set");
 	});
 
 	it("accepts the values the docs and the test setups generate", () => {
