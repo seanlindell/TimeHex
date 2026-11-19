@@ -195,6 +195,8 @@ describe("Google OAuth endpoint", () => {
 		expect(setUserSession).not.toHaveBeenCalled();
 		expect(decodeURIComponent(redirect)).toContain("/login?error=An account already uses this email address but has not verified it.");
 		expect(decodeURIComponent(redirect)).toContain("link Google from Settings");
+		// Verifying someone else's account would make the next sign-in merge into it.
+		expect(decodeURIComponent(redirect)).toContain("If you did not create it, do not verify it");
 	});
 
 	it("uses validated sign-in state even if a session appeared after the flow started", async () => {

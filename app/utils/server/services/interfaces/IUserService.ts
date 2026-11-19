@@ -48,7 +48,7 @@ export class AccountStillSubscribedError extends Error {
  * whose own address was never verified. Signing in there would hand the
  * provider identity to whoever created that account, so it is refused; the
  * account's owner signs in with the password and links the provider from
- * Settings (or verifies the address first).
+ * Settings.
  */
 export type GoogleLoginOutcome =
   | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean }
