@@ -5,6 +5,7 @@ import {
 	EMAIL_CHANGE_NEEDS_PASSWORD,
 	EMAIL_CHANGE_NEEDS_RECENT_SIGN_IN,
 	RECENT_SIGN_IN_MS,
+	SIGN_IN_CLOCK_SKEW_MS,
 } from "~~/app/utils/server/services/SettingsService";
 import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager, mockEmailVerificationTokenRepository } from "../helpers/mocks";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
@@ -285,6 +286,25 @@ describe("SettingsService", () => {
 				});
 
 				expect(result).toMatchObject({ Success: true, MarkEmailVerified: false });
+			});
+
+			// A sign-in time in the future (a clock behind the one that signed the
+			// session in, or moved back) is believed only within a small skew.
+			it("does not believe a sign-in time far in the future", async () => {
+				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+				vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser({ password: null, google_id: "g-1" }));
+
+				const ahead = await service.updateUserSettings(currentUser, change, {
+					VerifiedPasswordHash: null,
+					BrowserSignedInAt: Date.now() + SIGN_IN_CLOCK_SKEW_MS + 60_000,
+				});
+				const skewed = await service.updateUserSettings(currentUser, change, {
+					VerifiedPasswordHash: null,
+					BrowserSignedInAt: Date.now() + SIGN_IN_CLOCK_SKEW_MS - 1000,
+				});
+
+				expect(ahead.Message).toBe(EMAIL_CHANGE_NEEDS_RECENT_SIGN_IN);
+				expect(skewed.Success).toBe(true);
 			});
 
 			it("refuses an account without a password from an older session or an API key", async () => {

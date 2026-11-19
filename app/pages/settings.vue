@@ -39,8 +39,12 @@
 				>
 					<UInput v-model="formState.currentPassword" type="password" autocomplete="current-password" class="min-w-80" />
 				</UFormField>
-				<div v-else-if="emailChanged" class="text-sm text-warning">
+				<div v-else-if="emailChanged && canSignBackIn" class="text-sm text-warning">
 					Your account has no password, so changing its email needs a recent sign-in: if saving is refused, sign out, sign in again, and change it within 10 minutes.
+				</div>
+				<div v-else-if="emailChanged" role="alert" class="text-sm text-error">
+					Your account has no password, and the service it signs in with isn't available on this server, so signing
+					out could lock you out. The email can't be changed here; ask the server's administrator.
 				</div>
 				<UFormField label="Timezone" name="timezone" size="xl"> 
 					<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="Id" label-key="Name" class="min-w-80" />
@@ -281,6 +285,12 @@ const loginMethods = reactive<{
 	password: false,
 });
 
+// Whether an account without a password can sign in again here: one of its
+// linked providers is enabled on this server. Only then is "sign out and back
+// in" safe advice for an email change.
+const canSignBackIn = computed(() =>
+	(loginMethods.google && providers.value.Google) || (loginMethods.apple && providers.value.Apple));
+
 async function unlinkApple() {
 	const response = await run(
 		() => $fetch<IActionResult<null>>(`/api/auth/appleunlink`, { method: "POST" }),
@@ -323,6 +333,9 @@ function validate(state: Partial<Schema>): FormError[] {
   if (!state.entryOwnership) errors.push({ name: 'entryOwnership', message: 'Required' })
   if (emailChanged.value && loginMethods.password && !state.currentPassword) {
     errors.push({ name: 'currentPassword', message: 'Required to change your email' })
+  }
+  if (emailChanged.value && !loginMethods.password && !canSignBackIn.value) {
+    errors.push({ name: 'email', message: "Can't be changed while no sign-in method is available" })
   }
   return errors
 }

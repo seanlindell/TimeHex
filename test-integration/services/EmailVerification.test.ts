@@ -316,6 +316,26 @@ describe("a settings save does not write over what it did not see", () => {
 			sql`SELECT timezone_id FROM user_timezone_history WHERE user_id = ${user.id} ORDER BY id`,
 		);
 		expect(history.slice(before).map((row) => Number(row.timezone_id))).toEqual([other, original]);
+		// And the lookup the reports use agrees, even when both rows carry the
+		// same second.
+		const [{ name: originalName }] = await query<{ name: string }>(sql`SELECT name FROM time_zones WHERE id = ${original}`) as [{ name: string }];
+		expect(await resolve("timezoneRepository").getMostRecentTimezoneNameBefore(user.id, Math.floor(Date.now() / 1000) + 60))
+			.toBe(originalName);
+	});
+
+	it("takes the later of two timezone changes saved in the same second", async () => {
+		const user = await createUser({ emailVerified: true });
+		const london = (await resolve("timezoneRepository").getTimezoneByName("Europe/London"))!;
+		const tokyo = (await resolve("timezoneRepository").getTimezoneByName("Asia/Tokyo"))!;
+		const second = 1_800_000_000;
+		await query(sql`INSERT INTO user_timezone_history (user_id, timezone_id, changed_at, changed_by)
+			VALUES (${user.id}, ${tokyo.id}, ${second}, 'test'), (${user.id}, ${london.id}, ${second}, 'test')`);
+		expect(await resolve("timezoneRepository").getMostRecentTimezoneNameBefore(user.id, second + 1)).toBe("Europe/London");
+
+		// The same, the other way round, so the answer cannot come from row order.
+		await query(sql`INSERT INTO user_timezone_history (user_id, timezone_id, changed_at, changed_by)
+			VALUES (${user.id}, ${london.id}, ${second + 10}, 'test'), (${user.id}, ${tokyo.id}, ${second + 10}, 'test')`);
+		expect(await resolve("timezoneRepository").getMostRecentTimezoneNameBefore(user.id, second + 11)).toBe("Asia/Tokyo");
 	});
 
 	it("refuses an email change whose password was reset after it was checked", async () => {

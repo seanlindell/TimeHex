@@ -23,6 +23,13 @@ import { isDayCompletionStyle } from "~~/shared/utils/dayCompletionStyle";
  */
 export const RECENT_SIGN_IN_MS = 10 * 60 * 1000;
 
+/**
+ * How far in the future a sign-in time may be and still count, for a server
+ * whose clock is a little behind the one that signed the session in. Beyond
+ * that the time is not believed, so the window can never stretch by more.
+ */
+export const SIGN_IN_CLOCK_SKEW_MS = 30 * 1000;
+
 export const EMAIL_CHANGE_NEEDS_PASSWORD = "Enter your current password to change your email address";
 export const EMAIL_CHANGE_NEEDS_RECENT_SIGN_IN =
     "To change the email of an account without a password, sign out, sign in again, and change it within 10 minutes";
@@ -229,7 +236,8 @@ export class SettingsService implements ISettingsService {
         }
 
         const signedInAt = credentials.BrowserSignedInAt;
-        const recent = signedInAt != null && Date.now() - signedInAt <= RECENT_SIGN_IN_MS;
+        const elapsed = signedInAt == null ? null : Date.now() - signedInAt;
+        const recent = elapsed != null && elapsed >= -SIGN_IN_CLOCK_SKEW_MS && elapsed <= RECENT_SIGN_IN_MS;
         return recent ? null : EMAIL_CHANGE_NEEDS_RECENT_SIGN_IN;
     }
 
