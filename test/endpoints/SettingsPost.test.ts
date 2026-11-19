@@ -166,6 +166,19 @@ describe("POST /api/user/settings", () => {
 		expect(result.Success).toBe(true);
 	});
 
+	it("spends no password attempt for an account that has no password", async () => {
+		readBody.mockResolvedValue({ ...body, email: "new@example.com", currentPassword: "anything" });
+		(services.userService as { getUserById: ReturnType<typeof vi.fn> }).getUserById.mockResolvedValue({ Id: 7, Password: null });
+		consume.mockResolvedValue({ Allowed: false, RetryAfterSeconds: 60 });
+
+		await settingsHandler(eventWith({ Authorization: "key" }));
+
+		expect(consume).not.toHaveBeenCalled();
+		expect(verifyPassword).not.toHaveBeenCalled();
+		// The recent sign-in rule decides, in the service.
+		expect(updateUserSettings).toHaveBeenCalledTimes(1);
+	});
+
 	it("stops checking passwords once the per-account limit is spent", async () => {
 		readBody.mockResolvedValue({ ...body, email: "new@example.com", currentPassword: "guess" });
 		consume.mockResolvedValue({ Allowed: false, RetryAfterSeconds: 60 });

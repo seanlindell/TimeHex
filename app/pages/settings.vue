@@ -43,8 +43,9 @@
 					Your account has no password, so changing its email needs a recent sign-in: if saving is refused, sign out, sign in again, and change it within 10 minutes.
 				</div>
 				<div v-else-if="emailChanged" role="alert" class="text-sm text-error">
-					Your account has no password, and the service it signs in with isn't available on this server, so signing
-					out could lock you out. The email can't be changed here; ask the server's administrator.
+					Your account has no password, and the service it signs in with isn't available on this server right now, so
+					don't sign out to change the email: you may not be able to sign back in. If saving is refused, ask the
+					server's administrator.
 				</div>
 				<UFormField label="Timezone" name="timezone" size="xl"> 
 					<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="Id" label-key="Name" class="min-w-80" />
@@ -333,9 +334,6 @@ function validate(state: Partial<Schema>): FormError[] {
   if (!state.entryOwnership) errors.push({ name: 'entryOwnership', message: 'Required' })
   if (emailChanged.value && loginMethods.password && !state.currentPassword) {
     errors.push({ name: 'currentPassword', message: 'Required to change your email' })
-  }
-  if (emailChanged.value && !loginMethods.password && !canSignBackIn.value) {
-    errors.push({ name: 'email', message: "Can't be changed while no sign-in method is available" })
   }
   return errors
 }

@@ -12,15 +12,20 @@ export default defineEventHandler(async (event) => {
 	let verifiedPasswordHash: string | null = null;
 	const settingsService = resolve(event, "settingsService");
 	if (typeof currentPassword === "string" && currentPassword.length > 0 && await settingsService.isEmailChange(user.id, email)) {
-		const rateLimitService = resolve(event, "rateLimitService");
-		const limit = await rateLimitService.consume("emailChangePassword", String(user.id), getClientIp(event));
-		if (!limit.Allowed) {
-			return new ActionResult<null>(false, "Too many password attempts. Please wait a while before trying again.", null);
-		}
-
+		// Only an account that has a password spends an attempt: one without
+		// (Google or Apple only) has nothing to check, and the recent sign-in
+		// rule decides for it.
 		const account = await resolve(event, "userService").getUserById(user.id);
-		if (account?.Password != null && await verifyPassword(account.Password, currentPassword)) {
-			verifiedPasswordHash = account.Password;
+		if (account?.Password != null) {
+			const rateLimitService = resolve(event, "rateLimitService");
+			const limit = await rateLimitService.consume("emailChangePassword", String(user.id), getClientIp(event));
+			if (!limit.Allowed) {
+				return new ActionResult<null>(false, "Too many password attempts. Please wait a while before trying again.", null);
+			}
+
+			if (await verifyPassword(account.Password, currentPassword)) {
+				verifiedPasswordHash = account.Password;
+			}
 		}
 	}
 

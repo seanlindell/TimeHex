@@ -157,15 +157,21 @@ describe("email verification is bound to the address it was sent to", () => {
 		});
 
 		const verifying = resolve("emailService").completeVerification(token);
-		await reached.promise;
-		// Started from the test, outside the verification's transaction, so it
-		// runs on its own connection and has to wait for the token row.
-		const deleting = resolve("userService").deleteAccount(user.id);
-		await new Promise((resolveWait) => setTimeout(resolveWait, 300));
-		proceed.release();
+		let deleting: Promise<boolean> | undefined;
+		try {
+			await reached.promise;
+			// Started from the test, outside the verification's transaction, so
+			// it runs on its own connection; wait until it is actually blocked on
+			// the token row before letting the verification take the user row.
+			deleting = resolve("userService").deleteAccount(user.id);
+			await waitForBlockedStatement("email_verification_tokens");
+		} finally {
+			proceed.release();
+			await Promise.allSettled([verifying, deleting]);
+		}
 
 		expect((await verifying).Success).toBe(true);
-		expect(await deleting).toBe(true);
+		expect(await deleting!).toBe(true);
 		expect(await countRows(sql`SELECT COUNT(*) AS count FROM users WHERE id = ${user.id}`)).toBe(0);
 	});
 
