@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { sessionSecretMessage, sessionSecretProblem } from "~~/server/utils/sessionSecret";
+import { sessionSecretMessage, sessionSecretProblem, sessionSecretsToCheck } from "~~/server/utils/sessionSecret";
 
 // Hackathon security review S5: the `.env.example` value is 38 characters, so
 // it passed nuxt-auth-utils' only check, and every instance that copied it had
@@ -20,6 +20,29 @@ describe("session secret", () => {
 		expect(sessionSecretProblem("12".repeat(32))).toMatch(/fewer than 8 different characters/);
 		expect(sessionSecretProblem("abcdefgh".repeat(4))).toBe("is one short sequence repeated, so it is not random");
 		expect(sessionSecretProblem(randomBytes(8).toString("hex").repeat(2))).toBe("is one short sequence repeated, so it is not random");
+		// Cut short partway through the last copy: no more random.
+		expect(sessionSecretProblem("abcdefgh".repeat(4) + "abc")).toBe("is one short sequence repeated, so it is not random");
+	});
+
+	it("measures the value sessions are sealed with, not a trimmed copy", () => {
+		// 31 random characters and a space: 32 for the session library.
+		expect(sessionSecretProblem(` ${randomBytes(24).toString("base64").slice(0, 31)}`)).toBeNull();
+	});
+
+	it("checks the session key the library will use, and the provider-link key when it differs", () => {
+		const strong = randomBytes(32).toString("hex");
+		const placeholder = "change-me-to-a-random-32+-char-string";
+
+		// Set but empty wins over the runtime config, as in nuxt-auth-utils.
+		expect(sessionSecretsToCheck({ NUXT_SESSION_PASSWORD: "" }, undefined, strong))
+			.toEqual([{ name: "NUXT_SESSION_PASSWORD", value: "" }]);
+		expect(sessionSecretsToCheck({}, "NUXT_", strong)).toEqual([{ name: "NUXT_SESSION_PASSWORD", value: strong }]);
+		// A custom prefix: AppleAuthService still signs with NUXT_SESSION_PASSWORD.
+		expect(sessionSecretsToCheck({ APP_SESSION_PASSWORD: strong, NUXT_SESSION_PASSWORD: placeholder }, "APP_", undefined))
+			.toEqual([
+				{ name: "APP_SESSION_PASSWORD", value: strong },
+				{ name: "NUXT_SESSION_PASSWORD", value: placeholder },
+			]);
 	});
 
 	it("explains a value the runtime config parsed as something other than text", () => {

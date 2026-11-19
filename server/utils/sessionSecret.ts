@@ -31,29 +31,64 @@ export function sessionSecretProblem(secret: unknown): string | null {
   if (typeof secret !== "string") {
     return `is not text (the configuration read it as a ${typeof secret}); quote it or use a random value`;
   }
-  const value = secret.trim();
-  if (value.length === 0) return "is not set";
-  if (PLACEHOLDER_SESSION_SECRETS.includes(value) || /change[-_ ]?me/i.test(value)) {
+  // Blank and placeholder are judged on the trimmed text...
+  const trimmed = secret.trim();
+  if (trimmed.length === 0) return "is not set";
+  if (PLACEHOLDER_SESSION_SECRETS.includes(trimmed) || /change[-_ ]?me/i.test(trimmed)) {
     return "is still the placeholder from .env.example";
   }
-  if (value.length < MIN_SESSION_SECRET_LENGTH) {
+  // ...the rest on the exact value the session library seals cookies with,
+  // so a working key that happens to start or end with a space still boots.
+  if (secret.length < MIN_SESSION_SECRET_LENGTH) {
     return `is shorter than ${MIN_SESSION_SECRET_LENGTH} characters`;
   }
-  if (new Set(value).size < MIN_SESSION_SECRET_DISTINCT_CHARACTERS) {
+  if (new Set(secret).size < MIN_SESSION_SECRET_DISTINCT_CHARACTERS) {
     return `uses fewer than ${MIN_SESSION_SECRET_DISTINCT_CHARACTERS} different characters, so it is not random`;
   }
-  // A block typed once and repeated (`abcdefgh` four times) has enough
-  // different characters but is no more random than the block. A random
-  // value of this length never repeats exactly.
-  if (/^(.+?)\1+$/s.test(value)) {
+  if (hasShortPeriod(secret)) {
     return "is one short sequence repeated, so it is not random";
   }
   return null;
 }
 
-/** The whole message an operator sees, naming the fix. */
-export function sessionSecretMessage(problem: string): string {
-  return `NUXT_SESSION_PASSWORD ${problem}. It seals every session cookie, so anyone who can guess it `
+/**
+ * Whether the value repeats a block at least twice over, the last copy
+ * possibly cut short (`abcdefgh` four and a half times). Such a value has
+ * enough different characters but is no more random than the block; a random
+ * value of this length never has a period of half its length or less.
+ */
+export function hasShortPeriod(value: string): boolean {
+  for (let period = 1; period <= value.length / 2; period++) {
+    if (value.slice(period) === value.slice(0, value.length - period)) return true;
+  }
+  return false;
+}
+
+/**
+ * Every value that must pass `sessionSecretProblem`, named for the operator.
+ * The session key, looked up as nuxt-auth-utils does (`_useSession`): the
+ * environment variable named by Nitro's prefix wins whenever it is set, even
+ * empty, and only an unset one falls back to the runtime config. And
+ * `NUXT_SESSION_PASSWORD` itself, which `AppleAuthService` signs provider
+ * link tokens with, whenever it is set and is not already the session key.
+ */
+export function sessionSecretsToCheck(
+  env: Record<string, string | undefined>,
+  envPrefix: string | undefined,
+  runtimeSessionPassword: unknown,
+): { name: string; value: unknown }[] {
+  const sessionKey = `${envPrefix || "NUXT_"}SESSION_PASSWORD`;
+  const sessionValue = env[sessionKey] !== undefined ? env[sessionKey] : runtimeSessionPassword;
+  const secrets: { name: string; value: unknown }[] = [{ name: sessionKey, value: sessionValue }];
+  if (sessionKey !== "NUXT_SESSION_PASSWORD" && env.NUXT_SESSION_PASSWORD !== undefined) {
+    secrets.push({ name: "NUXT_SESSION_PASSWORD", value: env.NUXT_SESSION_PASSWORD });
+  }
+  return secrets;
+}
+
+/** The whole message an operator sees, naming the variable and the fix. */
+export function sessionSecretMessage(problem: string, name = "NUXT_SESSION_PASSWORD"): string {
+  return `${name} ${problem}. It seals every session cookie, so anyone who can guess it `
     + `can sign in as any account. Set it to a random value of at least ${MIN_SESSION_SECRET_LENGTH} characters, `
     + `for example the output of: openssl rand -base64 32`;
 }

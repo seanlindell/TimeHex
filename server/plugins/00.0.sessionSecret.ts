@@ -1,4 +1,4 @@
-import { sessionSecretMessage, sessionSecretProblem } from "../utils/sessionSecret";
+import { sessionSecretMessage, sessionSecretProblem, sessionSecretsToCheck } from "../utils/sessionSecret";
 
 /**
  * Refuses to start the server with a missing, placeholder or weak session
@@ -11,22 +11,19 @@ import { sessionSecretMessage, sessionSecretProblem } from "../utils/sessionSecr
 export default defineNitroPlugin(() => {
 	if (import.meta.prerender) return;
 
-	// Check the value nuxt-auth-utils will seal sessions with, looked up the
-	// way it does (`_useSession`): the environment variable named by Nitro's
-	// prefix wins whenever it is set, even when empty, and only an unset one
-	// falls back to the runtime config.
+	// The values the server will really sign with (`sessionSecretsToCheck`).
 	const runtimeConfig = useRuntimeConfig();
-	const envKey = `${runtimeConfig.nitro?.envPrefix || "NUXT_"}SESSION_PASSWORD`;
-	const envValue = process.env[envKey];
-	const secret = envValue !== undefined ? envValue : runtimeConfig.session?.password;
-	const problem = sessionSecretProblem(secret);
-	if (problem == null) return;
+	const secrets = sessionSecretsToCheck(process.env, runtimeConfig.nitro?.envPrefix, runtimeConfig.session?.password);
+	for (const { name, value } of secrets) {
+		const problem = sessionSecretProblem(value);
+		if (problem == null) continue;
 
-	if (import.meta.dev) {
-		console.warn(`[TimeHex] ${sessionSecretMessage(problem)} A production server refuses to start like this.`);
-		return;
+		if (import.meta.dev) {
+			console.warn(`[TimeHex] ${sessionSecretMessage(problem, name)} A production server refuses to start like this.`);
+			continue;
+		}
+
+		console.error(`[TimeHex] Refusing to start: ${sessionSecretMessage(problem, name)}`);
+		process.exit(1);
 	}
-
-	console.error(`[TimeHex] Refusing to start: ${sessionSecretMessage(problem)}`);
-	process.exit(1);
 });
