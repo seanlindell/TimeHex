@@ -130,8 +130,14 @@ export class EmailService implements IEmailService {
             };
         }
 
-        // Housekeeping, outside the transaction: other expired links.
-        await this.emailVerificationTokenRepository.deleteExpiredOrById(tokenRecord.id, now);
+        // Housekeeping, outside the transaction: other expired links. Best
+        // effort: the verification has committed, so a failure here must not
+        // turn it into an error (the link is used up and could not be retried).
+        try {
+            await this.emailVerificationTokenRepository.deleteExpiredOrById(tokenRecord.id, now);
+        } catch (error) {
+            console.error("EmailService: expired verification link cleanup failed", error);
+        }
 
         return { Success: true, Message: "Email verified" };
     }

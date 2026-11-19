@@ -138,6 +138,16 @@ describe("EmailService", () => {
 			expect(tokenRepository.deleteExpiredOrById).not.toHaveBeenCalled();
 		});
 
+		it("reports a committed verification as done even when the expired-link cleanup fails", async () => {
+			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
+			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(true);
+			vi.mocked(userRepository.verifyEmailIfCurrent).mockResolvedValue(true);
+			vi.mocked(tokenRepository.deleteExpiredOrById).mockRejectedValue(new Error("statement timeout"));
+			vi.spyOn(console, "error").mockImplementation(() => {});
+
+			expect(await service.completeVerification("abc")).toEqual({ Success: true, Message: "Email verified" });
+		});
+
 		it("fails when the token has expired", async () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord({ expires_at: NOW_S - 1 }));
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
