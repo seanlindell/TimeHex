@@ -421,6 +421,15 @@ describe("EntryService", () => {
 			expect(stored?.start_time).toBe(now - day - 3600);
 		});
 
+		it("hands back the times the row holds after an update that leaves them out", async () => {
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
+
+			const stored = await entryRepository.updateEntry(entryId, { description: "renamed", time_bucket_id: bucketId });
+
+			// What the post-commit refresh uses, even when this edit never read them.
+			expect(stored).toEqual({ start_time: 1_700_000_000, end_time: 1_700_003_600 });
+		});
+
 		it("refuses an interval that a create would have refused, and writes nothing", async () => {
 			// `createEntry` requires `start < end`; an edit has to hold to the
 			// same rule, or the impossible interval gets in through the side

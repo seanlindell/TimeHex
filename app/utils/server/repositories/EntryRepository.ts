@@ -239,7 +239,7 @@ export class EntryRepository implements IEntryRepository {
         entryId: number,
         fields: Pick<Entry, "description" | "time_bucket_id"> & Partial<Pick<Entry, "start_time" | "end_time">>,
         expected?: Pick<Entry, "start_time" | "end_time">,
-    ): Promise<boolean> {
+    ): Promise<Pick<Entry, "start_time" | "end_time"> | null> {
         const timesUnchanged = expected === undefined
             ? []
             : [eq(timeEntries.start_time, expected.start_time), eq(timeEntries.end_time, expected.end_time)];
@@ -247,9 +247,9 @@ export class EntryRepository implements IEntryRepository {
             .update(timeEntries)
             .set(fields)
             .where(and(eq(timeEntries.id, entryId), ...timesUnchanged))
-            .returning({ id: timeEntries.id });
+            .returning({ start_time: timeEntries.start_time, end_time: timeEntries.end_time });
 
-        return updated.length > 0;
+        return updated[0] ?? null;
     }
 
     async deleteEntryById(entryId: number, userId: number): Promise<boolean> {

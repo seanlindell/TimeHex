@@ -391,8 +391,12 @@ describe("EntryService", () => {
 			// Bucket ownership passes by default; individual tests override to exercise rejection.
 			vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) =>
 				({ id: bucketId, name: "Work", code: "WRK", color: "#0f0", user_id: 7, deleted: false }));
-			// The row is found as it was read, unless a test says otherwise.
-			vi.mocked(entryRepository.updateEntry).mockResolvedValue(true);
+			// The row is found as it was read, unless a test says otherwise, and
+			// holds the times written (or, when left out, the ones it had).
+			vi.mocked(entryRepository.updateEntry).mockImplementation(async (_id, fields, expected) =>
+				fields.start_time != null && fields.end_time != null
+					? { start_time: fields.start_time, end_time: fields.end_time }
+					: expected ?? { start_time: 0, end_time: 100 });
 		});
 
 		it("refuses an edit that moves the entry outside the time bounds", async () => {
@@ -424,7 +428,7 @@ describe("EntryService", () => {
 			const start = T0 - 40 * 86400;
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: start, end_time: T0 }));
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
-			vi.mocked(entryRepository.updateEntry).mockResolvedValue(false);
+			vi.mocked(entryRepository.updateEntry).mockResolvedValue(null);
 
 			expect(await service.editEntry(7, { id: 1, startTime: start + 86400, newTags: [] })).toBe(false);
 			expect(entryRepository.updateEntry).toHaveBeenCalledWith(
@@ -433,6 +437,24 @@ describe("EntryService", () => {
 				{ start_time: start, end_time: T0 },
 			);
 			expect(tagRepository.deleteEntryTagsByEntryId).not.toHaveBeenCalled();
+		});
+
+		// A bucket edit leaves the times out; if another edit moved the entry
+		// in between, the bucket now counts on the days it was moved to.
+		it("refreshes the days the entry holds after the write, not only those it was read with", async () => {
+			const day = 86400;
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+			vi.mocked(entryRepository.updateEntry).mockResolvedValue({ start_time: T0 - 5 * day, end_time: T0 - 5 * day + 100 });
+
+			expect(await service.editEntry(7, { id: 1, timeBucketId: 11, newTags: [] })).toBe(true);
+
+			const refreshedDays = vi.mocked(dayRecordService.getDayRecord).mock.calls.map(([, date]) => date.toISODate());
+			expect(refreshedDays).toEqual(expect.arrayContaining([
+				DateTime.fromSeconds(T0, { zone: "utc" }).toISODate(),
+				DateTime.fromSeconds(T0 - 5 * day, { zone: "utc" }).toISODate(),
+			]));
+			expect(new Set(refreshedDays).size).toBe(refreshedDays.length);
 		});
 
 		it("still edits the description of an entry stored before the bounds existed", async () => {

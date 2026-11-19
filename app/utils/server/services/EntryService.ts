@@ -283,20 +283,31 @@ export class EntryService implements IEntryService {
                 time_bucket_id: input.timeBucketId ?? entry.time_bucket_id,
                 ...(timesChanged ? { start_time: resolvedStartTime, end_time: resolvedEndTime } : {}),
             }, expectedTimes);
-            if (expectedTimes !== undefined && !updated) return false;
+            if (expectedTimes !== undefined && updated == null) return null;
 
             await this.tagRepository.deleteEntryTagsByEntryId(input.id);
 
             if (input.newTags.length > 0) {
                 await this.tagRepository.createEntryTags(input.id, input.newTags);
             }
-            return true;
+            return { stored: updated };
         });
-        if (!written) return false;
+        if (written == null) return false;
 
-        const affectedDays = getDaysAcrossTimezones(entry.start_time, entry.end_time);
-        for (const day of affectedDays) {
-            await this.dayRecordService.getDayRecord(userId, day, true);
+        // Refresh the days of the interval the entry was read with and of the
+        // one it holds now. They differ when this edit moved it, and also when
+        // it left the times out while another edit moved it in between: the
+        // bucket or tags written here count on the days the entry is now on.
+        const intervals = [{ start_time: entry.start_time, end_time: entry.end_time }];
+        if (written.stored != null) intervals.push(written.stored);
+        const refreshed = new Set<string>();
+        for (const interval of intervals) {
+            for (const day of getDaysAcrossTimezones(interval.start_time, interval.end_time)) {
+                const key = day.toISODate() ?? String(day.toMillis());
+                if (refreshed.has(key)) continue;
+                refreshed.add(key);
+                await this.dayRecordService.getDayRecord(userId, day, true);
+            }
         }
 
         return true;

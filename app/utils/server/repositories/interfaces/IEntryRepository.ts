@@ -71,14 +71,15 @@ export interface IEntryRepository {
 
     /**
      * With `expected`, writes only while the entry still has those times (one
-     * conditional UPDATE), for an edit whose validity depends on them. True
-     * when a row was updated.
+     * conditional UPDATE), for an edit whose validity depends on them. Returns
+     * the times the row holds after the write, which an edit leaving them out
+     * may not have read, or null when no row was updated.
      */
     updateEntry(
         entryId: number,
         fields: Pick<Entry, "description" | "time_bucket_id"> & Partial<Pick<Entry, "start_time" | "end_time">>,
         expected?: Pick<Entry, "start_time" | "end_time">,
-    ): Promise<boolean>;
+    ): Promise<Pick<Entry, "start_time" | "end_time"> | null>;
 
     deleteEntryById(entryId: number, userId: number): Promise<boolean>;
 
