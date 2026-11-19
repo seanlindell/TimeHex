@@ -15,7 +15,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import getDaysAcrossTimezones from "../../getPotentiallyAffectedDays";
-import { editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { MAX_ENTRY_DURATION_SECONDS, editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 interface EntryServiceDependencies {
   entryRepository: IEntryRepository;
@@ -24,6 +24,18 @@ interface EntryServiceDependencies {
   settingsRepository: ISettingsRepository;
   dayRecordService: IDayRecordService;
   transactionManager: ITransactionManager;
+}
+
+/**
+ * The first and last calendar dates (ISO) an interval touches in any zone:
+ * the start's date at UTC-12 through the end's at UTC+14, the same span
+ * `getDaysAcrossTimezones` walks day by day.
+ */
+function datesAcrossTimezones(startEpoch: number, endEpoch: number): { fromDate: string; toDate: string } {
+    return {
+        fromDate: DateTime.fromSeconds(startEpoch, { zone: "UTC-12" }).toISODate()!,
+        toDate: DateTime.fromSeconds(endEpoch, { zone: "UTC+14" }).toISODate()!,
+    };
 }
 
 export class EntryService implements IEntryService {
@@ -295,12 +307,29 @@ export class EntryService implements IEntryService {
         });
         if (written == null) return false;
 
-        // Refresh the days of the interval the entry was read with and of the
-        // one it holds now. They differ when this edit moved it, and also when
-        // it left the times out while another edit moved it in between: the
-        // bucket or tags written here count on the days the entry is now on.
+        // Bring the days of the interval the entry was read with and of the
+        // one it holds now up to date. They differ when this edit moved it,
+        // and also when it left the times out while another edit moved it in
+        // between: the bucket or tags written here count on the days the entry
+        // is now on.
         const intervals = [{ start_time: entry.start_time, end_time: entry.end_time }];
         if (written.stored != null) intervals.push(written.stored);
+
+        // An entry longer than the cap predates the bounds (a long forgotten
+        // timer, say) and can span years. Recomputing every one of its days,
+        // twice when it moves, could outlast the request after the edit has
+        // committed, so its cached days are dropped in bulk instead, and each
+        // is rebuilt when next read.
+        if (intervals.some((interval) => interval.end_time - interval.start_time > MAX_ENTRY_DURATION_SECONDS)) {
+            for (const interval of intervals) {
+                const { fromDate, toDate } = datesAcrossTimezones(interval.start_time, interval.end_time);
+                await this.dayRecordService.invalidateDayRecords(userId, fromDate, toDate);
+            }
+            return true;
+        }
+
+        // Within the cap it is a few dozen days at most, recomputed now so the
+        // next read is served from the cache.
         const refreshed = new Set<string>();
         for (const interval of intervals) {
             for (const day of getDaysAcrossTimezones(interval.start_time, interval.end_time)) {

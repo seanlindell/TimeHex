@@ -84,6 +84,10 @@ export class DayRecordService implements IDayRecordService {
         return dayRecords;
     }
 
+    async invalidateDayRecords(userId: number, fromDate: string, toDate: string): Promise<void> {
+        await this.dayRecordRepository.deleteDayRecordsBetween(userId, fromDate, toDate);
+    }
+
     private async resolveDayRecord(
         userId: number,
         date: DateTime,

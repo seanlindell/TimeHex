@@ -61,11 +61,38 @@ describe("request body limit", () => {
 		expect(setResponseHeader).toHaveBeenCalledWith(event, "Connection", "close");
 	});
 
-	it("lets a declared length within the cap through untouched", async () => {
+	it("reads nothing of a declared length within the cap until a handler asks for it", async () => {
 		const { event, req } = requestTo("/api/entry/create", { "content-length": "512" });
+		const read = vi.spyOn(req, "on");
 
 		await expect(bodyLimit(event)).resolves.toBeUndefined();
+		expect(read).not.toHaveBeenCalled();
+	});
+
+	// Node stops at the declared length, but h3's own reader would keep each
+	// fragment that length arrives in.
+	it("copies a fragmented body of declared length into one buffer of its own", async () => {
+		const length = 40 * 1024;
+		const { event, req } = requestTo("/api/entry/create", { "content-length": String(length) });
+		await bodyLimit(event);
+		const reading = req[RAW_BODY]!;
+
+		const backing = Buffer.alloc(64 * 1024, "y");
+		for (let i = 0; i < length; i++) req.write(backing.subarray(i, i + 1));
+		req.end();
+
+		const body = await reading;
+		expect(body.length).toBe(length);
+		expect(body.buffer).not.toBe(backing.buffer);
+	});
+
+	it("leaves an empty declared body to h3, which reads it as no body", async () => {
+		const { event, req } = requestTo("/api/entry/create", { "content-length": "0", "content-type": "application/json" });
+
+		await bodyLimit(event);
+
 		expect(req[RAW_BODY]).toBeUndefined();
+		await expect(readBody(event as never)).resolves.toBeUndefined();
 	});
 
 	it("reads nothing of a chunked body until a handler asks for it", async () => {
@@ -125,6 +152,12 @@ describe("request body limit", () => {
 		const parsing = readBody(small.event as never);
 		small.req.end(Buffer.from('{"a":1}'));
 		await expect(parsing).resolves.toEqual({ a: 1 });
+
+		const declared = requestTo("/api/entry/create", { "content-length": "7", "content-type": "application/json" });
+		await bodyLimit(declared.event);
+		const parsingDeclared = readBody(declared.event as never);
+		declared.req.end(Buffer.from('{"b":2}'));
+		await expect(parsingDeclared).resolves.toEqual({ b: 2 });
 
 		const large = requestTo("/api/auth/login", { "transfer-encoding": "chunked", "content-type": "application/json" });
 		await bodyLimit(large.event);

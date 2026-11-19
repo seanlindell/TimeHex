@@ -9,7 +9,7 @@ import { maxRequestBodyBytes } from "../utils/bodyLimit";
 const PAYLOAD_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 // h3 (1.x) keeps the promise of a request's raw body under this registry
-// symbol and reuses it when a handler reads the body, so a chunked body read
+// symbol and reuses it when a handler reads the body, so a body read
 // here under the cap is read only once.
 const RAW_BODY = Symbol.for("h3RawBody");
 
@@ -76,23 +76,27 @@ export default defineEventHandler(async (event) => {
 	const req = event.node.req as RequestWithRawBody;
 	const limit = maxRequestBodyBytes(event.path);
 
-	// A declared length is checked without reading anything; Node's parser
-	// never delivers more than it, so nothing further is needed.
+	// A declared length over the cap is refused without reading anything.
+	// One within it still goes through the capped reader below: Node never
+	// delivers more than the declared bytes, but h3's own reader keeps every
+	// fragment they arrive in, so a body sent a byte at a time would hold far
+	// more memory than its length.
 	const declared = req.headers["content-length"];
 	if (declared !== undefined) {
 		const length = Number(declared);
 		if (!Number.isFinite(length) || length > limit) tooLarge(event, limit);
-		return;
+		// h3 reads an empty declared body as no body at all; leave that to it.
+		if (length === 0) return;
 	}
+	// Otherwise only a chunked body has anything to read.
+	else if (!/\bchunked\b/i.test(String(req.headers["transfer-encoding"] ?? ""))) return;
 
-	// A chunked body declares nothing, so it has to be counted as it arrives.
-	// Not here, though: reading it now would make every chunked request wait
-	// for, and hold, its upload before routing and authorization, which reject
-	// most bad requests without reading any body at all. Instead h3 is handed
-	// a body that is read, under the cap, the first time a handler asks for it.
-	if (!/\bchunked\b/i.test(String(req.headers["transfer-encoding"] ?? ""))) return;
 	if (req[RAW_BODY] !== undefined) return;
 
+	// Not read here, though: reading now would make every request wait for,
+	// and hold, its upload before routing and authorization, which reject most
+	// bad requests without reading any body at all. Instead h3 is handed a
+	// body that is read, under the cap, the first time a handler asks for it.
 	let pending: Promise<Buffer> | undefined;
 	Object.defineProperty(req, RAW_BODY, {
 		configurable: true,

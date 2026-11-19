@@ -75,6 +75,7 @@ export function mockDayRecordRepository(): IDayRecordRepository {
 		deleteDayRecordGoalInstances: vi.fn(),
 		deleteDayRecordGoalInstancesByUserId: vi.fn(),
 		deleteDayRecordsByUserId: vi.fn(),
+		deleteDayRecordsBetween: vi.fn(),
 	};
 }
 
@@ -318,6 +319,7 @@ export function mockDayRecordService(): IDayRecordService {
 	return {
 		getDayRecord: vi.fn(),
 		getDayRecordsForRange: vi.fn(),
+		invalidateDayRecords: vi.fn(),
 	};
 }
 

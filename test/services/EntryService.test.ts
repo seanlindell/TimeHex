@@ -439,6 +439,35 @@ describe("EntryService", () => {
 			expect(tagRepository.deleteEntryTagsByEntryId).not.toHaveBeenCalled();
 		});
 
+		// A legacy entry can span years; recomputing each of its days, in both
+		// intervals, could outlast the request after the edit has committed.
+		it("drops the cached days of an over-cap entry in bulk rather than recomputing each", async () => {
+			const day = 86400;
+			const start = T0 - 400 * day;
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: start, end_time: T0 - 300 * day }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+			vi.mocked(entryRepository.updateEntry).mockResolvedValue({ start_time: start + 200 * day, end_time: T0 - 100 * day });
+
+			expect(await service.editEntry(7, { id: 1, startTime: start + 200 * day, endTime: T0 - 100 * day, newTags: [] })).toBe(true);
+
+			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
+			const date = (epoch: number, zone: string) => DateTime.fromSeconds(epoch, { zone }).toISODate();
+			expect(vi.mocked(dayRecordService.invalidateDayRecords).mock.calls).toEqual([
+				[7, date(start, "UTC-12"), date(T0 - 300 * day, "UTC+14")],
+				[7, date(start + 200 * day, "UTC-12"), date(T0 - 100 * day, "UTC+14")],
+			]);
+		});
+
+		it("still recomputes the days of an entry within the cap as part of the edit", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+
+			expect(await service.editEntry(7, { id: 1, startTime: T0 + 10, endTime: T0 + 200, newTags: [] })).toBe(true);
+
+			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
+			expect(dayRecordService.invalidateDayRecords).not.toHaveBeenCalled();
+		});
+
 		// A bucket edit leaves the times out; if another edit moved the entry
 		// in between, the bucket now counts on the days it was moved to.
 		it("refreshes the days the entry holds after the write, not only those it was read with", async () => {
