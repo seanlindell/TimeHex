@@ -402,6 +402,20 @@ describe("EntryService", () => {
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
 		});
 
+		// A timer left running is banked whole when it stops, so entries longer
+		// than the cap exist. Their times can still be corrected, as long as the
+		// entry does not get longer.
+		it("lets an entry already longer than the cap be moved or shortened, but not lengthened", async () => {
+			const start = T0 - 40 * 86400;
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: start, end_time: T0 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+
+			expect(await service.editEntry(7, { id: 1, startTime: start + 86400, newTags: [] })).toBe(true);
+			expect(await service.editEntry(7, { id: 1, startTime: start - 3600, endTime: T0 - 3600, newTags: [] })).toBe(true);
+			expect(await service.editEntry(7, { id: 1, startTime: start - 60, newTags: [] })).toBe(false);
+			expect(entryRepository.updateEntry).toHaveBeenCalledTimes(2);
+		});
+
 		it("still edits the description of an entry stored before the bounds existed", async () => {
 			// A 40-day banked timer from 1999: out of bounds, but its times stay put.
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(

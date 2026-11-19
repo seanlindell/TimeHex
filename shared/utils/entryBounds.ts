@@ -21,16 +21,39 @@ export const MAX_ENTRY_END_AHEAD_SECONDS = 7 * 24 * 60 * 60;
 /**
  * Why `[start, end)` cannot be stored as an entry, or null when it can.
  * Takes `unknown` because the values come from a request body.
+ * `longestAllowed` is the length cap, normally `MAX_ENTRY_DURATION_SECONDS`;
+ * an edit passes `editableDuration` of the stored entry.
  */
-export function entryIntervalProblem(start: unknown, end: unknown, nowSeconds: number): string | null {
+export function entryIntervalProblem(
+	start: unknown,
+	end: unknown,
+	nowSeconds: number,
+	longestAllowed: number = MAX_ENTRY_DURATION_SECONDS,
+): string | null {
 	if (typeof start !== "number" || typeof end !== "number" || !Number.isFinite(start) || !Number.isFinite(end)) {
 		return "Start and end must be timestamps";
 	}
 	if (!(start < end)) return "Start time must be before end time";
 	if (start < EARLIEST_ENTRY_TIME) return "Entries cannot start before the year 2000";
 	if (end > nowSeconds + MAX_ENTRY_END_AHEAD_SECONDS) return "Entries cannot end more than 7 days from now";
-	if (end - start > MAX_ENTRY_DURATION_SECONDS) return "An entry cannot be longer than 31 days";
+	if (end - start > longestAllowed) {
+		return longestAllowed > MAX_ENTRY_DURATION_SECONDS
+			? "An entry longer than 31 days can be shortened, not lengthened"
+			: "An entry cannot be longer than 31 days";
+	}
 	return null;
+}
+
+/**
+ * The longest an edit may make a stored entry: 31 days, or the entry's own
+ * length when it is already longer. A timer left running is banked whole
+ * when it stops, however long it ran, so such entries exist; the cap must not
+ * stop their times being corrected, only them growing. The refresh work an
+ * edit causes is proportional to the span, which then never exceeds what is
+ * already stored.
+ */
+export function editableDuration(storedStart: number, storedEnd: number): number {
+	return Math.max(MAX_ENTRY_DURATION_SECONDS, storedEnd - storedStart);
 }
 
 /**

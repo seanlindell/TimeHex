@@ -51,7 +51,7 @@ import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
-import { entryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -119,7 +119,12 @@ function validate(state: Partial<Schema>): FormError[] {
 	const moved = loadedTimes.value == null
 		|| state.startTime !== loadedTimes.value.startTime
 		|| state.endTime !== loadedTimes.value.endTime;
-	const problem = moved ? entryIntervalProblem(state.startTime, state.endTime, Math.floor(Date.now() / 1000)) : null;
+	const longestAllowed = loadedTimes.value == null
+		? undefined
+		: editableDuration(loadedTimes.value.startTime, loadedTimes.value.endTime);
+	const problem = moved
+		? entryIntervalProblem(state.startTime, state.endTime, Math.floor(Date.now() / 1000), longestAllowed)
+		: null;
 	return problem == null ? [] : [{ name: "endTime", message: problem }];
 }
 

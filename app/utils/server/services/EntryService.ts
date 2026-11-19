@@ -15,7 +15,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import getDaysAcrossTimezones from "../../getPotentiallyAffectedDays";
-import { entryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 interface EntryServiceDependencies {
   entryRepository: IEntryRepository;
@@ -248,10 +248,15 @@ export class EntryService implements IEntryService {
 
         // The time bounds `createEntry` enforces, when this edit moves the
         // entry. An edit that keeps its times (say, of the description) still
-        // works on an entry stored before the bounds existed, such as a long
-        // forgotten timer.
+        // works on an entry stored before the bounds existed, and one already
+        // longer than the cap, such as a long forgotten timer, may still be
+        // moved or shortened, just not lengthened (`editableDuration`).
         const timesChanged = resolvedStartTime !== entry.start_time || resolvedEndTime !== entry.end_time;
-        if (timesChanged && entryIntervalProblem(resolvedStartTime, resolvedEndTime, Math.floor(Date.now() / 1000)) != null) {
+        const longestAllowed = editableDuration(entry.start_time, entry.end_time);
+        if (
+            timesChanged
+            && entryIntervalProblem(resolvedStartTime, resolvedEndTime, Math.floor(Date.now() / 1000), longestAllowed) != null
+        ) {
             return false;
         }
 
