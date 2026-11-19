@@ -31,8 +31,12 @@ export const RECENT_SIGN_IN_MS = 10 * 60 * 1000;
 export const SIGN_IN_CLOCK_SKEW_MS = 30 * 1000;
 
 export const EMAIL_CHANGE_NEEDS_PASSWORD = "Enter your current password to change your email address";
+// States the requirement only. Whether signing out and back in is safe
+// depends on which sign-in providers this server has enabled, which the
+// settings page knows and words its own advice by; an account whose provider
+// is off must not be told to sign out.
 export const EMAIL_CHANGE_NEEDS_RECENT_SIGN_IN =
-    "To change the email of an account without a password, sign out, sign in again, and change it within 10 minutes";
+    "Changing the email of an account without a password needs a sign-in from the last 10 minutes";
 export const ACCOUNT_CHANGED_WHILE_SAVING =
     "Your email or password changed while these settings were being saved. Reload the page and try again";
 
