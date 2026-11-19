@@ -111,6 +111,14 @@ describe("SettingsService", () => {
 		});
 	});
 
+	describe("isEmailChange", () => {
+		it("compares the trimmed address with the stored one", async () => {
+			expect(await service.isEmailChange(7, " sean@example.com ")).toBe(false);
+			expect(await service.isEmailChange(7, "new@example.com")).toBe(true);
+			expect(await service.isEmailChange(7, undefined)).toBe(false);
+		});
+	});
+
 	describe("updateUserSettings", () => {
 		const input = {
 			username: "sean2",

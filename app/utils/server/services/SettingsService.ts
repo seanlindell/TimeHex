@@ -185,6 +185,12 @@ export class SettingsService implements ISettingsService {
         return recent ? null : EMAIL_CHANGE_NEEDS_RECENT_SIGN_IN;
     }
 
+    async isEmailChange(userId: number, email: unknown): Promise<boolean> {
+        if (typeof email !== "string") return false;
+        const account = await this.userRepository.getUserById(userId);
+        return account != null && account.email !== email.trim();
+    }
+
     async getUserTimezone(userId: number): Promise<UserTimezoneView | null> {
         const timezone = await this.settingsRepository.getUserTimezone(userId);
         if (timezone == null) return null;

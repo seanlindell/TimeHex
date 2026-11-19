@@ -42,6 +42,7 @@ describe("POST /api/user/settings", () => {
 	};
 	let services: Record<string, unknown>;
 	let updateUserSettings: ReturnType<typeof vi.fn>;
+	let isEmailChange: ReturnType<typeof vi.fn>;
 
 	const eventWith = (headers: Record<string, string>) => ({
 		method: "POST",
@@ -52,6 +53,8 @@ describe("POST /api/user/settings", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		updateUserSettings = vi.fn().mockResolvedValue({ Success: true, Message: "ok", MarkEmailVerified: true });
+		// Stored address victim@example.com: anything else is a change.
+		isEmailChange = vi.fn(async (_userId: number, email: unknown) => email !== "victim@example.com");
 		consume.mockResolvedValue({ Allowed: true, RetryAfterSeconds: 0 });
 		services = {
 			apiKeyService: {
@@ -69,7 +72,7 @@ describe("POST /api/user/settings", () => {
 				getUserById: vi.fn().mockResolvedValue({ Id: 7, Password: "stored-hash" }),
 			},
 			rateLimitService: { consume },
-			settingsService: { updateUserSettings },
+			settingsService: { updateUserSettings, isEmailChange },
 		};
 		readBody.mockResolvedValue(body);
 	});
@@ -85,17 +88,18 @@ describe("POST /api/user/settings", () => {
 	});
 
 	it("refreshes the profile in an existing browser session, keeping its sign-in time", async () => {
-		const signedInAt = "2026-11-17T06:00:00.000Z";
+		const signedInAt = Date.parse("2026-11-17T06:00:00.000Z");
 		requireUserSession.mockResolvedValue({
 			user: { id: 7, username: "victim", email: "victim@example.com", emailVerified: true },
-			loggedInAt: signedInAt,
+			loggedInAt: "2026-11-17T06:00:00.000Z",
+			signedInAt,
 		});
 
 		await settingsHandler(eventWith({}));
 
 		expect(updateUserSettings.mock.calls[0]![2]).toEqual({
 			VerifiedPasswordHash: null,
-			BrowserSignedInAt: Date.parse(signedInAt),
+			BrowserSignedInAt: signedInAt,
 		});
 		expect(setUserSession).toHaveBeenCalledTimes(1);
 		const written = setUserSession.mock.calls[0]![1] as Record<string, unknown>;
@@ -114,6 +118,31 @@ describe("POST /api/user/settings", () => {
 		expect(verifyPassword).toHaveBeenCalledWith("stored-hash", "hunter2");
 		// The hash it matched, so the save can insist the account still has it.
 		expect(updateUserSettings.mock.calls[0]![2]).toEqual({ VerifiedPasswordHash: "stored-hash", BrowserSignedInAt: null });
+	});
+
+	// Earlier releases rewrote `loggedInAt` on every settings save, so it does
+	// not say when the session signed in. Only the sign-in handlers write
+	// `signedInAt`; a session without it must sign in again.
+	it("does not take a legacy loggedInAt as the sign-in time", async () => {
+		requireUserSession.mockResolvedValue({
+			user: { id: 7, username: "victim", email: "victim@example.com", emailVerified: true },
+			loggedInAt: new Date().toISOString(),
+		});
+
+		await settingsHandler(eventWith({}));
+
+		expect(updateUserSettings.mock.calls[0]![2]).toEqual({ VerifiedPasswordHash: null, BrowserSignedInAt: null });
+	});
+
+	it("spends no password attempt on a save that keeps the email", async () => {
+		readBody.mockResolvedValue({ ...body, currentPassword: "hunter2" });
+		consume.mockResolvedValue({ Allowed: false, RetryAfterSeconds: 60 });
+
+		const result = await settingsHandler(eventWith({ Authorization: "key" }));
+
+		expect(consume).not.toHaveBeenCalled();
+		expect(verifyPassword).not.toHaveBeenCalled();
+		expect(result.Success).toBe(true);
 	});
 
 	it("stops checking passwords once the per-account limit is spent", async () => {

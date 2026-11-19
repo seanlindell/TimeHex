@@ -69,6 +69,13 @@ export interface ISettingsService {
     credentials: SettingsCredentials,
   ): Promise<SettingsUpdateResult>;
 
+  /**
+   * Whether saving `email` would change the account's stored address, the one
+   * change that needs a password. Lets the endpoint skip the rate-limited
+   * password check on every other save.
+   */
+  isEmailChange(userId: number, email: unknown): Promise<boolean>;
+
   getUserTimezone(userId: number): Promise<UserTimezoneView | null>;
 
   updateTimezoneByName(userId: number, username: string, timezoneName: string): Promise<TimezoneUpdateResult>;

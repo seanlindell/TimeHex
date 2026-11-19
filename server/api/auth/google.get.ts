@@ -90,6 +90,8 @@ export default defineOAuthGoogleEventHandler({
           userId: loginOutcome.UserId,
         },
         loggedInAt: new Date(),
+        // Only sign-in writes this (`authorizeRequestDetailed`); nothing else may refresh it.
+        signedInAt: Date.now(),
         loggedIn: true,
       },
       {

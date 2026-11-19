@@ -10,7 +10,8 @@ export default defineEventHandler(async (event) => {
 	// Checking a password is crypto, which stays in the endpoint; whether this
 	// save needs one (only an email change does) is the service's decision.
 	let verifiedPasswordHash: string | null = null;
-	if (typeof currentPassword === "string" && currentPassword.length > 0) {
+	const settingsService = resolve(event, "settingsService");
+	if (typeof currentPassword === "string" && currentPassword.length > 0 && await settingsService.isEmailChange(user.id, email)) {
 		const rateLimitService = resolve(event, "rateLimitService");
 		const limit = await rateLimitService.consume("emailChangePassword", String(user.id), getClientIp(event));
 		if (!limit.Allowed) {
@@ -22,8 +23,6 @@ export default defineEventHandler(async (event) => {
 			verifiedPasswordHash = account.Password;
 		}
 	}
-
-	const settingsService = resolve(event, "settingsService");
 
 	const result = await settingsService.updateUserSettings(
 		{ id: user.id, username: user.username, email: user.email, emailVerified: user.emailVerified },

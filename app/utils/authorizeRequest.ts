@@ -93,5 +93,9 @@ export async function authorizeRequestDetailed(event: H3Event): Promise<Authoriz
 	// already signed in.
 	await assertAccountNotSuspended(event, user.id);
 
-	return { user, via: "session", signedInAt: parseSignedInAt(session.loggedInAt) };
+	// `signedInAt`, written only by the sign-in handlers. Not `loggedInAt`:
+	// earlier releases rewrote that on every settings save, so on a session
+	// from before this field it does not say when anyone last signed in. Such
+	// a session reads as not recent, and its owner signs in again.
+	return { user, via: "session", signedInAt: parseSignedInAt(session.signedInAt) };
 }
