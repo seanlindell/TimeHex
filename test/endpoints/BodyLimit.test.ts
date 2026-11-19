@@ -86,6 +86,20 @@ describe("request body limit", () => {
 		expect(body.buffer).not.toBe(backing.buffer);
 	});
 
+	// The buffer a handler's body keeps alive while it runs: no bigger than
+	// the declared length, and nothing at all before the first fragment.
+	it("sizes the buffer to a small declared length rather than a fixed start", async () => {
+		const { event, req } = requestTo("/api/entry/create", { "content-length": "7" });
+		await bodyLimit(event);
+		const reading = req[RAW_BODY]!;
+		req.write(Buffer.from('{"a"'));
+		req.end(Buffer.from(":1}"));
+
+		const body = await reading;
+		expect(body.toString()).toBe('{"a":1}');
+		expect(body.buffer.byteLength).toBeLessThanOrEqual(7);
+	});
+
 	it("leaves an empty declared body to h3, which reads it as no body", async () => {
 		const { event, req } = requestTo("/api/entry/create", { "content-length": "0", "content-type": "application/json" });
 

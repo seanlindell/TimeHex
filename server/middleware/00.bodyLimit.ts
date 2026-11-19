@@ -25,7 +25,7 @@ function tooLarge(event: H3Event, limit: number): never {
 	});
 }
 
-/** Where a capped read starts; it grows by doubling, never past the cap. */
+/** Where a read of unknown length starts; it grows by doubling, never past the cap. */
 const INITIAL_BODY_BUFFER_BYTES = 16 * 1024;
 
 /**
@@ -34,10 +34,14 @@ const INITIAL_BODY_BUFFER_BYTES = 16 * 1024;
  * a fragment is a slice that pins the socket read it came from, so keeping
  * thousands of tiny ones (a deliberately fragmented upload) would hold far
  * more memory than the cap. This way the memory held is at most `limit`.
+ *
+ * `expected` is a declared length, already checked against the cap: the
+ * buffer is then exactly that size, so a small request holds no more than
+ * it sent. Without one, nothing is allocated before the first fragment.
  */
-function readCapped(req: IncomingMessage, limit: number): Promise<Buffer | null> {
+function readCapped(req: IncomingMessage, limit: number, expected?: number): Promise<Buffer | null> {
 	return new Promise((resolve, reject) => {
-		let body = Buffer.allocUnsafe(Math.min(INITIAL_BODY_BUFFER_BYTES, limit));
+		let body = Buffer.alloc(0);
 		let size = 0;
 		const cleanup = () => {
 			req.off("data", onData);
@@ -51,7 +55,10 @@ function readCapped(req: IncomingMessage, limit: number): Promise<Buffer | null>
 				return;
 			}
 			if (size + chunk.length > body.length) {
-				const grown = Buffer.allocUnsafe(Math.min(limit, Math.max(body.length * 2, size + chunk.length)));
+				const wanted = body.length === 0 ? (expected ?? INITIAL_BODY_BUFFER_BYTES) : body.length * 2;
+				// Its own memory, not a slice of Node's shared pool for small
+				// buffers, which a small body would otherwise keep alive whole.
+				const grown = Buffer.allocUnsafeSlow(Math.min(limit, Math.max(wanted, size + chunk.length)));
 				body.copy(grown, 0, 0, size);
 				body = grown;
 			}
@@ -82,8 +89,9 @@ export default defineEventHandler(async (event) => {
 	// fragment they arrive in, so a body sent a byte at a time would hold far
 	// more memory than its length.
 	const declared = req.headers["content-length"];
+	let length: number | undefined;
 	if (declared !== undefined) {
-		const length = Number(declared);
+		length = Number(declared);
 		if (!Number.isFinite(length) || length > limit) tooLarge(event, limit);
 		// h3 reads an empty declared body as no body at all; leave that to it.
 		if (length === 0) return;
@@ -102,7 +110,7 @@ export default defineEventHandler(async (event) => {
 		configurable: true,
 		enumerable: false,
 		get() {
-			pending ??= readCapped(req, limit).then((body) => body ?? tooLarge(event, limit));
+			pending ??= readCapped(req, limit, length).then((body) => body ?? tooLarge(event, limit));
 			return pending;
 		},
 		set(value: Promise<Buffer>) {
