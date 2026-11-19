@@ -106,6 +106,23 @@ describe("POST /api/user/settings", () => {
 		expect(written).toEqual({
 			user: { id: 7, username: "victim", email: "victim@example.com", emailVerified: true },
 		});
+		// A browser-session cookie stays one.
+		expect(setUserSession.mock.calls[0]![2]).toBeUndefined();
+	});
+
+	// The cookie's lifetime is not session data, so `setUserSession` alone
+	// would rewrite a Remember Me or provider sign-in as a cookie that ends
+	// with the browser.
+	it("keeps the lifetime the session cookie was issued with", async () => {
+		requireUserSession.mockResolvedValue({
+			user: { id: 7, username: "victim", email: "victim@example.com", emailVerified: true },
+			signedInAt: Date.now(),
+			sessionMaxAge: 60 * 60 * 24 * 365,
+		});
+
+		await settingsHandler(eventWith({}));
+
+		expect(setUserSession.mock.calls[0]![2]).toEqual({ maxAge: 60 * 60 * 24 * 365 });
 	});
 
 	it("checks a submitted current password against the stored hash, rate-limited per account", async () => {

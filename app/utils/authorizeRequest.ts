@@ -46,7 +46,18 @@ export type AuthorizedRequest = {
 	via: "session" | "apiKey";
 	/** Epoch ms the session signed in; null for an API key or a session that does not say. */
 	signedInAt: number | null;
+	/**
+	 * Seconds the session cookie was issued for at sign-in (`sessionMaxAge`);
+	 * null for an API key, a browser-session cookie, or a session from before
+	 * the field. A handler that rewrites the cookie passes it back, or the
+	 * rewrite turns a persistent sign-in into one that ends with the browser.
+	 */
+	sessionMaxAge: number | null;
 };
+
+function parseSessionMaxAge(value: unknown): number | null {
+	return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
 
 function parseSignedInAt(value: unknown): number | null {
 	if (!(typeof value === "string" || typeof value === "number" || value instanceof Date)) return null;
@@ -80,6 +91,7 @@ export async function authorizeRequestDetailed(event: H3Event): Promise<Authoriz
 				user: { id: auth.id, username: auth.name, email: auth.email, emailVerified: auth.emailVerified },
 				via: "apiKey",
 				signedInAt: null,
+				sessionMaxAge: null,
 			};
 		}
 	}
@@ -97,5 +109,10 @@ export async function authorizeRequestDetailed(event: H3Event): Promise<Authoriz
 	// earlier releases rewrote that on every settings save, so on a session
 	// from before this field it does not say when anyone last signed in. Such
 	// a session reads as not recent, and its owner signs in again.
-	return { user, via: "session", signedInAt: parseSignedInAt(session.signedInAt) };
+	return {
+		user,
+		via: "session",
+		signedInAt: parseSignedInAt(session.signedInAt),
+		sessionMaxAge: parseSessionMaxAge(session.sessionMaxAge),
+	};
 }

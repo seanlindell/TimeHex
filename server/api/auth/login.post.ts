@@ -52,6 +52,8 @@ export default defineEventHandler(async (event) => {
 			loggedInAt: new Date(),
 			// Only sign-in writes this (`authorizeRequestDetailed`); nothing else may refresh it.
 			signedInAt: Date.now(),
+			// The lifetime, so a later rewrite of the cookie can keep it.
+			sessionMaxAge: rememberMe ? 60 * 60 * 24 * 365 : null,
 			loggedIn: true,
 		},
 		{

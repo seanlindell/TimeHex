@@ -92,6 +92,8 @@ export default defineOAuthGoogleEventHandler({
         loggedInAt: new Date(),
         // Only sign-in writes this (`authorizeRequestDetailed`); nothing else may refresh it.
         signedInAt: Date.now(),
+        // The lifetime below, so a later rewrite of the cookie can keep it.
+        sessionMaxAge: 60 * 60 * 24 * 100,
         loggedIn: true,
       },
       {

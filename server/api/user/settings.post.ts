@@ -2,7 +2,7 @@ import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 export default defineEventHandler(async (event) => {
-	const { user, via, signedInAt } = await authorizeRequestDetailed(event);
+	const { user, via, signedInAt, sessionMaxAge } = await authorizeRequestDetailed(event);
 
 	const { username, email, currentPassword, timeZoneId, entryFillType, percentage_calculation_type, dayCompletionStyle } =
 		await readBody(event);
@@ -38,18 +38,25 @@ export default defineEventHandler(async (event) => {
 	// Refresh the profile the session cookie carries — for a browser session
 	// only. A request authorized by an API key must never leave with a session:
 	// the cookie would open the session-only routes (new API keys, provider
-	// links) that a key is kept out of. `setUserSession` merges, so the
-	// session's sign-in time and lifetime are kept.
+	// links) that a key is kept out of. `setUserSession` merges the data, so
+	// the sign-in time is kept; the cookie's lifetime is not data, and without
+	// it the rewritten cookie would end with the browser. Passing the one the
+	// session was issued with keeps its original expiry (h3 counts it from the
+	// session's creation, which the rewrite keeps).
 	if (result.Success && via === "session") {
-		await setUserSession(event, {
-			user: {
-				id: user.id,
-				// What the save left stored, not what was posted.
-				username: result.Username ?? username,
-				email: result.Email ?? String(email).trim(),
-				emailVerified: result.MarkEmailVerified,
+		await setUserSession(
+			event,
+			{
+				user: {
+					id: user.id,
+					// What the save left stored, not what was posted.
+					username: result.Username ?? username,
+					email: result.Email ?? String(email).trim(),
+					emailVerified: result.MarkEmailVerified,
+				},
 			},
-		});
+			sessionMaxAge == null ? undefined : { maxAge: sessionMaxAge },
+		);
 	}
 
 	return new ActionResult<null>(result.Success, result.Message, null);

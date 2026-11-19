@@ -33,6 +33,41 @@ test.describe("account settings", () => {
 		await page.waitForURL("**/dashboard");
 	});
 
+	// The cookie's lifetime is not session data: a save that rewrote the
+	// session without it turned a Remember Me sign-in into a cookie that
+	// ended with the browser.
+	test("saving settings keeps a Remember Me sign-in's cookie expiry", async ({ playwright, baseURL, extraHTTPHeaders, account }) => {
+		const context = await playwright.request.newContext({ baseURL, extraHTTPHeaders });
+		try {
+			const login = await context.post("/api/auth/login", {
+				data: { email: account.email, password: account.password, rememberMe: true },
+			});
+			expect((await login.json()).Success).toBe(true);
+			const sessionExpiry = async () =>
+				(await context.storageState()).cookies.find((cookie) => cookie.name === "nuxt-session")?.expires ?? -1;
+			const issued = await sessionExpiry();
+			expect(issued).toBeGreaterThan(Date.now() / 1000 + 300 * 86400);
+
+			const settings = await (await context.get("/api/user/settings")).json();
+			const save = await context.post("/api/user/settings", {
+				data: {
+					username: settings.Username,
+					email: settings.Email,
+					timeZoneId: settings.TimezoneId,
+					entryFillType: settings.EntryFillType,
+					dayCompletionStyle: settings.DayCompletionStyle,
+				},
+			});
+			expect((await save.json()).Success).toBe(true);
+
+			// Rewritten (the profile is re-sealed) with the same expiry, to
+			// the second the cookie carries.
+			expect(Math.abs((await sessionExpiry()) - issued)).toBeLessThanOrEqual(1);
+		} finally {
+			await context.dispose();
+		}
+	});
+
 	// The email is where password resets go, so changing it asks for the
 	// current password. Only the refusal is driven here: a successful change
 	// would move the worker's shared account to another address.
