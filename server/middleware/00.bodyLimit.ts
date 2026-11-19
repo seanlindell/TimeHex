@@ -25,10 +25,19 @@ function tooLarge(event: H3Event, limit: number): never {
 	});
 }
 
-/** The body, or null once it passes `limit` (the rest is then left unread). */
+/** Where a capped read starts; it grows by doubling, never past the cap. */
+const INITIAL_BODY_BUFFER_BYTES = 16 * 1024;
+
+/**
+ * The body, or null once it passes `limit` (the rest is then left unread).
+ * Each fragment is copied into one buffer as it arrives rather than kept:
+ * a fragment is a slice that pins the socket read it came from, so keeping
+ * thousands of tiny ones (a deliberately fragmented upload) would hold far
+ * more memory than the cap. This way the memory held is at most `limit`.
+ */
 function readCapped(req: IncomingMessage, limit: number): Promise<Buffer | null> {
 	return new Promise((resolve, reject) => {
-		const chunks: Buffer[] = [];
+		let body = Buffer.allocUnsafe(Math.min(INITIAL_BODY_BUFFER_BYTES, limit));
 		let size = 0;
 		const cleanup = () => {
 			req.off("data", onData);
@@ -36,17 +45,22 @@ function readCapped(req: IncomingMessage, limit: number): Promise<Buffer | null>
 			req.off("error", onError);
 		};
 		function onData(chunk: Buffer) {
-			size += chunk.length;
-			if (size > limit) {
+			if (size + chunk.length > limit) {
 				cleanup();
 				resolve(null);
 				return;
 			}
-			chunks.push(chunk);
+			if (size + chunk.length > body.length) {
+				const grown = Buffer.allocUnsafe(Math.min(limit, Math.max(body.length * 2, size + chunk.length)));
+				body.copy(grown, 0, 0, size);
+				body = grown;
+			}
+			chunk.copy(body, size);
+			size += chunk.length;
 		}
 		function onEnd() {
 			cleanup();
-			resolve(Buffer.concat(chunks));
+			resolve(body.subarray(0, size));
 		}
 		function onError(error: Error) {
 			cleanup();

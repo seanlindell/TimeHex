@@ -101,6 +101,24 @@ describe("request body limit", () => {
 		expect(req[RAW_BODY]).toBe(first);
 	});
 
+	// A fragment is a slice pinning the socket read it came from; keeping
+	// thousands of tiny ones would hold far more memory than the cap.
+	it("copies a fragmented body into one buffer that holds none of the fragments", async () => {
+		const { event, req } = requestTo("/api/entry/create", { "transfer-encoding": "chunked" });
+		await bodyLimit(event);
+		const reading = req[RAW_BODY]!;
+
+		const backing = Buffer.alloc(64 * 1024, "x");
+		for (let i = 0; i < 40 * 1024; i++) req.write(backing.subarray(i, i + 1));
+		req.end();
+
+		const body = await reading;
+		expect(body.length).toBe(40 * 1024);
+		expect(body.every((byte) => byte === "x".charCodeAt(0))).toBe(true);
+		// Its own memory, not a view onto the socket's.
+		expect(body.buffer).not.toBe(backing.buffer);
+	});
+
 	it("works with h3's own body reader", async () => {
 		const small = requestTo("/api/entry/create", { "transfer-encoding": "chunked", "content-type": "application/json" });
 		await bodyLimit(small.event);
