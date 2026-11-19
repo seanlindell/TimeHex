@@ -71,12 +71,24 @@ export default defineEventHandler(async (event) => {
 		return;
 	}
 
-	// A chunked body declares nothing, so count it as it arrives and hand the
-	// result to h3 for the handler.
+	// A chunked body declares nothing, so it has to be counted as it arrives.
+	// Not here, though: reading it now would make every chunked request wait
+	// for, and hold, its upload before routing and authorization, which reject
+	// most bad requests without reading any body at all. Instead h3 is handed
+	// a body that is read, under the cap, the first time a handler asks for it.
 	if (!/\bchunked\b/i.test(String(req.headers["transfer-encoding"] ?? ""))) return;
 	if (req[RAW_BODY] !== undefined) return;
 
-	const body = await readCapped(req, limit);
-	if (body == null) tooLarge(event, limit);
-	req[RAW_BODY] = Promise.resolve(body);
+	let pending: Promise<Buffer> | undefined;
+	Object.defineProperty(req, RAW_BODY, {
+		configurable: true,
+		enumerable: false,
+		get() {
+			pending ??= readCapped(req, limit).then((body) => body ?? tooLarge(event, limit));
+			return pending;
+		},
+		set(value: Promise<Buffer>) {
+			Object.defineProperty(req, RAW_BODY, { value, writable: true, configurable: true, enumerable: false });
+		},
+	});
 });

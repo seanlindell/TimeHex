@@ -1,4 +1,5 @@
 import { PassThrough } from "node:stream";
+import { readBody } from "h3";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	DEFAULT_MAX_BODY_BYTES,
@@ -67,24 +68,51 @@ describe("request body limit", () => {
 		expect(req[RAW_BODY]).toBeUndefined();
 	});
 
-	it("counts a chunked body as it arrives and refuses it once it passes the cap", async () => {
-		const { event, req } = requestTo("/api/auth/login", { "transfer-encoding": "chunked" });
+	it("reads nothing of a chunked body until a handler asks for it", async () => {
+		const { event, req } = requestTo("/api/entry/create", { "transfer-encoding": "chunked" });
+		const read = vi.spyOn(req, "on");
 
-		const checking = bodyLimit(event);
+		// A route that refuses the request first (no session, say) never pays
+		// for the upload.
+		await expect(bodyLimit(event)).resolves.toBeUndefined();
+		expect(read).not.toHaveBeenCalled();
+	});
+
+	it("counts a chunked body as the handler reads it and refuses it once it passes the cap", async () => {
+		const { event, req } = requestTo("/api/auth/login", { "transfer-encoding": "chunked" });
+		await bodyLimit(event);
+
+		const reading = req[RAW_BODY]!;
 		req.write(Buffer.alloc(UNAUTHENTICATED_MAX_BODY_BYTES));
 		req.write(Buffer.alloc(1));
 
-		await expect(checking).rejects.toMatchObject({ statusCode: 413 });
+		await expect(reading).rejects.toMatchObject({ statusCode: 413, data: { code: "body_too_large" } });
+		expect(setResponseHeader).toHaveBeenCalledWith(event, "Connection", "close");
 	});
 
-	it("hands a chunked body within the cap to h3, so the handler reads it once", async () => {
+	it("hands a chunked body within the cap to h3, read once however often it is asked for", async () => {
 		const { event, req } = requestTo("/api/entry/create", { "transfer-encoding": "chunked" });
+		await bodyLimit(event);
 
-		const checking = bodyLimit(event);
+		const first = req[RAW_BODY]!;
 		req.end(Buffer.from('{"a":1}'));
-		await checking;
 
-		expect((await req[RAW_BODY]!).toString()).toBe('{"a":1}');
+		expect((await first).toString()).toBe('{"a":1}');
+		expect(req[RAW_BODY]).toBe(first);
+	});
+
+	it("works with h3's own body reader", async () => {
+		const small = requestTo("/api/entry/create", { "transfer-encoding": "chunked", "content-type": "application/json" });
+		await bodyLimit(small.event);
+		const parsing = readBody(small.event as never);
+		small.req.end(Buffer.from('{"a":1}'));
+		await expect(parsing).resolves.toEqual({ a: 1 });
+
+		const large = requestTo("/api/auth/login", { "transfer-encoding": "chunked", "content-type": "application/json" });
+		await bodyLimit(large.event);
+		const refusing = readBody(large.event as never);
+		large.req.write(Buffer.alloc(UNAUTHENTICATED_MAX_BODY_BYTES + 1));
+		await expect(refusing).rejects.toMatchObject({ statusCode: 413 });
 	});
 
 	it("leaves requests without a body alone", async () => {
