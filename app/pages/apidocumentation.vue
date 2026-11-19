@@ -65,7 +65,9 @@
 				<code :class="codeClass">body_too_large</code> and the cap in
 				<code :class="codeClass">data.maxBytes</code>. It is not an
 				<code :class="codeClass">ActionResult</code>: nothing was attempted, so send the data in smaller
-				requests rather than retrying.
+				requests rather than retrying. A body sent with a <code :class="codeClass">Content-Length</code> is
+				refused before the endpoint runs; a chunked body is measured as the endpoint reads it, so an endpoint
+				that takes no body (<code :class="codeClass">flow/stop</code>, say) ignores one.
 			</p>
 			<pre :class="preClass">{{ bodyTooLargeShape }}</pre>
 			<p class="text-sm text-gray-500 dark:text-gray-400">

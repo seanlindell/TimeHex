@@ -168,7 +168,7 @@ const COMMON_COMPONENTS: OpenApiComponents = {
 		},
 		BodyTooLarge: {
 			description:
-				"The request body is over 1 MiB, so the endpoint never saw it (`data.code` is `body_too_large`, `data.maxBytes` the cap). Not an ActionResult: nothing was attempted.",
+				"The request body is over 1 MiB (`data.code` is `body_too_large`, `data.maxBytes` the cap). Not an ActionResult: nothing was attempted. A body that declares its length is refused before the endpoint runs; a chunked body is measured as the endpoint reads it, so an endpoint that takes no body ignores one.",
 		},
 	},
 };
