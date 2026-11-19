@@ -264,5 +264,18 @@ describe("buildPublicApiSpec", () => {
 		expect(spec.paths["/api/a"]?.get?.responses?.["401"]).toEqual({
 			$ref: "#/components/responses/Unauthorized",
 		});
+		// A GET has no body for the cap to refuse.
+		expect(spec.paths["/api/a"]?.get?.responses).not.toHaveProperty("413");
+	});
+
+	it("declares the body cap's 413 on every operation that takes a body", () => {
+		const spec = buildPublicApiSpec([
+			{ route: "/api/c", method: "post", meta: { openAPI: { tags: ["Tags"], summary: "c" } } },
+		]);
+
+		expect(spec.paths["/api/c"]?.post?.responses?.["413"]).toEqual({
+			$ref: "#/components/responses/BodyTooLarge",
+		});
+		expect(spec.components.responses?.BodyTooLarge).toBeDefined();
 	});
 });
