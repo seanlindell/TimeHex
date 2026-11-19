@@ -254,7 +254,7 @@ describe("FlowService", () => {
 		// the cap must still take a description, bucket or tag change.
 		it("keeps an unchanged start on a timer running longer than an entry may last", async () => {
 			const longAgo = NOW_S - MAX_ENTRY_DURATION_SECONDS - 3600;
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 5, start_time: longAgo }));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 5, start_time: longAgo }));
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
 
 			expect(await service.replaceFlow(7, { timeBucketId: 10, description: "renamed", startTime: longAgo })).toBe(true);
@@ -263,7 +263,7 @@ describe("FlowService", () => {
 
 		it("still refuses moving such a timer's start", async () => {
 			const longAgo = NOW_S - MAX_ENTRY_DURATION_SECONDS - 3600;
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 5, start_time: longAgo }));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 5, start_time: longAgo }));
 
 			expect(await service.replaceFlow(7, { timeBucketId: 10, startTime: longAgo - 60 })).toBe(false);
 			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();

@@ -173,6 +173,49 @@ describe("FlowService", () => {
 			expect((await flowService.getCurrentFlow(user.id)).Tags).toEqual([ourTag]);
 		});
 
+		// A timer running longer than an entry may last keeps its stored start
+		// through an edit of its other fields, because the form resends it.
+		// Whether it is the stored start is decided under the flow's row lock:
+		// a split or switch that replaces the segment in between must not let
+		// the edit land on the new segment.
+		it("refuses an old unchanged start once a concurrent switch has replaced the segment", async () => {
+			const longAgo = Math.floor(Date.now() / 1000) - 40 * 24 * HOUR;
+			await createFlow(user.id, { bucketId, startTime: longAgo, description: "forgotten" });
+			const blocker = await openSeparateConnection();
+
+			let editing: Promise<boolean>;
+			try {
+				// The switch: holds the flow row and restarts it as a new segment.
+				await blocker.query("BEGIN");
+				await blocker.query(
+					`UPDATE time_flows SET start_time = $1, description = $2, time_bucket_id = $3 WHERE user_id = $4`,
+					[Math.floor(Date.now() / 1000), "new segment", otherBucketId, user.id],
+				);
+
+				editing = flowService.replaceFlow(user.id, { timeBucketId: bucketId, description: "renamed", startTime: longAgo });
+
+				await waitForBlockedStatement("time_flows");
+				await blocker.query("COMMIT");
+			}
+			finally {
+				await blocker.end();
+			}
+
+			expect(await editing).toBe(false);
+			expect((await flowService.getCurrentFlow(user.id)).Description).toBe("new segment");
+		});
+
+		it("still edits a long-running timer whose start is sent back unchanged", async () => {
+			const longAgo = Math.floor(Date.now() / 1000) - 40 * 24 * HOUR;
+			await createFlow(user.id, { bucketId, startTime: longAgo, description: "forgotten" });
+
+			expect(await flowService.replaceFlow(user.id, { timeBucketId: bucketId, description: "renamed", startTime: longAgo })).toBe(true);
+
+			const current = await flowService.getCurrentFlow(user.id);
+			expect(current.Description).toBe("renamed");
+			expect(current.StartTime).toBe(longAgo);
+		});
+
 		it("leaves the tags alone when the field is omitted", async () => {
 			const tagId = await createTag(user.id, { code: "T1" });
 			await flowService.newFlow(user.id, { timeBucketId: bucketId, newTags: [tagId] });

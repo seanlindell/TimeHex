@@ -204,14 +204,11 @@ export class FlowService implements IFlowService {
 
         // The adjust form resends the start it loaded with every edit, so a
         // timer running longer than the cap would refuse even a description
-        // change. A start equal to the stored one is no change: leave it out
-        // of the write rather than refuse it. Only a new start is bounded.
-        let startTime = input.startTime;
-        if (startTime != null && !isFlowStartAllowed(startTime, this.nowSeconds())) {
-            const currentFlow = await this.flowRepository.getCurrentFlow(userId);
-            if (currentFlow == null || currentFlow.start_time !== startTime) return false;
-            startTime = undefined;
-        }
+        // change. A start equal to the stored one is no change, so it is left
+        // out of the write rather than refused; only a new start is bounded.
+        // Whether it equals the stored one is decided inside the transaction,
+        // under the flow's row lock (below).
+        const startNeedsMatch = input.startTime != null && !isFlowStartAllowed(input.startTime, this.nowSeconds());
 
         const resolvedBucketId = await this.resolveOwnedBucketId(userId, input.timeBucketId, input.code);
         if (resolvedBucketId == null) return false;
@@ -224,10 +221,22 @@ export class FlowService implements IFlowService {
         if (!(await this.ownsAllTags(userId, newTags))) return false;
 
         return await this.transactionManager.run(async () => {
-            // No explicit lock here: this transition never reads the flow
+            // Usually no explicit lock: this transition never reads the flow
             // before writing it, so the update is itself the claim. A
             // concurrent transition holding the row makes this one wait, and it
             // then sees either the row that transition left or none at all.
+            //
+            // The exception is an out-of-bounds start, accepted only as the
+            // stored one. That needs a read, taken with the row lock, so a split
+            // or switch cannot replace the segment between the check and the
+            // write and have this edit land on the new segment.
+            let startTime = input.startTime;
+            if (startNeedsMatch) {
+                const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
+                if (currentFlow == null || currentFlow.start_time !== startTime) return false;
+                startTime = undefined;
+            }
+
             const updatedFlowId = await this.flowRepository.updateCurrentFlow(userId, {
                 description: input.description ?? null,
                 time_bucket_id: resolvedBucketId,
