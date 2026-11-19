@@ -84,6 +84,7 @@ export function mockEmailVerificationTokenRepository(): IEmailVerificationTokenR
 		createToken: vi.fn(),
 		deleteExpiredOrById: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
+		consumeToken: vi.fn(),
 	};
 }
 

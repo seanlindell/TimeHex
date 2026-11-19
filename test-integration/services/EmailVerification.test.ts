@@ -5,6 +5,7 @@ import { users } from "~~/shared/db/schema";
 import { countRows, query } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import { createUser, type TestUser } from "../helpers/factories";
+import { ACCOUNT_CHANGED_WHILE_SAVING } from "~~/app/utils/server/services/SettingsService";
 
 /**
  * An email verification link attests to the address it was sent to (D18 in
@@ -37,12 +38,29 @@ async function storedUser(id: number) {
 	return row!;
 }
 
-const changeEmail = (user: TestUser, email: string) =>
-	resolve("settingsService").updateUserSettings(
+/** A settings save, proving the password the account has now (or none, when it has none). */
+async function changeEmail(user: TestUser, email: string) {
+	const { password } = await storedUser(user.id);
+	return resolve("settingsService").updateUserSettings(
 		{ id: user.id, username: user.username, email: user.email, emailVerified: false },
 		{ username: user.username, email, timeZoneId: user.timezoneId, entryFillType: "end_time" },
-		{ PasswordVerified: true, BrowserSignedInAt: null },
+		{ VerifiedPasswordHash: password, BrowserSignedInAt: null },
 	);
+}
+
+/** Make the next call of `method` pause after it has read, until `proceed` is released. */
+function pauseAfter<T extends object, K extends keyof T>(target: T, method: K) {
+	const original = (target[method] as (...args: unknown[]) => Promise<unknown>).bind(target);
+	const read = deferred();
+	const proceed = deferred();
+	vi.spyOn(target, method as never).mockImplementationOnce((async (...args: unknown[]) => {
+		const value = await original(...args);
+		read.release();
+		await proceed.promise;
+		return value;
+	}) as never);
+	return { read, proceed };
+}
 
 describe("email verification is bound to the address it was sent to", () => {
 	afterEach(() => vi.restoreAllMocks());
@@ -102,6 +120,55 @@ describe("email verification is bound to the address it was sent to", () => {
 		expect((await storedUser(user.id)).email_verified).toBe(false);
 	});
 
+	it("refuses a link read before the email changed away and back", async () => {
+		const user = await createUser({ emailVerified: false });
+		const token = await issueToken(user);
+		const { read, proceed } = pauseAfter(resolve("emailVerificationTokenRepository"), "getTokenByToken");
+
+		const verifying = resolve("emailService").completeVerification(token);
+		try {
+			await read.promise;
+			// The first change deletes the link; the second puts the address back.
+			expect((await changeEmail(user, `other_${user.email}`)).Success).toBe(true);
+			expect((await changeEmail(user, user.email)).Success).toBe(true);
+		} finally {
+			proceed.release();
+		}
+
+		expect((await verifying).Success).toBe(false);
+		expect((await storedUser(user.id)).email_verified).toBe(false);
+	});
+
+	// Verification takes the token row, then the user row; account deletion
+	// and an email change take them in the same order, so overlapping them
+	// waits rather than deadlocks.
+	it("lets account deletion overlap a verification without a deadlock", async () => {
+		const user = await createUser({ emailVerified: false });
+		const token = await issueToken(user);
+		const userRepository = resolve("userRepository");
+		const verify = userRepository.verifyEmailIfCurrent.bind(userRepository);
+		const reached = deferred();
+		const proceed = deferred();
+		// Hold the verification between its two writes, with the token row taken.
+		vi.spyOn(userRepository, "verifyEmailIfCurrent").mockImplementationOnce(async (...args) => {
+			reached.release();
+			await proceed.promise;
+			return verify(...args);
+		});
+
+		const verifying = resolve("emailService").completeVerification(token);
+		await reached.promise;
+		// Started from the test, outside the verification's transaction, so it
+		// runs on its own connection and has to wait for the token row.
+		const deleting = resolve("userService").deleteAccount(user.id);
+		await new Promise((resolveWait) => setTimeout(resolveWait, 300));
+		proceed.release();
+
+		expect((await verifying).Success).toBe(true);
+		expect(await deleting).toBe(true);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM users WHERE id = ${user.id}`)).toBe(0);
+	});
+
 	it("keeps the links when a save leaves the email alone", async () => {
 		const user = await createUser({ emailVerified: false });
 		const token = await issueToken(user);
@@ -109,5 +176,49 @@ describe("email verification is bound to the address it was sent to", () => {
 		expect((await changeEmail(user, user.email)).Success).toBe(true);
 
 		expect((await resolve("emailService").completeVerification(token)).Success).toBe(true);
+	});
+});
+
+/**
+ * A settings save decides from the account it read: whether the email is
+ * changing, and whether the password it was given is the account's. The
+ * profile write goes through only while the account is still what it read.
+ */
+describe("a settings save does not write over what it did not see", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it("refuses a save that read the old email when an email change lands first", async () => {
+		const user = await createUser({ emailVerified: true });
+		const { read, proceed } = pauseAfter(resolve("userRepository"), "getUserById");
+
+		// No email change in this save, so it needs no password...
+		const unchanged = changeEmail(user, user.email);
+		const moved = `moved_${user.email}`;
+		try {
+			await read.promise;
+			// ...while a change with the password commits in between.
+			expect((await changeEmail(user, moved)).Success).toBe(true);
+		} finally {
+			proceed.release();
+		}
+
+		expect(await unchanged).toMatchObject({ Success: false, Message: ACCOUNT_CHANGED_WHILE_SAVING });
+		expect((await storedUser(user.id)).email).toBe(moved);
+	});
+
+	it("refuses an email change whose password was reset after it was checked", async () => {
+		const user = await createUser({ emailVerified: true, password: "hash-before-reset" });
+		const { read, proceed } = pauseAfter(resolve("userRepository"), "getUserById");
+
+		const changing = changeEmail(user, `taken_${user.email}`);
+		try {
+			await read.promise;
+			await getDb().update(users).set({ password: "hash-after-reset" }).where(eq(users.id, user.id));
+		} finally {
+			proceed.release();
+		}
+
+		expect(await changing).toMatchObject({ Success: false, Message: ACCOUNT_CHANGED_WHILE_SAVING });
+		expect((await storedUser(user.id)).email).toBe(user.email);
 	});
 });

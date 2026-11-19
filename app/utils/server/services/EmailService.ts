@@ -105,24 +105,33 @@ export class EmailService implements IEmailService {
         }
 
         // A token attests to the address it was sent to, never to whatever the
-        // account's email is when the link is opened. The check and the write
-        // are one conditional UPDATE, so an email change that commits after the
-        // token was read cannot be verified by it (D18); a change since the
-        // token was sent also deleted it (`SettingsService`).
-        const verified = await this.transactionManager.run(async () => {
+        // account's email is when the link is opened (D18). Both checks happen
+        // in the writes themselves, in one transaction:
+        // - the token is consumed first, and must still exist: an email change
+        //   deletes the links in flight (`SettingsService`), so a change away
+        //   and back since the token was read leaves nothing to consume;
+        // - the email is marked verified only while it is still the address
+        //   the token was sent to (one conditional UPDATE).
+        // Tokens before the user row is the order an email change and account
+        // deletion lock them in too, so none of the three deadlocks another.
+        const outcome = await this.transactionManager.run(async () => {
+            if (!(await this.emailVerificationTokenRepository.consumeToken(tokenRecord.id, now))) return "token_gone";
             const matched = await this.userRepository.verifyEmailIfCurrent(tokenRecord.user_id, tokenRecord.sent_to);
-            if (matched) {
-                await this.emailVerificationTokenRepository.deleteExpiredOrById(tokenRecord.id, now);
-            }
-            return matched;
+            return matched ? "verified" : "email_changed";
         });
 
-        if (!verified) {
+        if (outcome === "token_gone") {
+            return { Success: false, Message: "This verification link is no longer valid. Send a new one from Settings." };
+        }
+        if (outcome === "email_changed") {
             return {
                 Success: false,
                 Message: "This account's email does not match the email the verification token was sent to",
             };
         }
+
+        // Housekeeping, outside the transaction: other expired links.
+        await this.emailVerificationTokenRepository.deleteExpiredOrById(tokenRecord.id, now);
 
         return { Success: true, Message: "Email verified" };
     }

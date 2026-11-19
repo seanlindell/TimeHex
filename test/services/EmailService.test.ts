@@ -123,8 +123,9 @@ describe("EmailService", () => {
 		// D18: the address check and the write are one conditional UPDATE, so
 		// an email change that lands after the token is read cannot be verified
 		// by a link sent to the old address.
-		it("fails, keeping the token, when the account email no longer matches the address the token was sent to", async () => {
+		it("fails, using up the token, when the account email no longer matches the address the token was sent to", async () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord({ sent_to: "old@example.com" }));
+			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(true);
 			vi.mocked(userRepository.verifyEmailIfCurrent).mockResolvedValue(false);
 
 			const result = await service.completeVerification("abc");
@@ -147,16 +148,34 @@ describe("EmailService", () => {
 			expect(userRepository.verifyEmailIfCurrent).not.toHaveBeenCalled();
 		});
 
+		// An email change deletes the links in flight. If it lands, and is
+		// changed back, after the token was read, there is nothing left to use.
+		it("fails when the token was used or revoked after it was read", async () => {
+			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
+			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(false);
+
+			const result = await service.completeVerification("abc");
+
+			expect(result).toEqual({ Success: false, Message: "This verification link is no longer valid. Send a new one from Settings." });
+			expect(userRepository.verifyEmailIfCurrent).not.toHaveBeenCalled();
+		});
+
 		it("verifies the email and clears the token on success", async () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 
+			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(true);
 			vi.mocked(userRepository.verifyEmailIfCurrent).mockResolvedValue(true);
 
 			const result = await service.completeVerification("abc");
 
 			expect(result).toEqual({ Success: true, Message: "Email verified" });
+			expect(tokenRepository.consumeToken).toHaveBeenCalledWith(1, NOW_S);
 			expect(userRepository.verifyEmailIfCurrent).toHaveBeenCalledWith(7, "sean@example.com");
+			// The token row before the user row: the order account deletion and
+			// an email change lock them in.
+			expect(vi.mocked(tokenRepository.consumeToken).mock.invocationCallOrder[0]!)
+				.toBeLessThan(vi.mocked(userRepository.verifyEmailIfCurrent).mock.invocationCallOrder[0]!);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledTimes(1);
 			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledWith(1, NOW_S);
