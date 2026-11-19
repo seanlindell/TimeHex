@@ -95,13 +95,14 @@ export interface IUserRepository {
      * when given, the password hash) the caller checked: one conditional
      * UPDATE, so an email change or password reset committed in between makes
      * it match no row. `passwordHash: null` means "still has no password".
-     * True when a row was updated.
+     * Fields left out keep their stored values. Returns the row's
+     * verification flag as written, or null when no row matched.
      */
     updateUserProfile(
         userId: number,
-        fields: Pick<User, "username" | "email" | "email_verified">,
+        fields: Pick<User, "username"> & Partial<Pick<User, "email" | "email_verified">>,
         expected: { email: string; passwordHash?: string | null },
-    ): Promise<boolean>;
+    ): Promise<{ email_verified: boolean } | null>;
 
     updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean>;
 

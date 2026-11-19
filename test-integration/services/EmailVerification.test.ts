@@ -206,6 +206,25 @@ describe("a settings save does not write over what it did not see", () => {
 		expect((await storedUser(user.id)).email).toBe(moved);
 	});
 
+	it("does not restore a verification that an email change away and back cleared meanwhile", async () => {
+		const user = await createUser({ emailVerified: true });
+		const { read, proceed } = pauseAfter(resolve("userRepository"), "getUserById");
+
+		// A save that keeps the email reads the account while it is verified...
+		const keeping = changeEmail(user, user.email);
+		try {
+			await read.promise;
+			// ...then the address changes away and back, clearing verification.
+			expect((await changeEmail(user, `away_${user.email}`)).Success).toBe(true);
+			expect((await changeEmail(user, user.email)).Success).toBe(true);
+		} finally {
+			proceed.release();
+		}
+
+		expect(await keeping).toMatchObject({ Success: true, MarkEmailVerified: false });
+		expect((await storedUser(user.id)).email_verified).toBe(false);
+	});
+
 	it("refuses an email change whose password was reset after it was checked", async () => {
 		const user = await createUser({ emailVerified: true, password: "hash-before-reset" });
 		const { read, proceed } = pauseAfter(resolve("userRepository"), "getUserById");

@@ -42,8 +42,8 @@ describe("SettingsService", () => {
 		});
 		// The stored account: verified, with a password, at the email `input` keeps.
 		vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser());
-		// The profile write finds the account as it was checked.
-		vi.mocked(userRepository.updateUserProfile).mockResolvedValue(true);
+		// The profile write finds the account as it was checked, still verified.
+		vi.mocked(userRepository.updateUserProfile).mockResolvedValue({ email_verified: true });
 	});
 
 	afterEach(() => {
@@ -154,10 +154,10 @@ describe("SettingsService", () => {
 				goal_percentage_calculation_type: "weight_per_goal",
 				day_completion_style: "dot",
 			});
+			// The address and its verification are left as stored; the flag
+			// for the session is the one the write returned.
 			expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, {
 				username: "sean2",
-				email: "sean@example.com",
-				email_verified: true,
 			}, { email: "sean@example.com", passwordHash: undefined });
 			// Timezone unchanged → no history row written.
 			expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
@@ -185,6 +185,7 @@ describe("SettingsService", () => {
 
 		it("marks email unverified when the email changes", async () => {
 			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+			vi.mocked(userRepository.updateUserProfile).mockResolvedValue({ email_verified: false });
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ timezone_id: 100 }));
 
 			const result = await service.updateUserSettings(currentUser, { ...input, email: "new@example.com" }, withPassword);
@@ -272,6 +273,7 @@ describe("SettingsService", () => {
 			it("lets an account without a password change it from a browser session signed in moments ago", async () => {
 				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
 				vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser({ password: null, google_id: "g-1" }));
+				vi.mocked(userRepository.updateUserProfile).mockResolvedValue({ email_verified: false });
 
 				const result = await service.updateUserSettings(currentUser, change, {
 					VerifiedPasswordHash: null,
@@ -312,7 +314,7 @@ describe("SettingsService", () => {
 			// change, a password reset) must not write over what it did not see.
 			it("rolls back and refuses when the account changed after it was checked", async () => {
 				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
-				vi.mocked(userRepository.updateUserProfile).mockResolvedValue(false);
+				vi.mocked(userRepository.updateUserProfile).mockResolvedValue(null);
 
 				const result = await service.updateUserSettings(currentUser, change, withPassword);
 
@@ -328,6 +330,20 @@ describe("SettingsService", () => {
 				const tokensAt = vi.mocked(emailVerificationTokenRepository.deleteTokensByUserId).mock.invocationCallOrder[0]!;
 				const userAt = vi.mocked(userRepository.updateUserProfile).mock.invocationCallOrder[0]!;
 				expect(tokensAt).toBeLessThan(userAt);
+			});
+
+			// Signup once stored addresses as typed, spaces included.
+			it("takes a stored address with surrounding spaces as unchanged, and keeps it as stored", async () => {
+				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+				vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser({ email: " sean@example.com " }));
+
+				const result = await service.updateUserSettings(currentUser, input, noProof);
+
+				expect(result.Success).toBe(true);
+				expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, { username: "sean2" }, {
+					email: " sean@example.com ",
+					passwordHash: undefined,
+				});
 			});
 
 			it("still lets a key or session change the other settings without a password", async () => {

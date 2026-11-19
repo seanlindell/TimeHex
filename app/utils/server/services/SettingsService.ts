@@ -105,7 +105,9 @@ export class SettingsService implements ISettingsService {
             return { Success: false, Message: "Account not found", MarkEmailVerified: false };
         }
 
-        const emailChanging = account.email !== email;
+        // Trimmed on both sides: signup once stored addresses as typed, so a
+        // stored value with surrounding spaces is still the same address.
+        const emailChanging = account.email.trim() !== email;
         if (emailChanging) {
             const refusal = this.emailChangeRefusal(account, credentials);
             if (refusal != null) {
@@ -114,7 +116,6 @@ export class SettingsService implements ISettingsService {
         }
 
         const previousSettings = await this.settingsRepository.getSettingsByUserId(currentUser.id);
-        const markEmailVerified = account.email_verified && !emailChanging;
 
         // What the decision above rested on. The profile write goes through
         // only while the account still has it: the email it read (another
@@ -123,6 +124,7 @@ export class SettingsService implements ISettingsService {
         // change, the password that was checked (a reset in between voids it).
         const expected = { email: account.email, passwordHash: emailChanging ? account.password : undefined };
 
+        let markEmailVerified = false;
         try {
             await this.transactionManager.run(async () => {
                 await this.settingsRepository.updateSettings(currentUser.id, {
@@ -141,12 +143,19 @@ export class SettingsService implements ISettingsService {
                     await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
                 }
 
-                const saved = await this.userRepository.updateUserProfile(currentUser.id, {
-                    username: input.username,
-                    email: email,
-                    email_verified: markEmailVerified,
-                }, expected);
-                if (!saved) throw new AccountChangedWhileSavingError();
+                // The address and its verification are written only when the
+                // address changes. Otherwise both stay as stored: writing back
+                // the flag this save read could restore a verification that an
+                // email change away and back cleared in the meantime.
+                const saved = await this.userRepository.updateUserProfile(
+                    currentUser.id,
+                    emailChanging
+                        ? { username: input.username, email: email, email_verified: false }
+                        : { username: input.username },
+                    expected,
+                );
+                if (saved == null) throw new AccountChangedWhileSavingError();
+                markEmailVerified = saved.email_verified;
 
                 if (previousSettings != null && previousSettings.timezone_id !== input.timeZoneId) {
                     await this.timezoneRepository.createTimezoneHistory({
@@ -188,7 +197,7 @@ export class SettingsService implements ISettingsService {
     async isEmailChange(userId: number, email: unknown): Promise<boolean> {
         if (typeof email !== "string") return false;
         const account = await this.userRepository.getUserById(userId);
-        return account != null && account.email !== email.trim();
+        return account != null && account.email.trim() !== email.trim();
     }
 
     async getUserTimezone(userId: number): Promise<UserTimezoneView | null> {
