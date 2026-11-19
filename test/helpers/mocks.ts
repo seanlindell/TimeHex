@@ -175,6 +175,7 @@ export function mockGoalOverrideRepository(): IGoalOverrideRepository {
 export function mockSettingsRepository(): ISettingsRepository {
 	return {
 		getSettingsByUserId: vi.fn(),
+		getSettingsByUserIdForUpdate: vi.fn(),
 		getUserTimezone: vi.fn(),
 		getUserSettingsView: vi.fn(),
 		createSettings: vi.fn(),

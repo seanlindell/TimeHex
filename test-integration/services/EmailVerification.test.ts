@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
-import { countRows, query } from "../helpers/database";
+import { countRows, query, waitForBlockedStatement } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import { createUser, type TestUser } from "../helpers/factories";
 import { ACCOUNT_CHANGED_WHILE_SAVING } from "~~/app/utils/server/services/SettingsService";
@@ -269,6 +269,47 @@ describe("a settings save does not write over what it did not see", () => {
 		const stored = await storedUser(user.id);
 		expect(stored.email).toBe(user.email);
 		expect(stored.email_verified).toBe(true);
+	});
+
+	// The previous timezone decides whether a history row is written. Read
+	// before the transaction, a revert overlapping the change it reverts saw
+	// the old value and recorded nothing, leaving history on the reverted zone.
+	it("records a timezone revert that overlaps the change it reverts", async () => {
+		const user = await createUser({ emailVerified: true });
+		const original = user.timezoneId;
+		const other = (await resolve("timezoneRepository").getTimezoneByName("Europe/London"))!.id;
+		const settingsRepository = resolve("settingsRepository");
+		const lockedRead = settingsRepository.getSettingsByUserIdForUpdate.bind(settingsRepository);
+		const reached = deferred();
+		const proceed = deferred();
+		vi.spyOn(settingsRepository, "getSettingsByUserIdForUpdate").mockImplementationOnce(async (id) => {
+			const row = await lockedRead(id);
+			reached.release();
+			await proceed.promise;
+			return row;
+		});
+		const saveZone = (timeZoneId: number) =>
+			resolve("settingsService").updateUserSettings(
+				{ id: user.id, username: user.username, email: user.email, emailVerified: true },
+				{ username: user.username, email: user.email, timeZoneId, entryFillType: "end_time" },
+				{ VerifiedPasswordHash: null, BrowserSignedInAt: null },
+			);
+		const before = await countRows(sql`SELECT COUNT(*) AS count FROM user_timezone_history WHERE user_id = ${user.id}`);
+
+		const changing = saveZone(other);
+		await reached.promise;
+		// Started from the test, so it runs on its own connection and has to
+		// wait for the first save's row lock.
+		const reverting = saveZone(original);
+		await waitForBlockedStatement("settings");
+		proceed.release();
+
+		expect((await changing).Success).toBe(true);
+		expect((await reverting).Success).toBe(true);
+		const history = await query<{ timezone_id: number }>(
+			sql`SELECT timezone_id FROM user_timezone_history WHERE user_id = ${user.id} ORDER BY id`,
+		);
+		expect(history.slice(before).map((row) => Number(row.timezone_id))).toEqual([other, original]);
 	});
 
 	it("refuses an email change whose password was reset after it was checked", async () => {

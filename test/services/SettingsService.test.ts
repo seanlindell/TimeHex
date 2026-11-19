@@ -42,6 +42,8 @@ describe("SettingsService", () => {
 		});
 		// The stored account: verified, with a password, at the email `input` keeps.
 		vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser());
+		// Locked inside the transaction, the settings row is the one stored.
+		vi.mocked(settingsRepository.getSettingsByUserIdForUpdate).mockImplementation((id) => settingsRepository.getSettingsByUserId(id));
 		// Locked inside the transaction, the account is as it was read.
 		vi.mocked(userRepository.getUserByIdForUpdate).mockImplementation((id) => userRepository.getUserById(id));
 		vi.mocked(userRepository.updateUserProfile).mockResolvedValue("updated");
@@ -393,6 +395,24 @@ describe("SettingsService", () => {
 			);
 
 			expect(result).toEqual({ Success: false, Message: "Email is required", MarkEmailVerified: false });
+		});
+
+		it("refuses a blank email in place of a stored address", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+
+			const result = await service.updateUserSettings(currentUser, { ...input, email: "  " }, withPassword);
+
+			expect(result).toEqual({ Success: false, Message: "Email is required", MarkEmailVerified: false });
+		});
+
+		// An earlier release let the form save an empty email.
+		it("lets an account with a legacy blank email save its other settings", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser({ email: "", email_verified: false }));
+
+			const result = await service.updateUserSettings(currentUser, { ...input, email: "" }, noProof);
+
+			expect(result).toMatchObject({ Success: true, Email: "" });
 		});
 
 		it("writes a timezone-history row when the timezone changes", async () => {

@@ -85,7 +85,7 @@ export class SettingsService implements ISettingsService {
         input: UpdateSettingsInput,
         credentials: SettingsCredentials,
     ): Promise<SettingsUpdateResult> {
-        if (typeof input.email !== "string" || input.email.trim().length === 0) {
+        if (typeof input.email !== "string") {
             return { Success: false, Message: "Email is required", MarkEmailVerified: false };
         }
         const email = input.email.trim();
@@ -110,6 +110,12 @@ export class SettingsService implements ISettingsService {
 
         // Trimmed on both sides: signup once stored addresses as typed, so a
         // stored value with surrounding spaces is still the same address.
+        // Blank may not replace an address, but an account an earlier release
+        // let save a blank one keeps saving its other settings.
+        if (email.length === 0 && account.email.trim().length !== 0) {
+            return { Success: false, Message: "Email is required", MarkEmailVerified: false };
+        }
+
         const emailChanging = account.email.trim() !== email;
         if (emailChanging) {
             const refusal = this.emailChangeRefusal(account, credentials);
@@ -117,8 +123,6 @@ export class SettingsService implements ISettingsService {
                 return { Success: false, Message: refusal, MarkEmailVerified: false };
             }
         }
-
-        const previousSettings = await this.settingsRepository.getSettingsByUserId(currentUser.id);
 
         // The profile is written only while the account is still what the
         // decision above was made from: the email it read (another save may
@@ -131,6 +135,10 @@ export class SettingsService implements ISettingsService {
         let stored: { username: string; email: string } | null = null;
         try {
             await this.transactionManager.run(async () => {
+                // The previous timezone, read under the row lock: a save that
+                // overlaps another must see what that one committed, or a
+                // revert of its change goes unrecorded in the history.
+                const previousSettings = await this.settingsRepository.getSettingsByUserIdForUpdate(currentUser.id);
                 await this.settingsRepository.updateSettings(currentUser.id, {
                     timezone_id: input.timeZoneId,
                     entry_fill_type: input.entryFillType,
@@ -247,10 +255,11 @@ export class SettingsService implements ISettingsService {
             return { Success: false, Message: `Unknown timezone: ${timezoneName}` };
         }
 
-        const previousSettings = await this.settingsRepository.getSettingsByUserId(userId);
-
-        // Update the saved timezone and record the change together so they commit or roll back as one.
+        // Update the saved timezone and record the change together so they
+        // commit or roll back as one, deciding from the previous timezone read
+        // under the row lock (see `updateUserSettings`).
         await this.transactionManager.run(async () => {
+            const previousSettings = await this.settingsRepository.getSettingsByUserIdForUpdate(userId);
             await this.settingsRepository.updateSettings(userId, { timezone_id: timezone.id });
 
             if (previousSettings != null && previousSettings.timezone_id !== timezone.id) {
