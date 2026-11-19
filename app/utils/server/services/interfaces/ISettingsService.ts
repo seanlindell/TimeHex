@@ -27,8 +27,13 @@ export type SettingsUser = {
  * resets and the account-deletion code are sent.
  */
 export type SettingsCredentials = {
-  /** The request carried the account's current password, and it matched. */
-  PasswordVerified: boolean;
+  /**
+   * The stored password hash the request's `currentPassword` was checked
+   * against and matched, or null when no password was given or it did not
+   * match. The hash, not a yes/no: the save goes through only while the
+   * account still has this password, so a reset in between refuses it.
+   */
+  VerifiedPasswordHash: string | null;
   /**
    * Epoch ms the browser session signed in, or null when the request was
    * authorized by an API key (or the session does not say).

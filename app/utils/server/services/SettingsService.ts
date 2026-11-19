@@ -26,6 +26,11 @@ export const RECENT_SIGN_IN_MS = 10 * 60 * 1000;
 export const EMAIL_CHANGE_NEEDS_PASSWORD = "Enter your current password to change your email address";
 export const EMAIL_CHANGE_NEEDS_RECENT_SIGN_IN =
     "To change the email of an account without a password, sign out, sign in again, and change it within 10 minutes";
+export const ACCOUNT_CHANGED_WHILE_SAVING =
+    "Your email or password changed while these settings were being saved. Reload the page and try again";
+
+/** Thrown inside the save transaction to roll it back when the account moved under it. */
+class AccountChangedWhileSavingError extends Error {}
 
 interface SettingsServiceDependencies {
   settingsRepository: ISettingsRepository;
@@ -111,35 +116,53 @@ export class SettingsService implements ISettingsService {
         const previousSettings = await this.settingsRepository.getSettingsByUserId(currentUser.id);
         const markEmailVerified = account.email_verified && !emailChanging;
 
-        await this.transactionManager.run(async () => {
-            await this.settingsRepository.updateSettings(currentUser.id, {
-                timezone_id: input.timeZoneId,
-                entry_fill_type: input.entryFillType,
-                goal_percentage_calculation_type: input.percentageCalculationType,
-                day_completion_style: dayCompletionStyle,
-            });
+        // What the decision above rested on. The profile write goes through
+        // only while the account still has it: the email it read (another
+        // save may change it meanwhile, and writing this one's copy back would
+        // undo that change without the proof it needed) and, for an email
+        // change, the password that was checked (a reset in between voids it).
+        const expected = { email: account.email, passwordHash: emailChanging ? account.password : undefined };
 
-            await this.userRepository.updateUserProfile(currentUser.id, {
-                username: input.username,
-                email: email,
-                email_verified: markEmailVerified,
-            });
-
-            // A verification link attests to the address it was sent to; once
-            // the address changes, none still in flight may be used.
-            if (emailChanging) {
-                await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
-            }
-
-            if (previousSettings != null && previousSettings.timezone_id !== input.timeZoneId) {
-                await this.timezoneRepository.createTimezoneHistory({
-                    user_id: currentUser.id,
+        try {
+            await this.transactionManager.run(async () => {
+                await this.settingsRepository.updateSettings(currentUser.id, {
                     timezone_id: input.timeZoneId,
-                    changed_at: Math.floor(Date.now() / 1000),
-                    changed_by: currentUser.username,
+                    entry_fill_type: input.entryFillType,
+                    goal_percentage_calculation_type: input.percentageCalculationType,
+                    day_completion_style: dayCompletionStyle,
                 });
+
+                // A verification link attests to the address it was sent to;
+                // once the address changes, none still in flight may be used.
+                // Tokens before the user row: the order verification and
+                // account deletion take them in, so none of the three can
+                // wait on another in a cycle.
+                if (emailChanging) {
+                    await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
+                }
+
+                const saved = await this.userRepository.updateUserProfile(currentUser.id, {
+                    username: input.username,
+                    email: email,
+                    email_verified: markEmailVerified,
+                }, expected);
+                if (!saved) throw new AccountChangedWhileSavingError();
+
+                if (previousSettings != null && previousSettings.timezone_id !== input.timeZoneId) {
+                    await this.timezoneRepository.createTimezoneHistory({
+                        user_id: currentUser.id,
+                        timezone_id: input.timeZoneId,
+                        changed_at: Math.floor(Date.now() / 1000),
+                        changed_by: currentUser.username,
+                    });
+                }
+            });
+        } catch (error) {
+            if (error instanceof AccountChangedWhileSavingError) {
+                return { Success: false, Message: ACCOUNT_CHANGED_WHILE_SAVING, MarkEmailVerified: false };
             }
-        });
+            throw error;
+        }
 
         return { Success: true, Message: "Settings updated", MarkEmailVerified: markEmailVerified };
     }
@@ -154,7 +177,7 @@ export class SettingsService implements ISettingsService {
      */
     private emailChangeRefusal(account: RepositoryUser, credentials: SettingsCredentials): string | null {
         if (account.password != null) {
-            return credentials.PasswordVerified ? null : EMAIL_CHANGE_NEEDS_PASSWORD;
+            return credentials.VerifiedPasswordHash === account.password ? null : EMAIL_CHANGE_NEEDS_PASSWORD;
         }
 
         const signedInAt = credentials.BrowserSignedInAt;

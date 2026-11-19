@@ -90,9 +90,17 @@ export interface IUserRepository {
 
     getOtherUserByEmail(email: string, excludeUserId: number): Promise<User[]>;
 
+    /**
+     * Write the profile, but only while the account still has the email (and,
+     * when given, the password hash) the caller checked: one conditional
+     * UPDATE, so an email change or password reset committed in between makes
+     * it match no row. `passwordHash: null` means "still has no password".
+     * True when a row was updated.
+     */
     updateUserProfile(
         userId: number,
         fields: Pick<User, "username" | "email" | "email_verified">,
+        expected: { email: string; passwordHash?: string | null },
     ): Promise<boolean>;
 
     updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean>;

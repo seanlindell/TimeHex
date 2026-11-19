@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
 	SettingsService,
+	ACCOUNT_CHANGED_WHILE_SAVING,
 	EMAIL_CHANGE_NEEDS_PASSWORD,
 	EMAIL_CHANGE_NEEDS_RECENT_SIGN_IN,
 	RECENT_SIGN_IN_MS,
@@ -41,6 +42,8 @@ describe("SettingsService", () => {
 		});
 		// The stored account: verified, with a password, at the email `input` keeps.
 		vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser());
+		// The profile write finds the account as it was checked.
+		vi.mocked(userRepository.updateUserProfile).mockResolvedValue(true);
 	});
 
 	afterEach(() => {
@@ -65,8 +68,8 @@ describe("SettingsService", () => {
 	});
 
 	/** An authorized request that proved nothing more: an API key, or a session without the password. */
-	const noProof: SettingsCredentials = { PasswordVerified: false, BrowserSignedInAt: null };
-	const withPassword: SettingsCredentials = { PasswordVerified: true, BrowserSignedInAt: null };
+	const noProof: SettingsCredentials = { VerifiedPasswordHash: null, BrowserSignedInAt: null };
+	const withPassword: SettingsCredentials = { VerifiedPasswordHash: "stored-hash", BrowserSignedInAt: null };
 
 	const repoSettings = (overrides: Partial<Settings> = {}): Settings => ({
 		id: 1,
@@ -147,7 +150,7 @@ describe("SettingsService", () => {
 				username: "sean2",
 				email: "sean@example.com",
 				email_verified: true,
-			});
+			}, { email: "sean@example.com", passwordHash: undefined });
 			// Timezone unchanged → no history row written.
 			expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
 		});
@@ -179,11 +182,12 @@ describe("SettingsService", () => {
 			const result = await service.updateUserSettings(currentUser, { ...input, email: "new@example.com" }, withPassword);
 
 			expect(result.MarkEmailVerified).toBe(false);
+			// Conditional on the address it read and the password it checked.
 			expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, {
 				username: "sean2",
 				email: "new@example.com",
 				email_verified: false,
-			});
+			}, { email: "sean@example.com", passwordHash: "stored-hash" });
 		});
 
 		it("deletes verification links still in flight when the email changes, inside the write transaction", async () => {
@@ -228,7 +232,7 @@ describe("SettingsService", () => {
 				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
 
 				const result = await service.updateUserSettings(currentUser, change, {
-					PasswordVerified: false,
+					VerifiedPasswordHash: null,
 					BrowserSignedInAt: Date.now(),
 				});
 
@@ -262,7 +266,7 @@ describe("SettingsService", () => {
 				vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser({ password: null, google_id: "g-1" }));
 
 				const result = await service.updateUserSettings(currentUser, change, {
-					PasswordVerified: false,
+					VerifiedPasswordHash: null,
 					BrowserSignedInAt: Date.now() - RECENT_SIGN_IN_MS + 1000,
 				});
 
@@ -274,7 +278,7 @@ describe("SettingsService", () => {
 				vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser({ password: null, google_id: "g-1" }));
 
 				const stale = await service.updateUserSettings(currentUser, change, {
-					PasswordVerified: false,
+					VerifiedPasswordHash: null,
 					BrowserSignedInAt: Date.now() - RECENT_SIGN_IN_MS - 1000,
 				});
 				const key = await service.updateUserSettings(currentUser, change, noProof);
@@ -282,6 +286,40 @@ describe("SettingsService", () => {
 				expect(stale.Message).toBe(EMAIL_CHANGE_NEEDS_RECENT_SIGN_IN);
 				expect(key.Message).toBe(EMAIL_CHANGE_NEEDS_RECENT_SIGN_IN);
 				expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+			});
+
+			it("refuses a password that matched a hash the account no longer has", async () => {
+				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+
+				const result = await service.updateUserSettings(currentUser, change, {
+					VerifiedPasswordHash: "hash-before-a-reset",
+					BrowserSignedInAt: null,
+				});
+
+				expect(result.Message).toBe(EMAIL_CHANGE_NEEDS_PASSWORD);
+				expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+			});
+
+			// The checks above read the account; a save racing another (an email
+			// change, a password reset) must not write over what it did not see.
+			it("rolls back and refuses when the account changed after it was checked", async () => {
+				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+				vi.mocked(userRepository.updateUserProfile).mockResolvedValue(false);
+
+				const result = await service.updateUserSettings(currentUser, change, withPassword);
+
+				expect(result).toEqual({ Success: false, Message: ACCOUNT_CHANGED_WHILE_SAVING, MarkEmailVerified: false });
+				expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
+			});
+
+			it("deletes the links in flight before writing the user row", async () => {
+				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+
+				await service.updateUserSettings(currentUser, change, withPassword);
+
+				const tokensAt = vi.mocked(emailVerificationTokenRepository.deleteTokensByUserId).mock.invocationCallOrder[0]!;
+				const userAt = vi.mocked(userRepository.updateUserProfile).mock.invocationCallOrder[0]!;
+				expect(tokensAt).toBeLessThan(userAt);
 			});
 
 			it("still lets a key or session change the other settings without a password", async () => {

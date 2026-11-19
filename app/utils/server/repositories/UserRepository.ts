@@ -134,13 +134,18 @@ export class UserRepository implements IUserRepository {
     async updateUserProfile(
         userId: number,
         fields: Pick<User, "username" | "email" | "email_verified">,
+        expected: { email: string; passwordHash?: string | null },
     ): Promise<boolean> {
-        await getDb()
+        const passwordUnchanged = expected.passwordHash === undefined
+            ? []
+            : [expected.passwordHash === null ? isNull(users.password) : eq(users.password, expected.passwordHash)];
+        const updated = await getDb()
             .update(users)
             .set(fields)
-            .where(eq(users.id, userId));
+            .where(and(eq(users.id, userId), eq(users.email, expected.email), ...passwordUnchanged))
+            .returning({ id: users.id });
 
-        return true;
+        return updated.length > 0;
     }
 
     async updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean> {

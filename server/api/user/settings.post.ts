@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
 
 	// Checking a password is crypto, which stays in the endpoint; whether this
 	// save needs one (only an email change does) is the service's decision.
-	let passwordVerified = false;
+	let verifiedPasswordHash: string | null = null;
 	if (typeof currentPassword === "string" && currentPassword.length > 0) {
 		const rateLimitService = resolve(event, "rateLimitService");
 		const limit = await rateLimitService.consume("emailChangePassword", String(user.id), getClientIp(event));
@@ -18,7 +18,9 @@ export default defineEventHandler(async (event) => {
 		}
 
 		const account = await resolve(event, "userService").getUserById(user.id);
-		passwordVerified = account?.Password != null && await verifyPassword(account.Password, currentPassword);
+		if (account?.Password != null && await verifyPassword(account.Password, currentPassword)) {
+			verifiedPasswordHash = account.Password;
+		}
 	}
 
 	const settingsService = resolve(event, "settingsService");
@@ -26,7 +28,7 @@ export default defineEventHandler(async (event) => {
 	const result = await settingsService.updateUserSettings(
 		{ id: user.id, username: user.username, email: user.email, emailVerified: user.emailVerified },
 		{ username, email, timeZoneId, entryFillType, percentageCalculationType: percentage_calculation_type, dayCompletionStyle },
-		{ PasswordVerified: passwordVerified, BrowserSignedInAt: via === "session" ? signedInAt : null },
+		{ VerifiedPasswordHash: verifiedPasswordHash, BrowserSignedInAt: via === "session" ? signedInAt : null },
 	);
 
 	// Refresh the profile the session cookie carries — for a browser session
