@@ -91,7 +91,7 @@ export default defineOAuthAppleEventHandler({
 		}
 
 		if (loginOutcome.Status === "unverified_account") {
-			return sendRedirect(event, `/login?error=${encodeURIComponent(unverifiedAccountMessage("Apple"))}`);
+			return sendRedirect(event, `/login?error=${encodeURIComponent(unverifiedAccountMessage("Apple", true))}`);
 		}
 
 		await setUserSession(

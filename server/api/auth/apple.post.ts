@@ -105,7 +105,9 @@ export default defineEventHandler(async (event) => {
 	}
 
 	if (loginOutcome.Status === "unverified_account") {
-		return new ActionResult<null>(false, unverifiedAccountMessage("Apple"), null);
+		// Native sign-in: web Settings offers Apple linking only when web
+		// Apple sign-in is configured on this instance.
+		return new ActionResult<null>(false, unverifiedAccountMessage("Apple", isAppleWebOAuthConfigured()), null);
 	}
 
 	if (deviceName) {
