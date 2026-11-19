@@ -225,6 +225,52 @@ describe("a settings save does not write over what it did not see", () => {
 		expect((await storedUser(user.id)).email_verified).toBe(false);
 	});
 
+	it("answers 'in use', not a database error, when another account takes the address after the check", async () => {
+		const user = await createUser({ emailVerified: true });
+		const other = await createUser();
+		const wanted = `wanted_${user.email}`;
+		const { read, proceed } = pauseAfter(resolve("userRepository"), "getUserById");
+
+		const changing = changeEmail(user, wanted);
+		try {
+			await read.promise;
+			await getDb().update(users).set({ email: wanted }).where(eq(users.id, other.id));
+		} finally {
+			proceed.release();
+		}
+
+		expect(await changing).toMatchObject({ Success: false, Message: "Email already in use" });
+		expect((await storedUser(user.id)).email).toBe(user.email);
+	});
+
+	it("saves preferences sent without a username, leaving the user row alone", async () => {
+		const user = await createUser({ emailVerified: true });
+
+		const result = await resolve("settingsService").updateUserSettings(
+			{ id: user.id, username: user.username, email: user.email, emailVerified: true },
+			{ username: undefined as unknown as string, email: user.email, timeZoneId: user.timezoneId, entryFillType: "start_time" },
+			{ VerifiedPasswordHash: null, BrowserSignedInAt: null },
+		);
+
+		expect(result).toMatchObject({ Success: true, Username: user.username, Email: user.email, MarkEmailVerified: true });
+	});
+
+	it("stores a legacy address with surrounding spaces trimmed, without asking for the password", async () => {
+		const user = await createUser({ emailVerified: true });
+		await getDb().update(users).set({ email: ` ${user.email} ` }).where(eq(users.id, user.id));
+
+		const result = await resolve("settingsService").updateUserSettings(
+			{ id: user.id, username: user.username, email: user.email, emailVerified: true },
+			{ username: user.username, email: user.email, timeZoneId: user.timezoneId, entryFillType: "end_time" },
+			{ VerifiedPasswordHash: null, BrowserSignedInAt: null },
+		);
+
+		expect(result).toMatchObject({ Success: true, Email: user.email, MarkEmailVerified: true });
+		const stored = await storedUser(user.id);
+		expect(stored.email).toBe(user.email);
+		expect(stored.email_verified).toBe(true);
+	});
+
 	it("refuses an email change whose password was reset after it was checked", async () => {
 		const user = await createUser({ emailVerified: true, password: "hash-before-reset" });
 		const { read, proceed } = pauseAfter(resolve("userRepository"), "getUserById");

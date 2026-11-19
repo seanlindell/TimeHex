@@ -39,8 +39,9 @@ export default defineEventHandler(async (event) => {
 		await setUserSession(event, {
 			user: {
 				id: user.id,
-				username: username,
-				email: String(email).trim(),
+				// What the save left stored, not what was posted.
+				username: result.Username ?? username,
+				email: result.Email ?? String(email).trim(),
 				emailVerified: result.MarkEmailVerified,
 			},
 		});

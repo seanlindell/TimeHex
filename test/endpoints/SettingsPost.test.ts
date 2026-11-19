@@ -120,6 +120,27 @@ describe("POST /api/user/settings", () => {
 		expect(updateUserSettings.mock.calls[0]![2]).toEqual({ VerifiedPasswordHash: "stored-hash", BrowserSignedInAt: null });
 	});
 
+	it("puts what the save stored into the session, not what was posted", async () => {
+		requireUserSession.mockResolvedValue({
+			user: { id: 7, username: "victim", email: "victim@example.com", emailVerified: true },
+			signedInAt: Date.now(),
+		});
+		readBody.mockResolvedValue({ ...body, username: undefined, email: " victim@example.com " });
+		updateUserSettings.mockResolvedValue({
+			Success: true,
+			Message: "ok",
+			MarkEmailVerified: true,
+			Username: "victim",
+			Email: "victim@example.com",
+		});
+
+		await settingsHandler(eventWith({}));
+
+		expect(setUserSession.mock.calls[0]![1]).toEqual({
+			user: { id: 7, username: "victim", email: "victim@example.com", emailVerified: true },
+		});
+	});
+
 	// Earlier releases rewrote `loggedInAt` on every settings save, so it does
 	// not say when the session signed in. Only the sign-in handlers write
 	// `signedInAt`; a session without it must sign in again.

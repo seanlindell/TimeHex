@@ -32,6 +32,9 @@ export const ACCOUNT_CHANGED_WHILE_SAVING =
 /** Thrown inside the save transaction to roll it back when the account moved under it. */
 class AccountChangedWhileSavingError extends Error {}
 
+/** Thrown inside the save transaction when another account took the address after the availability check. */
+class EmailTakenWhileSavingError extends Error {}
+
 interface SettingsServiceDependencies {
   settingsRepository: ISettingsRepository;
   userRepository: IUserRepository;
@@ -117,14 +120,15 @@ export class SettingsService implements ISettingsService {
 
         const previousSettings = await this.settingsRepository.getSettingsByUserId(currentUser.id);
 
-        // What the decision above rested on. The profile write goes through
-        // only while the account still has it: the email it read (another
-        // save may change it meanwhile, and writing this one's copy back would
-        // undo that change without the proof it needed) and, for an email
-        // change, the password that was checked (a reset in between voids it).
-        const expected = { email: account.email, passwordHash: emailChanging ? account.password : undefined };
-
+        // The profile is written only while the account is still what the
+        // decision above was made from: the email it read (another save may
+        // change it meanwhile, and this one would otherwise act on a stale
+        // copy) and, for an email change, the password it checked (a reset in
+        // between voids that proof). Checked against the row locked inside
+        // the transaction, in code, so the hash never becomes a query
+        // parameter that an error message could carry into the logs.
         let markEmailVerified = false;
+        let stored: { username: string; email: string } | null = null;
         try {
             await this.transactionManager.run(async () => {
                 await this.settingsRepository.updateSettings(currentUser.id, {
@@ -143,19 +147,36 @@ export class SettingsService implements ISettingsService {
                     await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
                 }
 
-                // The address and its verification are written only when the
-                // address changes. Otherwise both stay as stored: writing back
-                // the flag this save read could restore a verification that an
-                // email change away and back cleared in the meantime.
-                const saved = await this.userRepository.updateUserProfile(
-                    currentUser.id,
-                    emailChanging
-                        ? { username: input.username, email: email, email_verified: false }
-                        : { username: input.username },
-                    expected,
-                );
-                if (saved == null) throw new AccountChangedWhileSavingError();
-                markEmailVerified = saved.email_verified;
+                const locked = await this.userRepository.getUserByIdForUpdate(currentUser.id);
+                if (
+                    locked == null
+                    || locked.email !== account.email
+                    || (emailChanging && locked.password !== account.password)
+                ) {
+                    throw new AccountChangedWhileSavingError();
+                }
+
+                // Only what this save changes. The address and its
+                // verification are written only on a real change: writing back
+                // the flag this save read could restore a verification an email
+                // change away and back cleared meanwhile. A stored address that
+                // differs only by surrounding spaces is saved trimmed, its
+                // verification untouched, so the session and the row agree.
+                const fields: Partial<Pick<RepositoryUser, "username" | "email" | "email_verified">> = {};
+                if (typeof input.username === "string") fields.username = input.username;
+                if (emailChanging) {
+                    fields.email = email;
+                    fields.email_verified = false;
+                } else if (locked.email !== email) {
+                    fields.email = email;
+                }
+
+                if (Object.keys(fields).length > 0) {
+                    const written = await this.userRepository.updateUserProfile(currentUser.id, fields);
+                    if (written === "email_taken") throw new EmailTakenWhileSavingError();
+                }
+                markEmailVerified = emailChanging ? false : locked.email_verified;
+                stored = { username: fields.username ?? locked.username, email: fields.email ?? locked.email };
 
                 if (previousSettings != null && previousSettings.timezone_id !== input.timeZoneId) {
                     await this.timezoneRepository.createTimezoneHistory({
@@ -170,10 +191,20 @@ export class SettingsService implements ISettingsService {
             if (error instanceof AccountChangedWhileSavingError) {
                 return { Success: false, Message: ACCOUNT_CHANGED_WHILE_SAVING, MarkEmailVerified: false };
             }
+            if (error instanceof EmailTakenWhileSavingError) {
+                return { Success: false, Message: "Email already in use", MarkEmailVerified: false };
+            }
             throw error;
         }
 
-        return { Success: true, Message: "Settings updated", MarkEmailVerified: markEmailVerified };
+        const saved = stored as { username: string; email: string } | null;
+        return {
+            Success: true,
+            Message: "Settings updated",
+            MarkEmailVerified: markEmailVerified,
+            Username: saved?.username ?? null,
+            Email: saved?.email ?? null,
+        };
     }
 
     /**

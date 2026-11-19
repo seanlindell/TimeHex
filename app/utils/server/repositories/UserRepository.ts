@@ -50,6 +50,16 @@ export class UserRepository implements IUserRepository {
         await getDb().execute(sql`SELECT pg_advisory_xact_lock(${FIRST_ACCOUNT_LOCK_ID})`);
     }
 
+    async getUserByIdForUpdate(userId: number): Promise<User | null> {
+        const result = await getDb()
+            .select()
+            .from(users)
+            .where(eq(users.id, userId))
+            .for("update");
+
+        return result[0] ?? null;
+    }
+
     async getUserById(userId: number): Promise<User | null> {
         const result = await getDb()
             .select()
@@ -133,19 +143,19 @@ export class UserRepository implements IUserRepository {
 
     async updateUserProfile(
         userId: number,
-        fields: Pick<User, "username"> & Partial<Pick<User, "email" | "email_verified">>,
-        expected: { email: string; passwordHash?: string | null },
-    ): Promise<{ email_verified: boolean } | null> {
-        const passwordUnchanged = expected.passwordHash === undefined
-            ? []
-            : [expected.passwordHash === null ? isNull(users.password) : eq(users.password, expected.passwordHash)];
-        const updated = await getDb()
-            .update(users)
-            .set(fields)
-            .where(and(eq(users.id, userId), eq(users.email, expected.email), ...passwordUnchanged))
-            .returning({ email_verified: users.email_verified });
+        fields: Partial<Pick<User, "username" | "email" | "email_verified">>,
+    ): Promise<"updated" | "email_taken"> {
+        try {
+            await getDb()
+                .update(users)
+                .set(fields)
+                .where(eq(users.id, userId));
 
-        return updated[0] ?? null;
+            return "updated";
+        } catch (error) {
+            if (isUniqueViolation(error)) return "email_taken";
+            throw error;
+        }
     }
 
     async updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean> {

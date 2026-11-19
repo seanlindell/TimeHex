@@ -91,18 +91,22 @@ export interface IUserRepository {
     getOtherUserByEmail(email: string, excludeUserId: number): Promise<User[]>;
 
     /**
-     * Write the profile, but only while the account still has the email (and,
-     * when given, the password hash) the caller checked: one conditional
-     * UPDATE, so an email change or password reset committed in between makes
-     * it match no row. `passwordHash: null` means "still has no password".
-     * Fields left out keep their stored values. Returns the row's
-     * verification flag as written, or null when no row matched.
+     * Read the account and lock its row until the transaction ends, so a
+     * caller can check it is still what an earlier read decided from. The
+     * comparison happens in code: a password hash is never a query parameter,
+     * which a database error message would repeat into the logs.
+     */
+    getUserByIdForUpdate(userId: number): Promise<User | null>;
+
+    /**
+     * Write the given profile fields; those left out keep their stored values.
+     * "email_taken" when the new address belongs to another account (the
+     * unique index), instead of a database error.
      */
     updateUserProfile(
         userId: number,
-        fields: Pick<User, "username"> & Partial<Pick<User, "email" | "email_verified">>,
-        expected: { email: string; passwordHash?: string | null },
-    ): Promise<{ email_verified: boolean } | null>;
+        fields: Partial<Pick<User, "username" | "email" | "email_verified">>,
+    ): Promise<"updated" | "email_taken">;
 
     updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean>;
 

@@ -231,6 +231,7 @@ export function mockUserRepository(): IUserRepository {
 		hasAnyUser: vi.fn(),
 		lockFirstAccountGate: vi.fn(),
 		getUserById: vi.fn(),
+		getUserByIdForUpdate: vi.fn(),
 		getUserByEmail: vi.fn(),
 		getUsersByEmailOrGoogleId: vi.fn(),
 		getUserByGoogleId: vi.fn(),

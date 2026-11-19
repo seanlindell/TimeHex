@@ -46,6 +46,9 @@ export type SettingsUpdateResult = {
   Success: boolean;
   Message: string;
   MarkEmailVerified: boolean;
+  /** The username and email as stored after a successful save, for the session; null otherwise. */
+  Username?: string | null;
+  Email?: string | null;
 };
 
 /** Result of updating only the user's timezone (e.g. to match their browser). */
