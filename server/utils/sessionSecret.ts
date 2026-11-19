@@ -37,15 +37,19 @@ export function sessionSecretProblem(secret: unknown): string | null {
   if (PLACEHOLDER_SESSION_SECRETS.includes(trimmed) || /change[-_ ]?me/i.test(trimmed)) {
     return "is still the placeholder from .env.example";
   }
-  // ...the rest on the exact value the session library seals cookies with,
-  // so a working key that happens to start or end with a space still boots.
+  // ...the length on the exact value the session library seals cookies
+  // with, so a working key that happens to start or end with a space still
+  // boots...
   if (secret.length < MIN_SESSION_SECRET_LENGTH) {
     return `is shorter than ${MIN_SESSION_SECRET_LENGTH} characters`;
   }
-  if (new Set(secret).size < MIN_SESSION_SECRET_DISTINCT_CHARACTERS) {
+  // ...and the pattern checks on the trimmed text again: surrounding
+  // whitespace, such as the newline a secret file ends with, makes a patterned
+  // key no harder to guess.
+  if (new Set(trimmed).size < MIN_SESSION_SECRET_DISTINCT_CHARACTERS) {
     return `uses fewer than ${MIN_SESSION_SECRET_DISTINCT_CHARACTERS} different characters, so it is not random`;
   }
-  if (hasShortPeriod(secret)) {
+  if (hasShortPeriod(trimmed)) {
     return "is one short sequence repeated, so it is not random";
   }
   return null;

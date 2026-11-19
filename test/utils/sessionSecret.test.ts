@@ -19,7 +19,10 @@ describe("session secret", () => {
 		expect(sessionSecretProblem("a".repeat(64))).toMatch(/fewer than 8 different characters/);
 		expect(sessionSecretProblem("12".repeat(32))).toMatch(/fewer than 8 different characters/);
 		expect(sessionSecretProblem("abcdefgh".repeat(4))).toBe("is one short sequence repeated, so it is not random");
-		expect(sessionSecretProblem(randomBytes(8).toString("hex").repeat(2))).toBe("is one short sequence repeated, so it is not random");
+		// A fixed block with 16 different characters, so only the repetition can refuse it.
+		expect(sessionSecretProblem("q8Zr2mXc7LpW4tNb".repeat(2))).toBe("is one short sequence repeated, so it is not random");
+		// A secret file's trailing newline does not hide the repetition.
+		expect(sessionSecretProblem(`${"abcdefgh".repeat(4)}\n`)).toBe("is one short sequence repeated, so it is not random");
 		// Cut short partway through the last copy: no more random.
 		expect(sessionSecretProblem("abcdefgh".repeat(4) + "abc")).toBe("is one short sequence repeated, so it is not random");
 	});
