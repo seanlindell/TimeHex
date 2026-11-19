@@ -69,9 +69,15 @@ export interface IEntryRepository {
 
     createEntry(entry: Omit<Entry, "id">): Promise<number>;
 
+    /**
+     * With `expected`, writes only while the entry still has those times (one
+     * conditional UPDATE), for an edit whose validity depends on them. True
+     * when a row was updated.
+     */
     updateEntry(
         entryId: number,
         fields: Pick<Entry, "description" | "start_time" | "end_time" | "time_bucket_id">,
+        expected?: Pick<Entry, "start_time" | "end_time">,
     ): Promise<boolean>;
 
     deleteEntryById(entryId: number, userId: number): Promise<boolean>;

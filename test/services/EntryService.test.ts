@@ -391,6 +391,8 @@ describe("EntryService", () => {
 			// Bucket ownership passes by default; individual tests override to exercise rejection.
 			vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) =>
 				({ id: bucketId, name: "Work", code: "WRK", color: "#0f0", user_id: 7, deleted: false }));
+			// The row is found as it was read, unless a test says otherwise.
+			vi.mocked(entryRepository.updateEntry).mockResolvedValue(true);
 		});
 
 		it("refuses an edit that moves the entry outside the time bounds", async () => {
@@ -414,6 +416,23 @@ describe("EntryService", () => {
 			expect(await service.editEntry(7, { id: 1, startTime: start - 3600, endTime: T0 - 3600, newTags: [] })).toBe(true);
 			expect(await service.editEntry(7, { id: 1, startTime: start - 60, newTags: [] })).toBe(false);
 			expect(entryRepository.updateEntry).toHaveBeenCalledTimes(2);
+		});
+
+		// Lengthening past the cap is allowed only because the entry was that
+		// long when read; a concurrent edit may have shortened it since.
+		it("refuses an over-cap edit when the entry no longer has the times it was checked against", async () => {
+			const start = T0 - 40 * 86400;
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: start, end_time: T0 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+			vi.mocked(entryRepository.updateEntry).mockResolvedValue(false);
+
+			expect(await service.editEntry(7, { id: 1, startTime: start + 86400, newTags: [] })).toBe(false);
+			expect(entryRepository.updateEntry).toHaveBeenCalledWith(
+				1,
+				expect.objectContaining({ start_time: start + 86400, end_time: T0 }),
+				{ start_time: start, end_time: T0 },
+			);
+			expect(tagRepository.deleteEntryTagsByEntryId).not.toHaveBeenCalled();
 		});
 
 		it("still edits the description of an entry stored before the bounds existed", async () => {
@@ -494,7 +513,7 @@ describe("EntryService", () => {
 				start_time: T0,
 				end_time: T0 + 100,
 				time_bucket_id: 11,
-			});
+			}, undefined);
 			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(1, [9]);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
@@ -517,7 +536,7 @@ describe("EntryService", () => {
 				start_time: 0,
 				end_time: 100,
 				time_bucket_id: 5,
-			});
+			}, undefined);
 			expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
 		});
 	});

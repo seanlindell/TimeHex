@@ -15,7 +15,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import getDaysAcrossTimezones from "../../getPotentiallyAffectedDays";
-import { editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { MAX_ENTRY_DURATION_SECONDS, editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 interface EntryServiceDependencies {
   entryRepository: IEntryRepository;
@@ -267,20 +267,30 @@ export class EntryService implements IEntryService {
             if (bucket == null) return false;
         }
 
-        await this.transactionManager.run(async () => {
-            await this.entryRepository.updateEntry(input.id, {
+        // An edit that stores more than the cap is valid only because the
+        // entry was already at least that long when read. Another edit may
+        // have shortened it since, so such a write goes through only while the
+        // entry still has the times this one was checked against.
+        const reliesOnStoredLength = timesChanged && resolvedEndTime - resolvedStartTime > MAX_ENTRY_DURATION_SECONDS;
+        const expectedTimes = reliesOnStoredLength ? { start_time: entry.start_time, end_time: entry.end_time } : undefined;
+
+        const written = await this.transactionManager.run(async () => {
+            const updated = await this.entryRepository.updateEntry(input.id, {
                 description: input.description ?? entry.description,
                 start_time: resolvedStartTime,
                 end_time: resolvedEndTime,
                 time_bucket_id: input.timeBucketId ?? entry.time_bucket_id,
-            });
+            }, expectedTimes);
+            if (expectedTimes !== undefined && !updated) return false;
 
             await this.tagRepository.deleteEntryTagsByEntryId(input.id);
 
             if (input.newTags.length > 0) {
                 await this.tagRepository.createEntryTags(input.id, input.newTags);
             }
+            return true;
         });
+        if (!written) return false;
 
         const affectedDays = getDaysAcrossTimezones(entry.start_time, entry.end_time);
         for (const day of affectedDays) {

@@ -238,13 +238,18 @@ export class EntryRepository implements IEntryRepository {
     async updateEntry(
         entryId: number,
         fields: Pick<Entry, "description" | "start_time" | "end_time" | "time_bucket_id">,
+        expected?: Pick<Entry, "start_time" | "end_time">,
     ): Promise<boolean> {
-        await getDb()
+        const timesUnchanged = expected === undefined
+            ? []
+            : [eq(timeEntries.start_time, expected.start_time), eq(timeEntries.end_time, expected.end_time)];
+        const updated = await getDb()
             .update(timeEntries)
             .set(fields)
-            .where(eq(timeEntries.id, entryId));
+            .where(and(eq(timeEntries.id, entryId), ...timesUnchanged))
+            .returning({ id: timeEntries.id });
 
-        return true;
+        return updated.length > 0;
     }
 
     async deleteEntryById(entryId: number, userId: number): Promise<boolean> {
