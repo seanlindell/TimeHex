@@ -28,12 +28,13 @@
 							:disabled="pending"
 							@click="adjustOpen = true"
 						>
-							<span
-								v-for="tag in shownTags"
-								:key="tag.Id"
-								class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
-								:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-							><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" /><span class="truncate max-w-[5em]">{{ tag.Code }}</span></span>
+							<!-- The space between chips takes no room in the flex row, but keeps the codes apart in the button's text, which its name has to contain. -->
+							<template v-for="tag in shownTags" :key="tag.Id">
+								<span
+									class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
+									:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
+								><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" /><span class="truncate max-w-[5em]">{{ tag.Code }}</span></span>{{ " " }}
+							</template>
 							<span
 								v-if="hiddenTagCount > 0"
 								class="text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full text-default bg-elevated"
@@ -74,6 +75,11 @@ import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+
+const props = defineProps<{
+	/** Show at most this many tag chips and count the rest; every tag when unset. */
+	maxTags?: number;
+}>();
 
 // The three ways to change a running timer are different operations on the
 // server, so they are three separate controls rather than one edit form:
@@ -117,22 +123,17 @@ const moreItems: DropdownMenuItem[] = [
 ];
 
 const flowTags = computed(() => {
-	const ids = data.value?.Tags ?? [];
+	// Distinct: two concurrent adds can store a tag on the timer twice (FlowService).
+	const ids = [...new Set(data.value?.Tags ?? [])];
 	const all = availableTags.value ?? [];
 	return ids
 		.map((id) => all.find((tag) => tag.Id === id))
 		.filter((tag): tag is Tag => tag != null);
 });
 
-/**
- * The card shows this many tag chips and counts the rest; the chips open the
- * Adjust dialog, which lists them all. A long list would otherwise wrap into
- * rows that push the timer's buttons off a short screen, since the header
- * stays pinned (a phone width, or a desktop window zoomed to 400%).
- */
-const MAX_TAG_CHIPS = 3;
-const shownTags = computed(() => flowTags.value.slice(0, MAX_TAG_CHIPS));
-const hiddenTagCount = computed(() => Math.max(0, flowTags.value.length - MAX_TAG_CHIPS));
+/** The chips shown, at most `maxTags` of them; the rest are counted, and the chips open the Adjust dialog, which lists them all. */
+const shownTags = computed(() => props.maxTags == null ? flowTags.value : flowTags.value.slice(0, props.maxTags));
+const hiddenTagCount = computed(() => flowTags.value.length - shownTags.value.length);
 
 /**
  * The chips' button is named for its action and then for what it shows, in

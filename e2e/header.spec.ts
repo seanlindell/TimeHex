@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { accountToday, uniqueSuffix } from "./support/data";
 import { expect, test, type Page } from "./support/fixtures";
 import type { Nav } from "./support/nav";
@@ -58,7 +59,7 @@ async function expectHeaderFits(page: Page, width: number, where: string): Promi
 async function openWithTimer(page: Page, nav: Nav, path: string): Promise<void> {
 	await nav.open(path);
 	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-	await expect(page.getByRole("button", { name: "Stop timer" })).toBeVisible();
+	await expect(page.locator("header").getByRole("button", { name: "Stop timer" })).toBeVisible();
 }
 
 /**
@@ -212,6 +213,25 @@ test.describe("the header", () => {
 			// all of it in the button's name too.
 			await expect(page.locator("header").getByText("+13", { exact: true })).toBeVisible();
 			await expect(page.locator("header").getByRole("button", { name: /^Edit tags / })).toHaveAccessibleName(/^Edit tags [WM]{4} [WM]{4} [WM]{4} \+13 more$/);
+			// And the name contains the button's text as axe reads it (WCAG 2.5.3),
+			// a rule axe keeps among its experimental ones.
+			const labels = await new AxeBuilder({ page })
+				.include("header")
+				.options({ rules: { "label-content-name-mismatch": { enabled: true } } })
+				.withRules(["label-content-name-mismatch"])
+				.analyze();
+			expect(labels.violations.map((violation) => violation.nodes.map((node) => node.html))).toEqual([]);
+
+			// The dashboard's timer widget has the room, so it shows every tag.
+			const widgets = await api.getWidgets();
+			await api.setWidgets([...widgets, { widgetType: "current-flow", config: null }]);
+			try {
+				await page.setViewportSize({ width: 390, height: 800 });
+				await openWithTimer(page, nav, "/dashboard");
+				await expect(page.locator("main").getByRole("button", { name: /^Edit tags / })).toHaveAccessibleName(/^Edit tags( [WM]{4}){16}$/);
+			} finally {
+				await api.setWidgets(widgets);
+			}
 		} finally {
 			await api.discardFlow(bucket.Id);
 		}

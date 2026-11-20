@@ -73,6 +73,17 @@ export class Api {
 		await this.post<null>("/api/flow/stop", {});
 	}
 
+	/** The dashboard's widgets in order, in the shape `setWidgets` takes back. */
+	async getWidgets(): Promise<{ widgetType: string; config: unknown }[]> {
+		const widgets = await this.get<{ WidgetType: string; Config: unknown }[]>("/api/dashboard/widgets");
+		return widgets.map((widget) => ({ widgetType: widget.WidgetType, config: widget.Config }));
+	}
+
+	/** Replaces the dashboard's widgets with `widgets`, in that order. */
+	async setWidgets(widgets: { widgetType: string; config?: unknown }[]): Promise<void> {
+		await this.post<null>("/api/dashboard/widgets", { widgets });
+	}
+
 	private async get<T>(path: string): Promise<T> {
 		const response = await this.request.get(path);
 		if (!response.ok()) {
