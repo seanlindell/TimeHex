@@ -6,13 +6,15 @@
 			gives way first: it is clamped to one line, and wrap-anywhere lets it
 			shrink to nothing, so it never sets the card's minimum. The code and the
 			clock never give way: when they and the buttons do not fit on one line
-			(a four-letter code at 320px, or a longer code saved before the 3-4
-			character rule), the buttons move to a second line, at any width.
+			(a four-letter code at 320px), the buttons move to a second line, at any
+			width. A code saved before the 3-4 character rule keeps its length, so
+			the code is capped at 5em, wider than any four characters, and a longer
+			one is cut short rather than pushing the clock off the card.
 		-->
 		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 rounded-xl border-3 min-w-0 flex-1 md:flex-initial md:min-w-70">
 			<div class="flex flex-wrap justify-between gap-x-2 gap-y-1 md:gap-x-3 items-center">
 				<div class="flex flex-1 gap-2 md:gap-3 items-center">
-					<div class="text-xl md:text-3xl font-bold shrink-0" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
+					<div class="text-xl md:text-3xl font-bold shrink-0 truncate max-w-[5em]" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
 
 					<div class="flex flex-col">
 						<div class="md:text-lg text-sm font-bold leading-tight line-clamp-1 wrap-anywhere md:max-w-64">{{ title }}</div>

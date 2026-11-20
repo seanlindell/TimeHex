@@ -23,8 +23,8 @@ const NARROWEST_WIDTH = 320;
 
 // A bucket code saved before codes were held to 3 or 4 characters keeps its
 // length (CLAUDE.md, Validation), so the header must keep the clock readable
-// with a longer one too.
-const LEGACY_CODE = "WWWWWW";
+// with a longer one too: one wide enough to fill a phone's card on its own.
+const LEGACY_CODE = "WWWWWWWWWWWW";
 
 /**
  * Measured against the width the test set, not `window.innerWidth`: in the
@@ -58,6 +58,15 @@ async function openWithTimer(page: Page, nav: Nav, path: string): Promise<void> 
 	await nav.open(path);
 	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 	await expect(page.getByRole("button", { name: "Stop timer" })).toBeVisible();
+}
+
+/** A valid code is never cut short: only longer legacy codes are. */
+async function expectCodeInFull(page: Page, code: string, where: string): Promise<void> {
+	const { scrollWidth, clientWidth } = await page.locator("header").getByText(code, { exact: true }).evaluate((el) => ({
+		scrollWidth: el.scrollWidth,
+		clientWidth: el.clientWidth,
+	}));
+	expect(scrollWidth, `${where} cuts the code ${code} short`).toBeLessThanOrEqual(clientWidth);
 }
 
 async function expectAccountInView(page: Page, width: number, where: string): Promise<void> {
@@ -120,6 +129,7 @@ test.describe("the header", () => {
 					await openWithTimer(page, nav, path);
 					await expectFitsWidth(page, width, `${path} at ${width}px with a timer running`);
 					await expectClockClear(page, `${path} at ${width}px`);
+					await expectCodeInFull(page, bucket.Code, `${path} at ${width}px`);
 				}
 			}
 
@@ -129,6 +139,7 @@ test.describe("the header", () => {
 					await openWithTimer(page, nav, path);
 					await expectHeaderFits(page, NARROWEST_WIDTH, `${path} at ${NARROWEST_WIDTH}px with a timer running`);
 					await expectClockClear(page, `${path} at ${NARROWEST_WIDTH}px`);
+					await expectCodeInFull(page, bucket.Code, `${path} at ${NARROWEST_WIDTH}px`);
 				}
 			}
 
