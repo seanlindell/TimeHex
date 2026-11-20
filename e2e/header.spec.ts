@@ -191,9 +191,12 @@ test.describe("the header", () => {
 		// A 1280x720 desktop window zoomed to 400% is 320x180 CSS pixels, and
 		// the header stays pinned there: its buttons must not end up below it.
 		const bucket = await api.createBucket({ code: "MMMM" });
+		// The sixteen codes made of W and M, the widest letters: wide chips, and
+		// distinct, where random codes could collide and name one tag twice.
+		const codes = Array.from({ length: 16 }, (_, i) => [3, 2, 1, 0].map((bit) => ((i >> bit) & 1 ? "M" : "W")).join(""));
 		const tags = [];
-		for (let i = 0; i < 16; i++) {
-			tags.push(await api.createTag());
+		for (const code of codes) {
+			tags.push(await api.createTag({ code }));
 		}
 		await api.startFlow({ bucketId: bucket.Id, description: "Many tags", tagIds: tags.map((tag) => tag.Id), startTime: Math.floor(Date.now() / 1000) - (12 * 3600 + 34 * 60) });
 
@@ -205,8 +208,10 @@ test.describe("the header", () => {
 				expect(button, `no ${name} button`).not.toBeNull();
 				expect(button!.y + button!.height, `the ${name} button is below a 180px-high window`).toBeLessThanOrEqual(180);
 			}
-			// Three chips and a count of the rest, which the Adjust dialog lists.
+			// Three chips and a count of the rest, which the Adjust dialog lists,
+			// all of it in the button's name too.
 			await expect(page.locator("header").getByText("+13", { exact: true })).toBeVisible();
+			await expect(page.locator("header").getByRole("button", { name: /^Edit tags / })).toHaveAccessibleName(/^Edit tags [WM]{4} [WM]{4} [WM]{4} \+13 more$/);
 		} finally {
 			await api.discardFlow(bucket.Id);
 		}

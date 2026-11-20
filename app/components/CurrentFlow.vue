@@ -24,7 +24,7 @@
 							v-if="flowTags.length"
 							type="button"
 							class="flex flex-wrap items-center gap-1 mt-0.5 cursor-pointer"
-							aria-label="Edit tags"
+							:aria-label="tagsLabel"
 							:disabled="pending"
 							@click="adjustOpen = true"
 						>
@@ -33,7 +33,7 @@
 								:key="tag.Id"
 								class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
 								:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-							><Icon name="i-lucide-tag" class="shrink-0" /><span class="truncate max-w-[5em]">{{ tag.Code }}</span></span>
+							><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" /><span class="truncate max-w-[5em]">{{ tag.Code }}</span></span>
 							<span
 								v-if="hiddenTagCount > 0"
 								class="text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full text-default bg-elevated"
@@ -133,6 +133,17 @@ const flowTags = computed(() => {
 const MAX_TAG_CHIPS = 3;
 const shownTags = computed(() => flowTags.value.slice(0, MAX_TAG_CHIPS));
 const hiddenTagCount = computed(() => Math.max(0, flowTags.value.length - MAX_TAG_CHIPS));
+
+/**
+ * The chips' button is named for its action and then for what it shows, in
+ * order, so a screen reader hears the codes and the count a sighted user sees
+ * (WCAG 2.5.3).
+ */
+const tagsLabel = computed(() => {
+	const shown = shownTags.value.map((tag) => tag.Code);
+	const more = hiddenTagCount.value > 0 ? [`+${hiddenTagCount.value} more`] : [];
+	return ["Edit tags", ...shown, ...more].join(" ");
+});
 
 const displayTime = computed(() => {
 	if (!data.value || data.value.StartTime == null) return "";
