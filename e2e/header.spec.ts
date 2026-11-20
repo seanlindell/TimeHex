@@ -21,10 +21,11 @@ const DESKTOP_WIDTHS = [768, 1280];
 // entry query's form fields are 320px wide before the page margin.
 const NARROWEST_WIDTH = 320;
 
-// A bucket code saved before codes were held to 3 or 4 characters keeps its
-// length (CLAUDE.md, Validation), so the header must keep the clock readable
-// with a longer one too: one wide enough to fill a phone's card on its own.
-const LEGACY_CODE = "WWWWWWWWWWWW";
+// A bucket or tag code saved before codes were held to 3 or 4 characters
+// keeps its length (CLAUDE.md, Validation), so the header must keep the clock
+// readable and the card in place with a longer one too: one wide enough to
+// fill a phone's card on its own.
+const LEGACY_CODE = "WWWWWWWWWWWWWWWW";
 
 /**
  * Measured against the width the test set, not `window.innerWidth`: in the
@@ -58,6 +59,23 @@ async function openWithTimer(page: Page, nav: Nav, path: string): Promise<void> 
 	await nav.open(path);
 	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 	await expect(page.getByRole("button", { name: "Stop timer" })).toBeVisible();
+}
+
+/**
+ * Nothing of the running timer reaches the account button, a phone's only
+ * navigation. The card may not be wider than its share of the header, but its
+ * contents could still spill past its edge into the button's room without
+ * making the header itself any wider.
+ */
+async function expectTimerClearOfAccount(page: Page, where: string): Promise<void> {
+	const { timerRight, accountLeft } = await page.locator("header").evaluate((header) => {
+		let right = 0;
+		for (const el of header.firstElementChild!.querySelectorAll("*")) {
+			right = Math.max(right, el.getBoundingClientRect().right);
+		}
+		return { timerRight: right, accountLeft: header.querySelector("[aria-label='Account menu']")!.getBoundingClientRect().left };
+	});
+	expect(timerRight, `${where} lets the timer run into the account button`).toBeLessThanOrEqual(accountLeft);
 }
 
 /** A valid code is never cut short: only longer legacy codes are. */
@@ -129,7 +147,9 @@ test.describe("the header", () => {
 					await openWithTimer(page, nav, path);
 					await expectFitsWidth(page, width, `${path} at ${width}px with a timer running`);
 					await expectClockClear(page, `${path} at ${width}px`);
+					await expectTimerClearOfAccount(page, `${path} at ${width}px`);
 					await expectCodeInFull(page, bucket.Code, `${path} at ${width}px`);
+					await expectCodeInFull(page, tag.Code, `${path} at ${width}px`);
 				}
 			}
 
@@ -139,20 +159,25 @@ test.describe("the header", () => {
 					await openWithTimer(page, nav, path);
 					await expectHeaderFits(page, NARROWEST_WIDTH, `${path} at ${NARROWEST_WIDTH}px with a timer running`);
 					await expectClockClear(page, `${path} at ${NARROWEST_WIDTH}px`);
+					await expectTimerClearOfAccount(page, `${path} at ${NARROWEST_WIDTH}px`);
 					await expectCodeInFull(page, bucket.Code, `${path} at ${NARROWEST_WIDTH}px`);
+					await expectCodeInFull(page, tag.Code, `${path} at ${NARROWEST_WIDTH}px`);
 				}
 			}
 
-			// A legacy code, at each project's narrowest width. The API no longer
-			// saves one, and the card fetches the timer while the server renders
-			// the page, so the rendered code is lengthened in place; Vue leaves
-			// the text alone while the timer's code does not change.
+			// Legacy bucket and tag codes, at each project's narrowest width. The
+			// API no longer saves one, and the card fetches the timer while the
+			// server renders the page, so the rendered codes are lengthened in
+			// place; Vue leaves the text alone while the timer does not change.
 			const narrowest = isMobile ? NARROWEST_WIDTH : DESKTOP_WIDTHS[0]!;
 			await page.setViewportSize({ width: narrowest, height: 800 });
 			await openWithTimer(page, nav, "/dashboard");
-			await page.locator("header").getByText(bucket.Code, { exact: true }).evaluate((code, legacy) => { code.textContent = legacy; }, LEGACY_CODE);
+			for (const code of [bucket.Code, tag.Code]) {
+				await page.locator("header").getByText(code, { exact: true }).evaluate((el, legacy) => { el.textContent = legacy; }, LEGACY_CODE);
+			}
 			await expectHeaderFits(page, narrowest, `/dashboard at ${narrowest}px with a legacy code`);
 			await expectClockClear(page, `/dashboard at ${narrowest}px with a legacy code`);
+			await expectTimerClearOfAccount(page, `/dashboard at ${narrowest}px with a legacy code`);
 
 			// And the navigation is still in reach with the timer running.
 			await nav.to("Tags");

@@ -7,9 +7,10 @@
 			shrink to nothing, so it never sets the card's minimum. The code and the
 			clock never give way: when they and the buttons do not fit on one line
 			(a four-letter code at 320px), the buttons move to a second line, at any
-			width. A code saved before the 3-4 character rule keeps its length, so
-			the code is capped at 5em, wider than any four characters, and a longer
-			one is cut short rather than pushing the clock off the card.
+			width. A bucket or tag code saved before the 3-4 character rule keeps
+			its length, so each code is capped at 5em, wider than any four
+			characters, and a longer one is cut short rather than pushing the clock
+			or a tag chip off the card.
 		-->
 		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 rounded-xl border-3 min-w-0 flex-1 md:flex-initial md:min-w-70">
 			<div class="flex flex-wrap justify-between gap-x-2 gap-y-1 md:gap-x-3 items-center">
@@ -32,7 +33,7 @@
 								:key="tag.Id"
 								class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
 								:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-							><Icon name="i-lucide-tag" class="shrink-0" />{{ tag.Code }}</span>
+							><Icon name="i-lucide-tag" class="shrink-0" /><span class="truncate max-w-[5em]">{{ tag.Code }}</span></span>
 						</button>
 					</div>
 				</div>
