@@ -29,11 +29,15 @@
 							@click="adjustOpen = true"
 						>
 							<span
-								v-for="tag in flowTags"
+								v-for="tag in shownTags"
 								:key="tag.Id"
 								class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
 								:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
 							><Icon name="i-lucide-tag" class="shrink-0" /><span class="truncate max-w-[5em]">{{ tag.Code }}</span></span>
+							<span
+								v-if="hiddenTagCount > 0"
+								class="text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full text-default bg-elevated"
+							>+{{ hiddenTagCount }}</span>
 						</button>
 					</div>
 				</div>
@@ -119,6 +123,16 @@ const flowTags = computed(() => {
 		.map((id) => all.find((tag) => tag.Id === id))
 		.filter((tag): tag is Tag => tag != null);
 });
+
+/**
+ * The card shows this many tag chips and counts the rest; the chips open the
+ * Adjust dialog, which lists them all. A long list would otherwise wrap into
+ * rows that push the timer's buttons off a short screen, since the header
+ * stays pinned (a phone width, or a desktop window zoomed to 400%).
+ */
+const MAX_TAG_CHIPS = 3;
+const shownTags = computed(() => flowTags.value.slice(0, MAX_TAG_CHIPS));
+const hiddenTagCount = computed(() => Math.max(0, flowTags.value.length - MAX_TAG_CHIPS));
 
 const displayTime = computed(() => {
 	if (!data.value || data.value.StartTime == null) return "";

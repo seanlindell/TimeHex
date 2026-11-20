@@ -186,4 +186,29 @@ test.describe("the header", () => {
 			await api.discardFlow(bucket.Id);
 		}
 	});
+
+	test("keeps the timer's buttons on a short screen with many tags @mobile", async ({ page, nav, api }) => {
+		// A 1280x720 desktop window zoomed to 400% is 320x180 CSS pixels, and
+		// the header stays pinned there: its buttons must not end up below it.
+		const bucket = await api.createBucket({ code: "MMMM" });
+		const tags = [];
+		for (let i = 0; i < 16; i++) {
+			tags.push(await api.createTag());
+		}
+		await api.startFlow({ bucketId: bucket.Id, description: "Many tags", tagIds: tags.map((tag) => tag.Id), startTime: Math.floor(Date.now() / 1000) - (12 * 3600 + 34 * 60) });
+
+		try {
+			await page.setViewportSize({ width: NARROWEST_WIDTH, height: 180 });
+			await openWithTimer(page, nav, "/dashboard");
+			for (const name of ["Stop timer", "Switch bucket", "More timer actions"]) {
+				const button = await page.locator("header").getByRole("button", { name }).boundingBox();
+				expect(button, `no ${name} button`).not.toBeNull();
+				expect(button!.y + button!.height, `the ${name} button is below a 180px-high window`).toBeLessThanOrEqual(180);
+			}
+			// Three chips and a count of the rest, which the Adjust dialog lists.
+			await expect(page.locator("header").getByText("+13", { exact: true })).toBeVisible();
+		} finally {
+			await api.discardFlow(bucket.Id);
+		}
+	});
 });
