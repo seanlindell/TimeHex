@@ -1,5 +1,6 @@
 import { accountToday, uniqueSuffix } from "./support/data";
 import { expect, test, type Page } from "./support/fixtures";
+import type { Nav } from "./support/nav";
 
 /**
  * The running timer sits in the header of every signed-in page, and the
@@ -19,6 +20,11 @@ const DESKTOP_WIDTHS = [768, 1280];
 // must fit it, with the clock readable, though not every page does yet: the
 // entry query's form fields are 320px wide before the page margin.
 const NARROWEST_WIDTH = 320;
+
+// A bucket code saved before codes were held to 3 or 4 characters keeps its
+// length (CLAUDE.md, Validation), so the header must keep the clock readable
+// with a longer one too.
+const LEGACY_CODE = "WWWWWW";
 
 /**
  * Measured against the width the test set, not `window.innerWidth`: in the
@@ -41,6 +47,17 @@ async function expectHeaderFits(page: Page, width: number, where: string): Promi
 	expect(header.right, `${where} has a header wider than the window`).toBeLessThanOrEqual(width);
 	expect(header.scrollWidth, `${where} has a header whose contents overflow it`).toBeLessThanOrEqual(header.clientWidth);
 	await expectAccountInView(page, width, where);
+}
+
+/**
+ * Opens a page and waits for its heading, which every page renders with its
+ * content (the entry query's form waits for its own requests), so the width
+ * measured is the page's and not a half-loaded one.
+ */
+async function openWithTimer(page: Page, nav: Nav, path: string): Promise<void> {
+	await nav.open(path);
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Stop timer" })).toBeVisible();
 }
 
 async function expectAccountInView(page: Page, width: number, where: string): Promise<void> {
@@ -100,8 +117,7 @@ test.describe("the header", () => {
 			for (const width of widths) {
 				await page.setViewportSize({ width, height: 800 });
 				for (const path of ["/dashboard", `/day/${accountToday()}`, "/buckets", "/entryquery"]) {
-					await nav.open(path);
-					await expect(page.getByRole("button", { name: "Stop timer" })).toBeVisible();
+					await openWithTimer(page, nav, path);
 					await expectFitsWidth(page, width, `${path} at ${width}px with a timer running`);
 					await expectClockClear(page, `${path} at ${width}px`);
 				}
@@ -110,12 +126,22 @@ test.describe("the header", () => {
 			if (isMobile) {
 				await page.setViewportSize({ width: NARROWEST_WIDTH, height: 800 });
 				for (const path of ["/dashboard", `/day/${accountToday()}`, "/buckets", "/entryquery"]) {
-					await nav.open(path);
-					await expect(page.getByRole("button", { name: "Stop timer" })).toBeVisible();
+					await openWithTimer(page, nav, path);
 					await expectHeaderFits(page, NARROWEST_WIDTH, `${path} at ${NARROWEST_WIDTH}px with a timer running`);
 					await expectClockClear(page, `${path} at ${NARROWEST_WIDTH}px`);
 				}
 			}
+
+			// A legacy code, at each project's narrowest width. The API no longer
+			// saves one, and the card fetches the timer while the server renders
+			// the page, so the rendered code is lengthened in place; Vue leaves
+			// the text alone while the timer's code does not change.
+			const narrowest = isMobile ? NARROWEST_WIDTH : DESKTOP_WIDTHS[0]!;
+			await page.setViewportSize({ width: narrowest, height: 800 });
+			await openWithTimer(page, nav, "/dashboard");
+			await page.locator("header").getByText(bucket.Code, { exact: true }).evaluate((code, legacy) => { code.textContent = legacy; }, LEGACY_CODE);
+			await expectHeaderFits(page, narrowest, `/dashboard at ${narrowest}px with a legacy code`);
+			await expectClockClear(page, `/dashboard at ${narrowest}px with a legacy code`);
 
 			// And the navigation is still in reach with the timer running.
 			await nav.to("Tags");

@@ -1,20 +1,21 @@
 <template>
 	<ClientOnly>
 		<!--
-			On a phone the card fills what the account button leaves of the header
-			and the title truncates to the room it has. The code and the clock never
-			give way: when they and the buttons do not fit on one line (a four-letter
-			code at 320px), the buttons move to a second line. The title's w-0
-			min-w-full keeps it out of that measure while still filling the line.
-			Above md the card keeps its own width and a single line.
+			On a phone the card fills what the account button leaves of the header;
+			above md it is as wide as its content needs, up to that room. The title
+			gives way first: it is clamped to one line, and wrap-anywhere lets it
+			shrink to nothing, so it never sets the card's minimum. The code and the
+			clock never give way: when they and the buttons do not fit on one line
+			(a four-letter code at 320px, or a longer code saved before the 3-4
+			character rule), the buttons move to a second line, at any width.
 		-->
 		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 rounded-xl border-3 min-w-0 flex-1 md:flex-initial md:min-w-70">
-			<div class="flex flex-wrap md:flex-nowrap justify-between gap-x-2 gap-y-1 md:gap-3 items-center">
-				<div class="flex flex-1 gap-2 md:gap-3 items-center md:min-w-0">
+			<div class="flex flex-wrap justify-between gap-x-2 gap-y-1 md:gap-x-3 items-center">
+				<div class="flex flex-1 gap-2 md:gap-3 items-center">
 					<div class="text-xl md:text-3xl font-bold shrink-0" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
 
-					<div class="flex flex-col flex-1 md:flex-initial min-w-0">
-						<div class="md:text-lg text-sm font-bold leading-tight truncate w-0 min-w-full md:w-auto md:min-w-0 md:max-w-64">{{ title }}</div>
+					<div class="flex flex-col">
+						<div class="md:text-lg text-sm font-bold leading-tight line-clamp-1 wrap-anywhere md:max-w-64">{{ title }}</div>
 						<div class="text-lg md:text-xl font-bold leading-tight tabular-nums">{{ displayTime }}</div>
 						<button
 							v-if="flowTags.length"
