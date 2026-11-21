@@ -94,20 +94,24 @@ const formState = reactive<{
 });
 
 // Bridges the form's ISO date string to the UCalendar's CalendarDate model.
+// The date is a calendar date, so it is read and written in UTC, which skips no
+// day: in the browser's own zone a date that zone skipped (Pacific/Apia,
+// December 30, 2011) would show and select as the next one while the form
+// still saved the original.
 const calendarDate = computed({
 	get: () => {
-		const dt = DateTime.fromISO(formState.date);
+		const dt = DateTime.fromISO(formState.date, { zone: "utc" });
 		const fallback = DateTime.now();
 		const { year, month, day } = dt.isValid ? dt : fallback;
 		return new CalendarDate(year, month, day);
 	},
 	set: (value: CalendarDate) => {
-		formState.date = DateTime.fromObject({ year: value.year, month: value.month, day: value.day }).toISODate() ?? "";
+		formState.date = DateTime.fromObject({ year: value.year, month: value.month, day: value.day }, { zone: "utc" }).toISODate() ?? "";
 	},
 });
 
 const formattedDate = computed(() => {
-	const dt = DateTime.fromISO(formState.date);
+	const dt = DateTime.fromISO(formState.date, { zone: "utc" });
 	return dt.isValid ? dt.toLocaleString(DateTime.DATE_MED) : "Select a date";
 });
 
