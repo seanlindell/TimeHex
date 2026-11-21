@@ -329,6 +329,23 @@ describe("quick entry grammar", () => {
 			TagIds: [10],
 		});
 	});
+	it("names a tag whose code another tag shares", () => {
+		const tags = [
+			...context.tags,
+			{ Id: 20, Code: "DUP", Name: "Alpha" },
+			{ Id: 21, Code: "DUP", Name: "Beta" },
+		];
+		const both = intent("WRK 30m #alpha #beta #FOC", { tags });
+		expect(both).toMatchObject({
+			TagIds: [20, 21, 10],
+			TagCodes: ["DUP (Alpha)", "DUP (Beta)", "FOC"],
+		});
+		expect(describeIntent(both, zone)).toContain("#DUP (Alpha) #DUP (Beta) #FOC");
+		expect(intent("WRK 30m #alpha #Alpha", { tags })).toMatchObject({
+			TagIds: [20],
+			TagCodes: ["DUP (Alpha)"],
+		});
+	});
 	it("refuses entries before the year 2000", () => {
 		error("WRK 1h 0000-06-01 9am", "before the year 2000");
 		error("WRK 1999-12-31 9am-10am", "before the year 2000");

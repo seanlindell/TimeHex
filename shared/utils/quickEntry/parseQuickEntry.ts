@@ -329,12 +329,21 @@ export function parseQuickEntry(
 			tagItems.push(resolveItem(token.value.slice(1), context.tags, "tag"));
 			return false;
 		});
+		const uniqueTags = [
+			...new Map(tagItems.map((tag) => [tag.Id, tag])).values(),
+		];
 		const base = {
 			BucketId: bucket.Id,
 			BucketCode: bucket.Code,
 			BucketName: bucket.Name,
-			TagIds: [...new Set(tagItems.map((tag) => tag.Id))],
-			TagCodes: [...new Set(tagItems.map((tag) => tag.Code))],
+			TagIds: uniqueTags.map((tag) => tag.Id),
+			// A code two tags share does not say which one is meant.
+			TagCodes: uniqueTags.map((tag) =>
+				context.tags.filter((other) => lower(other.Code) === lower(tag.Code))
+					.length > 1
+					? `${tag.Code} (${tag.Name})`
+					: tag.Code,
+			),
 			Description: "",
 		};
 		// A switch now banks the running timer up to this second, which must

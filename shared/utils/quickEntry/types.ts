@@ -18,6 +18,7 @@ type BucketIntent = {
 	BucketCode: string;
 	BucketName: string;
 	TagIds: number[];
+	/** How the preview names each tag: its code, and its name too when another tag shares the code. */
 	TagCodes: string[];
 	Description: string;
 };

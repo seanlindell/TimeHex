@@ -411,6 +411,10 @@ test("a refresh after Quick entry keeps a dashboard edit whose save is still in 
 	const saving = new Promise<void>((resolve) => {
 		posted = resolve;
 	});
+	let stored!: () => void;
+	const saved = new Promise<void>((resolve) => {
+		stored = resolve;
+	});
 	try {
 		await nav.open("/dashboard");
 		await page.route("**/api/dashboard/widgets", async (route) => {
@@ -418,6 +422,7 @@ test("a refresh after Quick entry keeps a dashboard edit whose save is still in 
 			posted();
 			await gate;
 			await route.continue();
+			stored();
 		});
 		const goalWidgets = page.getByRole("heading", { level: 2, name: "Goal Progress" });
 		const before = await goalWidgets.count();
@@ -450,6 +455,7 @@ test("a refresh after Quick entry keeps a dashboard edit whose save is still in 
 		await expect(goalWidgets).toHaveCount(before + 1);
 
 		release();
+		await saved;
 		await page.getByRole("button", { name: "Done" }).click();
 	} finally {
 		release();
@@ -500,7 +506,10 @@ test("a refusal that lands after the dialog was reopened shows as a toast, not i
 		await expect(command).toBeEnabled();
 		release();
 
-		const notice = page.getByText(/Your timer changed in another tab/);
+		// The toast region, not the hidden copy a screen reader announces.
+		const notice = page
+			.getByLabel(/^Notifications/)
+			.getByText(/Your timer changed in another tab/);
 		await expect(notice).toBeVisible();
 		await expect(dialog.getByText(/Your timer changed in another tab/)).toHaveCount(0);
 		await command.press("Escape");

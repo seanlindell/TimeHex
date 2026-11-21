@@ -83,14 +83,15 @@ const catalogEntries = WIDGET_TYPES.map((key) => ({ key, ...WIDGET_CATALOG[key] 
 const { data, error } = await useFetch<DashboardWidgetView[]>("/api/dashboard/widgets");
 watchFetchError(error, "Couldn't load your dashboard");
 
-// Layout changes whose save has not finished. A refresh of every page's data
-// (the header timer, Quick entry) refetches the layout too, and an answer
-// read before the save landed would replace the edit, which the queued save
-// would then write back.
-let pendingEdits = 0;
+// The layout is taken from the server once. After that this page is its only
+// writer here: a refresh of every page's data (the header timer, Quick entry)
+// refetches it too, and a read taken before an edit's save landed would
+// replace the edit, which Customize would then save back.
+let layoutLoaded = false;
 
 watchEffect(() => {
-	if (data.value && pendingEdits === 0) {
+	if (data.value && !layoutLoaded) {
+		layoutLoaded = true;
 		items.value = data.value.map((widget) => ({
 			uid: nextUid(),
 			widgetType: widget.WidgetType,
@@ -100,7 +101,6 @@ watchEffect(() => {
 });
 
 async function persist() {
-	const saving = pendingEdits;
 	await run(
 		() =>
 			$fetch<IActionResult<null>>("/api/dashboard/widgets", {
@@ -111,8 +111,6 @@ async function persist() {
 			}),
 		{ errorTitle: "Couldn't save your dashboard" },
 	);
-	// Edits made while this save was in flight stay pending for the next one.
-	pendingEdits -= saving;
 }
 const persistDebounced = useDebounceFn(persist, 600);
 
@@ -123,9 +121,7 @@ const persistDebounced = useDebounceFn(persist, 600);
 watch(
 	() => JSON.stringify(items.value.map((widget) => ({ uid: widget.uid, config: widget.config }))),
 	() => {
-		if (!editMode.value) return;
-		pendingEdits++;
-		persistDebounced();
+		if (editMode.value) persistDebounced();
 	},
 );
 
