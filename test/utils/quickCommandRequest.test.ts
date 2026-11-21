@@ -4,9 +4,9 @@ import { parseQuickEntry } from "../../shared/utils/quickEntry/parseQuickEntry";
 
 it.each([
 	["WRK 30m #FOC", "/api/entry/create", { startTime: 8200, endTime: 10000 }],
-	["start WRK #FOC", "/api/flow/new", {}],
-	["switch WRK #FOC", "/api/flow/split", { splitTimeAgo: 0 }],
-	["WRK 10m ago #FOC", "/api/flow/split", { splitTimeAgo: 600 }],
+	["start WRK #FOC", "/api/flow/new", { expectedStartTime: null }],
+	["switch WRK #FOC", "/api/flow/split", { splitTimeAgo: 0, expectedStartTime: 1 }],
+	["WRK 10m ago #FOC", "/api/flow/split", { splitTimeAgo: 600, expectedStartTime: 1 }],
 ])("maps %s to one existing endpoint", (text, path, times) => {
 	const result = parseQuickEntry(text, {
 		buckets: [{ Id: 1, Code: "WRK", Name: "Work" }],

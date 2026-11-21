@@ -43,6 +43,10 @@ defineRouteMeta({
 								type: "string",
 								description: "Description for the continuing flow",
 							},
+							expectedStartTime: {
+								type: "integer",
+								description: "Optional guard for a client that chose this split from the timer it last read: the `StartTime` of the timer it expects to be running. If the account's timer does not match, nothing changes and `Success` is false. Omit it to skip the check.",
+							},
 						},
 					},
 				},
@@ -72,6 +76,7 @@ export default defineEventHandler(async (event) => {
 		description,
 		code,
 		newTags,
+		expectedStartTime,
 	} = await readBody(event);
 
 	const flowService = resolve(event, "flowService");
@@ -83,6 +88,7 @@ export default defineEventHandler(async (event) => {
 		description,
 		code,
 		newTags,
+		expectedStartTime,
 	});
 
 	return new ActionResult<null>(

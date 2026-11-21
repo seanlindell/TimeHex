@@ -229,3 +229,116 @@ test("reopened command reloads timer context after a late success @mobile", asyn
 	);
 	await command.press("Escape");
 });
+
+test("a timer started elsewhere after Quick entry opened is not replaced unseen", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	const elsewhere = await api.createBucket();
+	await nav.open("/dashboard");
+	const opener = page.getByRole("button", { name: "Quick entry", exact: true });
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	await opener.click();
+	await expect(command).toBeEnabled();
+	await command.fill(`start ${bucket.Code}`);
+	await expect(dialog.getByRole("status")).toContainText(
+		`Start tracking ${bucket.Code}`,
+	);
+
+	// Another device starts a timer while the preview still says "Start".
+	await api.startFlow({
+		bucketId: elsewhere.Id,
+		startTime: Math.floor(Date.now() / 1000) - 60,
+	});
+	try {
+		await command.press("Enter");
+		await expect(dialog.getByRole("alert")).toContainText(
+			"Your timer changed in another tab or on another device",
+		);
+		await expect(dialog.getByRole("status")).toContainText(
+			`Switch to ${bucket.Code}`,
+		);
+		await expect(page.locator("header")).toContainText(elsewhere.Code);
+
+		// Pressing Enter again does what the new preview says.
+		await command.press("Enter");
+		await expect(dialog).toBeHidden();
+		await expect(page.locator("header")).toContainText(bucket.Code);
+	} finally {
+		await api.discardFlow(bucket.Id);
+	}
+});
+
+test("time logged from Quick entry shows on the Month Report without a reload", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket({ name: `Logged ${uniqueSuffix()}` });
+	await nav.open("/monthreport");
+	await expect(page.getByText("Bucket Summaries")).toBeVisible();
+	const card = page
+		.locator("div.rounded-xl")
+		.filter({ hasText: bucket.Name });
+	await expect(card).toHaveCount(0);
+
+	await page.keyboard.press("ControlOrMeta+k");
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	await expect(command).toBeEnabled();
+	await command.fill(`${bucket.Code} 1h`);
+	await command.press("Enter");
+	await expect(dialog).toBeHidden();
+	await expect(card).toContainText("1 Hours Total");
+});
+
+test("the dialog stays above the pinned header on a short screen @mobile", async ({
+	page,
+	nav,
+}) => {
+	// A 1280x720 window zoomed to 400%: the centred dialog reaches the top of
+	// the screen, where the header is pinned. The dialog has no z-index of its
+	// own: Nuxt UI makes the app root `isolate`, so the header's z-10 only
+	// counts inside the app, and the dialog, portalled after the root, paints
+	// above it. Without that isolation the header covers the dialog's title.
+	await nav.open("/dashboard");
+	await page.setViewportSize({ width: 320, height: 180 });
+	await page.keyboard.press("ControlOrMeta+k");
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	await expect(dialog.getByRole("combobox", { name: "Command" })).toBeEnabled();
+	// An open dialog turns off pointer events outside it, and elementFromPoint
+	// skips such elements: put them back on the header so it can be hit.
+	await page.locator("header").evaluate((header) => {
+		header.style.pointerEvents = "auto";
+	});
+	for (const control of [
+		dialog.getByRole("heading", { name: "Quick entry" }),
+		dialog.getByRole("button", { name: "Close" }),
+	]) {
+		const onTop = await control.evaluate((element) => {
+			const { x, y, width, height } = element.getBoundingClientRect();
+			const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+			return hit != null && element.closest("[role=dialog]")!.contains(hit);
+		});
+		expect(onTop).toBe(true);
+	}
+});
+
+test("closing returns focus to the header button even when the click did not focus it", async ({
+	page,
+	nav,
+}) => {
+	await nav.open("/dashboard");
+	const opener = page.getByRole("button", { name: "Quick entry", exact: true });
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	// Safari does not focus a button it clicks; a dispatched click doesn't either.
+	await opener.dispatchEvent("click");
+	await expect(command).toBeFocused();
+	await command.press("Escape");
+	await expect(dialog).toBeHidden();
+	await expect(opener).toBeFocused();
+});

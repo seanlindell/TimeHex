@@ -16,7 +16,7 @@
     </div>
 
     <div v-if="loggedIn" class="flex items-center gap-2 shrink-0">
-      <UButton icon="i-lucide-command" color="neutral" variant="outline" aria-label="Quick entry" @click="quickOpen = true"><span class="hidden md:inline">Quick entry</span></UButton>
+      <UButton icon="i-lucide-command" color="neutral" variant="outline" aria-label="Quick entry" @click="openQuick"><span class="hidden md:inline">Quick entry</span></UButton>
       <ColorModeButton class="md:block hidden" />
       <UPopover v-model:open="isOpen">
         <UButton color="neutral" variant="subtle" aria-label="Account menu">
@@ -50,7 +50,12 @@
 </template>
 
 <script lang="ts" setup>
-const { open: quickOpen } = useQuickCommand();
+const { show: showQuick } = useQuickCommand();
+// The button itself, since Safari does not focus a button on click: closing
+// Quick entry returns focus here.
+function openQuick(event: MouseEvent) {
+	showQuick(event.target instanceof Element ? event.target.closest("button") : null);
+}
 const { loggedIn, user, clear } = useUserSession();
 
 // "Today" is the account's day, not the device's — see useAccountTimezone.

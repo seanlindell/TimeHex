@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { describe, expect, it } from "vitest";
-import { parseQuickEntry } from "../../shared/utils/quickEntry/parseQuickEntry";
+import { parseQuickEntry, uniqueSpelling } from "../../shared/utils/quickEntry/parseQuickEntry";
 import { describeIntent } from "../../shared/utils/quickEntry/describeIntent";
 import type {
 	QuickEntryContext,
@@ -297,6 +297,101 @@ describe("quick entry grammar", () => {
 
 	it("never silently falls back to the browser timezone", () =>
 		error("WRK 1h", "timezone", { zone: "invalid/zone" }));
+
+	it("caps a logged entry at 31 days", () => {
+		expect(intent("WRK 744h")).toMatchObject({
+			Kind: "log",
+			StartTime: context.now - 744 * 3600,
+		});
+		error("WRK 745h", "at most 31 days");
+		error("WRK 99999h", "at most 31 days");
+	});
+	it("refuses a description longer than the column holds", () => {
+		expect(intent(`WRK 30m ${"x".repeat(255)}`)).toMatchObject({
+			Description: "x".repeat(255),
+		});
+		error(`WRK 30m ${"x".repeat(256)}`, "256 characters; the most is 255");
+		// Counted in characters, as varchar counts them, not UTF-16 units.
+		expect(intent(`WRK 30m ${"😀".repeat(255)}`)).toMatchObject({
+			Kind: "log",
+		});
+		// Tags are not description.
+		expect(intent(`WRK 30m #FOC ${"x".repeat(255)}`)).toMatchObject({
+			TagIds: [10],
+		});
+	});
+	it("reads decimal hours exactly", () => {
+		expect(intent("WRK 0.07h")).toMatchObject({
+			StartTime: context.now - 252,
+		});
+		expect(intent("WRK 1.25h30m")).toMatchObject({
+			StartTime: context.now - 6300,
+		});
+		error("WRK 0.0001h", "whole seconds");
+	});
+	it("a dash after a duration starts the description", () => {
+		expect(intent("WRK 2h - review")).toMatchObject({
+			Kind: "log",
+			StartTime: context.now - 7200,
+			EndTime: context.now,
+			Description: "- review",
+		});
+		expect(intent("WRK 9 - 10")).toMatchObject({
+			StartTime: seconds("2026-11-16T09:00:00"),
+			EndTime: seconds("2026-11-16T10:00:00"),
+		});
+	});
+	it("go before a page name navigates even with leading spaces", () => {
+		const buckets = [...context.buckets, { Id: 4, Code: "GOG", Name: "Go Goals" }];
+		expect(intent('"Go Goals"', { buckets })).toMatchObject({ BucketId: 4 });
+		for (const text of ["go goals", " go goals", "\tgo goals "])
+			expect(intent(text, { buckets }), text).toMatchObject({
+				Kind: "navigate",
+				Path: "/goals",
+			});
+	});
+	it("refuses to switch in the second the timer started", () => {
+		const runningFlow = { StartTime: context.now };
+		error("WRK", "started this second", { runningFlow });
+		error("switch WRK", "started this second", { runningFlow });
+		expect(
+			intent("WRK", { runningFlow: { StartTime: context.now - 1 } }),
+		).toMatchObject({ Kind: "switch", SplitTimeAgo: 0 });
+	});
+});
+
+describe("uniqueSpelling", () => {
+	const buckets = [
+		{ Id: 1, Code: "WRK", Name: "Deep Work" },
+		{ Id: 2, Code: "TV", Name: "WRK" },
+		{ Id: 3, Code: "MTG", Name: "Meeting" },
+	];
+	it("prefers the code, falls back to a unique name, and every spelling parses back", () => {
+		expect(uniqueSpelling(buckets[0]!, buckets)).toBe("Deep Work");
+		expect(uniqueSpelling(buckets[1]!, buckets)).toBe("TV");
+		expect(uniqueSpelling(buckets[2]!, buckets)).toBe("MTG");
+		for (const bucket of buckets) {
+			expect(
+				intent(`"${uniqueSpelling(bucket, buckets)}"`, { buckets }),
+			).toMatchObject({ BucketId: bucket.Id });
+		}
+	});
+	it("is null when neither the code nor the name is unique", () => {
+		const items = [
+			{ Id: 1, Code: "AAA", Name: "BBB" },
+			{ Id: 2, Code: "BBB", Name: "AAA" },
+		];
+		expect(uniqueSpelling(items[0]!, items)).toBeNull();
+	});
+	it("skips spellings the caller cannot insert", () => {
+		const tags = [
+			{ Id: 10, Code: "FOC", Name: "Deep Focus" },
+			{ Id: 11, Code: "CALL", Name: "FOC" },
+		];
+		const oneWord = (value: string) => !/\s/.test(value);
+		expect(uniqueSpelling(tags[0]!, tags, oneWord)).toBeNull();
+		expect(uniqueSpelling(tags[1]!, tags, oneWord)).toBe("CALL");
+	});
 });
 
 describe("DST", () => {

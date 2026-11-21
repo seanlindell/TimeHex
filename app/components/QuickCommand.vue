@@ -107,11 +107,12 @@ import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResul
 import {
 	parseQuickEntry,
 	quickPages,
+	uniqueSpelling,
 } from "~~/shared/utils/quickEntry/parseQuickEntry";
 import { describeIntent } from "~~/shared/utils/quickEntry/describeIntent";
 import { quickCommandRequest } from "~/utils/quickCommandRequest";
 
-const { open } = useQuickCommand();
+const { open, takeOpener } = useQuickCommand();
 const { timezone, refresh: refreshTimezone } = useAccountTimezone();
 const { run, notifySuccess, notifyError } = useApi();
 const text = ref("");
@@ -159,9 +160,10 @@ watch(open, (value) => {
 	if (!value) return;
 	session++;
 	opener =
-		document.activeElement instanceof HTMLElement
+		takeOpener() ??
+		(document.activeElement instanceof HTMLElement
 			? document.activeElement
-			: null;
+			: null);
 	text.value = "";
 	actionError.value = "";
 	active.value = -1;
@@ -205,7 +207,11 @@ const suggestions = computed(() => {
 			.slice(0, 8)
 			.map((tag) => ({
 				label: `#${tag.Code} · ${tag.Name}`,
-				value: query.slice(0, -last.length) + `#${tag.Code} `,
+				// After “#” a tag is one word. With no spelling that reads back
+				// as this tag alone, the code gets the parser's ambiguity error.
+				value:
+					query.slice(0, -last.length) +
+					`#${uniqueSpelling(tag, tags.value, (value) => !/\s/.test(value)) ?? tag.Code} `,
 			}));
 	const prefix = /^(start|switch|log)\s+/i.exec(query)?.[0] ?? "";
 	const bucketQuery = query.slice(prefix.length).toLowerCase();
@@ -215,7 +221,7 @@ const suggestions = computed(() => {
 		)
 		.map((bucket) => ({
 			label: `${bucket.Code} · ${bucket.Name}`,
-			value: `${prefix}"${buckets.value.filter((item) => item.Code.toLowerCase() === bucket.Code.toLowerCase()).length === 1 ? bucket.Code : bucket.Name}" `,
+			value: `${prefix}"${uniqueSpelling(bucket, buckets.value, (value) => !value.includes('"')) ?? bucket.Code}" `,
 		}));
 	const pages = prefix
 		? []
@@ -289,11 +295,29 @@ async function submit() {
 	);
 	if (!answer) return;
 	if (!answer.Success) {
-		const message =
+		let message =
 			answer.Message ||
 			"The action was refused. Reopen Quick entry to reload the timer and try again.";
-		if (open.value && session === submittedSession) actionError.value = message;
-		else notifyError(message);
+		if (!open.value || session !== submittedSession) {
+			notifyError(message);
+			return;
+		}
+		if (intent.Kind === "start" || intent.Kind === "switch") {
+			// The server refuses a start or switch when the timer is not the one
+			// the preview was built from. Reload it, so the preview says what
+			// pressing Enter again would do.
+			const expected = intent.Kind === "switch" ? intent.ExpectedStartTime : null;
+			await loadContext();
+			if (session !== submittedSession) return;
+			const running = flow.value?.IsRunning ? flow.value.StartTime : null;
+			if (!loadError.value && running !== expected) {
+				message =
+					"Your timer changed in another tab or on another device. Check the preview, then press Enter again.";
+				// The header timer read the same stale state.
+				await refreshNuxtData();
+			}
+		}
+		actionError.value = message;
 		return;
 	}
 	notifySuccess(

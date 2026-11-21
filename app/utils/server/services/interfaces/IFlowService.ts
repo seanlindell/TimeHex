@@ -9,9 +9,19 @@ export type FlowInput = {
   newTags?: number[] | null;
 };
 
+/**
+ * For a caller that chose its action from the timer it last read: the
+ * `StartTime` of the timer it expects to be running, or null when it expects
+ * none. When given and the account's timer does not match, nothing is written
+ * and the call returns false. Omitted, no check is made.
+ */
+export type ExpectedFlow = {
+  expectedStartTime?: number | null;
+};
+
 /** Body for the flow split endpoint. */
 /** Omit newTags to keep tags; supply a set (including []) to replace continuing tags. */
-export type SplitFlowInput = {
+export type SplitFlowInput = ExpectedFlow & {
   newTags?: number[] | null;
   timeBucketId?: number | null;
   splitTimestamp?: number | null;
@@ -29,7 +39,7 @@ export type FlowTagInput = {
 export interface IFlowService {
   getCurrentFlow(userId: number): Promise<CurrentFlowView>;
 
-  newFlow(userId: number, input: FlowInput): Promise<boolean>;
+  newFlow(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean>;
 
   replaceFlow(userId: number, input: FlowInput): Promise<boolean>;
 

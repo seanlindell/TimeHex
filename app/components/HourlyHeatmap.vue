@@ -184,6 +184,13 @@ watch(
   { immediate: true },
 );
 
+// A write over the page (the header timer, Quick entry) changes the hours.
+const refreshed = useDataRefreshSignal();
+watch(refreshed, () => {
+  loadedKey = '';
+  if (props.open) loadHeatmap();
+});
+
 // Switching views moves the cells, so a lingering tooltip would be misplaced.
 watch(splitByDay, () => { tooltip.value = null; });
 

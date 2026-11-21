@@ -184,6 +184,48 @@ describe("FlowService", () => {
 
 			await expect(service.newFlow(7, { timeBucketId: 10 })).rejects.toThrow("connection lost");
 		});
+
+		// Quick entry previews “Start tracking” from the timer it read when it
+		// opened; a timer started meanwhile on another device must not be
+		// banked and replaced behind that preview.
+		describe("with an expected timer", () => {
+			it("refuses to replace a timer the caller expected not to be running", async () => {
+				vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ start_time: 1000 }));
+
+				expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: null })).toBe(false);
+				expect(entryRepository.createEntry).not.toHaveBeenCalled();
+				expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+				expect(flowRepository.createFlow).not.toHaveBeenCalled();
+			});
+
+			it("refuses when the running timer is not the one the caller expected", async () => {
+				vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ start_time: 1000 }));
+
+				expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: 900 })).toBe(false);
+				vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
+				expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: 1000 })).toBe(false);
+				expect(entryRepository.createEntry).not.toHaveBeenCalled();
+				expect(flowRepository.createFlow).not.toHaveBeenCalled();
+			});
+
+			it("starts or replaces when the timer is as expected", async () => {
+				vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
+				vi.mocked(flowRepository.createFlow).mockResolvedValue(2);
+				expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: null })).toBe(true);
+				expect(flowRepository.createFlow).toHaveBeenCalled();
+
+				vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ start_time: 1000 }));
+				vi.mocked(entryRepository.createEntry).mockResolvedValue(50);
+				expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: 1000 })).toBe(true);
+				expect(flowRepository.updateFlow).toHaveBeenCalled();
+			});
+
+			it.each(["1000", 1000.5, {}, true])("refuses a malformed expectation %j before any repository call", async (expected) => {
+				expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: expected as number })).toBe(false);
+				expect(bucketRepository.getBucketById).not.toHaveBeenCalled();
+				expect(flowRepository.getCurrentFlowForUpdate).not.toHaveBeenCalled();
+			});
+		});
 	});
 
 	describe("replaceFlow", () => {
@@ -399,6 +441,24 @@ describe("FlowService", () => {
 			expect(await service.splitFlow(7, { splitTimestamp: NOW_S + 60 })).toBe(false);
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
 			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+		});
+
+		it("refuses when the running timer is not the one the caller expected", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: 1000 }));
+
+			expect(await service.splitFlow(7, { splitTimestamp: 2000, expectedStartTime: 1500 })).toBe(false);
+			expect(await service.splitFlow(7, { splitTimestamp: 2000, expectedStartTime: null })).toBe(false);
+			expect(await service.splitFlow(7, { splitTimestamp: 2000, expectedStartTime: "1000" as unknown as number })).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+		});
+
+		it("splits when the running timer is the one the caller expected", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: 1000 }));
+			vi.mocked(entryRepository.createEntry).mockResolvedValue(60);
+
+			expect(await service.splitFlow(7, { splitTimestamp: 2000, expectedStartTime: 1000 })).toBe(true);
+			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, expect.objectContaining({ start_time: 2000 }));
 		});
 
 		it("derives the split point from splitTimeAgo when no timestamp is given", async () => {

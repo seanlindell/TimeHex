@@ -13,7 +13,7 @@
 <script setup lang="ts">
 import { useEventListener } from "@vueuse/core";
 const { loggedIn } = useUserSession();
-const { open } = useQuickCommand();
+const { open, show } = useQuickCommand();
 // Accept both modifiers explicitly. Do not steal editor, IME or browser variants.
 useEventListener("keydown", (event: KeyboardEvent) => {
 	if (
@@ -34,6 +34,7 @@ useEventListener("keydown", (event: KeyboardEvent) => {
 	)
 		return;
 	event.preventDefault();
-	open.value = !open.value;
+	if (open.value) open.value = false;
+	else show();
 });
 </script>

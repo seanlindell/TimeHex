@@ -44,6 +44,17 @@ function tokenize(text: string): Token[] {
 	return tokens;
 }
 const lower = (value: string) => value.toLocaleLowerCase("en-US");
+
+/**
+ * The longest entry Quick entry logs: 31 days, the cap the entry API is to
+ * enforce too (hackathon security review S4). A longer span is a typo, and
+ * every day an entry covers is recomputed when it is saved.
+ */
+export const QUICK_MAX_ENTRY_SECONDS = 31 * 24 * 60 * 60;
+/** Entry and timer descriptions are `varchar(255)`, which counts characters. */
+export const QUICK_MAX_DESCRIPTION_LENGTH = 255;
+/** A clock time as a range end: 9, 9am, 9:30, 15:30, noon. */
+const clockShaped = /^(?:\d{1,2}(?::\d{2})?(?:am|pm)?|noon)$/i;
 const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 function isDay(value: string): boolean {
 	return /^(today|yesterday|mon(day)?|tue(sday)?|wed(nesday)?|thu(rsday)?|fri(day)?|sat(urday)?|sun(day)?|\d{4}-\d{2}-\d{2})$/i.test(
@@ -57,8 +68,15 @@ function duration(value: string): number | null {
 		if (m > 59) fail("Duration minutes must be between 00 and 59.");
 		seconds = h * 3600 + m * 60;
 	} else if (/^(?:\d+(?:\.\d+)?h(?:\d+m)?|\d+m)$/i.test(value)) {
-		const match = /^(?:(\d+(?:\.\d+)?)h)?(?:(\d+)m)?$/i.exec(value)!;
-		seconds = Number(match[1] ?? 0) * 3600 + Number(match[2] ?? 0) * 60;
+		const match = /^(?:(\d+)(?:\.(\d+))?h)?(?:(\d+)m)?$/i.exec(value)!;
+		// Decimal hours in integers: 0.07 * 3600 is 252.00000000000003 in
+		// floating point, which would read as a fraction of a second.
+		const fraction = match[2] ?? "";
+		const scale = 10 ** fraction.length;
+		const hourSeconds = (Number(match[1] ?? 0) * scale + Number(fraction || 0)) * 3600;
+		if (hourSeconds % scale !== 0)
+			fail("Use a positive duration in whole seconds, such as 30m or 1h30m.");
+		seconds = hourSeconds / scale + Number(match[3] ?? 0) * 60;
 	} else return null;
 	if (!Number.isSafeInteger(seconds) || seconds <= 0)
 		fail("Use a positive duration in whole seconds, such as 30m or 1h30m.");
@@ -74,6 +92,19 @@ function clock(value: string): { hour: number; minute: number } {
 		fail(`Invalid clock time “${value}”.`);
 	if (match[3]) hour = (hour % 12) + (lower(match[3]) === "pm" ? 12 : 0);
 	return { hour, minute };
+}
+/** “9 - 10” is a range; “2h - review” is a duration and a note. */
+function spacedRange(tokens: readonly Token[]): boolean {
+	const [from, dash, to] = tokens;
+	return (
+		from != null &&
+		dash != null &&
+		to != null &&
+		![from, dash, to].some((token) => token.quoted) &&
+		dash.value === "-" &&
+		clockShaped.test(from.value) &&
+		clockShaped.test(to.value)
+	);
 }
 function localTime(day: DateTime, value: string): DateTime {
 	const { hour, minute } = clock(value);
@@ -151,6 +182,28 @@ function resolveItem(
 	);
 }
 
+/**
+ * How to write a bucket or tag so the parser resolves it back to this one
+ * item: its code when no other item's code or name reads the same, otherwise
+ * its name when that is unique, otherwise null (no spelling is). `usable`
+ * says which spellings the caller can insert: a tag after `#` is one word.
+ */
+export function uniqueSpelling(
+	item: QuickCatalogItem,
+	items: readonly QuickCatalogItem[],
+	usable: (value: string) => boolean = () => true,
+): string | null {
+	for (const value of [item.Code, item.Name]) {
+		if (!usable(value)) continue;
+		const readers = items.filter(
+			(other) =>
+				lower(other.Code) === lower(value) || lower(other.Name) === lower(value),
+		);
+		if (readers.length === 1 && readers[0] === item) return value;
+	}
+	return null;
+}
+
 export const quickPages = [
 	{ Label: "Dashboard", Path: "/dashboard", aliases: ["dashboard", "home"] },
 	{
@@ -206,7 +259,7 @@ export function parseQuickEntry(
 					(value) => lower(value) === lower(text.trim()),
 				),
 		);
-		if (page && (!bucketNamedPage || /^go\s/i.test(text)))
+		if (page && (!bucketNamedPage || /^go\s/i.test(text.trim())))
 			return {
 				Ok: true,
 				Intent: {
@@ -271,10 +324,24 @@ export function parseQuickEntry(
 			TagCodes: [...new Set(tagItems.map((tag) => tag.Code))],
 			Description: "",
 		};
+		// A switch now banks the running timer up to this second, which must
+		// come after its start: one started this second has nothing to bank.
+		const switchNow = (flow: {
+			StartTime: number;
+		}): Extract<QuickIntent, { Kind: "switch" }> => {
+			if (context.now <= flow.StartTime)
+				fail("The timer started this second. Switch in a moment.");
+			return {
+				...base,
+				Kind: "switch",
+				SplitTimeAgo: 0,
+				ExpectedStartTime: flow.StartTime,
+			};
+		};
 		let intent: QuickIntent;
 		const first = rest[0];
 		const amount =
-			first && !first.quoted && rest[1]?.value !== "-"
+			first && !first.quoted && !spacedRange(rest)
 				? duration(first.value)
 				: null;
 		if (
@@ -295,14 +362,19 @@ export function parseQuickEntry(
 					"The switch must be after the running timer started. Use a shorter “ago” duration.",
 				);
 			rest.splice(0, 2);
-			intent = { ...base, Kind: "switch", SplitTimeAgo: amount };
+			intent = {
+				...base,
+				Kind: "switch",
+				SplitTimeAgo: amount,
+				ExpectedStartTime: context.runningFlow.StartTime,
+			};
 		} else if (mode === "start" || mode === "switch") {
 			if (amount != null)
 				fail("For a timer use “CODE 10m ago”; for an entry use “CODE 10m”.");
 			if (mode === "switch" && !context.runningFlow)
 				fail("Nothing is running. Use “start CODE” instead.");
 			intent = context.runningFlow
-				? { ...base, Kind: "switch", SplitTimeAgo: 0 }
+				? switchNow(context.runningFlow)
 				: { ...base, Kind: "start" };
 		} else {
 			let day: DateTime = now.startOf("day");
@@ -336,15 +408,8 @@ export function parseQuickEntry(
 				if (joined && !rest[0]!.quoted && /^(\d|noon)/i.test(rest[0]!.value)) {
 					times = [joined[1]!, joined[2]!];
 					rest.shift();
-				} else if (
-					rest[1]?.value === "-" &&
-					rest[0] &&
-					!rest[0].quoted &&
-					rest[2] &&
-					!rest[2].quoted &&
-					/^(\d|noon)/i.test(rest[0].value)
-				) {
-					times = [rest[0].value, rest[2].value];
+				} else if (spacedRange(rest)) {
+					times = [rest[0]!.value, rest[2]!.value];
 					rest.splice(0, 3);
 				}
 				if (times) {
@@ -371,6 +436,8 @@ export function parseQuickEntry(
 					fail(
 						"The entry must have a positive duration; equal clock times are ambiguous.",
 					);
+				if (end.toSeconds() - start.toSeconds() > QUICK_MAX_ENTRY_SECONDS)
+					fail("An entry can be at most 31 days long. Check the duration.");
 				intent = {
 					...base,
 					Kind: "log",
@@ -379,7 +446,7 @@ export function parseQuickEntry(
 				};
 			} else
 				intent = context.runningFlow
-					? { ...base, Kind: "switch", SplitTimeAgo: 0 }
+					? switchNow(context.runningFlow)
 					: { ...base, Kind: "start" };
 		}
 		for (const token of rest) {
@@ -408,6 +475,11 @@ export function parseQuickEntry(
 						description.slice(tag.end - start);
 			}
 			intent.Description = description.trim();
+			const length = [...intent.Description].length;
+			if (length > QUICK_MAX_DESCRIPTION_LENGTH)
+				fail(
+					`The description is ${length} characters; the most is ${QUICK_MAX_DESCRIPTION_LENGTH}. Shorten it.`,
+				);
 		}
 		return { Ok: true, Intent: intent };
 	} catch (error) {

@@ -24,7 +24,12 @@ type BucketIntent = {
 export type QuickIntent =
 	| ({ Kind: "log"; StartTime: number; EndTime: number } & BucketIntent)
 	| ({ Kind: "start" } & BucketIntent)
-	| ({ Kind: "switch"; SplitTimeAgo: number } & BucketIntent)
+	| ({
+			Kind: "switch";
+			SplitTimeAgo: number;
+			/** The running timer's start when the command was parsed. */
+			ExpectedStartTime: number;
+	  } & BucketIntent)
 	| { Kind: "stop" }
 	| { Kind: "navigate"; Path: string; Label: string };
 export type QuickEntryResult =
