@@ -95,8 +95,13 @@ test.describe("the day summary and the month report", () => {
 
 			await page.getByRole("button", { name: "Previous day" }).click();
 			await expect(page).toHaveURL(/\/day\/2011-12-29$/);
+			// The address changes before the new day renders, so each click waits
+			// for the heading of the day it starts from.
+			await expect(page.getByRole("heading", { level: 1, name: "Thursday, December 29, 2011" })).toBeVisible();
+
 			await page.getByRole("button", { name: "Next day" }).click();
 			await expect(page).toHaveURL(/\/day\/2011-12-30$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Friday, December 30, 2011" })).toBeVisible();
 		});
 	});
 
