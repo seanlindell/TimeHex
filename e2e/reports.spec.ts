@@ -111,11 +111,9 @@ test.describe("the day summary and the month report", () => {
 		// never shows that day's report under the 30th.
 		await api.setTimezone("Pacific/Apia");
 		try {
-			await nav.open("/day/2011-12-29");
+			// A link to the missing date opens the day the server reports for it.
+			await nav.open("/day/2011-12-30");
 			await page.getByRole("dialog", { name: "Update your timezone?" }).getByRole("button", { name: "Keep current" }).click();
-			await expect(page.getByRole("heading", { level: 1, name: "Thursday, December 29, 2011" })).toBeVisible();
-
-			await page.getByRole("button", { name: "Next day" }).click();
 			await expect(page).toHaveURL(/\/day\/2011-12-31$/);
 			await expect(page.getByRole("heading", { level: 1, name: "Saturday, December 31, 2011" })).toBeVisible();
 
@@ -123,11 +121,20 @@ test.describe("the day summary and the month report", () => {
 			await expect(page).toHaveURL(/\/day\/2011-12-29$/);
 			await expect(page.getByRole("heading", { level: 1, name: "Thursday, December 29, 2011" })).toBeVisible();
 
-			// Picking the missing date opens the day the server would report for it.
-			await page.getByRole("button", { name: "Calendar", exact: true }).click();
-			await page.getByRole("button", { name: "Friday, December 30, 2011" }).click();
+			await page.getByRole("button", { name: "Next day" }).click();
 			await expect(page).toHaveURL(/\/day\/2011-12-31$/);
 			await expect(page.getByRole("heading", { level: 1, name: "Saturday, December 31, 2011" })).toBeVisible();
+
+			// Picking it in the calendar from the day it resolves to reopens that
+			// day, with the calendar on it, rather than leaving the pick selected.
+			const calendar = page.getByRole("dialog", { name: "Calendar" });
+			await page.getByRole("button", { name: "Calendar", exact: true }).click();
+			await calendar.getByRole("button", { name: "Friday, December 30, 2011" }).click();
+			await expect(calendar).toBeHidden();
+			await expect(page).toHaveURL(/\/day\/2011-12-31$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Saturday, December 31, 2011" })).toBeVisible();
+			await page.getByRole("button", { name: "Calendar", exact: true }).click();
+			await expect(calendar.getByRole("gridcell", { selected: true })).toHaveText("31");
 		} finally {
 			await api.setTimezone(ACCOUNT_TIMEZONE);
 		}
