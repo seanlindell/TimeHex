@@ -71,13 +71,13 @@
 				</div>
 			</div>
 			<div
+				ref="donutBox"
 				style="
 					display: flex;
 					justify-content: space-around;
 					align-items: center;
 				"
 				class="p-5"
-				ref="donutBox"
 			>
 				<!--
 					Client-only: the chart needs its size as a number, and the server cannot

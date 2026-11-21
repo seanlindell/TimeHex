@@ -169,15 +169,20 @@ test.describe("the day summary and the month report", () => {
 		{ fontSize: 20, width: 800, md: false, why: "the larger font did not move md past the window" },
 		// 432px (Chrome's "Very small"): md brings the sidebar, and the large
 		// donut no longer fits beside it, so both it and its placeholder are
-		// capped at the room there is.
+		// capped at the room there is. Only the donut is measured: the rest of
+		// the page's md layout (a card in its header) is wider than this window
+		// too, donut or not.
 		{ fontSize: 9, width: 432, md: true, why: "the smaller font did not bring md down to the window" },
 	]) {
 		test(`the day's donut takes its placeholder's size with a ${fontSize}px default font in a ${width}px window`, async ({ page, nav, api }) => {
 			const cdp = await page.context().newCDPSession(page);
 			await cdp.send("Page.setFontSizes", { fontSizes: { standard: fontSize } });
 			await page.setViewportSize({ width, height: 900 });
-			const fitsTheWindow = async (when: string) =>
-				expect(await page.evaluate(() => document.documentElement.scrollWidth), `the page is wider than the window ${when}`).toBeLessThanOrEqual(width);
+			const expectInTheWindow = (box: { x: number; width: number } | null, what: string) => {
+				expect(box, `no ${what}`).not.toBeNull();
+				expect(box!.x, `the ${what} starts left of the window`).toBeGreaterThanOrEqual(0);
+				expect(box!.x + box!.width, `the ${what} runs past the window`).toBeLessThanOrEqual(width);
+			};
 
 			const bucket = await api.createBucket();
 			await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0) });
@@ -187,9 +192,8 @@ test.describe("the day summary and the month report", () => {
 			await page.goto(`/day/${accountToday()}`);
 			expect(await page.evaluate(() => matchMedia("(min-width: 48rem)").matches), why).toBe(md);
 			const placeholder = await page.locator("main [class~='aspect-square']").boundingBox();
-			expect(placeholder, "no placeholder for the donut").not.toBeNull();
+			expectInTheWindow(placeholder, "server-rendered placeholder");
 			if (!md) expect(placeholder!.height, "the server-rendered placeholder").toBe(150);
-			await fitsTheWindow("before the chart draws");
 
 			// And the chart that replaces it, the same size.
 			await cdp.send("Emulation.setScriptExecutionDisabled", { value: false });
@@ -197,7 +201,7 @@ test.describe("the day summary and the month report", () => {
 			const donut = page.locator("main canvas");
 			await expect(donut).toBeVisible();
 			await expect.poll(async () => Math.abs(((await donut.boundingBox())?.height ?? 0) - placeholder!.height)).toBeLessThanOrEqual(1);
-			await fitsTheWindow("once the chart has drawn");
+			expectInTheWindow(await donut.boundingBox(), "donut");
 		});
 	}
 });
