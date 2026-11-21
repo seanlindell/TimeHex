@@ -101,11 +101,19 @@ test.describe("the day summary and the month report", () => {
 
 		const bucket = await api.createBucket();
 		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0) });
-		await nav.open(`/day/${accountToday()}`);
-		expect(await page.evaluate(() => matchMedia("(min-width: 48rem)").matches), "the larger font did not move the breakpoint").toBe(false);
 
+		// The placeholder the server rendered, as it lays out before any script runs.
+		await cdp.send("Emulation.setScriptExecutionDisabled", { value: true });
+		await page.goto(`/day/${accountToday()}`);
+		expect(await page.evaluate(() => matchMedia("(min-width: 48rem)").matches), "the larger font did not move the breakpoint").toBe(false);
+		const placeholder = await page.locator("main [class~='h-[150px]']").boundingBox();
+		expect(placeholder?.height, "the server-rendered placeholder").toBe(150);
+
+		// And the chart that replaces it, the same height.
+		await cdp.send("Emulation.setScriptExecutionDisabled", { value: false });
+		await nav.open(`/day/${accountToday()}`);
 		const donut = page.locator("main canvas");
 		await expect(donut).toBeVisible();
-		await expect.poll(async () => (await donut.boundingBox())?.height).toBe(150);
+		await expect.poll(async () => (await donut.boundingBox())?.height).toBe(placeholder?.height);
 	});
 });
