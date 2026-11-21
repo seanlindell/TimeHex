@@ -90,7 +90,12 @@ export default defineOAuthAppleEventHandler({
 			return sendRedirect(event, "/login?error=apple_oauth_failed");
 		}
 
-		await setUserSession(
+		if (loginOutcome.Status === "unverified_account") {
+			return sendRedirect(event, `/login?error=${encodeURIComponent(unverifiedAccountMessage("Apple", true))}`);
+		}
+
+		// Replaced, not merged into a session the browser still has (login.post.ts).
+		await replaceUserSession(
 			event,
 			{
 				user: {
@@ -103,6 +108,10 @@ export default defineOAuthAppleEventHandler({
 					userId: loginOutcome.UserId,
 				},
 				loggedInAt: new Date(),
+				// Only sign-in writes this (`authorizeRequestDetailed`); nothing else may refresh it.
+				signedInAt: Date.now(),
+				// The lifetime below, so a later rewrite of the cookie can keep it.
+				sessionMaxAge: 60 * 60 * 24 * 100,
 				loggedIn: true,
 			},
 			{

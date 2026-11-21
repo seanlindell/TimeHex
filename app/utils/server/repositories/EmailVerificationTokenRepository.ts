@@ -1,4 +1,4 @@
-import { eq, or, lte } from "drizzle-orm";
+import { and, eq, gt, or, lte } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { emailVerificationTokens } from "~~/shared/db/schema";
 import type { IEmailVerificationTokenRepository } from "./interfaces/IEmailVerificationTokenRepository";
@@ -34,6 +34,15 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
             );
 
         return true;
+    }
+
+    async consumeToken(tokenId: number, currentTime: number): Promise<boolean> {
+        const deleted = await getDb()
+            .delete(emailVerificationTokens)
+            .where(and(eq(emailVerificationTokens.id, tokenId), gt(emailVerificationTokens.expires_at, currentTime)))
+            .returning({ id: emailVerificationTokens.id });
+
+        return deleted.length > 0;
     }
 
     async deleteTokensByUserId(userId: number): Promise<boolean> {

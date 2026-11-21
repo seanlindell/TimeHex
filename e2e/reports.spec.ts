@@ -1,4 +1,4 @@
-import { accountNow, accountTime, uniqueSuffix } from "./support/data";
+import { accountNow, accountTime, accountToday, uniqueSuffix } from "./support/data";
 import { expect, test } from "./support/fixtures";
 
 // The data here is what the reports are about, not what the tests are about,
@@ -40,6 +40,76 @@ test.describe("the day summary and the month report", () => {
 		await page.getByRole("button", { name: "Next day" }).click();
 		await expect(page.getByText(accountNow().toFormat("cccc, LLLL d, yyyy"))).toBeVisible();
 		await expect(page.getByText(`Late ${suffix}`)).toHaveCount(0);
+	});
+
+	test("the day summary's arrows and calendar navigate to padded dates, and an unpadded link still opens", async ({ page, nav }) => {
+		// An old link or bookmark may carry an unpadded date; the page still reads it.
+		await nav.open("/day/2026-7-2");
+		await expect(page.getByRole("heading", { level: 1, name: "Thursday, July 2, 2026" })).toBeVisible();
+
+		// Stepping back from a day in the first nine days of a month once landed on
+		// /day/2026-7-1, a second URL for a day the sidebar and month calendar call
+		// /day/2026-07-01.
+		await page.getByRole("button", { name: "Previous day" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-07-01$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Wednesday, July 1, 2026" })).toBeVisible();
+
+		await page.getByRole("button", { name: "Previous day" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-06-30$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Tuesday, June 30, 2026" })).toBeVisible();
+
+		await page.getByRole("button", { name: "Next day" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-07-01$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Wednesday, July 1, 2026" })).toBeVisible();
+
+		await page.getByRole("button", { name: "Calendar", exact: true }).click();
+		await page.getByRole("button", { name: "Sunday, July 5, 2026" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-07-05$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Sunday, July 5, 2026" })).toBeVisible();
+	});
+
+	test.describe("in a browser whose time zone skipped a day", () => {
+		// Samoa crossed the date line at the end of 2011: in Pacific/Apia,
+		// December 29 was followed by December 31. The account's own zone (New
+		// York) kept December 30, so the day summary still has that day to show.
+		test.use({ timezoneId: "Pacific/Apia" });
+
+		test("the day summary shows that day, and its arrows and calendar reach it", async ({ page, nav }) => {
+			await nav.open("/day/2011-12-30");
+			// The app offers to move the account to the browser's zone; it stays in
+			// New York.
+			await page.getByRole("dialog", { name: "Update your timezone?" }).getByRole("button", { name: "Keep current" }).click();
+			await expect(page.getByRole("heading", { level: 1, name: "Friday, December 30, 2011" })).toBeVisible();
+
+			await page.getByRole("button", { name: "Next day" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-31$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Saturday, December 31, 2011" })).toBeVisible();
+
+			// Reka UI labels each cell from a Date in the browser's zone, so here the
+			// cell showing 30 is labelled "Saturday, December 31, 2011" like the next
+			// one. Its value is still December 30, which is what is picked.
+			await page.getByRole("button", { name: "Calendar", exact: true }).click();
+			await page.getByRole("dialog", { name: "Calendar" }).locator("[data-value='2011-12-30']").click();
+			await expect(page).toHaveURL(/\/day\/2011-12-30$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Friday, December 30, 2011" })).toBeVisible();
+
+			await page.getByRole("button", { name: "Previous day" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-29$/);
+			// The address changes before the new day renders, so each click waits
+			// for the heading of the day it starts from.
+			await expect(page.getByRole("heading", { level: 1, name: "Thursday, December 29, 2011" })).toBeVisible();
+
+			await page.getByRole("button", { name: "Next day" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-30$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Friday, December 30, 2011" })).toBeVisible();
+
+			// The goal override form, opened from that day, shows and selects the
+			// day it will save.
+			await page.getByRole("link", { name: "Create Goal Override" }).click();
+			await expect(page).toHaveURL(/\/goaloverride\?date=2011-12-30$/);
+			await page.getByRole("button", { name: "Dec 30, 2011" }).click();
+			await expect(page.getByRole("gridcell", { selected: true }).locator("[data-value='2011-12-30']")).toBeVisible();
+		});
 	});
 
 	test("the month report renders bucket totals and the goal completion calendar", async ({ page, nav, api }) => {
@@ -88,5 +158,75 @@ test.describe("the day summary and the month report", () => {
 		await nav.open("/monthreport");
 		await expect(page.getByRole("heading", { level: 2, name: "September 2026" })).toBeVisible();
 		await fitsTheViewport();
+	});
+
+	// Tailwind's md is 48rem, and in a media query a rem is the browser's
+	// default font size, so where md starts moves with that setting.
+	for (const { fontSize, width, md, why } of [
+		// 960px: an 800px window is below md and gets the small placeholder,
+		// where a chart switching at 768px drew itself large, and everything
+		// below it moved once it appeared.
+		{ fontSize: 20, width: 800, md: false, why: "the larger font did not move md past the window" },
+		// 432px (Chrome's "Very small"): md brings the sidebar, and the large
+		// donut no longer fits beside it, so both it and its placeholder are
+		// capped at the room there is. Only the donut is measured: the rest of
+		// the page's md layout (a card in its header) is wider than this window
+		// too, donut or not.
+		{ fontSize: 9, width: 432, md: true, why: "the smaller font did not bring md down to the window" },
+	]) {
+		test(`the day's donut takes its placeholder's size with a ${fontSize}px default font in a ${width}px window`, async ({ page, nav, api }) => {
+			const cdp = await page.context().newCDPSession(page);
+			await cdp.send("Page.setFontSizes", { fontSizes: { standard: fontSize } });
+			await page.setViewportSize({ width, height: 900 });
+			const expectInTheWindow = (box: { x: number; width: number } | null, what: string) => {
+				expect(box, `no ${what}`).not.toBeNull();
+				expect(box!.x, `the ${what} starts left of the window`).toBeGreaterThanOrEqual(0);
+				expect(box!.x + box!.width, `the ${what} runs past the window`).toBeLessThanOrEqual(width);
+			};
+
+			const bucket = await api.createBucket();
+			await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0) });
+
+			// The placeholder the server rendered, as it lays out before any script runs.
+			await cdp.send("Emulation.setScriptExecutionDisabled", { value: true });
+			await page.goto(`/day/${accountToday()}`);
+			expect(await page.evaluate(() => matchMedia("(min-width: 48rem)").matches), why).toBe(md);
+			const placeholder = await page.locator("main [class~='aspect-square']").boundingBox();
+			expectInTheWindow(placeholder, "server-rendered placeholder");
+			if (!md) expect(placeholder!.height, "the server-rendered placeholder").toBe(150);
+
+			// And the chart that replaces it, the same size.
+			await cdp.send("Emulation.setScriptExecutionDisabled", { value: false });
+			await nav.open(`/day/${accountToday()}`);
+			const donut = page.locator("main canvas");
+			await expect(donut).toBeVisible();
+			await expect.poll(async () => Math.abs(((await donut.boundingBox())?.height ?? 0) - placeholder!.height)).toBeLessThanOrEqual(1);
+			expectInTheWindow(await donut.boundingBox(), "donut");
+		});
+	}
+
+	test("the entry query's charts stay drawable in a very narrow box", async ({ page, nav, api }) => {
+		// At a 48px default font a 320px window leaves the charts about 20px
+		// across. The donut is capped at its box's width, but never below its
+		// small size, where it could not be drawn at all; the bar chart fills its
+		// box across, so its height stays the breakpoint's.
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send("Page.setFontSizes", { fontSizes: { standard: 48 } });
+		await page.setViewportSize({ width: 320, height: 900 });
+		const description = `Bars ${uniqueSuffix()}`;
+		const bucket = await api.createBucket();
+		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0), description });
+
+		await nav.open("/entryquery");
+		await page.getByLabel("Description").fill(description);
+		await page.getByRole("button", { name: "Query" }).click();
+		await expect(page.getByText("Total Entries:")).toContainText("1");
+		const chart = page.locator("main canvas");
+		await expect(chart).toBeVisible();
+		await expect.poll(async () => (await chart.boundingBox())?.height, { message: "the donut" }).toBe(150);
+
+		await page.getByRole("combobox", { name: "Chart Type" }).click();
+		await page.getByRole("option", { name: "Bar" }).click();
+		await expect.poll(async () => (await chart.boundingBox())?.height, { message: "the bar chart" }).toBe(150);
 	});
 });

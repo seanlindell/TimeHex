@@ -44,6 +44,14 @@ function appEnvironment(databaseUrl: string): NodeJS.ProcessEnv {
 		// The app does its date maths in the account's zone; the process zone is
 		// pinned anyway so nothing can depend on the host clock by accident.
 		TZ: "UTC",
+		// The browser runs in en-US (both Playwright configs) and the server
+		// formats dates in the process's locale, so the server is pinned to
+		// match: a heading in the host's language on the server only would be a
+		// hydration mismatch, which the dev-server check fails on. Node's ICU
+		// follows whichever of these the host set, so all three are set.
+		LANG: "en_US.UTF-8",
+		LC_ALL: "en_US.UTF-8",
+		LC_MESSAGES: "en_US.UTF-8",
 		DATABASE_URL: databaseUrl,
 		NUXT_SESSION_PASSWORD: randomBytes(32).toString("hex"),
 		SIGNUPS_ENABLED: "true",

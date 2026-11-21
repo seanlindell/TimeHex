@@ -104,6 +104,12 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Apple sign-in failed", null);
 	}
 
+	if (loginOutcome.Status === "unverified_account") {
+		// Native sign-in: web Settings offers Apple linking only when web
+		// Apple sign-in is configured on this instance.
+		return new ActionResult<null>(false, unverifiedAccountMessage("Apple", isAppleWebOAuthConfigured()), null);
+	}
+
 	if (deviceName) {
 		const apiKeyService = resolve(event, "apiKeyService");
 		const newKey = await apiKeyService.createApiKey(
@@ -127,7 +133,8 @@ export default defineEventHandler(async (event) => {
 		);
 	}
 
-	await setUserSession(
+	// Replaced, not merged into a session the browser still has (login.post.ts).
+	await replaceUserSession(
 		event,
 		{
 			user: {
@@ -140,6 +147,10 @@ export default defineEventHandler(async (event) => {
 				userId: loginOutcome.UserId,
 			},
 			loggedInAt: new Date(),
+			// Only sign-in writes this (`authorizeRequestDetailed`); nothing else may refresh it.
+			signedInAt: Date.now(),
+			// The lifetime below, so a later rewrite of the cookie can keep it.
+			sessionMaxAge: 60 * 60 * 24 * 100,
 			loggedIn: true,
 		},
 		{

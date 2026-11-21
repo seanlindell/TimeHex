@@ -41,17 +41,28 @@ export class AccountStillSubscribedError extends Error {
   }
 }
 
+/**
+ * The outcome of resolving a Google identity to a local account.
+ *
+ * `unverified_account`: the provider's verified email matches a local account
+ * whose own address was never verified. Signing in there would hand the
+ * provider identity to whoever created that account, so it is refused; the
+ * account's owner signs in with the password and links the provider from
+ * Settings.
+ */
 export type GoogleLoginOutcome =
   | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean }
   | { Status: "signups_disabled" }
-  | { Status: "identity_conflict" };
+  | { Status: "identity_conflict" }
+  | { Status: "unverified_account" };
 
 /** The outcome of resolving a verified Apple identity to a local account. */
 export type AppleLoginOutcome =
   | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean }
   | { Status: "signups_disabled" }
   | { Status: "email_missing" }
-  | { Status: "identity_conflict" };
+  | { Status: "identity_conflict" }
+  | { Status: "unverified_account" };
 
 export interface IUserService {
   getUserByEmail(email: string): Promise<User | null>;

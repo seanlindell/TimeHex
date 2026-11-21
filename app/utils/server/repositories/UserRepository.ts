@@ -12,6 +12,14 @@ import type { User } from "~~/shared/types/repository/User";
 import { isUniqueViolation } from "./isUniqueViolation";
 
 /**
+ * Extra conditions for a provider claim made because of an email match: the
+ * account must still hold that address, verified, when the row is written.
+ */
+function stillVerifiedAs(email: string | undefined) {
+    return email === undefined ? [] : [eq(users.email, email), eq(users.email_verified, true)];
+}
+
+/**
  * The advisory-lock key for the first-account gate. Distinct from the one
  * `shared/db/migrate.ts` holds during boot, which is session-level on its own
  * connection and never contends with this one.
@@ -48,6 +56,16 @@ export class UserRepository implements IUserRepository {
 
     async lockFirstAccountGate(): Promise<void> {
         await getDb().execute(sql`SELECT pg_advisory_xact_lock(${FIRST_ACCOUNT_LOCK_ID})`);
+    }
+
+    async getUserByIdForUpdate(userId: number): Promise<User | null> {
+        const result = await getDb()
+            .select()
+            .from(users)
+            .where(eq(users.id, userId))
+            .for("update");
+
+        return result[0] ?? null;
     }
 
     async getUserById(userId: number): Promise<User | null> {
@@ -133,14 +151,19 @@ export class UserRepository implements IUserRepository {
 
     async updateUserProfile(
         userId: number,
-        fields: Pick<User, "username" | "email" | "email_verified">,
-    ): Promise<boolean> {
-        await getDb()
-            .update(users)
-            .set(fields)
-            .where(eq(users.id, userId));
+        fields: Partial<Pick<User, "username" | "email" | "email_verified">>,
+    ): Promise<"updated" | "email_taken"> {
+        try {
+            await getDb()
+                .update(users)
+                .set(fields)
+                .where(eq(users.id, userId));
 
-        return true;
+            return "updated";
+        } catch (error) {
+            if (isUniqueViolation(error)) return "email_taken";
+            throw error;
+        }
     }
 
     async updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean> {
@@ -153,12 +176,12 @@ export class UserRepository implements IUserRepository {
         return updated.length > 0;
     }
 
-    async tryClaimGoogleId(userId: number, googleId: string): Promise<boolean> {
+    async tryClaimGoogleId(userId: number, googleId: string, verifiedEmail?: string): Promise<boolean> {
         try {
             const updated = await getDb()
                 .update(users)
                 .set({ google_id: googleId })
-                .where(and(eq(users.id, userId), isNull(users.google_id)))
+                .where(and(eq(users.id, userId), isNull(users.google_id), ...stillVerifiedAs(verifiedEmail)))
                 .returning({ id: users.id });
 
             return updated.length > 0;
@@ -184,12 +207,12 @@ export class UserRepository implements IUserRepository {
         return updated.length > 0;
     }
 
-    async tryClaimAppleId(userId: number, appleId: string): Promise<boolean> {
+    async tryClaimAppleId(userId: number, appleId: string, verifiedEmail?: string): Promise<boolean> {
         try {
             const updated = await getDb()
                 .update(users)
                 .set({ apple_id: appleId })
-                .where(and(eq(users.id, userId), isNull(users.apple_id)))
+                .where(and(eq(users.id, userId), isNull(users.apple_id), ...stillVerifiedAs(verifiedEmail)))
                 .returning({ id: users.id });
 
             return updated.length > 0;
@@ -202,13 +225,14 @@ export class UserRepository implements IUserRepository {
         }
     }
 
-    async setEmailVerified(userId: number, verified: boolean): Promise<boolean> {
-        await getDb()
+    async verifyEmailIfCurrent(userId: number, email: string): Promise<boolean> {
+        const updated = await getDb()
             .update(users)
-            .set({ email_verified: verified })
-            .where(eq(users.id, userId));
+            .set({ email_verified: true })
+            .where(and(eq(users.id, userId), eq(users.email, email)))
+            .returning({ id: users.id });
 
-        return true;
+        return updated.length > 0;
     }
 
     async updatePassword(userId: number, password: string): Promise<boolean> {

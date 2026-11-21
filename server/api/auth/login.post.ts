@@ -37,7 +37,12 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Invalid credentials", null);
 	}
 
-	await setUserSession(
+	// A sign-in replaces whatever session the browser still has rather than
+	// merging into it: a merge keeps every field this one leaves unset, so
+	// signing in without Remember Me over a Remember Me session would inherit
+	// its `sessionMaxAge`, and the next settings save would make the cookie
+	// persistent again. The same goes for every other sign-in handler.
+	await replaceUserSession(
 		event,
 		{
 			user: {
@@ -50,6 +55,10 @@ export default defineEventHandler(async (event) => {
 				userId: user.Id,
 			},
 			loggedInAt: new Date(),
+			// Only sign-in writes this (`authorizeRequestDetailed`); nothing else may refresh it.
+			signedInAt: Date.now(),
+			// The lifetime, so a later rewrite of the cookie can keep it.
+			sessionMaxAge: rememberMe ? 60 * 60 * 24 * 365 : null,
 			loggedIn: true,
 		},
 		{
