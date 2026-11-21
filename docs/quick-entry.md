@@ -21,17 +21,22 @@ PAGE
 ```
 
 - Bucket codes and full names, and tag codes and single-word names after `#`,
-  match case-insensitively. Quote a multi-word bucket name. Unquoted full names
+  match case-insensitively. Quote a multi-word bucket name, in double quotes or,
+  when it holds a double quote, single quotes. A quoted word is never part of an
+  unquoted multi-word name. A tag whose code another tag shares is previewed with
+  its name. Unquoted full names
   also work when their prefixes are unambiguous. Deleted buckets are ignored.
 - Duplicate codes/names are errors: use a unique full name or rename the item.
   Unknown codes suggest nearby bucket codes. Multiple bucket codes are rejected.
-- Durations: `2h`, `90m`, `1h30m`, `1.5h`, `1:30` (hours:minutes).
+- Durations: `2h`, `90m`, `1h30m`, `1.5h`, `.5h`, `1:30` (hours:minutes).
   These are positive elapsed durations, even across a DST transition. A logged
-  entry is at most 31 days long, and a description at most 255 characters.
+  entry is at most 31 days long and starts in 2000 or later, and a description
+  is at most 255 characters.
 - Clock times: `9`, `9am`, `9:30`, `15:30`, `3pm`, `noon`. Unqualified clocks
   are 24-hour. `1:30` alone is a duration; use a range or duration+anchor for clocks.
 - Days: `today`, `yesterday`, `mon`–`sun` (or full weekday names), `YYYY-MM-DD`.
-  A weekday always means the most recent such day **excluding today**.
+  A weekday always means the most recent such day **excluding today**. Days are
+  counted on the calendar; a date the zone skipped altogether is rejected.
 - Duration alone ends now. A day requires a start clock; with a clock, the
   duration starts at that clock. A clock without a day uses today.
 - Ranges allow `9am-10am` or `9am - 10am`; a dash after a duration (`2h - review`)

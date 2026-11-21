@@ -64,7 +64,7 @@ import { WIDGET_CATALOG, WIDGET_TYPES, type WidgetType } from "~~/shared/widgets
 import type { DashboardWidgetView } from "~~/shared/types/view/DashboardWidgetView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
-const { loggedIn } = useUserSession();
+const { loggedIn, user } = useUserSession();
 if (!loggedIn.value) {
 	navigateTo("/login");
 }
@@ -178,7 +178,9 @@ async function save() {
 // sending the layout as it is when it starts, so an older replace-all never
 // lands after a newer one.
 function persist() {
-	dashboardSaves.enqueue(save);
+	// Only for the account that made the edit (see `dashboardSaves.enqueue`).
+	const account = user.value?.id;
+	dashboardSaves.enqueue(save, () => account != null && user.value?.id === account);
 }
 const persistDebounced = useDebounceFn(persist, 600);
 
