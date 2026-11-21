@@ -73,8 +73,9 @@ function duration(value: string): number | null {
 		const [h, m] = value.split(":").map(Number) as [number, number];
 		if (m > 59) fail("Duration minutes must be between 00 and 59.");
 		seconds = h * 3600 + m * 60;
-	} else if (/^(?:\d+(?:\.\d+)?h(?:\d+m)?|\d+m)$/i.test(value)) {
-		const match = /^(?:(\d+)(?:\.(\d+))?h)?(?:(\d+)m)?$/i.exec(value)!;
+	} else if (/^(?:(?:\d+(?:\.\d+)?|\.\d+)h(?:\d+m)?|\d+m)$/i.test(value)) {
+		// `.5h` is half an hour, like `0.5h`.
+		const match = /^(?:(\d*)(?:\.(\d+))?h)?(?:(\d+)m)?$/i.exec(value)!;
 		// Decimal hours in integers: 0.07 * 3600 is 252.00000000000003 in
 		// floating point, which would read as a fraction of a second.
 		const fraction = match[2] ?? "";
@@ -504,7 +505,7 @@ export function parseQuickEntry(
 			if (
 				isDay(token.value) ||
 				/^(at|from|ago|tomorrow)$/i.test(token.value) ||
-				/^([+-]?\d|noon$)/i.test(token.value)
+				/^([+-]?\.?\d|noon$)/i.test(token.value)
 			)
 				fail(
 					`Unexpected time or number “${token.value}”. Put time before the description, or quote literal text.`,

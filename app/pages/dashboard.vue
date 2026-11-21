@@ -102,6 +102,15 @@ const { data, error } = await useFetch<DashboardWidgetView[]>("/api/dashboard/wi
 });
 watchFetchError(error, "Couldn't load your dashboard");
 
+/** JSON with object keys sorted: jsonb hands a config back in its own key order. */
+function stableJson(value: unknown): string {
+	return JSON.stringify(value, (_key, inner: unknown) =>
+		inner && typeof inner === "object" && !Array.isArray(inner)
+			? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+			: inner,
+	);
+}
+
 // The signature captures both uid order and each widget's config.
 const layoutSignature = () =>
 	JSON.stringify(items.value.map((widget) => ({ uid: widget.uid, config: widget.config })));
@@ -125,6 +134,17 @@ watch(
 	data,
 	(layout) => {
 		if (!layout || !readIsClean || edits !== editsAtRead) return;
+		// The same layout again (most refreshes) keeps the widgets mounted, with
+		// their collapsed state and view toggles; only a change replaces them.
+		if (
+			layout.length === items.value.length &&
+			layout.every(
+				(widget, i) =>
+					widget.WidgetType === items.value[i]!.widgetType &&
+					stableJson(widget.Config) === stableJson(items.value[i]!.config),
+			)
+		)
+			return;
 		const before = layoutSignature();
 		items.value = layout.map((widget) => ({
 			uid: nextUid(),

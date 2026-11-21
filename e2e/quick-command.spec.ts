@@ -784,3 +784,115 @@ test("a refresh while a new query is in flight keeps that query's answer", async
 		await page.unroute("**/api/query/custom**");
 	}
 });
+
+test("a refresh with the layout unchanged leaves a collapsed widget collapsed", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	const widgets = await api.getWidgets();
+	try {
+		await api.setWidgets([{ widgetType: "bucket-totals", config: null }]);
+		await nav.open("/dashboard");
+		const title = page.getByRole("button", { name: "Bucket Totals" });
+		await title.click();
+		await expect(title).toHaveAttribute("aria-expanded", "false");
+
+		const refetched = page.waitForResponse(
+			(response) =>
+				response.url().includes("/api/dashboard/widgets") &&
+				response.request().method() === "GET",
+		);
+		await page.keyboard.press("ControlOrMeta+k");
+		const dialog = page.getByRole("dialog", { name: "Quick entry" });
+		const command = dialog.getByRole("combobox", { name: "Command" });
+		await expect(command).toBeEnabled();
+		await command.fill(`${bucket.Code} 30m`);
+		await command.press("Enter");
+		await expect(dialog).toBeHidden();
+		await refetched;
+		await page.evaluate(
+			() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+		);
+		await expect(title).toHaveAttribute("aria-expanded", "false");
+	} finally {
+		await api.setWidgets(widgets);
+	}
+});
+
+test("the query stays loading until the newest request settles", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	const first = `First Q${uniqueSuffix()}`;
+	const second = `Second Q${uniqueSuffix()}`;
+	await api.createEntry({
+		bucketId: bucket.Id,
+		startTime: accountTime(0, 0, 0),
+		endTime: accountTime(0, 0, 1),
+		description: first,
+	});
+	await nav.open("/entryquery");
+	const description = page.getByRole("textbox", { name: "Description" });
+	const query = page.getByRole("button", { name: "Query", exact: true });
+	await description.fill(first);
+	await query.click();
+	await expect(page.getByText("Total Entries:")).toContainText("1");
+
+	// The second query's request, then the refresh's rerun of it, both held.
+	const arrived: Promise<void>[] = [];
+	const settled: Promise<void>[] = [];
+	const signals = [0, 1].map(() => {
+		let reached!: () => void;
+		let done!: () => void;
+		arrived.push(new Promise((resolve) => (reached = resolve)));
+		settled.push(new Promise((resolve) => (done = resolve)));
+		return { reached, done };
+	});
+	const releases = [0, 1].map(() => {
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		return { gate, release };
+	});
+	let seen = 0;
+	await page.route("**/api/query/custom**", async (route) => {
+		const asked = new URL(route.request().url()).searchParams.get("description");
+		if (asked !== second || seen > 1) return route.continue();
+		const index = seen++;
+		signals[index]!.reached();
+		await releases[index]!.gate;
+		await route.continue();
+		signals[index]!.done();
+	});
+	try {
+		await description.fill(second);
+		await query.click();
+		await arrived[0];
+
+		await page.keyboard.press("ControlOrMeta+k");
+		const dialog = page.getByRole("dialog", { name: "Quick entry" });
+		const command = dialog.getByRole("combobox", { name: "Command" });
+		await expect(command).toBeEnabled();
+		await command.fill(`${bucket.Code} 1m Unrelated`);
+		await command.press("Enter");
+		await expect(dialog).toBeHidden();
+		await arrived[1];
+
+		// The older request finishes while the newer one is still out.
+		releases[0]!.release();
+		await settled[0];
+		await page.evaluate(
+			() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+		);
+		await expect(query).toBeDisabled();
+
+		releases[1]!.release();
+		await expect(query).toBeEnabled();
+	} finally {
+		for (const { release } of releases) release();
+		await page.unroute("**/api/query/custom**");
+	}
+});

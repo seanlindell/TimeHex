@@ -385,6 +385,13 @@ describe("quick entry grammar", () => {
 		error("WRK 1999-12-31 9am-10am", "before the year 2000");
 		expect(intent("WRK 1h 2000-01-03 9am")).toMatchObject({ Kind: "log" });
 	});
+	it("reads a leading-dot duration as hours, not as description", () => {
+		expect(intent("WRK .5h")).toMatchObject({
+			Kind: "log",
+			StartTime: context.now - 1800,
+		});
+		error("WRK .5", "Unexpected time or number");
+	});
 	it("reads decimal hours exactly", () => {
 		expect(intent("WRK 0.07h")).toMatchObject({
 			StartTime: context.now - 252,

@@ -297,11 +297,14 @@ let queryGeneration = 0;
 async function runQuery(params: Record<string, unknown>) {
 	const mine = ++queryGeneration;
 	requestedQuery = params;
+	// Loading until the newest request settles, not the first one to finish.
+	submitting.value = true;
 	const response = await run(
 		() => $fetch<QueryResultView>("/api/query/custom", { method: "GET", params }),
-		{ pending: submitting, errorTitle: "Couldn't run query" }
+		{ errorTitle: "Couldn't run query" }
 	);
 	if (mine !== queryGeneration) return;
+	submitting.value = false;
 	requestedQuery = null;
 
 	// The filters are remembered with the results they produced: a failed
