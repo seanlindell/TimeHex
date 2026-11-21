@@ -42,6 +42,76 @@ test.describe("the day summary and the month report", () => {
 		await expect(page.getByText(`Late ${suffix}`)).toHaveCount(0);
 	});
 
+	test("the day summary's arrows and calendar navigate to padded dates, and an unpadded link still opens", async ({ page, nav }) => {
+		// An old link or bookmark may carry an unpadded date; the page still reads it.
+		await nav.open("/day/2026-7-2");
+		await expect(page.getByRole("heading", { level: 1, name: "Thursday, July 2, 2026" })).toBeVisible();
+
+		// Stepping back from a day in the first nine days of a month once landed on
+		// /day/2026-7-1, a second URL for a day the sidebar and month calendar call
+		// /day/2026-07-01.
+		await page.getByRole("button", { name: "Previous day" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-07-01$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Wednesday, July 1, 2026" })).toBeVisible();
+
+		await page.getByRole("button", { name: "Previous day" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-06-30$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Tuesday, June 30, 2026" })).toBeVisible();
+
+		await page.getByRole("button", { name: "Next day" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-07-01$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Wednesday, July 1, 2026" })).toBeVisible();
+
+		await page.getByRole("button", { name: "Calendar", exact: true }).click();
+		await page.getByRole("button", { name: "Sunday, July 5, 2026" }).click();
+		await expect(page).toHaveURL(/\/day\/2026-07-05$/);
+		await expect(page.getByRole("heading", { level: 1, name: "Sunday, July 5, 2026" })).toBeVisible();
+	});
+
+	test.describe("in a browser whose time zone skipped a day", () => {
+		// Samoa crossed the date line at the end of 2011: in Pacific/Apia,
+		// December 29 was followed by December 31. The account's own zone (New
+		// York) kept December 30, so the day summary still has that day to show.
+		test.use({ timezoneId: "Pacific/Apia" });
+
+		test("the day summary shows that day, and its arrows and calendar reach it", async ({ page, nav }) => {
+			await nav.open("/day/2011-12-30");
+			// The app offers to move the account to the browser's zone; it stays in
+			// New York.
+			await page.getByRole("dialog", { name: "Update your timezone?" }).getByRole("button", { name: "Keep current" }).click();
+			await expect(page.getByRole("heading", { level: 1, name: "Friday, December 30, 2011" })).toBeVisible();
+
+			await page.getByRole("button", { name: "Next day" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-31$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Saturday, December 31, 2011" })).toBeVisible();
+
+			// Reka UI labels each cell from a Date in the browser's zone, so here the
+			// cell showing 30 is labelled "Saturday, December 31, 2011" like the next
+			// one. Its value is still December 30, which is what is picked.
+			await page.getByRole("button", { name: "Calendar", exact: true }).click();
+			await page.getByRole("dialog", { name: "Calendar" }).locator("[data-value='2011-12-30']").click();
+			await expect(page).toHaveURL(/\/day\/2011-12-30$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Friday, December 30, 2011" })).toBeVisible();
+
+			await page.getByRole("button", { name: "Previous day" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-29$/);
+			// The address changes before the new day renders, so each click waits
+			// for the heading of the day it starts from.
+			await expect(page.getByRole("heading", { level: 1, name: "Thursday, December 29, 2011" })).toBeVisible();
+
+			await page.getByRole("button", { name: "Next day" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-30$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Friday, December 30, 2011" })).toBeVisible();
+
+			// The goal override form, opened from that day, shows and selects the
+			// day it will save.
+			await page.getByRole("link", { name: "Create Goal Override" }).click();
+			await expect(page).toHaveURL(/\/goaloverride\?date=2011-12-30$/);
+			await page.getByRole("button", { name: "Dec 30, 2011" }).click();
+			await expect(page.getByRole("gridcell", { selected: true }).locator("[data-value='2011-12-30']")).toBeVisible();
+		});
+	});
+
 	test("the month report renders bucket totals and the goal completion calendar", async ({ page, nav, api }) => {
 		const suffix = uniqueSuffix();
 		const bucket = await api.createBucket({ name: `Monthly ${suffix}` });

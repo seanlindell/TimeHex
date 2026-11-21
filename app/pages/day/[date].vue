@@ -28,7 +28,7 @@
 					<template #content>
 						<div class="w-80 p-5">
 							<!-- @vue-ignore -->
-							<UCalendar v-model="calendar" />
+							<UCalendar v-model="calendar" prevent-deselect />
 						</div>
 					</template>
 				</UPopover>
@@ -136,29 +136,34 @@ const calendar = ref(new CalendarDate(year!, month!, day!));
 const donutBox = useTemplateRef<HTMLElement>("donutBox");
 const doughnutSize = useDonutSize(donutBox);
 
-// The route date may be unpadded (e.g. 2026-7-2); the override form needs ISO.
-const isoDate = DateTime.fromObject({ year, month, day }).toISODate() ?? undefined;
+// The route date may be unpadded (e.g. 2026-7-2, from an old link or bookmark),
+// so it is parsed by parts above. Everything this page links to uses the padded
+// ISO form (2026-07-02), like the sidebar and the month calendar do, so one day
+// has one URL.
+//
+// A day here is a calendar date, not an instant, so its arithmetic runs in
+// UTC, which skips no day. In the browser's own zone a day that zone skipped
+// becomes the next one: Pacific/Apia went from December 29, 2011 straight to
+// December 31, so its December 30 would read as the 31st, and the arrows would
+// step over it or stand still. The report itself is in the account's zone.
+const currentDay = DateTime.fromObject({ year, month, day }, { zone: "utc" });
+const isoDate = currentDay.toISODate() ?? undefined;
 
-watch(calendar, (newCalendar, _oldCalendar) => {
-	navigateTo(
-		`/day/${newCalendar.year}-${newCalendar.month}-${newCalendar.day}`,
-	);
+function goToDay(date: DateTime) {
+	const iso = date.toISODate();
+	if (iso != null) navigateTo(`/day/${iso}`);
+}
+
+watch(calendar, (newCalendar) => {
+	// `prevent-deselect` keeps the calendar from clearing its value; guard anyway.
+	if (newCalendar == null) return;
+	goToDay(DateTime.fromObject({ year: newCalendar.year, month: newCalendar.month, day: newCalendar.day }, { zone: "utc" }));
 });
 
-const fomattedDate = DateTime.fromObject({ year, month, day }).toLocaleString(
-	DateTime.DATE_HUGE,
-);
+const fomattedDate = currentDay.toLocaleString(DateTime.DATE_HUGE);
 
-const previousDay = () => {
-	const currentLuxonDate = DateTime.fromObject({ year, month, day });
-	const previousLuxonDate = currentLuxonDate.minus({ days: 1 });
-	navigateTo(`/day/${previousLuxonDate.year}-${previousLuxonDate.month}-${previousLuxonDate.day}`);
-};
-const nextDay = () => {
-	const currentLuxonDate = DateTime.fromObject({ year, month, day });
-	const nextLuxonDate = currentLuxonDate.plus({ days: 1 });
-	navigateTo(`/day/${nextLuxonDate.year}-${nextLuxonDate.month}-${nextLuxonDate.day}`);
-};
+const previousDay = () => goToDay(currentDay.minus({ days: 1 }));
+const nextDay = () => goToDay(currentDay.plus({ days: 1 }));
 
 const { watchFetchError } = useApi();
 const {
