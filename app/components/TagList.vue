@@ -12,7 +12,8 @@
 					</div>
 
 					<div class="flex gap-4 justify-end items-center">
-						<Icon :style="{color: tag.Color}" name="i-lucide-tag" :size="iconSize" aria-hidden="true" />
+						<!-- Sized by breakpoint in CSS: a size read from the window in script differs between the server and the browser (#246). -->
+						<Icon :style="{color: tag.Color}" name="i-lucide-tag" class="text-[25px] md:text-[50px]" aria-hidden="true" />
 					</div>
 				</div>
 			</NuxtLink>
@@ -26,8 +27,4 @@ import type { Tag } from "~~/shared/types/service/Tag";
 const { watchFetchError } = useApi();
 const { data: tags, error: tagsError } = useFetch<Tag[]>("/api/tag/all");
 watchFetchError(tagsError, "Couldn't load tags");
-
-const { width } = useWindowSize();
-
-const iconSize = computed(() => (width.value > 768 ? 50 : 25));
 </script>

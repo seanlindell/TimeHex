@@ -13,7 +13,8 @@
 
 					<div class="flex gap-4 justify-end items-center">
 						<!-- Lucide has no solid star: the favourite is the same outline, filled. That needs the inline SVG, as the default CSS mask has no path to fill. -->
-						<Icon :style="{color: goal.Color}" name="i-lucide-star" mode="svg" :class="{ '[&_path]:fill-current': goal.Favorite }" :size="iconSize" aria-hidden="true" />
+						<!-- Sized by breakpoint in CSS: a size read from the window in script differs between the server and the browser (#246). -->
+						<Icon :style="{color: goal.Color}" name="i-lucide-star" mode="svg" class="text-[25px] md:text-[50px]" :class="{ '[&_path]:fill-current': goal.Favorite }" aria-hidden="true" />
 					</div>
 				</div>
 			</NuxtLink>
@@ -27,7 +28,4 @@ import type { Goal } from "~~/shared/types/service/Goal";
 const { watchFetchError } = useApi();
 const { data: goals, error: goalsError } = useFetch<Goal[]>("/api/goal/all");
 watchFetchError(goalsError, "Couldn't load goals");
-
-const iconSize = computed(() => (window !== undefined && window.innerWidth > 768 ? 50 : 25));
-
 </script>

@@ -71,6 +71,7 @@
 				</div>
 			</div>
 			<div
+				ref="donutBox"
 				style="
 					display: flex;
 					justify-content: space-around;
@@ -79,9 +80,12 @@
 				class="p-5"
 			>
 				<!--
-					Client-only: `doughnutSize` reads the window, which the server does not
-					have, so the server would paint the desktop size and production hydration
-					keeps a mismatched inline width — on a phone that is wider than the screen.
+					Client-only: the chart needs its size as a number, and the server cannot
+					know the width it is for. The placeholder is sized by the same breakpoint
+					and capped at this box's width in CSS, as the chart is (useDonutSize), so
+					the server and the browser render it alike (#246); a size read from the
+					window in script would differ, and production hydration keeps the
+					server's — on a phone, wider than the screen.
 				-->
 				<ClientOnly>
 					<ChartsDurationDonutChart
@@ -94,7 +98,7 @@
 						</div>
 					</ChartsDurationDonutChart>
 					<template #fallback>
-						<div :style="{ height: `${doughnutSize}px` }" />
+						<div class="aspect-square w-[150px] md:w-[325px] max-w-full min-w-[150px]" />
 					</template>
 				</ClientOnly>
 			</div>
@@ -127,9 +131,10 @@ if (year == undefined || month == undefined || day == undefined) {
 
 const calendar = ref(new CalendarDate(year!, month!, day!));
 
-const { width } = useWindowSize();
-
-const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
+// The donut follows the placeholder above: Tailwind's `md`, capped at its box.
+// Only the chart inside <ClientOnly> may read it (see useDonutSize).
+const donutBox = useTemplateRef<HTMLElement>("donutBox");
+const doughnutSize = useDonutSize(donutBox);
 
 // The route date may be unpadded (e.g. 2026-7-2, from an old link or bookmark),
 // so it is parsed by parts above. Everything this page links to uses the padded
