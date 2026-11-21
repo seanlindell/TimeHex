@@ -169,9 +169,10 @@ const {
 } = useAccountTimezone();
 
 // Tailwind's `md`: 48rem, which in a media query follows the browser's default
-// font size. False on the server and until the page has mounted, so the server
-// and the browser agree while hydrating (#246); the charts that read it only
-// appear once a query has run.
+// font size. It is false on the server but already true while a desktop browser
+// hydrates (VueUse asks matchMedia during setup), so only markup the server
+// does not render may read it (#246): the charts, which appear once a query
+// has run.
 const isMd = useMediaQuery("(min-width: 48rem)");
 const doughnutSize = computed(() => (isMd.value ? 325 : 150));
 

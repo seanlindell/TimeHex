@@ -131,8 +131,9 @@ const calendar = ref(new CalendarDate(year!, month!, day!));
 
 // Tailwind's `md`, as the placeholder above uses: 48rem, which in a media query
 // is 48 times the browser's default font size, not 768px, so it moves when that
-// setting does. False on the server and until this page has mounted, so it is
-// safe to read anywhere, but only the chart inside <ClientOnly> needs it.
+// setting does. It is false on the server but already true while a desktop
+// browser hydrates the page (VueUse asks matchMedia during setup), so only
+// markup inside <ClientOnly> may read it: here, the chart.
 const isMd = useMediaQuery("(min-width: 48rem)");
 const doughnutSize = computed(() => (isMd.value ? 325 : 150));
 
