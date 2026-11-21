@@ -68,6 +68,38 @@ test.describe("the day summary and the month report", () => {
 		await expect(page.getByRole("heading", { level: 1, name: "Sunday, July 5, 2026" })).toBeVisible();
 	});
 
+	test.describe("in a browser whose time zone skipped a day", () => {
+		// Samoa crossed the date line at the end of 2011: in Pacific/Apia,
+		// December 29 was followed by December 31. The account's own zone (New
+		// York) kept December 30, so the day summary still has that day to show.
+		test.use({ timezoneId: "Pacific/Apia" });
+
+		test("the day summary shows that day, and its arrows and calendar reach it", async ({ page, nav }) => {
+			await nav.open("/day/2011-12-30");
+			// The app offers to move the account to the browser's zone; it stays in
+			// New York.
+			await page.getByRole("dialog", { name: "Update your timezone?" }).getByRole("button", { name: "Keep current" }).click();
+			await expect(page.getByRole("heading", { level: 1, name: "Friday, December 30, 2011" })).toBeVisible();
+
+			await page.getByRole("button", { name: "Next day" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-31$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Saturday, December 31, 2011" })).toBeVisible();
+
+			// Reka UI labels each cell from a Date in the browser's zone, so here the
+			// cell showing 30 is labelled "Saturday, December 31, 2011" like the next
+			// one. Its value is still December 30, which is what is picked.
+			await page.getByRole("button", { name: "Calendar", exact: true }).click();
+			await page.getByRole("dialog", { name: "Calendar" }).locator("[data-value='2011-12-30']").click();
+			await expect(page).toHaveURL(/\/day\/2011-12-30$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Friday, December 30, 2011" })).toBeVisible();
+
+			await page.getByRole("button", { name: "Previous day" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-29$/);
+			await page.getByRole("button", { name: "Next day" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-30$/);
+		});
+	});
+
 	test("the month report renders bucket totals and the goal completion calendar", async ({ page, nav, api }) => {
 		const suffix = uniqueSuffix();
 		const bucket = await api.createBucket({ name: `Monthly ${suffix}` });

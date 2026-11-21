@@ -135,7 +135,13 @@ const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
 // so it is parsed by parts above. Everything this page links to uses the padded
 // ISO form (2026-07-02), like the sidebar and the month calendar do, so one day
 // has one URL.
-const currentDay = DateTime.fromObject({ year, month, day });
+//
+// A day here is a calendar date, not an instant, so its arithmetic runs in
+// UTC, which skips no day. In the browser's own zone a day that zone skipped
+// becomes the next one: Pacific/Apia went from December 29, 2011 straight to
+// December 31, so its December 30 would read as the 31st, and the arrows would
+// step over it or stand still. The report itself is in the account's zone.
+const currentDay = DateTime.fromObject({ year, month, day }, { zone: "utc" });
 const isoDate = currentDay.toISODate() ?? undefined;
 
 function goToDay(date: DateTime) {
@@ -146,7 +152,7 @@ function goToDay(date: DateTime) {
 watch(calendar, (newCalendar) => {
 	// `prevent-deselect` keeps the calendar from clearing its value; guard anyway.
 	if (newCalendar == null) return;
-	goToDay(DateTime.fromObject({ year: newCalendar.year, month: newCalendar.month, day: newCalendar.day }));
+	goToDay(DateTime.fromObject({ year: newCalendar.year, month: newCalendar.month, day: newCalendar.day }, { zone: "utc" }));
 });
 
 const fomattedDate = currentDay.toLocaleString(DateTime.DATE_HUGE);
