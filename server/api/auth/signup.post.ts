@@ -113,7 +113,8 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<NewApiKeyView>(true, "Signup successful", newKey);
 	}
 
-	await setUserSession(event, {
+	// Replaced, not merged into a session the browser still has (login.post.ts).
+	await replaceUserSession(event, {
 		user: {
 			id: userId,
 			username: username,

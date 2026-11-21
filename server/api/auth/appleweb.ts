@@ -94,7 +94,8 @@ export default defineOAuthAppleEventHandler({
 			return sendRedirect(event, `/login?error=${encodeURIComponent(unverifiedAccountMessage("Apple", true))}`);
 		}
 
-		await setUserSession(
+		// Replaced, not merged into a session the browser still has (login.post.ts).
+		await replaceUserSession(
 			event,
 			{
 				user: {

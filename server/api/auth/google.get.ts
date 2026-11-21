@@ -81,7 +81,8 @@ export default defineOAuthGoogleEventHandler({
       return sendRedirect(event, `/login?error=${encodeURIComponent(unverifiedAccountMessage("Google", true))}`);
     }
 
-    await setUserSession(
+    // Replaced, not merged into a session the browser still has (login.post.ts).
+    await replaceUserSession(
       event,
       {
         user: {

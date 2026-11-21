@@ -133,7 +133,8 @@ export default defineEventHandler(async (event) => {
 		);
 	}
 
-	await setUserSession(
+	// Replaced, not merged into a session the browser still has (login.post.ts).
+	await replaceUserSession(
 		event,
 		{
 			user: {
