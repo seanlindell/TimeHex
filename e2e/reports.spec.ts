@@ -102,6 +102,13 @@ test.describe("the day summary and the month report", () => {
 			await page.getByRole("button", { name: "Next day" }).click();
 			await expect(page).toHaveURL(/\/day\/2011-12-30$/);
 			await expect(page.getByRole("heading", { level: 1, name: "Friday, December 30, 2011" })).toBeVisible();
+
+			// The goal override form, opened from that day, shows and selects the
+			// day it will save.
+			await page.getByRole("link", { name: "Create Goal Override" }).click();
+			await expect(page).toHaveURL(/\/goaloverride\?date=2011-12-30$/);
+			await page.getByRole("button", { name: "Dec 30, 2011" }).click();
+			await expect(page.getByRole("gridcell", { selected: true }).locator("[data-value='2011-12-30']")).toBeVisible();
 		});
 	});
 
