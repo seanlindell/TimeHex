@@ -63,20 +63,21 @@ async function openWithTimer(page: Page, nav: Nav, path: string): Promise<void> 
 }
 
 /**
- * Nothing of the running timer reaches the account button, a phone's only
- * navigation. The card may not be wider than its share of the header, but its
- * contents could still spill past its edge into the button's room without
- * making the header itself any wider.
+ * Nothing of the running timer reaches the buttons beside it: Quick entry and
+ * the account button, a phone's only navigation. The card may not be wider
+ * than its share of the header, but its contents could still spill past its
+ * edge into the buttons' room without making the header itself any wider.
  */
-async function expectTimerClearOfAccount(page: Page, where: string): Promise<void> {
-	const { timerRight, accountLeft } = await page.locator("header").evaluate((header) => {
+async function expectTimerClearOfButtons(page: Page, where: string): Promise<void> {
+	const { timerRight, buttonsLeft } = await page.locator("header").evaluate((header) => {
 		let right = 0;
 		for (const el of header.firstElementChild!.querySelectorAll("*")) {
 			right = Math.max(right, el.getBoundingClientRect().right);
 		}
-		return { timerRight: right, accountLeft: header.querySelector("[aria-label='Account menu']")!.getBoundingClientRect().left };
+		const left = (name: string) => header.querySelector(`[aria-label='${name}']`)!.getBoundingClientRect().left;
+		return { timerRight: right, buttonsLeft: Math.min(left("Quick entry"), left("Account menu")) };
 	});
-	expect(timerRight, `${where} lets the timer run into the account button`).toBeLessThanOrEqual(accountLeft);
+	expect(timerRight, `${where} lets the timer run into the buttons beside it`).toBeLessThanOrEqual(buttonsLeft);
 }
 
 /** A valid code is never cut short: only longer legacy codes are. */
@@ -148,7 +149,7 @@ test.describe("the header", () => {
 					await openWithTimer(page, nav, path);
 					await expectFitsWidth(page, width, `${path} at ${width}px with a timer running`);
 					await expectClockClear(page, `${path} at ${width}px`);
-					await expectTimerClearOfAccount(page, `${path} at ${width}px`);
+					await expectTimerClearOfButtons(page, `${path} at ${width}px`);
 					await expectCodeInFull(page, bucket.Code, `${path} at ${width}px`);
 					await expectCodeInFull(page, tag.Code, `${path} at ${width}px`);
 				}
@@ -160,7 +161,7 @@ test.describe("the header", () => {
 					await openWithTimer(page, nav, path);
 					await expectHeaderFits(page, NARROWEST_WIDTH, `${path} at ${NARROWEST_WIDTH}px with a timer running`);
 					await expectClockClear(page, `${path} at ${NARROWEST_WIDTH}px`);
-					await expectTimerClearOfAccount(page, `${path} at ${NARROWEST_WIDTH}px`);
+					await expectTimerClearOfButtons(page, `${path} at ${NARROWEST_WIDTH}px`);
 					await expectCodeInFull(page, bucket.Code, `${path} at ${NARROWEST_WIDTH}px`);
 					await expectCodeInFull(page, tag.Code, `${path} at ${NARROWEST_WIDTH}px`);
 				}
@@ -178,7 +179,7 @@ test.describe("the header", () => {
 			}
 			await expectHeaderFits(page, narrowest, `/dashboard at ${narrowest}px with a legacy code`);
 			await expectClockClear(page, `/dashboard at ${narrowest}px with a legacy code`);
-			await expectTimerClearOfAccount(page, `/dashboard at ${narrowest}px with a legacy code`);
+			await expectTimerClearOfButtons(page, `/dashboard at ${narrowest}px with a legacy code`);
 
 			// And the navigation is still in reach with the timer running.
 			await nav.to("Tags");
