@@ -71,7 +71,7 @@
 					<div v-else class="w-full max-w-200">
 						<ChartsDurationBarChart
 							:categories="chartCategories"
-							:height="doughnutSize"
+							:height="barChartHeight"
 							:hide-legend="hideChartLegend"
 						/>
 					</div>
@@ -173,6 +173,11 @@ const {
 // (#246).
 const donutBox = useTemplateRef<HTMLElement>("donutBox");
 const doughnutSize = useDonutSize(donutBox);
+// The bar chart takes the same breakpoint, uncapped: it fills its box across,
+// so a narrow box needs no shorter chart. Read only by that chart, which the
+// server never renders either.
+const isMd = useMediaQuery("(min-width: 48rem)");
+const barChartHeight = computed(() => (isMd.value ? 325 : 150));
 
 const entriesPanelOpen = ref(false);
 

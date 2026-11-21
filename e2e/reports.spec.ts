@@ -204,4 +204,27 @@ test.describe("the day summary and the month report", () => {
 			expectInTheWindow(await donut.boundingBox(), "donut");
 		});
 	}
+
+	test("the entry query's bar chart keeps its height in a narrow box", async ({ page, nav, api }) => {
+		// The donut is capped at its box's width; the bar chart fills its box
+		// across, so its height stays the breakpoint's. At a 40px default font a
+		// 320px window leaves the chart about 68px across.
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send("Page.setFontSizes", { fontSizes: { standard: 40 } });
+		await page.setViewportSize({ width: 320, height: 900 });
+		const description = `Bars ${uniqueSuffix()}`;
+		const bucket = await api.createBucket();
+		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0), description });
+
+		await nav.open("/entryquery");
+		await page.getByLabel("Description").fill(description);
+		await page.getByRole("button", { name: "Query" }).click();
+		await expect(page.getByText("Total Entries:")).toContainText("1");
+		await page.getByRole("combobox", { name: "Chart Type" }).click();
+		await page.getByRole("option", { name: "Bar" }).click();
+
+		const bars = page.locator("main canvas");
+		await expect(bars).toBeVisible();
+		await expect.poll(async () => (await bars.boundingBox())?.height).toBe(150);
+	});
 });
