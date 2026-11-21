@@ -285,28 +285,42 @@ function validate(state: Partial<Schema>): FormError[] {
 	return validateTimeRange(state);
 }
 
-async function onSubmit(event: FormSubmitEvent<Schema>) {
-	entriesPanelOpen.value = false;
+// The filters of the query on screen. A write made over the page (the header
+// timer, Quick entry) reruns that query, not the form's unsubmitted edits.
+let shownQuery: Record<string, unknown> | null = null;
+// Only the newest request's answer is shown: a rerun can overtake a submit.
+let queryGeneration = 0;
 
+async function runQuery(params: Record<string, unknown>) {
+	const mine = ++queryGeneration;
 	const response = await run(
-		() => $fetch<QueryResultView>("/api/query/custom", {
-			method: "GET",
-			params: {
-				start: event.data.startTime,
-				end: event.data.endTime,
-				bucketIds: event.data.timeBucketIds,
-				description: event.data.description,
-				minDuration: event.data.minDuration,
-				maxDuration: event.data.maxDuration,
-				tagIds: event.data.tagIds,
-				matchRule: event.data.matchRule
-			}
-		}),
+		() => $fetch<QueryResultView>("/api/query/custom", { method: "GET", params }),
 		{ pending: submitting, errorTitle: "Couldn't run query" }
 	);
 
-	if (response) queryResults.value = response;
+	if (response && mine === queryGeneration) queryResults.value = response;
 }
+
+async function onSubmit(event: FormSubmitEvent<Schema>) {
+	entriesPanelOpen.value = false;
+
+	shownQuery = {
+		start: event.data.startTime,
+		end: event.data.endTime,
+		bucketIds: event.data.timeBucketIds,
+		description: event.data.description,
+		minDuration: event.data.minDuration,
+		maxDuration: event.data.maxDuration,
+		tagIds: event.data.tagIds,
+		matchRule: event.data.matchRule
+	};
+	await runQuery(shownQuery);
+}
+
+const refreshed = useDataRefreshSignal();
+watch(refreshed, () => {
+	if (shownQuery) void runQuery(shownQuery);
+});
 
 function hexToRgb(hex: string | null) {
   if (hex == null) return null;

@@ -112,20 +112,34 @@ function spacedRange(tokens: readonly Token[]): boolean {
 		clockShaped.test(to.value)
 	);
 }
-function localTime(day: DateTime, value: string): DateTime {
+type CalendarDate = { year: number; month: number; day: number };
+const isoDate = ({ year, month, day }: CalendarDate) =>
+	`${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+/** The date after `date` on the calendar alone: the zone may have skipped it. */
+function nextDate(date: CalendarDate): CalendarDate {
+	const next = DateTime.utc(date.year, date.month, date.day).plus({ days: 1 });
+	return { year: next.year, month: next.month, day: next.day };
+}
+function localTime(date: CalendarDate, zone: string, value: string): DateTime {
 	const { hour, minute } = clock(value);
 	const result = DateTime.fromObject(
-		{ year: day.year, month: day.month, day: day.day, hour, minute },
-		{ zone: day.zoneName! },
+		{ year: date.year, month: date.month, day: date.day, hour, minute },
+		{ zone },
 	);
-	// Luxon normalizes a skipped hour forward instead of marking it invalid.
-	if (!result.isValid || result.hour !== hour || result.minute !== minute)
+	// Luxon moves a skipped hour, or a whole skipped date, forward instead of
+	// marking it invalid.
+	if (
+		!result.isValid ||
+		result.hour !== hour ||
+		result.minute !== minute ||
+		isoDate(result) !== isoDate(date)
+	)
 		fail(
-			`“${value}” does not exist on ${day.toISODate()} in ${day.zoneName} (daylight saving time).`,
+			`“${value}” does not exist on ${isoDate(date)} in ${zone}: its clocks skipped it.`,
 		);
 	if (result.getPossibleOffsets().length > 1)
 		fail(
-			`“${value}” occurs twice on ${day.toISODate()} in ${day.zoneName}. Choose an unambiguous time outside the repeated hour.`,
+			`“${value}” occurs twice on ${isoDate(date)} in ${zone}. Choose an unambiguous time outside the repeated hour.`,
 		);
 	return result;
 }
@@ -413,7 +427,7 @@ export function parseQuickEntry(
 					!rest[0]?.quoted && /^(from|at)$/i.test(rest[0]?.value ?? "");
 				if (anchor) rest.shift();
 				if (rest[0] && !rest[0].quoted && /^(\d|noon$)/i.test(rest[0].value)) {
-					start = localTime(day, rest.shift()!.value);
+					start = localTime(day, context.zone, rest.shift()!.value);
 					end = start.plus({ seconds: amount });
 				} else {
 					if (hasDay || anchor)
@@ -435,15 +449,15 @@ export function parseQuickEntry(
 					rest.splice(0, 3);
 				}
 				if (times) {
-					start = localTime(day, times[0]!);
+					start = localTime(day, context.zone, times[0]!);
 					const startClock = clock(times[0]!);
 					const endClock = clock(times[1]!);
-					if (
+					const endDate =
 						endClock.hour * 60 + endClock.minute <
 						startClock.hour * 60 + startClock.minute
-					)
-						day = day.plus({ days: 1 });
-					end = localTime(day, times[1]!);
+							? nextDate(day)
+							: day;
+					end = localTime(endDate, context.zone, times[1]!);
 				} else if (mode === "log" || hasDay)
 					fail(
 						"Specify a duration or time range, e.g. “WRK 30m” or “WRK yesterday 9am-10am”.",

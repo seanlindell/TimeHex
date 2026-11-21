@@ -1,4 +1,4 @@
-import { accountNow, uniqueSuffix } from "./support/data";
+import { accountNow, accountTime, uniqueSuffix } from "./support/data";
 import { expect, test } from "./support/fixtures";
 
 test("quick entry logs a tagged entry with a preview and Enter @mobile", async ({
@@ -518,4 +518,63 @@ test("a refusal that lands after the dialog was reopened shows as a toast, not i
 		await page.unroute("**/api/dashboard/widgets");
 		await api.discardFlow(elsewhere.Id);
 	}
+});
+
+test("a matching entry logged from Quick entry shows in the Entry Query on screen", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	// Letters first: a word starting with a digit reads as a time.
+	const description = `Requery Q${uniqueSuffix()}`;
+	await api.createEntry({
+		bucketId: bucket.Id,
+		startTime: accountTime(0, 0, 0),
+		endTime: accountTime(0, 0, 1),
+		description,
+	});
+	await nav.open("/entryquery");
+	await page.getByLabel("Description").fill(description);
+	await page.getByRole("button", { name: "Query" }).click();
+	await expect(page.getByText("Total Entries:")).toContainText("1");
+
+	await page.keyboard.press("ControlOrMeta+k");
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	await expect(command).toBeEnabled();
+	await command.fill(`${bucket.Code} 1m ${description}`);
+	await command.press("Enter");
+	await expect(dialog).toBeHidden();
+	await expect(page.getByText("Total Entries:")).toContainText("2");
+});
+
+test("the Enter that confirms an IME candidate does not run the command", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	await nav.open("/dashboard");
+	await page.keyboard.press("ControlOrMeta+k");
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	await expect(command).toBeEnabled();
+	await command.fill(`${bucket.Code} 30m`);
+	await expect(dialog.getByRole("button", { name: "Execute" })).toBeEnabled();
+	// What Safari sends for it: isComposing false, keyCode 229. A synthetic
+	// event has no default action, so whether it was cancelled is the check.
+	const cancelled = await command.evaluate((input) => {
+		const event = new KeyboardEvent("keydown", {
+			key: "Enter",
+			keyCode: 229,
+			bubbles: true,
+			cancelable: true,
+		});
+		input.dispatchEvent(event);
+		return event.defaultPrevented;
+	});
+	expect(cancelled).toBe(true);
+	await expect(dialog).toBeVisible();
+	await command.press("Escape");
 });

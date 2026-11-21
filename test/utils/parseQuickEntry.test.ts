@@ -346,6 +346,16 @@ describe("quick entry grammar", () => {
 			TagCodes: ["DUP (Alpha)"],
 		});
 	});
+	it("refuses an overnight range ending on a date the zone skipped", () => {
+		// Samoa skipped 30 December 2011, moving across the date line.
+		const apia = { zone: "Pacific/Apia" };
+		error("WRK 2011-12-29 11pm-1am", "does not exist on 2011-12-30", apia);
+		expect(intent("WRK 2011-12-31 1am-2am", apia)).toMatchObject({
+			EndTime: DateTime.fromISO("2011-12-31T02:00:00", {
+				zone: "Pacific/Apia",
+			}).toSeconds(),
+		});
+	});
 	it("refuses entries before the year 2000", () => {
 		error("WRK 1h 0000-06-01 9am", "before the year 2000");
 		error("WRK 1999-12-31 9am-10am", "before the year 2000");

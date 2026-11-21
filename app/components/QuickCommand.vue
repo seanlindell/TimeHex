@@ -245,7 +245,9 @@ function choose(index: number) {
 	input.value?.inputRef?.focus();
 }
 function onKeydown(event: KeyboardEvent) {
-	if (event.isComposing) {
+	// Safari reports the Enter that confirms an IME candidate with
+	// isComposing false but keyCode 229; it must not run the command.
+	if (event.isComposing || event.keyCode === 229) {
 		if (event.key === "Enter") event.preventDefault();
 		return;
 	}
