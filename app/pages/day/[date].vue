@@ -77,12 +77,14 @@
 					align-items: center;
 				"
 				class="p-5"
+				ref="donutBox"
 			>
 				<!--
 					Client-only: the chart needs its size as a number, and the server cannot
 					know the width it is for. The placeholder is sized by the same breakpoint
-					in CSS, so the server and the browser render it alike (#246); a size read
-					from the window in script would differ, and production hydration keeps the
+					and capped at this box's width in CSS, as the chart is (useDonutSize), so
+					the server and the browser render it alike (#246); a size read from the
+					window in script would differ, and production hydration keeps the
 					server's — on a phone, wider than the screen.
 				-->
 				<ClientOnly>
@@ -96,7 +98,7 @@
 						</div>
 					</ChartsDurationDonutChart>
 					<template #fallback>
-						<div class="h-[150px] md:h-[325px]" />
+						<div class="aspect-square w-[150px] md:w-[325px] max-w-full" />
 					</template>
 				</ClientOnly>
 			</div>
@@ -129,13 +131,10 @@ if (year == undefined || month == undefined || day == undefined) {
 
 const calendar = ref(new CalendarDate(year!, month!, day!));
 
-// Tailwind's `md`, as the placeholder above uses: 48rem, which in a media query
-// is 48 times the browser's default font size, not 768px, so it moves when that
-// setting does. It is false on the server but already true while a desktop
-// browser hydrates the page (VueUse asks matchMedia during setup), so only
-// markup inside <ClientOnly> may read it: here, the chart.
-const isMd = useMediaQuery("(min-width: 48rem)");
-const doughnutSize = computed(() => (isMd.value ? 325 : 150));
+// The donut follows the placeholder above: Tailwind's `md`, capped at its box.
+// Only the chart inside <ClientOnly> may read it (see useDonutSize).
+const donutBox = useTemplateRef<HTMLElement>("donutBox");
+const doughnutSize = useDonutSize(donutBox);
 
 // The route date may be unpadded (e.g. 2026-7-2); the override form needs ISO.
 const isoDate = DateTime.fromObject({ year, month, day }).toISODate() ?? undefined;

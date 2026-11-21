@@ -56,7 +56,7 @@
 						<USelect v-model="chartGroupBy" :items="chartGroupByOptions" class="w-50" />
 					</UFormField>
 				</div>
-				<div v-if="queryResults.Query.length > 0" class="flex justify-center p-3">
+				<div v-if="queryResults.Query.length > 0" ref="donutBox" class="flex justify-center p-3">
 					<ChartsDurationDonutChart
 						v-if="chartType === 'donut'"
 						:categories="chartCategories"
@@ -168,13 +168,11 @@ const {
 	whenLoaded: whenTimezoneLoaded,
 } = useAccountTimezone();
 
-// Tailwind's `md`: 48rem, which in a media query follows the browser's default
-// font size. It is false on the server but already true while a desktop browser
-// hydrates (VueUse asks matchMedia during setup), so only markup the server
-// does not render may read it (#246): the charts, which appear once a query
-// has run.
-const isMd = useMediaQuery("(min-width: 48rem)");
-const doughnutSize = computed(() => (isMd.value ? 325 : 150));
+// Tailwind's `md`, capped at the chart's box (see useDonutSize). The server
+// never renders the charts that read it, which appear once a query has run
+// (#246).
+const donutBox = useTemplateRef<HTMLElement>("donutBox");
+const doughnutSize = useDonutSize(donutBox);
 
 const entriesPanelOpen = ref(false);
 

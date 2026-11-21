@@ -49,7 +49,7 @@ async function prebundleFailures(): Promise<string[]> {
  * that never will.
  */
 async function expectHydrated(page: Page, path: string): Promise<void> {
-	// An error page hydrates as well as any other, so the page has to be the one asked for.
+	// An error page hydrates as well as any other, so the answer has to be one.
 	const response = await page.goto(path);
 	expect(response?.ok(), `${path} answered ${response?.status()}`).toBe(true);
 	const deadline = Date.now() + HYDRATION_TIMEOUT_MS;
@@ -57,7 +57,12 @@ async function expectHydrated(page: Page, path: string): Promise<void> {
 	for (;;) {
 		// A dev server that re-bundles mid-load reloads the page, which destroys
 		// the context an evaluation is running in; that is "not yet".
-		if (await page.evaluate(nuxtHasHydrated).catch(() => false)) return;
+		if (await page.evaluate(nuxtHasHydrated).catch(() => false)) {
+			// `goto` follows redirects, and a page can redirect once it runs: the
+			// page that hydrated has to be the one asked for.
+			expect(new URL(page.url()).pathname, `${path} ended up at ${page.url()}`).toBe(path);
+			return;
+		}
 
 		const failures = await prebundleFailures();
 		const timedOut = Date.now() > deadline;

@@ -90,30 +90,44 @@ test.describe("the day summary and the month report", () => {
 		await fitsTheViewport();
 	});
 
-	test("the day's donut switches size where its placeholder does, whatever the browser's font size", async ({ page, nav, api }) => {
-		// Tailwind's md is 48rem, and in a media query a rem is the browser's
-		// default font size. At 20px that is 960px, so an 800px window gets the
-		// small placeholder; a chart switching at 768px drew itself large there,
-		// and everything below it moved once it appeared.
-		const cdp = await page.context().newCDPSession(page);
-		await cdp.send("Page.setFontSizes", { fontSizes: { standard: 20 } });
-		await page.setViewportSize({ width: 800, height: 900 });
+	// Tailwind's md is 48rem, and in a media query a rem is the browser's
+	// default font size, so where md starts moves with that setting.
+	for (const { fontSize, width, md, why } of [
+		// 960px: an 800px window is below md and gets the small placeholder,
+		// where a chart switching at 768px drew itself large, and everything
+		// below it moved once it appeared.
+		{ fontSize: 20, width: 800, md: false, why: "the larger font did not move md past the window" },
+		// 432px (Chrome's "Very small"): md brings the sidebar, and the large
+		// donut no longer fits beside it, so both it and its placeholder are
+		// capped at the room there is.
+		{ fontSize: 9, width: 432, md: true, why: "the smaller font did not bring md down to the window" },
+	]) {
+		test(`the day's donut takes its placeholder's size with a ${fontSize}px default font in a ${width}px window`, async ({ page, nav, api }) => {
+			const cdp = await page.context().newCDPSession(page);
+			await cdp.send("Page.setFontSizes", { fontSizes: { standard: fontSize } });
+			await page.setViewportSize({ width, height: 900 });
+			const fitsTheWindow = async (when: string) =>
+				expect(await page.evaluate(() => document.documentElement.scrollWidth), `the page is wider than the window ${when}`).toBeLessThanOrEqual(width);
 
-		const bucket = await api.createBucket();
-		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0) });
+			const bucket = await api.createBucket();
+			await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0) });
 
-		// The placeholder the server rendered, as it lays out before any script runs.
-		await cdp.send("Emulation.setScriptExecutionDisabled", { value: true });
-		await page.goto(`/day/${accountToday()}`);
-		expect(await page.evaluate(() => matchMedia("(min-width: 48rem)").matches), "the larger font did not move the breakpoint").toBe(false);
-		const placeholder = await page.locator("main [class~='h-[150px]']").boundingBox();
-		expect(placeholder?.height, "the server-rendered placeholder").toBe(150);
+			// The placeholder the server rendered, as it lays out before any script runs.
+			await cdp.send("Emulation.setScriptExecutionDisabled", { value: true });
+			await page.goto(`/day/${accountToday()}`);
+			expect(await page.evaluate(() => matchMedia("(min-width: 48rem)").matches), why).toBe(md);
+			const placeholder = await page.locator("main [class~='aspect-square']").boundingBox();
+			expect(placeholder, "no placeholder for the donut").not.toBeNull();
+			if (!md) expect(placeholder!.height, "the server-rendered placeholder").toBe(150);
+			await fitsTheWindow("before the chart draws");
 
-		// And the chart that replaces it, the same height.
-		await cdp.send("Emulation.setScriptExecutionDisabled", { value: false });
-		await nav.open(`/day/${accountToday()}`);
-		const donut = page.locator("main canvas");
-		await expect(donut).toBeVisible();
-		await expect.poll(async () => (await donut.boundingBox())?.height).toBe(placeholder?.height);
-	});
+			// And the chart that replaces it, the same size.
+			await cdp.send("Emulation.setScriptExecutionDisabled", { value: false });
+			await nav.open(`/day/${accountToday()}`);
+			const donut = page.locator("main canvas");
+			await expect(donut).toBeVisible();
+			await expect.poll(async () => Math.abs(((await donut.boundingBox())?.height ?? 0) - placeholder!.height)).toBeLessThanOrEqual(1);
+			await fitsTheWindow("once the chart has drawn");
+		});
+	}
 });
