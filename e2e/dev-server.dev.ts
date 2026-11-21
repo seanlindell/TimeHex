@@ -49,7 +49,9 @@ async function prebundleFailures(): Promise<string[]> {
  * that never will.
  */
 async function expectHydrated(page: Page, path: string): Promise<void> {
-	await page.goto(path);
+	// An error page hydrates as well as any other, so the page has to be the one asked for.
+	const response = await page.goto(path);
+	expect(response?.ok(), `${path} answered ${response?.status()}`).toBe(true);
 	const deadline = Date.now() + HYDRATION_TIMEOUT_MS;
 
 	for (;;) {
@@ -88,6 +90,7 @@ test.describe("nuxt dev", () => {
 			// Reached by a link, the page is rendered in the browser, not hydrated: it
 			// is opened directly too, so its server-rendered HTML is checked.
 			await expectHydrated(page, "/signup");
+			await expect(page.getByRole("heading", { name: "Sign Up" })).toBeVisible();
 		});
 	});
 
