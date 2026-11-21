@@ -21,11 +21,34 @@ export type SettingsUser = {
   emailVerified: boolean;
 };
 
+/**
+ * What the request proved about who is making it, for the one change that
+ * needs more than being signed in: the email address, which is where password
+ * resets and the account-deletion code are sent.
+ */
+export type SettingsCredentials = {
+  /**
+   * The stored password hash the request's `currentPassword` was checked
+   * against and matched, or null when no password was given or it did not
+   * match. The hash, not a yes/no: the save goes through only while the
+   * account still has this password, so a reset in between refuses it.
+   */
+  VerifiedPasswordHash: string | null;
+  /**
+   * Epoch ms the browser session signed in, or null when the request was
+   * authorized by an API key (or the session does not say).
+   */
+  BrowserSignedInAt: number | null;
+};
+
 /** Result of a settings update, including the value the endpoint needs to refresh the session. */
 export type SettingsUpdateResult = {
   Success: boolean;
   Message: string;
   MarkEmailVerified: boolean;
+  /** The username and email as stored after a successful save, for the session; null otherwise. */
+  Username?: string | null;
+  Email?: string | null;
 };
 
 /** Result of updating only the user's timezone (e.g. to match their browser). */
@@ -37,7 +60,24 @@ export type TimezoneUpdateResult = {
 export interface ISettingsService {
   getUserSettings(userId: number): Promise<SettingsView | null>;
 
-  updateUserSettings(currentUser: SettingsUser, input: UpdateSettingsInput): Promise<SettingsUpdateResult>;
+  /**
+   * Save the settings page. Changing the email additionally needs the
+   * current password when the account has one, or, for an account that signs
+   * in only with Google or Apple, a browser session that signed in within
+   * `RECENT_SIGN_IN_MS`. Every other field needs only an authorized request.
+   */
+  updateUserSettings(
+    currentUser: SettingsUser,
+    input: UpdateSettingsInput,
+    credentials: SettingsCredentials,
+  ): Promise<SettingsUpdateResult>;
+
+  /**
+   * Whether saving `email` would change the account's stored address, the one
+   * change that needs a password. Lets the endpoint skip the rate-limited
+   * password check on every other save.
+   */
+  isEmailChange(userId: number, email: unknown): Promise<boolean>;
 
   getUserTimezone(userId: number): Promise<UserTimezoneView | null>;
 

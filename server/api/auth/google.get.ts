@@ -81,7 +81,8 @@ export default defineOAuthGoogleEventHandler({
       return sendRedirect(event, `/login?error=${encodeURIComponent(unverifiedAccountMessage("Google", true))}`);
     }
 
-    await setUserSession(
+    // Replaced, not merged into a session the browser still has (login.post.ts).
+    await replaceUserSession(
       event,
       {
         user: {
@@ -94,6 +95,10 @@ export default defineOAuthGoogleEventHandler({
           userId: loginOutcome.UserId,
         },
         loggedInAt: new Date(),
+        // Only sign-in writes this (`authorizeRequestDetailed`); nothing else may refresh it.
+        signedInAt: Date.now(),
+        // The lifetime below, so a later rewrite of the cookie can keep it.
+        sessionMaxAge: 60 * 60 * 24 * 100,
         loggedIn: true,
       },
       {
