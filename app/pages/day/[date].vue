@@ -113,7 +113,6 @@
 <script lang="ts" setup>
 import { CalendarDate } from "@internationalized/date";
 import { DateTime } from "luxon";
-import nearestDayInZone from "~/utils/nearestDayInZone";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
 import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
@@ -141,28 +140,14 @@ const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
 // UTC, which skips no day. In the browser's own zone a day that zone skipped
 // becomes the next one: Pacific/Apia went from December 29, 2011 straight to
 // December 31, so its December 30 would read as the 31st, and the arrows would
-// step over it or stand still.
+// step over it or stand still. The report itself is in the account's zone.
 const currentDay = DateTime.fromObject({ year, month, day }, { zone: "utc" });
 const isoDate = currentDay.toISODate() ?? undefined;
 
-function goToDay(date: DateTime, options?: { replace?: boolean }) {
+function goToDay(date: DateTime) {
 	const iso = date.toISODate();
-	if (iso != null) navigateTo(`/day/${iso}`, options);
+	if (iso != null) navigateTo(`/day/${iso}`);
 }
-
-// The report is in the account's zone, which may itself have skipped a date,
-// and the server reports such a date as the day after it. So a link to one
-// (a bookmark, the month calendar, a pick in the calendar below) is replaced
-// by the day the server shows, and the arrows step over it. The zone is known
-// once the account's settings have loaded, so the replacing runs in the browser.
-const { timezone } = useAccountTimezone();
-
-onMounted(() => {
-	watch(timezone, (zone) => {
-		const shownDay = nearestDayInZone(currentDay, 1, zone);
-		if (shownDay.toISODate() !== currentDay.toISODate()) goToDay(shownDay, { replace: true });
-	}, { immediate: true });
-});
 
 watch(calendar, (newCalendar) => {
 	// `prevent-deselect` keeps the calendar from clearing its value; guard anyway.
@@ -172,8 +157,8 @@ watch(calendar, (newCalendar) => {
 
 const fomattedDate = currentDay.toLocaleString(DateTime.DATE_HUGE);
 
-const previousDay = () => goToDay(nearestDayInZone(currentDay.minus({ days: 1 }), -1, timezone.value));
-const nextDay = () => goToDay(nearestDayInZone(currentDay.plus({ days: 1 }), 1, timezone.value));
+const previousDay = () => goToDay(currentDay.minus({ days: 1 }));
+const nextDay = () => goToDay(currentDay.plus({ days: 1 }));
 
 const { watchFetchError } = useApi();
 const {
