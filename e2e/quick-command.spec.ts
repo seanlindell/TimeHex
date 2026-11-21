@@ -395,3 +395,118 @@ test("an older heatmap answer arriving after a write does not replace the new on
 	);
 	await expect(cells.first()).toBeVisible();
 });
+
+test("a refresh after Quick entry keeps a dashboard edit whose save is still in flight", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	const widgets = await api.getWidgets();
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let posted!: () => void;
+	const saving = new Promise<void>((resolve) => {
+		posted = resolve;
+	});
+	try {
+		await nav.open("/dashboard");
+		await page.route("**/api/dashboard/widgets", async (route) => {
+			if (route.request().method() !== "POST") return route.continue();
+			posted();
+			await gate;
+			await route.continue();
+		});
+		const goalWidgets = page.getByRole("heading", { level: 2, name: "Goal Progress" });
+		const before = await goalWidgets.count();
+		await page.getByRole("button", { name: "Customize" }).click();
+		await page.getByRole("button", { name: "Add widget" }).click();
+		await page
+			.getByRole("dialog", { name: "Add a widget" })
+			.getByRole("button", { name: "Goal Progress" })
+			.click();
+		await expect(goalWidgets).toHaveCount(before + 1);
+		await saving;
+
+		// The refresh reads the layout before the held save lands.
+		const refetched = page.waitForResponse(
+			(response) =>
+				response.url().includes("/api/dashboard/widgets") &&
+				response.request().method() === "GET",
+		);
+		await page.keyboard.press("ControlOrMeta+k");
+		const dialog = page.getByRole("dialog", { name: "Quick entry" });
+		const command = dialog.getByRole("combobox", { name: "Command" });
+		await expect(command).toBeEnabled();
+		await command.fill(`${bucket.Code} 30m`);
+		await command.press("Enter");
+		await expect(dialog).toBeHidden();
+		await refetched;
+		await page.evaluate(
+			() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+		);
+		await expect(goalWidgets).toHaveCount(before + 1);
+
+		release();
+		await page.getByRole("button", { name: "Done" }).click();
+	} finally {
+		release();
+		await page.unroute("**/api/dashboard/widgets");
+		await api.setWidgets(widgets);
+	}
+});
+
+test("a refusal that lands after the dialog was reopened shows as a toast, not in the new dialog", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	const elsewhere = await api.createBucket();
+	await nav.open("/dashboard");
+	const opener = page.getByRole("button", { name: "Quick entry", exact: true });
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	await opener.click();
+	await expect(command).toBeEnabled();
+	await command.fill(`start ${bucket.Code}`);
+	await expect(dialog.getByRole("status")).toContainText("Start tracking");
+
+	await api.startFlow({ bucketId: elsewhere.Id, startTime: Math.floor(Date.now() / 1000) - 60 });
+	// Hold the page refresh the refusal makes, so the dialog can be closed
+	// and reopened before the refusal is shown.
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let refreshing!: () => void;
+	const refreshStarted = new Promise<void>((resolve) => {
+		refreshing = resolve;
+	});
+	await page.route("**/api/dashboard/widgets", async (route) => {
+		if (route.request().method() !== "GET") return route.continue();
+		refreshing();
+		await gate;
+		await route.continue();
+	});
+	try {
+		await command.press("Enter");
+		await refreshStarted;
+		await command.press("Escape");
+		await expect(dialog).toBeHidden();
+		await opener.click();
+		await expect(command).toBeEnabled();
+		release();
+
+		const notice = page.getByText(/Your timer changed in another tab/);
+		await expect(notice).toBeVisible();
+		await expect(dialog.getByText(/Your timer changed in another tab/)).toHaveCount(0);
+		await command.press("Escape");
+	} finally {
+		release();
+		await page.unroute("**/api/dashboard/widgets");
+		await api.discardFlow(elsewhere.Id);
+	}
+});

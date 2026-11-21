@@ -295,29 +295,28 @@ async function submit() {
 	);
 	if (!answer) return;
 	if (!answer.Success) {
+		// Each await below can outlive the dialog it was sent from: a refusal
+		// shows in that dialog only, and as a toast once it has closed.
+		const stillOpen = () => open.value && session === submittedSession;
 		let message =
 			answer.Message ||
 			"The action was refused. Reopen Quick entry to reload the timer and try again.";
-		if (!open.value || session !== submittedSession) {
-			notifyError(message);
-			return;
-		}
-		if (intent.Kind !== "log") {
+		if (stillOpen() && intent.Kind !== "log") {
 			// The server refuses a start, switch or stop when the timer is not
 			// the one the preview was built from. Reload it, so the preview says
 			// what pressing Enter again would do.
 			const expected = intent.Kind === "start" ? null : intent.ExpectedStartTime;
 			await loadContext();
-			if (session !== submittedSession) return;
 			const running = flow.value?.IsRunning ? flow.value.StartTime : null;
-			if (!loadError.value && running !== expected) {
+			if (stillOpen() && !loadError.value && running !== expected) {
 				message =
 					"Your timer changed in another tab or on another device. Check the preview, then press Enter again.";
 				// The header timer read the same stale state.
 				await refreshNuxtData();
 			}
 		}
-		actionError.value = message;
+		if (stillOpen()) actionError.value = message;
+		else notifyError(message);
 		return;
 	}
 	notifySuccess(

@@ -51,6 +51,12 @@ const lower = (value: string) => value.toLocaleLowerCase("en-US");
  * every day an entry covers is recomputed when it is saved.
  */
 export const QUICK_MAX_ENTRY_SECONDS = 31 * 24 * 60 * 60;
+/**
+ * 2000-01-01T00:00:00Z: the earliest start Quick entry logs, the floor the
+ * entry API is to enforce too (S4). Luxon accepts years PostgreSQL's `date`
+ * does not, such as year zero.
+ */
+export const QUICK_EARLIEST_ENTRY_TIME = 946_684_800;
 /** Entry and timer descriptions are `varchar(255)`, which counts characters. */
 export const QUICK_MAX_DESCRIPTION_LENGTH = 255;
 /** A clock time as a range end: 9, 9am, 9:30, 15:30, noon. */
@@ -443,6 +449,8 @@ export function parseQuickEntry(
 					fail(
 						"The entry must have a positive duration; equal clock times are ambiguous.",
 					);
+				if (start.toSeconds() < QUICK_EARLIEST_ENTRY_TIME)
+					fail("Entries cannot start before the year 2000.");
 				if (end.toSeconds() - start.toSeconds() > QUICK_MAX_ENTRY_SECONDS)
 					fail("An entry can be at most 31 days long. Check the duration.");
 				intent = {
