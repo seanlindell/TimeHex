@@ -129,10 +129,11 @@ if (year == undefined || month == undefined || day == undefined) {
 
 const calendar = ref(new CalendarDate(year!, month!, day!));
 
-// Tailwind's `md`, as the placeholder above uses. False on the server and until
-// this page has mounted, so it is safe to read anywhere, but only the chart
-// inside <ClientOnly> needs it.
-const isMd = useMediaQuery("(min-width: 768px)");
+// Tailwind's `md`, as the placeholder above uses: 48rem, which in a media query
+// is 48 times the browser's default font size, not 768px, so it moves when that
+// setting does. False on the server and until this page has mounted, so it is
+// safe to read anywhere, but only the chart inside <ClientOnly> needs it.
+const isMd = useMediaQuery("(min-width: 48rem)");
 const doughnutSize = computed(() => (isMd.value ? 325 : 150));
 
 // The route date may be unpadded (e.g. 2026-7-2); the override form needs ISO.

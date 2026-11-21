@@ -1,4 +1,4 @@
-import { accountNow, accountTime, uniqueSuffix } from "./support/data";
+import { accountNow, accountTime, accountToday, uniqueSuffix } from "./support/data";
 import { expect, test } from "./support/fixtures";
 
 // The data here is what the reports are about, not what the tests are about,
@@ -88,5 +88,24 @@ test.describe("the day summary and the month report", () => {
 		await nav.open("/monthreport");
 		await expect(page.getByRole("heading", { level: 2, name: "September 2026" })).toBeVisible();
 		await fitsTheViewport();
+	});
+
+	test("the day's donut switches size where its placeholder does, whatever the browser's font size", async ({ page, nav, api }) => {
+		// Tailwind's md is 48rem, and in a media query a rem is the browser's
+		// default font size. At 20px that is 960px, so an 800px window gets the
+		// small placeholder; a chart switching at 768px drew itself large there,
+		// and everything below it moved once it appeared.
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send("Page.setFontSizes", { fontSizes: { standard: 20 } });
+		await page.setViewportSize({ width: 800, height: 900 });
+
+		const bucket = await api.createBucket();
+		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0) });
+		await nav.open(`/day/${accountToday()}`);
+		expect(await page.evaluate(() => matchMedia("(min-width: 48rem)").matches), "the larger font did not move the breakpoint").toBe(false);
+
+		const donut = page.locator("main canvas");
+		await expect(donut).toBeVisible();
+		await expect.poll(async () => (await donut.boundingBox())?.height).toBe(150);
 	});
 });

@@ -168,10 +168,11 @@ const {
 	whenLoaded: whenTimezoneLoaded,
 } = useAccountTimezone();
 
-// Tailwind's `md`. False on the server and until the page has mounted, so the
-// server and the browser agree while hydrating (#246); the charts that read it
-// only appear once a query has run.
-const isMd = useMediaQuery("(min-width: 768px)");
+// Tailwind's `md`: 48rem, which in a media query follows the browser's default
+// font size. False on the server and until the page has mounted, so the server
+// and the browser agree while hydrating (#246); the charts that read it only
+// appear once a query has run.
+const isMd = useMediaQuery("(min-width: 48rem)");
 const doughnutSize = computed(() => (isMd.value ? 325 : 150));
 
 const entriesPanelOpen = ref(false);
