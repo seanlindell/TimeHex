@@ -205,12 +205,13 @@ test.describe("the day summary and the month report", () => {
 		});
 	}
 
-	test("the entry query's bar chart keeps its height in a narrow box", async ({ page, nav, api }) => {
-		// The donut is capped at its box's width; the bar chart fills its box
-		// across, so its height stays the breakpoint's. At a 40px default font a
-		// 320px window leaves the chart about 68px across.
+	test("the entry query's charts stay drawable in a very narrow box", async ({ page, nav, api }) => {
+		// At a 48px default font a 320px window leaves the charts about 20px
+		// across. The donut is capped at its box's width, but never below its
+		// small size, where it could not be drawn at all; the bar chart fills its
+		// box across, so its height stays the breakpoint's.
 		const cdp = await page.context().newCDPSession(page);
-		await cdp.send("Page.setFontSizes", { fontSizes: { standard: 40 } });
+		await cdp.send("Page.setFontSizes", { fontSizes: { standard: 48 } });
 		await page.setViewportSize({ width: 320, height: 900 });
 		const description = `Bars ${uniqueSuffix()}`;
 		const bucket = await api.createBucket();
@@ -220,11 +221,12 @@ test.describe("the day summary and the month report", () => {
 		await page.getByLabel("Description").fill(description);
 		await page.getByRole("button", { name: "Query" }).click();
 		await expect(page.getByText("Total Entries:")).toContainText("1");
+		const chart = page.locator("main canvas");
+		await expect(chart).toBeVisible();
+		await expect.poll(async () => (await chart.boundingBox())?.height, { message: "the donut" }).toBe(150);
+
 		await page.getByRole("combobox", { name: "Chart Type" }).click();
 		await page.getByRole("option", { name: "Bar" }).click();
-
-		const bars = page.locator("main canvas");
-		await expect(bars).toBeVisible();
-		await expect.poll(async () => (await bars.boundingBox())?.height).toBe(150);
+		await expect.poll(async () => (await chart.boundingBox())?.height, { message: "the bar chart" }).toBe(150);
 	});
 });

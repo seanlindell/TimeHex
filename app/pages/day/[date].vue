@@ -98,7 +98,7 @@
 						</div>
 					</ChartsDurationDonutChart>
 					<template #fallback>
-						<div class="aspect-square w-[150px] md:w-[325px] max-w-full" />
+						<div class="aspect-square w-[150px] md:w-[325px] max-w-full min-w-[150px]" />
 					</template>
 				</ClientOnly>
 			</div>
