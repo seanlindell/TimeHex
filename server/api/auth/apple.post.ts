@@ -104,6 +104,12 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Apple sign-in failed", null);
 	}
 
+	if (loginOutcome.Status === "unverified_account") {
+		// Native sign-in: web Settings offers Apple linking only when web
+		// Apple sign-in is configured on this instance.
+		return new ActionResult<null>(false, unverifiedAccountMessage("Apple", isAppleWebOAuthConfigured()), null);
+	}
+
 	if (deviceName) {
 		const apiKeyService = resolve(event, "apiKeyService");
 		const newKey = await apiKeyService.createApiKey(

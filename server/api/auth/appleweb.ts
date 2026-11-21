@@ -90,6 +90,10 @@ export default defineOAuthAppleEventHandler({
 			return sendRedirect(event, "/login?error=apple_oauth_failed");
 		}
 
+		if (loginOutcome.Status === "unverified_account") {
+			return sendRedirect(event, `/login?error=${encodeURIComponent(unverifiedAccountMessage("Apple", true))}`);
+		}
+
 		await setUserSession(
 			event,
 			{

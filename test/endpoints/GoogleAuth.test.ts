@@ -23,6 +23,7 @@ vi.stubGlobal("getCookie", (_event: unknown, name: string) => {
 });
 vi.stubGlobal("deleteCookie", deleteCookie);
 vi.stubGlobal("signupsEnabledByConfig", signupsEnabledByConfig);
+vi.stubGlobal("unverifiedAccountMessage", (await import("~~/server/utils/providerSignIn")).unverifiedAccountMessage);
 
 const googleHandler = (await import("~~/server/api/auth/google.get")).default as unknown as {
 	onSuccess: (
@@ -180,6 +181,22 @@ describe("Google OAuth endpoint", () => {
 		expect(userService.findOrCreateGoogleUser).toHaveBeenCalledWith(expect.anything(), expect.any(String), true);
 		expect(setUserSession).not.toHaveBeenCalled();
 		expect(redirect).toBe("/login?error=Not accepting signups right now.");
+	});
+
+	it("explains, without signing in, when the email belongs to an unverified account", async () => {
+		authorizeRequest.mockRejectedValue(new Error("not signed in"));
+		expectedLinkState = undefined;
+		linkUserToken = undefined;
+		expectedSigninState = "valid-signin-state";
+		userService.findOrCreateGoogleUser.mockResolvedValue({ Status: "unverified_account" });
+
+		const redirect = await googleHandler.onSuccess(event, { user: identity });
+
+		expect(setUserSession).not.toHaveBeenCalled();
+		expect(decodeURIComponent(redirect)).toContain("/login?error=An account already uses this email address but has not verified it.");
+		expect(decodeURIComponent(redirect)).toContain("sign in the way you usually do, then link Google from Settings on the web");
+		// Verifying someone else's account would make the next sign-in merge into it.
+		expect(decodeURIComponent(redirect)).toContain("If you did not create it, do not verify it");
 	});
 
 	it("uses validated sign-in state even if a session appeared after the flow started", async () => {

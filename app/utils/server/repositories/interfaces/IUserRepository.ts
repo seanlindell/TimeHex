@@ -97,11 +97,18 @@ export interface IUserRepository {
 
     updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean>;
 
-    tryClaimGoogleId(userId: number, googleId: string): Promise<boolean>;
+    /**
+     * Sets `google_id` on the user only while it is still empty. With
+     * `verifiedEmail`, also only while the account still has that address and
+     * it is verified: the implicit email link at sign-in checks both before
+     * the claim, and they can change in between.
+     */
+    tryClaimGoogleId(userId: number, googleId: string, verifiedEmail?: string): Promise<boolean>;
 
     updateUserAppleId(userId: number, appleId: string | null): Promise<boolean>;
 
-    tryClaimAppleId(userId: number, appleId: string): Promise<boolean>;
+    /** The Apple twin of `tryClaimGoogleId`, with the same `verifiedEmail` rule. */
+    tryClaimAppleId(userId: number, appleId: string, verifiedEmail?: string): Promise<boolean>;
 
     setEmailVerified(userId: number, verified: boolean): Promise<boolean>;
 
