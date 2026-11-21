@@ -1,4 +1,4 @@
-import { accountNow, accountTime, uniqueSuffix } from "./support/data";
+import { ACCOUNT_TIMEZONE, accountNow, accountTime, uniqueSuffix } from "./support/data";
 import { expect, test } from "./support/fixtures";
 
 // The data here is what the reports are about, not what the tests are about,
@@ -103,6 +103,34 @@ test.describe("the day summary and the month report", () => {
 			await expect(page).toHaveURL(/\/day\/2011-12-30$/);
 			await expect(page.getByRole("heading", { level: 1, name: "Friday, December 30, 2011" })).toBeVisible();
 		});
+	});
+
+	test("the day summary steps over a date the account's time zone skipped", async ({ page, nav, api }) => {
+		// The other way round: the account is in Apia, the browser in New York.
+		// The server reads Apia's missing December 30 as the 31st, so the page
+		// never shows that day's report under the 30th.
+		await api.setTimezone("Pacific/Apia");
+		try {
+			await nav.open("/day/2011-12-29");
+			await page.getByRole("dialog", { name: "Update your timezone?" }).getByRole("button", { name: "Keep current" }).click();
+			await expect(page.getByRole("heading", { level: 1, name: "Thursday, December 29, 2011" })).toBeVisible();
+
+			await page.getByRole("button", { name: "Next day" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-31$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Saturday, December 31, 2011" })).toBeVisible();
+
+			await page.getByRole("button", { name: "Previous day" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-29$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Thursday, December 29, 2011" })).toBeVisible();
+
+			// Picking the missing date opens the day the server would report for it.
+			await page.getByRole("button", { name: "Calendar", exact: true }).click();
+			await page.getByRole("button", { name: "Friday, December 30, 2011" }).click();
+			await expect(page).toHaveURL(/\/day\/2011-12-31$/);
+			await expect(page.getByRole("heading", { level: 1, name: "Saturday, December 31, 2011" })).toBeVisible();
+		} finally {
+			await api.setTimezone(ACCOUNT_TIMEZONE);
+		}
 	});
 
 	test("the month report renders bucket totals and the goal completion calendar", async ({ page, nav, api }) => {

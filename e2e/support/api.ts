@@ -52,6 +52,11 @@ export class Api {
 		});
 	}
 
+	/** Moves the account to another IANA zone. Restore `ACCOUNT_TIMEZONE` afterwards: the worker's other tests assume it. */
+	async setTimezone(timezoneName: string): Promise<void> {
+		await this.post<null>("/api/user/timezone", { timezoneName });
+	}
+
 	private async get<T>(path: string): Promise<T> {
 		const response = await this.request.get(path);
 		if (!response.ok()) {

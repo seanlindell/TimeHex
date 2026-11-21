@@ -113,6 +113,7 @@
 <script lang="ts" setup>
 import { CalendarDate } from "@internationalized/date";
 import { DateTime } from "luxon";
+import nearestDayInZone from "~/utils/nearestDayInZone";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
 import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
@@ -140,25 +141,30 @@ const doughnutSize = computed(() => (width.value > 768 ? 325 : 150));
 // UTC, which skips no day. In the browser's own zone a day that zone skipped
 // becomes the next one: Pacific/Apia went from December 29, 2011 straight to
 // December 31, so its December 30 would read as the 31st, and the arrows would
-// step over it or stand still. The report itself is in the account's zone.
+// step over it or stand still.
 const currentDay = DateTime.fromObject({ year, month, day }, { zone: "utc" });
 const isoDate = currentDay.toISODate() ?? undefined;
 
-function goToDay(date: DateTime) {
-	const iso = date.toISODate();
+// The report is in the account's zone, which may itself have skipped a date,
+// and the server reports such a date as the day after it. So the arrows step
+// over it, and picking it in the calendar opens the day the server would show.
+const { timezone } = useAccountTimezone();
+
+function goToDay(date: DateTime, step: 1 | -1) {
+	const iso = nearestDayInZone(date, step, timezone.value).toISODate();
 	if (iso != null) navigateTo(`/day/${iso}`);
 }
 
 watch(calendar, (newCalendar) => {
 	// `prevent-deselect` keeps the calendar from clearing its value; guard anyway.
 	if (newCalendar == null) return;
-	goToDay(DateTime.fromObject({ year: newCalendar.year, month: newCalendar.month, day: newCalendar.day }, { zone: "utc" }));
+	goToDay(DateTime.fromObject({ year: newCalendar.year, month: newCalendar.month, day: newCalendar.day }, { zone: "utc" }), 1);
 });
 
 const fomattedDate = currentDay.toLocaleString(DateTime.DATE_HUGE);
 
-const previousDay = () => goToDay(currentDay.minus({ days: 1 }));
-const nextDay = () => goToDay(currentDay.plus({ days: 1 }));
+const previousDay = () => goToDay(currentDay.minus({ days: 1 }), -1);
+const nextDay = () => goToDay(currentDay.plus({ days: 1 }), 1);
 
 const { watchFetchError } = useApi();
 const {
