@@ -3,8 +3,14 @@ import type { QuickIntent } from "./types";
 
 export function describeIntent(intent: QuickIntent, zone: string): string {
 	if (intent.Kind === "navigate") return `Go to ${intent.Label}`;
-	if (intent.Kind === "stop")
-		return "Stop the running timer and save it as an entry.";
+	if (intent.Kind === "stop") {
+		const started = DateTime.fromSeconds(intent.ExpectedStartTime, {
+			zone,
+			locale: "en",
+		});
+		const today = DateTime.now().setZone(zone).hasSame(started, "day");
+		return `Stop the timer started ${started.toFormat(today ? "HH:mm" : "ccc d LLL HH:mm")} and save it as an entry.`;
+	}
 	const bucket = `${intent.BucketCode} (${intent.BucketName})`;
 	const suffix = [
 		intent.TagCodes.map((code) => `#${code}`).join(" "),

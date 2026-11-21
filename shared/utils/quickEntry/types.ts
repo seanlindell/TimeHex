@@ -30,7 +30,11 @@ export type QuickIntent =
 			/** The running timer's start when the command was parsed. */
 			ExpectedStartTime: number;
 	  } & BucketIntent)
-	| { Kind: "stop" }
+	| {
+			Kind: "stop";
+			/** The running timer's start when the command was parsed. */
+			ExpectedStartTime: number;
+	  }
 	| { Kind: "navigate"; Path: string; Label: string };
 export type QuickEntryResult =
 	| { Ok: true; Intent: QuickIntent }

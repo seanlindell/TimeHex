@@ -9,7 +9,11 @@ import type { QuickIntent } from "~~/shared/utils/quickEntry/types";
 export function quickCommandRequest(
 	intent: Exclude<QuickIntent, { Kind: "navigate" }>,
 ): { path: string; body?: Record<string, unknown> } {
-	if (intent.Kind === "stop") return { path: "/api/flow/stop" };
+	if (intent.Kind === "stop")
+		return {
+			path: "/api/flow/stop",
+			body: { expectedStartTime: intent.ExpectedStartTime },
+		};
 	const body = {
 		timeBucketId: intent.BucketId,
 		description: intent.Description,

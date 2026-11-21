@@ -511,6 +511,19 @@ describe("FlowService", () => {
 	});
 
 	describe("stopFlow", () => {
+		it("refuses to stop a timer other than the one the caller expected", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: 1000 }));
+
+			expect(await service.stopFlow(7, { expectedStartTime: 900 })).toBe(false);
+			expect(await service.stopFlow(7, { expectedStartTime: "1000" as unknown as number })).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.deleteCurrentFlow).not.toHaveBeenCalled();
+
+			vi.mocked(entryRepository.createEntry).mockResolvedValue(70);
+			expect(await service.stopFlow(7, { expectedStartTime: 1000 })).toBe(true);
+			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
+		});
+
 		it("returns false when there is no current flow", async () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 

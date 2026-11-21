@@ -276,7 +276,14 @@ export function parseQuickEntry(
 			mode = lower(tokens.shift()!.value);
 		if (mode === "stop") {
 			if (tokens.length) fail("Use “stop” on its own.");
-			return { Ok: true, Intent: { Kind: "stop" } };
+			if (!context.runningFlow) fail("Nothing is running.");
+			return {
+				Ok: true,
+				Intent: {
+					Kind: "stop",
+					ExpectedStartTime: context.runningFlow.StartTime,
+				},
+			};
 		}
 		if (!tokens.length) fail(`Choose a bucket after “${mode}”.`);
 		const buckets = context.buckets.filter((item) => !item.Deleted);

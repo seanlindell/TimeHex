@@ -327,7 +327,9 @@ export class FlowService implements IFlowService {
         });
     }
 
-    async stopFlow(userId: number): Promise<boolean> {
+    async stopFlow(userId: number, input: ExpectedFlow = {}): Promise<boolean> {
+        if (!this.isExpectationValid(input)) return false;
+
         return await this.transactionManager.run(async () => {
             // Whoever locks the flow first banks it and deletes it; the other
             // caller's read then finds nothing and is told so, rather than
@@ -335,6 +337,7 @@ export class FlowService implements IFlowService {
             const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
 
             if (currentFlow == null) return false;
+            if (!this.meetsExpectation(input, currentFlow)) return false;
 
             await this.bankFlowAsEntry(userId, currentFlow, this.nowSeconds());
 

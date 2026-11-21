@@ -175,8 +175,17 @@ describe("quick entry grammar", () => {
 			).toMatchObject({ Kind: "switch", BucketId: 2, SplitTimeAgo: 600 }),
 	);
 	it.each(["stop", "STOP", " Stop "])("stops: %s", (text) =>
-		expect(intent(text)).toEqual({ Kind: "stop" }),
+		expect(
+			intent(text, { runningFlow: { StartTime: context.now - 3600 } }),
+		).toEqual({ Kind: "stop", ExpectedStartTime: context.now - 3600 }),
 	);
+	it("stop needs a running timer and names it in the preview", () => {
+		error("stop", "Nothing is running");
+		const stop = intent("stop", {
+			runningFlow: { StartTime: seconds("2026-11-16T09:05:00") },
+		});
+		expect(describeIntent(stop, zone)).toMatch(/^Stop the timer started (Mon 16 Nov )?09:05 /);
+	});
 	it.each([
 		["go month", "/monthreport"],
 		["goals", "/goals"],

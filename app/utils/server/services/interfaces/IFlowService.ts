@@ -45,7 +45,7 @@ export interface IFlowService {
 
   splitFlow(userId: number, input: SplitFlowInput): Promise<boolean>;
 
-  stopFlow(userId: number): Promise<boolean>;
+  stopFlow(userId: number, input?: ExpectedFlow): Promise<boolean>;
 
   addTagToCurrentFlow(userId: number, input: FlowTagInput): Promise<boolean>;
 

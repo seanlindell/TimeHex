@@ -302,11 +302,11 @@ async function submit() {
 			notifyError(message);
 			return;
 		}
-		if (intent.Kind === "start" || intent.Kind === "switch") {
-			// The server refuses a start or switch when the timer is not the one
-			// the preview was built from. Reload it, so the preview says what
-			// pressing Enter again would do.
-			const expected = intent.Kind === "switch" ? intent.ExpectedStartTime : null;
+		if (intent.Kind !== "log") {
+			// The server refuses a start, switch or stop when the timer is not
+			// the one the preview was built from. Reload it, so the preview says
+			// what pressing Enter again would do.
+			const expected = intent.Kind === "start" ? null : intent.ExpectedStartTime;
 			await loadContext();
 			if (session !== submittedSession) return;
 			const running = flow.value?.IsRunning ? flow.value.StartTime : null;

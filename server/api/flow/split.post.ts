@@ -6,7 +6,7 @@ defineRouteMeta({
 		tags: ["Flow"],
 		summary: "Split the current flow at a point in time",
 		description:
-			"Saves the portion before the split as a completed entry, then continues the flow from the split point. Provide either `splitTimestamp` or `splitTimeAgo`, not both. Returns Success: false if no flow is running. Omit newTags to keep the current tags; supply a list (including an empty list) to replace only the continuing flow’s tags. The banked entry keeps the original tags.",
+			"Saves the portion before the split as a completed entry, then continues the flow from the split point. Provide either `splitTimestamp` or `splitTimeAgo`, not both. Returns Success: false if no flow is running. Omit newTags (or send null) to keep the current tags; supply a list (including an empty list) to replace only the continuing flow’s tags. The banked entry keeps the original tags.",
 		requestBody: {
 			required: true,
 			content: {
@@ -15,10 +15,13 @@ defineRouteMeta({
 						type: "object",
 						properties: {
 							newTags: {
-								type: "array",
+								type: [
+									"array",
+									"null",
+								],
 								items: { type: "integer", minimum: 1, maximum: 2147483647 },
 								description:
-									"Tag IDs for the continuing flow; omitted keeps existing tags, [] clears them",
+									"Tag IDs for the continuing flow; omitted or null keeps existing tags, [] clears them",
 							},
 							splitTimestamp: {
 								type: "integer",

@@ -342,3 +342,56 @@ test("closing returns focus to the header button even when the click did not foc
 	await expect(dialog).toBeHidden();
 	await expect(opener).toBeFocused();
 });
+
+test("an older heatmap answer arriving after a write does not replace the new one", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket({ name: `Heat ${uniqueSuffix()}` });
+	// Hold the first heatmap answer, read before the write, until the
+	// refreshed one has landed.
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let fetched!: () => void;
+	const staleRead = new Promise<void>((resolve) => {
+		fetched = resolve;
+	});
+	let delivered!: () => void;
+	const staleDelivered = new Promise<void>((resolve) => {
+		delivered = resolve;
+	});
+	let first = true;
+	await page.route("**/api/entry/heatmap**", async (route) => {
+		if (!first) return route.continue();
+		first = false;
+		const response = await route.fetch();
+		fetched();
+		await gate;
+		await route.fulfill({ response });
+		delivered();
+	});
+
+	await nav.open("/monthreport");
+	await page.getByRole("button", { name: "Hourly Activity Heatmap" }).click();
+	await staleRead;
+
+	await page.keyboard.press("ControlOrMeta+k");
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	await expect(command).toBeEnabled();
+	await command.fill(`${bucket.Code} 20h`);
+	await command.press("Enter");
+	await expect(dialog).toBeHidden();
+	const cells = page.getByRole("button", { name: new RegExp(`: ${bucket.Name}$`) });
+	await expect(cells.first()).toBeVisible();
+
+	release();
+	await staleDelivered;
+	await page.evaluate(
+		() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+	);
+	await expect(cells.first()).toBeVisible();
+});

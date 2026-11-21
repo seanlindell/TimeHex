@@ -202,6 +202,18 @@ describe("FlowService", () => {
 	});
 
 	describe("stopFlow", () => {
+		it("leaves a timer other than the one the caller expected running", async () => {
+			const startTime = Math.floor(Date.now() / 1000) - HOUR;
+			await flowService.newFlow(user.id, { timeBucketId: bucketId, startTime, newTags: [] });
+
+			expect(await flowService.stopFlow(user.id, { expectedStartTime: startTime - 60 })).toBe(false);
+			expect(await flowCount(user.id)).toBe(1);
+			expect(await entriesOf(user.id)).toHaveLength(0);
+
+			expect(await flowService.stopFlow(user.id, { expectedStartTime: startTime })).toBe(true);
+			expect(await flowCount(user.id)).toBe(0);
+		});
+
 		it("turns the flow into an entry and clears the flow and its tags", async () => {
 			const tagId = await createTag(user.id);
 			const startTime = Math.floor(Date.now() / 1000) - HOUR;

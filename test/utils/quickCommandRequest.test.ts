@@ -22,7 +22,10 @@ it.each([
 		body: { timeBucketId: 1, description: "", newTags: [2], ...times },
 	});
 });
-it("stop has no request body", () =>
-	expect(quickCommandRequest({ Kind: "stop" })).toEqual({
+it("stop names the timer it expects to stop", () =>
+	expect(
+		quickCommandRequest({ Kind: "stop", ExpectedStartTime: 1234 }),
+	).toEqual({
 		path: "/api/flow/stop",
+		body: { expectedStartTime: 1234 },
 	}));

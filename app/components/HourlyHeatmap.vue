@@ -122,6 +122,9 @@ const splitByDay = ref(true);
 const loading = ref(false);
 const data = ref<HourlyHeatmapView | null>(null);
 let loadedKey = '';
+// Bumped by every load and every refresh, so only the newest request's answer
+// is kept: two requests for the same range can still finish out of order.
+let generation = 0;
 
 const gridEl = ref<HTMLElement | null>(null);
 const tooltipEl = ref<HTMLElement | null>(null);
@@ -158,6 +161,7 @@ async function loadHeatmap() {
   if (!start || !end) return;
 
   const key = rangeKey.value;
+  const mine = ++generation;
   tooltip.value = null;
   const result = await run(
     () => $fetch<HourlyHeatmapView>(
@@ -170,7 +174,7 @@ async function loadHeatmap() {
   // slower earlier request must not overwrite a newer one's data, so drop any
   // result whose range is no longer the current one (the watcher has already
   // launched a fetch for that range).
-  if (result && key === rangeKey.value) {
+  if (result && mine === generation && key === rangeKey.value) {
     data.value = result;
     loadedKey = key;
   }
@@ -187,6 +191,9 @@ watch(
 // A write over the page (the header timer, Quick entry) changes the hours.
 const refreshed = useDataRefreshSignal();
 watch(refreshed, () => {
+  // Also while collapsed: a request still in flight from before the write
+  // must not mark the old hours as loaded.
+  generation++;
   loadedKey = '';
   if (props.open) loadHeatmap();
 });
