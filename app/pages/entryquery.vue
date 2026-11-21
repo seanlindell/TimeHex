@@ -294,7 +294,10 @@ let requestedQuery: Record<string, unknown> | null = null;
 // Only the newest request's answer is shown.
 let queryGeneration = 0;
 
-async function runQuery(params: Record<string, unknown>) {
+/** Whether the query's answer was shown, it failed, or a newer one overtook it. */
+type QueryOutcome = "shown" | "failed" | "superseded";
+
+async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> {
 	const mine = ++queryGeneration;
 	requestedQuery = params;
 	// Loading until the newest request settles, not the first one to finish.
@@ -303,16 +306,16 @@ async function runQuery(params: Record<string, unknown>) {
 		() => $fetch<QueryResultView>("/api/query/custom", { method: "GET", params }),
 		{ errorTitle: "Couldn't run query" }
 	);
-	if (mine !== queryGeneration) return;
+	if (mine !== queryGeneration) return "superseded";
 	submitting.value = false;
 	requestedQuery = null;
 
 	// The filters are remembered with the results they produced: a failed
 	// query leaves the last results on screen, and a refresh reruns those.
-	if (response) {
-		queryResults.value = response;
-		shownQuery = params;
-	}
+	if (!response) return "failed";
+	queryResults.value = response;
+	shownQuery = params;
+	return "shown";
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -331,9 +334,13 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 }
 
 const refreshed = useDataRefreshSignal();
-watch(refreshed, () => {
-	const query = requestedQuery ?? shownQuery;
-	if (query) void runQuery(query);
+watch(refreshed, async () => {
+	// A query in flight is rerun first. If that fails, the results on screen
+	// still predate the write, so their own query is rerun, unless a newer
+	// query has started meanwhile.
+	const pending = requestedQuery;
+	if (pending && (await runQuery(pending)) !== "failed") return;
+	if (shownQuery && requestedQuery === null) await runQuery(shownQuery);
 });
 
 function hexToRgb(hex: string | null) {

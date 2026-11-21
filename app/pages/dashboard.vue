@@ -87,16 +87,19 @@ const catalogEntries = WIDGET_TYPES.map((key) => ({ key, ...WIDGET_CATALOG[key] 
 // save would then write. A layout saved in another tab still comes through.
 let edits = 0; // layout changes made here
 let savedEdits = 0; // how many of them the last successful save covered
-let savesPending = 0; // saves queued or in flight
 let readIsClean = true;
 let editsAtRead = 0;
 // The signature the last applied server layout produced, until the watcher
 // below has seen it once: that one change is not an edit.
 let serverSignature: string | null = null;
 
+// Saves still queued from a dashboard the user has left land first: reading
+// before them would show, and then save over, the layout they replace.
+if (import.meta.client) await dashboardSaves.drained();
+
 const { data, error } = await useFetch<DashboardWidgetView[]>("/api/dashboard/widgets", {
 	onRequest() {
-		readIsClean = savesPending === 0 && savedEdits === edits;
+		readIsClean = dashboardSaves.pending === 0 && savedEdits === edits;
 		editsAtRead = edits;
 	},
 });
@@ -159,28 +162,23 @@ watch(
 
 async function save() {
 	const covers = edits;
-	try {
-		const result = await run(
-			() =>
-				$fetch<IActionResult<null>>("/api/dashboard/widgets", {
-					method: "POST",
-					body: {
-						widgets: items.value.map((widget) => ({ widgetType: widget.widgetType, config: widget.config })),
-					},
-				}),
-			{ errorTitle: "Couldn't save your dashboard" },
-		);
-		if (result?.Success) savedEdits = Math.max(savedEdits, covers);
-	} finally {
-		savesPending--;
-	}
+	const result = await run(
+		() =>
+			$fetch<IActionResult<null>>("/api/dashboard/widgets", {
+				method: "POST",
+				body: {
+					widgets: items.value.map((widget) => ({ widgetType: widget.widgetType, config: widget.config })),
+				},
+			}),
+		{ errorTitle: "Couldn't save your dashboard" },
+	);
+	if (result?.Success) savedEdits = Math.max(savedEdits, covers);
 }
-// One save at a time, each sending the layout as it is when it starts, so an
-// older replace-all can never land after a newer one.
-let saveChain: Promise<void> = Promise.resolve();
+// One save at a time across every mount of the page (`dashboardSaves`), each
+// sending the layout as it is when it starts, so an older replace-all never
+// lands after a newer one.
 function persist() {
-	savesPending++;
-	saveChain = saveChain.then(save, save);
+	dashboardSaves.enqueue(save);
 }
 const persistDebounced = useDebounceFn(persist, 600);
 

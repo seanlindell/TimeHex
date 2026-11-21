@@ -896,3 +896,187 @@ test("the query stays loading until the newest request settles", async ({
 		await page.unroute("**/api/query/custom**");
 	}
 });
+
+test("a save queued on a dashboard left behind lands before the one returned to reads its layout", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const widgets = await api.getWidgets();
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let firstPost = true;
+	const addWidget = async (name: string) => {
+		await page.getByRole("button", { name: "Add widget" }).click();
+		await page
+			.getByRole("dialog", { name: "Add a widget" })
+			.getByRole("button", { name })
+			.click();
+	};
+	try {
+		await api.setWidgets([{ widgetType: "current-flow", config: null }]);
+		await nav.open("/dashboard");
+		// The first save is held; the second queues behind it.
+		await page.route("**/api/dashboard/widgets", async (route) => {
+			if (route.request().method() !== "POST" || !firstPost) return route.continue();
+			firstPost = false;
+			await gate;
+			await route.continue();
+		});
+		await page.getByRole("button", { name: "Customize" }).click();
+		await addWidget("Bucket Totals");
+		await expect(page.getByRole("heading", { level: 2, name: "Bucket Totals" })).toHaveCount(1);
+		await page.waitForTimeout(800);
+		await addWidget("Goals");
+		await expect(page.getByRole("heading", { level: 2, name: "Goals" })).toHaveCount(1);
+		await page.waitForTimeout(800);
+
+		// Leave and come back while both saves are still out.
+		await nav.to("Tags");
+		await expect(page).toHaveURL(/\/tags$/);
+		await page.getByRole("link", { name: "Dashboard", exact: true }).filter({ visible: true }).first().click();
+		await page.waitForTimeout(500);
+		release();
+
+		await expect(page.getByRole("heading", { level: 2, name: "Goals" })).toHaveCount(1);
+		await page.getByRole("button", { name: "Customize" }).click();
+		const saved = page.waitForResponse(
+			(response) =>
+				response.url().includes("/api/dashboard/widgets") &&
+				response.request().method() === "POST",
+		);
+		await addWidget("Hourly Heatmap");
+		await saved;
+		await page.getByRole("button", { name: "Done" }).click();
+
+		const types = (await api.getWidgets()).map((widget) => widget.widgetType);
+		expect(types).toEqual(["current-flow", "bucket-totals", "goals-progress", "hourly-heatmap"]);
+	} finally {
+		release();
+		await page.unroute("**/api/dashboard/widgets");
+		await api.setWidgets(widgets);
+	}
+});
+
+test("when the rerun of a query in flight fails, the query on screen is rerun", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	const shown = `Shown Q${uniqueSuffix()}`;
+	const failing = `Failing Q${uniqueSuffix()}`;
+	await api.createEntry({
+		bucketId: bucket.Id,
+		startTime: accountTime(0, 0, 0),
+		endTime: accountTime(0, 0, 1),
+		description: shown,
+	});
+	await nav.open("/entryquery");
+	const description = page.getByRole("textbox", { name: "Description" });
+	const query = page.getByRole("button", { name: "Query", exact: true });
+	await description.fill(shown);
+	await query.click();
+	await expect(page.getByText("Total Entries:")).toContainText("1");
+
+	// The new query's first request is held; every request for it fails.
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let held!: () => void;
+	const holding = new Promise<void>((resolve) => {
+		held = resolve;
+	});
+	let first = true;
+	await page.route("**/api/query/custom**", async (route) => {
+		const asked = new URL(route.request().url()).searchParams.get("description");
+		if (asked !== failing) return route.continue();
+		if (first) {
+			first = false;
+			held();
+			await gate;
+		}
+		// The held one is released while the test cleans up, after its route
+		// may already be gone.
+		await route.fulfill({ status: 500, json: { statusMessage: "Query failed" } }).catch(() => {});
+	});
+	try {
+		await description.fill(failing);
+		await query.click();
+		await holding;
+
+		await page.keyboard.press("ControlOrMeta+k");
+		const dialog = page.getByRole("dialog", { name: "Quick entry" });
+		const command = dialog.getByRole("combobox", { name: "Command" });
+		await expect(command).toBeEnabled();
+		await command.fill(`${bucket.Code} 1m ${shown}`);
+		await command.press("Enter");
+		await expect(dialog).toBeHidden();
+		await expect(page.getByText("Total Entries:")).toContainText("2");
+	} finally {
+		release();
+		await page.unroute("**/api/query/custom**");
+	}
+});
+
+test("the heatmap keeps loading until its newest request settles", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	// The first heatmap request and the refresh's rerun, both held.
+	const holds = [0, 1].map(() => {
+		let release!: () => void;
+		let reached!: () => void;
+		let done!: () => void;
+		return {
+			gate: new Promise<void>((resolve) => (release = resolve)),
+			arrived: new Promise<void>((resolve) => (reached = resolve)),
+			settled: new Promise<void>((resolve) => (done = resolve)),
+			release: () => release(),
+			reached: () => reached(),
+			done: () => done(),
+		};
+	});
+	let seen = 0;
+	await page.route("**/api/entry/heatmap**", async (route) => {
+		if (seen > 1) return route.continue();
+		const hold = holds[seen++]!;
+		hold.reached();
+		await hold.gate;
+		// An empty answer, as the first one would be for a range with no time.
+		await route.fulfill({ json: { Buckets: [], Combined: [], Weekly: [] } });
+		hold.done();
+	});
+	try {
+		await nav.open("/monthreport");
+		await page.getByRole("button", { name: "Hourly Activity Heatmap" }).click();
+		await holds[0]!.arrived;
+
+		await page.keyboard.press("ControlOrMeta+k");
+		const dialog = page.getByRole("dialog", { name: "Quick entry" });
+		const command = dialog.getByRole("combobox", { name: "Command" });
+		await expect(command).toBeEnabled();
+		await command.fill(`${bucket.Code} 30m`);
+		await command.press("Enter");
+		await expect(dialog).toBeHidden();
+		await holds[1]!.arrived;
+
+		holds[0]!.release();
+		await holds[0]!.settled;
+		await page.evaluate(
+			() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+		);
+		// Still loading: not "nothing tracked" from the answer that was dropped.
+		await expect(page.getByText("No time tracked in this range.")).toHaveCount(0);
+		holds[1]!.release();
+		await expect(page.getByText("No time tracked in this range.")).toBeVisible();
+	} finally {
+		for (const hold of holds) hold.release();
+		await page.unroute("**/api/entry/heatmap**");
+	}
+});

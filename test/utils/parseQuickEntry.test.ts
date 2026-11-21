@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { describe, expect, it } from "vitest";
-import { parseQuickEntry, uniqueSpelling } from "../../shared/utils/quickEntry/parseQuickEntry";
+import { parseQuickEntry, quoteToken, uniqueSpelling } from "../../shared/utils/quickEntry/parseQuickEntry";
 import { describeIntent } from "../../shared/utils/quickEntry/describeIntent";
 import type {
 	QuickEntryContext,
@@ -429,6 +429,23 @@ describe("quick entry grammar", () => {
 		expect(
 			intent("WRK", { runningFlow: { StartTime: context.now - 1 } }),
 		).toMatchObject({ Kind: "switch", SplitTimeAgo: 0 });
+	});
+});
+
+describe("quoteToken", () => {
+	it("picks the quote mark a name does not contain, and the result parses back", () => {
+		const buckets = [
+			{ Id: 1, Code: "DUP", Name: 'Deep "Work"' },
+			{ Id: 2, Code: "DUP", Name: "Bob's" },
+			{ Id: 3, Code: "PLN", Name: "Plain" },
+		];
+		expect(quoteToken('Deep "Work"')).toBe(`'Deep "Work"'`);
+		expect(quoteToken("Bob's")).toBe(`"Bob's"`);
+		expect(quoteToken(`Both "and" it's`)).toBeNull();
+		for (const bucket of buckets)
+			expect(
+				intent(quoteToken(uniqueSpelling(bucket, buckets)!)!, { buckets }),
+			).toMatchObject({ BucketId: bucket.Id });
 	});
 });
 

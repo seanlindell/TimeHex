@@ -107,6 +107,7 @@ import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResul
 import {
 	parseQuickEntry,
 	quickPages,
+	quoteToken,
 	uniqueSpelling,
 } from "~~/shared/utils/quickEntry/parseQuickEntry";
 import { describeIntent } from "~~/shared/utils/quickEntry/describeIntent";
@@ -221,7 +222,8 @@ const suggestions = computed(() => {
 		)
 		.map((bucket) => ({
 			label: `${bucket.Code} · ${bucket.Name}`,
-			value: `${prefix}"${uniqueSpelling(bucket, buckets.value, (value) => !value.includes('"')) ?? bucket.Code}" `,
+			// Quoted with whichever quote mark the spelling does not contain.
+			value: `${prefix}${quoteToken(uniqueSpelling(bucket, buckets.value, (value) => quoteToken(value) != null) ?? bucket.Code) ?? bucket.Code} `,
 		}));
 	const pages = prefix
 		? []

@@ -235,6 +235,16 @@ export function uniqueSpelling(
 	return null;
 }
 
+/**
+ * `value` quoted as one command token: in double quotes, or in single quotes
+ * when it holds a double quote. Null when it holds both, which no token can.
+ */
+export function quoteToken(value: string): string | null {
+	if (!value.includes('"')) return `"${value}"`;
+	if (!value.includes("'")) return `'${value}'`;
+	return null;
+}
+
 export const quickPages = [
 	{ Label: "Dashboard", Path: "/dashboard", aliases: ["dashboard", "home"] },
 	{

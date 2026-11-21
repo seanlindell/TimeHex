@@ -163,18 +163,22 @@ async function loadHeatmap() {
   const key = rangeKey.value;
   const mine = ++generation;
   tooltip.value = null;
+  // Loading until the newest request settles, not the first one to finish.
+  loading.value = true;
   const result = await run(
     () => $fetch<HourlyHeatmapView>(
       `/api/entry/heatmap?startDate=${start}&endDate=${end}`,
     ),
-    { pending: loading, errorTitle: "Couldn't load heatmap" },
+    { errorTitle: "Couldn't load heatmap" },
   );
+  if (mine !== generation) return;
+  loading.value = false;
   // The range can change while a request is in flight — most notably when the
   // account timezone resolves after the first paint and shifts the month. A
   // slower earlier request must not overwrite a newer one's data, so drop any
   // result whose range is no longer the current one (the watcher has already
   // launched a fetch for that range).
-  if (result && mine === generation && key === rangeKey.value) {
+  if (result && key === rangeKey.value) {
     data.value = result;
     loadedKey = key;
   }
