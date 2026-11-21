@@ -90,7 +90,9 @@ let savedEdits = 0; // how many of them the last successful save covered
 let savesPending = 0; // saves queued or in flight
 let readIsClean = true;
 let editsAtRead = 0;
-let appliedSignature = "";
+// The signature the last applied server layout produced, until the watcher
+// below has seen it once: that one change is not an edit.
+let serverSignature: string | null = null;
 
 const { data, error } = await useFetch<DashboardWidgetView[]>("/api/dashboard/widgets", {
 	onRequest() {
@@ -104,16 +106,33 @@ watchFetchError(error, "Couldn't load your dashboard");
 const layoutSignature = () =>
 	JSON.stringify(items.value.map((widget) => ({ uid: widget.uid, config: widget.config })));
 
+// Persist on any layout change (add / remove / reorder / config edit) while
+// customising. The save is an idempotent replace-all, so one debounced watcher
+// covers everything. A layout just taken from the server is not an edit, but
+// a later edit that happens to restore it is. Set up before the layout watcher
+// below, so it also sees the first layout that watcher applies.
+watch(layoutSignature, (signature) => {
+	if (signature === serverSignature) {
+		serverSignature = null;
+		return;
+	}
+	if (!editMode.value) return;
+	edits++;
+	persistDebounced();
+});
+
 watch(
 	data,
 	(layout) => {
 		if (!layout || !readIsClean || edits !== editsAtRead) return;
+		const before = layoutSignature();
 		items.value = layout.map((widget) => ({
 			uid: nextUid(),
 			widgetType: widget.WidgetType,
 			config: widget.Config,
 		}));
-		appliedSignature = layoutSignature();
+		const after = layoutSignature();
+		serverSignature = after === before ? null : after;
 	},
 	{ immediate: true },
 );
@@ -145,14 +164,6 @@ function persist() {
 }
 const persistDebounced = useDebounceFn(persist, 600);
 
-// Persist on any layout change (add / remove / reorder / config edit) while
-// customising. The save is an idempotent replace-all, so one debounced watcher
-// covers everything. A layout just taken from the server is not an edit.
-watch(layoutSignature, (signature) => {
-	if (!editMode.value || signature === appliedSignature) return;
-	edits++;
-	persistDebounced();
-});
 
 function toggleEdit() {
 	editMode.value = !editMode.value;

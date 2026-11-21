@@ -317,18 +317,16 @@ export function parseQuickEntry(
 		}
 		if (!tokens.length) fail(`Choose a bucket after “${mode}”.`);
 		const buckets = context.buckets.filter((item) => !item.Deleted);
-		// Unquoted multi-word names are supported. Conflicting prefix matches must be quoted.
+		// Unquoted multi-word names are supported. Conflicting prefix matches must
+		// be quoted. A quoted token is never part of an unquoted name: it is a
+		// quoted name on its own, or literal description text.
 		const candidates = buckets
 			.flatMap((item) => [item.Code, item.Name])
 			.filter((value) => {
-				const count = value.split(/\s+/).length;
+				const words = tokens.slice(0, value.split(/\s+/).length);
 				return (
-					lower(
-						tokens
-							.slice(0, count)
-							.map((t) => t.value)
-							.join(" "),
-					) === lower(value)
+					words.every((t) => !t.quoted) &&
+					lower(words.map((t) => t.value).join(" ")) === lower(value)
 				);
 			});
 		const lengths = [

@@ -329,6 +329,18 @@ describe("quick entry grammar", () => {
 			TagIds: [10],
 		});
 	});
+	it("a quoted word after a bucket is description, not part of a longer name", () => {
+		const buckets = [
+			{ Id: 30, Code: "WRKA", Name: "Work" },
+			{ Id: 31, Code: "WRKT", Name: "Work Today" },
+		];
+		expect(intent('start Work "today"', { buckets })).toMatchObject({
+			BucketId: 30,
+			Description: '"today"',
+		});
+		expect(intent('"Work Today"', { buckets })).toMatchObject({ BucketId: 31 });
+		error("start Work Today", "ambiguous prefix", { buckets });
+	});
 	it("names a tag whose code another tag shares", () => {
 		const tags = [
 			...context.tags,

@@ -288,19 +288,25 @@ function validate(state: Partial<Schema>): FormError[] {
 // The filters of the query on screen. A write made over the page (the header
 // timer, Quick entry) reruns that query, not the form's unsubmitted edits.
 let shownQuery: Record<string, unknown> | null = null;
-// Only the newest request's answer is shown: a rerun can overtake a submit.
+// The newest query asked for, until it answers: a refresh while it is in
+// flight reruns it rather than the one on screen.
+let requestedQuery: Record<string, unknown> | null = null;
+// Only the newest request's answer is shown.
 let queryGeneration = 0;
 
 async function runQuery(params: Record<string, unknown>) {
 	const mine = ++queryGeneration;
+	requestedQuery = params;
 	const response = await run(
 		() => $fetch<QueryResultView>("/api/query/custom", { method: "GET", params }),
 		{ pending: submitting, errorTitle: "Couldn't run query" }
 	);
+	if (mine !== queryGeneration) return;
+	requestedQuery = null;
 
 	// The filters are remembered with the results they produced: a failed
 	// query leaves the last results on screen, and a refresh reruns those.
-	if (response && mine === queryGeneration) {
+	if (response) {
 		queryResults.value = response;
 		shownQuery = params;
 	}
@@ -323,7 +329,8 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 
 const refreshed = useDataRefreshSignal();
 watch(refreshed, () => {
-	if (shownQuery) void runQuery(shownQuery);
+	const query = requestedQuery ?? shownQuery;
+	if (query) void runQuery(query);
 });
 
 function hexToRgb(hex: string | null) {

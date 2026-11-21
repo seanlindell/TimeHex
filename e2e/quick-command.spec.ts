@@ -672,3 +672,115 @@ test("after a failed query, a refresh reruns the query whose results are on scre
 	await expect(dialog).toBeHidden();
 	await expect(page.getByText("Total Entries:")).toContainText("2");
 });
+
+test("removing a widget saves even when it brings back the layout last loaded", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const widgets = await api.getWidgets();
+	const saved = () =>
+		page.waitForResponse(
+			(response) =>
+				response.url().includes("/api/dashboard/widgets") &&
+				response.request().method() === "POST",
+		);
+	try {
+		// One widget, so the layout the page loads is not the empty one.
+		await api.setWidgets([{ widgetType: "current-flow", config: null }]);
+		await nav.open("/dashboard");
+		const bucketTotals = page.getByRole("heading", { level: 2, name: "Bucket Totals" });
+		await page.getByRole("button", { name: "Customize" }).click();
+
+		let save = saved();
+		await page.getByRole("button", { name: "Add widget" }).click();
+		await page
+			.getByRole("dialog", { name: "Add a widget" })
+			.getByRole("button", { name: "Bucket Totals" })
+			.click();
+		await expect(bucketTotals).toHaveCount(1);
+		await save;
+
+		// Back to the layout the page loaded with: still an edit.
+		save = saved();
+		await page
+			.locator("div.rounded-lg")
+			.filter({ has: bucketTotals })
+			.getByRole("button", { name: "Remove widget" })
+			.click();
+		await expect(bucketTotals).toHaveCount(0);
+		await save;
+		await page.getByRole("button", { name: "Done" }).click();
+
+		await nav.open("/dashboard");
+		await expect(page.getByRole("button", { name: "Customize" })).toBeVisible();
+		await expect(bucketTotals).toHaveCount(0);
+	} finally {
+		await api.setWidgets(widgets);
+	}
+});
+
+test("a refresh while a new query is in flight keeps that query's answer", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	const first = `First Q${uniqueSuffix()}`;
+	const second = `Second Q${uniqueSuffix()}`;
+	for (const [description, count] of [
+		[first, 1],
+		[second, 2],
+	] as const)
+		for (let i = 0; i < count; i++)
+			await api.createEntry({
+				bucketId: bucket.Id,
+				startTime: accountTime(0, 0, i),
+				endTime: accountTime(0, 0, i + 1),
+				description,
+			});
+	await nav.open("/entryquery");
+	const description = page.getByRole("textbox", { name: "Description" });
+	const query = page.getByRole("button", { name: "Query", exact: true });
+	await description.fill(first);
+	await query.click();
+	await expect(page.getByText("Total Entries:")).toContainText("1");
+
+	// Hold the second query's first request while a write refreshes the page.
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let held!: () => void;
+	const holding = new Promise<void>((resolve) => {
+		held = resolve;
+	});
+	let firstOfSecond = true;
+	await page.route("**/api/query/custom**", async (route) => {
+		const asked = new URL(route.request().url()).searchParams.get("description");
+		if (asked !== second || !firstOfSecond) return route.continue();
+		firstOfSecond = false;
+		held();
+		await gate;
+		await route.continue();
+	});
+	try {
+		await description.fill(second);
+		await query.click();
+		await holding;
+
+		await page.keyboard.press("ControlOrMeta+k");
+		const dialog = page.getByRole("dialog", { name: "Quick entry" });
+		const command = dialog.getByRole("combobox", { name: "Command" });
+		await expect(command).toBeEnabled();
+		await command.fill(`${bucket.Code} 1m Unrelated`);
+		await command.press("Enter");
+		await expect(dialog).toBeHidden();
+
+		release();
+		await expect(page.getByText("Total Entries:")).toContainText("2");
+	} finally {
+		release();
+		await page.unroute("**/api/query/custom**");
+	}
+});
