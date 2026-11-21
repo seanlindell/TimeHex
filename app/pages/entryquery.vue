@@ -298,13 +298,18 @@ async function runQuery(params: Record<string, unknown>) {
 		{ pending: submitting, errorTitle: "Couldn't run query" }
 	);
 
-	if (response && mine === queryGeneration) queryResults.value = response;
+	// The filters are remembered with the results they produced: a failed
+	// query leaves the last results on screen, and a refresh reruns those.
+	if (response && mine === queryGeneration) {
+		queryResults.value = response;
+		shownQuery = params;
+	}
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
 	entriesPanelOpen.value = false;
 
-	shownQuery = {
+	await runQuery({
 		start: event.data.startTime,
 		end: event.data.endTime,
 		bucketIds: event.data.timeBucketIds,
@@ -313,8 +318,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		maxDuration: event.data.maxDuration,
 		tagIds: event.data.tagIds,
 		matchRule: event.data.matchRule
-	};
-	await runQuery(shownQuery);
+	});
 }
 
 const refreshed = useDataRefreshSignal();

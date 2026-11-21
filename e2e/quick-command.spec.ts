@@ -578,3 +578,97 @@ test("the Enter that confirms an IME candidate does not run the command", async 
 	await expect(dialog).toBeVisible();
 	await command.press("Escape");
 });
+
+test("a held Enter does not run a command it has just completed", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	await nav.open("/dashboard");
+	await page.keyboard.press("ControlOrMeta+k");
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	await expect(command).toBeEnabled();
+	await command.fill(`${bucket.Code} 30m`);
+	await expect(dialog.getByRole("button", { name: "Execute" })).toBeEnabled();
+	// The auto-repeat of an Enter whose first press inserted a suggestion.
+	const cancelled = await command.evaluate((input) => {
+		const event = new KeyboardEvent("keydown", {
+			key: "Enter",
+			repeat: true,
+			bubbles: true,
+			cancelable: true,
+		});
+		input.dispatchEvent(event);
+		return event.defaultPrevented;
+	});
+	expect(cancelled).toBe(true);
+	await command.press("Escape");
+});
+
+test("a refresh brings in a layout saved in another tab when nothing here is unsaved", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	const widgets = await api.getWidgets();
+	try {
+		await nav.open("/dashboard");
+		const bucketTotals = page.getByRole("heading", { level: 2, name: "Bucket Totals" });
+		const before = await bucketTotals.count();
+		// Another tab adds a widget.
+		await api.setWidgets([...widgets, { widgetType: "bucket-totals", config: null }]);
+
+		await page.keyboard.press("ControlOrMeta+k");
+		const dialog = page.getByRole("dialog", { name: "Quick entry" });
+		const command = dialog.getByRole("combobox", { name: "Command" });
+		await expect(command).toBeEnabled();
+		await command.fill(`${bucket.Code} 30m`);
+		await command.press("Enter");
+		await expect(dialog).toBeHidden();
+		await expect(bucketTotals).toHaveCount(before + 1);
+	} finally {
+		await api.setWidgets(widgets);
+	}
+});
+
+test("after a failed query, a refresh reruns the query whose results are on screen", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const bucket = await api.createBucket();
+	const shown = `Shown Q${uniqueSuffix()}`;
+	await api.createEntry({
+		bucketId: bucket.Id,
+		startTime: accountTime(0, 0, 0),
+		endTime: accountTime(0, 0, 1),
+		description: shown,
+	});
+	await nav.open("/entryquery");
+	// A results column has a "Description" checkbox too.
+	const description = page.getByRole("textbox", { name: "Description" });
+	await description.fill(shown);
+	await page.getByRole("button", { name: "Query", exact: true }).click();
+	await expect(page.getByText("Total Entries:")).toContainText("1");
+
+	// A second query fails; the first one's results stay on screen.
+	await page.route("**/api/query/custom**", (route) =>
+		route.fulfill({ status: 500, json: { statusMessage: "Query failed" } }),
+	);
+	await description.fill(`Other Q${uniqueSuffix()}`);
+	await page.getByRole("button", { name: "Query", exact: true }).click();
+	await expect(page.getByText("Couldn't run query").first()).toBeVisible();
+	await page.unroute("**/api/query/custom**");
+
+	await page.keyboard.press("ControlOrMeta+k");
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	await expect(command).toBeEnabled();
+	await command.fill(`${bucket.Code} 1m ${shown}`);
+	await command.press("Enter");
+	await expect(dialog).toBeHidden();
+	await expect(page.getByText("Total Entries:")).toContainText("2");
+});

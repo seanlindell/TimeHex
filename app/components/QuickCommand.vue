@@ -251,6 +251,12 @@ function onKeydown(event: KeyboardEvent) {
 		if (event.key === "Enter") event.preventDefault();
 		return;
 	}
+	// A held Enter repeats: the first press may insert a suggestion, and the
+	// repeat must not then run the command nobody has looked at yet.
+	if (event.key === "Enter" && event.repeat) {
+		event.preventDefault();
+		return;
+	}
 	if (
 		(event.key === "ArrowDown" || event.key === "ArrowUp") &&
 		suggestions.value.length

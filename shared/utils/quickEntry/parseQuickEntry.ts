@@ -115,11 +115,20 @@ function spacedRange(tokens: readonly Token[]): boolean {
 type CalendarDate = { year: number; month: number; day: number };
 const isoDate = ({ year, month, day }: CalendarDate) =>
 	`${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-/** The date after `date` on the calendar alone: the zone may have skipped it. */
-function nextDate(date: CalendarDate): CalendarDate {
-	const next = DateTime.utc(date.year, date.month, date.day).plus({ days: 1 });
-	return { year: next.year, month: next.month, day: next.day };
+/**
+ * `days` after `date` on the calendar alone. Moving a zoned clock instead can
+ * land in a skipped hour, which Luxon pushes into the next date, and the zone
+ * may have skipped a whole date.
+ */
+function addDays(date: CalendarDate, days: number): CalendarDate {
+	const moved = DateTime.utc(date.year, date.month, date.day).plus({ days });
+	return { year: moved.year, month: moved.month, day: moved.day };
 }
+const calendarDate = (time: DateTime): CalendarDate => ({
+	year: time.year,
+	month: time.month,
+	day: time.day,
+});
 function localTime(date: CalendarDate, zone: string, value: string): DateTime {
 	const { hour, minute } = clock(value);
 	const result = DateTime.fromObject(
@@ -143,19 +152,20 @@ function localTime(date: CalendarDate, zone: string, value: string): DateTime {
 		);
 	return result;
 }
-function resolveDay(value: string, now: DateTime): DateTime {
+/** The calendar date a day word means, counted from today in the account zone. */
+function resolveDay(value: string, now: DateTime): CalendarDate {
 	const word = lower(value);
-	if (word === "today") return now.startOf("day");
-	if (word === "yesterday") return now.minus({ days: 1 }).startOf("day");
+	const today = calendarDate(now);
+	if (word === "today") return today;
+	if (word === "yesterday") return addDays(today, -1);
 	const weekday = weekdays.indexOf(word.slice(0, 3));
 	if (weekday >= 0)
-		return now
-			.minus({ days: (now.weekday - weekday - 1 + 7) % 7 || 7 })
-			.startOf("day");
-	const date = DateTime.fromISO(value, { zone: now.zoneName! });
+		return addDays(today, -((now.weekday - weekday - 1 + 7) % 7 || 7));
+	// A calendar date; whether the zone had it is localTime's to say.
+	const date = DateTime.fromISO(value, { zone: "UTC" });
 	if (!date.isValid || date.toISODate() !== value)
 		fail(`Invalid calendar date “${value}”.`);
-	return date.startOf("day");
+	return calendarDate(date);
 }
 function distance(a: string, b: string): number {
 	const row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -413,7 +423,7 @@ export function parseQuickEntry(
 				? switchNow(context.runningFlow)
 				: { ...base, Kind: "start" };
 		} else {
-			let day: DateTime = now.startOf("day");
+			let day: CalendarDate = calendarDate(now);
 			let hasDay = false;
 			if (amount != null) rest.shift();
 			if (rest[0] && !rest[0].quoted && isDay(rest[0].value)) {
@@ -455,7 +465,7 @@ export function parseQuickEntry(
 					const endDate =
 						endClock.hour * 60 + endClock.minute <
 						startClock.hour * 60 + startClock.minute
-							? nextDate(day)
+							? addDays(day, 1)
 							: day;
 					end = localTime(endDate, context.zone, times[1]!);
 				} else if (mode === "log" || hasDay)

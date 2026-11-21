@@ -346,10 +346,22 @@ describe("quick entry grammar", () => {
 			TagCodes: ["DUP (Alpha)"],
 		});
 	});
+	it("counts day words on the calendar, not across a skipped hour", () => {
+		// Greenland moves its clocks at 23:00 on Saturday 28 March 2026, so
+		// 23:30 the day before 23:30 on the 29th does not exist.
+		const nuuk = "America/Godthab";
+		const at = (iso: string) => DateTime.fromISO(iso, { zone: nuuk }).toSeconds();
+		const overrides = { zone: nuuk, now: at("2026-03-29T23:30:00") };
+		for (const text of ["WRK 1h yesterday 9am", "WRK 1h sat 9am"])
+			expect(intent(text, overrides), text).toMatchObject({
+				StartTime: at("2026-03-28T09:00:00"),
+			});
+	});
 	it("refuses an overnight range ending on a date the zone skipped", () => {
 		// Samoa skipped 30 December 2011, moving across the date line.
 		const apia = { zone: "Pacific/Apia" };
 		error("WRK 2011-12-29 11pm-1am", "does not exist on 2011-12-30", apia);
+		error("WRK 1h 2011-12-30 9am", "does not exist on 2011-12-30", apia);
 		expect(intent("WRK 2011-12-31 1am-2am", apia)).toMatchObject({
 			EndTime: DateTime.fromISO("2011-12-31T02:00:00", {
 				zone: "Pacific/Apia",

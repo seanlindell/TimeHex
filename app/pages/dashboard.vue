@@ -80,50 +80,79 @@ const nextUid = () => `w${uidCounter++}`;
 
 const catalogEntries = WIDGET_TYPES.map((key) => ({ key, ...WIDGET_CATALOG[key] }));
 
-const { data, error } = await useFetch<DashboardWidgetView[]>("/api/dashboard/widgets");
+// A refresh of every page's data (the header timer, Quick entry) refetches the
+// layout too. A read is applied only when it cannot be older than this page's
+// own edits: nothing unsaved or being saved when it was sent, and no edit
+// since. Otherwise it could put back a layout an edit replaced, which the next
+// save would then write. A layout saved in another tab still comes through.
+let edits = 0; // layout changes made here
+let savedEdits = 0; // how many of them the last successful save covered
+let savesPending = 0; // saves queued or in flight
+let readIsClean = true;
+let editsAtRead = 0;
+let appliedSignature = "";
+
+const { data, error } = await useFetch<DashboardWidgetView[]>("/api/dashboard/widgets", {
+	onRequest() {
+		readIsClean = savesPending === 0 && savedEdits === edits;
+		editsAtRead = edits;
+	},
+});
 watchFetchError(error, "Couldn't load your dashboard");
 
-// The layout is taken from the server once. After that this page is its only
-// writer here: a refresh of every page's data (the header timer, Quick entry)
-// refetches it too, and a read taken before an edit's save landed would
-// replace the edit, which Customize would then save back.
-let layoutLoaded = false;
+// The signature captures both uid order and each widget's config.
+const layoutSignature = () =>
+	JSON.stringify(items.value.map((widget) => ({ uid: widget.uid, config: widget.config })));
 
-watchEffect(() => {
-	if (data.value && !layoutLoaded) {
-		layoutLoaded = true;
-		items.value = data.value.map((widget) => ({
+watch(
+	data,
+	(layout) => {
+		if (!layout || !readIsClean || edits !== editsAtRead) return;
+		items.value = layout.map((widget) => ({
 			uid: nextUid(),
 			widgetType: widget.WidgetType,
 			config: widget.Config,
 		}));
-	}
-});
+		appliedSignature = layoutSignature();
+	},
+	{ immediate: true },
+);
 
-async function persist() {
-	await run(
-		() =>
-			$fetch<IActionResult<null>>("/api/dashboard/widgets", {
-				method: "POST",
-				body: {
-					widgets: items.value.map((widget) => ({ widgetType: widget.widgetType, config: widget.config })),
-				},
-			}),
-		{ errorTitle: "Couldn't save your dashboard" },
-	);
+async function save() {
+	const covers = edits;
+	try {
+		const result = await run(
+			() =>
+				$fetch<IActionResult<null>>("/api/dashboard/widgets", {
+					method: "POST",
+					body: {
+						widgets: items.value.map((widget) => ({ widgetType: widget.widgetType, config: widget.config })),
+					},
+				}),
+			{ errorTitle: "Couldn't save your dashboard" },
+		);
+		if (result?.Success) savedEdits = Math.max(savedEdits, covers);
+	} finally {
+		savesPending--;
+	}
+}
+// One save at a time, each sending the layout as it is when it starts, so an
+// older replace-all can never land after a newer one.
+let saveChain: Promise<void> = Promise.resolve();
+function persist() {
+	savesPending++;
+	saveChain = saveChain.then(save, save);
 }
 const persistDebounced = useDebounceFn(persist, 600);
 
 // Persist on any layout change (add / remove / reorder / config edit) while
-// customising. The signature captures both uid order and each widget's config,
-// and the save is an idempotent replace-all, so one debounced watcher covers
-// everything.
-watch(
-	() => JSON.stringify(items.value.map((widget) => ({ uid: widget.uid, config: widget.config }))),
-	() => {
-		if (editMode.value) persistDebounced();
-	},
-);
+// customising. The save is an idempotent replace-all, so one debounced watcher
+// covers everything. A layout just taken from the server is not an edit.
+watch(layoutSignature, (signature) => {
+	if (!editMode.value || signature === appliedSignature) return;
+	edits++;
+	persistDebounced();
+});
 
 function toggleEdit() {
 	editMode.value = !editMode.value;
