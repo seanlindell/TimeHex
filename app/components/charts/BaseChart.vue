@@ -2,11 +2,11 @@
 	<ClientOnly>
 		<VChart
 			:option="themedOption"
-			:style="{ height: `${height}px`, width: '100%' }"
+			:style="{ height: heightStyle, width: '100%' }"
 			:autoresize="true"
 		/>
 		<template #fallback>
-			<div :style="{ height: `${height}px` }" />
+			<div :style="{ height: heightStyle }" />
 		</template>
 	</ClientOnly>
 </template>
@@ -38,8 +38,15 @@ use([
 
 const props = defineProps<{
 	option: EChartsOption;
-	height: number;
+	/**
+	 * In pixels. Leave it out to fill the parent's height instead, and size the
+	 * parent in CSS: a height that changes by breakpoint has to be a class, as
+	 * the server cannot know the window width a number would be read from (#246).
+	 */
+	height?: number;
 }>();
+
+const heightStyle = computed(() => (props.height == null ? "100%" : `${props.height}px`));
 
 const { textColor, borderColor, bgColor } = useChartTheme();
 

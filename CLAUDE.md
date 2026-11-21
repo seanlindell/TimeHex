@@ -45,7 +45,7 @@ The checks are `pnpm lint`, `pnpm typecheck`, and `pnpm test` (a Vitest suite co
 
 `pnpm test:e2e` is a third suite, under `e2e/`, that drives the built app in a real browser with Playwright: signup and login, the catalog forms, the timer, manual entries, the reports and the settings page, at a desktop and a mobile width, plus an axe accessibility scan of each of those screens (see *Accessibility* under Architecture). CI runs it as its own job. Run it when a change touches a page, a form, a component the smoke paths go through, the session, or how the app boots — see *The browser suite* below.
 
-`pnpm test:dev` is a small fourth check, `e2e/dev-server.dev.ts`, that boots `nuxt dev` instead of the build and checks that its pages hydrate. CI runs it in the browser job, before the browser suite. Run it whenever a change touches `package.json`, `pnpm-lock.yaml`, `nuxt.config.ts` or the Vite setup — see *The dev-server check* below.
+`pnpm test:dev` is a small fourth check, `e2e/dev-server.dev.ts`, that boots `nuxt dev` instead of the build and checks that its pages hydrate, and hydrate without a mismatch. CI runs it in the browser job, before the browser suite. Run it whenever a change touches `package.json`, `pnpm-lock.yaml`, `nuxt.config.ts` or the Vite setup, or what a page renders on the server — see *The dev-server check* below.
 
 ## Testing and local environments
 
@@ -238,6 +238,17 @@ signed-out pages and a few signed-in ones, fails on a page that does not
 hydrate or a dev log that reports a failed pre-bundle, and takes about 15
 seconds. `test-results/dev-server.log` holds the dev server's output.
 
+It also fails on any hydration mismatch Vue reports on those pages (#246), and
+runs the tests tagged `@mobile` a second time at a phone width (the
+`dev-mobile` project). This guard lives here rather than in the browser suite
+because a production build does not compare attributes while hydrating: a
+`style` or `class` that differs between the server and the browser is neither
+reported nor corrected there, and the page simply keeps the server's value.
+Under `nuxt dev` Vue reports every mismatch, with the element and both values.
+Any spec can opt in with `test.use({ failOnHydrationMismatch: true })`
+(`e2e/support/fixtures.ts`, `e2e/support/hydration.ts`); under the browser
+suite that catches only text and node mismatches.
+
 It runs `nuxt dev` in your checkout, which writes `.nuxt/` and Vite's cache
 (`node_modules/.cache/vite`) just as `pnpm dev` does, so stop your own dev
 server in the same worktree first. When a lockfile change will not pre-bundle,
@@ -283,7 +294,7 @@ included. No dump, no manual seeding.
 createdb timehex_agent_<slug>
 
 DATABASE_URL=postgres://localhost:5432/timehex_agent_<slug> \
-  NUXT_SESSION_PASSWORD=<any 32+ character string> \
+  NUXT_SESSION_PASSWORD=$(openssl rand -hex 32) \
   SIGNUPS_ENABLED=true \
   pnpm dev --port 3100
 ```
@@ -444,6 +455,8 @@ The flow is **endpoint → service → repository → db**:
 
 **Frontend conventions** (`app/`): the frontend uses `$fetch()`/`useFetch()` to call `/api/*`. Give every call an explicit return type (`useFetch<Tag[]>(...)`, `$fetch<IActionResult<null>>(...)`) and consume the PascalCase service/view-model fields.
 
+**Sizing by screen width** (#246): the server cannot know the window width, so never compute a size from it in script (`window.innerWidth`, `useWindowSize()`) for markup the server renders — the server and the browser disagree, and a production build keeps the server's value. Size with Tailwind breakpoint classes instead (`class="text-[25px] md:text-[50px]"` on an icon, `h-[220px] md:h-[260px]` on a chart's box; `BaseChart` fills its parent when given no `height`). Where a number is unavoidable (the donut's size, `useDonutSize`, which also caps it at its box's width, down to its small size), read `useMediaQuery("(min-width: 48rem)")` (Tailwind's `md` is 48rem, and a media query's rem follows the browser's default font size, so `768px` would part from the CSS). It is false on the server but already true while a desktop browser hydrates (VueUse asks `matchMedia` during setup), so read it only inside `<ClientOnly>` or in markup the server never renders, and size the placeholder with the same breakpoint in CSS.
+
 **Icons** — one set, [Lucide](https://lucide.dev), which is also what Nuxt UI's own controls default to. Name an icon `i-lucide-<name>` as a literal string (`<Icon name="i-lucide-tag" />`, `icon="i-lucide-plus"`): `nuxt.config.ts` scans the source for those literals and compiles them into the client bundle, serves the rest from the locally installed `@iconify-json/lucide`, and turns off the fallback to `api.iconify.design`, so an icon from any other collection — or a name assembled at runtime — renders as nothing rather than reaching the network. `e2e/icons.spec.ts` checks that the icons on a few screens are drawn and that the browser requests nothing from another origin. Every icon is 1em, the size of the text around it: `icon.cssLayer` in `nuxt.config.ts` keeps the icon CSS outside Tailwind's cascade layers, so it beats the `size-*` utilities Nuxt UI and the app put on icons. Size an icon with its `size` prop or a `text-*` class, never `size-*`; `e2e/icons.spec.ts` fails when an icon is not 1em. Lucide is outline-only; where a filled state matters (the favourite star in `GoalsList.vue`) render the icon with `mode="svg"` and fill its paths. The Google and Apple sign-in marks are brand artwork and stay inline SVG. Lucide's license notices are in `THIRD_PARTY_NOTICES.md`; add to that file when another asset set is bundled.
 
 **Legal pages** — `/terms`, `/privacy`, `/refund` and `/contact` (#124) are public: the `auth` layout and no middleware, so neither a guest nor a signed-in user is redirected. They share `LegalPage.vue`, and every fact about who runs the hosted service (the operator, which must match the Paddle account exactly, the support address, the hosting provider, the backup retention, the last-updated date) lives once in `app/utils/legal.ts`. Change a policy's wording there and bump `lastUpdated`. The refund guarantee stays unconditional — `test/legal/legalPages.test.ts` fails on a qualifier — and the privacy policy has to keep matching what the schema stores and what `UserService.deleteAccount` removes.
@@ -548,7 +561,7 @@ integrations* after the table.
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string (required) |
-| `NUXT_SESSION_PASSWORD` | Session encryption key (required) |
+| `NUXT_SESSION_PASSWORD` | Session encryption key (required). A production server refuses to boot when it is missing, under 32 characters, the `.env.example` placeholder, has fewer than 8 distinct characters or is one short sequence repeated (`server/utils/sessionSecret.ts`). It checks the value nuxt-auth-utils will use: `NUXT_SESSION_PASSWORD` whenever it is set, even empty, and the runtime config only when it is unset; `nuxt dev` only warns |
 | `RESEND_API_KEY` | Transactional email |
 | `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them. An instance with no account accepts the first signup regardless (`areSignupsOpen`, `server/utils/signups.ts`), so a fresh database never needs it |
 | `TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs/presets (`loopback`, `linklocal`, `uniquelocal`, `private`) whose `X-Forwarded-For` is believed for client-IP resolution, or `*`/`all` to trust the single nearest hop (a sole-ingress load balancer of unknown IP). Unset ⇒ only the socket peer is trusted (safe for a direct deployment) |

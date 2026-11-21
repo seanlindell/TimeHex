@@ -165,7 +165,9 @@ with Compose v2 (`docker compose`), nothing else.
 2. Edit `.env`. Two values must change:
 
    - `NUXT_SESSION_PASSWORD` — a random string of at least 32 characters
-     (`openssl rand -base64 32`).
+     (`openssl rand -base64 32`). The server refuses to start, and says why
+     in its log, while this is missing, shorter than 32 characters, still
+     the `.env.example` placeholder, or plainly not random.
    - `POSTGRES_PASSWORD` — the password for the bundled database. Set it
      before the first start; the database volume keeps the one it was
      initialized with.

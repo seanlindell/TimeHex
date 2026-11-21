@@ -62,6 +62,24 @@ describe("UserRepository provider claims", () => {
 		expect(capturedSql()).toContain(`"apple_id" is null`);
 	});
 
+	it("leaves the email out of a claim made from Settings", async () => {
+		await repository.tryClaimGoogleId(7, "g-1");
+
+		expect(capturedSql()).not.toContain(`"email"`);
+	});
+
+	it("requires the address to still be there and verified for a claim made by email match", async () => {
+		await repository.tryClaimGoogleId(7, "g-1", "sean@example.com");
+		const google = capturedSql();
+		expect(google).toContain(`"email" = `);
+		expect(google).toContain(`"email_verified" = `);
+
+		await repository.tryClaimAppleId(7, "a-1", "sean@example.com");
+		const apple = capturedSql();
+		expect(apple).toContain(`"email" = `);
+		expect(apple).toContain(`"email_verified" = `);
+	});
+
 	it("reports a uniqueness race as a controlled failed claim", async () => {
 		updateError = { code: "23505" };
 
