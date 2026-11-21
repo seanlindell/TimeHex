@@ -84,6 +84,10 @@ test.describe("nuxt dev", () => {
 			await expectHydrated(page, "/login");
 			await page.getByRole("link", { name: /Sign Up/ }).click();
 			await expect(page.getByRole("heading", { name: "Sign Up" })).toBeVisible();
+
+			// Reached by a link, the page is rendered in the browser, not hydrated: it
+			// is opened directly too, so its server-rendered HTML is checked.
+			await expectHydrated(page, "/signup");
 		});
 	});
 
