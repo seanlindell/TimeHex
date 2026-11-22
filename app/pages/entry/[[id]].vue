@@ -60,6 +60,8 @@
 
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
+import { DateTime } from "luxon";
+import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
@@ -107,7 +109,7 @@ const isExistingEntry = computed(() => route.params.id != undefined && route.par
 // `?date=yyyy-MM-dd`: the day page's "Add entry" opens the form on that day.
 const requestedDate = computed(() => (isExistingEntry.value ? null : requestedDay(route.query.date)));
 
-const { whenLoaded, fromObject, timezone, refresh: refreshTimezone } = useAccountTimezone();
+const { whenLoaded, timezone, refresh: refreshTimezone } = useAccountTimezone();
 
 const formState = reactive<{
 	id: number | undefined;
@@ -134,7 +136,7 @@ function validate(state: Partial<Schema>): FormError[] {
 	const bucketErrors: FormError[] = !isExistingEntry.value && !state.timeBucketId
 		? [{ name: 'bucket', message: 'Required' }]
 		: [];
-	return validateTimeRange(state, bucketErrors);
+	return validateEntryTimeRange(state, bucketErrors);
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -241,30 +243,31 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 		return { startTime: now - 3600, endTime: now };
 	}
 
-	// The day's bounds are the account's midnights, as the server's are. Without
-	// the account's zone, fromObject would fall back to the device's.
-	// whenLoaded only waits for a request in flight; a failed one is asked again,
-	// which is what lets Retry recover.
+	// The day is the account's, never the device's. whenLoaded only waits for a
+	// request in flight; a failed one is asked again, which lets Retry recover.
 	await whenLoaded();
 	if (timezone.value == null) await refreshTimezone();
-	if (timezone.value == null) throw new Error("The account's time zone did not load");
+	const zone = timezone.value;
+	if (zone == null) throw new Error("The account's time zone did not load");
+
+	// The day's bounds exactly as the server works them out for the day's list
+	// (EntryService.getSummaryEntries), so a day whose midnight a clock change
+	// skips or repeats starts and ends at the same instants in both.
 	const { year, month, day } = requestedDate.value;
-	const dayStart = fromObject({ year, month, day });
+	const bounds = singleDayTimeStamps(DateTime.fromObject({ year, month, day }, { zone }), zone);
+
 	// The day's list leaves out the running timer, which holds time of its own.
 	// The timer is read first: one stopped on another device in between is then
 	// either still the limit or, banked, already in the list, never neither.
 	const flow = await $fetch<CurrentFlowView>("/api/flow/current");
 	const entries = await $fetch<EntryView[]>("/api/entry/summary", { query: { date: requestedDate.value.iso } });
-	const ends = entries.map((entry) => entry.EndTime);
 
-	// Luxon steps a zoned time by calendar days, so these are the account's
-	// next midnight and 9:00 whatever the clocks do in between.
 	return newEntryRange({
-		dayStart: Math.floor(dayStart.toSeconds()),
-		dayEnd: Math.floor(dayStart.plus({ days: 1 }).toSeconds()),
-		morning: Math.floor(dayStart.set({ hour: 9 }).toSeconds()),
+		dayStart: bounds.dayStart,
+		dayEnd: bounds.nextDayStart,
+		morning: Math.floor(DateTime.fromObject({ year, month, day, hour: 9 }, { zone }).toSeconds()),
 		now,
-		lastEntryEnd: ends.length > 0 ? Math.max(...ends) : null,
+		entries: entries.map((entry) => ({ startTime: entry.StartTime, endTime: entry.EndTime })),
 		runningSince: flow.IsRunning ? flow.StartTime : null,
 	});
 }

@@ -8,98 +8,129 @@ const dayStart = 1_000_000;
 const dayEnd = dayStart + 24 * HOUR;
 const morning = dayStart + 9 * HOUR;
 const at = (hour: number, minute = 0) => dayStart + hour * HOUR + minute * 60;
+/** One entry, an hour long, ending at `end`. */
+const ended = (end: number) => [{ startTime: end - HOUR, endTime: end }];
 
 describe("newEntryRange", () => {
 	describe("on a past day", () => {
 		const now = dayEnd + 5 * HOUR;
 
 		it("starts at 9:00 when the day has no entries", () => {
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: null })).toEqual({ startTime: morning, endTime: morning + HOUR });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: [] })).toEqual({ startTime: morning, endTime: morning + HOUR });
 		});
 
 		it("follows the day's last entry for an hour", () => {
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(14, 30) })).toEqual({ startTime: at(14, 30), endTime: at(15, 30) });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(at(14, 30)) })).toEqual({ startTime: at(14, 30), endTime: at(15, 30) });
 		});
 
 		it("stops at midnight when the last entry ends late", () => {
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(23, 30) })).toEqual({ startTime: at(23, 30), endTime: dayEnd });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(at(23, 30)) })).toEqual({ startTime: at(23, 30), endTime: dayEnd });
 		});
 
-		it("takes the day's last hour when the last entry runs into the next day", () => {
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: dayEnd + HOUR })).toEqual({ startTime: dayEnd - HOUR, endTime: dayEnd });
+		it("takes the hour before the last entry when it runs into the next day", () => {
+			const entries = [{ startTime: at(22), endTime: dayEnd + HOUR }];
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries })).toEqual({ startTime: at(21), endTime: at(22) });
+		});
+
+		it("ignores an entry that ended exactly at midnight, the previous day's", () => {
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(dayStart) })).toEqual({ startTime: morning, endTime: morning + HOUR });
 		});
 	});
 
 	describe("today", () => {
 		it("takes the hour up to now when the day has no entries", () => {
 			const now = at(15, 10);
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: null })).toEqual({ startTime: now - HOUR, endTime: now });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: [] })).toEqual({ startTime: now - HOUR, endTime: now });
 		});
 
 		it("is today from midnight itself, with nothing yet to fill", () => {
-			expect(newEntryRange({ dayStart, dayEnd, morning, now: dayStart, lastEntryEnd: null })).toEqual({ startTime: dayStart, endTime: dayStart });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now: dayStart, entries: [] })).toEqual({ startTime: dayStart, endTime: dayStart });
 		});
 
 		it("never starts before midnight early in the day", () => {
 			const now = at(0, 20);
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: null })).toEqual({ startTime: dayStart, endTime: now });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: [] })).toEqual({ startTime: dayStart, endTime: now });
 		});
 
 		it("follows the last entry, ending at now when the hour is not over", () => {
 			const now = at(15, 10);
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(14, 40) })).toEqual({ startTime: at(14, 40), endTime: now });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(at(14, 40)) })).toEqual({ startTime: at(14, 40), endTime: now });
 		});
 
-		it("takes the hour up to now when the last entry ends at now", () => {
+		it("takes the hour before the last entry when it ends at now", () => {
 			const now = at(15, 10);
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: now })).toEqual({ startTime: now - HOUR, endTime: now });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(now) })).toEqual({ startTime: at(13, 10), endTime: at(14, 10) });
+		});
+
+		it("overlaps only a day logged all the way up to now, with nothing free", () => {
+			const now = at(15, 10);
+			const entries = [{ startTime: dayStart, endTime: now }];
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries })).toEqual({ startTime: now - HOUR, endTime: now });
 		});
 
 		it("ignores an entry that ended before the day began", () => {
 			const now = at(15, 10);
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: dayStart - HOUR })).toEqual({ startTime: now - HOUR, endTime: now });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(dayStart - HOUR) })).toEqual({ startTime: now - HOUR, endTime: now });
 		});
 	});
 
 	describe("with a timer running", () => {
 		it("ends where the timer started, today", () => {
 			const now = at(15, 10);
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(9), runningSince: at(9, 30) })).toEqual({ startTime: at(9), endTime: at(9, 30) });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(at(9)), runningSince: at(9, 30) })).toEqual({ startTime: at(9), endTime: at(9, 30) });
 		});
 
 		it("takes the hour before the timer when today has no entries", () => {
 			const now = at(15, 10);
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: null, runningSince: at(11) })).toEqual({ startTime: at(10), endTime: at(11) });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: [], runningSince: at(11) })).toEqual({ startTime: at(10), endTime: at(11) });
 		});
 
 		it("takes the hour before the timer when the last entry runs past its start", () => {
 			const now = at(15, 10);
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(12), runningSince: at(11) })).toEqual({ startTime: at(10), endTime: at(11) });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(at(12)), runningSince: at(11) })).toEqual({ startTime: at(10), endTime: at(11) });
 		});
 
 		it("ends where a timer started on a past day", () => {
 			const now = dayEnd + 5 * HOUR;
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(21, 30), runningSince: at(22) })).toEqual({ startTime: at(21, 30), endTime: at(22) });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(at(21, 30)), runningSince: at(22) })).toEqual({ startTime: at(21, 30), endTime: at(22) });
 		});
 
 		it("keeps an empty past day's 9:00 hour clear of a timer that started before 10:00", () => {
 			const now = dayEnd + 5 * HOUR;
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: null, runningSince: at(9, 30) })).toEqual({ startTime: at(8, 30), endTime: at(9, 30) });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: [], runningSince: at(9, 30) })).toEqual({ startTime: at(8, 30), endTime: at(9, 30) });
 		});
 
 		it("still starts an empty past day at 9:00 when the timer started later", () => {
 			const now = dayEnd + 5 * HOUR;
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: null, runningSince: at(22) })).toEqual({ startTime: morning, endTime: morning + HOUR });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: [], runningSince: at(22) })).toEqual({ startTime: morning, endTime: morning + HOUR });
+		});
+
+		it("after a switch, takes the free time before the last entry, not that entry's hour", () => {
+			const now = at(15, 10);
+			const entries = [{ startTime: at(10), endTime: at(11) }];
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries, runningSince: at(11) })).toEqual({ startTime: at(9), endTime: at(10) });
+		});
+
+		it("takes the latest gap between entries, from the entry before it", () => {
+			const now = at(16);
+			const entries = [{ startTime: at(9), endTime: at(10) }, { startTime: at(11), endTime: at(15) }];
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries, runningSince: at(15) })).toEqual({ startTime: at(10), endTime: at(11) });
+		});
+
+		it("fills a short gap only up to the next entry", () => {
+			const now = at(16);
+			const entries = [{ startTime: at(11), endTime: at(15) }, { startTime: at(9), endTime: at(10) }, { startTime: at(10, 30), endTime: at(12) }];
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries, runningSince: at(15) })).toEqual({ startTime: at(10), endTime: at(10, 30) });
 		});
 
 		it("leaves out a timer that started before the day", () => {
 			const now = at(15, 10);
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(14, 40), runningSince: dayStart - HOUR })).toEqual({ startTime: at(14, 40), endTime: now });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(at(14, 40)), runningSince: dayStart - HOUR })).toEqual({ startTime: at(14, 40), endTime: now });
 		});
 
 		it("leaves out a timer on a later day", () => {
 			const now = dayEnd + 5 * HOUR;
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(14, 30), runningSince: dayEnd + HOUR })).toEqual({ startTime: at(14, 30), endTime: at(15, 30) });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(at(14, 30)), runningSince: dayEnd + HOUR })).toEqual({ startTime: at(14, 30), endTime: at(15, 30) });
 		});
 	});
 
@@ -107,23 +138,24 @@ describe("newEntryRange", () => {
 		const now = dayStart - 5 * HOUR;
 
 		it("starts at 9:00 when the day has no entries", () => {
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: null })).toEqual({ startTime: morning, endTime: morning + HOUR });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: [] })).toEqual({ startTime: morning, endTime: morning + HOUR });
 		});
 
 		it("follows the day's last entry for an hour", () => {
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(10) })).toEqual({ startTime: at(10), endTime: at(11) });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(at(10)) })).toEqual({ startTime: at(10), endTime: at(11) });
 		});
 
 		it("stops at midnight", () => {
-			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(23, 30) })).toEqual({ startTime: at(23, 30), endTime: dayEnd });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(at(23, 30)) })).toEqual({ startTime: at(23, 30), endTime: dayEnd });
 		});
 	});
 
 	it("never ends before it starts, or after a timer that started during the day", () => {
 		for (const now of [dayStart - 5 * HOUR, at(0), at(0, 1), at(9), at(23, 59), dayEnd, dayEnd + HOUR]) {
 			for (const lastEntryEnd of [null, dayStart, at(0, 30), at(9), at(23, 59), dayEnd]) {
+				const entries = lastEntryEnd == null ? [] : ended(lastEntryEnd);
 				for (const runningSince of [null, dayStart - HOUR, at(0, 10), at(9, 30), at(23, 50), dayEnd + HOUR]) {
-					const range = newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd, runningSince });
+					const range = newEntryRange({ dayStart, dayEnd, morning, now, entries, runningSince });
 					expect(range.endTime).toBeGreaterThanOrEqual(range.startTime);
 					if (runningSince != null && runningSince > dayStart && runningSince < Math.min(dayEnd, now)) {
 						expect(range.endTime).toBeLessThanOrEqual(runningSince);

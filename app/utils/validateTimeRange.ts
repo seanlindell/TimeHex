@@ -33,3 +33,19 @@ export function validateTimeRange(
 	}
 	return errors;
 }
+
+/**
+ * `validateTimeRange` for an entry, which must also end after it starts:
+ * `EntryService` refuses to create or edit one that ends where it starts, and
+ * the form would otherwise send it and be refused with nothing to show.
+ */
+export function validateEntryTimeRange(
+	state: { startTime?: number; endTime?: number },
+	requiredErrors: FormError[] = [],
+): FormError[] {
+	const errors = validateTimeRange(state, requiredErrors);
+	if (errors.length === 0 && state.startTime === state.endTime) {
+		errors.push({ name: "startTime", message: TIME_RANGE_ORDER_MESSAGE }, { name: "endTime", message: TIME_RANGE_ORDER_MESSAGE });
+	}
+	return errors;
+}

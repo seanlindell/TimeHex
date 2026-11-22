@@ -65,6 +65,27 @@ test.describe("adding an entry from a day", () => {
 		}
 	});
 
+	test("after a switch, offers the free time before the last entry rather than its hour", async ({ page, nav, api }) => {
+		const { date, at } = pastDay(10);
+		const bucket = await api.createBucket();
+		const first = `Morning ${uniqueSuffix()}`;
+		await api.createEntry({ bucketId: bucket.Id, startTime: at(7), endTime: at(8, 30), description: first });
+		await api.createEntry({ bucketId: bucket.Id, startTime: at(9), endTime: at(10), description: `Before switch ${uniqueSuffix()}` });
+		// The timer starts where the last entry ended, as a switch leaves them.
+		await api.startFlow({ bucketId: bucket.Id, startTime: at(10) });
+		try {
+			await nav.open(`/day/${date}`);
+			await expect(page.getByText(first)).toBeVisible();
+			await page.getByRole("link", { name: "Add entry" }).click();
+
+			// 8:30 to 9:00, the gap between the entries, not 9:00 to 10:00 again.
+			await expect(page.getByRole("heading", { name: "Create Entry" })).toBeVisible();
+			await expect(page.getByText("Duration: 30 min", { exact: true })).toBeVisible();
+		} finally {
+			await api.discardFlow(bucket.Id);
+		}
+	});
+
 	test("Cancel waits while a save is out, which then returns to the day once", async ({ page, nav, api }) => {
 		const { date } = pastDay(7);
 		const bucket = await api.createBucket();

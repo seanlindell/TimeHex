@@ -26,8 +26,8 @@ export interface NewEntryDay {
 	/** 9:00 on the day: where a day with nothing on it starts. */
 	morning: number;
 	now: number;
-	/** The latest end among the day's entries, or null when it has none. */
-	lastEntryEnd: number | null;
+	/** The day's entries, as its page lists them. */
+	entries: ReadonlyArray<{ startTime: number; endTime: number }>;
 	/** When the running timer started, or null (or absent) when none is running. */
 	runningSince?: number | null;
 }
@@ -39,14 +39,19 @@ export interface NewEntryDay {
  * A forgotten entry usually follows the last one, so it starts where the day's
  * last entry ended, and runs an hour. A day with nothing on it starts at 9:00,
  * except today, where the hour up to now is the likelier guess. Nothing is
- * placed past the end of the day, or after now on a day that has begun: the
- * end is pulled back to that point, and when that leaves no room after the
- * last entry, the range is the hour (or what there is of it) up to it instead.
+ * placed past the end of the day, or after now on a day that has begun.
  *
  * A timer that started during the day already covers the time from its start,
  * and becomes an entry when it stops, so that start is a limit too. One that
  * started at or before the day's midnight covers all of the day so far, which
  * leaves no free time to offer; it is left out, and the usual guess stands.
+ *
+ * When there is no room after the last entry (it runs up to the limit, as
+ * after a switch, when the timer starts where the last entry ended), the range
+ * goes in the latest stretch before the limit that no entry covers: from the
+ * entry it follows for an hour, or, before the day's first entry, the hour up
+ * to it. Only a day logged all the way to the limit gets the hour up to the
+ * limit, which then overlaps what is there, as there is nothing free to offer.
  */
 export function newEntryRange(day: NewEntryDay): { startTime: number; endTime: number } {
 	// Midnight itself is part of the day, so the day has begun from it on.
@@ -56,19 +61,49 @@ export function newEntryRange(day: NewEntryDay): { startTime: number; endTime: n
 		? day.runningSince
 		: null;
 	const latest = Math.min(limit, timerStart ?? Infinity);
+	const hourUpToLatest = { startTime: Math.max(day.dayStart, latest - HOUR), endTime: latest };
 
-	const followsLastEntry = day.lastEntryEnd != null && day.lastEntryEnd >= day.dayStart && day.lastEntryEnd < latest;
-
-	if (followsLastEntry) {
-		return { startTime: day.lastEntryEnd!, endTime: Math.min(day.lastEntryEnd! + HOUR, latest) };
+	// An entry ending exactly at midnight is the previous day's, as on the server.
+	const logged = day.entries.filter((entry) => entry.endTime > day.dayStart && entry.startTime < day.dayEnd);
+	if (logged.length === 0) {
+		const isToday = begun && day.now < day.dayEnd;
+		return !isToday && day.morning + HOUR <= latest
+			? { startTime: day.morning, endTime: day.morning + HOUR }
+			: hourUpToLatest;
 	}
 
-	const isToday = begun && day.now < day.dayEnd;
-	if (day.lastEntryEnd == null && !isToday && day.morning + HOUR <= latest) {
-		return { startTime: day.morning, endTime: day.morning + HOUR };
+	const lastEntryEnd = Math.max(...logged.map((entry) => entry.endTime));
+	if (lastEntryEnd < latest) {
+		return { startTime: lastEntryEnd, endTime: Math.min(lastEntryEnd + HOUR, latest) };
 	}
 
-	return { startTime: Math.max(day.dayStart, latest - HOUR), endTime: latest };
+	const gap = latestGap(logged, day.dayStart, latest);
+	if (gap == null) return hourUpToLatest;
+
+	return gap.start > day.dayStart
+		? { startTime: gap.start, endTime: Math.min(gap.start + HOUR, gap.end) }
+		: { startTime: Math.max(gap.start, gap.end - HOUR), endTime: gap.end };
+}
+
+/** The last stretch of `[from, to)` that no entry covers, or null when they cover all of it. */
+function latestGap(
+	entries: ReadonlyArray<{ startTime: number; endTime: number }>,
+	from: number,
+	to: number,
+): { start: number; end: number } | null {
+	const inRange = entries
+		.filter((entry) => entry.startTime < to && entry.endTime > from)
+		.sort((a, b) => a.startTime - b.startTime);
+
+	let gap: { start: number; end: number } | null = null;
+	let coveredTo = from;
+	for (const entry of inRange) {
+		if (entry.startTime > coveredTo) gap = { start: coveredTo, end: entry.startTime };
+		coveredTo = Math.max(coveredTo, entry.endTime);
+	}
+	if (coveredTo < to) gap = { start: coveredTo, end: to };
+
+	return gap;
 }
 
 /**
