@@ -106,6 +106,33 @@ test.describe("adding an entry from a day", () => {
 		}
 	});
 
+	test("Cancel can't go back twice while the day is loading", async ({ page, nav }) => {
+		const date = accountNow().minus({ days: 9 }).toISODate()!;
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		await nav.open(`/day/${date}`);
+		await page.getByRole("link", { name: "Add entry" }).click();
+		await expect(page.getByText("Duration: 1 h", { exact: true })).toBeVisible();
+		await page.route("**/api/composite/day**", async (route) => {
+			await held;
+			await route.continue();
+		});
+		try {
+			const cancel = page.getByRole("button", { name: "Cancel" });
+			await cancel.click();
+			// The form is still on screen while the day loads, with Cancel spent.
+			await expect(cancel).toBeDisabled();
+			release();
+			await page.waitForURL(`**/day/${date}`);
+			await expect(page.getByRole("link", { name: "Add entry" })).toBeVisible();
+		} finally {
+			release();
+			await page.unroute("**/api/composite/day**");
+		}
+	});
+
 	test("Cancel leaves the form without saving", async ({ page, nav }) => {
 		const date = accountNow().minus({ days: 5 }).toISODate()!;
 

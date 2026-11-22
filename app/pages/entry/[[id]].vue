@@ -274,7 +274,14 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
  * Opened from a link or a bookmark there is nowhere to go back to inside the
  * app, so it goes to the day the form was for, or to the entry query.
  */
+let leaving = false;
 function leave() {
+	// The form stays on screen until the page it goes to has loaded: a second
+	// click there would go back a second page.
+	if (leaving) return;
+	leaving = true;
+	writing.value = true;
+
 	if (import.meta.client && window.history.state?.back != null) {
 		router.back();
 		return;
