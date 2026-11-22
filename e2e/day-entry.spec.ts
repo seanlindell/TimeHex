@@ -85,6 +85,27 @@ test.describe("adding an entry from a day", () => {
 		}
 	});
 
+	test("a day that fails to load offers a retry instead of a form on 1970", async ({ page, nav }) => {
+		const date = accountNow().minus({ days: 8 }).toISODate()!;
+		let failing = true;
+		await page.route("**/api/entry/summary**", (route) =>
+			failing ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : route.continue(),
+		);
+		try {
+			await nav.open(`/entry?date=${date}`);
+			await expect(page.getByRole("alert").filter({ hasText: "Couldn't work out the day" })).toBeVisible();
+			await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+
+			failing = false;
+			await page.getByRole("button", { name: "Retry" }).click();
+			// An empty day, so 9:00 to 10:00.
+			await expect(page.getByText("Duration: 1 h", { exact: true })).toBeVisible();
+			await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+		} finally {
+			await page.unroute("**/api/entry/summary**");
+		}
+	});
+
 	test("Cancel leaves the form without saving", async ({ page, nav }) => {
 		const date = accountNow().minus({ days: 5 }).toISODate()!;
 

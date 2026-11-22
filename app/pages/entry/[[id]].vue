@@ -1,5 +1,5 @@
 <template>
-	<div v-if="!loading">
+	<div v-if="!loading && timesReady">
 		<div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 				<h1 class="text-2xl">{{ formState.id ? "Edit Entry" : "Create Entry" }}</h1>
@@ -48,6 +48,13 @@
 				</div>
 			</UForm>
 		</div>
+	</div>
+	<div v-else-if="!loading" class="m-4 space-y-4">
+		<h1 class="text-2xl">Create Entry</h1>
+		<div role="alert" class="text-error">
+			Couldn't work out the day for this entry: the day's entries, the timer or your account's time zone didn't load.
+		</div>
+		<UButton size="xl" class="cursor-pointer" @click="load">Retry</UButton>
 	</div>
 </template>
 
@@ -100,7 +107,7 @@ const isExistingEntry = computed(() => route.params.id != undefined && route.par
 // `?date=yyyy-MM-dd`: the day page's "Add entry" opens the form on that day.
 const requestedDate = computed(() => (isExistingEntry.value ? null : requestedDay(route.query.date)));
 
-const { whenLoaded, fromObject } = useAccountTimezone();
+const { whenLoaded, fromObject, timezone } = useAccountTimezone();
 
 const formState = reactive<{
 	id: number | undefined;
@@ -187,33 +194,41 @@ async function deleteEntry() {
 	writing.value = false;
 }
 
-onMounted(() => run(async () => {
-	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
-	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
-	availableTags.value = await $fetch<Tag[]>("/api/tag/all");
+// A new entry's form waits for its times, which can fail to load: without them
+// it would open on 1 January 1970. An existing entry keeps its old behaviour.
+const timesReady = ref(isExistingEntry.value);
 
-	if (!isExistingEntry.value) {
-		const range = await rangeForNewEntry();
-		formState.startTime = range.startTime;
-		formState.endTime = range.endTime;
-		return;
-	}
+async function load() {
+	await run(async () => {
+		activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
+		deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
+		availableTags.value = await $fetch<Tag[]>("/api/tag/all");
 
-	const existingEntry = await $fetch<EditEntryView>(`/api/entry/${route.params.id}`);
+		if (!isExistingEntry.value) {
+			const range = await rangeForNewEntry();
+			formState.startTime = range.startTime;
+			formState.endTime = range.endTime;
+			timesReady.value = true;
+			return;
+		}
 
-	formState.id = existingEntry.Id;
-	formState.startTime = existingEntry.StartTime;
-	formState.endTime = existingEntry.EndTime;
-	formState.description = existingEntry.Description;
-	formState.timeBucketId = existingEntry.TimeBucketId;
+		const existingEntry = await $fetch<EditEntryView>(`/api/entry/${route.params.id}`);
 
-	formState.tags = existingEntry.TagIds;
+		formState.id = existingEntry.Id;
+		formState.startTime = existingEntry.StartTime;
+		formState.endTime = existingEntry.EndTime;
+		formState.description = existingEntry.Description;
+		formState.timeBucketId = existingEntry.TimeBucketId;
 
-	const isBucketDeleted = activeBuckets.value.find((bucket) => bucket.Id === formState.timeBucketId) != undefined ? false : true;
-	if (isBucketDeleted) {
-		includeDeletedBuckets.value = true;
-	}
-}, { pending: loading, errorTitle: "Couldn't load entry" }));
+		formState.tags = existingEntry.TagIds;
+
+		const isBucketDeleted = activeBuckets.value.find((bucket) => bucket.Id === formState.timeBucketId) != undefined ? false : true;
+		if (isBucketDeleted) {
+			includeDeletedBuckets.value = true;
+		}
+	}, { pending: loading, errorTitle: "Couldn't load entry" });
+}
+onMounted(load);
 
 /**
  * Where a new entry starts and ends. Reached from a day's page (`?date=`), it
@@ -226,8 +241,10 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 		return { startTime: now - 3600, endTime: now };
 	}
 
-	// The day's bounds are the account's midnights, as the server's are.
+	// The day's bounds are the account's midnights, as the server's are. Without
+	// the account's zone, fromObject would fall back to the device's.
 	await whenLoaded();
+	if (timezone.value == null) throw new Error("The account's time zone did not load");
 	const { year, month, day } = requestedDate.value;
 	const dayStart = fromObject({ year, month, day });
 	// The day's list leaves out the running timer, which holds time of its own.

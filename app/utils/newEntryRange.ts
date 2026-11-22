@@ -49,7 +49,8 @@ export interface NewEntryDay {
  * leaves no free time to offer; it is left out, and the usual guess stands.
  */
 export function newEntryRange(day: NewEntryDay): { startTime: number; endTime: number } {
-	const begun = day.now > day.dayStart;
+	// Midnight itself is part of the day, so the day has begun from it on.
+	const begun = day.now >= day.dayStart;
 	const limit = begun ? Math.min(day.dayEnd, day.now) : day.dayEnd;
 	const timerStart = day.runningSince != null && day.runningSince > day.dayStart && day.runningSince < limit
 		? day.runningSince

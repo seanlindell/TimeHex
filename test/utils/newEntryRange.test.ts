@@ -36,6 +36,10 @@ describe("newEntryRange", () => {
 			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: null })).toEqual({ startTime: now - HOUR, endTime: now });
 		});
 
+		it("is today from midnight itself, with nothing yet to fill", () => {
+			expect(newEntryRange({ dayStart, dayEnd, morning, now: dayStart, lastEntryEnd: null })).toEqual({ startTime: dayStart, endTime: dayStart });
+		});
+
 		it("never starts before midnight early in the day", () => {
 			const now = at(0, 20);
 			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: null })).toEqual({ startTime: dayStart, endTime: now });
