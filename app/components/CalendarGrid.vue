@@ -128,7 +128,11 @@ const formatDateString = (dateObj: dayDataType) => {
   return `${dateObj.year}-${String(dateObj.month).padStart(2, '0')}-${String(dateObj.day).padStart(2, '0')}`;
 };
 
+const refreshed = useDataRefreshSignal();
+
 const dayRecords = computedAsync(async () => {
+  // Read before the request so a write over the page reruns it.
+  void refreshed.value;
   const start = startDate.value.toISODate();
   const end = endDate.value.toISODate();
 

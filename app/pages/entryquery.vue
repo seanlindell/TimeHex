@@ -285,28 +285,63 @@ function validate(state: Partial<Schema>): FormError[] {
 	return validateTimeRange(state);
 }
 
+// The filters of the query on screen. A write made over the page (the header
+// timer, Quick entry) reruns that query, not the form's unsubmitted edits.
+let shownQuery: Record<string, unknown> | null = null;
+// The newest query asked for, until it answers: a refresh while it is in
+// flight reruns it rather than the one on screen.
+let requestedQuery: Record<string, unknown> | null = null;
+// Only the newest request's answer is shown.
+let queryGeneration = 0;
+
+/** Whether the query's answer was shown, it failed, or a newer one overtook it. */
+type QueryOutcome = "shown" | "failed" | "superseded";
+
+async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> {
+	const mine = ++queryGeneration;
+	requestedQuery = params;
+	// Loading until the newest request settles, not the first one to finish.
+	submitting.value = true;
+	const response = await run(
+		() => $fetch<QueryResultView>("/api/query/custom", { method: "GET", params }),
+		{ errorTitle: "Couldn't run query" }
+	);
+	if (mine !== queryGeneration) return "superseded";
+	submitting.value = false;
+	requestedQuery = null;
+
+	// The filters are remembered with the results they produced: a failed
+	// query leaves the last results on screen, and a refresh reruns those.
+	if (!response) return "failed";
+	queryResults.value = response;
+	shownQuery = params;
+	return "shown";
+}
+
 async function onSubmit(event: FormSubmitEvent<Schema>) {
 	entriesPanelOpen.value = false;
 
-	const response = await run(
-		() => $fetch<QueryResultView>("/api/query/custom", {
-			method: "GET",
-			params: {
-				start: event.data.startTime,
-				end: event.data.endTime,
-				bucketIds: event.data.timeBucketIds,
-				description: event.data.description,
-				minDuration: event.data.minDuration,
-				maxDuration: event.data.maxDuration,
-				tagIds: event.data.tagIds,
-				matchRule: event.data.matchRule
-			}
-		}),
-		{ pending: submitting, errorTitle: "Couldn't run query" }
-	);
-
-	if (response) queryResults.value = response;
+	await runQuery({
+		start: event.data.startTime,
+		end: event.data.endTime,
+		bucketIds: event.data.timeBucketIds,
+		description: event.data.description,
+		minDuration: event.data.minDuration,
+		maxDuration: event.data.maxDuration,
+		tagIds: event.data.tagIds,
+		matchRule: event.data.matchRule
+	});
 }
+
+const refreshed = useDataRefreshSignal();
+watch(refreshed, async () => {
+	// A query in flight is rerun first. If that fails, the results on screen
+	// still predate the write, so their own query is rerun, unless a newer
+	// query has started meanwhile.
+	const pending = requestedQuery;
+	if (pending && (await runQuery(pending)) !== "failed") return;
+	if (shownQuery && requestedQuery === null) await runQuery(shownQuery);
+});
 
 function hexToRgb(hex: string | null) {
   if (hex == null) return null;

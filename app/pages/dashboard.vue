@@ -57,14 +57,13 @@
 </template>
 
 <script setup lang="ts">
-import { useDebounceFn } from "@vueuse/core";
 import WidgetGrid from "~/components/WidgetGrid.vue";
 import type { DashboardWidgetItem } from "~/utils/widgets/registry";
 import { WIDGET_CATALOG, WIDGET_TYPES, type WidgetType } from "~~/shared/widgets/catalog";
 import type { DashboardWidgetView } from "~~/shared/types/view/DashboardWidgetView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
-const { loggedIn } = useUserSession();
+const { loggedIn, user } = useUserSession();
 if (!loggedIn.value) {
 	navigateTo("/login");
 }
@@ -80,21 +79,89 @@ const nextUid = () => `w${uidCounter++}`;
 
 const catalogEntries = WIDGET_TYPES.map((key) => ({ key, ...WIDGET_CATALOG[key] }));
 
-const { data, error } = await useFetch<DashboardWidgetView[]>("/api/dashboard/widgets");
+// A refresh of every page's data (the header timer, Quick entry) refetches the
+// layout too. A read is applied only when it cannot be older than this page's
+// own edits: nothing unsaved or being saved when it was sent, and no edit
+// since. Otherwise it could put back a layout an edit replaced, which the next
+// save would then write. A layout saved in another tab still comes through.
+let edits = 0; // layout changes made here
+let savedEdits = 0; // how many of them the last successful save covered
+let readIsClean = true;
+let editsAtRead = 0;
+// The signature the last applied server layout produced, until the watcher
+// below has seen it once: that one change is not an edit.
+let serverSignature: string | null = null;
+
+// Saves still queued from a dashboard the user has left land first: reading
+// before them would show, and then save over, the layout they replace.
+if (import.meta.client) await dashboardSaves.drained();
+
+const { data, error } = await useFetch<DashboardWidgetView[]>("/api/dashboard/widgets", {
+	onRequest() {
+		readIsClean = dashboardSaves.pending === 0 && savedEdits === edits;
+		editsAtRead = edits;
+	},
+});
 watchFetchError(error, "Couldn't load your dashboard");
 
-watchEffect(() => {
-	if (data.value) {
-		items.value = data.value.map((widget) => ({
+/** JSON with object keys sorted: jsonb hands a config back in its own key order. */
+function stableJson(value: unknown): string {
+	return JSON.stringify(value, (_key, inner: unknown) =>
+		inner && typeof inner === "object" && !Array.isArray(inner)
+			? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+			: inner,
+	);
+}
+
+// The signature captures both uid order and each widget's config.
+const layoutSignature = () =>
+	JSON.stringify(items.value.map((widget) => ({ uid: widget.uid, config: widget.config })));
+
+// Persist on any layout change (add / remove / reorder / config edit) while
+// customising. The save is an idempotent replace-all, so one debounced watcher
+// covers everything. A layout just taken from the server is not an edit, but
+// a later edit that happens to restore it is. Set up before the layout watcher
+// below, so it also sees the first layout that watcher applies.
+watch(layoutSignature, (signature) => {
+	if (signature === serverSignature) {
+		serverSignature = null;
+		return;
+	}
+	if (!editMode.value) return;
+	edits++;
+	persistDebounced();
+});
+
+watch(
+	data,
+	(layout) => {
+		if (!layout || !readIsClean || edits !== editsAtRead) return;
+		// The same layout again (most refreshes) keeps the widgets mounted, with
+		// their collapsed state and view toggles; only a change replaces them.
+		if (
+			layout.length === items.value.length &&
+			layout.every(
+				(widget, i) =>
+					widget.WidgetType === items.value[i]!.widgetType &&
+					stableJson(widget.Config) === stableJson(items.value[i]!.config),
+			)
+		)
+			return;
+		const before = layoutSignature();
+		items.value = layout.map((widget) => ({
 			uid: nextUid(),
 			widgetType: widget.WidgetType,
 			config: widget.Config,
 		}));
-	}
-});
+		const after = layoutSignature();
+		serverSignature = after === before ? null : after;
+	},
+	{ immediate: true },
+);
 
-async function persist() {
-	await run(
+async function save() {
+	const covers = edits;
+	const result = await run(
 		() =>
 			$fetch<IActionResult<null>>("/api/dashboard/widgets", {
 				method: "POST",
@@ -104,19 +171,32 @@ async function persist() {
 			}),
 		{ errorTitle: "Couldn't save your dashboard" },
 	);
+	if (result?.Success) savedEdits = Math.max(savedEdits, covers);
 }
-const persistDebounced = useDebounceFn(persist, 600);
-
-// Persist on any layout change (add / remove / reorder / config edit) while
-// customising. The signature captures both uid order and each widget's config,
-// and the save is an idempotent replace-all, so one debounced watcher covers
-// everything.
-watch(
-	() => JSON.stringify(items.value.map((widget) => ({ uid: widget.uid, config: widget.config }))),
-	() => {
-		if (editMode.value) persistDebounced();
-	},
-);
+// One save at a time across every mount of the page (`dashboardSaves`), each
+// sending the layout as it is when it starts, so an older replace-all never
+// lands after a newer one.
+function persist() {
+	// Only for the account that made the edit (see `dashboardSaves.enqueue`).
+	const account = user.value?.id;
+	dashboardSaves.enqueue(save, () => account != null && user.value?.id === account);
+}
+// Debounced by hand so that leaving the page can send a waiting save at once:
+// a timer left to fire later would queue it only after a dashboard opened in
+// the meantime had read, and then saved over, the layout it replaces.
+let persistTimer: ReturnType<typeof setTimeout> | undefined;
+function persistNow() {
+	clearTimeout(persistTimer);
+	persistTimer = undefined;
+	persist();
+}
+function persistDebounced() {
+	clearTimeout(persistTimer);
+	persistTimer = setTimeout(persistNow, 600);
+}
+onBeforeUnmount(() => {
+	if (persistTimer !== undefined) persistNow();
+});
 
 function toggleEdit() {
 	editMode.value = !editMode.value;

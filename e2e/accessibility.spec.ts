@@ -109,6 +109,22 @@ test.describe("signed out", () => {
 });
 
 test.describe("signed in", () => {
+	test("the quick entry dialog scans clean @mobile", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		await nav.open("/dashboard");
+		await page.getByRole("button", { name: "Quick entry", exact: true }).click();
+		const dialog = page.getByRole("dialog", { name: "Quick entry" });
+		await expect(dialog).toHaveAttribute("aria-describedby", /.+/);
+		const command = dialog.getByRole("combobox", { name: "Command" });
+		await expect(command).toBeEnabled();
+		await command.fill(bucket.Code);
+		await expectNoViolations(page, "quick entry", '[role="dialog"]');
+		await command.fill(`${bucket.Code} #UNKNOWN`);
+		await expect(dialog.getByRole("alert")).toBeVisible();
+		await expectNoViolations(page, "quick entry error", '[role="dialog"]');
+		await page.keyboard.press("Escape");
+	});
+
 	// Three tests rather than one: thirteen scans in a single body took 27 to
 	// 30 s on the CI runner, which is the whole test timeout (#206).
 	test("the dashboard, its menu and the add-widget dialog scan clean @mobile", async ({ page, nav, api }) => {

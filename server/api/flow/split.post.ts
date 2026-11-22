@@ -3,11 +3,10 @@ import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 defineRouteMeta({
 	openAPI: {
-		tags: [
-			"Flow",
-		],
+		tags: ["Flow"],
 		summary: "Split the current flow at a point in time",
-		description: "Saves the portion before the split as a completed entry, then continues the flow from the split point. Provide either `splitTimestamp` or `splitTimeAgo`, not both.",
+		description:
+			"Saves the portion before the split as a completed entry, then continues the flow from the split point. Provide either `splitTimestamp` or `splitTimeAgo`, not both. Returns Success: false if no flow is running. Omit newTags (or send null) to keep the current tags; supply a list (including an empty list) to replace only the continuing flow’s tags. The banked entry keeps the original tags.",
 		requestBody: {
 			required: true,
 			content: {
@@ -15,17 +14,29 @@ defineRouteMeta({
 					schema: {
 						type: "object",
 						properties: {
+							newTags: {
+								type: [
+									"array",
+									"null",
+								],
+								items: { type: "integer", minimum: 1, maximum: 2147483647 },
+								description:
+									"Tag IDs for the continuing flow; omitted or null keeps existing tags, [] clears them",
+							},
 							splitTimestamp: {
 								type: "integer",
-								description: "Unix timestamp to split at (seconds); must fall after the flow start and not in the future",
+								description:
+									"Unix timestamp to split at (seconds); must fall after the flow start and not in the future",
 							},
 							splitTimeAgo: {
 								type: "integer",
-								description: "Seconds ago to split at (alternative to splitTimestamp)",
+								description:
+									"Seconds ago to split at (alternative to splitTimestamp)",
 							},
 							timeBucketId: {
 								type: "integer",
-								description: "New bucket for continuing flow; defaults to current",
+								description:
+									"New bucket for continuing flow; defaults to current",
 							},
 							code: {
 								type: "string",
@@ -34,6 +45,10 @@ defineRouteMeta({
 							description: {
 								type: "string",
 								description: "Description for the continuing flow",
+							},
+							expectedStartTime: {
+								type: "integer",
+								description: "Optional guard for a client that chose this split from the timer it last read: the `StartTime` of the timer it expects to be running. If the account's timer does not match, nothing changes and `Success` is false. Omit it to skip the check.",
 							},
 						},
 					},
@@ -57,11 +72,27 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { timeBucketId, splitTimestamp, splitTimeAgo, description, code } = await readBody(event);
+	const {
+		timeBucketId,
+		splitTimestamp,
+		splitTimeAgo,
+		description,
+		code,
+		newTags,
+		expectedStartTime,
+	} = await readBody(event);
 
 	const flowService = resolve(event, "flowService");
 
-	const success = await flowService.splitFlow(user.id, { timeBucketId, splitTimestamp, splitTimeAgo, description, code });
+	const success = await flowService.splitFlow(user.id, {
+		timeBucketId,
+		splitTimestamp,
+		splitTimeAgo,
+		description,
+		code,
+		newTags,
+		expectedStartTime,
+	});
 
 	return new ActionResult<null>(
 		success,
