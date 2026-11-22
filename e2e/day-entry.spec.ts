@@ -33,6 +33,27 @@ test.describe("adding an entry from a day", () => {
 		await expect(page.getByText(earlier)).toBeVisible();
 	});
 
+	test("stops where a running timer started", async ({ page, nav, api }) => {
+		// Six days back, a day no other spec writes to.
+		const daysAgo = 6;
+		const date = accountNow().minus({ days: daysAgo }).toISODate()!;
+		const bucket = await api.createBucket();
+		const earlier = `Before timer ${uniqueSuffix()}`;
+		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(daysAgo, 9, 0), endTime: accountTime(daysAgo, 10, 30), description: earlier });
+		await api.startFlow({ bucketId: bucket.Id, startTime: accountTime(daysAgo, 11, 0) });
+		try {
+			await nav.open(`/day/${date}`);
+			await expect(page.getByText(earlier)).toBeVisible();
+			await page.getByRole("link", { name: "Add entry" }).click();
+
+			// 10:30, where the last entry ended, to 11:00, where the timer took over.
+			await expect(page.getByRole("heading", { name: "Create Entry" })).toBeVisible();
+			await expect(page.getByText("Duration: 30 min", { exact: true })).toBeVisible();
+		} finally {
+			await api.discardFlow(bucket.Id);
+		}
+	});
+
 	test("Cancel leaves the form without saving", async ({ page, nav }) => {
 		const date = accountNow().minus({ days: 5 }).toISODate()!;
 

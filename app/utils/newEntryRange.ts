@@ -11,6 +11,8 @@ export interface NewEntryDay {
 	now: number;
 	/** The latest end among the day's entries, or null when it has none. */
 	lastEntryEnd: number | null;
+	/** When the running timer started, or null (or absent) when none is running. */
+	runningSince?: number | null;
 }
 
 /**
@@ -23,9 +25,16 @@ export interface NewEntryDay {
  * placed after now or past the end of the day: the end is pulled back to the
  * earlier of the two, and when that leaves no room after the last entry, the
  * range is the hour (or what there is of it) up to that point instead.
+ *
+ * A timer that started during the day already covers the time from its start,
+ * and becomes an entry when it stops, so that start is a limit too. One that
+ * started before the day covers all of it, and is left out.
  */
 export function newEntryRange(day: NewEntryDay): { startTime: number; endTime: number } {
-	const latest = Math.min(day.dayEnd, day.now);
+	const timerStart = day.runningSince != null && day.runningSince > day.dayStart && day.runningSince < Math.min(day.dayEnd, day.now)
+		? day.runningSince
+		: null;
+	const latest = Math.min(day.dayEnd, day.now, timerStart ?? Infinity);
 
 	// A day that has not started yet: nothing to clamp against.
 	if (latest <= day.dayStart) {
@@ -39,7 +48,7 @@ export function newEntryRange(day: NewEntryDay): { startTime: number; endTime: n
 		return { startTime: day.lastEntryEnd!, endTime: Math.min(day.lastEntryEnd! + HOUR, latest) };
 	}
 
-	if (day.lastEntryEnd == null && !isToday) {
+	if (day.lastEntryEnd == null && !isToday && day.morning + HOUR <= latest) {
 		return { startTime: day.morning, endTime: day.morning + HOUR };
 	}
 

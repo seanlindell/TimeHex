@@ -54,6 +54,7 @@
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
 import { DateTime } from "luxon";
+import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
@@ -213,8 +214,8 @@ onMounted(() => run(async () => {
 
 /**
  * Where a new entry starts and ends. Reached from a day's page (`?date=`), it
- * lands on that day, after the day's last entry (see `newEntryRange`);
- * otherwise it is the hour up to now.
+ * lands on that day, after the day's last entry and clear of a running timer
+ * (see `newEntryRange`); otherwise it is the hour up to now.
  */
 async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number }> {
 	const now = Math.floor(Date.now() / 1000);
@@ -226,7 +227,11 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 	await whenLoaded();
 	const { year, month, day } = requestedDate.value;
 	const dayStart = fromObject({ year, month, day });
-	const entries = await $fetch<EntryView[]>("/api/entry/summary", { query: { date: requestedDate.value.iso } });
+	// The day's list leaves out the running timer, which holds time of its own.
+	const [entries, flow] = await Promise.all([
+		$fetch<EntryView[]>("/api/entry/summary", { query: { date: requestedDate.value.iso } }),
+		$fetch<CurrentFlowView>("/api/flow/current"),
+	]);
 	const ends = entries.map((entry) => entry.EndTime);
 
 	// Luxon steps a zoned time by calendar days, so these are the account's
@@ -237,6 +242,7 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 		morning: Math.floor(dayStart.set({ hour: 9 }).toSeconds()),
 		now,
 		lastEntryEnd: ends.length > 0 ? Math.max(...ends) : null,
+		runningSince: flow.IsRunning ? flow.StartTime : null,
 	});
 }
 
