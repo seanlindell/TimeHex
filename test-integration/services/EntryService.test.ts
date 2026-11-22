@@ -175,6 +175,21 @@ describe("EntryService", () => {
 			expect(overlapping.map((entry) => entry.Id)).not.toContain(endsAtMidnight);
 		});
 
+		it("finds no overlap in an empty or reversed range, even with an entry spanning it", async () => {
+			const zone = "America/New_York";
+			const user = await createUser({ timezone: zone });
+			const bucket = await createBucket(user.id);
+			const noon = epochAt("2025-03-12", zone, 12);
+			await createEntry(user.id, { bucketId: bucket, startTime: noon - HOUR, endTime: noon + HOUR });
+
+			const range = (startTime: number, endTime: number) =>
+				({ startTime, endTime, minimumDuration: 0, date: undefined, overlapping: true }) as unknown as SummaryEntriesInput;
+
+			expect(await entryService.getSummaryEntries(user.id, range(noon, noon))).toEqual([]);
+			expect(await entryService.getSummaryEntries(user.id, range(noon + 60, noon - 60))).toEqual([]);
+			expect(await entryService.getSummaryEntries(user.id, range(noon - 60, noon + 60))).toHaveLength(1);
+		});
+
 		it("keeps a day 23 hours long when the clocks go forward", async () => {
 			// 2025-03-09 in New York starts at 05:00 UTC and ends at 04:00 UTC on
 			// the 10th: the day loses an hour. An entry finishing at 04:30 UTC is

@@ -110,6 +110,16 @@ test.describe("adding an entry from a day", () => {
 		await expect(page.getByText("Duration: 40 min", { exact: true })).toBeVisible();
 	});
 
+	test("asks for the account's time zone afresh, in case it changed elsewhere", async ({ page, nav }) => {
+		const { date } = pastDay(13);
+		await nav.open(`/day/${date}`);
+		// The page already has the zone from its first load; the form asks again.
+		const asked = page.waitForRequest((request) => request.url().includes("/api/user/timezone"), { timeout: 5_000 });
+		await page.getByRole("link", { name: "Add entry" }).click();
+		await asked;
+		await expect(page.getByText("Duration: 1 h", { exact: true })).toBeVisible();
+	});
+
 	test("Cancel waits while a save is out, which then returns to the day once", async ({ page, nav, api }) => {
 		const { date } = pastDay(7);
 		const bucket = await api.createBucket();

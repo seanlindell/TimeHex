@@ -164,7 +164,12 @@ export class EntryService implements IEntryService {
             endTime = dayBoundaries.nextDayStart;
         }
 
-        // The same "longer than" rule both ways; the query string hands it over as text.
+        // An empty or reversed range overlaps nothing, though the overlap query
+        // would return what spans its bounds. The query string hands the bounds
+        // over as text, so they are compared as numbers.
+        if (input.overlapping === true && !(Number(startTime) < Number(endTime))) return [];
+
+        // The same "longer than" rule both ways.
         const minimumDuration = Number(input.minimumDuration ?? 0) || 0;
         const entries = input.overlapping === true
             ? (await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, startTime, endTime))

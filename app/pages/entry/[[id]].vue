@@ -109,7 +109,7 @@ const isExistingEntry = computed(() => route.params.id != undefined && route.par
 // `?date=yyyy-MM-dd`: the day page's "Add entry" opens the form on that day.
 const requestedDate = computed(() => (isExistingEntry.value ? null : requestedDay(route.query.date)));
 
-const { whenLoaded, timezone, refresh: refreshTimezone } = useAccountTimezone();
+const { timezone, refresh: refreshTimezone } = useAccountTimezone();
 
 const formState = reactive<{
 	id: number | undefined;
@@ -243,10 +243,11 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 		return { startTime: now - 3600, endTime: now };
 	}
 
-	// The day is the account's, never the device's. whenLoaded only waits for a
-	// request in flight; a failed one is asked again, which lets Retry recover.
-	await whenLoaded();
-	if (timezone.value == null) await refreshTimezone();
+	// The day is the account's, never the device's, and the zone is asked for
+	// afresh: it may have changed in another tab or on another device since this
+	// visit loaded it, and the server places the day in the current one. A
+	// failed request leaves no zone to use, and Retry asks again.
+	await refreshTimezone();
 	const zone = timezone.value;
 	if (zone == null) throw new Error("The account's time zone did not load");
 

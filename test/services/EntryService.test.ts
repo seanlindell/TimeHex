@@ -234,6 +234,25 @@ describe("EntryService", () => {
 			expect(entryRepository.getEntriesWithBucketByEndTimeRange).not.toHaveBeenCalled();
 		});
 
+		it("finds no overlap in an empty or reversed range, as the query string gives it", async () => {
+			for (const [startTime, endTime] of [["500", "500"], ["1000", "999"]]) {
+				const result = await service.getSummaryEntries(7, {
+					startTime: startTime as never,
+					endTime: endTime as never,
+					minimumDuration: 0,
+					date: undefined as never,
+					overlapping: true,
+				});
+				expect(result).toEqual([]);
+			}
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).not.toHaveBeenCalled();
+
+			// "999" < "1000" is false as text: the bounds are compared as numbers.
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
+			await service.getSummaryEntries(7, { startTime: "999" as never, endTime: "1000" as never, minimumDuration: 0, date: undefined as never, overlapping: true });
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, "999", "1000");
+		});
+
 		it("returns an empty list for today when no entries have been logged", async () => {
 			const today = DateTime.fromMillis(NOW_MS).setZone(ZONE).toFormat("yyyy-MM-dd");
 			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
