@@ -973,16 +973,35 @@ test("an edit whose save is still waiting is on the dashboard returned to", asyn
 			.getByRole("button", { name })
 			.click();
 	};
+	// The save waits 600 ms after an edit, and a slow run could take longer
+	// than that to leave and come back. While `holdSave` is set, a 600 ms timer
+	// never fires, so only leaving the page can send the save. (Stopping the
+	// page's whole clock stalls the route change as well.)
+	await page.addInitScript(() => {
+		const later = window.setTimeout.bind(window);
+		const held = window as Window & { holdSave?: boolean };
+		window.setTimeout = ((handler: TimerHandler, timeout?: number, ...rest: unknown[]) =>
+			held.holdSave && timeout === 600 ? later(() => {}, 0) : later(handler, timeout, ...rest)) as typeof window.setTimeout;
+	});
+	const holdSave = (hold: boolean) =>
+		page.evaluate((value) => {
+			(window as Window & { holdSave?: boolean }).holdSave = value;
+		}, hold);
 	try {
 		await api.setWidgets([{ widgetType: "current-flow", config: null }]);
 		await nav.open("/dashboard");
 		await page.getByRole("button", { name: "Customize" }).click();
+		await holdSave(true);
 		await addWidget("Bucket Totals");
 		await expect(page.getByRole("heading", { level: 2, name: "Bucket Totals" })).toHaveCount(1);
 
-		// Away and back inside the 600 ms a save waits after an edit. (Stopping
-		// the page's clock to widen that window stalls the route change too.)
+		const sentOnLeaving = page.waitForRequest(
+			(request) => request.url().includes("/api/dashboard/widgets") && request.method() === "POST",
+			{ timeout: 5_000 },
+		);
 		await nav.to("Tags");
+		await sentOnLeaving;
+		await holdSave(false);
 		await expect(page).toHaveURL(/\/tags$/);
 		await nav.to("Dashboard");
 		await expect(page).toHaveURL(/\/dashboard$/);
