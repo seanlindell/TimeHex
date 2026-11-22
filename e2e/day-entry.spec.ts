@@ -1,16 +1,28 @@
-import { accountNow, accountTime, uniqueSuffix } from "./support/data";
+import type { DateTime } from "luxon";
+import { accountNow, uniqueSuffix } from "./support/data";
 import { expect, test } from "./support/fixtures";
+
+/**
+ * A past day on the account's clock, fixed once: the page a test opens and the
+ * entries it seeds must name the same day even if midnight passes in between.
+ */
+function pastDay(daysAgo: number): { date: string; at: (hour: number, minute?: number) => number } {
+	const day: DateTime = accountNow().minus({ days: daysAgo }).startOf("day");
+	return {
+		date: day.toISODate()!,
+		at: (hour, minute = 0) => Math.floor(day.set({ hour, minute }).toSeconds()),
+	};
+}
 
 test.describe("adding an entry from a day", () => {
 	test("opens on that day after its last entry and comes back to the day @mobile", async ({ page, nav, api }) => {
 		// Four days back: no other spec writes there, so this day's last entry
 		// is the one created here, whatever ran earlier in the worker.
-		const daysAgo = 4;
-		const date = accountNow().minus({ days: daysAgo }).toISODate()!;
+		const { date, at } = pastDay(4);
 		const bucket = await api.createBucket();
 		const earlier = `Earlier ${uniqueSuffix()}`;
 		const added = `Forgotten ${uniqueSuffix()}`;
-		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(daysAgo, 9, 0), endTime: accountTime(daysAgo, 10, 30), description: earlier });
+		await api.createEntry({ bucketId: bucket.Id, startTime: at(9), endTime: at(10, 30), description: earlier });
 
 		await nav.open(`/day/${date}`);
 		await expect(page.getByText(earlier)).toBeVisible();
@@ -35,12 +47,11 @@ test.describe("adding an entry from a day", () => {
 
 	test("stops where a running timer started", async ({ page, nav, api }) => {
 		// Six days back, a day no other spec writes to.
-		const daysAgo = 6;
-		const date = accountNow().minus({ days: daysAgo }).toISODate()!;
+		const { date, at } = pastDay(6);
 		const bucket = await api.createBucket();
 		const earlier = `Before timer ${uniqueSuffix()}`;
-		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(daysAgo, 9, 0), endTime: accountTime(daysAgo, 10, 30), description: earlier });
-		await api.startFlow({ bucketId: bucket.Id, startTime: accountTime(daysAgo, 11, 0) });
+		await api.createEntry({ bucketId: bucket.Id, startTime: at(9), endTime: at(10, 30), description: earlier });
+		await api.startFlow({ bucketId: bucket.Id, startTime: at(11) });
 		try {
 			await nav.open(`/day/${date}`);
 			await expect(page.getByText(earlier)).toBeVisible();
@@ -55,7 +66,7 @@ test.describe("adding an entry from a day", () => {
 	});
 
 	test("Cancel waits while a save is out, which then returns to the day once", async ({ page, nav, api }) => {
-		const date = accountNow().minus({ days: 7 }).toISODate()!;
+		const { date } = pastDay(7);
 		const bucket = await api.createBucket();
 		const added = `Slow save ${uniqueSuffix()}`;
 		let release!: () => void;
@@ -86,7 +97,7 @@ test.describe("adding an entry from a day", () => {
 	});
 
 	test("a day that fails to load offers a retry instead of a form on 1970", async ({ page, nav }) => {
-		const date = accountNow().minus({ days: 8 }).toISODate()!;
+		const { date } = pastDay(8);
 		let failing = true;
 		await page.route("**/api/entry/summary**", (route) =>
 			failing ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : route.continue(),
@@ -107,7 +118,7 @@ test.describe("adding an entry from a day", () => {
 	});
 
 	test("Cancel can't go back twice while the day is loading", async ({ page, nav }) => {
-		const date = accountNow().minus({ days: 9 }).toISODate()!;
+		const { date } = pastDay(9);
 		let release!: () => void;
 		const held = new Promise<void>((resolve) => {
 			release = resolve;
@@ -134,7 +145,7 @@ test.describe("adding an entry from a day", () => {
 	});
 
 	test("Cancel leaves the form without saving", async ({ page, nav }) => {
-		const date = accountNow().minus({ days: 5 }).toISODate()!;
+		const { date } = pastDay(5);
 
 		await nav.open(`/day/${date}`);
 		await page.getByRole("link", { name: "Add entry" }).click();

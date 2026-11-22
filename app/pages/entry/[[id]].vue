@@ -251,10 +251,10 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 	const { year, month, day } = requestedDate.value;
 	const dayStart = fromObject({ year, month, day });
 	// The day's list leaves out the running timer, which holds time of its own.
-	const [entries, flow] = await Promise.all([
-		$fetch<EntryView[]>("/api/entry/summary", { query: { date: requestedDate.value.iso } }),
-		$fetch<CurrentFlowView>("/api/flow/current"),
-	]);
+	// The timer is read first: one stopped on another device in between is then
+	// either still the limit or, banked, already in the list, never neither.
+	const flow = await $fetch<CurrentFlowView>("/api/flow/current");
+	const entries = await $fetch<EntryView[]>("/api/entry/summary", { query: { date: requestedDate.value.iso } });
 	const ends = entries.map((entry) => entry.EndTime);
 
 	// Luxon steps a zoned time by calendar days, so these are the account's
