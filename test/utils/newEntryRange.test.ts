@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
-import { describeEntryLength, newEntryRange } from "~/utils/newEntryRange";
+import { afterEach, describe, it, expect } from "vitest";
+import { Settings } from "luxon";
+import { describeEntryLength, newEntryRange, requestedDay } from "~/utils/newEntryRange";
 
 const HOUR = 3600;
 // A day as epoch seconds; only the differences matter.
@@ -98,12 +99,24 @@ describe("newEntryRange", () => {
 		});
 	});
 
-	it("starts a future day at 9:00", () => {
-		expect(newEntryRange({ dayStart, dayEnd, morning, now: dayStart - 5 * HOUR, lastEntryEnd: null })).toEqual({ startTime: morning, endTime: morning + HOUR });
+	describe("on a future day", () => {
+		const now = dayStart - 5 * HOUR;
+
+		it("starts at 9:00 when the day has no entries", () => {
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: null })).toEqual({ startTime: morning, endTime: morning + HOUR });
+		});
+
+		it("follows the day's last entry for an hour", () => {
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(10) })).toEqual({ startTime: at(10), endTime: at(11) });
+		});
+
+		it("stops at midnight", () => {
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd: at(23, 30) })).toEqual({ startTime: at(23, 30), endTime: dayEnd });
+		});
 	});
 
 	it("never ends before it starts, or after a timer that started during the day", () => {
-		for (const now of [at(0), at(0, 1), at(9), at(23, 59), dayEnd, dayEnd + HOUR]) {
+		for (const now of [dayStart - 5 * HOUR, at(0), at(0, 1), at(9), at(23, 59), dayEnd, dayEnd + HOUR]) {
 			for (const lastEntryEnd of [null, dayStart, at(0, 30), at(9), at(23, 59), dayEnd]) {
 				for (const runningSince of [null, dayStart - HOUR, at(0, 10), at(9, 30), at(23, 50), dayEnd + HOUR]) {
 					const range = newEntryRange({ dayStart, dayEnd, morning, now, lastEntryEnd, runningSince });
@@ -113,6 +126,29 @@ describe("newEntryRange", () => {
 					}
 				}
 			}
+		}
+	});
+});
+
+describe("requestedDay", () => {
+	const deviceZone = Settings.defaultZone;
+	afterEach(() => {
+		Settings.defaultZone = deviceZone;
+	});
+
+	it("reads a yyyy-MM-dd date", () => {
+		expect(requestedDay("2026-03-08")).toEqual({ year: 2026, month: 3, day: 8, iso: "2026-03-08" });
+	});
+
+	it("keeps a date the device's zone skipped", () => {
+		// Samoa went from 29 to 31 December 2011.
+		Settings.defaultZone = "Pacific/Apia";
+		expect(requestedDay("2011-12-30")).toEqual({ year: 2011, month: 12, day: 30, iso: "2011-12-30" });
+	});
+
+	it("refuses anything that is not a whole date", () => {
+		for (const value of [undefined, null, ["2026-03-08"], "2026-3-8", "2026-02-30", "2026-03-08T10:00", "tomorrow"]) {
+			expect(requestedDay(value)).toBeNull();
 		}
 	});
 });

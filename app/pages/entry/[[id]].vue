@@ -39,11 +39,11 @@
 
 				<div class="flex justify-between">
 					<div class="flex gap-3">
-						<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-						<UButton size="xl" color="neutral" variant="subtle" class="cursor-pointer" @click="leave">Cancel</UButton>
+						<UButton :loading="submitting" :disabled="writing" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+						<UButton :disabled="writing" size="xl" color="neutral" variant="subtle" class="cursor-pointer" @click="leave">Cancel</UButton>
 					</div>
 					<ConfirmationPopup :title="'Delete Entry'" :body="'Are you sure you want to delete this entry?'" @confirm="async () => await deleteEntry()">
-						<UButton v-if="isExistingEntry" size="xl" class="cursor-pointer" color="error">Delete</UButton>
+						<UButton v-if="isExistingEntry" :disabled="writing" size="xl" class="cursor-pointer" color="error">Delete</UButton>
 					</ConfirmationPopup>
 				</div>
 			</UForm>
@@ -53,7 +53,6 @@
 
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
-import { DateTime } from "luxon";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
@@ -63,6 +62,10 @@ import type { Bucket } from "~~/shared/types/service/Bucket";
 
 const loading = ref(true);
 const submitting = ref(false);
+// From a Save or Delete until the form has left, or the write has failed. A
+// Cancel in between would leave first, and the write's own leave would then
+// go back a second page.
+const writing = ref(false);
 
 const { run } = useApi();
 
@@ -95,15 +98,7 @@ const router = useRouter();
 const isExistingEntry = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
 
 // `?date=yyyy-MM-dd`: the day page's "Add entry" opens the form on that day.
-const requestedDate = computed(() => {
-	const value = route.query.date;
-	if (isExistingEntry.value || typeof value !== "string") return null;
-
-	const date = DateTime.fromISO(value);
-	if (!date.isValid || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-
-	return { year: date.year, month: date.month, day: date.day, iso: value };
-});
+const requestedDate = computed(() => (isExistingEntry.value ? null : requestedDay(route.query.date)));
 
 const { whenLoaded, fromObject } = useAccountTimezone();
 
@@ -136,6 +131,8 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	if (writing.value) return;
+	writing.value = true;
 	const response = await run(async () => {
 		if (!event.data.id) {
 			return await $fetch<IActionResult<number | null>>("/api/entry/create", {
@@ -165,10 +162,14 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	if (response?.Success) {
 		await refreshNuxtData();
 		leave();
+		return;
 	}
+	writing.value = false;
 }
 
 async function deleteEntry() {
+	if (writing.value) return;
+	writing.value = true;
 	const response = await run(
 		() => $fetch<IActionResult<null>>("/api/entry/delete", {
 			method: "POST",
@@ -181,7 +182,9 @@ async function deleteEntry() {
 
 	if (response?.Success) {
 		leave();
+		return;
 	}
+	writing.value = false;
 }
 
 onMounted(() => run(async () => {

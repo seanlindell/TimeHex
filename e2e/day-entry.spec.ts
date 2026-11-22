@@ -54,6 +54,37 @@ test.describe("adding an entry from a day", () => {
 		}
 	});
 
+	test("Cancel waits while a save is out, which then returns to the day once", async ({ page, nav, api }) => {
+		const date = accountNow().minus({ days: 7 }).toISODate()!;
+		const bucket = await api.createBucket();
+		const added = `Slow save ${uniqueSuffix()}`;
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		await page.route("**/api/entry/create", async (route) => {
+			await held;
+			await route.continue();
+		});
+		try {
+			await nav.open(`/day/${date}`);
+			await page.getByRole("link", { name: "Add entry" }).click();
+			await expect(page.getByRole("heading", { name: "Create Entry" })).toBeVisible();
+			await page.getByRole("combobox", { name: "Bucket" }).click();
+			await page.getByRole("option", { name: bucket.Name }).click();
+			await page.getByLabel("Description").fill(added);
+			await page.getByRole("button", { name: "Save" }).click();
+
+			await expect(page.getByRole("button", { name: "Cancel" })).toBeDisabled();
+			release();
+			await page.waitForURL(`**/day/${date}`);
+			await expect(page.getByRole("link").filter({ hasText: added })).toBeVisible();
+		} finally {
+			release();
+			await page.unroute("**/api/entry/create");
+		}
+	});
+
 	test("Cancel leaves the form without saving", async ({ page, nav }) => {
 		const date = accountNow().minus({ days: 5 }).toISODate()!;
 
