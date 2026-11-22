@@ -57,7 +57,6 @@
 </template>
 
 <script setup lang="ts">
-import { useDebounceFn } from "@vueuse/core";
 import WidgetGrid from "~/components/WidgetGrid.vue";
 import type { DashboardWidgetItem } from "~/utils/widgets/registry";
 import { WIDGET_CATALOG, WIDGET_TYPES, type WidgetType } from "~~/shared/widgets/catalog";
@@ -182,8 +181,22 @@ function persist() {
 	const account = user.value?.id;
 	dashboardSaves.enqueue(save, () => account != null && user.value?.id === account);
 }
-const persistDebounced = useDebounceFn(persist, 600);
-
+// Debounced by hand so that leaving the page can send a waiting save at once:
+// a timer left to fire later would queue it only after a dashboard opened in
+// the meantime had read, and then saved over, the layout it replaces.
+let persistTimer: ReturnType<typeof setTimeout> | undefined;
+function persistNow() {
+	clearTimeout(persistTimer);
+	persistTimer = undefined;
+	persist();
+}
+function persistDebounced() {
+	clearTimeout(persistTimer);
+	persistTimer = setTimeout(persistNow, 600);
+}
+onBeforeUnmount(() => {
+	if (persistTimer !== undefined) persistNow();
+});
 
 function toggleEdit() {
 	editMode.value = !editMode.value;

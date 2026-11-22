@@ -960,6 +960,51 @@ test("a save queued on a dashboard left behind lands before the one returned to 
 	}
 });
 
+test("an edit whose save is still waiting is on the dashboard returned to", async ({
+	page,
+	nav,
+	api,
+}) => {
+	const widgets = await api.getWidgets();
+	const addWidget = async (name: string) => {
+		await page.getByRole("button", { name: "Add widget" }).click();
+		await page
+			.getByRole("dialog", { name: "Add a widget" })
+			.getByRole("button", { name })
+			.click();
+	};
+	try {
+		await api.setWidgets([{ widgetType: "current-flow", config: null }]);
+		await nav.open("/dashboard");
+		await page.getByRole("button", { name: "Customize" }).click();
+		await addWidget("Bucket Totals");
+		await expect(page.getByRole("heading", { level: 2, name: "Bucket Totals" })).toHaveCount(1);
+
+		// Away and back inside the 600 ms a save waits after an edit. (Stopping
+		// the page's clock to widen that window stalls the route change too.)
+		await nav.to("Tags");
+		await expect(page).toHaveURL(/\/tags$/);
+		await nav.to("Dashboard");
+		await expect(page).toHaveURL(/\/dashboard$/);
+		await expect(page.getByRole("heading", { level: 2, name: "Bucket Totals" })).toHaveCount(1);
+
+		// An edit on it saves both, rather than the layout from before the first.
+		await page.getByRole("button", { name: "Customize" }).click();
+		const saved = page.waitForResponse(
+			(response) =>
+				response.url().includes("/api/dashboard/widgets") &&
+				response.request().method() === "POST",
+		);
+		await addWidget("Goals");
+		await saved;
+		await page.getByRole("button", { name: "Done" }).click();
+		const types = (await api.getWidgets()).map((widget) => widget.widgetType);
+		expect(types).toEqual(["current-flow", "bucket-totals", "goals-progress"]);
+	} finally {
+		await api.setWidgets(widgets);
+	}
+});
+
 test("when the rerun of a query in flight fails, the query on screen is rerun", async ({
 	page,
 	nav,
