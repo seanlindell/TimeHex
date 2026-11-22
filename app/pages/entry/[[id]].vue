@@ -60,7 +60,7 @@
 
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
-import { DateTime } from "luxon";
+import { DateTime, IANAZone } from "luxon";
 import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
@@ -248,8 +248,12 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 	// visit loaded it, and the server places the day in the current one. A
 	// failed request leaves no zone to use, and Retry asks again.
 	await refreshTimezone();
-	const zone = timezone.value;
-	if (zone == null) throw new Error("The account's time zone did not load");
+	const accountZone = timezone.value;
+	if (accountZone == null) throw new Error("The account's time zone did not load");
+	// A zone newer than this browser's time-zone data can't be placed here, and
+	// would turn every time into NaN. The device's zone stands in for it, as it
+	// does everywhere the app works with the account's zone (useAccountTimezone).
+	const zone = IANAZone.isValidZone(accountZone) ? accountZone : DateTime.local().zoneName;
 
 	// The day's bounds exactly as the server works them out for the day's list
 	// (EntryService.getSummaryEntries), so a day whose midnight a clock change

@@ -120,6 +120,22 @@ test.describe("adding an entry from a day", () => {
 		await expect(page.getByText("Duration: 1 h", { exact: true })).toBeVisible();
 	});
 
+	test("still opens with usable times when the browser doesn't know the account's zone", async ({ page, nav }) => {
+		const { date } = pastDay(14);
+		await nav.open(`/day/${date}`);
+		// As if the account's zone were newer than this browser's time-zone data.
+		await page.route("**/api/user/timezone", (route) =>
+			route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ TimezoneId: 1, TimezoneName: "Mars/Olympus_Mons" }) }),
+		);
+		try {
+			await page.getByRole("link", { name: "Add entry" }).click();
+			await expect(page.getByRole("heading", { name: "Create Entry" })).toBeVisible();
+			await expect(page.getByText("Duration: 1 h", { exact: true })).toBeVisible();
+		} finally {
+			await page.unroute("**/api/user/timezone");
+		}
+	});
+
 	test("Cancel waits while a save is out, which then returns to the day once", async ({ page, nav, api }) => {
 		const { date } = pastDay(7);
 		const bucket = await api.createBucket();
