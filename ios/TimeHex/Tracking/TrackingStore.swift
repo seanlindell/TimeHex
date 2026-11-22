@@ -360,6 +360,10 @@ final class TrackingStore {
             let outcome = try await action()
             guard outcome.success else {
                 actionError = outcome.message.isEmpty ? fallback : outcome.message
+                // A refusal is often the server knowing better: the timer was
+                // stopped or switched on the web, and splitting or stopping it
+                // here is refused. Re-read, so the screen stops showing it.
+                await refresh()
                 return false
             }
         } catch let error as APIError {

@@ -11,7 +11,8 @@ const props = defineProps<{
 	/** One sample per minute, starting at local midnight. */
 	series: GoalCompletionPointView[];
 	xAxisSpan: GoalCompletionXAxisSpan;
-	height: number;
+	/** In pixels; leave it out to fill the parent's height. See BaseChart. */
+	height?: number;
 }>();
 
 // Build the horizontal gradient stops: each segment takes the colour of its

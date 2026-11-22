@@ -17,15 +17,16 @@
 						<div class="md:text-2xl text-sm font-bold">
 							{{ goal.formattedDuration }}
 						</div>
+						<!-- Sized by breakpoint in CSS: a size read from the window in script differs between the server and the browser (#246). -->
 						<div>
 							<template v-if="goal.status === 'complete'">
-								<Icon name="i-lucide-check" :size="iconSize" style="color: greenyellow" />
+								<Icon name="i-lucide-check" class="text-[25px] md:text-[50px]" style="color: greenyellow" />
 							</template>
 							<template v-if="goal.status === 'incomplete'">
-								<Icon name="i-lucide-minus" :size="iconSize" />
+								<Icon name="i-lucide-minus" class="text-[25px] md:text-[50px]" />
 							</template>
 							<template v-if="goal.status === 'over' || goal.status === 'fail'">
-								<Icon name="i-lucide-x" :size="iconSize" style="color: red" />
+								<Icon name="i-lucide-x" class="text-[25px] md:text-[50px]" style="color: red" />
 							</template>
 						</div>
 					</div>
@@ -55,7 +56,4 @@ import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interfac
 defineProps<{
 	goal: dataGoalStatusType;
 }>();
-
-const { width } = useWindowSize();
-const iconSize = computed(() => (width.value > 768 ? 50 : 25));
 </script>

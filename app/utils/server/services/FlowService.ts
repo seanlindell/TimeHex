@@ -1,7 +1,7 @@
 import { DateTime } from "luxon";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { Flow } from "~~/shared/types/repository/Flow";
-import type { IFlowService, FlowInput, SplitFlowInput, FlowTagInput } from "./interfaces/IFlowService";
+import type { IFlowService, FlowInput, SplitFlowInput, FlowTagInput, ExpectedFlow } from "./interfaces/IFlowService";
 import { FlowAlreadyRunningError, type IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
@@ -92,6 +92,20 @@ export class FlowService implements IFlowService {
         return databaseTags.length === tagIds.length;
     }
 
+    /**
+     * Whether `expectedStartTime` (see `ExpectedFlow`) is absent, null or a
+     * timestamp. Request bodies are untrusted even though the input is typed.
+     */
+    private isExpectationValid(input: ExpectedFlow): boolean {
+        const expected: unknown = input.expectedStartTime;
+        return expected === undefined || expected === null || Number.isSafeInteger(expected);
+    }
+
+    /** Whether the running flow, read under the lock, is the one the caller expects. */
+    private meetsExpectation(input: ExpectedFlow, currentFlow: Flow | null): boolean {
+        return input.expectedStartTime === undefined || (currentFlow?.start_time ?? null) === input.expectedStartTime;
+    }
+
     /** Whole seconds since the epoch — the unit every flow and entry timestamp uses. */
     private nowSeconds(): number {
         return Math.floor(Date.now() / 1000);
@@ -128,8 +142,9 @@ export class FlowService implements IFlowService {
         }
     }
 
-    async newFlow(userId: number, input: FlowInput): Promise<boolean> {
+    async newFlow(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
+        if (!this.isExpectationValid(input)) return false;
 
         // A flow that has not started yet cannot be running, and its start would
         // sit ahead of the moment it is later banked at — the negative-duration
@@ -147,6 +162,10 @@ export class FlowService implements IFlowService {
                 // running one or start a fresh one outside the transaction is
                 // what let two simultaneous starts both act on what they read.
                 const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
+
+                // A caller that expects nothing running would otherwise bank
+                // and replace a timer it never saw (started on another device).
+                if (!this.meetsExpectation(input, currentFlow)) return false;
 
                 if (currentFlow != null) {
                     await this.bankFlowAsEntry(userId, currentFlow, this.nowSeconds());
@@ -249,6 +268,12 @@ export class FlowService implements IFlowService {
     }
 
     async splitFlow(userId: number, input: SplitFlowInput): Promise<boolean> {
+        if (!this.isExpectationValid(input)) return false;
+        // Request bodies are untrusted even though the service interface is typed.
+        if (input.newTags != null && (!Array.isArray(input.newTags) ||
+            !input.newTags.every((id: unknown) => typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 2147483647))) return false;
+        const newTags = input.newTags != null ? [...new Set(input.newTags)] : null;
+        if (!(await this.ownsAllTags(userId, newTags))) return false;
         let resolvedBucketId: number | null = null;
 
         if (input.timeBucketId != null) {
@@ -275,7 +300,8 @@ export class FlowService implements IFlowService {
             // the stretch up to the split point.
             const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
 
-            if (currentFlow == null) return true;
+            if (currentFlow == null) return false;
+            if (!this.meetsExpectation(input, currentFlow)) return false;
 
             // The split point has to fall strictly inside the running flow, for
             // the reason `EntryService.splitEntry` requires the same: on or
@@ -291,11 +317,19 @@ export class FlowService implements IFlowService {
                 time_bucket_id: resolvedBucketId ?? currentFlow.time_bucket_id,
             });
 
+            // The banked entry keeps the old tags; only the continuing timer changes.
+            if (newTags != null) {
+                await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
+                if (newTags.length) await this.tagRepository.createFlowTags(currentFlow.id, newTags);
+            }
+
             return true;
         });
     }
 
-    async stopFlow(userId: number): Promise<boolean> {
+    async stopFlow(userId: number, input: ExpectedFlow = {}): Promise<boolean> {
+        if (!this.isExpectationValid(input)) return false;
+
         return await this.transactionManager.run(async () => {
             // Whoever locks the flow first banks it and deletes it; the other
             // caller's read then finds nothing and is told so, rather than
@@ -303,6 +337,7 @@ export class FlowService implements IFlowService {
             const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
 
             if (currentFlow == null) return false;
+            if (!this.meetsExpectation(input, currentFlow)) return false;
 
             await this.bankFlowAsEntry(userId, currentFlow, this.nowSeconds());
 

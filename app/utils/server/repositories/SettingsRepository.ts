@@ -6,6 +6,16 @@ import type { Settings } from "~~/shared/types/repository/Settings";
 
 export class SettingsRepository implements ISettingsRepository {
 
+    async getSettingsByUserIdForUpdate(userId: number): Promise<Settings | null> {
+        const result = await getDb()
+            .select()
+            .from(settings)
+            .where(eq(settings.user_id, userId))
+            .for("update");
+
+        return result[0] ?? null;
+    }
+
     async getSettingsByUserId(userId: number): Promise<Settings | null> {
         const result = await getDb()
             .select()

@@ -35,7 +35,9 @@ export class TimezoneRepository implements ITimezoneRepository {
                     eq(userTimezoneHistory.user_id, userId),
                 ),
             )
-            .orderBy(desc(userTimezoneHistory.changed_at))
+            // Changes saved in the same second (a change and its revert) tie
+            // on the timestamp; the later row, the higher id, is the one in force.
+            .orderBy(desc(userTimezoneHistory.changed_at), desc(userTimezoneHistory.id))
             .limit(1);
 
         return result.length > 0 ? result[0]!.timezoneName : null;
