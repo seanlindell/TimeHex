@@ -11,6 +11,13 @@ export type SummaryEntriesInput = {
   endTime: number;
   minimumDuration: number;
   date: string;
+  /**
+   * Every entry that overlaps the range, including one that started before it
+   * or runs on past it, instead of every entry that ends in it (what the day
+   * views list). The entry form's default for a new entry on a day reads this,
+   * so an entry running past midnight counts as taken time.
+   */
+  overlapping?: boolean;
 };
 
 /** Filters for the custom entry search endpoint. */

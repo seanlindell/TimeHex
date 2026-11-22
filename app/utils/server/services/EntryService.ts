@@ -164,12 +164,17 @@ export class EntryService implements IEntryService {
             endTime = dayBoundaries.nextDayStart;
         }
 
-        const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(
-            userId,
-            startTime,
-            endTime,
-            input.minimumDuration ?? 0,
-        );
+        // The same "longer than" rule both ways; the query string hands it over as text.
+        const minimumDuration = Number(input.minimumDuration ?? 0) || 0;
+        const entries = input.overlapping === true
+            ? (await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, startTime, endTime))
+                .filter((entry) => entry.end_time - entry.start_time > minimumDuration)
+            : await this.entryRepository.getEntriesWithBucketByEndTimeRange(
+                userId,
+                startTime,
+                endTime,
+                input.minimumDuration ?? 0,
+            );
 
         const tagsByEntryId = await this.getTagsByEntryId(entries.map((entry) => entry.id));
 

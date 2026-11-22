@@ -155,6 +155,26 @@ describe("EntryService", () => {
 			expect(tokyoDay).toHaveLength(1);
 		});
 
+		it("lists by end time, and with overlapping also what runs on past midnight", async () => {
+			const zone = "America/New_York";
+			const user = await createUser({ timezone: zone });
+			const bucket = await createBucket(user.id);
+			const at = (date: string, hour: number, minute = 0) => epochAt(date, zone, hour, minute);
+
+			const intoTheDay = await createEntry(user.id, { bucketId: bucket, startTime: at("2025-03-11", 23, 30), endTime: at("2025-03-12", 0, 30) });
+			const evening = await createEntry(user.id, { bucketId: bucket, startTime: at("2025-03-12", 22), endTime: at("2025-03-12", 23) });
+			const pastMidnight = await createEntry(user.id, { bucketId: bucket, startTime: at("2025-03-12", 23), endTime: at("2025-03-13", 1) });
+			// Ends exactly at the day's first instant: the previous day's either way.
+			const endsAtMidnight = await createEntry(user.id, { bucketId: bucket, startTime: at("2025-03-11", 22), endTime: at("2025-03-12", 0) });
+
+			const listed = await entryService.getSummaryEntries(user.id, wholeDayInput("2025-03-12"));
+			const overlapping = await entryService.getSummaryEntries(user.id, { ...wholeDayInput("2025-03-12"), overlapping: true });
+
+			expect(listed.map((entry) => entry.Id).sort()).toEqual([intoTheDay, evening].sort());
+			expect(overlapping.map((entry) => entry.Id).sort()).toEqual([intoTheDay, evening, pastMidnight].sort());
+			expect(overlapping.map((entry) => entry.Id)).not.toContain(endsAtMidnight);
+		});
+
 		it("keeps a day 23 hours long when the clocks go forward", async () => {
 			// 2025-03-09 in New York starts at 05:00 UTC and ends at 04:00 UTC on
 			// the 10th: the day loses an hour. An entry finishing at 04:30 UTC is

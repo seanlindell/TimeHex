@@ -6,11 +6,16 @@ import { expect, test } from "./support/fixtures";
  * A past day on the account's clock, fixed once: the page a test opens and the
  * entries it seeds must name the same day even if midnight passes in between.
  */
-function pastDay(daysAgo: number): { date: string; at: (hour: number, minute?: number) => number } {
+function pastDay(daysAgo: number): {
+	date: string;
+	at: (hour: number, minute?: number) => number;
+	nextDayAt: (hour: number, minute?: number) => number;
+} {
 	const day: DateTime = accountNow().minus({ days: daysAgo }).startOf("day");
 	return {
 		date: day.toISODate()!,
 		at: (hour, minute = 0) => Math.floor(day.set({ hour, minute }).toSeconds()),
+		nextDayAt: (hour, minute = 0) => Math.floor(day.plus({ days: 1 }).set({ hour, minute }).toSeconds()),
 	};
 }
 
@@ -84,6 +89,25 @@ test.describe("adding an entry from a day", () => {
 		} finally {
 			await api.discardFlow(bucket.Id);
 		}
+	});
+
+	test("counts an entry running past midnight as taken", async ({ page, nav, api }) => {
+		// Twelve days back; the overnight entry ends eleven days back, a day no
+		// other spec writes to.
+		const { date, at, nextDayAt } = pastDay(12);
+		const bucket = await api.createBucket();
+		const first = `Early evening ${uniqueSuffix()}`;
+		await api.createEntry({ bucketId: bucket.Id, startTime: at(19), endTime: at(20, 20), description: first });
+		await api.createEntry({ bucketId: bucket.Id, startTime: at(21), endTime: at(22, 30), description: `Late evening ${uniqueSuffix()}` });
+		await api.createEntry({ bucketId: bucket.Id, startTime: at(22, 30), endTime: nextDayAt(0, 45), description: `Overnight ${uniqueSuffix()}` });
+
+		await nav.open(`/day/${date}`);
+		await expect(page.getByText(first)).toBeVisible();
+		await page.getByRole("link", { name: "Add entry" }).click();
+
+		// 20:20 to 21:00, the free gap: not 22:30 to 23:30, under the overnight entry.
+		await expect(page.getByRole("heading", { name: "Create Entry" })).toBeVisible();
+		await expect(page.getByText("Duration: 40 min", { exact: true })).toBeVisible();
 	});
 
 	test("Cancel waits while a save is out, which then returns to the day once", async ({ page, nav, api }) => {

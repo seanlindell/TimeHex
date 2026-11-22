@@ -213,6 +213,27 @@ describe("EntryService", () => {
 			expect(entryRepository.getEntriesWithBucketByEndTimeRange).toHaveBeenCalledWith(7, 0, 1000, 30);
 		});
 
+		it("reads every entry overlapping the range when asked to, with the same minimum duration", async () => {
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, start_time: 10, end_time: 70, time_bucket_id: 5 }),
+				buildEntryWithBucket({ id: 2, start_time: 100, end_time: 120, time_bucket_id: 5 }),
+				buildEntryWithBucket({ id: 3, start_time: 900, end_time: 1500, time_bucket_id: 5 }),
+			]);
+
+			const result = await service.getSummaryEntries(7, {
+				startTime: 0,
+				endTime: 1000,
+				minimumDuration: 30,
+				date: undefined as never,
+				overlapping: true,
+			});
+
+			// 20 seconds is not longer than 30; one running on past the range is kept.
+			expect(result.map((entry) => entry.Id)).toEqual([1, 3]);
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 0, 1000);
+			expect(entryRepository.getEntriesWithBucketByEndTimeRange).not.toHaveBeenCalled();
+		});
+
 		it("returns an empty list for today when no entries have been logged", async () => {
 			const today = DateTime.fromMillis(NOW_MS).setZone(ZONE).toFormat("yyyy-MM-dd");
 			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);

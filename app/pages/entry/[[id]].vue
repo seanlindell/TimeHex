@@ -260,7 +260,9 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 	// The timer is read first: one stopped on another device in between is then
 	// either still the limit or, banked, already in the list, never neither.
 	const flow = await $fetch<CurrentFlowView>("/api/flow/current");
-	const entries = await $fetch<EntryView[]>("/api/entry/summary", { query: { date: requestedDate.value.iso } });
+	// Every entry touching the day, not just those ending in it as the day's
+	// page lists them: one running on past midnight still covers its time here.
+	const entries = await $fetch<EntryView[]>("/api/entry/summary", { query: { date: requestedDate.value.iso, overlapping: "true" } });
 
 	return newEntryRange({
 		dayStart: bounds.dayStart,
