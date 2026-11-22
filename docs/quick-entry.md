@@ -50,10 +50,14 @@ PAGE
   at now minus ten minutes, which must be after its start; switching now needs a
   timer that started before this second.
 - `stop` needs a running timer, and its preview says when that timer started.
-- The preview is built from the timer as Quick entry loaded it. If that timer
-  changes in another tab or on another device before you press Enter, the server
-  refuses the start, switch or stop, and Quick entry reloads the timer and says
-  so: check the new preview and press Enter again.
+- The preview is built from the timer as Quick entry loaded it, and the server
+  checks that timer's start time. If the timer is started, stopped, switched or
+  given a new start in another tab or on another device before you press Enter,
+  the server refuses the start, switch or stop, and Quick entry reloads the timer
+  and says so: check the new preview and press Enter again. An edit there that
+  keeps the start time, such as a new bucket or description, is not refused: the
+  stop or switch saves the timer as it now stands. A timer replaced by another
+  that starts in the very same second is not detected.
 - `#TAG`s apply to the new entry/timer, replacing tags when switching. The old
   timer's banked entry retains its original tags. Omitted tags on a command mean
   an empty set. (The existing split API still preserves tags if `newTags` is omitted.)
