@@ -22,7 +22,14 @@
 				<Icon name="i-lucide-chevron-right" size="48" class="block" aria-hidden="true" />
 			</button>
 		</div>
-		<div class="flex justify-center p-3">
+		<div class="flex justify-center gap-3 p-3">
+			<UButton
+				:to="{ path: '/entry', query: { date: isoDate } }"
+				class="cursor-pointer"
+				label="Add entry"
+				size="xl"
+				icon="i-lucide-plus"
+			/>
 			<UPopover>
 					<UButton class="cursor-pointer" label="Calendar" size="xl" color="neutral" variant="subtle" icon="i-lucide-calendar" />
 					<template #content>
