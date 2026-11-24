@@ -1,3 +1,4 @@
+import { mockDayCacheService } from "~~/test/helpers/dayCache";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { FlowService } from "~~/app/utils/server/services/FlowService";
 import { mockFlowRepository, mockBucketRepository, mockEntryRepository, mockTagRepository, mockTransactionManager } from "../helpers/mocks";
@@ -27,7 +28,7 @@ describe("FlowService", () => {
 		bucketRepository = mockBucketRepository();
 		entryRepository = mockEntryRepository();
 		tagRepository = mockTagRepository();
-		service = new FlowService({ flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager: mockTransactionManager() });
+		service = new FlowService({ dayCacheService: mockDayCacheService(), flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager: mockTransactionManager() });
 		vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
 		// Ownership checks pass by default; individual tests override to exercise rejections.
 		vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) => bucket({ id: bucketId }));

@@ -204,10 +204,21 @@ describe("email verification is bound to the address it was sent to", () => {
  * changing, and whether the password it was given is the account's. The
  * profile write goes through only while the account is still what it read.
  */
+/**
+ * Lets two writes of one account overlap again. Every scoring write now waits
+ * for the account's cache lock, so the interleaving these tests force cannot
+ * happen through the services; the checks they cover stay as the guard for a
+ * write that does not take that lock.
+ */
+function skipCacheLock(): void {
+	vi.spyOn(resolve("dayRecordRepository"), "lockUserCache").mockResolvedValue();
+}
+
 describe("a settings save does not write over what it did not see", () => {
 	afterEach(() => vi.restoreAllMocks());
 
 	it("refuses a save that read the old email when an email change lands first", async () => {
+		skipCacheLock();
 		const user = await createUser({ emailVerified: true });
 		const { read, proceed } = pauseAfter(resolve("userRepository"), "getUserById");
 
@@ -227,6 +238,7 @@ describe("a settings save does not write over what it did not see", () => {
 	});
 
 	it("does not restore a verification that an email change away and back cleared meanwhile", async () => {
+		skipCacheLock();
 		const user = await createUser({ emailVerified: true });
 		const { read, proceed } = pauseAfter(resolve("userRepository"), "getUserById");
 
@@ -295,6 +307,7 @@ describe("a settings save does not write over what it did not see", () => {
 	// before the transaction, a revert overlapping the change it reverts saw
 	// the old value and recorded nothing, leaving history on the reverted zone.
 	it("records a timezone revert that overlaps the change it reverts", async () => {
+		skipCacheLock();
 		const user = await createUser({ emailVerified: true });
 		const original = user.timezoneId;
 		const other = (await resolve("timezoneRepository").getTimezoneByName("Europe/London"))!.id;

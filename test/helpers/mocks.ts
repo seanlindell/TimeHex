@@ -68,7 +68,9 @@ export function mockBucketRepository(): IBucketRepository {
 
 export function mockDayRecordRepository(): IDayRecordRepository {
 	return {
-		getDayRecordByDate: vi.fn(),
+		lockUserCache: vi.fn(),
+        invalidateCache: vi.fn(),
+        getDayRecordByDate: vi.fn(),
 		createDayRecord: vi.fn(),
 		deleteDayRecord: vi.fn(),
 		getDayRecordGoalInstancesWithGoal: vi.fn(),
@@ -322,7 +324,6 @@ export function mockDayRecordService(): IDayRecordService {
 	return {
 		getDayRecord: vi.fn(),
 		getDayRecordsForRange: vi.fn(),
-		invalidateDayRecords: vi.fn(),
 	};
 }
 

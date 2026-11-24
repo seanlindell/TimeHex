@@ -1,3 +1,4 @@
+import type { DayCacheService } from "./DayCacheService";
 import type { TimezoneTimeline } from "./timezoneTimeline";
 import { DateTime } from "luxon";
 import type { Entry } from "~~/shared/types/service/Entry";
@@ -11,32 +12,19 @@ import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
 import type { EntryTagView } from "~~/shared/types/view/EntryTagView";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
-import type { IDayRecordService } from "./interfaces/IDayRecordService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
-import getDaysAcrossTimezones from "../../getPotentiallyAffectedDays";
-import { MAX_ENTRY_DURATION_SECONDS, editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 interface EntryServiceDependencies {
+  dayCacheService: DayCacheService;
   entryRepository: IEntryRepository;
   tagRepository: ITagRepository;
   bucketRepository: IBucketRepository;
   settingsRepository: ISettingsRepository;
-  dayRecordService: IDayRecordService;
-  transactionManager: ITransactionManager;
-}
 
-/**
- * The first and last calendar dates (ISO) an interval touches in any zone:
- * the start's date at UTC-12 through the end's at UTC+14, the same span
- * `getDaysAcrossTimezones` walks day by day.
- */
-function datesAcrossTimezones(startEpoch: number, endEpoch: number): { fromDate: string; toDate: string } {
-    return {
-        fromDate: DateTime.fromSeconds(startEpoch, { zone: "UTC-12" }).toISODate()!,
-        toDate: DateTime.fromSeconds(endEpoch, { zone: "UTC+14" }).toISODate()!,
-    };
+  transactionManager: ITransactionManager;
 }
 
 export class EntryService implements IEntryService {
@@ -45,15 +33,17 @@ export class EntryService implements IEntryService {
     private tagRepository: ITagRepository;
     private bucketRepository: IBucketRepository;
     private settingsRepository: ISettingsRepository;
-    private dayRecordService: IDayRecordService;
+
     private transactionManager: ITransactionManager;
 
-    constructor({ entryRepository, tagRepository, bucketRepository, settingsRepository, dayRecordService, transactionManager }: EntryServiceDependencies) {
+    private dayCacheService: DayCacheService;
+
+    constructor({ dayCacheService, entryRepository, tagRepository, bucketRepository, settingsRepository, transactionManager }: EntryServiceDependencies) {
+        this.dayCacheService = dayCacheService;
         this.entryRepository = entryRepository;
         this.tagRepository = tagRepository;
         this.bucketRepository = bucketRepository;
         this.settingsRepository = settingsRepository;
-        this.dayRecordService = dayRecordService;
         this.transactionManager = transactionManager;
     }
 
@@ -219,8 +209,17 @@ export class EntryService implements IEntryService {
     }
 
     async createEntry(userId: number, input: CreateEntryInput): Promise<number | null> {
-        // Ordered, and bounded in time and length (`shared/utils/entryBounds`):
-        // the day-record refresh below walks every day the entry touches.
+        // Only a write that can succeed names days to clear: the scope is
+        // worked out before the checks below, and an unchecked interval could
+        // be decades long.
+        const scope = async () => entryIntervalProblem(input.startTime, input.endTime, Math.floor(Date.now() / 1000)) == null
+            ? [{ start: input.startTime, end: input.endTime }]
+            : [];
+        return await this.dayCacheService.mutate(userId, async () => this.createEntryLocked(userId, input), scope);
+    }
+
+    private async createEntryLocked(userId: number, input: CreateEntryInput): Promise<number | null> {
+        // Ordered, and bounded in time and length (`shared/utils/entryBounds`).
         if (entryIntervalProblem(input.startTime, input.endTime, Math.floor(Date.now() / 1000)) != null) return null;
 
         // Deleted buckets are intentionally allowed (matching entry edit); only ownership is enforced.
@@ -246,15 +245,25 @@ export class EntryService implements IEntryService {
             return entryId;
         });
 
-        const affectedDays = getDaysAcrossTimezones(input.startTime, input.endTime);
-        for (const day of affectedDays) {
-            await this.dayRecordService.getDayRecord(userId, day, true);
-        }
-
         return newEntryId;
     }
 
     async editEntry(userId: number, input: EditEntryInput): Promise<boolean> {
+        // The days of the interval stored now and of the one requested. Read
+        // under the cache lock, which every entry write takes, so no other
+        // edit can move the entry between this read and the write.
+        return await this.dayCacheService.mutate(userId, async () => this.editEntryLocked(userId, input), async () => {
+            const entry = await this.entryRepository.getEntryById(input.id, userId);
+            if (entry == null) return [];
+            const stored = { start: entry.start_time, end: entry.end_time };
+            const requested = { start: input.startTime ?? entry.start_time, end: input.endTime ?? entry.end_time };
+            const moved = requested.start !== stored.start || requested.end !== stored.end;
+            const valid = Number.isFinite(requested.start) && Number.isFinite(requested.end) && requested.start <= requested.end;
+            return moved && valid ? [stored, requested] : [stored];
+        });
+    }
+
+    private async editEntryLocked(userId: number, input: EditEntryInput): Promise<boolean> {
         const entry = await this.entryRepository.getEntryByIdUnscoped(input.id);
         const databaseTags = await this.tagRepository.getTagsByIds(input.newTags, userId);
 
@@ -318,43 +327,17 @@ export class EntryService implements IEntryService {
         });
         if (written == null) return false;
 
-        // Bring the days of the interval the entry was read with and of the
-        // one it holds now up to date. They differ when this edit moved it,
-        // and also when it left the times out while another edit moved it in
-        // between: the bucket or tags written here count on the days the entry
-        // is now on.
-        const intervals = [{ start_time: entry.start_time, end_time: entry.end_time }];
-        if (written.stored != null) intervals.push(written.stored);
-
-        // An entry longer than the cap predates the bounds (a long forgotten
-        // timer, say) and can span years. Recomputing every one of its days,
-        // twice when it moves, could outlast the request after the edit has
-        // committed, so its cached days are dropped in bulk instead, and each
-        // is rebuilt when next read.
-        if (intervals.some((interval) => interval.end_time - interval.start_time > MAX_ENTRY_DURATION_SECONDS)) {
-            for (const interval of intervals) {
-                const { fromDate, toDate } = datesAcrossTimezones(interval.start_time, interval.end_time);
-                await this.dayRecordService.invalidateDayRecords(userId, fromDate, toDate);
-            }
-            return true;
-        }
-
-        // Within the cap it is a few dozen days at most, recomputed now so the
-        // next read is served from the cache.
-        const refreshed = new Set<string>();
-        for (const interval of intervals) {
-            for (const day of getDaysAcrossTimezones(interval.start_time, interval.end_time)) {
-                const key = day.toISODate() ?? String(day.toMillis());
-                if (refreshed.has(key)) continue;
-                refreshed.add(key);
-                await this.dayRecordService.getDayRecord(userId, day, true);
-            }
-        }
-
         return true;
     }
 
     async splitEntry(userId: number, input: SplitEntryInput): Promise<boolean> {
+        return await this.dayCacheService.mutate(userId, async () => this.splitEntryLocked(userId, input), async () => {
+            const entry = await this.entryRepository.getEntryById(input.id, userId);
+            return entry ? [{ start: entry.start_time, end: entry.end_time }] : [];
+        });
+    }
+
+    private async splitEntryLocked(userId: number, input: SplitEntryInput): Promise<boolean> {
         const entry = await this.entryRepository.getEntryByIdUnscoped(input.id);
 
         if (entry == null) return false;
@@ -402,15 +385,17 @@ export class EntryService implements IEntryService {
             await this.entryRepository.deleteEntryByIdUnscoped(input.id);
         });
 
-        const affectedDays = getDaysAcrossTimezones(entry.start_time, entry.end_time);
-        for (const day of affectedDays) {
-            await this.dayRecordService.getDayRecord(userId, day, true);
-        }
-
         return true;
     }
 
     async deleteEntryById(entryId: number, userId: number): Promise<boolean> {
+        return await this.dayCacheService.mutate(userId, async () => this.deleteEntryByIdLocked(entryId, userId), async () => {
+            const entry = await this.entryRepository.getEntryById(entryId, userId);
+            return entry ? [{ start: entry.start_time, end: entry.end_time }] : [];
+        });
+    }
+
+    private async deleteEntryByIdLocked(entryId: number, userId: number): Promise<boolean> {
         const entry = await this.entryRepository.getEntryById(entryId, userId);
         if (entry == null) return false;
 

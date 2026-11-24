@@ -1,3 +1,4 @@
+import { mockDayCacheService } from "~~/test/helpers/dayCache";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
 	SettingsService,
@@ -36,6 +37,7 @@ describe("SettingsService", () => {
 		transactionManager = mockTransactionManager();
 		emailVerificationTokenRepository = mockEmailVerificationTokenRepository();
 		service = new SettingsService({
+			dayCacheService: mockDayCacheService(),
 			dayRecordRepository,
 			settingsRepository,
 			userRepository,

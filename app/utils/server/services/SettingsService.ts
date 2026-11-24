@@ -1,3 +1,4 @@
+import type { DayCacheService } from "./DayCacheService";
 import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecordRepository";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { UserTimezoneView } from "~~/shared/types/view/UserTimezoneView";
@@ -48,6 +49,7 @@ class AccountChangedWhileSavingError extends Error {}
 class EmailTakenWhileSavingError extends Error {}
 
 interface SettingsServiceDependencies {
+  dayCacheService: DayCacheService;
   dayRecordRepository: IDayRecordRepository;
   settingsRepository: ISettingsRepository;
   userRepository: IUserRepository;
@@ -57,6 +59,7 @@ interface SettingsServiceDependencies {
 }
 
 export class SettingsService implements ISettingsService {
+    private dayCacheService: DayCacheService;
     private dayRecordRepository: IDayRecordRepository;
 
     private settingsRepository: ISettingsRepository;
@@ -66,6 +69,7 @@ export class SettingsService implements ISettingsService {
     private transactionManager: ITransactionManager;
 
     constructor({
+        dayCacheService,
         dayRecordRepository,
         settingsRepository,
         userRepository,
@@ -73,6 +77,7 @@ export class SettingsService implements ISettingsService {
         emailVerificationTokenRepository,
         transactionManager,
     }: SettingsServiceDependencies) {
+        this.dayCacheService = dayCacheService;
         this.dayRecordRepository = dayRecordRepository;
         this.settingsRepository = settingsRepository;
         this.userRepository = userRepository;
@@ -96,7 +101,17 @@ export class SettingsService implements ISettingsService {
         };
     }
 
+    // A save can change the zone or the scoring method, so it runs under the
+    // account's cache lock and clears the whole day cache (`mutate`).
     async updateUserSettings(
+        currentUser: SettingsUser,
+        input: UpdateSettingsInput,
+        credentials: SettingsCredentials,
+    ): Promise<SettingsUpdateResult> {
+        return await this.dayCacheService.mutate(currentUser.id, async () => this.updateUserSettingsLocked(currentUser, input, credentials));
+    }
+
+    private async updateUserSettingsLocked(
         currentUser: SettingsUser,
         input: UpdateSettingsInput,
         credentials: SettingsCredentials,
@@ -269,6 +284,10 @@ export class SettingsService implements ISettingsService {
     }
 
     async updateTimezoneByName(userId: number, username: string, timezoneName: string): Promise<TimezoneUpdateResult> {
+        return await this.dayCacheService.mutate(userId, async () => this.updateTimezoneByNameLocked(userId, username, timezoneName));
+    }
+
+    private async updateTimezoneByNameLocked(userId: number, username: string, timezoneName: string): Promise<TimezoneUpdateResult> {
         const timezone = await this.timezoneRepository.getTimezoneByName(timezoneName);
         if (timezone == null) {
             return { Success: false, Message: `Unknown timezone: ${timezoneName}` };

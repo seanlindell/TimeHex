@@ -1,3 +1,4 @@
+import { mockDayCacheService } from "~~/test/helpers/dayCache";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { BucketService } from "~~/app/utils/server/services/BucketService";
 import { mockBucketRepository, mockEntryRepository, mockFlowRepository, mockGoalRepository, mockTagRepository, mockDayRecordRepository, mockTransactionManager } from "../helpers/mocks";
@@ -26,13 +27,12 @@ describe("BucketService", () => {
 		goalRepository = mockGoalRepository();
 		tagRepository = mockTagRepository();
 		dayRecordRepository = mockDayRecordRepository();
-		service = new BucketService({
+		service = new BucketService({ dayCacheService: mockDayCacheService(),
 			bucketRepository,
 			entryRepository,
 			flowRepository,
 			goalRepository,
 			tagRepository,
-			dayRecordRepository,
 			transactionManager: mockTransactionManager(),
 		});
 	});
@@ -345,8 +345,8 @@ describe("BucketService", () => {
 			expect(tagRepository.deleteEntryTagsByBucketId).toHaveBeenCalledWith(1, 7);
 			expect(entryRepository.deleteEntriesByBucketId).toHaveBeenCalledWith(1, 7);
 			expect(goalRepository.deleteGoalBucketsByBucketId).toHaveBeenCalledWith(1);
-			expect(dayRecordRepository.deleteDayRecordGoalInstancesByUserId).toHaveBeenCalledWith(7);
-			expect(dayRecordRepository.deleteDayRecordsByUserId).toHaveBeenCalledWith(7);
+			expect(dayRecordRepository.deleteDayRecordGoalInstancesByUserId).not.toHaveBeenCalled();
+			expect(dayRecordRepository.deleteDayRecordsByUserId).not.toHaveBeenCalled();
 			expect(bucketRepository.deleteBucketById).toHaveBeenCalledWith(1, 7);
 		});
 

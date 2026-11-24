@@ -8,8 +8,12 @@ import {
 	mockBucketRepository,
 	mockSettingsRepository,
 	mockDayRecordService,
+	mockDayRecordRepository,
+	mockTimezoneService,
 	mockTransactionManager,
 } from "../helpers/mocks";
+import { DayCacheService } from "~~/app/utils/server/services/DayCacheService";
+import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
 import { buildEntryWithBucket } from "../helpers/fixtures";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
@@ -34,6 +38,7 @@ describe("EntryService", () => {
 	let settingsRepository: ISettingsRepository;
 	let dayRecordService: IDayRecordService;
 	let transactionManager: ITransactionManager;
+	let dayRecordRepository: IDayRecordRepository;
 	let service: EntryService;
 
 	const NOW_MS = Date.parse("2026-06-13T17:00:00.000Z");
@@ -49,7 +54,11 @@ describe("EntryService", () => {
 		settingsRepository = mockSettingsRepository();
 		dayRecordService = mockDayRecordService();
 		transactionManager = mockTransactionManager();
-		service = new EntryService({ entryRepository, tagRepository, bucketRepository, settingsRepository, dayRecordService, transactionManager });
+		dayRecordRepository = mockDayRecordRepository();
+		const timezoneService = mockTimezoneService();
+		vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], "UTC"));
+		const dayCacheService = new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService });
+		service = new EntryService({ dayCacheService, entryRepository, tagRepository, bucketRepository, settingsRepository, transactionManager });
 
 		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 	});
@@ -434,7 +443,7 @@ describe("EntryService", () => {
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
 		});
 
-		it("creates the entry with its tags and refreshes affected day records", async () => {
+		it("creates the entry with its tags without eagerly calculating day records", async () => {
 			const result = await service.createEntry(7, baseInput);
 
 			expect(result).toBe(42);
@@ -447,7 +456,7 @@ describe("EntryService", () => {
 			});
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(42, [9]);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
-			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
+			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
 			// Every affected-day refresh forces an update.
 			for (const call of vi.mocked(dayRecordService.getDayRecord).mock.calls) {
 				expect(call[2]).toBe(true);
@@ -526,51 +535,50 @@ describe("EntryService", () => {
 			expect(tagRepository.deleteEntryTagsByEntryId).not.toHaveBeenCalled();
 		});
 
-		// A legacy entry can span years; recomputing each of its days, in both
-		// intervals, could outlast the request after the edit has committed.
-		it("drops the cached days of an over-cap entry in bulk rather than recomputing each", async () => {
+		// The cache is cleared inside the write's transaction, under the
+		// account's cache lock, and rebuilt when next read: nothing is
+		// recomputed as part of the edit.
+		it("clears the days of the interval read and of the one requested, before the write", async () => {
 			const day = 86400;
-			const start = T0 - 400 * day;
-			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: start, end_time: T0 - 300 * day }));
-			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
-			vi.mocked(entryRepository.updateEntry).mockResolvedValue({ start_time: start + 200 * day, end_time: T0 - 100 * day });
-
-			expect(await service.editEntry(7, { id: 1, startTime: start + 200 * day, endTime: T0 - 100 * day, newTags: [] })).toBe(true);
-
-			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
-			const date = (epoch: number, zone: string) => DateTime.fromSeconds(epoch, { zone }).toISODate();
-			expect(vi.mocked(dayRecordService.invalidateDayRecords).mock.calls).toEqual([
-				[7, date(start, "UTC-12"), date(T0 - 300 * day, "UTC+14")],
-				[7, date(start + 200 * day, "UTC-12"), date(T0 - 100 * day, "UTC+14")],
-			]);
-		});
-
-		it("still recomputes the days of an entry within the cap as part of the edit", async () => {
-			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
-			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
-
-			expect(await service.editEntry(7, { id: 1, startTime: T0 + 10, endTime: T0 + 200, newTags: [] })).toBe(true);
-
-			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
-			expect(dayRecordService.invalidateDayRecords).not.toHaveBeenCalled();
-		});
-
-		// A bucket edit leaves the times out; if another edit moved the entry
-		// in between, the bucket now counts on the days it was moved to.
-		it("refreshes the days the entry holds after the write, not only those it was read with", async () => {
-			const day = 86400;
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
 			vi.mocked(entryRepository.updateEntry).mockResolvedValue({ start_time: T0 - 5 * day, end_time: T0 - 5 * day + 100 });
+			const order: string[] = [];
+			vi.mocked(dayRecordRepository.invalidateCache).mockImplementation(async () => { order.push("clear"); });
+			vi.mocked(entryRepository.updateEntry).mockImplementation(async () => { order.push("write"); return { start_time: T0 - 5 * day, end_time: T0 - 5 * day + 100 }; });
 
-			expect(await service.editEntry(7, { id: 1, timeBucketId: 11, newTags: [] })).toBe(true);
+			expect(await service.editEntry(7, { id: 1, startTime: T0 - 5 * day, endTime: T0 - 5 * day + 100, newTags: [] })).toBe(true);
 
-			const refreshedDays = vi.mocked(dayRecordService.getDayRecord).mock.calls.map(([, date]) => date.toISODate());
-			expect(refreshedDays).toEqual(expect.arrayContaining([
-				DateTime.fromSeconds(T0, { zone: "utc" }).toISODate(),
-				DateTime.fromSeconds(T0 - 5 * day, { zone: "utc" }).toISODate(),
-			]));
-			expect(new Set(refreshedDays).size).toBe(refreshedDays.length);
+			const utcDate = (epoch: number) => DateTime.fromSeconds(epoch, { zone: "utc" }).toISODate();
+			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, expect.arrayContaining([utcDate(T0), utcDate(T0 - 5 * day)]));
+			expect(order).toEqual(["clear", "write"]);
+			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
+		});
+
+		// A legacy entry can span years: its days are one run, cleared by
+		// range rather than listed day by day.
+		it("clears an over-cap entry's days by range", async () => {
+			const day = 86400;
+			const start = T0 - 400 * day;
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry({ start_time: start, end_time: T0 - 300 * day }));
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: start, end_time: T0 - 300 * day }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+			vi.mocked(entryRepository.updateEntry).mockResolvedValue({ start_time: start, end_time: T0 - 300 * day });
+
+			expect(await service.editEntry(7, { id: 1, description: "renamed", newTags: [] })).toBe(true);
+
+			const utcDate = (epoch: number) => DateTime.fromSeconds(epoch, { zone: "utc" }).toISODate();
+			expect(vi.mocked(dayRecordRepository.deleteDayRecordsBetween).mock.calls).toEqual([
+				[7, utcDate(start), utcDate(T0 - 300 * day)],
+			]);
+			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, []);
+		});
+
+		it("names no days to clear for a create the bounds refuse", async () => {
+			expect(await service.createEntry(7, { timeBucketId: 5, startTime: 0, endTime: 4_000_000_000, newTags: [] })).toBeNull();
+			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, []);
+			expect(dayRecordRepository.deleteDayRecordsBetween).not.toHaveBeenCalled();
 		});
 
 		// Another edit may have moved the entry since it was read: the write
@@ -651,7 +659,7 @@ describe("EntryService", () => {
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
 		});
 
-		it("updates the entry, replaces its tags, and refreshes affected day records", async () => {
+		it("updates the entry, replaces its tags, without eagerly calculating day records", async () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
 
@@ -667,7 +675,7 @@ describe("EntryService", () => {
 			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(1, [9]);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
-			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
+			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
 			// Every affected-day refresh forces an update.
 			for (const call of vi.mocked(dayRecordService.getDayRecord).mock.calls) {
 				expect(call[2]).toBe(true);
@@ -767,7 +775,7 @@ describe("EntryService", () => {
 			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
 			expect(entryRepository.deleteEntryByIdUnscoped).toHaveBeenCalledWith(1);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
-			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
+			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
 		});
 
 		it("falls back to the original bucket and description for the half that provides neither", async () => {

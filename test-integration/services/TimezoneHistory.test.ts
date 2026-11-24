@@ -80,13 +80,12 @@ describe("timezone-history reports", () => {
             await gate;
             return id;
         });
-        const settingsRepo = resolve("settingsRepository");
-        const read = settingsRepo.getSettingsByUserIdForUpdate.bind(settingsRepo);
+        const read = repo.lockUserCache.bind(repo);
         let readSpy: ReturnType<typeof vi.spyOn> | undefined;
         try {
             const report = resolve("dayRecordService").getDayRecordsForRange(user.id, "2023-11-14", "2023-11-14");
             await parent;
-            readSpy = vi.spyOn(settingsRepo, "getSettingsByUserIdForUpdate").mockImplementation(async (...args) => { writeAttempted(); return await read(...args); });
+            readSpy = vi.spyOn(repo, "lockUserCache").mockImplementation(async (...args) => { writeAttempted(); return await read(...args); });
             const change = resolve("settingsService").updateTimezoneByName(user.id, user.username, "America/Los_Angeles");
             await attempted;
             resume();
@@ -109,7 +108,7 @@ describe("timezone-history reports", () => {
         let proceed!: () => void;
         const holding = new Promise<void>((r) => { reached = r; });
         const gate = new Promise<void>((r) => { proceed = r; });
-        // The zone change holds the settings row, before it clears the cache.
+        // The zone change holds the account's cache lock and its settings row.
         const spy = vi.spyOn(settingsRepo, "getSettingsByUserIdForUpdate").mockImplementationOnce(async (id) => {
             const row = await lockedRead(id);
             reached();
@@ -121,7 +120,7 @@ describe("timezone-history reports", () => {
         try {
             await holding;
             deleting = resolve("userService").deleteAccount(user.id);
-            await waitForBlockedStatement("settings");
+            await waitForBlockedStatement("pg_advisory_xact_lock");
         } finally {
             proceed();
             await Promise.allSettled([change, deleting]);
@@ -134,7 +133,7 @@ describe("timezone-history reports", () => {
         expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${user.id}`)).toBe(0);
     });
 
-    it("makes a bulk cache invalidation wait for a refresh of the same day", async () => {
+    it("makes a cache invalidation wait for a refresh of the same day", async () => {
         const user = await createUser({ timezone: "America/Chicago" });
         const bucketId = await createBucket(user.id);
         await createGoal(user.id, { bucketIds: [bucketId] });
@@ -159,8 +158,10 @@ describe("timezone-history reports", () => {
         let invalidating: Promise<void> | undefined;
         try {
             await holding;
-            invalidating = service.invalidateDayRecords(user.id, "2023-11-14", "2023-11-14");
-            await waitForBlockedStatement("settings");
+            invalidating = resolve("dayCacheService").mutate(user.id, async () => undefined, async () => [
+                { start: seconds("2023-11-14T12:00Z"), end: seconds("2023-11-14T13:00Z") },
+            ]);
+            await waitForBlockedStatement("pg_advisory_xact_lock");
         } finally {
             proceed();
             await Promise.allSettled([refresh, invalidating]);

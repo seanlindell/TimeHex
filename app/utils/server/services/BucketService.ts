@@ -1,3 +1,4 @@
+import type { DayCacheService } from "./DayCacheService";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { Bucket as RepositoryBucket } from "~~/shared/types/repository/Bucket";
 import type { BucketTotalView } from "~~/shared/types/view/BucketTotalView";
@@ -7,19 +8,19 @@ import type { IEntryRepository } from "../repositories/interfaces/IEntryReposito
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
-import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecordRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { IBucketService } from "./interfaces/IBucketService";
 import type { WriteResult } from "./interfaces/WriteResult";
 import { validateCatalogIdentity } from "~~/shared/utils/catalogValidation";
 
 interface BucketServiceDependencies {
+  dayCacheService: DayCacheService;
   bucketRepository: IBucketRepository;
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
   goalRepository: IGoalRepository;
   tagRepository: ITagRepository;
-  dayRecordRepository: IDayRecordRepository;
+
   transactionManager: ITransactionManager;
 }
 
@@ -30,16 +31,18 @@ export class BucketService implements IBucketService {
     private flowRepository: IFlowRepository;
     private goalRepository: IGoalRepository;
     private tagRepository: ITagRepository;
-    private dayRecordRepository: IDayRecordRepository;
+
     private transactionManager: ITransactionManager;
 
-    constructor({ bucketRepository, entryRepository, flowRepository, goalRepository, tagRepository, dayRecordRepository, transactionManager }: BucketServiceDependencies) {
+    private dayCacheService: DayCacheService;
+
+    constructor({ dayCacheService, bucketRepository, entryRepository, flowRepository, goalRepository, tagRepository, transactionManager }: BucketServiceDependencies) {
+        this.dayCacheService = dayCacheService;
         this.bucketRepository = bucketRepository;
         this.entryRepository = entryRepository;
         this.flowRepository = flowRepository;
         this.goalRepository = goalRepository;
         this.tagRepository = tagRepository;
-        this.dayRecordRepository = dayRecordRepository;
         this.transactionManager = transactionManager;
     }
 
@@ -124,6 +127,10 @@ export class BucketService implements IBucketService {
     }
 
     async deleteBucket(bucketId: number, userId: number): Promise<boolean> {
+        return await this.dayCacheService.mutate(userId, async () => this.deleteBucketLocked(bucketId, userId));
+    }
+
+    private async deleteBucketLocked(bucketId: number, userId: number): Promise<boolean> {
         const existingBucket = await this.bucketRepository.getActiveBucketById(bucketId, userId);
         if (existingBucket == null) return false;
 
@@ -131,6 +138,10 @@ export class BucketService implements IBucketService {
     }
 
     async restoreBucket(bucketId: number, userId: number): Promise<boolean> {
+        return await this.dayCacheService.mutate(userId, async () => this.restoreBucketLocked(bucketId, userId));
+    }
+
+    private async restoreBucketLocked(bucketId: number, userId: number): Promise<boolean> {
         const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
         if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return false;
 
@@ -152,6 +163,10 @@ export class BucketService implements IBucketService {
     // include the deleted entries anywhere in history, so the user's day-record
     // cache is wiped wholesale and rebuilt lazily by getDayRecord.
     async permanentlyDeleteBucket(bucketId: number, userId: number): Promise<boolean> {
+        return await this.dayCacheService.mutate(userId, async () => this.permanentlyDeleteBucketLocked(bucketId, userId));
+    }
+
+    private async permanentlyDeleteBucketLocked(bucketId: number, userId: number): Promise<boolean> {
         const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
         if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return false;
 
@@ -167,8 +182,6 @@ export class BucketService implements IBucketService {
             }
 
             await this.goalRepository.deleteGoalBucketsByBucketId(bucketId);
-            await this.dayRecordRepository.deleteDayRecordGoalInstancesByUserId(userId);
-            await this.dayRecordRepository.deleteDayRecordsByUserId(userId);
             await this.bucketRepository.deleteBucketById(bucketId, userId);
         });
 

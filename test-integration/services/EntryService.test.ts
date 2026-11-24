@@ -35,6 +35,16 @@ function epochAt(isoDate: string, zone: string, hour: number, minute = 0): numbe
 	return Math.floor(DateTime.fromISO(isoDate, { zone }).set({ hour, minute }).toSeconds());
 }
 
+/**
+ * Lets two writes of one account overlap again. Every scoring write now waits
+ * for the account's cache lock, so the interleaving these tests force cannot
+ * happen through the services; the checks they cover stay as the guard for a
+ * write that does not take that lock.
+ */
+function skipCacheLock(): void {
+	vi.spyOn(resolve("dayRecordRepository"), "lockUserCache").mockResolvedValue();
+}
+
 describe("EntryService", () => {
 	const entryService = resolve("entryService");
 	const entryRepository = resolve("entryRepository");
@@ -403,6 +413,7 @@ describe("EntryService", () => {
 				return row;
 			});
 
+			skipCacheLock();
 			try {
 				const lengthening = entryService.editEntry(user.id, { id: entryId, startTime: start + 10 * day, newTags: [] });
 				await read.promise;
@@ -437,6 +448,7 @@ describe("EntryService", () => {
 				return row;
 			});
 
+			skipCacheLock();
 			try {
 				// A rename reads the 60-day entry...
 				const renaming = entryService.editEntry(user.id, { id: entryId, description: "renamed", newTags: [] });
@@ -485,6 +497,7 @@ describe("EntryService", () => {
 				return row;
 			});
 
+			skipCacheLock();
 			try {
 				const toDayC = entryService.editEntry(user.id, { id: entryId, startTime: now - day, endTime: now - day + 3600, newTags: [] });
 				await read;

@@ -189,7 +189,7 @@ describe("PercentageService", () => {
 			]);
 		});
 
-		it("uses the weekend range (index 1) on a Saturday for a 'weekends' goal", async () => {
+		it("uses the range labeled weekends on a Saturday", async () => {
 			const saturday = DateTime.fromObject({ year: 2026, month: 6, day: 13 }, { zone: ZONE });
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
 				buildFullTimeGoal({
@@ -197,7 +197,7 @@ describe("PercentageService", () => {
 					weight: "1",
 					bucketIds: [10],
 					ranges: [
-						{ minimum: 10, maximum: 20, time_type: "weekends" }, // weekday slot (index 0)
+						{ minimum: 10, maximum: 20, time_type: "weekdays" }, // weekday
 						{ minimum: 100, maximum: 200, time_type: "weekends" }, // weekend slot (index 1)
 					],
 				}),
@@ -211,12 +211,12 @@ describe("PercentageService", () => {
 			expect(result.goalStatuses[0]!.status).toBe("complete");
 		});
 
-		it("uses the weekday-indexed range for a single-day goal type", async () => {
+		it("uses the weekday label for a single-day goal type", async () => {
 			const saturday = DateTime.fromObject({ year: 2026, month: 6, day: 13 }, { zone: ZONE }); // weekday 6 → index 5
 			const ranges = Array.from({ length: 6 }, (_, i) => ({
 				minimum: i === 5 ? 100 : 10,
 				maximum: i === 5 ? 200 : 20,
-				time_type: "saturday" as const,
+				time_type: (["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const)[i]!,
 			}));
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
 				buildFullTimeGoal({ id: 1, weight: "1", bucketIds: [10], ranges }),

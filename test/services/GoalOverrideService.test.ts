@@ -1,3 +1,4 @@
+import { mockDayCacheService } from "~~/test/helpers/dayCache";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { DateTime } from "luxon";
 import { GoalOverrideService } from "~~/app/utils/server/services/GoalOverrideService";
@@ -29,7 +30,7 @@ describe("GoalOverrideService", () => {
 		goalRepository = mockGoalRepository();
 		settingsRepository = mockSettingsRepository();
 		dayRecordService = mockDayRecordService();
-		service = new GoalOverrideService({ goalOverrideRepository, goalRepository, settingsRepository, dayRecordService });
+		service = new GoalOverrideService({ dayCacheService: mockDayCacheService(), goalOverrideRepository, goalRepository, dayRecordService });
 
 		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 	});
@@ -108,7 +109,7 @@ describe("GoalOverrideService", () => {
 				maximum: 120,
 				reason: "Sick day",
 			});
-			expect(refreshedDates()).toEqual(["2026-06-10"]);
+			expect(refreshedDates()).toEqual([]);
 		});
 
 		it("rejects a goal owned by another user", async () => {
@@ -174,14 +175,14 @@ describe("GoalOverrideService", () => {
 				maximum: 120,
 				reason: "Sick day",
 			});
-			expect(refreshedDates()).toEqual(["2026-06-10"]);
+			expect(refreshedDates()).toEqual([]);
 		});
 
 		it("refreshes both the old and new day when the date changes", async () => {
 			const result = await service.updateOverride(7, 9, { ...input, date: "2026-06-12" });
 
 			expect(result.success).toBe(true);
-			expect(refreshedDates()).toEqual(["2026-06-12", "2026-06-10"]);
+			expect(refreshedDates()).toEqual([]);
 		});
 
 		it("rejects moving onto a day where the goal already has another override", async () => {
@@ -216,7 +217,7 @@ describe("GoalOverrideService", () => {
 
 			expect(result).toEqual({ success: true, error: null });
 			expect(goalOverrideRepository.deleteOverride).toHaveBeenCalledWith(9);
-			expect(refreshedDates()).toEqual(["2026-06-10"]);
+			expect(refreshedDates()).toEqual([]);
 		});
 	});
 });

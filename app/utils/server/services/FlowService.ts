@@ -1,3 +1,5 @@
+import type { CacheInterval } from "./affectedCacheDates";
+import type { DayCacheService } from "./DayCacheService";
 import { DateTime } from "luxon";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { Flow } from "~~/shared/types/repository/Flow";
@@ -12,6 +14,7 @@ import { sameIdSet } from "~~/shared/utils/sameIdSet";
 import { isFlowStartAllowed } from "~~/shared/utils/entryBounds";
 
 interface FlowServiceDependencies {
+  dayCacheService: DayCacheService;
   flowRepository: IFlowRepository;
   bucketRepository: IBucketRepository;
   entryRepository: IEntryRepository;
@@ -27,12 +30,23 @@ export class FlowService implements IFlowService {
     private tagRepository: ITagRepository;
     private transactionManager: ITransactionManager;
 
-    constructor({ flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager }: FlowServiceDependencies) {
+    private dayCacheService: DayCacheService;
+
+    constructor({ dayCacheService, flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager }: FlowServiceDependencies) {
+        this.dayCacheService = dayCacheService;
         this.flowRepository = flowRepository;
         this.bucketRepository = bucketRepository;
         this.entryRepository = entryRepository;
         this.tagRepository = tagRepository;
         this.transactionManager = transactionManager;
+    }
+
+    private async cacheIntervals(userId: number, input?: { startTime?: number | null; splitTimestamp?: number | null }): Promise<CacheInterval[]> {
+        const flow = await this.flowRepository.getCurrentFlowForUpdate(userId);
+        const now = this.nowSeconds();
+        const times = [flow?.start_time, input?.startTime, input?.splitTimestamp, now]
+            .filter((time): time is number => time != null && Number.isFinite(time));
+        return [{ start: Math.min(...times), end: Math.max(...times) }];
     }
 
     async getCurrentFlow(userId: number): Promise<CurrentFlowView> {
@@ -143,9 +157,15 @@ export class FlowService implements IFlowService {
         }
     }
 
+    // Malformed requests are refused before any database call, the cache
+    // lock included.
     async newFlow(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean> {
-        if (input.timeBucketId == null && input.code == null) return false;
         if (!this.isExpectationValid(input)) return false;
+        return await this.dayCacheService.mutate(userId, async () => this.newFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+    }
+
+    private async newFlowLocked(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean> {
+        if (input.timeBucketId == null && input.code == null) return false;
 
         // A flow that has not started yet cannot be running, and its start would
         // sit ahead of the moment it is later banked at — the negative-duration
@@ -215,6 +235,10 @@ export class FlowService implements IFlowService {
     }
 
     async replaceFlow(userId: number, input: FlowInput): Promise<boolean> {
+        return await this.dayCacheService.mutate(userId, async () => this.replaceFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+    }
+
+    private async replaceFlowLocked(userId: number, input: FlowInput): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
 
         // Same rules as `newFlow`: a running flow cannot start in the future,
@@ -298,6 +322,10 @@ export class FlowService implements IFlowService {
         // Request bodies are untrusted even though the service interface is typed.
         if (input.newTags != null && (!Array.isArray(input.newTags) ||
             !input.newTags.every((id: unknown) => typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 2147483647))) return false;
+        return await this.dayCacheService.mutate(userId, async () => this.splitFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+    }
+
+    private async splitFlowLocked(userId: number, input: SplitFlowInput): Promise<boolean> {
         const newTags = input.newTags != null ? [...new Set(input.newTags)] : null;
         if (!(await this.ownsAllTags(userId, newTags))) return false;
         let resolvedBucketId: number | null = null;
@@ -355,7 +383,10 @@ export class FlowService implements IFlowService {
 
     async stopFlow(userId: number, input: ExpectedFlow = {}): Promise<boolean> {
         if (!this.isExpectationValid(input)) return false;
+        return await this.dayCacheService.mutate(userId, async () => this.stopFlowLocked(userId, input), async () => this.cacheIntervals(userId));
+    }
 
+    private async stopFlowLocked(userId: number, input: ExpectedFlow): Promise<boolean> {
         return await this.transactionManager.run(async () => {
             // Whoever locks the flow first banks it and deletes it; the other
             // caller's read then finds nothing and is told so, rather than
