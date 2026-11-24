@@ -17,6 +17,17 @@ export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 /** 64 KiB for the unauthenticated sign-in and email routes, which carry a few fields. */
 export const UNAUTHENTICATED_MAX_BODY_BYTES = 64 * 1024;
 
+/**
+ * The largest declared body the server still reads to its end, discarding it,
+ * after refusing it. The 413 is sent before the body is read; closing the
+ * connection then resets it under a client still uploading, which often
+ * loses the 413 (a browser reports a network error instead of "too large").
+ * Kept open, Node reads and drops the rest before the connection's next
+ * request, holding none of it. Past this, or for a chunked upload of unknown
+ * size, the connection is closed rather than read for that long.
+ */
+export const DISCARD_REFUSED_BODY_UP_TO_BYTES = 8 * 1024 * 1024;
+
 export const REQUEST_BODY_LIMITS: ReadonlyArray<{ prefix: string; maxBytes: number }> = [
   { prefix: "/api/auth/", maxBytes: UNAUTHENTICATED_MAX_BODY_BYTES },
   { prefix: "/api/email/", maxBytes: UNAUTHENTICATED_MAX_BODY_BYTES },

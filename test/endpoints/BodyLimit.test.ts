@@ -3,6 +3,7 @@ import { readBody } from "h3";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	DEFAULT_MAX_BODY_BYTES,
+	DISCARD_REFUSED_BODY_UP_TO_BYTES,
 	UNAUTHENTICATED_MAX_BODY_BYTES,
 	maxRequestBodyBytes,
 } from "~~/server/utils/bodyLimit";
@@ -59,6 +60,28 @@ describe("request body limit", () => {
 		await expect(bodyLimit(event)).rejects.toMatchObject({ statusCode: 413, data: { code: "body_too_large" } });
 		expect(read).not.toHaveBeenCalled();
 		expect(setResponseHeader).toHaveBeenCalledWith(event, "Connection", "close");
+	});
+
+	it("keeps the connection for a moderately oversized declared body, so the client still reads its 413", async () => {
+		const { event, req } = requestTo("/api/auth/login", { "content-length": String(2 * 1024 * 1024) });
+		const read = vi.spyOn(req, "on");
+
+		await expect(bodyLimit(event)).rejects.toMatchObject({ statusCode: 413, data: { code: "body_too_large" } });
+		expect(read).not.toHaveBeenCalled();
+		// Node then discards the rest of the body itself, holding none of it.
+		expect(setResponseHeader).not.toHaveBeenCalledWith(event, "Connection", "close");
+
+		const atTheBound = requestTo("/api/entry/create", { "content-length": String(DISCARD_REFUSED_BODY_UP_TO_BYTES) });
+		await expect(bodyLimit(atTheBound.event)).rejects.toMatchObject({ statusCode: 413 });
+		expect(setResponseHeader).not.toHaveBeenCalled();
+
+		const pastIt = requestTo("/api/entry/create", { "content-length": String(DISCARD_REFUSED_BODY_UP_TO_BYTES + 1) });
+		await expect(bodyLimit(pastIt.event)).rejects.toMatchObject({ statusCode: 413 });
+		expect(setResponseHeader).toHaveBeenCalledWith(pastIt.event, "Connection", "close");
+
+		const unreadable = requestTo("/api/entry/create", { "content-length": "lots" });
+		await expect(bodyLimit(unreadable.event)).rejects.toMatchObject({ statusCode: 413 });
+		expect(setResponseHeader).toHaveBeenCalledWith(unreadable.event, "Connection", "close");
 	});
 
 	it("reads nothing of a declared length within the cap until a handler asks for it", async () => {

@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { H3Event } from "h3";
-import { maxRequestBodyBytes } from "../utils/bodyLimit";
+import { DISCARD_REFUSED_BODY_UP_TO_BYTES, maxRequestBodyBytes } from "../utils/bodyLimit";
 
 // Runs before every other middleware and every route (Nitro orders middleware
 // by file name), so no handler ever buffers more than the cap in
@@ -15,9 +15,12 @@ const RAW_BODY = Symbol.for("h3RawBody");
 
 type RequestWithRawBody = IncomingMessage & { [RAW_BODY]?: Promise<Buffer> };
 
-function tooLarge(event: H3Event, limit: number): never {
-	// Do not keep the connection for the rest of an oversized upload.
-	setResponseHeader(event, "Connection", "close");
+function tooLarge(event: H3Event, limit: number, declaredLength?: number): never {
+	// A declared body not much over the cap is left to Node to discard, so the
+	// client reads the 413; anything else does not keep the connection.
+	if (declaredLength === undefined || !(declaredLength <= DISCARD_REFUSED_BODY_UP_TO_BYTES)) {
+		setResponseHeader(event, "Connection", "close");
+	}
 	throw createError({
 		statusCode: 413,
 		statusMessage: "Request body too large",
@@ -92,7 +95,7 @@ export default defineEventHandler(async (event) => {
 	let length: number | undefined;
 	if (declared !== undefined) {
 		length = Number(declared);
-		if (!Number.isFinite(length) || length > limit) tooLarge(event, limit);
+		if (!Number.isFinite(length) || length > limit) tooLarge(event, limit, Number.isFinite(length) ? length : undefined);
 		// h3 reads an empty declared body as no body at all; leave that to it.
 		if (length === 0) return;
 	}
