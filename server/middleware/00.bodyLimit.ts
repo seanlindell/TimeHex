@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { H3Event } from "h3";
-import { DISCARD_REFUSED_BODY_UP_TO_BYTES, maxRequestBodyBytes } from "../utils/bodyLimit";
+import { DISCARD_REFUSED_BODY_DEADLINE_MS, DISCARD_REFUSED_BODY_UP_TO_BYTES, maxRequestBodyBytes } from "../utils/bodyLimit";
 
 // Runs before every other middleware and every route (Nitro orders middleware
 // by file name), so no handler ever buffers more than the cap in
@@ -31,14 +31,20 @@ function tooLarge(event: H3Event, limit: number, drained: boolean): never {
 
 /**
  * Reads a refused body to its end and drops it, holding none of it: true
- * once it has ended, false when it fails. Only called for a declared length
- * at most `DISCARD_REFUSED_BODY_UP_TO_BYTES`, which Node never delivers more
+ * once it has ended, false when it fails or outlasts
+ * `DISCARD_REFUSED_BODY_DEADLINE_MS`. Only called for a declared length at
+ * most `DISCARD_REFUSED_BODY_UP_TO_BYTES`, which Node never delivers more
  * than.
  */
 function discardBody(req: IncomingMessage): Promise<boolean> {
 	if (req.readableEnded) return Promise.resolve(true);
 	return new Promise((resolve) => {
+		const deadline = setTimeout(() => {
+			cleanup();
+			resolve(false);
+		}, DISCARD_REFUSED_BODY_DEADLINE_MS);
 		const cleanup = () => {
+			clearTimeout(deadline);
 			req.off("data", onData);
 			req.off("end", onEnd);
 			req.off("error", onError);
@@ -61,9 +67,9 @@ const INITIAL_BODY_BUFFER_BYTES = 16 * 1024;
 
 /**
  * The body, or what became of it once it passed `limit`: the rest of it is
- * then read and dropped, holding none of it, until it ends (`drained`) or
- * the whole upload passes `DISCARD_REFUSED_BODY_UP_TO_BYTES`, where reading
- * stops. Only a chunked body can pass `limit`; Node never delivers more than
+ * then read and dropped, holding none of it, until it ends (`drained`), or
+ * until the whole upload passes `DISCARD_REFUSED_BODY_UP_TO_BYTES` or the
+ * read outlasts `DISCARD_REFUSED_BODY_DEADLINE_MS`, where reading stops. Only a chunked body can pass `limit`; Node never delivers more than
  * a declared length.
  * Each fragment is copied into one buffer as it arrives rather than kept:
  * a fragment is a slice that pins the socket read it came from, so keeping
@@ -84,7 +90,9 @@ function readCapped(
 		let size = 0;
 		// Bytes received in all once past `limit`; the body itself is let go.
 		let discarded: number | null = null;
+		let deadline: ReturnType<typeof setTimeout> | undefined;
 		const cleanup = () => {
+			clearTimeout(deadline);
 			req.off("data", onData);
 			req.off("end", onEnd);
 			req.off("error", onError);
@@ -93,6 +101,10 @@ function readCapped(
 			if (discarded === null && size + chunk.length > limit) {
 				discarded = size;
 				body = Buffer.alloc(0);
+				deadline = setTimeout(() => {
+					cleanup();
+					resolve({ overflowed: true, drained: false });
+				}, DISCARD_REFUSED_BODY_DEADLINE_MS);
 			}
 			if (discarded !== null) {
 				discarded += chunk.length;

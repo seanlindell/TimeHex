@@ -3,6 +3,7 @@ import { readBody } from "h3";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	DEFAULT_MAX_BODY_BYTES,
+	DISCARD_REFUSED_BODY_DEADLINE_MS,
 	DISCARD_REFUSED_BODY_UP_TO_BYTES,
 	UNAUTHENTICATED_MAX_BODY_BYTES,
 	maxRequestBodyBytes,
@@ -77,6 +78,33 @@ describe("request body limit", () => {
 		await expect(refusing).rejects.toMatchObject({ statusCode: 413, data: { code: "body_too_large" } });
 		expect(setResponseHeader).not.toHaveBeenCalled();
 		expect(req.listenerCount("data")).toBe(0);
+	});
+
+	it("stops waiting for a stalled refused body at the deadline and closes the connection", async () => {
+		vi.useFakeTimers();
+		try {
+			const declared = requestTo("/api/auth/login", { "content-length": String(2 * 1024 * 1024) });
+			const refusing = bodyLimit(declared.event);
+			declared.req.write(Buffer.alloc(1024));
+			const declaredRefusal = expect(refusing).rejects.toMatchObject({ statusCode: 413 });
+			await vi.advanceTimersByTimeAsync(DISCARD_REFUSED_BODY_DEADLINE_MS);
+			await declaredRefusal;
+			expect(setResponseHeader).toHaveBeenCalledWith(declared.event, "Connection", "close");
+			expect(declared.req.listenerCount("data")).toBe(0);
+
+			const chunked = requestTo("/api/auth/login", { "transfer-encoding": "chunked" });
+			await bodyLimit(chunked.event);
+			const reading = chunked.req[RAW_BODY]!;
+			chunked.req.write(Buffer.alloc(UNAUTHENTICATED_MAX_BODY_BYTES + 1));
+			await vi.advanceTimersByTimeAsync(0);
+			const chunkedRefusal = expect(reading).rejects.toMatchObject({ statusCode: 413 });
+			await vi.advanceTimersByTimeAsync(DISCARD_REFUSED_BODY_DEADLINE_MS);
+			await chunkedRefusal;
+			expect(setResponseHeader).toHaveBeenCalledWith(chunked.event, "Connection", "close");
+			expect(chunked.req.listenerCount("data")).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("closes the connection for a declared body it does not read: past the discard bound, unreadable, or failed", async () => {

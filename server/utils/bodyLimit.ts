@@ -23,11 +23,16 @@ export const UNAUTHENTICATED_MAX_BODY_BYTES = 64 * 1024;
  * a client still uploading, which often loses the 413 (a browser reports a
  * network error instead of "too large"), so a refused body up to this size
  * (declared, or chunked and counted as it arrives) is read and dropped
- * first. That takes no longer than reading a body under the cap could
- * (Node's request timeout bounds both) and holds none of it. Past this the
- * connection is closed rather than read any further.
+ * first, holding none of it. Past this the connection is closed unread.
  */
 export const DISCARD_REFUSED_BODY_UP_TO_BYTES = 8 * 1024 * 1024;
+
+/**
+ * How long that read may take before the 413 goes out anyway and the
+ * connection is closed: a stalled upload must not hold a request the server
+ * has already refused. Ten seconds is 8 MiB at about 6.5 Mbit/s.
+ */
+export const DISCARD_REFUSED_BODY_DEADLINE_MS = 10_000;
 
 export const REQUEST_BODY_LIMITS: ReadonlyArray<{ prefix: string; maxBytes: number }> = [
   { prefix: "/api/auth/", maxBytes: UNAUTHENTICATED_MAX_BODY_BYTES },
