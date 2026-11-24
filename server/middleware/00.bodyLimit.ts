@@ -76,9 +76,11 @@ const INITIAL_BODY_BUFFER_BYTES = 16 * 1024;
  * thousands of tiny ones (a deliberately fragmented upload) would hold far
  * more memory than the cap. This way the memory held is at most `limit`.
  *
- * `expected` is a declared length, already checked against the cap: the
- * buffer is then exactly that size, so a small request holds no more than
- * it sent. Without one, nothing is allocated before the first fragment.
+ * The buffer grows with what has arrived, never ahead of it: a client that
+ * declares a length and then sends a few bytes holds a few kilobytes, not
+ * the length it promised. `expected`, a declared length already checked
+ * against the cap, is a ceiling, so a small request holds no more than it
+ * sent. Nothing is allocated before the first fragment.
  */
 function readCapped(
 	req: IncomingMessage,
@@ -115,10 +117,10 @@ function readCapped(
 				return;
 			}
 			if (size + chunk.length > body.length) {
-				const wanted = body.length === 0 ? (expected ?? INITIAL_BODY_BUFFER_BYTES) : body.length * 2;
+				const wanted = body.length === 0 ? INITIAL_BODY_BUFFER_BYTES : body.length * 2;
 				// Its own memory, not a slice of Node's shared pool for small
 				// buffers, which a small body would otherwise keep alive whole.
-				const grown = Buffer.allocUnsafeSlow(Math.min(limit, Math.max(wanted, size + chunk.length)));
+				const grown = Buffer.allocUnsafeSlow(Math.min(expected ?? limit, Math.max(wanted, size + chunk.length)));
 				body.copy(grown, 0, 0, size);
 				body = grown;
 			}

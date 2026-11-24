@@ -164,6 +164,26 @@ describe("request body limit", () => {
 		expect(body.buffer.byteLength).toBeLessThanOrEqual(7);
 	});
 
+	// A client can declare the cap and then send almost nothing, on as many
+	// connections as it likes: the buffer must follow what arrived.
+	it("grows the buffer with the bytes received, not the length declared", async () => {
+		const allocations = vi.spyOn(Buffer, "allocUnsafeSlow");
+		try {
+			const { event, req } = requestTo("/api/entry/create", { "content-length": String(DEFAULT_MAX_BODY_BYTES) });
+			await bodyLimit(event);
+			const reading = req[RAW_BODY]!;
+			req.write(Buffer.from("{"));
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(allocations.mock.calls.map(([size]) => size)).toEqual([16 * 1024]);
+
+			req.end(Buffer.alloc(DEFAULT_MAX_BODY_BYTES - 1, " "));
+			expect((await reading).length).toBe(DEFAULT_MAX_BODY_BYTES);
+			expect(Math.max(...allocations.mock.calls.map(([size]) => size))).toBe(DEFAULT_MAX_BODY_BYTES);
+		} finally {
+			allocations.mockRestore();
+		}
+	});
+
 	it("leaves an empty declared body to h3, which reads it as no body", async () => {
 		const { event, req } = requestTo("/api/entry/create", { "content-length": "0", "content-type": "application/json" });
 
