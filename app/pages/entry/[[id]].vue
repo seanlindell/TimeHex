@@ -68,6 +68,7 @@ import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
+import { MAX_ENTRY_END_AHEAD_SECONDS, editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -76,7 +77,7 @@ const submitting = ref(false);
 // go back a second page.
 const writing = ref(false);
 
-const { run } = useApi();
+const { run, notifyError } = useApi();
 
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
@@ -111,6 +112,10 @@ const requestedDate = computed(() => (isExistingEntry.value ? null : requestedDa
 
 const { timezone, refresh: refreshTimezone } = useAccountTimezone();
 
+// The times an existing entry was loaded with: the server holds an edit to the
+// entry bounds only when it moves the entry, and so does the form.
+const loadedTimes = ref<{ startTime: number; endTime: number } | null>(null);
+
 const formState = reactive<{
 	id: number | undefined;
 	startTime: number;
@@ -136,7 +141,19 @@ function validate(state: Partial<Schema>): FormError[] {
 	const bucketErrors: FormError[] = !isExistingEntry.value && !state.timeBucketId
 		? [{ name: 'bucket', message: 'Required' }]
 		: [];
-	return validateEntryTimeRange(state, bucketErrors);
+	const errors = validateEntryTimeRange(state, bucketErrors);
+	if (errors.length > 0) return errors;
+
+	const moved = loadedTimes.value == null
+		|| state.startTime !== loadedTimes.value.startTime
+		|| state.endTime !== loadedTimes.value.endTime;
+	const longestAllowed = loadedTimes.value == null
+		? undefined
+		: editableDuration(loadedTimes.value.startTime, loadedTimes.value.endTime);
+	const problem = moved
+		? entryIntervalProblem(state.startTime, state.endTime, Math.floor(Date.now() / 1000), longestAllowed)
+		: null;
+	return problem == null ? [] : [{ name: "endTime", message: problem }];
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -155,13 +172,18 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				},
 			});
 		}
+		// A metadata-only edit sends no times, so it cannot put back times
+		// another tab changed since the form loaded (or be refused for them).
+		// Changing either time sends both, the pair the form validated, rather
+		// than one the server would pair with a stored value nobody checked.
+		const timesChanged = event.data.startTime !== loadedTimes.value?.startTime
+			|| event.data.endTime !== loadedTimes.value?.endTime;
 		return await $fetch<IActionResult<null>>("/api/entry/edit", {
 			method: "POST",
 			body: {
 				id: event.data.id,
 				timeBucketId: event.data.timeBucketId,
-				startTime: event.data.startTime,
-				endTime: event.data.endTime,
+				...(timesChanged ? { startTime: event.data.startTime, endTime: event.data.endTime } : {}),
 				description: event.data.description,
 				newTags: event.data.tags
 			},
@@ -172,6 +194,11 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		await refreshNuxtData();
 		leave();
 		return;
+	}
+	if (response != null) {
+		// A refusal (the entry changed elsewhere, or a bound) keeps the form
+		// open with the reason, rather than doing nothing.
+		notifyError(response.Message || "Please try again.", "Couldn't save entry");
 	}
 	writing.value = false;
 }
@@ -219,6 +246,7 @@ async function load() {
 		formState.id = existingEntry.Id;
 		formState.startTime = existingEntry.StartTime;
 		formState.endTime = existingEntry.EndTime;
+		loadedTimes.value = { startTime: existingEntry.StartTime, endTime: existingEntry.EndTime };
 		formState.description = existingEntry.Description;
 		formState.timeBucketId = existingEntry.TimeBucketId;
 
@@ -276,6 +304,7 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 		now,
 		entries: entries.map((entry) => ({ startTime: entry.StartTime, endTime: entry.EndTime })),
 		runningSince: flow.IsRunning ? flow.StartTime : null,
+		latestEnd: now + MAX_ENTRY_END_AHEAD_SECONDS,
 	});
 }
 

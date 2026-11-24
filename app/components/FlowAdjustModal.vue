@@ -5,7 +5,7 @@
 				<UFormField label="Bucket" size="xl">
 					<USelect v-model="bucketId" :items="buckets" value-key="Id" label-key="Name" size="xl" placeholder="Choose a bucket" class="w-full" />
 				</UFormField>
-				<UFormField label="Start time" size="xl" :error="startInFuture ? 'The start time cannot be in the future.' : undefined">
+				<UFormField label="Start time" size="xl" :error="startError">
 					<InputTimestamp v-model="startTime" />
 				</UFormField>
 				<UFormField label="Description" size="xl">
@@ -28,6 +28,7 @@
 
 <script lang="ts" setup>
 import type { Tag } from "~~/shared/types/service/Tag";
+import { isFlowStartAllowed } from "~~/shared/utils/entryBounds";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
@@ -73,7 +74,16 @@ watch(open, (isOpen) => {
 const now = useNowSeconds(open);
 
 const startInFuture = computed(() => startTime.value > now.value);
-const canSave = computed(() => bucketId.value != null && !startInFuture.value);
+// The server bounds a new start (`isFlowStartAllowed`); the stored one, sent
+// back unchanged, is accepted however long the timer has run.
+const startTooEarly = computed(() =>
+	startTime.value !== props.flow.StartTime && !isFlowStartAllowed(startTime.value, now.value));
+const startError = computed(() => {
+	if (startInFuture.value) return "The start time cannot be in the future.";
+	if (startTooEarly.value) return "The start time cannot be more than 31 days ago.";
+	return undefined;
+});
+const canSave = computed(() => bucketId.value != null && !startInFuture.value && !startTooEarly.value);
 
 // True only when the selection differs from the flow's tags as a set, so a
 // reorder or an unchanged selection sends no `newTags` and the server leaves

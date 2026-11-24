@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { sql } from "drizzle-orm";
 import { countRows } from "../helpers/database";
@@ -380,6 +380,126 @@ describe("EntryService", () => {
 	});
 
 	describe("editEntry", () => {
+		// A timer is banked whole however long it ran, so an entry can be longer
+		// than the 31-day cap; an edit may move or shorten it, never lengthen it.
+		// That allowance comes from the entry as read, so two edits racing must
+		// not let the second lengthen what the first shortened.
+		it("refuses an over-cap edit once a concurrent edit has shortened the entry", async () => {
+			const day = 24 * 3600;
+			const now = Math.floor(Date.now() / 1000);
+			const start = now - 61 * day;
+			const entryId = await createEntry(user.id, { bucketId, startTime: start, endTime: now - day });
+
+			// Pause the first edit (to 50 days) right after it has read the entry.
+			let markRead!: () => void;
+			let release!: () => void;
+			const read = { promise: new Promise<void>((done) => (markRead = done)), resolve: () => markRead() };
+			const proceed = { promise: new Promise<void>((done) => (release = done)), resolve: () => release() };
+			const getEntry = entryRepository.getEntryByIdUnscoped.bind(entryRepository);
+			vi.spyOn(entryRepository, "getEntryByIdUnscoped").mockImplementationOnce(async (id) => {
+				const row = await getEntry(id);
+				read.resolve();
+				await proceed.promise;
+				return row;
+			});
+
+			try {
+				const lengthening = entryService.editEntry(user.id, { id: entryId, startTime: start + 10 * day, newTags: [] });
+				await read.promise;
+				// The second edit shortens it to 40 days and commits first.
+				expect(await entryService.editEntry(user.id, { id: entryId, startTime: start + 20 * day, newTags: [] })).toBe(true);
+				proceed.resolve();
+
+				expect(await lengthening).toBe(false);
+			} finally {
+				proceed.resolve();
+				vi.restoreAllMocks();
+			}
+
+			expect((await entryRepository.getEntryById(entryId, user.id))?.start_time).toBe(start + 20 * day);
+		});
+
+		it("does not let a description edit put back times a concurrent edit corrected", async () => {
+			const day = 24 * 3600;
+			const now = Math.floor(Date.now() / 1000);
+			const start = now - 61 * day;
+			const entryId = await createEntry(user.id, { bucketId, startTime: start, endTime: now - day });
+
+			let markRead!: () => void;
+			let release!: () => void;
+			const read = new Promise<void>((done) => (markRead = done));
+			const proceed = new Promise<void>((done) => (release = done));
+			const getEntry = entryRepository.getEntryByIdUnscoped.bind(entryRepository);
+			vi.spyOn(entryRepository, "getEntryByIdUnscoped").mockImplementationOnce(async (id) => {
+				const row = await getEntry(id);
+				markRead();
+				await proceed;
+				return row;
+			});
+
+			try {
+				// A rename reads the 60-day entry...
+				const renaming = entryService.editEntry(user.id, { id: entryId, description: "renamed", newTags: [] });
+				await read;
+				// ...while another edit shortens it to an hour, and commits.
+				expect(await entryService.editEntry(user.id, { id: entryId, startTime: now - day - 3600, newTags: [] })).toBe(true);
+				release();
+
+				expect(await renaming).toBe(true);
+			} finally {
+				release();
+				vi.restoreAllMocks();
+			}
+
+			const stored = await entryRepository.getEntryById(entryId, user.id);
+			expect(stored?.description).toBe("renamed");
+			expect(stored?.start_time).toBe(now - day - 3600);
+		});
+
+		it("hands back the times the row holds after an update that leaves them out", async () => {
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
+
+			const stored = await entryRepository.updateEntry(entryId, { description: "renamed", time_bucket_id: bucketId });
+
+			// What the post-commit refresh uses, even when this edit never read them.
+			expect(stored).toEqual({ start_time: 1_700_000_000, end_time: 1_700_003_600 });
+		});
+
+		// Two moves of the same entry: the one that read the old times must not
+		// overwrite the other, or the days it refreshes would miss the
+		// interval it replaced, which keeps counting an entry no longer there.
+		it("refuses a move that read times another move has replaced", async () => {
+			const day = 24 * 3600;
+			const now = Math.floor(Date.now() / 1000);
+			const entryId = await createEntry(user.id, { bucketId, startTime: now - 3 * day, endTime: now - 3 * day + 3600 });
+
+			let markRead!: () => void;
+			let release!: () => void;
+			const read = new Promise<void>((done) => (markRead = done));
+			const proceed = new Promise<void>((done) => (release = done));
+			const getEntry = entryRepository.getEntryByIdUnscoped.bind(entryRepository);
+			vi.spyOn(entryRepository, "getEntryByIdUnscoped").mockImplementationOnce(async (id) => {
+				const row = await getEntry(id);
+				markRead();
+				await proceed;
+				return row;
+			});
+
+			try {
+				const toDayC = entryService.editEntry(user.id, { id: entryId, startTime: now - day, endTime: now - day + 3600, newTags: [] });
+				await read;
+				expect(await entryService.editEntry(user.id, { id: entryId, startTime: now - 2 * day, endTime: now - 2 * day + 3600, newTags: [] })).toBe(true);
+				release();
+
+				expect(await toDayC).toBe(false);
+			} finally {
+				release();
+				vi.restoreAllMocks();
+			}
+
+			expect((await entryRepository.getEntryById(entryId, user.id))?.start_time).toBe(now - 2 * day);
+		});
+
 		it("refuses an interval that a create would have refused, and writes nothing", async () => {
 			// `createEntry` requires `start < end`; an edit has to hold to the
 			// same rule, or the impossible interval gets in through the side

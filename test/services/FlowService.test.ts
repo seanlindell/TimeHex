@@ -8,6 +8,7 @@ import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces
 import type { Flow } from "~~/shared/types/repository/Flow";
 import type { Bucket } from "~~/shared/types/repository/Bucket";
 import type { Tag as RepositoryTag } from "~~/shared/types/repository/Tag";
+import { MAX_ENTRY_DURATION_SECONDS } from "~~/shared/utils/entryBounds";
 
 describe("FlowService", () => {
 	let flowRepository: IFlowRepository;
@@ -127,16 +128,22 @@ describe("FlowService", () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 			vi.mocked(flowRepository.createFlow).mockResolvedValue(77);
 
-			const result = await service.newFlow(7, { timeBucketId: 10, description: "d", startTime: 2000, newTags: [9] });
+			const result = await service.newFlow(7, { timeBucketId: 10, description: "d", startTime: NOW_S - 2000, newTags: [9] });
 
 			expect(result).toBe(true);
 			expect(flowRepository.createFlow).toHaveBeenCalledWith({
 				user_id: 7,
 				time_bucket_id: 10,
 				description: "d",
-				start_time: 2000,
+				start_time: NOW_S - 2000,
 			});
 			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(77, [9]);
+		});
+
+		it("refuses a start further back than an entry may last, or before 2000", async () => {
+			expect(await service.newFlow(7, { timeBucketId: 10, startTime: NOW_S - MAX_ENTRY_DURATION_SECONDS - 1 })).toBe(false);
+			expect(await service.newFlow(7, { timeBucketId: 10, startTime: 0 })).toBe(false);
+			expect(await service.newFlow(7, { timeBucketId: 10, startTime: NOW_S - MAX_ENTRY_DURATION_SECONDS })).toBe(true);
 		});
 
 		it("closes the running flow into an entry before starting the new one", async () => {
@@ -276,13 +283,41 @@ describe("FlowService", () => {
 			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(5, [9]);
 		});
 
+		// Hackathon security review S4: a flow backdated to 1970 banked a
+		// 56-year entry on stop, and every later edit or split of it refreshed
+		// each of its days.
+		it("refuses a start further back than an entry may last", async () => {
+			expect(await service.replaceFlow(7, { timeBucketId: 10, startTime: NOW_S - MAX_ENTRY_DURATION_SECONDS - 1 })).toBe(false);
+			expect(await service.replaceFlow(7, { timeBucketId: 10, startTime: 0 })).toBe(false);
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
+		});
+
+		// The adjust form resends the start it loaded. A timer left running past
+		// the cap must still take a description, bucket or tag change.
+		it("keeps an unchanged start on a timer running longer than an entry may last", async () => {
+			const longAgo = NOW_S - MAX_ENTRY_DURATION_SECONDS - 3600;
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 5, start_time: longAgo }));
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+
+			expect(await service.replaceFlow(7, { timeBucketId: 10, description: "renamed", startTime: longAgo })).toBe(true);
+			expect(flowRepository.updateCurrentFlow).toHaveBeenCalledWith(7, { description: "renamed", time_bucket_id: 10 });
+		});
+
+		it("still refuses moving such a timer's start", async () => {
+			const longAgo = NOW_S - MAX_ENTRY_DURATION_SECONDS - 3600;
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 5, start_time: longAgo }));
+
+			expect(await service.replaceFlow(7, { timeBucketId: 10, startTime: longAgo - 60 })).toBe(false);
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
+		});
+
 		it("clears the tags when an empty list is given, with or without a start time", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
 			// A non-empty existing set, so the empty list has something to clear.
 			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 5, tag_id: 3 }]);
 
 			await service.replaceFlow(7, { timeBucketId: 10, newTags: [] });
-			await service.replaceFlow(7, { timeBucketId: 10, startTime: 3000, newTags: [] });
+			await service.replaceFlow(7, { timeBucketId: 10, startTime: NOW_S - 3000, newTags: [] });
 
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledTimes(2);
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(5);
@@ -292,7 +327,7 @@ describe("FlowService", () => {
 		it("leaves the tags alone when new tags are omitted", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
 
-			await service.replaceFlow(7, { timeBucketId: 10, startTime: 3000 });
+			await service.replaceFlow(7, { timeBucketId: 10, startTime: NOW_S - 3000 });
 
 			expect(tagRepository.getFlowTagsByFlowId).not.toHaveBeenCalled();
 			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();

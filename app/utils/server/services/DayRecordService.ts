@@ -19,6 +19,12 @@ interface DayRecordServiceDependencies {
 
 type CalculatedDayRecord = CalculatedDayPercentage;
 
+/**
+ * The most days `getDayRecordsForRange` answers for. The month grid asks for
+ * 42 (six weeks); 62 leaves room for any two-month view.
+ */
+export const MAX_RECORD_RANGE_DAYS = 62;
+
 export class DayRecordService implements IDayRecordService {
 
     private percentageService: IPercentageService;
@@ -42,6 +48,16 @@ export class DayRecordService implements IDayRecordService {
     }
 
     async getDayRecordsForRange(userId: number, startDate: string, endDate: string): Promise<dayRecordType[]> {
+        // Each day costs at least one query and may cost a recompute, so the
+        // range is bounded (hackathon security review S4): a 200-year range
+        // used to be 73,000 reads in one request. Out of bounds answers like
+        // an invalid date already does, with no records.
+        const days = DateTime.fromISO(endDate, { zone: "utc" })
+            .diff(DateTime.fromISO(startDate, { zone: "utc" }), "days").days + 1;
+        if (!Number.isFinite(days) || days < 1 || days > MAX_RECORD_RANGE_DAYS) {
+            return [];
+        }
+
         const startTimezones = await this.timezoneService.getTimezonesForDay(userId, startDate);
         const dayZone = startTimezones.StartTimeZoneName;
 
@@ -66,6 +82,10 @@ export class DayRecordService implements IDayRecordService {
         }
 
         return dayRecords;
+    }
+
+    async invalidateDayRecords(userId: number, fromDate: string, toDate: string): Promise<void> {
+        await this.dayRecordRepository.deleteDayRecordsBetween(userId, fromDate, toDate);
     }
 
     private async resolveDayRecord(

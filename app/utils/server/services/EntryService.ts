@@ -15,6 +15,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import getDaysAcrossTimezones from "../../getPotentiallyAffectedDays";
+import { MAX_ENTRY_DURATION_SECONDS, editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 interface EntryServiceDependencies {
   entryRepository: IEntryRepository;
@@ -23,6 +24,18 @@ interface EntryServiceDependencies {
   settingsRepository: ISettingsRepository;
   dayRecordService: IDayRecordService;
   transactionManager: ITransactionManager;
+}
+
+/**
+ * The first and last calendar dates (ISO) an interval touches in any zone:
+ * the start's date at UTC-12 through the end's at UTC+14, the same span
+ * `getDaysAcrossTimezones` walks day by day.
+ */
+function datesAcrossTimezones(startEpoch: number, endEpoch: number): { fromDate: string; toDate: string } {
+    return {
+        fromDate: DateTime.fromSeconds(startEpoch, { zone: "UTC-12" }).toISODate()!,
+        toDate: DateTime.fromSeconds(endEpoch, { zone: "UTC+14" }).toISODate()!,
+    };
 }
 
 export class EntryService implements IEntryService {
@@ -205,7 +218,9 @@ export class EntryService implements IEntryService {
     }
 
     async createEntry(userId: number, input: CreateEntryInput): Promise<number | null> {
-        if (!(input.startTime < input.endTime)) return null;
+        // Ordered, and bounded in time and length (`shared/utils/entryBounds`):
+        // the day-record refresh below walks every day the entry touches.
+        if (entryIntervalProblem(input.startTime, input.endTime, Math.floor(Date.now() / 1000)) != null) return null;
 
         // Deleted buckets are intentionally allowed (matching entry edit); only ownership is enforced.
         const bucket = await this.bucketRepository.getBucketById(input.timeBucketId, userId);
@@ -253,6 +268,20 @@ export class EntryService implements IEntryService {
         const resolvedEndTime = input.endTime ?? entry.end_time;
         if (!(resolvedStartTime < resolvedEndTime)) return false;
 
+        // The time bounds `createEntry` enforces, when this edit moves the
+        // entry. An edit that keeps its times (say, of the description) still
+        // works on an entry stored before the bounds existed, and one already
+        // longer than the cap, such as a long forgotten timer, may still be
+        // moved or shortened, just not lengthened (`editableDuration`).
+        const timesChanged = resolvedStartTime !== entry.start_time || resolvedEndTime !== entry.end_time;
+        const longestAllowed = editableDuration(entry.start_time, entry.end_time);
+        if (
+            timesChanged
+            && entryIntervalProblem(resolvedStartTime, resolvedEndTime, Math.floor(Date.now() / 1000), longestAllowed) != null
+        ) {
+            return false;
+        }
+
         if (input.newTags.length !== databaseTags.length) return false;
 
         if (input.timeBucketId != null) {
@@ -260,24 +289,65 @@ export class EntryService implements IEntryService {
             if (bucket == null) return false;
         }
 
-        await this.transactionManager.run(async () => {
-            await this.entryRepository.updateEntry(input.id, {
+        // An edit that moves the entry goes through only while it still has
+        // the times this one read and checked. Another edit may have moved or
+        // shortened it since: an over-cap length allowance would then be
+        // stale, an omitted time would pair with a value nobody validated, and
+        // the days refreshed below would miss the interval actually replaced.
+        // A refused edit is retried by the client against the fresh times.
+        const expectedTimes = timesChanged ? { start_time: entry.start_time, end_time: entry.end_time } : undefined;
+
+        const written = await this.transactionManager.run(async () => {
+            // Times this edit does not change are left out of the write, so a
+            // description or bucket edit cannot put back the times it read over
+            // a correction committed since (an over-long entry shortened, say).
+            const updated = await this.entryRepository.updateEntry(input.id, {
                 description: input.description ?? entry.description,
-                start_time: resolvedStartTime,
-                end_time: resolvedEndTime,
                 time_bucket_id: input.timeBucketId ?? entry.time_bucket_id,
-            });
+                ...(timesChanged ? { start_time: resolvedStartTime, end_time: resolvedEndTime } : {}),
+            }, expectedTimes);
+            if (expectedTimes !== undefined && updated == null) return null;
 
             await this.tagRepository.deleteEntryTagsByEntryId(input.id);
 
             if (input.newTags.length > 0) {
                 await this.tagRepository.createEntryTags(input.id, input.newTags);
             }
+            return { stored: updated };
         });
+        if (written == null) return false;
 
-        const affectedDays = getDaysAcrossTimezones(entry.start_time, entry.end_time);
-        for (const day of affectedDays) {
-            await this.dayRecordService.getDayRecord(userId, day, true);
+        // Bring the days of the interval the entry was read with and of the
+        // one it holds now up to date. They differ when this edit moved it,
+        // and also when it left the times out while another edit moved it in
+        // between: the bucket or tags written here count on the days the entry
+        // is now on.
+        const intervals = [{ start_time: entry.start_time, end_time: entry.end_time }];
+        if (written.stored != null) intervals.push(written.stored);
+
+        // An entry longer than the cap predates the bounds (a long forgotten
+        // timer, say) and can span years. Recomputing every one of its days,
+        // twice when it moves, could outlast the request after the edit has
+        // committed, so its cached days are dropped in bulk instead, and each
+        // is rebuilt when next read.
+        if (intervals.some((interval) => interval.end_time - interval.start_time > MAX_ENTRY_DURATION_SECONDS)) {
+            for (const interval of intervals) {
+                const { fromDate, toDate } = datesAcrossTimezones(interval.start_time, interval.end_time);
+                await this.dayRecordService.invalidateDayRecords(userId, fromDate, toDate);
+            }
+            return true;
+        }
+
+        // Within the cap it is a few dozen days at most, recomputed now so the
+        // next read is served from the cache.
+        const refreshed = new Set<string>();
+        for (const interval of intervals) {
+            for (const day of getDaysAcrossTimezones(interval.start_time, interval.end_time)) {
+                const key = day.toISODate() ?? String(day.toMillis());
+                if (refreshed.has(key)) continue;
+                refreshed.add(key);
+                await this.dayRecordService.getDayRecord(userId, day, true);
+            }
         }
 
         return true;

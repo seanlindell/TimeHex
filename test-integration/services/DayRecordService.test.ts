@@ -3,7 +3,7 @@ import { DateTime } from "luxon";
 import { sql } from "drizzle-orm";
 import { countRows, query } from "../helpers/database";
 import { resolve } from "../helpers/container";
-import { createBucket, createEntry, createGoal, createUser, type TestUser } from "../helpers/factories";
+import { createBucket, createDayRecord, createEntry, createGoal, createUser, type TestUser } from "../helpers/factories";
 
 /**
  * The day-record cache, which is a derived table rather than a source of truth.
@@ -92,6 +92,39 @@ describe("DayRecordService", () => {
 				sql`SELECT COUNT(*) AS count FROM day_record_goal_instances WHERE day_record_id IN (SELECT id FROM day_records WHERE user_id = ${user.id})`,
 			),
 		).toBe(1);
+	});
+
+	// The bulk path for a write spanning more days than are worth recomputing
+	// inline (moving a years-long legacy entry): one statement, inclusive
+	// bounds, goal instances with their rows, and nobody else's cache.
+	it("drops the cached days in a range, with their goal instances, and recomputes them when read", async () => {
+		const other = await createUser({ timezone: ZONE });
+		await createDayRecord(user.id, { date: "2023-11-12", goalId });
+		await createDayRecord(user.id, { date: "2023-11-13", goalId });
+		await createDayRecord(user.id, { date: "2023-11-14", goalId, percentage: "12.34" });
+		await createDayRecord(user.id, { date: "2023-11-15", goalId });
+		await createDayRecord(other.id, { date: "2023-11-13", goalId: await createGoal(other.id, { bucketIds: [await createBucket(other.id)] }) });
+
+		await dayRecordService.invalidateDayRecords(user.id, "2023-11-13", "2023-11-14");
+
+		const dates = await query<{ date: string }>(
+			sql`SELECT to_char(date, 'YYYY-MM-DD') AS date FROM day_records WHERE user_id = ${user.id} ORDER BY date`,
+		);
+		expect(dates.map((row) => row.date)).toEqual(["2023-11-12", "2023-11-15"]);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${other.id}`)).toBe(1);
+		expect(
+			await countRows(sql`SELECT COUNT(*) AS count FROM day_record_goal_instances WHERE day_record_id NOT IN (SELECT id FROM day_records)`),
+		).toBe(0);
+		expect(
+			await countRows(
+				sql`SELECT COUNT(*) AS count FROM day_record_goal_instances WHERE day_record_id IN (SELECT id FROM day_records WHERE user_id = ${user.id})`,
+			),
+		).toBe(2);
+
+		// Missing, so recomputed from the entry rather than the doctored 12.34.
+		const record = await dayRecordService.getDayRecord(user.id, day(ENTRY_DATE));
+		expect(record.totalPercentage).not.toBeCloseTo(12.34, 2);
+		expect(await cachedRow(ENTRY_DATE)).not.toBeNull();
 	});
 
 	it("serves a cached zero from the cache, because zero is not missing", async () => {

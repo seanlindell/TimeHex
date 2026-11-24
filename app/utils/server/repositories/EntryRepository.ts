@@ -237,14 +237,19 @@ export class EntryRepository implements IEntryRepository {
 
     async updateEntry(
         entryId: number,
-        fields: Pick<Entry, "description" | "start_time" | "end_time" | "time_bucket_id">,
-    ): Promise<boolean> {
-        await getDb()
+        fields: Pick<Entry, "description" | "time_bucket_id"> & Partial<Pick<Entry, "start_time" | "end_time">>,
+        expected?: Pick<Entry, "start_time" | "end_time">,
+    ): Promise<Pick<Entry, "start_time" | "end_time"> | null> {
+        const timesUnchanged = expected === undefined
+            ? []
+            : [eq(timeEntries.start_time, expected.start_time), eq(timeEntries.end_time, expected.end_time)];
+        const updated = await getDb()
             .update(timeEntries)
             .set(fields)
-            .where(eq(timeEntries.id, entryId));
+            .where(and(eq(timeEntries.id, entryId), ...timesUnchanged))
+            .returning({ start_time: timeEntries.start_time, end_time: timeEntries.end_time });
 
-        return true;
+        return updated[0] ?? null;
     }
 
     async deleteEntryById(entryId: number, userId: number): Promise<boolean> {

@@ -37,4 +37,7 @@ export interface IDayRecordRepository {
     deleteDayRecordGoalInstancesByUserId(userId: number): Promise<boolean>;
 
     deleteDayRecordsByUserId(userId: number): Promise<boolean>;
+
+    /** Deletes the account's cached days from `fromDate` through `toDate` (ISO dates, inclusive), goal instances first. */
+    deleteDayRecordsBetween(userId: number, fromDate: string, toDate: string): Promise<void>;
 }

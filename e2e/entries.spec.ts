@@ -36,7 +36,13 @@ test.describe("manual entries and the entry query", () => {
 		await expect(page.getByText("Edit Entry")).toBeVisible();
 		await expect(page.getByLabel("Description")).toHaveValue(description);
 		await page.getByLabel("Description").fill(`${description} edited`);
+		// A description-only edit leaves the times out, so it cannot put back
+		// times another tab changed since the form loaded.
+		const editRequest = page.waitForRequest((request) => request.url().endsWith("/api/entry/edit"));
 		await page.getByRole("button", { name: "Save" }).click();
+		const sent = (await editRequest).postDataJSON() as Record<string, unknown>;
+		expect(sent).not.toHaveProperty("startTime");
+		expect(sent).not.toHaveProperty("endTime");
 
 		await page.waitForURL("**/entryquery");
 		await page.getByLabel("Description").fill(`${description} edited`);

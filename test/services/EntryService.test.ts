@@ -18,6 +18,11 @@ import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { Entry as RepositoryEntry } from "~~/shared/types/repository/Entry";
 import type { Settings } from "~~/shared/types/repository/Settings";
+import {
+	EARLIEST_ENTRY_TIME,
+	MAX_ENTRY_DURATION_SECONDS,
+	MAX_ENTRY_END_AHEAD_SECONDS,
+} from "~~/shared/utils/entryBounds";
 
 const ZONE = "America/New_York";
 
@@ -31,6 +36,8 @@ describe("EntryService", () => {
 	let service: EntryService;
 
 	const NOW_MS = Date.parse("2026-06-13T17:00:00.000Z");
+	/** An entry time a few hours before now, inside the entry bounds. */
+	const T0 = Math.floor(NOW_MS / 1000) - 4 * 3600;
 
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -328,7 +335,7 @@ describe("EntryService", () => {
 	});
 
 	describe("createEntry", () => {
-		const baseInput = { timeBucketId: 5, startTime: 500, endTime: 600, description: "manual", newTags: [9] };
+		const baseInput = { timeBucketId: 5, startTime: T0, endTime: T0 + 100, description: "manual", newTags: [9] };
 		const bucket = { id: 5, name: "Work", code: "WRK", color: "#00FF00", user_id: 7, deleted: false };
 
 		beforeEach(() => {
@@ -338,8 +345,31 @@ describe("EntryService", () => {
 		});
 
 		it("returns null when the start time is not before the end time", async () => {
-			expect(await service.createEntry(7, { ...baseInput, startTime: 600, endTime: 600 })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, startTime: T0 + 100, endTime: T0 + 100 })).toBeNull();
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
+		// Hackathon security review S4: an entry from 1970 to 2100 forced about
+		// 47,000 day-record recomputes inside one request, and an end near
+		// Luxon's maximum first built an array of ~10^8 dates.
+		it("refuses an entry outside the time bounds before any work", async () => {
+			const now = Math.floor(NOW_MS / 1000);
+			const endOf2100 = Date.parse("2100-12-31T00:00:00Z") / 1000;
+
+			expect(await service.createEntry(7, { ...baseInput, startTime: 0, endTime: endOf2100 })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, startTime: EARLIEST_ENTRY_TIME - 100, endTime: EARLIEST_ENTRY_TIME + 100 })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, startTime: now, endTime: now + MAX_ENTRY_END_AHEAD_SECONDS + 1 })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, startTime: T0 - MAX_ENTRY_DURATION_SECONDS - 1, endTime: T0 })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, startTime: Number.NaN, endTime: T0 })).toBeNull();
+
+			expect(bucketRepository.getBucketById).not.toHaveBeenCalled();
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
+		});
+
+		it("accepts an entry exactly as long as the bound allows", async () => {
+			expect(await service.createEntry(7, { ...baseInput, startTime: T0 - MAX_ENTRY_DURATION_SECONDS, endTime: T0 })).toBe(42);
+			expect(vi.mocked(dayRecordService.getDayRecord).mock.calls.length).toBeLessThanOrEqual(34);
 		});
 
 		it("returns null when the bucket does not belong to the user", async () => {
@@ -365,8 +395,8 @@ describe("EntryService", () => {
 				user_id: 7,
 				time_bucket_id: 5,
 				description: "manual",
-				start_time: 500,
-				end_time: 600,
+				start_time: T0,
+				end_time: T0 + 100,
 			});
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(42, [9]);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
@@ -387,20 +417,136 @@ describe("EntryService", () => {
 				user_id: 7,
 				time_bucket_id: 5,
 				description: null,
-				start_time: 500,
-				end_time: 600,
+				start_time: T0,
+				end_time: T0 + 100,
 			});
 			expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
 		});
 	});
 
 	describe("editEntry", () => {
-		const baseInput = { id: 1, description: "new", timeBucketId: 11, startTime: 500, endTime: 600, newTags: [9] };
+		const baseInput = { id: 1, description: "new", timeBucketId: 11, startTime: T0, endTime: T0 + 100, newTags: [9] };
 
 		beforeEach(() => {
 			// Bucket ownership passes by default; individual tests override to exercise rejection.
 			vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) =>
 				({ id: bucketId, name: "Work", code: "WRK", color: "#0f0", user_id: 7, deleted: false }));
+			// The row is found as it was read, unless a test says otherwise, and
+			// holds the times written (or, when left out, the ones it had).
+			vi.mocked(entryRepository.updateEntry).mockImplementation(async (_id, fields, expected) =>
+				fields.start_time != null && fields.end_time != null
+					? { start_time: fields.start_time, end_time: fields.end_time }
+					: expected ?? { start_time: 0, end_time: 100 });
+		});
+
+		it("refuses an edit that moves the entry outside the time bounds", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+
+			expect(await service.editEntry(7, { id: 1, endTime: T0 + MAX_ENTRY_DURATION_SECONDS + 1, newTags: [] })).toBe(false);
+			expect(await service.editEntry(7, { id: 1, startTime: 0, newTags: [] })).toBe(false);
+			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
+		});
+
+		// A timer left running is banked whole when it stops, so entries longer
+		// than the cap exist. Their times can still be corrected, as long as the
+		// entry does not get longer.
+		it("lets an entry already longer than the cap be moved or shortened, but not lengthened", async () => {
+			const start = T0 - 40 * 86400;
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: start, end_time: T0 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+
+			expect(await service.editEntry(7, { id: 1, startTime: start + 86400, newTags: [] })).toBe(true);
+			expect(await service.editEntry(7, { id: 1, startTime: start - 3600, endTime: T0 - 3600, newTags: [] })).toBe(true);
+			expect(await service.editEntry(7, { id: 1, startTime: start - 60, newTags: [] })).toBe(false);
+			expect(entryRepository.updateEntry).toHaveBeenCalledTimes(2);
+		});
+
+		// Lengthening past the cap is allowed only because the entry was that
+		// long when read; a concurrent edit may have shortened it since.
+		it("refuses an over-cap edit when the entry no longer has the times it was checked against", async () => {
+			const start = T0 - 40 * 86400;
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: start, end_time: T0 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+			vi.mocked(entryRepository.updateEntry).mockResolvedValue(null);
+
+			expect(await service.editEntry(7, { id: 1, startTime: start + 86400, newTags: [] })).toBe(false);
+			expect(entryRepository.updateEntry).toHaveBeenCalledWith(
+				1,
+				expect.objectContaining({ start_time: start + 86400, end_time: T0 }),
+				{ start_time: start, end_time: T0 },
+			);
+			expect(tagRepository.deleteEntryTagsByEntryId).not.toHaveBeenCalled();
+		});
+
+		// A legacy entry can span years; recomputing each of its days, in both
+		// intervals, could outlast the request after the edit has committed.
+		it("drops the cached days of an over-cap entry in bulk rather than recomputing each", async () => {
+			const day = 86400;
+			const start = T0 - 400 * day;
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: start, end_time: T0 - 300 * day }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+			vi.mocked(entryRepository.updateEntry).mockResolvedValue({ start_time: start + 200 * day, end_time: T0 - 100 * day });
+
+			expect(await service.editEntry(7, { id: 1, startTime: start + 200 * day, endTime: T0 - 100 * day, newTags: [] })).toBe(true);
+
+			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
+			const date = (epoch: number, zone: string) => DateTime.fromSeconds(epoch, { zone }).toISODate();
+			expect(vi.mocked(dayRecordService.invalidateDayRecords).mock.calls).toEqual([
+				[7, date(start, "UTC-12"), date(T0 - 300 * day, "UTC+14")],
+				[7, date(start + 200 * day, "UTC-12"), date(T0 - 100 * day, "UTC+14")],
+			]);
+		});
+
+		it("still recomputes the days of an entry within the cap as part of the edit", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+
+			expect(await service.editEntry(7, { id: 1, startTime: T0 + 10, endTime: T0 + 200, newTags: [] })).toBe(true);
+
+			expect(dayRecordService.getDayRecord).toHaveBeenCalled();
+			expect(dayRecordService.invalidateDayRecords).not.toHaveBeenCalled();
+		});
+
+		// A bucket edit leaves the times out; if another edit moved the entry
+		// in between, the bucket now counts on the days it was moved to.
+		it("refreshes the days the entry holds after the write, not only those it was read with", async () => {
+			const day = 86400;
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+			vi.mocked(entryRepository.updateEntry).mockResolvedValue({ start_time: T0 - 5 * day, end_time: T0 - 5 * day + 100 });
+
+			expect(await service.editEntry(7, { id: 1, timeBucketId: 11, newTags: [] })).toBe(true);
+
+			const refreshedDays = vi.mocked(dayRecordService.getDayRecord).mock.calls.map(([, date]) => date.toISODate());
+			expect(refreshedDays).toEqual(expect.arrayContaining([
+				DateTime.fromSeconds(T0, { zone: "utc" }).toISODate(),
+				DateTime.fromSeconds(T0 - 5 * day, { zone: "utc" }).toISODate(),
+			]));
+			expect(new Set(refreshedDays).size).toBe(refreshedDays.length);
+		});
+
+		// Another edit may have moved the entry since it was read: the write
+		// goes through only over the times this edit checked.
+		it("refuses a move when the entry no longer has the times it was read with", async () => {
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+			vi.mocked(entryRepository.updateEntry).mockResolvedValue(null);
+
+			expect(await service.editEntry(7, { id: 1, startTime: T0 + 10, endTime: T0 + 200, newTags: [] })).toBe(false);
+			expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, expect.anything(), { start_time: T0, end_time: T0 + 100 });
+			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
+		});
+
+		it("still edits the description of an entry stored before the bounds existed", async () => {
+			// A 40-day banked timer from 1999: out of bounds, but its times stay put.
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(
+				repoEntry({ start_time: EARLIEST_ENTRY_TIME - 40 * 86400, end_time: EARLIEST_ENTRY_TIME }),
+			);
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+
+			expect(await service.editEntry(7, { id: 1, description: "renamed", newTags: [] })).toBe(true);
+			expect(entryRepository.updateEntry).toHaveBeenCalledTimes(1);
 		});
 
 		it("returns false when the bucket does not belong to the user", async () => {
@@ -441,8 +587,8 @@ describe("EntryService", () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
 
-			expect(await service.editEntry(7, { ...baseInput, startTime: 600, endTime: 500 })).toBe(false);
-			expect(await service.editEntry(7, { ...baseInput, startTime: 600, endTime: 600 })).toBe(false);
+			expect(await service.editEntry(7, { ...baseInput, startTime: T0 + 100, endTime: T0 })).toBe(false);
+			expect(await service.editEntry(7, { ...baseInput, startTime: T0 + 100, endTime: T0 + 100 })).toBe(false);
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
 			expect(transactionManager.run).not.toHaveBeenCalled();
 		});
@@ -467,10 +613,10 @@ describe("EntryService", () => {
 			expect(result).toBe(true);
 			expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, {
 				description: "new",
-				start_time: 500,
-				end_time: 600,
+				start_time: T0,
+				end_time: T0 + 100,
 				time_bucket_id: 11,
-			});
+			}, { start_time: 0, end_time: 100 });
 			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(1, [9]);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
@@ -488,12 +634,11 @@ describe("EntryService", () => {
 			const result = await service.editEntry(7, { id: 1, newTags: [] });
 
 			expect(result).toBe(true);
+			// Unchanged times are left out, so the write cannot put back stale ones.
 			expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, {
 				description: "old",
-				start_time: 0,
-				end_time: 100,
 				time_bucket_id: 5,
-			});
+			}, undefined);
 			expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
 		});
 	});

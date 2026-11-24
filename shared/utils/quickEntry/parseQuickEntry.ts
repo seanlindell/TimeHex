@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { EARLIEST_ENTRY_TIME, MAX_ENTRY_DURATION_SECONDS } from "../entryBounds";
 import type {
 	QuickCatalogItem,
 	QuickEntryContext,
@@ -46,17 +47,14 @@ function tokenize(text: string): Token[] {
 const lower = (value: string) => value.toLocaleLowerCase("en-US");
 
 /**
- * The longest entry Quick entry logs: 31 days, the cap the entry API is to
- * enforce too (hackathon security review S4). A longer span is a typo, and
- * every day an entry covers is recomputed when it is saved.
+ * The longest entry Quick entry logs and the earliest start it accepts: the
+ * entry API's own bounds (`entryBounds.ts`), checked here so the refusal reads
+ * in Quick entry's terms. Luxon accepts years PostgreSQL's `date` does not,
+ * such as year zero. Quick entry refuses any end in the future, so the API's
+ * seven days ahead never comes up.
  */
-export const QUICK_MAX_ENTRY_SECONDS = 31 * 24 * 60 * 60;
-/**
- * 2000-01-01T00:00:00Z: the earliest start Quick entry logs, the floor the
- * entry API is to enforce too (S4). Luxon accepts years PostgreSQL's `date`
- * does not, such as year zero.
- */
-export const QUICK_EARLIEST_ENTRY_TIME = 946_684_800;
+export const QUICK_MAX_ENTRY_SECONDS = MAX_ENTRY_DURATION_SECONDS;
+export const QUICK_EARLIEST_ENTRY_TIME = EARLIEST_ENTRY_TIME;
 /** Entry and timer descriptions are `varchar(255)`, which counts characters. */
 export const QUICK_MAX_DESCRIPTION_LENGTH = 255;
 /** A clock time as a range end: 9, 9am, 9:30, 15:30, noon. */

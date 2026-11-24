@@ -166,6 +166,10 @@ const COMMON_COMPONENTS: OpenApiComponents = {
 			description:
 				"A read-only key on a POST (`data.code` is `read_only_key`), or a suspended account (`data.code` is `account_suspended`).",
 		},
+		BodyTooLarge: {
+			description:
+				"The request body is over 1 MiB (`data.code` is `body_too_large`, `data.maxBytes` the cap). Not an ActionResult: nothing was attempted. A body that declares its length is refused before the endpoint runs; a chunked body is measured as the endpoint reads it, so an endpoint that takes no body ignores one.",
+		},
 	},
 };
 
@@ -210,6 +214,9 @@ function mergeComponents(
 }
 
 const METHOD_ORDER = ["get", "post", "put", "patch", "delete"];
+
+/** The methods whose body the body cap measures (`server/middleware/00.bodyLimit.ts`). */
+const PAYLOAD_METHODS = new Set(["post", "put", "patch", "delete"]);
 
 function compareOperations(
 	a: { path: string; method: string },
@@ -268,6 +275,11 @@ export function buildPublicApiSpec(
 					...declared.responses,
 					401: { $ref: "#/components/responses/Unauthorized" },
 					403: { $ref: "#/components/responses/Forbidden" },
+					// The body cap (`server/middleware/00.bodyLimit.ts`) answers
+					// before any route that takes a body.
+					...(PAYLOAD_METHODS.has((handler.method ?? "get").toLowerCase())
+						? { 413: { $ref: "#/components/responses/BodyTooLarge" } }
+						: {}),
 				},
 			},
 		});
