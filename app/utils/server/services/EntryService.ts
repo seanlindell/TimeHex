@@ -1,3 +1,4 @@
+import type { TimezoneTimeline } from "./timezoneTimeline";
 import { DateTime } from "luxon";
 import type { Entry } from "~~/shared/types/service/Entry";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
@@ -427,7 +428,7 @@ export class EntryService implements IEntryService {
         userId: number,
         startTimestamp: number,
         endTimestamp: number,
-        zone: string,
+        zone: TimezoneTimeline,
     ): Promise<HourlyHeatmapView> {
         const entries = await this.entryRepository.getEntriesWithBucketOverlappingRange(
             userId,
@@ -445,6 +446,15 @@ export class EntryService implements IEntryService {
             if (entry.time_bucket_id == null) continue;
             const bucketId = entry.time_bucket_id;
 
+            // Clamp the entry to the requested range, then walk it hour-by-hour
+            // in the user's timezone so that time spanning hour/day boundaries is
+            // attributed to each slot it actually occupies. An entry with no
+            // time inside the range (a skipped date's range is empty) stays
+            // out of the legend too.
+            const segmentStart = Math.max(entry.start_time, startTimestamp);
+            const segmentEnd = Math.min(entry.end_time, endTimestamp);
+            if (segmentEnd <= segmentStart) continue;
+
             if (!bucketMeta.has(bucketId)) {
                 bucketMeta.set(bucketId, {
                     Id: bucketId,
@@ -453,20 +463,19 @@ export class EntryService implements IEntryService {
                 });
             }
 
-            // Clamp the entry to the requested range, then walk it hour-by-hour
-            // in the user's timezone so that time spanning hour/day boundaries is
-            // attributed to each slot it actually occupies.
-            const segmentStart = Math.max(entry.start_time, startTimestamp);
-            const segmentEnd = Math.min(entry.end_time, endTimestamp);
-            if (segmentEnd <= segmentStart) continue;
-
-            let cursor = DateTime.fromSeconds(segmentStart, { zone });
-            const end = DateTime.fromSeconds(segmentEnd, { zone });
-
-            while (cursor < end) {
-                const nextHour = cursor.startOf("hour").plus({ hours: 1 });
-                const sliceEnd = nextHour < end ? nextHour : end;
-                const durationSeconds = sliceEnd.toSeconds() - cursor.toSeconds();
+            let timestamp = segmentStart;
+            while (timestamp < segmentEnd) {
+                const currentZone = zone.zoneAt(timestamp);
+                const cursor = DateTime.fromSeconds(timestamp, { zone: currentZone });
+                // The next hour mark on the clock in force now. Not
+                // startOf("hour") + 1h: in the repeated half hour of a
+                // 30-minute rollback (Lord Howe) Luxon takes the hour's start
+                // at the earlier offset, and the step lands where it began.
+                const offsetSeconds = cursor.offset * 60;
+                const nextHour = timestamp + 3600 - ((((timestamp + offsetSeconds) % 3600) + 3600) % 3600);
+                const nextChange = zone.nextChangeAfter(timestamp);
+                const sliceEnd = Math.min(nextHour, nextChange, segmentEnd);
+                const durationSeconds = sliceEnd - timestamp;
 
                 if (durationSeconds > 0) {
                     const dayIndex = cursor.weekday % 7; // luxon 1=Mon..7=Sun -> 0=Sun..6=Sat
@@ -474,7 +483,7 @@ export class EntryService implements IEntryService {
                     cell.set(bucketId, (cell.get(bucketId) ?? 0) + durationSeconds);
                 }
 
-                cursor = nextHour;
+                timestamp = sliceEnd;
             }
         }
 

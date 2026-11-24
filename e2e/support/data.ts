@@ -5,13 +5,8 @@ import { DateTime } from "luxon";
  * The timezone every browser context declares, and therefore the timezone every
  * account the suite creates is saved with (signup sends the browser's zone).
  *
- * It is the one zone that makes every read path agree: it is
- * `DEFAULT_TIMEZONE_NAME`, and it is what `TimezoneService.getTimezoneNameAt`
- * falls back to for timestamps before an account's first timezone change —
- * which, for an account that never changes it, is all of them. With any other
- * zone the history-based reads (bucket totals, heatmap) and the settings-based
- * reads (day summary, today's entries) would place a late-evening entry on
- * different days.
+ * Keep browser "today" and the saved account zone aligned. Signup also seeds
+ * this zone into history, so historical reports use the same civil clock.
  */
 export const ACCOUNT_TIMEZONE = "America/New_York";
 

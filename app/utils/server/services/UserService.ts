@@ -218,6 +218,14 @@ export class UserService implements IUserService {
                 entry_fill_type: "end_time",
             });
 
+            // A baseline covers backdated entries too, not just the signup day.
+            await this.timezoneRepository.createTimezoneHistory({
+                user_id: userId,
+                timezone_id: userTimezoneId,
+                changed_at: 0,
+                changed_by: "signup",
+            });
+
             // Seed the default dashboard so new users start with the same widgets
             // that existing users were backfilled with.
             await this.dashboardWidgetRepository.insertWidgets(
@@ -517,6 +525,10 @@ export class UserService implements IUserService {
         // Every row the user owns must disappear together — one transaction,
         // deleting children before their parents to satisfy FK constraints.
         await this.transactionManager.run(async () => {
+            // The settings row first, the lock zone writes and day-cache
+            // refreshes take before the cache rows, so a delete racing one of
+            // them waits for it instead of deadlocking over those rows.
+            await this.settingsRepository.getSettingsByUserIdForUpdate(userId);
             await this.tagRepository.deleteEntryTagsByUserId(userId);
             await this.tagRepository.deleteFlowTagsByUserId(userId);
             await this.tagRepository.deleteTagsByUserId(userId);

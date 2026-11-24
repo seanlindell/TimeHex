@@ -1,3 +1,4 @@
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { EntryService } from "~~/app/utils/server/services/EntryService";
@@ -56,6 +57,52 @@ describe("EntryService", () => {
 	afterEach(() => {
 		vi.useRealTimers();
 	});
+
+    it("splits heatmap hours at a mid-hour timezone change and traverses repeated DST hours", async () => {
+        const from = Date.parse("2026-11-01T05:00Z") / 1000;
+        const to = Date.parse("2026-11-01T08:00Z") / 1000;
+        vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+            buildEntryWithBucket({ time_bucket_id: 5, start_time: from, end_time: to }),
+        ]);
+        const clock = new TimezoneTimeline([
+            { ChangedAt: 0, Zone: "America/New_York" },
+            { ChangedAt: Date.parse("2026-11-01T07:30Z") / 1000, Zone: "Asia/Tokyo" },
+        ], "Asia/Tokyo");
+        const result = await service.getHourlyBucketHeatmap(7, from, to, clock);
+        expect(result.Weekly[0]![1]).toBe(5); // both fall-back 01:00 hours
+        expect(result.Weekly[0]![2]).toBe(5); // 02:00-02:30 in NY
+        expect(result.Weekly[0]![16]).toBe(5); // 16:30-17:00 in Tokyo
+        expect(result.Combined[3]).toBeNull();
+    });
+
+    // Lord Howe falls back 30 minutes, 02:00 +11:00 to 01:30 +10:30, so its
+    // 01:30-02:00 happens twice. Each hour step has to advance (it once
+    // landed where it began there, and the request never returned).
+    it("walks a 30-minute DST rollback without stalling", async () => {
+        const from = Date.parse("2026-04-04T13:30Z") / 1000; // 00:30 +11:00
+        const to = Date.parse("2026-04-04T16:00Z") / 1000; // 02:30 +10:30
+        vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+            buildEntryWithBucket({ time_bucket_id: 5, start_time: from, end_time: to }),
+        ]);
+        const clock = new TimezoneTimeline([
+            { ChangedAt: 0, Zone: "America/New_York" },
+            { ChangedAt: Date.parse("2026-04-01T00:00Z") / 1000, Zone: "Australia/Lord_Howe" },
+        ], "Australia/Lord_Howe");
+        const result = await service.getHourlyBucketHeatmap(7, from, to, clock);
+        expect(result.Weekly[0]!.slice(0, 4)).toEqual([5, 5, 5, null]); // Sunday 00:00-02:59
+        expect(result.Combined[1]).toBe(5);
+    });
+
+    it("leaves a bucket out of the legend when its entry has no time in the range", async () => {
+        const instant = Date.parse("2026-11-01T05:00Z") / 1000;
+        vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+            buildEntryWithBucket({ time_bucket_id: 5, start_time: instant - 600, end_time: instant + 600 }),
+        ]);
+        const clock = new TimezoneTimeline([], "America/New_York");
+        const result = await service.getHourlyBucketHeatmap(7, instant, instant, clock);
+        expect(result.Buckets).toEqual([]);
+        expect(result.Combined.every((cell) => cell === null)).toBe(true);
+    });
 
 	const repoEntry = (overrides: Partial<RepositoryEntry> = {}): RepositoryEntry => ({
 		id: 1,

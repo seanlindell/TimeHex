@@ -1,16 +1,15 @@
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { DayRecordService, MAX_RECORD_RANGE_DAYS } from "~~/app/utils/server/services/DayRecordService";
 import {
-	mockPercentageService,
+	mockTransactionManager, mockSettingsRepository, mockPercentageService,
 	mockTimezoneService,
-	mockSettingsRepository,
 	mockDayRecordRepository,
 	mockEntryRepository,
 } from "../helpers/mocks";
 import type { IPercentageService, CalculatedDayPercentage } from "~~/app/utils/server/services/interfaces/IPercentageService";
 import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
-import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { DayRecord } from "~~/shared/types/repository/DayRecord";
@@ -20,7 +19,6 @@ const ZONE = "America/New_York";
 describe("DayRecordService", () => {
 	let percentageService: IPercentageService;
 	let timezoneService: ITimezoneService;
-	let settingsRepository: ISettingsRepository;
 	let dayRecordRepository: IDayRecordRepository;
 	let entryRepository: IEntryRepository;
 	let service: DayRecordService;
@@ -32,14 +30,11 @@ describe("DayRecordService", () => {
 		vi.setSystemTime(new Date("2026-06-13T17:00:00.000Z")); // Saturday; ~13:00 in NY
 		percentageService = mockPercentageService();
 		timezoneService = mockTimezoneService();
-		settingsRepository = mockSettingsRepository();
 		dayRecordRepository = mockDayRecordRepository();
 		entryRepository = mockEntryRepository();
-		service = new DayRecordService({ percentageService, timezoneService, settingsRepository, dayRecordRepository, entryRepository });
+		service = new DayRecordService({ transactionManager: mockTransactionManager(), settingsRepository: mockSettingsRepository(), percentageService, timezoneService, dayRecordRepository, entryRepository });
 
-		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
-		vi.mocked(timezoneService.getTimezonesForDay).mockResolvedValue({ StartTimeZoneName: ZONE, EndTimeZoneName: ZONE });
-		vi.mocked(timezoneService.getTimezoneNameAt).mockResolvedValue(ZONE);
+		vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], ZONE));
 		// Long before every day these tests ask about, so the first-entry cutoff
 		// stays out of the way unless a test moves it.
 		vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(day("2026-01-01").toSeconds());
@@ -89,7 +84,7 @@ describe("DayRecordService", () => {
 			expect(result).toEqual({ totalPercentage: null, goalStatuses: [] });
 			expect(dayRecordRepository.getDayRecordByDate).toHaveBeenCalledTimes(1);
 			expect(percentageService.calculateDayPercentageFromRange).not.toHaveBeenCalled();
-			expect(timezoneService.getTimezonesForDay).not.toHaveBeenCalled();
+			expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
 		});
 
 		it("deletes an existing record (and its goal instances) when clearing a future day", async () => {
@@ -247,8 +242,10 @@ describe("DayRecordService", () => {
 			// 01:00 UTC on the 10th: still the 9th in Los Angeles, where the entry
 			// was logged, but already the 10th in Tokyo, where the account is now.
 			// The day it actually landed on must survive.
-			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 2, timezoneName: "Asia/Tokyo" });
-			vi.mocked(timezoneService.getTimezoneNameAt).mockResolvedValue("America/Los_Angeles");
+			vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([
+                { ChangedAt: 0, Zone: "America/Los_Angeles" },
+                { ChangedAt: day("2026-06-12").toSeconds(), Zone: "Asia/Tokyo" },
+            ], "Asia/Tokyo"));
 			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(
 				DateTime.fromISO("2026-06-10T01:00:00.000Z", { zone: "utc" }).toSeconds(),
 			);
@@ -311,7 +308,7 @@ describe("DayRecordService", () => {
 			expect(await service.getDayRecordsForRange(7, "2026-06-12", "2026-06-08")).toEqual([]);
 
 			expect(dayRecordRepository.getDayRecordByDate).not.toHaveBeenCalled();
-			expect(timezoneService.getTimezonesForDay).not.toHaveBeenCalled();
+			expect(timezoneService.getTimeline).not.toHaveBeenCalled();
 		});
 
 		it("answers a range exactly as long as the cap", async () => {
@@ -328,7 +325,7 @@ describe("DayRecordService", () => {
 			await service.getDayRecordsForRange(7, "2026-06-08", "2026-06-12");
 
 			expect(entryRepository.getFirstEntryEndTime).toHaveBeenCalledTimes(1);
-			expect(settingsRepository.getUserTimezone).toHaveBeenCalledTimes(1);
+			expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
 		});
 
 		describe("one record per calendar date (#250)", () => {
@@ -337,17 +334,12 @@ describe("DayRecordService", () => {
 				vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([]);
 			});
 
-			/**
-			 * The account's timezone history, as `getTimezonesForDay` reads it:
-			 * `before` until `switchDate`, `after` from then on. The day of the
-			 * switch opens in `before` and closes in `after`.
-			 */
-			function zoneHistory(before: string, after: string, switchDate: string) {
-				vi.mocked(timezoneService.getTimezonesForDay).mockImplementation(async (_userId, date) => ({
-					StartTimeZoneName: date <= switchDate ? before : after,
-					EndTimeZoneName: date < switchDate ? before : after,
-				}));
-			}
+            function zoneHistory(before: string, after: string, switchDate: string) {
+                vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([
+                    { ChangedAt: 0, Zone: before },
+                    { ChangedAt: DateTime.fromISO(switchDate, { zone: before }).plus({ hours: 12 }).toSeconds(), Zone: after },
+                ], after));
+            }
 
 			/** Every calendar date from `start` through `end`, inclusive. */
 			function datesBetween(start: string, end: string): string[] {
@@ -428,4 +420,40 @@ describe("DayRecordService", () => {
 			});
 		});
 	});
+});
+
+describe("DayRecordService historical range decisions", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("uses each day's actual closing boundary for today/future/failure/cache flags", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-11-10T06:00Z"));
+        const timezoneService = mockTimezoneService();
+        const entryRepository = mockEntryRepository();
+        const dayRecordRepository = mockDayRecordRepository();
+        const percentageService = mockPercentageService();
+        vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([
+            { ChangedAt: 0, Zone: "America/New_York" },
+            { ChangedAt: Date.parse("2026-11-10T02:00Z") / 1000, Zone: "America/Los_Angeles" },
+        ], "America/Los_Angeles"));
+        vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(Date.parse("2026-11-08T12:00Z") / 1000);
+        vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
+        vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue({ totalPercentage: 50, goalStatuses: [] });
+        const service = new DayRecordService({ transactionManager: mockTransactionManager(), settingsRepository: mockSettingsRepository(), timezoneService, entryRepository, dayRecordRepository, percentageService });
+        const records = await service.getDayRecordsForRange(7, "2026-11-08", "2026-11-10");
+        expect(records.map((r) => r.totalPercentage)).toEqual([50, 50, null]);
+        expect(percentageService.calculateDayPercentageFromRange).toHaveBeenNthCalledWith(2, 7, expect.anything(), Date.parse("2026-11-09T05:00Z") / 1000, Date.parse("2026-11-10T08:00Z") / 1000, false);
+        expect(percentageService.calculateDayPercentageFromRange).toHaveBeenNthCalledWith(1, 7, expect.anything(), expect.any(Number), expect.any(Number), true);
+        expect(dayRecordRepository.createDayRecord).toHaveBeenCalledTimes(1);
+
+        // Once closed and cached, a goal added after NY midnight is still a Nov 9 update.
+        vi.setSystemTime(new Date("2026-11-11T12:00Z"));
+        vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue({ id: 99, user_id: 7, date: "2026-11-09", cached_percentage: "50", last_updated: "2026-11-11" });
+        vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([{
+            goal_id: 1, name: "G", code: "G", color: "#ffffff", weight: "1", min: 0, max: null, duration: 0,
+            override_id: null, override_reason: null, period_start: Date.parse("2026-11-10T06:00Z") / 1000,
+        }]);
+        const cached = await service.getDayRecordsForRange(7, "2026-11-09", "2026-11-09");
+        expect(cached[0]!.goalStatuses[0]!.goalAddedUpdated).toBe(true);
+    });
 });

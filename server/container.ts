@@ -1,4 +1,6 @@
 // Imported by path, not auto-imported: the integration suite loads this file outside Nitro.
+import { ReportService } from "../app/utils/server/services/ReportService";
+import type { IReportService } from "../app/utils/server/services/interfaces/IReportService";
 import type { ContainerSetup } from "ls-layerbase/server/utils/container";
 import type { IApiKeyRepository } from "../app/utils/server/repositories/interfaces/IApiKeyRepository";
 import type { IBucketRepository } from "../app/utils/server/repositories/interfaces/IBucketRepository";
@@ -117,6 +119,7 @@ export interface AppContainer {
   dayRecordService: IDayRecordService;
   compositeService: ICompositeService;
   entryService: IEntryService;
+  reportService: IReportService;
   tagService: ITagService;
   rateLimitService: IRateLimitService;
   dashboardWidgetService: IDashboardWidgetService;
@@ -168,6 +171,7 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     dayRecordService: service(DayRecordService),
     compositeService: service(CompositeService),
     entryService: service(EntryService),
+    reportService: service(ReportService),
     tagService: service(TagService),
     rateLimitService: service(RateLimitService),
     dashboardWidgetService: service(DashboardWidgetService),

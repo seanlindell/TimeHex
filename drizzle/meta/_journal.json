@@ -162,6 +162,13 @@
       "when": 1794665772218,
       "tag": "0022_grandfather_existing_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794884655619,
+      "tag": "0023_reset_timezone_day_records",
+      "breakpoints": true
     }
   ]
 }
