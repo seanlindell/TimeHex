@@ -446,6 +446,15 @@ export class EntryService implements IEntryService {
             if (entry.time_bucket_id == null) continue;
             const bucketId = entry.time_bucket_id;
 
+            // Clamp the entry to the requested range, then walk it hour-by-hour
+            // in the user's timezone so that time spanning hour/day boundaries is
+            // attributed to each slot it actually occupies. An entry with no
+            // time inside the range (a skipped date's range is empty) stays
+            // out of the legend too.
+            const segmentStart = Math.max(entry.start_time, startTimestamp);
+            const segmentEnd = Math.min(entry.end_time, endTimestamp);
+            if (segmentEnd <= segmentStart) continue;
+
             if (!bucketMeta.has(bucketId)) {
                 bucketMeta.set(bucketId, {
                     Id: bucketId,
@@ -454,18 +463,16 @@ export class EntryService implements IEntryService {
                 });
             }
 
-            // Clamp the entry to the requested range, then walk it hour-by-hour
-            // in the user's timezone so that time spanning hour/day boundaries is
-            // attributed to each slot it actually occupies.
-            const segmentStart = Math.max(entry.start_time, startTimestamp);
-            const segmentEnd = Math.min(entry.end_time, endTimestamp);
-            if (segmentEnd <= segmentStart) continue;
-
             let timestamp = segmentStart;
             while (timestamp < segmentEnd) {
                 const currentZone = zone.zoneAt(timestamp);
                 const cursor = DateTime.fromSeconds(timestamp, { zone: currentZone });
-                const nextHour = cursor.startOf("hour").plus({ hours: 1 }).toSeconds();
+                // The next hour mark on the clock in force now. Not
+                // startOf("hour") + 1h: in the repeated half hour of a
+                // 30-minute rollback (Lord Howe) Luxon takes the hour's start
+                // at the earlier offset, and the step lands where it began.
+                const offsetSeconds = cursor.offset * 60;
+                const nextHour = timestamp + 3600 - ((((timestamp + offsetSeconds) % 3600) + 3600) % 3600);
                 const nextChange = zone.nextChangeAfter(timestamp);
                 const sliceEnd = Math.min(nextHour, nextChange, segmentEnd);
                 const durationSeconds = sliceEnd - timestamp;

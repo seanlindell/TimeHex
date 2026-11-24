@@ -27,6 +27,12 @@ export function nextCalendarDate(date: string): string {
  * cannot move already-crossed boundaries. Last-crossing would also partition
  * time, but would rewrite closed days. End-time entry queries use (B(D), B(D+1)] instead.
  *
+ * The cost of first-crossing: a westward move that repeats a date (Tokyo to
+ * Los Angeles on the evening of the 10th) has already crossed into the 11th,
+ * so reports file new time under the 11th until the new clock reaches it,
+ * about 17 hours there and up to a day for the widest pair of zones. The
+ * app's "today" still follows the settings zone meanwhile (#271).
+ *
  * Before recorded history we extend its initial zone backwards, so current
  * settings cannot rewrite the account's initial days. With no history we use
  * settings. Never mutate or share this object across requests.

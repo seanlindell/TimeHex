@@ -7,7 +7,7 @@ import { getDb } from "~~/shared/db";
 import { settings, userTimezoneHistory, users } from "~~/shared/db/schema";
 import { createUser, createBucket, createEntry, createGoal, timezoneIdFor } from "../helpers/factories";
 import { resolve } from "../helpers/container";
-import { query } from "../helpers/database";
+import { countRows, query, waitForBlockedStatement } from "../helpers/database";
 
 const seconds = (iso: string) => DateTime.fromISO(iso, { zone: "utc" }).toSeconds();
 
@@ -93,6 +93,45 @@ describe("timezone-history reports", () => {
             await Promise.all([report, change]);
             expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${user.id}`)).toEqual([]);
         } finally { resume(); spy.mockRestore(); readSpy?.mockRestore(); }
+    });
+
+    it("lets an account delete wait for a zone change instead of deadlocking over the day cache", async () => {
+        const user = await createUser({ timezone: "America/Chicago" });
+        const bucketId = await createBucket(user.id);
+        await createGoal(user.id, { bucketIds: [bucketId] });
+        await createEntry(user.id, { bucketId, startTime: seconds("2023-11-14T12:00Z"), endTime: seconds("2023-11-14T13:00Z") });
+        await resolve("dayRecordService").getDayRecordsForRange(user.id, "2023-11-14", "2023-11-15");
+        expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${user.id}`)).toBeGreaterThan(0);
+
+        const settingsRepo = resolve("settingsRepository");
+        const lockedRead = settingsRepo.getSettingsByUserIdForUpdate.bind(settingsRepo);
+        let reached!: () => void;
+        let proceed!: () => void;
+        const holding = new Promise<void>((r) => { reached = r; });
+        const gate = new Promise<void>((r) => { proceed = r; });
+        // The zone change holds the settings row, before it clears the cache.
+        const spy = vi.spyOn(settingsRepo, "getSettingsByUserIdForUpdate").mockImplementationOnce(async (id) => {
+            const row = await lockedRead(id);
+            reached();
+            await gate;
+            return row;
+        });
+        const change = resolve("settingsService").updateTimezoneByName(user.id, user.username, "America/Los_Angeles");
+        let deleting: Promise<boolean> | undefined;
+        try {
+            await holding;
+            deleting = resolve("userService").deleteAccount(user.id);
+            await waitForBlockedStatement("settings");
+        } finally {
+            proceed();
+            await Promise.allSettled([change, deleting]);
+            spy.mockRestore();
+        }
+
+        expect((await change).Success).toBe(true);
+        expect(await deleting!).toBe(true);
+        expect(await countRows(sql`SELECT COUNT(*) AS count FROM users WHERE id = ${user.id}`)).toBe(0);
+        expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${user.id}`)).toBe(0);
     });
 
     it.each(["name", "settings"])("preserves a legacy baseline on the first %s zone change", async (path) => {

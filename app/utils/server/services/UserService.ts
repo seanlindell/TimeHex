@@ -525,6 +525,10 @@ export class UserService implements IUserService {
         // Every row the user owns must disappear together — one transaction,
         // deleting children before their parents to satisfy FK constraints.
         await this.transactionManager.run(async () => {
+            // The settings row first, the lock zone writes and day-cache
+            // refreshes take before the cache rows, so a delete racing one of
+            // them waits for it instead of deadlocking over those rows.
+            await this.settingsRepository.getSettingsByUserIdForUpdate(userId);
             await this.tagRepository.deleteEntryTagsByUserId(userId);
             await this.tagRepository.deleteFlowTagsByUserId(userId);
             await this.tagRepository.deleteTagsByUserId(userId);
