@@ -68,7 +68,7 @@ import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
-import { editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { MAX_ENTRY_END_AHEAD_SECONDS, editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -304,6 +304,7 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 		now,
 		entries: entries.map((entry) => ({ startTime: entry.StartTime, endTime: entry.EndTime })),
 		runningSince: flow.IsRunning ? flow.StartTime : null,
+		latestEnd: now + MAX_ENTRY_END_AHEAD_SECONDS,
 	});
 }
 

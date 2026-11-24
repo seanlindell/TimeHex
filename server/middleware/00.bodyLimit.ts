@@ -15,12 +15,13 @@ const RAW_BODY = Symbol.for("h3RawBody");
 
 type RequestWithRawBody = IncomingMessage & { [RAW_BODY]?: Promise<Buffer> };
 
-function tooLarge(event: H3Event, limit: number, declaredLength?: number): never {
-	// A declared body not much over the cap is left to Node to discard, so the
-	// client reads the 413; anything else does not keep the connection.
-	if (declaredLength === undefined || !(declaredLength <= DISCARD_REFUSED_BODY_UP_TO_BYTES)) {
-		setResponseHeader(event, "Connection", "close");
-	}
+/**
+ * `drained` when the whole body has been read (and dropped), so the client
+ * has finished sending and reads the 413; otherwise the rest is left unread
+ * and the connection closed (`DISCARD_REFUSED_BODY_UP_TO_BYTES`).
+ */
+function tooLarge(event: H3Event, limit: number, drained: boolean): never {
+	if (!drained) setResponseHeader(event, "Connection", "close");
 	throw createError({
 		statusCode: 413,
 		statusMessage: "Request body too large",
@@ -28,11 +29,42 @@ function tooLarge(event: H3Event, limit: number, declaredLength?: number): never
 	});
 }
 
+/**
+ * Reads a refused body to its end and drops it, holding none of it: true
+ * once it has ended, false when it fails. Only called for a declared length
+ * at most `DISCARD_REFUSED_BODY_UP_TO_BYTES`, which Node never delivers more
+ * than.
+ */
+function discardBody(req: IncomingMessage): Promise<boolean> {
+	if (req.readableEnded) return Promise.resolve(true);
+	return new Promise((resolve) => {
+		const cleanup = () => {
+			req.off("data", onData);
+			req.off("end", onEnd);
+			req.off("error", onError);
+		};
+		function onData() {}
+		function onEnd() {
+			cleanup();
+			resolve(true);
+		}
+		function onError() {
+			cleanup();
+			resolve(false);
+		}
+		req.on("data", onData).on("end", onEnd).on("error", onError);
+	});
+}
+
 /** Where a read of unknown length starts; it grows by doubling, never past the cap. */
 const INITIAL_BODY_BUFFER_BYTES = 16 * 1024;
 
 /**
- * The body, or null once it passes `limit` (the rest is then left unread).
+ * The body, or what became of it once it passed `limit`: the rest of it is
+ * then read and dropped, holding none of it, until it ends (`drained`) or
+ * the whole upload passes `DISCARD_REFUSED_BODY_UP_TO_BYTES`, where reading
+ * stops. Only a chunked body can pass `limit`; Node never delivers more than
+ * a declared length.
  * Each fragment is copied into one buffer as it arrives rather than kept:
  * a fragment is a slice that pins the socket read it came from, so keeping
  * thousands of tiny ones (a deliberately fragmented upload) would hold far
@@ -42,19 +74,32 @@ const INITIAL_BODY_BUFFER_BYTES = 16 * 1024;
  * buffer is then exactly that size, so a small request holds no more than
  * it sent. Without one, nothing is allocated before the first fragment.
  */
-function readCapped(req: IncomingMessage, limit: number, expected?: number): Promise<Buffer | null> {
+function readCapped(
+	req: IncomingMessage,
+	limit: number,
+	expected?: number,
+): Promise<Buffer | { overflowed: true; drained: boolean }> {
 	return new Promise((resolve, reject) => {
 		let body = Buffer.alloc(0);
 		let size = 0;
+		// Bytes received in all once past `limit`; the body itself is let go.
+		let discarded: number | null = null;
 		const cleanup = () => {
 			req.off("data", onData);
 			req.off("end", onEnd);
 			req.off("error", onError);
 		};
 		function onData(chunk: Buffer) {
-			if (size + chunk.length > limit) {
-				cleanup();
-				resolve(null);
+			if (discarded === null && size + chunk.length > limit) {
+				discarded = size;
+				body = Buffer.alloc(0);
+			}
+			if (discarded !== null) {
+				discarded += chunk.length;
+				if (discarded > DISCARD_REFUSED_BODY_UP_TO_BYTES) {
+					cleanup();
+					resolve({ overflowed: true, drained: false });
+				}
 				return;
 			}
 			if (size + chunk.length > body.length) {
@@ -70,7 +115,7 @@ function readCapped(req: IncomingMessage, limit: number, expected?: number): Pro
 		}
 		function onEnd() {
 			cleanup();
-			resolve(body.subarray(0, size));
+			resolve(discarded === null ? body.subarray(0, size) : { overflowed: true, drained: true });
 		}
 		function onError(error: Error) {
 			cleanup();
@@ -95,7 +140,9 @@ export default defineEventHandler(async (event) => {
 	let length: number | undefined;
 	if (declared !== undefined) {
 		length = Number(declared);
-		if (!Number.isFinite(length) || length > limit) tooLarge(event, limit, Number.isFinite(length) ? length : undefined);
+		if (!Number.isFinite(length) || length > limit) {
+			tooLarge(event, limit, length <= DISCARD_REFUSED_BODY_UP_TO_BYTES && (await discardBody(req)));
+		}
 		// h3 reads an empty declared body as no body at all; leave that to it.
 		if (length === 0) return;
 	}
@@ -113,7 +160,8 @@ export default defineEventHandler(async (event) => {
 		configurable: true,
 		enumerable: false,
 		get() {
-			pending ??= readCapped(req, limit, length).then((body) => body ?? tooLarge(event, limit));
+			pending ??= readCapped(req, limit, length).then((body) =>
+				Buffer.isBuffer(body) ? body : tooLarge(event, limit, body.drained));
 			return pending;
 		},
 		set(value: Promise<Buffer>) {

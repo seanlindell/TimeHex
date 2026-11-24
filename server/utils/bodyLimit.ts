@@ -18,13 +18,14 @@ export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 export const UNAUTHENTICATED_MAX_BODY_BYTES = 64 * 1024;
 
 /**
- * The largest declared body the server still reads to its end, discarding it,
- * after refusing it. The 413 is sent before the body is read; closing the
- * connection then resets it under a client still uploading, which often
- * loses the 413 (a browser reports a network error instead of "too large").
- * Kept open, Node reads and drops the rest before the connection's next
- * request, holding none of it. Past this, or for a chunked upload of unknown
- * size, the connection is closed rather than read for that long.
+ * The largest body the server still reads to its end, discarding it, before
+ * answering 413. Answering first and closing the connection resets it under
+ * a client still uploading, which often loses the 413 (a browser reports a
+ * network error instead of "too large"), so a refused body up to this size
+ * (declared, or chunked and counted as it arrives) is read and dropped
+ * first. That takes no longer than reading a body under the cap could
+ * (Node's request timeout bounds both) and holds none of it. Past this the
+ * connection is closed rather than read any further.
  */
 export const DISCARD_REFUSED_BODY_UP_TO_BYTES = 8 * 1024 * 1024;
 

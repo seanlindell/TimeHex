@@ -12,6 +12,26 @@ const at = (hour: number, minute = 0) => dayStart + hour * HOUR + minute * 60;
 const ended = (end: number) => [{ startTime: end - HOUR, endTime: end }];
 
 describe("newEntryRange", () => {
+	describe("on the last day an entry may end on", () => {
+		// Seven days ahead is 8:00 on this day: the 9:00 hour would be refused.
+		const latestEnd = at(8, 0);
+		const now = dayStart - 2 * HOUR;
+
+		it("ends no later than the latest end an entry may have", () => {
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: [], latestEnd })).toEqual({ startTime: at(7, 0), endTime: latestEnd });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(at(7, 30)), latestEnd })).toEqual({ startTime: at(7, 30), endTime: latestEnd });
+		});
+
+		it("still opens at 9:00 on a day the latest end comes after", () => {
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: [], latestEnd: at(12, 0) })).toEqual({ startTime: morning, endTime: morning + HOUR });
+		});
+
+		it("leaves a day wholly past the latest end as any other future day", () => {
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: [], latestEnd: dayStart - HOUR })).toEqual({ startTime: morning, endTime: morning + HOUR });
+			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: [], latestEnd: dayStart })).toEqual({ startTime: morning, endTime: morning + HOUR });
+		});
+	});
+
 	describe("on a past day", () => {
 		const now = dayEnd + 5 * HOUR;
 

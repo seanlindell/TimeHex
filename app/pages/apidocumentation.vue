@@ -67,7 +67,7 @@
 				<code :class="codeClass">ActionResult</code>: nothing was attempted, so send the data in smaller
 				requests rather than retrying. A body sent with a <code :class="codeClass">Content-Length</code> is
 				refused before the endpoint runs; a chunked body is measured as the endpoint reads it, so an endpoint
-				that takes no body (<code :class="codeClass">flow/stop</code>, say) ignores one.
+				that takes no body (<code :class="codeClass">flow/clear-tags</code>, say) ignores one.
 			</p>
 			<pre :class="preClass">{{ bodyTooLargeShape }}</pre>
 			<p class="text-sm text-gray-500 dark:text-gray-400">

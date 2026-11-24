@@ -30,6 +30,12 @@ export interface NewEntryDay {
 	entries: ReadonlyArray<{ startTime: number; endTime: number }>;
 	/** When the running timer started, or null (or absent) when none is running. */
 	runningSince?: number | null;
+	/**
+	 * The latest end an entry may have (now plus `MAX_ENTRY_END_AHEAD_SECONDS`).
+	 * It holds only on the day it falls in: a day wholly past it opens as any
+	 * other future day, and the form then says why it cannot be saved.
+	 */
+	latestEnd?: number;
 }
 
 /**
@@ -39,7 +45,8 @@ export interface NewEntryDay {
  * A forgotten entry usually follows the last one, so it starts where the day's
  * last entry ended, and runs an hour. A day with nothing on it starts at 9:00,
  * except today, where the hour up to now is the likelier guess. Nothing is
- * placed past the end of the day, or after now on a day that has begun.
+ * placed past the end of the day, after now on a day that has begun, or past
+ * `latestEnd` on the day it falls in.
  *
  * A timer that started during the day already covers the time from its start,
  * and becomes an entry when it stops, so that start is a limit too. One that
@@ -56,7 +63,8 @@ export interface NewEntryDay {
 export function newEntryRange(day: NewEntryDay): { startTime: number; endTime: number } {
 	// Midnight itself is part of the day, so the day has begun from it on.
 	const begun = day.now >= day.dayStart;
-	const limit = begun ? Math.min(day.dayEnd, day.now) : day.dayEnd;
+	const allowedEnd = day.latestEnd != null && day.latestEnd > day.dayStart ? day.latestEnd : Infinity;
+	const limit = Math.min(begun ? Math.min(day.dayEnd, day.now) : day.dayEnd, allowedEnd);
 	const timerStart = day.runningSince != null && day.runningSince > day.dayStart && day.runningSince < limit
 		? day.runningSince
 		: null;

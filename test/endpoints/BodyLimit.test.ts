@@ -62,26 +62,39 @@ describe("request body limit", () => {
 		expect(setResponseHeader).toHaveBeenCalledWith(event, "Connection", "close");
 	});
 
-	it("keeps the connection for a moderately oversized declared body, so the client still reads its 413", async () => {
+	it("reads and drops a moderately oversized declared body before its 413, so the client reads it", async () => {
 		const { event, req } = requestTo("/api/auth/login", { "content-length": String(2 * 1024 * 1024) });
-		const read = vi.spyOn(req, "on");
 
-		await expect(bodyLimit(event)).rejects.toMatchObject({ statusCode: 413, data: { code: "body_too_large" } });
-		expect(read).not.toHaveBeenCalled();
-		// Node then discards the rest of the body itself, holding none of it.
-		expect(setResponseHeader).not.toHaveBeenCalledWith(event, "Connection", "close");
+		const refusing = bodyLimit(event);
+		const settled = vi.fn();
+		void refusing.catch(settled);
+		req.write(Buffer.alloc(1024 * 1024));
+		await new Promise((resolve) => setImmediate(resolve));
+		// Still uploading: no answer yet.
+		expect(settled).not.toHaveBeenCalled();
+		req.end(Buffer.alloc(1024 * 1024));
 
-		const atTheBound = requestTo("/api/entry/create", { "content-length": String(DISCARD_REFUSED_BODY_UP_TO_BYTES) });
-		await expect(bodyLimit(atTheBound.event)).rejects.toMatchObject({ statusCode: 413 });
+		await expect(refusing).rejects.toMatchObject({ statusCode: 413, data: { code: "body_too_large" } });
 		expect(setResponseHeader).not.toHaveBeenCalled();
+		expect(req.listenerCount("data")).toBe(0);
+	});
 
+	it("closes the connection for a declared body it does not read: past the discard bound, unreadable, or failed", async () => {
 		const pastIt = requestTo("/api/entry/create", { "content-length": String(DISCARD_REFUSED_BODY_UP_TO_BYTES + 1) });
+		const read = vi.spyOn(pastIt.req, "on");
 		await expect(bodyLimit(pastIt.event)).rejects.toMatchObject({ statusCode: 413 });
+		expect(read).not.toHaveBeenCalled();
 		expect(setResponseHeader).toHaveBeenCalledWith(pastIt.event, "Connection", "close");
 
 		const unreadable = requestTo("/api/entry/create", { "content-length": "lots" });
 		await expect(bodyLimit(unreadable.event)).rejects.toMatchObject({ statusCode: 413 });
 		expect(setResponseHeader).toHaveBeenCalledWith(unreadable.event, "Connection", "close");
+
+		const failed = requestTo("/api/entry/create", { "content-length": String(2 * 1024 * 1024) });
+		const refusing = bodyLimit(failed.event);
+		failed.req.destroy(new Error("aborted"));
+		await expect(refusing).rejects.toMatchObject({ statusCode: 413 });
+		expect(setResponseHeader).toHaveBeenCalledWith(failed.event, "Connection", "close");
 	});
 
 	it("reads nothing of a declared length within the cap until a handler asks for it", async () => {
@@ -149,9 +162,25 @@ describe("request body limit", () => {
 		const reading = req[RAW_BODY]!;
 		req.write(Buffer.alloc(UNAUTHENTICATED_MAX_BODY_BYTES));
 		req.write(Buffer.alloc(1));
+		// The rest is read and dropped before the 413, so the connection is
+		// kept and the client, done uploading, reads it.
+		req.end(Buffer.alloc(1024));
 
 		await expect(reading).rejects.toMatchObject({ statusCode: 413, data: { code: "body_too_large" } });
+		expect(setResponseHeader).not.toHaveBeenCalled();
+	});
+
+	it("stops reading a chunked body past the discard bound and closes the connection", async () => {
+		const { event, req } = requestTo("/api/auth/login", { "transfer-encoding": "chunked" });
+		await bodyLimit(event);
+
+		const reading = req[RAW_BODY]!;
+		const chunk = Buffer.alloc(1024 * 1024);
+		for (let sent = 0; sent <= DISCARD_REFUSED_BODY_UP_TO_BYTES; sent += chunk.length) req.write(chunk);
+
+		await expect(reading).rejects.toMatchObject({ statusCode: 413 });
 		expect(setResponseHeader).toHaveBeenCalledWith(event, "Connection", "close");
+		expect(req.listenerCount("data")).toBe(0);
 	});
 
 	it("hands a chunked body within the cap to h3, read once however often it is asked for", async () => {
@@ -199,7 +228,7 @@ describe("request body limit", () => {
 		const large = requestTo("/api/auth/login", { "transfer-encoding": "chunked", "content-type": "application/json" });
 		await bodyLimit(large.event);
 		const refusing = readBody(large.event as never);
-		large.req.write(Buffer.alloc(UNAUTHENTICATED_MAX_BODY_BYTES + 1));
+		large.req.end(Buffer.alloc(UNAUTHENTICATED_MAX_BODY_BYTES + 1));
 		await expect(refusing).rejects.toMatchObject({ statusCode: 413 });
 	});
 
