@@ -77,7 +77,8 @@
 
 				<div class="flex justify-between">
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<ConfirmationPopup :title="'Delete Goal'" :body="'Are you sure you want to delete this goal?'" @confirm="async () => await deleteGoal()">
+					<!-- Only a goal that has loaded can be deleted; the create form has nothing to delete. -->
+					<ConfirmationPopup v-if="formState.id" :title="'Delete Goal'" :body="'Are you sure you want to delete this goal?'" @confirm="async () => await deleteGoal()">
 						<UButton size="xl" class="cursor-pointer" color="error">Delete</UButton>
 					</ConfirmationPopup>
 				</div>

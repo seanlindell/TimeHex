@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateTimeRange, TIME_RANGE_ORDER_MESSAGE } from "~~/app/utils/validateTimeRange";
+import { validateEntryTimeRange, validateTimeRange, TIME_RANGE_ORDER_MESSAGE } from "~~/app/utils/validateTimeRange";
 
 // 2026-11-10 09:00 and 10:00 UTC, as Unix seconds.
 const NINE = 1_794_301_200;
@@ -62,5 +62,21 @@ describe("validateTimeRange", () => {
 		it("returns nothing when there are none and the range is valid", () => {
 			expect(validateTimeRange({ startTime: NINE, endTime: TEN }, [])).toEqual([]);
 		});
+	});
+});
+
+describe("validateEntryTimeRange", () => {
+	it("refuses an entry that ends where it starts, as the server does", () => {
+		expect(validateEntryTimeRange({ startTime: NINE, endTime: NINE })).toEqual([
+			{ name: "startTime", message: TIME_RANGE_ORDER_MESSAGE },
+			{ name: "endTime", message: TIME_RANGE_ORDER_MESSAGE },
+		]);
+	});
+
+	it("otherwise agrees with validateTimeRange", () => {
+		expect(validateEntryTimeRange({ startTime: NINE, endTime: TEN })).toEqual([]);
+		expect(validateEntryTimeRange({ startTime: TEN, endTime: NINE })).toEqual(validateTimeRange({ startTime: TEN, endTime: NINE }));
+		const required = [{ name: "bucket", message: "Required" }];
+		expect(validateEntryTimeRange({ startTime: NINE, endTime: NINE }, required)).toEqual(required);
 	});
 });

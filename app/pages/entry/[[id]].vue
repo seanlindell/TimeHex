@@ -1,5 +1,5 @@
 <template>
-	<div v-if="!loading">
+	<div v-if="!loading && timesReady">
 		<div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 				<h1 class="text-2xl">{{ formState.id ? "Edit Entry" : "Create Entry" }}</h1>
@@ -18,6 +18,9 @@
 				<UFormField label="End Time" name="endTime" size="xl">
 					<InputTimestamp v-model="formState.endTime" />
 				</UFormField>
+				<p class="text-lg" aria-live="polite">
+					<span class="text-muted">Duration:</span> {{ entryLength ?? "—" }}
+				</p>
 				<UFormField label="Description" name="description" size="xl">
 					<UInput v-model="formState.description" />
 				</UFormField>
@@ -35,27 +38,46 @@
 				</UFormField>
 
 				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+					<div class="flex gap-3">
+						<UButton :loading="submitting" :disabled="writing" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+						<UButton :disabled="writing" size="xl" color="neutral" variant="subtle" class="cursor-pointer" @click="leave">Cancel</UButton>
+					</div>
 					<ConfirmationPopup :title="'Delete Entry'" :body="'Are you sure you want to delete this entry?'" @confirm="async () => await deleteEntry()">
-						<UButton v-if="isExistingEntry" size="xl" class="cursor-pointer" color="error">Delete</UButton>
+						<UButton v-if="isExistingEntry" :disabled="writing" size="xl" class="cursor-pointer" color="error">Delete</UButton>
 					</ConfirmationPopup>
 				</div>
 			</UForm>
 		</div>
 	</div>
+	<div v-else-if="!loading" class="m-4 space-y-4">
+		<h1 class="text-2xl">Create Entry</h1>
+		<div role="alert" class="text-error">
+			Couldn't work out the day for this entry: the day's entries, the timer or your account's time zone didn't load.
+		</div>
+		<UButton size="xl" class="cursor-pointer" @click="load">Retry</UButton>
+	</div>
 </template>
 
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
+import { DateTime, IANAZone } from "luxon";
+import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
+import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
+import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
+import { MAX_ENTRY_END_AHEAD_SECONDS, editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 const loading = ref(true);
 const submitting = ref(false);
+// From a Save or Delete until the form has left, or the write has failed. A
+// Cancel in between would leave first, and the write's own leave would then
+// go back a second page.
+const writing = ref(false);
 
-const { run } = useApi();
+const { run, notifyError } = useApi();
 
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
@@ -85,6 +107,15 @@ const router = useRouter();
 
 const isExistingEntry = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
 
+// `?date=yyyy-MM-dd`: the day page's "Add entry" opens the form on that day.
+const requestedDate = computed(() => (isExistingEntry.value ? null : requestedDay(route.query.date)));
+
+const { timezone, refresh: refreshTimezone } = useAccountTimezone();
+
+// The times an existing entry was loaded with: the server holds an edit to the
+// entry bounds only when it moves the entry, and so does the form.
+const loadedTimes = ref<{ startTime: number; endTime: number } | null>(null);
+
 const formState = reactive<{
 	id: number | undefined;
 	startTime: number;
@@ -101,6 +132,8 @@ const formState = reactive<{
 	tags: []
 })
 
+const entryLength = computed(() => describeEntryLength(formState.startTime, formState.endTime));
+
 type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
@@ -108,10 +141,24 @@ function validate(state: Partial<Schema>): FormError[] {
 	const bucketErrors: FormError[] = !isExistingEntry.value && !state.timeBucketId
 		? [{ name: 'bucket', message: 'Required' }]
 		: [];
-	return validateTimeRange(state, bucketErrors);
+	const errors = validateEntryTimeRange(state, bucketErrors);
+	if (errors.length > 0) return errors;
+
+	const moved = loadedTimes.value == null
+		|| state.startTime !== loadedTimes.value.startTime
+		|| state.endTime !== loadedTimes.value.endTime;
+	const longestAllowed = loadedTimes.value == null
+		? undefined
+		: editableDuration(loadedTimes.value.startTime, loadedTimes.value.endTime);
+	const problem = moved
+		? entryIntervalProblem(state.startTime, state.endTime, Math.floor(Date.now() / 1000), longestAllowed)
+		: null;
+	return problem == null ? [] : [{ name: "endTime", message: problem }];
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	if (writing.value) return;
+	writing.value = true;
 	const response = await run(async () => {
 		if (!event.data.id) {
 			return await $fetch<IActionResult<number | null>>("/api/entry/create", {
@@ -125,13 +172,18 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				},
 			});
 		}
+		// A metadata-only edit sends no times, so it cannot put back times
+		// another tab changed since the form loaded (or be refused for them).
+		// Changing either time sends both, the pair the form validated, rather
+		// than one the server would pair with a stored value nobody checked.
+		const timesChanged = event.data.startTime !== loadedTimes.value?.startTime
+			|| event.data.endTime !== loadedTimes.value?.endTime;
 		return await $fetch<IActionResult<null>>("/api/entry/edit", {
 			method: "POST",
 			body: {
 				id: event.data.id,
 				timeBucketId: event.data.timeBucketId,
-				startTime: event.data.startTime,
-				endTime: event.data.endTime,
+				...(timesChanged ? { startTime: event.data.startTime, endTime: event.data.endTime } : {}),
 				description: event.data.description,
 				newTags: event.data.tags
 			},
@@ -140,11 +192,20 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 
 	if (response?.Success) {
 		await refreshNuxtData();
-		router.back();
+		leave();
+		return;
 	}
+	if (response != null) {
+		// A refusal (the entry changed elsewhere, or a bound) keeps the form
+		// open with the reason, rather than doing nothing.
+		notifyError(response.Message || "Please try again.", "Couldn't save entry");
+	}
+	writing.value = false;
 }
 
 async function deleteEntry() {
+	if (writing.value) return;
+	writing.value = true;
 	const response = await run(
 		() => $fetch<IActionResult<null>>("/api/entry/delete", {
 			method: "POST",
@@ -156,37 +217,117 @@ async function deleteEntry() {
 	);
 
 	if (response?.Success) {
-		router.back();
+		leave();
+		return;
 	}
+	writing.value = false;
 }
 
-onMounted(() => run(async () => {
-	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
-	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
-	availableTags.value = await $fetch<Tag[]>("/api/tag/all");
+// A new entry's form waits for its times, which can fail to load: without them
+// it would open on 1 January 1970. An existing entry keeps its old behaviour.
+const timesReady = ref(isExistingEntry.value);
 
-	if (!isExistingEntry.value) {
-		const now = Math.floor(Date.now() / 1000);
-		formState.startTime = now - 3600;
-		formState.endTime = now;
+async function load() {
+	await run(async () => {
+		activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
+		deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
+		availableTags.value = await $fetch<Tag[]>("/api/tag/all");
+
+		if (!isExistingEntry.value) {
+			const range = await rangeForNewEntry();
+			formState.startTime = range.startTime;
+			formState.endTime = range.endTime;
+			timesReady.value = true;
+			return;
+		}
+
+		const existingEntry = await $fetch<EditEntryView>(`/api/entry/${route.params.id}`);
+
+		formState.id = existingEntry.Id;
+		formState.startTime = existingEntry.StartTime;
+		formState.endTime = existingEntry.EndTime;
+		loadedTimes.value = { startTime: existingEntry.StartTime, endTime: existingEntry.EndTime };
+		formState.description = existingEntry.Description;
+		formState.timeBucketId = existingEntry.TimeBucketId;
+
+		formState.tags = existingEntry.TagIds;
+
+		const isBucketDeleted = activeBuckets.value.find((bucket) => bucket.Id === formState.timeBucketId) != undefined ? false : true;
+		if (isBucketDeleted) {
+			includeDeletedBuckets.value = true;
+		}
+	}, { pending: loading, errorTitle: "Couldn't load entry" });
+}
+onMounted(load);
+
+/**
+ * Where a new entry starts and ends. Reached from a day's page (`?date=`), it
+ * lands on that day, after the day's last entry and clear of a running timer
+ * (see `newEntryRange`); otherwise it is the hour up to now.
+ */
+async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number }> {
+	const now = Math.floor(Date.now() / 1000);
+	if (requestedDate.value == null) {
+		return { startTime: now - 3600, endTime: now };
+	}
+
+	// The day is the account's, never the device's, and the zone is asked for
+	// afresh: it may have changed in another tab or on another device since this
+	// visit loaded it, and the server places the day in the current one. A
+	// failed request leaves no zone to use, and Retry asks again.
+	await refreshTimezone();
+	const accountZone = timezone.value;
+	if (accountZone == null) throw new Error("The account's time zone did not load");
+	// A zone newer than this browser's time-zone data can't be placed here, and
+	// would turn every time into NaN. The device's zone stands in for it, as it
+	// does everywhere the app works with the account's zone (useAccountTimezone).
+	const zone = IANAZone.isValidZone(accountZone) ? accountZone : DateTime.local().zoneName;
+
+	// The day's bounds exactly as the server works them out for the day's list
+	// (EntryService.getSummaryEntries), so a day whose midnight a clock change
+	// skips or repeats starts and ends at the same instants in both.
+	const { year, month, day } = requestedDate.value;
+	const bounds = singleDayTimeStamps(DateTime.fromObject({ year, month, day }, { zone }), zone);
+
+	// The day's list leaves out the running timer, which holds time of its own.
+	// The timer is read first: one stopped on another device in between is then
+	// either still the limit or, banked, already in the list, never neither.
+	const flow = await $fetch<CurrentFlowView>("/api/flow/current");
+	// Every entry touching the day, not just those ending in it as the day's
+	// page lists them: one running on past midnight still covers its time here.
+	const entries = await $fetch<EntryView[]>("/api/entry/summary", { query: { date: requestedDate.value.iso, overlapping: "true" } });
+
+	return newEntryRange({
+		dayStart: bounds.dayStart,
+		dayEnd: bounds.nextDayStart,
+		morning: Math.floor(DateTime.fromObject({ year, month, day, hour: 9 }, { zone }).toSeconds()),
+		now,
+		entries: entries.map((entry) => ({ startTime: entry.StartTime, endTime: entry.EndTime })),
+		runningSince: flow.IsRunning ? flow.StartTime : null,
+		latestEnd: now + MAX_ENTRY_END_AHEAD_SECONDS,
+	});
+}
+
+/**
+ * Back to wherever the form was opened from — the list, the day, the query.
+ * Opened from a link or a bookmark there is nowhere to go back to inside the
+ * app, so it goes to the day the form was for, or to the entry query.
+ */
+let leaving = false;
+function leave() {
+	// The form stays on screen until the page it goes to has loaded: a second
+	// click there would go back a second page.
+	if (leaving) return;
+	leaving = true;
+	writing.value = true;
+
+	if (import.meta.client && window.history.state?.back != null) {
+		router.back();
 		return;
 	}
 
-	const existingEntry = await $fetch<EditEntryView>(`/api/entry/${route.params.id}`);
-
-	formState.id = existingEntry.Id;
-	formState.startTime = existingEntry.StartTime;
-	formState.endTime = existingEntry.EndTime;
-	formState.description = existingEntry.Description;
-	formState.timeBucketId = existingEntry.TimeBucketId;
-
-	formState.tags = existingEntry.TagIds;
-
-	const isBucketDeleted = activeBuckets.value.find((bucket) => bucket.Id === formState.timeBucketId) != undefined ? false : true;
-	if (isBucketDeleted) {
-		includeDeletedBuckets.value = true;
-	}
-}, { pending: loading, errorTitle: "Couldn't load entry" }));
+	navigateTo(requestedDate.value != null ? `/day/${requestedDate.value.iso}` : "/entryquery", { replace: true });
+}
 
 function getTagValue(tagId: number | undefined) {
 	if (tagId == null) return null;

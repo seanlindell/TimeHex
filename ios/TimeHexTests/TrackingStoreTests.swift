@@ -189,6 +189,29 @@ struct TrackingStoreTests {
         #expect(harness.store.actionError == "Could not start flow")
     }
 
+    @Test("a refused action re-reads the flow, so a timer stopped elsewhere goes away")
+    func refusalRefreshes() async {
+        let mode = ResponseMode()
+        let harness = TrackingHarness { request, _ in
+            if request.stubPath == "/api/flow/split" {
+                return TrackingStub.rejection("Could not split flow")
+            }
+            // Running when the screen loaded; stopped on the web since.
+            let flow = mode.isFailing ? Fixtures.currentFlowIdle : Fixtures.currentFlowRunning
+            return TrackingStub.read(request, flowJSON: flow)
+        }
+        defer { harness.finish() }
+
+        await harness.store.load()
+        #expect(harness.store.flow.isRunning)
+
+        mode.startFailing()
+        await harness.store.splitFlow(at: Date(timeIntervalSince1970: 1_770_012_000), bucketId: 2)
+
+        #expect(harness.store.actionError == "Could not split flow")
+        #expect(!harness.store.flow.isRunning)
+    }
+
     @Test("a thrown error is reported in the user's terms, not the API's")
     func surfacesTransportError() async {
         let harness = TrackingHarness { request, _ in
@@ -226,9 +249,14 @@ struct TrackingStoreTests {
         }
         defer { harness.finish() }
 
+        // Loaded first, as the Track tab is: a load seeds the recents from
+        // today's entries, and the refusal re-reads.
+        await harness.store.load()
+        let before = BucketRecents(defaults: harness.defaults).ids
+
         await harness.store.startFlow(bucketId: 2)
 
-        #expect(BucketRecents(defaults: harness.defaults).ids.isEmpty)
+        #expect(BucketRecents(defaults: harness.defaults).ids == before)
     }
 }
 

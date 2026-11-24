@@ -33,6 +33,107 @@ test.describe("account settings", () => {
 		await page.waitForURL("**/dashboard");
 	});
 
+	// The cookie's lifetime is not session data: a save that rewrote the
+	// session without it turned a Remember Me sign-in into a cookie that
+	// ended with the browser.
+	test("saving settings keeps a Remember Me sign-in's cookie expiry", async ({ playwright, baseURL, extraHTTPHeaders, account }) => {
+		const context = await playwright.request.newContext({ baseURL, extraHTTPHeaders });
+		try {
+			const login = await context.post("/api/auth/login", {
+				data: { email: account.email, password: account.password, rememberMe: true },
+			});
+			expect((await login.json()).Success).toBe(true);
+			const sessionExpiry = async () =>
+				(await context.storageState()).cookies.find((cookie) => cookie.name === "nuxt-session")?.expires ?? -1;
+			const issued = await sessionExpiry();
+			expect(issued).toBeGreaterThan(Date.now() / 1000 + 300 * 86400);
+
+			const settings = await (await context.get("/api/user/settings")).json();
+			const save = await context.post("/api/user/settings", {
+				data: {
+					username: settings.Username,
+					email: settings.Email,
+					timeZoneId: settings.TimezoneId,
+					entryFillType: settings.EntryFillType,
+					dayCompletionStyle: settings.DayCompletionStyle,
+				},
+			});
+			expect((await save.json()).Success).toBe(true);
+
+			// Rewritten (the profile is re-sealed) with the same expiry, to
+			// the second the cookie carries.
+			expect(Math.abs((await sessionExpiry()) - issued)).toBeLessThanOrEqual(1);
+		} finally {
+			await context.dispose();
+		}
+	});
+
+	// A sign-in replaces the session it finds rather than merging into it. A
+	// merge kept the earlier Remember Me lifetime, which the next save then
+	// put back on the cookie.
+	test("a sign-in without Remember Me over a Remember Me session stays a browser-session cookie", async ({ playwright, baseURL, extraHTTPHeaders, account }) => {
+		const context = await playwright.request.newContext({ baseURL, extraHTTPHeaders });
+		try {
+			const sessionExpiry = async () =>
+				(await context.storageState()).cookies.find((cookie) => cookie.name === "nuxt-session")?.expires ?? -1;
+			const login = async (rememberMe: boolean) => {
+				const response = await context.post("/api/auth/login", {
+					data: { email: account.email, password: account.password, rememberMe },
+				});
+				expect((await response.json()).Success).toBe(true);
+			};
+
+			await login(true);
+			expect(await sessionExpiry()).toBeGreaterThan(Date.now() / 1000 + 300 * 86400);
+			await login(false);
+			expect(await sessionExpiry()).toBe(-1);
+
+			const settings = await (await context.get("/api/user/settings")).json();
+			const save = await context.post("/api/user/settings", {
+				data: {
+					username: settings.Username,
+					email: settings.Email,
+					timeZoneId: settings.TimezoneId,
+					entryFillType: settings.EntryFillType,
+					dayCompletionStyle: settings.DayCompletionStyle,
+				},
+			});
+			expect((await save.json()).Success).toBe(true);
+			expect(await sessionExpiry()).toBe(-1);
+		} finally {
+			await context.dispose();
+		}
+	});
+
+	// The email is where password resets go, so changing it asks for the
+	// current password. Only the refusal is driven here: a successful change
+	// would move the worker's shared account to another address.
+	test("changing the email asks for the current password and refuses a wrong one", async ({ page, nav }) => {
+		await nav.open("/settings");
+		await expect(page.getByText("Entry Day Ownership")).toBeVisible();
+		await expect(page.getByLabel("Current Password")).toHaveCount(0);
+
+		const email = page.getByLabel("Email", { exact: true });
+		const original = await email.inputValue();
+		await email.fill(`changed-${uniqueSuffix()}@example.com`);
+		await expect(page.getByLabel("Current Password")).toBeVisible();
+
+		await page.getByLabel("Current Password").fill("not-the-password");
+		await page.getByRole("button", { name: "Save" }).click();
+		await expect(
+			page.getByRole("alert").filter({ hasText: "Enter your current password to change your email address" }),
+		).toBeVisible();
+		await expect(page).toHaveURL(/\/settings/);
+
+		await email.fill(original);
+		await expect(page.getByLabel("Current Password")).toHaveCount(0);
+
+		// Editing it again asks for the password again: the one typed for the
+		// abandoned edit is not kept.
+		await email.fill(`changed-again-${uniqueSuffix()}@example.com`);
+		await expect(page.getByLabel("Current Password")).toHaveValue("");
+	});
+
 	test("an API key is created, shown once, and deleted after confirmation", async ({ page, nav }) => {
 		const name = `Key ${uniqueSuffix()}`;
 

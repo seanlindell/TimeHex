@@ -1,7 +1,7 @@
 import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
-import { DayRecordService } from "~~/app/utils/server/services/DayRecordService";
+import { DayRecordService, MAX_RECORD_RANGE_DAYS } from "~~/app/utils/server/services/DayRecordService";
 import {
 	mockTransactionManager, mockSettingsRepository, mockPercentageService,
 	mockTimezoneService,
@@ -300,6 +300,24 @@ describe("DayRecordService", () => {
 			expect(results.map((record) => record.totalPercentage)).toEqual([null, null, 55.5, 55.5, 55.5]);
 		});
 
+		// Hackathon security review S4: one GET over 1900–2099 was 73,049
+		// reads, and 0001–9999 would have been 3.65 million.
+		it("answers no records, and reads nothing, for a range longer than the cap or backwards", async () => {
+			expect(await service.getDayRecordsForRange(7, "1900-01-01", "2099-12-31")).toEqual([]);
+			expect(await service.getDayRecordsForRange(7, "2026-01-01", "2026-03-04")).toEqual([]); // 63 days
+			expect(await service.getDayRecordsForRange(7, "2026-06-12", "2026-06-08")).toEqual([]);
+
+			expect(dayRecordRepository.getDayRecordByDate).not.toHaveBeenCalled();
+			expect(timezoneService.getTimeline).not.toHaveBeenCalled();
+		});
+
+		it("answers a range exactly as long as the cap", async () => {
+			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
+			vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([]);
+
+			expect(await service.getDayRecordsForRange(7, "2026-01-01", "2026-03-03")).toHaveLength(MAX_RECORD_RANGE_DAYS);
+		});
+
 		it("looks the cutoff up once for the whole range rather than once per day", async () => {
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
 			vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([]);
@@ -363,7 +381,8 @@ describe("DayRecordService", () => {
 			it.each([
 				["the autumn DST change", "2026-10-21", "2026-11-15"],
 				["the spring DST change", "2026-02-20", "2026-03-20"],
-				["a leap day and a year end", "2027-12-20", "2028-03-05"],
+				["a year end", "2027-12-20", "2028-01-10"],
+				["a leap day", "2028-02-20", "2028-03-05"],
 			])("returns one record per date across %s in a single zone", async (_label, start, end) => {
 				vi.setSystemTime(new Date("2028-06-01T12:00:00.000Z"));
 

@@ -1,36 +1,53 @@
 <template>
 	<ClientOnly>
-		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 rounded-xl border-3 min-w-70">
-			<div class="flex justify-between gap-3 items-center">
-				<div class="flex gap-3 items-center min-w-0">
-					<div class="text-3xl font-bold shrink-0" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
+		<!--
+			On a phone the card fills what the account button leaves of the header;
+			above md it is as wide as its content needs, up to that room. The title
+			gives way first: it is clamped to one line, and wrap-anywhere lets it
+			shrink to nothing, so it never sets the card's minimum. The code and the
+			clock never give way: when they and the buttons do not fit on one line
+			(a four-letter code at 320px), the buttons move to a second line, at any
+			width. A bucket or tag code saved before the 3-4 character rule keeps
+			its length, so each code is capped at 5em, wider than any four
+			characters, and a longer one is cut short rather than pushing the clock
+			or a tag chip off the card.
+		-->
+		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 rounded-xl border-3 min-w-0 flex-1 md:flex-initial md:min-w-70">
+			<div class="flex flex-wrap justify-between gap-x-2 gap-y-1 md:gap-x-3 items-center">
+				<div class="flex flex-1 gap-2 md:gap-3 items-center">
+					<div class="text-xl md:text-3xl font-bold shrink-0 truncate max-w-[5em]" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
 
-					<div class="flex flex-col min-w-0">
-						<div class="md:text-lg text-sm font-bold leading-tight truncate max-w-40 md:max-w-64">{{ title }}</div>
-						<div class="text-xl font-bold leading-tight tabular-nums">{{ displayTime }}</div>
+					<div class="flex flex-col">
+						<div class="md:text-lg text-sm font-bold leading-tight line-clamp-1 wrap-anywhere md:max-w-64">{{ title }}</div>
+						<div class="text-lg md:text-xl font-bold leading-tight tabular-nums">{{ displayTime }}</div>
 						<button
 							v-if="flowTags.length"
 							type="button"
 							class="flex flex-wrap items-center gap-1 mt-0.5 cursor-pointer"
-							aria-label="Edit tags"
+							:aria-label="tagsLabel"
 							:disabled="pending"
 							@click="adjustOpen = true"
 						>
+							<!-- The space between chips takes no room in the flex row, but keeps the codes apart in the button's text, which its name has to contain. -->
+							<template v-for="tag in shownTags" :key="tag.Id">
+								<span
+									class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
+									:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
+								><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" /><span class="truncate max-w-[5em]">{{ tag.Code }}</span></span>{{ " " }}
+							</template>
 							<span
-								v-for="tag in flowTags"
-								:key="tag.Id"
-								class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
-								:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-							><Icon name="i-lucide-tag" class="shrink-0" />{{ tag.Code }}</span>
+								v-if="hiddenTagCount > 0"
+								class="text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full text-default bg-elevated"
+							>+{{ hiddenTagCount }}</span>
 						</button>
 					</div>
 				</div>
 
-				<div class="flex gap-1 items-center shrink-0">
-					<UButton color="error" icon="i-lucide-circle-stop" class="cursor-pointer" aria-label="Stop timer" :loading="pending" @click="stopFlow">
+				<div class="flex gap-1 items-center shrink-0 ml-auto">
+					<UButton color="error" icon="i-lucide-circle-stop" class="cursor-pointer px-1.5 md:px-2.5" aria-label="Stop timer" :loading="pending" @click="stopFlow">
 						<span class="hidden md:inline">Stop</span>
 					</UButton>
-					<UButton color="neutral" variant="subtle" icon="i-lucide-arrow-left-right" class="cursor-pointer" aria-label="Switch bucket" :disabled="pending" @click="() => { startOpen = true }">
+					<UButton color="neutral" variant="subtle" icon="i-lucide-arrow-left-right" class="cursor-pointer px-1.5 md:px-2.5" aria-label="Switch bucket" :disabled="pending" @click="() => { startOpen = true }">
 						<span class="hidden md:inline">Switch</span>
 					</UButton>
 					<UDropdownMenu :items="moreItems">
@@ -58,6 +75,11 @@ import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+
+const props = defineProps<{
+	/** Show at most this many tag chips and count the rest; every tag when unset. */
+	maxTags?: number;
+}>();
 
 // The three ways to change a running timer are different operations on the
 // server, so they are three separate controls rather than one edit form:
@@ -101,11 +123,27 @@ const moreItems: DropdownMenuItem[] = [
 ];
 
 const flowTags = computed(() => {
-	const ids = data.value?.Tags ?? [];
+	// Distinct: two concurrent adds can store a tag on the timer twice (FlowService).
+	const ids = [...new Set(data.value?.Tags ?? [])];
 	const all = availableTags.value ?? [];
 	return ids
 		.map((id) => all.find((tag) => tag.Id === id))
 		.filter((tag): tag is Tag => tag != null);
+});
+
+/** The chips shown, at most `maxTags` of them; the rest are counted, and the chips open the Adjust dialog, which lists them all. */
+const shownTags = computed(() => props.maxTags == null ? flowTags.value : flowTags.value.slice(0, props.maxTags));
+const hiddenTagCount = computed(() => flowTags.value.length - shownTags.value.length);
+
+/**
+ * The chips' button is named for its action and then for what it shows, in
+ * order, so a screen reader hears the codes and the count a sighted user sees
+ * (WCAG 2.5.3).
+ */
+const tagsLabel = computed(() => {
+	const shown = shownTags.value.map((tag) => tag.Code);
+	const more = hiddenTagCount.value > 0 ? [`+${hiddenTagCount.value} more`] : [];
+	return ["Edit tags", ...shown, ...more].join(" ");
 });
 
 const displayTime = computed(() => {

@@ -19,7 +19,10 @@ export type UserSettingsView = {
 
 export interface ISettingsRepository {
 
-    getSettingsByUserId(userId: number, lock?: boolean): Promise<Settings | null>;
+    getSettingsByUserId(userId: number): Promise<Settings | null>;
+
+    /** The settings row, locked until the transaction ends, for a save that decides from the previous values. */
+    getSettingsByUserIdForUpdate(userId: number): Promise<Settings | null>;
 
     getUserTimezone(userId: number): Promise<UserTimezone | null>;
 

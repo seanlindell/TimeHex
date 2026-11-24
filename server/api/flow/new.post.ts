@@ -29,7 +29,7 @@ defineRouteMeta({
 							},
 							startTime: {
 								type: "integer",
-								description: "Unix timestamp (seconds); defaults to now. Must not be in the future",
+								description: "Unix timestamp (seconds); defaults to now. Must not be in the future, nor more than 31 days ago",
 							},
 							newTags: {
 								type: "array",
@@ -37,6 +37,13 @@ defineRouteMeta({
 									type: "integer",
 								},
 								description: "Tag IDs for the new flow",
+							},
+							expectedStartTime: {
+								type: [
+									"integer",
+									"null",
+								],
+								description: "Optional guard for a client that chose this action from the timer it last read: the `StartTime` of the timer it expects to be running, or `null` when it expects none. If the account's timer does not match, nothing changes and `Success` is false. Omit it to skip the check.",
 							},
 						},
 					},
@@ -60,11 +67,11 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { timeBucketId, description, startTime, code, newTags } = await readBody(event);
+	const { timeBucketId, description, startTime, code, newTags, expectedStartTime } = await readBody(event);
 
 	const flowService = resolve(event, "flowService");
 
-	const success = await flowService.newFlow(user.id, { timeBucketId, description, startTime, code, newTags });
+	const success = await flowService.newFlow(user.id, { timeBucketId, description, startTime, code, newTags, expectedStartTime });
 
 	return new ActionResult<null>(
 		success,

@@ -28,6 +28,25 @@
 						Email is verified.
 					</div>
 				</UFormField>
+				<!-- The email is where password resets go, so changing it asks for the
+				     current password (an account without one signs in again instead). -->
+				<UFormField
+					v-if="emailChanged && loginMethods.password"
+					label="Current Password"
+					name="currentPassword"
+					size="xl"
+					help="Required to change your email address."
+				>
+					<UInput v-model="formState.currentPassword" type="password" autocomplete="current-password" class="min-w-80" />
+				</UFormField>
+				<div v-else-if="emailChanged && canSignBackIn" class="text-sm text-warning">
+					Your account has no password, so changing its email needs a recent sign-in: if saving is refused, sign out, sign in again, and change it within 10 minutes.
+				</div>
+				<div v-else-if="emailChanged" role="alert" class="text-sm text-error">
+					Your account has no password, and the service it signs in with isn't available on this server right now, so
+					don't sign out to change the email: you may not be able to sign back in. If saving is refused, ask the
+					server's administrator.
+				</div>
 				<UFormField label="Timezone" name="timezone" size="xl"> 
 					<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="Id" label-key="Name" class="min-w-80" />
 				</UFormField>
@@ -239,12 +258,22 @@ const formState = reactive<{
 	timezoneId: number | undefined;
 	entryOwnership: string | undefined;
 	dayCompletionStyle: DayCompletionStyle;
+	currentPassword: string;
 }>({
 	username: undefined,
 	email: undefined,
 	timezoneId: undefined,
 	entryOwnership: undefined,
 	dayCompletionStyle: DEFAULT_DAY_COMPLETION_STYLE,
+	currentPassword: "",
+});
+
+const emailChanged = computed(() => (formState.email ?? "").trim() !== originalEmail.value.trim());
+
+// Undoing the email edit forgets the password typed for it, so a later edit
+// in the same tab asks for it again rather than sending it along unseen.
+watch(emailChanged, (changed) => {
+	if (!changed) formState.currentPassword = "";
 });
 
 const loginMethods = reactive<{
@@ -256,6 +285,12 @@ const loginMethods = reactive<{
 	apple: false,
 	password: false,
 });
+
+// Whether an account without a password can sign in again here: one of its
+// linked providers is enabled on this server. Only then is "sign out and back
+// in" safe advice for an email change.
+const canSignBackIn = computed(() =>
+	(loginMethods.google && providers.value.Google) || (loginMethods.apple && providers.value.Apple));
 
 async function unlinkApple() {
 	const response = await run(
@@ -297,6 +332,9 @@ function validate(state: Partial<Schema>): FormError[] {
   const errors = []
   if (!state.timezoneId) errors.push({ name: 'timezone', message: 'Required' })
   if (!state.entryOwnership) errors.push({ name: 'entryOwnership', message: 'Required' })
+  if (emailChanged.value && loginMethods.password && !state.currentPassword) {
+    errors.push({ name: 'currentPassword', message: 'Required to change your email' })
+  }
   return errors
 }
 
@@ -310,6 +348,8 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				timeZoneId: event.data.timezoneId,
 				entryFillType: event.data.entryOwnership,
 				dayCompletionStyle: event.data.dayCompletionStyle,
+				// Only an email change needs it; not sent otherwise.
+				currentPassword: emailChanged.value ? event.data.currentPassword : undefined,
 			},
 		}),
 		{ pending: submitting, errorTitle: "Couldn't save settings" }

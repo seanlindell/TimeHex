@@ -22,7 +22,14 @@ export default defineEventHandler(async (event) => {
 
     const emailService = resolve(event, "emailService");
 
-    const sent = await emailService.sendVerificationEmail(user.id, user.email);
+    // The address stored now, not the session cookie's copy, which may name
+    // one the account has since moved away from.
+    const account = await resolve(event, "userService").getUserById(user.id);
+    if (account == null) {
+        return new ActionResult<string>(false, "Account not found", "Something went wrong sending the email. Please try again.");
+    }
+
+    const sent = await emailService.sendVerificationEmail(user.id, account.Email);
 
     return new ActionResult<string | null>(
         sent,

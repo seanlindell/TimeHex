@@ -1,4 +1,4 @@
-import { eq, and, inArray } from "drizzle-orm";
+import { eq, and, inArray, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { dayRecords, dayRecordGoalInstances, timeGoals, timeGoalOverrides, timeGoalPeriods } from "~~/shared/db/schema";
 import type { IDayRecordRepository, DayRecordGoalInstanceWithGoal } from "./interfaces/IDayRecordRepository";
@@ -114,5 +114,22 @@ export class DayRecordRepository implements IDayRecordRepository {
             .where(eq(dayRecords.user_id, userId));
 
         return true;
+    }
+
+    async deleteDayRecordsBetween(userId: number, fromDate: string, toDate: string): Promise<void> {
+        // One statement, so a day is never left cached without its goal
+        // instances. The foreign key is checked at the end of the statement,
+        // by which point both deletes have run.
+        await getDb().execute(sql`
+            WITH gone AS (
+                DELETE FROM ${dayRecords}
+                WHERE ${dayRecords.user_id} = ${userId}
+                  AND ${dayRecords.date} >= ${fromDate}
+                  AND ${dayRecords.date} <= ${toDate}
+                RETURNING ${dayRecords.id}
+            )
+            DELETE FROM ${dayRecordGoalInstances}
+            WHERE ${dayRecordGoalInstances.day_record_id} IN (SELECT id FROM gone)
+        `);
     }
 }
