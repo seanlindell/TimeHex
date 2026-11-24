@@ -1,5 +1,6 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 defineRouteMeta({
 	openAPI: {
@@ -82,12 +83,21 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const { timeBucketId, startTime, endTime, description, newTags } = await readBody(event);
 
-	const entryService = resolve(event, "entryService");
-
-	const newEntryId = await entryService.createEntry(user.id, {
+	const input = {
 		timeBucketId: Number(timeBucketId),
 		startTime: Number(startTime),
 		endTime: Number(endTime),
+	};
+
+	// The service refuses these too; checking here first says which bound, as
+	// the entry form does, instead of the generic refusal below.
+	const problem = entryIntervalProblem(input.startTime, input.endTime, Math.floor(Date.now() / 1000));
+	if (problem != null) return new ActionResult<number | null>(false, problem, null);
+
+	const entryService = resolve(event, "entryService");
+
+	const newEntryId = await entryService.createEntry(user.id, {
+		...input,
 		description,
 		newTags: newTags ?? [],
 	});
