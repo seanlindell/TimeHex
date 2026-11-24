@@ -20,7 +20,7 @@
 
         <div class="flex items-center gap-2 md:justify-between md:gap-5 md:col-span-11">
           <div class="text-lg md:text-xl lg:text-3xl font-bold">{{ props.entryBlock.start }}</div>
-          <div class="flex items-center shrink-0"><Icon name="i-lucide-arrow-right" :size="iconSize" aria-hidden="true" /></div>
+          <div class="flex items-center shrink-0"><Icon name="i-lucide-arrow-right" class="text-[25px] md:text-[50px]" aria-hidden="true" /></div>
           <div class="text-lg md:text-xl lg:text-3xl font-bold">{{ props.entryBlock.end }}</div>
         </div>
       </div>
@@ -29,8 +29,6 @@
 </template>
 
 <script lang="ts" setup>
-const { width } = useWindowSize();
-
 const props = defineProps<
 { 
   entryBlock: {
@@ -48,6 +46,4 @@ const props = defineProps<
 const borderStyle = computed(() => ({
   borderColor: props.entryBlock.color,
 }));
-
-const iconSize = computed(() => (width.value > 768 ? 50 : 25));
 </script>

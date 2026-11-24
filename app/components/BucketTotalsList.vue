@@ -36,8 +36,11 @@ const endDate = computed(() => range.value.endDate);
 const daysInMonth = computed(() => elapsedDaysInMonth(props.year, props.month, now()));
 
 const { run } = useApi();
+const refreshed = useDataRefreshSignal();
 
 const bucketTotals = asyncComputed(async () => {
+  // Read before the request so a write over the page reruns it.
+  void refreshed.value;
   const response = await run(
     () => $fetch<BucketTotalView[]>("/api/bucket/totals?startDate=" + startDate.value + "&endDate=" + endDate.value),
     { errorTitle: "Couldn't load bucket totals" },

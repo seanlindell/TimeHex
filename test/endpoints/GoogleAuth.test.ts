@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const authorizeRequest = vi.fn();
 const sendRedirect = vi.fn((_event: unknown, location: string) => location);
+const replaceUserSession = vi.fn();
+// A sign-in replaces the session; merging into one is what this must not do.
 const setUserSession = vi.fn();
 const deleteCookie = vi.fn();
 // The server/utils auto-import reading the SIGNUPS_ENABLED switch.
@@ -14,6 +16,7 @@ let expectedSigninState: string | undefined;
 vi.mock("~/utils/authorizeRequest", () => ({ default: authorizeRequest }));
 vi.stubGlobal("defineOAuthGoogleEventHandler", (handlers: unknown) => handlers);
 vi.stubGlobal("sendRedirect", sendRedirect);
+vi.stubGlobal("replaceUserSession", replaceUserSession);
 vi.stubGlobal("setUserSession", setUserSession);
 vi.stubGlobal("getQuery", () => ({ state: queryState }));
 vi.stubGlobal("getCookie", (_event: unknown, name: string) => {
@@ -23,6 +26,7 @@ vi.stubGlobal("getCookie", (_event: unknown, name: string) => {
 });
 vi.stubGlobal("deleteCookie", deleteCookie);
 vi.stubGlobal("signupsEnabledByConfig", signupsEnabledByConfig);
+vi.stubGlobal("unverifiedAccountMessage", (await import("~~/server/utils/providerSignIn")).unverifiedAccountMessage);
 
 const googleHandler = (await import("~~/server/api/auth/google.get")).default as unknown as {
 	onSuccess: (
@@ -78,7 +82,7 @@ describe("Google OAuth endpoint", () => {
 			EmailVerified: true,
 			Username: "Provider User",
 		});
-		expect(setUserSession).not.toHaveBeenCalled();
+		expect(replaceUserSession).not.toHaveBeenCalled();
 		expect(redirect).toBe("/settings");
 	});
 
@@ -88,7 +92,7 @@ describe("Google OAuth endpoint", () => {
 
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
-		expect(setUserSession).not.toHaveBeenCalled();
+		expect(replaceUserSession).not.toHaveBeenCalled();
 		expect(decodeURIComponent(redirect)).toBe("/settings?autherror=This sign-in method cannot be linked");
 	});
 
@@ -100,7 +104,7 @@ describe("Google OAuth endpoint", () => {
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
 		expect(userService.tryLinkGoogleAccount).not.toHaveBeenCalled();
-		expect(setUserSession).not.toHaveBeenCalled();
+		expect(replaceUserSession).not.toHaveBeenCalled();
 		expect(redirect).toContain("/settings?autherror=Google link attempt expired");
 	});
 
@@ -110,7 +114,7 @@ describe("Google OAuth endpoint", () => {
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 		expect(userService.tryLinkGoogleAccount).not.toHaveBeenCalled();
 		expect(userService.findOrCreateGoogleUser).not.toHaveBeenCalled();
-		expect(setUserSession).not.toHaveBeenCalled();
+		expect(replaceUserSession).not.toHaveBeenCalled();
 		expect(redirect).toContain("/settings?autherror=Google link attempt expired");
 	});
 
@@ -134,7 +138,7 @@ describe("Google OAuth endpoint", () => {
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
 		expect(userService.findOrCreateGoogleUser).not.toHaveBeenCalled();
-		expect(setUserSession).not.toHaveBeenCalled();
+		expect(replaceUserSession).not.toHaveBeenCalled();
 		expect(redirect).toBe("/login?error=google_oauth_failed");
 	});
 
@@ -155,7 +159,7 @@ describe("Google OAuth endpoint", () => {
 
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
-		expect(setUserSession).toHaveBeenCalledWith(
+		expect(replaceUserSession).toHaveBeenCalledWith(
 			event,
 			expect.objectContaining({
 				user: expect.objectContaining({ id: 8, email: "local@example.com" }),
@@ -178,8 +182,24 @@ describe("Google OAuth endpoint", () => {
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
 		expect(userService.findOrCreateGoogleUser).toHaveBeenCalledWith(expect.anything(), expect.any(String), true);
-		expect(setUserSession).not.toHaveBeenCalled();
+		expect(replaceUserSession).not.toHaveBeenCalled();
 		expect(redirect).toBe("/login?error=Not accepting signups right now.");
+	});
+
+	it("explains, without signing in, when the email belongs to an unverified account", async () => {
+		authorizeRequest.mockRejectedValue(new Error("not signed in"));
+		expectedLinkState = undefined;
+		linkUserToken = undefined;
+		expectedSigninState = "valid-signin-state";
+		userService.findOrCreateGoogleUser.mockResolvedValue({ Status: "unverified_account" });
+
+		const redirect = await googleHandler.onSuccess(event, { user: identity });
+
+		expect(replaceUserSession).not.toHaveBeenCalled();
+		expect(decodeURIComponent(redirect)).toContain("/login?error=An account already uses this email address but has not verified it.");
+		expect(decodeURIComponent(redirect)).toContain("sign in the way you usually do, then link Google from Settings on the web");
+		// Verifying someone else's account would make the next sign-in merge into it.
+		expect(decodeURIComponent(redirect)).toContain("If you did not create it, do not verify it");
 	});
 
 	it("uses validated sign-in state even if a session appeared after the flow started", async () => {
@@ -200,7 +220,9 @@ describe("Google OAuth endpoint", () => {
 
 		expect(userService.tryLinkGoogleAccount).not.toHaveBeenCalled();
 		expect(userService.findOrCreateGoogleUser).toHaveBeenCalled();
-		expect(setUserSession).toHaveBeenCalled();
+		// The session that appeared is replaced, so none of its fields carry over.
+		expect(replaceUserSession).toHaveBeenCalled();
+		expect(setUserSession).not.toHaveBeenCalled();
 		expect(redirect).toBe("/dashboard");
 	});
 });

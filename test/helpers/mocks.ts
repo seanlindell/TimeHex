@@ -85,6 +85,7 @@ export function mockEmailVerificationTokenRepository(): IEmailVerificationTokenR
 		createToken: vi.fn(),
 		deleteExpiredOrById: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
+		consumeToken: vi.fn(),
 	};
 }
 
@@ -175,6 +176,7 @@ export function mockGoalOverrideRepository(): IGoalOverrideRepository {
 export function mockSettingsRepository(): ISettingsRepository {
 	return {
 		getSettingsByUserId: vi.fn(),
+		getSettingsByUserIdForUpdate: vi.fn(),
 		getUserTimezone: vi.fn(),
 		getUserSettingsView: vi.fn(),
 		createSettings: vi.fn(),
@@ -231,6 +233,7 @@ export function mockUserRepository(): IUserRepository {
 		hasAnyUser: vi.fn(),
 		lockFirstAccountGate: vi.fn(),
 		getUserById: vi.fn(),
+		getUserByIdForUpdate: vi.fn(),
 		getUserByEmail: vi.fn(),
 		getUsersByEmailOrGoogleId: vi.fn(),
 		getUserByGoogleId: vi.fn(),
@@ -243,7 +246,7 @@ export function mockUserRepository(): IUserRepository {
 		tryClaimGoogleId: vi.fn(),
 		updateUserAppleId: vi.fn(),
 		tryClaimAppleId: vi.fn(),
-		setEmailVerified: vi.fn(),
+		verifyEmailIfCurrent: vi.fn(),
 		updatePassword: vi.fn(),
 		deleteUserById: vi.fn(),
 		getUserByBillingSubscriptionId: vi.fn(),

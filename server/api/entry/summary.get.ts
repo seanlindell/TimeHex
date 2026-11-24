@@ -41,6 +41,14 @@ defineRouteMeta({
 					type: "integer",
 				},
 			},
+			{
+				name: "overlapping",
+				in: "query",
+				description: "true: every entry that overlaps the range, including one that started before it or ends after it. Otherwise every entry that ends in the range, as the day views list them.",
+				schema: {
+					type: "boolean",
+				},
+			},
 		],
 		responses: {
 			200: {
@@ -69,8 +77,9 @@ export default defineEventHandler(async (event) => {
 	const endTime = query.endTime?.valueOf() as number;
 	const minimumDuration = query.minimumDuration?.valueOf() as number;
 	const date = query.date?.valueOf() as string;
+	const overlapping = query.overlapping === "true";
 
 	const entryService = resolve(event, "entryService");
 
-	return await entryService.getSummaryEntries(user.id, { startTime, endTime, minimumDuration, date });
+	return await entryService.getSummaryEntries(user.id, { startTime, endTime, minimumDuration, date, overlapping });
 });

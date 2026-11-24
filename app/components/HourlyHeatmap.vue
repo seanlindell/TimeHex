@@ -122,6 +122,9 @@ const splitByDay = ref(true);
 const loading = ref(false);
 const data = ref<HourlyHeatmapView | null>(null);
 let loadedKey = '';
+// Bumped by every load and every refresh, so only the newest request's answer
+// is kept: two requests for the same range can still finish out of order.
+let generation = 0;
 
 const gridEl = ref<HTMLElement | null>(null);
 const tooltipEl = ref<HTMLElement | null>(null);
@@ -158,13 +161,18 @@ async function loadHeatmap() {
   if (!start || !end) return;
 
   const key = rangeKey.value;
+  const mine = ++generation;
   tooltip.value = null;
+  // Loading until the newest request settles, not the first one to finish.
+  loading.value = true;
   const result = await run(
     () => $fetch<HourlyHeatmapView>(
       `/api/entry/heatmap?startDate=${start}&endDate=${end}`,
     ),
-    { pending: loading, errorTitle: "Couldn't load heatmap" },
+    { errorTitle: "Couldn't load heatmap" },
   );
+  if (mine !== generation) return;
+  loading.value = false;
   // The range can change while a request is in flight — most notably when the
   // account timezone resolves after the first paint and shifts the month. A
   // slower earlier request must not overwrite a newer one's data, so drop any
@@ -183,6 +191,16 @@ watch(
   },
   { immediate: true },
 );
+
+// A write over the page (the header timer, Quick entry) changes the hours.
+const refreshed = useDataRefreshSignal();
+watch(refreshed, () => {
+  // Also while collapsed: a request still in flight from before the write
+  // must not mark the old hours as loaded.
+  generation++;
+  loadedKey = '';
+  if (props.open) loadHeatmap();
+});
 
 // Switching views moves the cells, so a lingering tooltip would be misplaced.
 watch(splitByDay, () => { tooltip.value = null; });

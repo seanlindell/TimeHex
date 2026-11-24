@@ -21,6 +21,9 @@ export interface ISettingsRepository {
 
     getSettingsByUserId(userId: number): Promise<Settings | null>;
 
+    /** The settings row, locked until the transaction ends, for a save that decides from the previous values. */
+    getSettingsByUserIdForUpdate(userId: number): Promise<Settings | null>;
+
     getUserTimezone(userId: number): Promise<UserTimezone | null>;
 
     getUserSettingsView(userId: number): Promise<UserSettingsView | null>;

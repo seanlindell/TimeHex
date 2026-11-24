@@ -52,6 +52,38 @@ export class Api {
 		});
 	}
 
+	/** Starts a timer on `bucketId` at an epoch-second `startTime` in the past, banking any timer already running. */
+	async startFlow(options: { bucketId: number; startTime: number; description?: string; tagIds?: number[] }): Promise<void> {
+		await this.post<null>("/api/flow/new", {
+			timeBucketId: options.bucketId,
+			startTime: options.startTime,
+			description: options.description ?? "",
+			newTags: options.tagIds ?? [],
+		});
+	}
+
+	/**
+	 * Stops the running timer without banking the hours it showed, so a test
+	 * that only needed a timer on screen leaves no long entry behind for the
+	 * worker's later tests. The timer is first moved to start now; stopping it
+	 * then banks a second at most (`FlowService.bankFlowAsEntry`).
+	 */
+	async discardFlow(bucketId: number): Promise<void> {
+		await this.post<null>("/api/flow/replace", { timeBucketId: bucketId, startTime: Math.floor(Date.now() / 1000) });
+		await this.post<null>("/api/flow/stop", {});
+	}
+
+	/** The dashboard's widgets in order, in the shape `setWidgets` takes back. */
+	async getWidgets(): Promise<{ widgetType: string; config: unknown }[]> {
+		const widgets = await this.get<{ WidgetType: string; Config: unknown }[]>("/api/dashboard/widgets");
+		return widgets.map((widget) => ({ widgetType: widget.WidgetType, config: widget.Config }));
+	}
+
+	/** Replaces the dashboard's widgets with `widgets`, in that order. */
+	async setWidgets(widgets: { widgetType: string; config?: unknown }[]): Promise<void> {
+		await this.post<null>("/api/dashboard/widgets", { widgets });
+	}
+
 	private async get<T>(path: string): Promise<T> {
 		const response = await this.request.get(path);
 		if (!response.ok()) {
