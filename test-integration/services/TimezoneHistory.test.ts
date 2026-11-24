@@ -134,6 +134,45 @@ describe("timezone-history reports", () => {
         expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${user.id}`)).toBe(0);
     });
 
+    it("makes a bulk cache invalidation wait for a refresh of the same day", async () => {
+        const user = await createUser({ timezone: "America/Chicago" });
+        const bucketId = await createBucket(user.id);
+        await createGoal(user.id, { bucketIds: [bucketId] });
+        await createEntry(user.id, { bucketId, startTime: seconds("2023-11-14T12:00Z"), endTime: seconds("2023-11-14T13:00Z") });
+        const service = resolve("dayRecordService");
+        await service.getDayRecordsForRange(user.id, "2023-11-14", "2023-11-14");
+
+        const settingsRepo = resolve("settingsRepository");
+        const lockedRead = settingsRepo.getSettingsByUserIdForUpdate.bind(settingsRepo);
+        let reached!: () => void;
+        let proceed!: () => void;
+        const holding = new Promise<void>((r) => { reached = r; });
+        const gate = new Promise<void>((r) => { proceed = r; });
+        // The forced refresh holds the settings row, before it rewrites the day.
+        const spy = vi.spyOn(settingsRepo, "getSettingsByUserIdForUpdate").mockImplementationOnce(async (id) => {
+            const row = await lockedRead(id);
+            reached();
+            await gate;
+            return row;
+        });
+        const refresh = service.getDayRecord(user.id, DateTime.fromISO("2023-11-14", { zone: "utc" }), true);
+        let invalidating: Promise<void> | undefined;
+        try {
+            await holding;
+            invalidating = service.invalidateDayRecords(user.id, "2023-11-14", "2023-11-14");
+            await waitForBlockedStatement("settings");
+        } finally {
+            proceed();
+            await Promise.allSettled([refresh, invalidating]);
+            spy.mockRestore();
+        }
+
+        await refresh;
+        await invalidating;
+        // The invalidation ran last, so the day is rebuilt on its next read.
+        expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${user.id}`)).toBe(0);
+    });
+
     it.each(["name", "settings"])("preserves a legacy baseline on the first %s zone change", async (path) => {
         const user = await createUser({ timezone: "America/Chicago" });
         const before = (await resolve("timezoneService").getTimeline(user.id)).bounds("2023-11-14");

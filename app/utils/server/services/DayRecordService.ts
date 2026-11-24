@@ -100,7 +100,12 @@ export class DayRecordService implements IDayRecordService {
     }
 
     async invalidateDayRecords(userId: number, fromDate: string, toDate: string): Promise<void> {
-        await this.dayRecordRepository.deleteDayRecordsBetween(userId, fromDate, toDate);
+        // Under the settings row lock, like every other cache write here, so
+        // it waits for a refresh of the same days instead of deadlocking.
+        await this.transactionManager.run(async () => {
+            await this.settingsRepository.getSettingsByUserIdForUpdate(userId);
+            await this.dayRecordRepository.deleteDayRecordsBetween(userId, fromDate, toDate);
+        });
     }
 
     private async resolveDayRecord(

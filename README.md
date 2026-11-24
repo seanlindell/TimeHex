@@ -148,6 +148,13 @@ pnpm preview    # preview the build locally
 See the [Nuxt deployment docs](https://nuxt.com/docs/getting-started/deployment)
 for hosting options. Deploys apply pending migrations automatically on boot.
 
+Stop every instance of the old release before the new one starts; don't
+overlap them. Some migrations empty a derived cache that the new release
+computes differently (`0023`, which moved day boundaries onto the account's
+time-zone history), and an old instance still serving would refill it with
+values the new release then trusts. `docker compose up -d --build` already
+stops the old container first.
+
 ### Self-hosting with Docker Compose
 
 [`docker-compose.yml`](./docker-compose.yml) brings up the app and a
