@@ -81,12 +81,12 @@ describe("timezone-history reports", () => {
             return id;
         });
         const settingsRepo = resolve("settingsRepository");
-        const read = settingsRepo.getSettingsByUserId.bind(settingsRepo);
+        const read = settingsRepo.getSettingsByUserIdForUpdate.bind(settingsRepo);
         let readSpy: ReturnType<typeof vi.spyOn> | undefined;
         try {
             const report = resolve("dayRecordService").getDayRecordsForRange(user.id, "2023-11-14", "2023-11-14");
             await parent;
-            readSpy = vi.spyOn(settingsRepo, "getSettingsByUserId").mockImplementation(async (...args) => { writeAttempted(); return await read(...args); });
+            readSpy = vi.spyOn(settingsRepo, "getSettingsByUserIdForUpdate").mockImplementation(async (...args) => { writeAttempted(); return await read(...args); });
             const change = resolve("settingsService").updateTimezoneByName(user.id, user.username, "America/Los_Angeles");
             await attempted;
             resume();
@@ -101,7 +101,7 @@ describe("timezone-history reports", () => {
         if (path === "name") await resolve("settingsService").updateTimezoneByName(user.id, user.username, "America/Los_Angeles");
         else await resolve("settingsService").updateUserSettings({ id: user.id, username: user.username, email: user.email, emailVerified: true }, {
             username: user.username, email: user.email, timeZoneId: await timezoneIdFor("America/Los_Angeles"), entryFillType: "end_time", percentageCalculationType: "weight_per_goal",
-        });
+        }, { VerifiedPasswordHash: null, BrowserSignedInAt: null });
         expect((await resolve("timezoneService").getTimeline(user.id)).bounds("2023-11-14")).toEqual(before);
         expect(await resolve("timezoneRepository").getTimezoneHistory(user.id)).toHaveLength(2);
     });

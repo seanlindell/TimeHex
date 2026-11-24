@@ -335,7 +335,9 @@ describe("a settings save does not write over what it did not see", () => {
 		const history = await query<{ timezone_id: number }>(
 			sql`SELECT timezone_id FROM user_timezone_history WHERE user_id = ${user.id} ORDER BY id`,
 		);
-		expect(history.slice(before).map((row) => Number(row.timezone_id))).toEqual([other, original]);
+		// The factory's account has no history, so the first change also records
+		// the zone it started in (#252).
+		expect(history.slice(before).map((row) => Number(row.timezone_id))).toEqual([original, other, original]);
 		// And the lookup the reports use agrees, even when both rows carry the
 		// same second.
 		const [{ name: originalName }] = await query<{ name: string }>(sql`SELECT name FROM time_zones WHERE id = ${original}`) as [{ name: string }];
