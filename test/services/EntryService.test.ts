@@ -7,7 +7,6 @@ import {
 	mockTagRepository,
 	mockBucketRepository,
 	mockSettingsRepository,
-	mockDayRecordService,
 	mockDayRecordRepository,
 	mockTimezoneService,
 	mockTransactionManager,
@@ -19,7 +18,6 @@ import type { IEntryRepository } from "~~/app/utils/server/repositories/interfac
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
-import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/IDayRecordService";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { Entry as RepositoryEntry } from "~~/shared/types/repository/Entry";
 import type { Settings } from "~~/shared/types/repository/Settings";
@@ -36,7 +34,6 @@ describe("EntryService", () => {
 	let tagRepository: ITagRepository;
 	let bucketRepository: IBucketRepository;
 	let settingsRepository: ISettingsRepository;
-	let dayRecordService: IDayRecordService;
 	let transactionManager: ITransactionManager;
 	let dayRecordRepository: IDayRecordRepository;
 	let service: EntryService;
@@ -52,7 +49,6 @@ describe("EntryService", () => {
 		tagRepository = mockTagRepository();
 		bucketRepository = mockBucketRepository();
 		settingsRepository = mockSettingsRepository();
-		dayRecordService = mockDayRecordService();
 		transactionManager = mockTransactionManager();
 		dayRecordRepository = mockDayRecordRepository();
 		const timezoneService = mockTimezoneService();
@@ -420,12 +416,18 @@ describe("EntryService", () => {
 
 			expect(bucketRepository.getBucketById).not.toHaveBeenCalled();
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
-			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
+			// A refused create names no days to clear.
+			for (const [, dates] of vi.mocked(dayRecordRepository.invalidateCache).mock.calls) expect(dates).toEqual([]);
+			expect(dayRecordRepository.deleteDayRecordsBetween).not.toHaveBeenCalled();
 		});
 
 		it("accepts an entry exactly as long as the bound allows", async () => {
 			expect(await service.createEntry(7, { ...baseInput, startTime: T0 - MAX_ENTRY_DURATION_SECONDS, endTime: T0 })).toBe(42);
-			expect(vi.mocked(dayRecordService.getDayRecord).mock.calls.length).toBeLessThanOrEqual(34);
+			// Listed day by day, at most the 32 dates 31 days can touch.
+			const [, dates] = vi.mocked(dayRecordRepository.invalidateCache).mock.calls[0]!;
+			expect(dates!.length).toBeGreaterThan(0);
+			expect(dates!.length).toBeLessThanOrEqual(32);
+			expect(dayRecordRepository.deleteDayRecordsBetween).not.toHaveBeenCalled();
 		});
 
 		it("returns null when the bucket does not belong to the user", async () => {
@@ -456,11 +458,8 @@ describe("EntryService", () => {
 			});
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(42, [9]);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
-			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
-			// Every affected-day refresh forces an update.
-			for (const call of vi.mocked(dayRecordService.getDayRecord).mock.calls) {
-				expect(call[2]).toBe(true);
-			}
+			// The entry's days are cleared, to be rebuilt when next read.
+			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, expect.arrayContaining([DateTime.fromSeconds(T0, { zone: "utc" }).toISODate()]));
 		});
 
 		it("skips tag creation when newTags is empty", async () => {
@@ -553,7 +552,6 @@ describe("EntryService", () => {
 			const utcDate = (epoch: number) => DateTime.fromSeconds(epoch, { zone: "utc" }).toISODate();
 			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, expect.arrayContaining([utcDate(T0), utcDate(T0 - 5 * day)]));
 			expect(order).toEqual(["clear", "write"]);
-			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
 		});
 
 		// A legacy entry can span years: its days are one run, cleared by
@@ -601,7 +599,6 @@ describe("EntryService", () => {
 
 			expect(await service.editEntry(7, { id: 1, startTime: T0 + 10, endTime: T0 + 200, newTags: [] })).toBe(false);
 			expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, expect.anything(), { start_time: T0, end_time: T0 + 100 });
-			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
 		});
 
 		it("still edits the description of an entry stored before the bounds existed", async () => {
@@ -671,6 +668,7 @@ describe("EntryService", () => {
 		});
 
 		it("updates the entry, replaces its tags, without eagerly calculating day records", async () => {
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry());
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
 
@@ -686,11 +684,8 @@ describe("EntryService", () => {
 			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(1, [9]);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
-			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
-			// Every affected-day refresh forces an update.
-			for (const call of vi.mocked(dayRecordService.getDayRecord).mock.calls) {
-				expect(call[2]).toBe(true);
-			}
+			// The entry's days are cleared, to be rebuilt when next read.
+			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, expect.arrayContaining([DateTime.fromSeconds(T0, { zone: "utc" }).toISODate()]));
 		});
 
 		it("falls back to the existing values and skips tag creation when newTags is empty", async () => {
@@ -786,7 +781,6 @@ describe("EntryService", () => {
 			expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
 			expect(entryRepository.deleteEntryByIdUnscoped).toHaveBeenCalledWith(1);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
-			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
 		});
 
 		it("falls back to the original bucket and description for the half that provides neither", async () => {

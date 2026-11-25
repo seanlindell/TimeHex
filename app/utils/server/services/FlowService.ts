@@ -165,6 +165,7 @@ export class FlowService implements IFlowService {
     // Malformed requests are refused before any database call, the cache
     // lock included.
     async newFlow(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean> {
+        if (input.timeBucketId == null && input.code == null) return false;
         if (!this.isExpectationValid(input)) return false;
         try {
             return await this.dayCacheService.mutate(userId, async () => this.newFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
@@ -181,8 +182,6 @@ export class FlowService implements IFlowService {
     }
 
     private async newFlowLocked(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean> {
-        if (input.timeBucketId == null && input.code == null) return false;
-
         // A flow that has not started yet cannot be running, and its start would
         // sit ahead of the moment it is later banked at — the negative-duration
         // entry this guard exists to prevent.
@@ -241,12 +240,11 @@ export class FlowService implements IFlowService {
     }
 
     async replaceFlow(userId: number, input: FlowInput): Promise<boolean> {
+        if (input.timeBucketId == null && input.code == null) return false;
         return await this.dayCacheService.mutate(userId, async () => this.replaceFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
     }
 
     private async replaceFlowLocked(userId: number, input: FlowInput): Promise<boolean> {
-        if (input.timeBucketId == null && input.code == null) return false;
-
         // Same rules as `newFlow`: a running flow cannot start in the future,
         // nor further back than an entry may last.
         if (input.startTime != null && input.startTime > this.nowSeconds()) return false;
