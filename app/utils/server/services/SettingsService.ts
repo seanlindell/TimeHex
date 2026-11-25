@@ -1,5 +1,4 @@
 import type { DayCacheService } from "./DayCacheService";
-import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecordRepository";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { UserTimezoneView } from "~~/shared/types/view/UserTimezoneView";
 import type {
@@ -50,7 +49,6 @@ class EmailTakenWhileSavingError extends Error {}
 
 interface SettingsServiceDependencies {
   dayCacheService: DayCacheService;
-  dayRecordRepository: IDayRecordRepository;
   settingsRepository: ISettingsRepository;
   userRepository: IUserRepository;
   timezoneRepository: ITimezoneRepository;
@@ -60,7 +58,6 @@ interface SettingsServiceDependencies {
 
 export class SettingsService implements ISettingsService {
     private dayCacheService: DayCacheService;
-    private dayRecordRepository: IDayRecordRepository;
 
     private settingsRepository: ISettingsRepository;
     private userRepository: IUserRepository;
@@ -70,7 +67,6 @@ export class SettingsService implements ISettingsService {
 
     constructor({
         dayCacheService,
-        dayRecordRepository,
         settingsRepository,
         userRepository,
         timezoneRepository,
@@ -78,7 +74,6 @@ export class SettingsService implements ISettingsService {
         transactionManager,
     }: SettingsServiceDependencies) {
         this.dayCacheService = dayCacheService;
-        this.dayRecordRepository = dayRecordRepository;
         this.settingsRepository = settingsRepository;
         this.userRepository = userRepository;
         this.timezoneRepository = timezoneRepository;
@@ -108,7 +103,20 @@ export class SettingsService implements ISettingsService {
         input: UpdateSettingsInput,
         credentials: SettingsCredentials,
     ): Promise<SettingsUpdateResult> {
-        return await this.dayCacheService.mutate(currentUser.id, async () => this.updateUserSettingsLocked(currentUser, input, credentials));
+        // The refusals below are thrown inside the save and caught out here,
+        // past the cache lock's transaction (the save's own run() joins it),
+        // so a refused save rolls back every write it made.
+        try {
+            return await this.dayCacheService.mutate(currentUser.id, async () => this.updateUserSettingsLocked(currentUser, input, credentials));
+        } catch (error) {
+            if (error instanceof AccountChangedWhileSavingError) {
+                return { Success: false, Message: ACCOUNT_CHANGED_WHILE_SAVING, MarkEmailVerified: false };
+            }
+            if (error instanceof EmailTakenWhileSavingError) {
+                return { Success: false, Message: "Email already in use", MarkEmailVerified: false };
+            }
+            throw error;
+        }
     }
 
     private async updateUserSettingsLocked(
@@ -164,79 +172,68 @@ export class SettingsService implements ISettingsService {
         // parameter that an error message could carry into the logs.
         let markEmailVerified = false;
         let stored: { username: string; email: string } | null = null;
-        try {
-            await this.transactionManager.run(async () => {
-                // The previous timezone, read under the row lock: a save that
-                // overlaps another must see what that one committed, or a
-                // revert of its change goes unrecorded in the history.
-                const previousSettings = await this.settingsRepository.getSettingsByUserIdForUpdate(currentUser.id);
-                await this.settingsRepository.updateSettings(currentUser.id, {
-                    timezone_id: input.timeZoneId,
-                    entry_fill_type: input.entryFillType,
-                    goal_percentage_calculation_type: input.percentageCalculationType,
-                    day_completion_style: dayCompletionStyle,
-                });
-
-                // A verification link attests to the address it was sent to;
-                // once the address changes, none still in flight may be used.
-                // Tokens before the user row: the order verification and
-                // account deletion take them in, so none of the three can
-                // wait on another in a cycle.
-                if (emailChanging) {
-                    await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
-                }
-
-                const locked = await this.userRepository.getUserByIdForUpdate(currentUser.id);
-                if (
-                    locked == null
-                    || locked.email !== account.email
-                    || (emailChanging && locked.password !== account.password)
-                ) {
-                    throw new AccountChangedWhileSavingError();
-                }
-
-                // Only what this save changes. The address and its
-                // verification are written only on a real change: writing back
-                // the flag this save read could restore a verification an email
-                // change away and back cleared meanwhile. A stored address that
-                // differs only by surrounding spaces is saved trimmed, its
-                // verification untouched, so the session and the row agree.
-                const fields: Partial<Pick<RepositoryUser, "username" | "email" | "email_verified">> = {};
-                if (typeof input.username === "string") fields.username = input.username;
-                if (emailChanging) {
-                    fields.email = email;
-                    fields.email_verified = false;
-                } else if (locked.email !== email) {
-                    fields.email = email;
-                }
-
-                if (Object.keys(fields).length > 0) {
-                    const written = await this.userRepository.updateUserProfile(currentUser.id, fields);
-                    if (written === "email_taken") throw new EmailTakenWhileSavingError();
-                }
-                markEmailVerified = emailChanging ? false : locked.email_verified;
-                stored = { username: fields.username ?? locked.username, email: fields.email ?? locked.email };
-
-                if (previousSettings != null && previousSettings.timezone_id !== input.timeZoneId) {
-                    await this.clearTimezoneCache(currentUser.id);
-                    await this.ensureBaseline(currentUser.id, previousSettings.timezone_id);
-                    await this.timezoneRepository.createTimezoneHistory({
-                        user_id: currentUser.id,
-                        timezone_id: input.timeZoneId,
-                        changed_at: Math.floor(Date.now() / 1000),
-                        changed_by: currentUser.username,
-                    });
-                }
+        await this.transactionManager.run(async () => {
+            // The previous timezone, read under the row lock: a save that
+            // overlaps another must see what that one committed, or a
+            // revert of its change goes unrecorded in the history.
+            const previousSettings = await this.settingsRepository.getSettingsByUserIdForUpdate(currentUser.id);
+            await this.settingsRepository.updateSettings(currentUser.id, {
+                timezone_id: input.timeZoneId,
+                entry_fill_type: input.entryFillType,
+                goal_percentage_calculation_type: input.percentageCalculationType,
+                day_completion_style: dayCompletionStyle,
             });
-        } catch (error) {
-            if (error instanceof AccountChangedWhileSavingError) {
-                return { Success: false, Message: ACCOUNT_CHANGED_WHILE_SAVING, MarkEmailVerified: false };
+
+            // A verification link attests to the address it was sent to;
+            // once the address changes, none still in flight may be used.
+            // Tokens before the user row: the order verification and
+            // account deletion take them in, so none of the three can
+            // wait on another in a cycle.
+            if (emailChanging) {
+                await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
             }
-            if (error instanceof EmailTakenWhileSavingError) {
-                return { Success: false, Message: "Email already in use", MarkEmailVerified: false };
+
+            const locked = await this.userRepository.getUserByIdForUpdate(currentUser.id);
+            if (
+                locked == null
+                || locked.email !== account.email
+                || (emailChanging && locked.password !== account.password)
+            ) {
+                throw new AccountChangedWhileSavingError();
             }
-            throw error;
-        }
+
+            // Only what this save changes. The address and its
+            // verification are written only on a real change: writing back
+            // the flag this save read could restore a verification an email
+            // change away and back cleared meanwhile. A stored address that
+            // differs only by surrounding spaces is saved trimmed, its
+            // verification untouched, so the session and the row agree.
+            const fields: Partial<Pick<RepositoryUser, "username" | "email" | "email_verified">> = {};
+            if (typeof input.username === "string") fields.username = input.username;
+            if (emailChanging) {
+                fields.email = email;
+                fields.email_verified = false;
+            } else if (locked.email !== email) {
+                fields.email = email;
+            }
+
+            if (Object.keys(fields).length > 0) {
+                const written = await this.userRepository.updateUserProfile(currentUser.id, fields);
+                if (written === "email_taken") throw new EmailTakenWhileSavingError();
+            }
+            markEmailVerified = emailChanging ? false : locked.email_verified;
+            stored = { username: fields.username ?? locked.username, email: fields.email ?? locked.email };
+
+            if (previousSettings != null && previousSettings.timezone_id !== input.timeZoneId) {
+                await this.ensureBaseline(currentUser.id, previousSettings.timezone_id);
+                await this.timezoneRepository.createTimezoneHistory({
+                    user_id: currentUser.id,
+                    timezone_id: input.timeZoneId,
+                    changed_at: Math.floor(Date.now() / 1000),
+                    changed_by: currentUser.username,
+                });
+            }
+        });
 
         const saved = stored as { username: string; email: string } | null;
         return {
@@ -301,7 +298,6 @@ export class SettingsService implements ISettingsService {
             await this.settingsRepository.updateSettings(userId, { timezone_id: timezone.id });
 
             if (previousSettings != null && previousSettings.timezone_id !== timezone.id) {
-                await this.clearTimezoneCache(userId);
                 await this.ensureBaseline(userId, previousSettings.timezone_id);
                 await this.timezoneRepository.createTimezoneHistory({
                     user_id: userId,
@@ -313,12 +309,6 @@ export class SettingsService implements ISettingsService {
         });
 
         return { Success: true, Message: "Timezone updated" };
-    }
-
-    private async clearTimezoneCache(userId: number): Promise<void> {
-        // Rounded timestamps (and instance clock skew) can reopen a cached day.
-        await this.dayRecordRepository.deleteDayRecordGoalInstancesByUserId(userId);
-        await this.dayRecordRepository.deleteDayRecordsByUserId(userId);
     }
 
     private async ensureBaseline(userId: number, timezoneId: number): Promise<void> {

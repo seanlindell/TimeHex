@@ -1,18 +1,19 @@
-import { mockDayCacheService } from "~~/test/helpers/dayCache";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import type { DateTime } from "luxon";
 import { GoalOverrideService } from "~~/app/utils/server/services/GoalOverrideService";
 import {
 	mockGoalOverrideRepository,
 	mockGoalRepository,
 	mockSettingsRepository,
-	mockDayRecordService,
+	mockDayRecordRepository,
+	mockTimezoneService,
+	mockTransactionManager,
 } from "../helpers/mocks";
+import { DayCacheService } from "~~/app/utils/server/services/DayCacheService";
+import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
 import { buildGoalOverride } from "../helpers/fixtures";
 import type { IGoalOverrideRepository } from "~~/app/utils/server/repositories/interfaces/IGoalOverrideRepository";
 import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
-import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/IDayRecordService";
 import type { GoalOverrideInput } from "~~/app/utils/server/services/interfaces/IGoalOverrideService";
 import type { Goal as RepositoryGoal } from "~~/shared/types/repository/Goal";
 
@@ -22,15 +23,16 @@ describe("GoalOverrideService", () => {
 	let goalOverrideRepository: IGoalOverrideRepository;
 	let goalRepository: IGoalRepository;
 	let settingsRepository: ISettingsRepository;
-	let dayRecordService: IDayRecordService;
+	let dayRecordRepository: IDayRecordRepository;
 	let service: GoalOverrideService;
 
 	beforeEach(() => {
 		goalOverrideRepository = mockGoalOverrideRepository();
 		goalRepository = mockGoalRepository();
 		settingsRepository = mockSettingsRepository();
-		dayRecordService = mockDayRecordService();
-		service = new GoalOverrideService({ dayCacheService: mockDayCacheService(), goalOverrideRepository, goalRepository, dayRecordService });
+		dayRecordRepository = mockDayRecordRepository();
+		const dayCacheService = new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService: mockTimezoneService() });
+		service = new GoalOverrideService({ dayCacheService, goalOverrideRepository, goalRepository });
 
 		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 	});
@@ -54,13 +56,6 @@ describe("GoalOverrideService", () => {
 		maximum: 120,
 		reason: "Sick day",
 	};
-
-	/** The dates (ISO) that were force-refreshed via dayRecordService.getDayRecord. */
-	const refreshedDates = () =>
-		vi.mocked(dayRecordService.getDayRecord).mock.calls.map((call) => {
-			expect(call[2]).toBe(true); // always a forced refresh
-			return (call[1] as DateTime).toISODate();
-		});
 
 	describe("getOverrideById", () => {
 		it("returns null when the override does not exist", async () => {
@@ -98,7 +93,7 @@ describe("GoalOverrideService", () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal());
 		});
 
-		it("creates the override and force-refreshes the day's record", async () => {
+		it("creates the override and clears the cached days", async () => {
 			const result = await service.createOverride(7, input);
 
 			expect(result).toEqual({ success: true, error: null });
@@ -109,7 +104,8 @@ describe("GoalOverrideService", () => {
 				maximum: 120,
 				reason: "Sick day",
 			});
-			expect(refreshedDates()).toEqual([]);
+			// Cleared under the cache lock, rebuilt when next read.
+			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7);
 		});
 
 		it("rejects a goal owned by another user", async () => {
@@ -119,7 +115,6 @@ describe("GoalOverrideService", () => {
 
 			expect(result.success).toBe(false);
 			expect(goalOverrideRepository.createOverride).not.toHaveBeenCalled();
-			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
 		});
 
 		it("rejects an invalid date, a blank reason, and an inverted min/max window", async () => {
@@ -175,14 +170,16 @@ describe("GoalOverrideService", () => {
 				maximum: 120,
 				reason: "Sick day",
 			});
-			expect(refreshedDates()).toEqual([]);
+			// Cleared under the cache lock, rebuilt when next read.
+			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7);
 		});
 
-		it("refreshes both the old and new day when the date changes", async () => {
+		it("clears the cached days when the date changes", async () => {
 			const result = await service.updateOverride(7, 9, { ...input, date: "2026-06-12" });
 
 			expect(result.success).toBe(true);
-			expect(refreshedDates()).toEqual([]);
+			// Cleared under the cache lock, rebuilt when next read.
+			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7);
 		});
 
 		it("rejects moving onto a day where the goal already has another override", async () => {
@@ -207,7 +204,7 @@ describe("GoalOverrideService", () => {
 			expect(goalOverrideRepository.deleteOverride).not.toHaveBeenCalled();
 		});
 
-		it("deletes an owned override and refreshes its day", async () => {
+		it("deletes an owned override and clears the cached days", async () => {
 			vi.mocked(goalOverrideRepository.getOverrideById).mockResolvedValue(
 				buildGoalOverride({ id: 9, time_goal_id: 1, date: "2026-06-10" }),
 			);
@@ -217,7 +214,8 @@ describe("GoalOverrideService", () => {
 
 			expect(result).toEqual({ success: true, error: null });
 			expect(goalOverrideRepository.deleteOverride).toHaveBeenCalledWith(9);
-			expect(refreshedDates()).toEqual([]);
+			// Cleared under the cache lock, rebuilt when next read.
+			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7);
 		});
 	});
 });

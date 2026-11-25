@@ -388,4 +388,31 @@ describe("a settings save does not write over what it did not see", () => {
 		expect(await changing).toMatchObject({ Success: false, Message: ACCOUNT_CHANGED_WHILE_SAVING });
 		expect((await storedUser(user.id)).email).toBe(user.email);
 	});
+
+	// The save runs inside the account's cache-lock transaction, which its own
+	// run() joins: the refusal has to undo the writes made before it, not
+	// commit them along with an answer that says nothing was saved.
+	it("leaves the settings and the verification links as they were when it refuses", async () => {
+		const user = await createUser({ emailVerified: false, password: "hash-before-reset" });
+		await issueToken(user);
+		const settingsBefore = await query<{ entry_fill_type: string }>(sql`SELECT entry_fill_type FROM settings WHERE user_id = ${user.id}`);
+		const { read, proceed } = pauseAfter(resolve("userRepository"), "getUserById");
+
+		const saving = resolve("settingsService").updateUserSettings(
+			{ id: user.id, username: user.username, email: user.email, emailVerified: false },
+			{ username: user.username, email: `moved_${user.email}`, timeZoneId: user.timezoneId, entryFillType: "split_time" },
+			{ VerifiedPasswordHash: "hash-before-reset", BrowserSignedInAt: null },
+		);
+		try {
+			await read.promise;
+			await getDb().update(users).set({ password: "hash-after-reset" }).where(eq(users.id, user.id));
+		} finally {
+			proceed.release();
+		}
+
+		expect(await saving).toMatchObject({ Success: false, Message: ACCOUNT_CHANGED_WHILE_SAVING });
+		expect(await query<{ entry_fill_type: string }>(sql`SELECT entry_fill_type FROM settings WHERE user_id = ${user.id}`)).toEqual(settingsBefore);
+		expect(settingsBefore[0]!.entry_fill_type).not.toBe("split_time");
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM email_verification_tokens WHERE user_id = ${user.id}`)).toBe(1);
+	});
 });

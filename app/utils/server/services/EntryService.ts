@@ -258,8 +258,10 @@ export class EntryService implements IEntryService {
             const stored = { start: entry.start_time, end: entry.end_time };
             const requested = { start: input.startTime ?? entry.start_time, end: input.endTime ?? entry.end_time };
             const moved = requested.start !== stored.start || requested.end !== stored.end;
-            const valid = Number.isFinite(requested.start) && Number.isFinite(requested.end) && requested.start <= requested.end;
-            return moved && valid ? [stored, requested] : [stored];
+            // Only a move the bounds allow names its days: the scope is worked
+            // out before the checks below.
+            const allowed = entryIntervalProblem(requested.start, requested.end, Math.floor(Date.now() / 1000), editableDuration(stored.start, stored.end)) == null;
+            return moved && allowed ? [stored, requested] : [stored];
         });
     }
 

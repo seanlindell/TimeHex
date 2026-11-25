@@ -575,6 +575,17 @@ describe("EntryService", () => {
 			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, []);
 		});
 
+		it.each([["far future", 1e15], ["beyond a PostgreSQL date", 1e12], ["the epoch", 0]])("clears only the stored days for a move to %s, which it refuses", async (_label, startTime) => {
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
+			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
+			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+
+			expect(await service.editEntry(7, { id: 1, startTime, endTime: startTime + 60, newTags: [] })).toBe(false);
+
+			expect(dayRecordRepository.deleteDayRecordsBetween).not.toHaveBeenCalled();
+			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, [DateTime.fromSeconds(T0, { zone: "utc" }).toISODate()]);
+		});
+
 		it("names no days to clear for a create the bounds refuse", async () => {
 			expect(await service.createEntry(7, { timeBucketId: 5, startTime: 0, endTime: 4_000_000_000, newTags: [] })).toBeNull();
 			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, []);

@@ -115,6 +115,7 @@ describe("day-record cache invalidation", () => {
 				entryFillType: "end_time",
 				percentageCalculationType: "weight_per_minute",
 			},
+			{ VerifiedPasswordHash: null, BrowserSignedInAt: null },
 		);
 		expect(result.Success).toBe(true);
 
@@ -336,7 +337,7 @@ describe("transactional cache lifecycle", () => {
             case "override edit": await overrides.updateOverride(user.id, overrideId, overrideInput); break;
             case "override delete": await overrides.deleteOverride(overrideId, user.id); break;
             case "timezone": await resolve("settingsService").updateTimezoneByName(user.id, user.username, "Asia/Tokyo"); break;
-            case "split setting": await resolve("settingsService").updateUserSettings({ ...user, emailVerified: true }, { username: user.username, email: user.email, timeZoneId: user.timezoneId, entryFillType: "split_time" }); break;
+            case "split setting": await resolve("settingsService").updateUserSettings({ ...user, emailVerified: true }, { username: user.username, email: user.email, timeZoneId: user.timezoneId, entryFillType: "split_time" }, { VerifiedPasswordHash: null, BrowserSignedInAt: null }); break;
         }
         expect(await cachedPercentage(user.id, "2024-03-05")).toBeNull();
         const records = resolve("dayRecordService");

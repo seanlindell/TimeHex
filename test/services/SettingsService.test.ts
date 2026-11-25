@@ -8,7 +8,7 @@ import {
 	RECENT_SIGN_IN_MS,
 	SIGN_IN_CLOCK_SKEW_MS,
 } from "~~/app/utils/server/services/SettingsService";
-import { mockDayRecordRepository, mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager, mockEmailVerificationTokenRepository } from "../helpers/mocks";
+import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager, mockEmailVerificationTokenRepository } from "../helpers/mocks";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
@@ -24,7 +24,6 @@ describe("SettingsService", () => {
 	let userRepository: IUserRepository;
 	let timezoneRepository: ITimezoneRepository;
 	let transactionManager: ITransactionManager;
-	const dayRecordRepository = mockDayRecordRepository();
 	let emailVerificationTokenRepository: IEmailVerificationTokenRepository;
 	let service: SettingsService;
 
@@ -38,7 +37,6 @@ describe("SettingsService", () => {
 		emailVerificationTokenRepository = mockEmailVerificationTokenRepository();
 		service = new SettingsService({
 			dayCacheService: mockDayCacheService(),
-			dayRecordRepository,
 			settingsRepository,
 			userRepository,
 			timezoneRepository,

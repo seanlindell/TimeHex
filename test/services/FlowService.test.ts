@@ -1,7 +1,8 @@
-import { mockDayCacheService } from "~~/test/helpers/dayCache";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { FlowService } from "~~/app/utils/server/services/FlowService";
-import { mockFlowRepository, mockBucketRepository, mockEntryRepository, mockTagRepository, mockTransactionManager } from "../helpers/mocks";
+import { mockFlowRepository, mockBucketRepository, mockEntryRepository, mockTagRepository, mockTransactionManager, mockDayRecordRepository, mockTimezoneService } from "../helpers/mocks";
+import { DayCacheService } from "~~/app/utils/server/services/DayCacheService";
+import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
 import { FlowAlreadyRunningError, type IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
@@ -20,6 +21,7 @@ describe("FlowService", () => {
 
 	const NOW_MS = Date.parse("2026-06-13T17:00:00.000Z");
 	const NOW_S = Math.floor(NOW_MS / 1000);
+	let dayRecordRepository: IDayRecordRepository;
 
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -28,7 +30,9 @@ describe("FlowService", () => {
 		bucketRepository = mockBucketRepository();
 		entryRepository = mockEntryRepository();
 		tagRepository = mockTagRepository();
-		service = new FlowService({ dayCacheService: mockDayCacheService(), flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager: mockTransactionManager() });
+		dayRecordRepository = mockDayRecordRepository();
+		const dayCacheService = new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService: mockTimezoneService() });
+		service = new FlowService({ dayCacheService, flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager: mockTransactionManager() });
 		vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
 		// Ownership checks pass by default; individual tests override to exercise rejections.
 		vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) => bucket({ id: bucketId }));
@@ -695,6 +699,28 @@ describe("FlowService", () => {
 
 			expect(await service.clearCurrentFlowTags(7)).toBe(true);
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
+		});
+	});
+
+	// The days a timer write clears are worked out before the checks that
+	// refuse it, so a refused time must name none: one decades away would
+	// clear the whole history, and one past what a date can hold would fail
+	// the request instead of refusing it.
+	describe("cache scope of a refused time", () => {
+		it.each([
+			["far future", 1e15],
+			["beyond a PostgreSQL date", 1e12],
+			["the epoch", 0],
+		])("refuses a start at %s and clears only today's days", async (_label, startTime) => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
+
+			expect(await service.newFlow(7, { timeBucketId: 5, startTime })).toBe(false);
+			expect(await service.splitFlow(7, { splitTimestamp: startTime })).toBe(false);
+
+			expect(dayRecordRepository.deleteDayRecordsBetween).not.toHaveBeenCalled();
+			for (const [, dates] of vi.mocked(dayRecordRepository.invalidateCache).mock.calls) {
+				expect(dates).toEqual(["2026-06-13"]);
+			}
 		});
 	});
 });
