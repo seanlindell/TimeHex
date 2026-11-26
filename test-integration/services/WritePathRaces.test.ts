@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { resolve } from "../helpers/container";
-import { query, waitForBlockedStatement } from "../helpers/database";
+import { openSeparateConnection, query, waitForBlockedStatement } from "../helpers/database";
 import { createBucket, createEntry, createFlow, createTag, createUser } from "../helpers/factories";
 
 function deferred() {
@@ -213,6 +213,24 @@ describe("write path races", () => {
 		expect(await Promise.all([adding, removing!])).toEqual([true, true]);
 		expect(await query(sql`SELECT * FROM time_flows WHERE user_id = ${user.id}`)).toHaveLength(0);
 		expect(await query(sql`SELECT * FROM flow_tags WHERE tag_id = ${tag}`)).toHaveLength(0);
+	});
+
+	it("a permanent bucket delete doesn't wait for a timer on another bucket", async () => {
+		const user = await createUser();
+		const deleted = await createBucket(user.id, { deleted: true });
+		const live = await createBucket(user.id);
+		const flow = await createFlow(user.id, { bucketId: live, startTime: Math.floor(Date.now() / 1000) - 3600 });
+
+		const blocker = await openSeparateConnection();
+		try {
+			await blocker.query("BEGIN");
+			await blocker.query("SELECT id FROM time_flows WHERE id = $1 FOR UPDATE", [flow]);
+			expect(await resolve("bucketService").permanentlyDeleteBucket(deleted, user.id)).toBe(true);
+		} finally {
+			await blocker.query("ROLLBACK");
+			await blocker.end();
+		}
+		expect(await query(sql`SELECT * FROM time_flows WHERE id = ${flow}`)).toHaveLength(1);
 	});
 
 	it("D10: a stop waits for a tag being added and banks it", async () => {
