@@ -35,7 +35,7 @@ import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResul
 import { shouldRemind, nextReminder, suggestedStop } from "~~/shared/utils/forgottenTimer";
 
 const { loggedIn, user } = useUserSession();
-const { timezone, fromSeconds } = useAccountTimezone();
+const { timezone, timezoneView, fromSeconds, refresh: refreshTimezone } = useAccountTimezone();
 const { run } = useApi();
 const { data: flow, refresh } = await useFetch<CurrentFlowView>("/api/flow/current");
 const { data: settings, refresh: refreshSettings } = await useFetch<SettingsView | null>("/api/user/settings", { key: "forgotten-timer-settings" });
@@ -70,10 +70,18 @@ const duration = computed(() => {
     return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 });
 
+// The dialog lives inside the banner: when the banner goes (the timer was
+// stopped or replaced elsewhere), close it too, or `open` would keep pausing
+// the poll below.
+watch(visible, (shown) => { if (!shown) open.value = false; });
+
 function recordActivity() {
     // Preserve the last pre-warning observation for the suggestion. The input
-    // that opens the dialog must not become the proposed end of the absence.
+    // that opens the dialog must not become the proposed end of the absence,
+    // and neither may input while the settings or zone are unknown, when
+    // whether the timer is overdue can't be told.
     if (identity.value == null || document.hidden || visible.value) return;
+    if (settings.value == null || timezone.value == null) return;
     memory.value[identity.value] = { ...memory.value[identity.value], lastSeen: Math.floor(Date.now() / 1000) };
 }
 // Avoid serializing storage on every keystroke; recheck the active flow and
@@ -81,11 +89,20 @@ function recordActivity() {
 const recordThrottledActivity = useThrottleFn(recordActivity, 1000);
 useEventListener("pointerdown", recordThrottledActivity, { passive: true });
 useEventListener("keydown", recordThrottledActivity);
-useEventListener(() => import.meta.client ? document : undefined, "visibilitychange", () => { if (!document.hidden) { now.value = Math.floor(Date.now() / 1000); refresh(); refreshSettings(); } });
+async function refreshAll() {
+    refresh();
+    await refreshSettings();
+    // The zone sets local midnight and the picker's clock. Ask again when it
+    // never loaded, or when the settings say another tab has changed it.
+    if (timezone.value == null || (settings.value != null && timezoneView.value?.TimezoneId !== settings.value.TimezoneId)) {
+        await refreshTimezone();
+    }
+}
+useEventListener(() => import.meta.client ? document : undefined, "visibilitychange", () => { if (!document.hidden) { now.value = Math.floor(Date.now() / 1000); refreshAll(); } });
 useIntervalFn(() => { now.value = Math.floor(Date.now() / 1000); }, 1000);
 // This fetch has its own Nuxt key. Follow changes made by iOS/another tab,
 // even when the page stays visible and nobody opens a timer dialog here.
-useIntervalFn(() => { if (!document.hidden && !open.value) { refresh(); refreshSettings(); } }, 30000);
+useIntervalFn(() => { if (!document.hidden && !open.value) refreshAll(); }, 30000);
 
 function keepGoing() {
     if (flow.value?.StartTime == null || identity.value == null) return;
