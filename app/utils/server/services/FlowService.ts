@@ -302,9 +302,9 @@ export class FlowService implements IFlowService {
 
                 // Skip the rewrite only when the stored rows are already exactly
                 // this set — the row count guards the id comparison. A flow that
-                // somehow holds duplicate rows (two `addTagToCurrentFlow` calls
-                // can race past the existence check, and `flow_tags` has no
-                // unique `(flow_id, tag_id)` constraint) has more rows than the
+                // holds duplicate rows (written before `addTagToCurrentFlow`
+                // locked the timer, since `flow_tags` has no unique
+                // `(flow_id, tag_id)` constraint) has more rows than the
                 // distinct `newTags`, so it is rewritten and repaired here.
                 const alreadyStored = existingIds.length === newTags.length && sameIdSet(existingIds, newTags);
 
@@ -418,19 +418,27 @@ export class FlowService implements IFlowService {
 
         if (tag == null) return false;
 
-        const currentFlow = await this.flowRepository.getCurrentFlow(userId);
-        if (currentFlow == null) return false;
+        // Locks the timer the way a stop or a switch does. Two additions of
+        // one tag then can't both pass the existence check, and an addition
+        // can't write to a timer that a stop has just banked and deleted.
+        // Tags don't change scores, so this doesn't take the cache lock.
+        return await this.transactionManager.run(async () => {
+            const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
+            if (currentFlow == null) return false;
 
-        const existingFlowTags = await this.tagRepository.getFlowTagsByFlowId(currentFlow.id);
-        if (existingFlowTags.some((flowTag) => flowTag.tag_id === tag.id)) return true;
+            const existingFlowTags = await this.tagRepository.getFlowTagsByFlowId(currentFlow.id);
+            if (existingFlowTags.some((flowTag) => flowTag.tag_id === tag.id)) return true;
 
-        return await this.tagRepository.createFlowTags(currentFlow.id, [tag.id]);
+            return await this.tagRepository.createFlowTags(currentFlow.id, [tag.id]);
+        });
     }
 
     async clearCurrentFlowTags(userId: number): Promise<boolean> {
-        const currentFlow = await this.flowRepository.getCurrentFlow(userId);
-        if (currentFlow == null) return false;
+        return await this.transactionManager.run(async () => {
+            const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
+            if (currentFlow == null) return false;
 
-        return await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
+            return await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
+        });
     }
 }

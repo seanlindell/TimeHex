@@ -649,7 +649,7 @@ describe("FlowService", () => {
 
 		it("returns false when there is no running flow", async () => {
 			vi.mocked(tagRepository.getTagById).mockResolvedValue(tagRow());
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 
 			expect(await service.addTagToCurrentFlow(7, { tagId: 9 })).toBe(false);
 			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
@@ -657,7 +657,7 @@ describe("FlowService", () => {
 
 		it("adds the tag (resolved by id) to the running flow", async () => {
 			vi.mocked(tagRepository.getTagById).mockResolvedValue(tagRow());
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1 }));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1 }));
 			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
 			vi.mocked(tagRepository.createFlowTags).mockResolvedValue(true);
 
@@ -665,9 +665,29 @@ describe("FlowService", () => {
 			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(1, [9]);
 		});
 
+		it("locks the running flow, in a transaction, before checking and writing its tags", async () => {
+			const transactionManager = mockTransactionManager();
+			let inTransaction = false;
+			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
+				inTransaction = true;
+				try { return await work(); } finally { inTransaction = false; }
+			});
+			const lockingService = new FlowService({ dayCacheService: new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService: mockTimezoneService() }), flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager });
+			const seen: string[] = [];
+			vi.mocked(tagRepository.getTagById).mockResolvedValue(tagRow());
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockImplementation(async () => { seen.push(`lock:${inTransaction}`); return flow({ id: 1 }); });
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockImplementation(async () => { seen.push(`check:${inTransaction}`); return []; });
+			vi.mocked(tagRepository.createFlowTags).mockImplementation(async () => { seen.push(`write:${inTransaction}`); return true; });
+
+			expect(await lockingService.addTagToCurrentFlow(7, { tagId: 9 })).toBe(true);
+			expect(seen).toEqual(["lock:true", "check:true", "write:true"]);
+			expect(flowRepository.getCurrentFlow).not.toHaveBeenCalled();
+			expect(dayRecordRepository.lockUserCache).not.toHaveBeenCalled();
+		});
+
 		it("adds the tag (resolved by code) to the running flow", async () => {
 			vi.mocked(tagRepository.getTagByCode).mockResolvedValue(tagRow({ id: 12, code: "REA" }));
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1 }));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1 }));
 			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
 			vi.mocked(tagRepository.createFlowTags).mockResolvedValue(true);
 
@@ -677,7 +697,7 @@ describe("FlowService", () => {
 
 		it("is idempotent when the tag is already on the flow", async () => {
 			vi.mocked(tagRepository.getTagById).mockResolvedValue(tagRow());
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1 }));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1 }));
 			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 1, tag_id: 9 }]);
 
 			expect(await service.addTagToCurrentFlow(7, { tagId: 9 })).toBe(true);
@@ -687,18 +707,19 @@ describe("FlowService", () => {
 
 	describe("clearCurrentFlowTags", () => {
 		it("returns false when there is no running flow", async () => {
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 
 			expect(await service.clearCurrentFlowTags(7)).toBe(false);
 			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
 		});
 
 		it("clears all tags from the running flow", async () => {
-			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(flow({ id: 1 }));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1 }));
 			vi.mocked(tagRepository.deleteFlowTagsByFlowId).mockResolvedValue(true);
 
 			expect(await service.clearCurrentFlowTags(7)).toBe(true);
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
+			expect(flowRepository.getCurrentFlow).not.toHaveBeenCalled();
 		});
 	});
 
