@@ -73,16 +73,22 @@ const duration = computed(() => {
 // The dialog lives inside the banner: when the banner goes (the timer was
 // stopped or replaced elsewhere), close it too, or `open` would keep pausing
 // the poll below.
+// The same when the timer is replaced by another one, so the dialog never
+// submits for a timer that has gone.
 watch(visible, (shown) => { if (!shown) open.value = false; });
+watch(identity, () => { open.value = false; });
 
 function recordActivity() {
     // Preserve the last pre-warning observation for the suggestion. The input
     // that opens the dialog must not become the proposed end of the absence,
     // and neither may input while the settings or zone are unknown, when
     // whether the timer is overdue can't be told.
+    // One clock reading decides both whether the reminder is due and what is
+    // recorded, so input just past the threshold isn't taken for activity.
+    now.value = Math.floor(Date.now() / 1000);
     if (identity.value == null || document.hidden || visible.value) return;
     if (settings.value == null || timezone.value == null) return;
-    memory.value[identity.value] = { ...memory.value[identity.value], lastSeen: Math.floor(Date.now() / 1000) };
+    memory.value[identity.value] = { ...memory.value[identity.value], lastSeen: now.value };
 }
 // Avoid serializing storage on every keystroke; recheck the active flow and
 // visibility when the throttled callback runs.
@@ -108,7 +114,10 @@ function keepGoing() {
     if (flow.value?.StartTime == null || identity.value == null) return;
     memory.value[identity.value] = { lastSeen: now.value, snoozedUntil: nextReminder(flow.value.StartTime, now.value, hours.value) };
 }
-function prepareStop() {
+async function prepareStop() {
+    // A fresh read, so the cap below is the server's time now rather than at
+    // the last poll.
+    await refresh();
     if (flow.value?.Id == null || flow.value.StartTime == null) return;
     target.value = { start: flow.value.StartTime };
     const suggestion = suggestedStop(flow.value.StartTime, now.value, hours.value, (identity.value == null ? undefined : memory.value[identity.value])?.lastSeen);

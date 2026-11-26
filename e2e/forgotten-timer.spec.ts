@@ -78,6 +78,14 @@ test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
+    // Replacing the timer while the dialog is open closes it, so a stop can
+    // only ever go to the timer on screen.
+    await opener.click();
+    await expect(dialog).toBeVisible();
+    const replacedStart = freshStart - 60;
+    expect((await (await request.post("/api/flow/replace", { data: { timeBucketId: bucket.Id, startTime: replacedStart } })).json()).Success).toBe(true);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(dialog).toBeHidden();
     await opener.click();
     await dialog.getByRole("button", { name: "Stop at chosen time" }).click();
     await expect(dialog).toBeHidden();
@@ -85,9 +93,9 @@ test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @
     const current = await (await request.get("/api/flow/current")).json() as CurrentFlowView;
     expect(current.IsRunning).toBe(false);
     // Assert persisted interval and tag, not only that the dialog disappeared.
-    const result = await request.get("/api/entry/summary", { params: { startTime: freshStart - 1, endTime: Math.floor(Date.now() / 1000) + 1, minimumDuration: 0 }, headers: { Authorization: account.apiKey } });
+    const result = await request.get("/api/entry/summary", { params: { startTime: replacedStart - 1, endTime: Math.floor(Date.now() / 1000) + 1, minimumDuration: 0 }, headers: { Authorization: account.apiKey } });
     const entries = await result.json() as { StartTime: number; EndTime: number; Tags: { Id: number }[] }[];
-    expect(entries.some((entry) => entry.StartTime === freshStart && entry.EndTime === freshStart + 4 * 3600 && entry.Tags.some((t) => t.Id === tag.Id))).toBe(true);
+    expect(entries.some((entry) => entry.StartTime === replacedStart && entry.EndTime === replacedStart + 4 * 3600 && entry.Tags.some((t) => t.Id === tag.Id))).toBe(true);
     await start();
     await nav.open("/dashboard");
     // Stop now must use server time even on a device whose clock is ahead.
