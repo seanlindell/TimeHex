@@ -128,8 +128,10 @@ function keepGoing() {
 }
 // When the timer was last read, to estimate the server's clock from the
 // `Duration` it reported then.
-let flowReadAt = Date.now();
-watch(flow, () => { flowReadAt = Date.now(); });
+// `performance.now()` rather than the device clock, which can be corrected
+// in between.
+let flowReadAt = performance.now();
+watch(flow, () => { flowReadAt = performance.now(); });
 
 function prepareStop() {
     if (flow.value?.Id == null || flow.value.StartTime == null) return;
@@ -137,8 +139,12 @@ function prepareStop() {
     const suggestion = suggestedStop(flow.value.StartTime, now.value, hours.value, (identity.value == null ? undefined : memory.value[identity.value])?.lastSeen);
     // Capped at the server's time now, estimated from its last answer, so a
     // device clock that runs ahead can't suggest an end the server refuses.
-    const serverNow = flow.value.StartTime + (flow.value.Duration ?? 0) + (Date.now() - flowReadAt) / 1000;
+    const serverNow = flow.value.StartTime + (flow.value.Duration ?? 0) + (performance.now() - flowReadAt) / 1000;
     endTime.value = Math.floor(Math.min(suggestion.endTime, serverNow));
+    // The open dialog pauses the poll, so check the timer is still this one.
+    // A changed timer closes the dialog (the `identity` watcher above); the
+    // same one leaves what the user has chosen alone.
+    refresh();
     suggestionReason.value = suggestion.reason;
     error.value = "";
 }

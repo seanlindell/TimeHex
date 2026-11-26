@@ -86,6 +86,12 @@ test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @
     expect((await (await request.post("/api/flow/replace", { data: { timeBucketId: bucket.Id, startTime: replacedStart } })).json()).Success).toBe(true);
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(dialog).toBeHidden();
+    // Replaced again before the dialog opens, with no poll in between: opening
+    // it checks the timer, finds a different one and closes again.
+    const stopStart = replacedStart - 60;
+    expect((await (await request.post("/api/flow/replace", { data: { timeBucketId: bucket.Id, startTime: stopStart } })).json()).Success).toBe(true);
+    await opener.click();
+    await expect(dialog).toBeHidden();
     await opener.click();
     await dialog.getByRole("button", { name: "Stop at chosen time" }).click();
     await expect(dialog).toBeHidden();
@@ -93,9 +99,9 @@ test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @
     const current = await (await request.get("/api/flow/current")).json() as CurrentFlowView;
     expect(current.IsRunning).toBe(false);
     // Assert persisted interval and tag, not only that the dialog disappeared.
-    const result = await request.get("/api/entry/summary", { params: { startTime: replacedStart - 1, endTime: Math.floor(Date.now() / 1000) + 1, minimumDuration: 0 }, headers: { Authorization: account.apiKey } });
+    const result = await request.get("/api/entry/summary", { params: { startTime: stopStart - 1, endTime: Math.floor(Date.now() / 1000) + 1, minimumDuration: 0 }, headers: { Authorization: account.apiKey } });
     const entries = await result.json() as { StartTime: number; EndTime: number; Tags: { Id: number }[] }[];
-    expect(entries.some((entry) => entry.StartTime === replacedStart && entry.EndTime === replacedStart + 4 * 3600 && entry.Tags.some((t) => t.Id === tag.Id))).toBe(true);
+    expect(entries.some((entry) => entry.StartTime === stopStart && entry.EndTime === stopStart + 4 * 3600 && entry.Tags.some((t) => t.Id === tag.Id))).toBe(true);
     await start();
     await nav.open("/dashboard");
     // Stop now must use server time even on a device whose clock is ahead.
