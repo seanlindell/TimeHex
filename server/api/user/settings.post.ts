@@ -4,7 +4,7 @@ import { ActionResult } from "~~/shared/types/view/ActionResult";
 export default defineEventHandler(async (event) => {
 	const { user, via, signedInAt, sessionMaxAge } = await authorizeRequestDetailed(event);
 
-	const { username, email, currentPassword, timeZoneId, entryFillType, percentage_calculation_type, dayCompletionStyle } =
+	const { username, email, currentPassword, timeZoneId, entryFillType, percentage_calculation_type, dayCompletionStyle, forgottenTimerHours } =
 		await readBody(event);
 
 	// Checking a password is crypto, which stays in the endpoint; whether this
@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
 
 	const result = await settingsService.updateUserSettings(
 		{ id: user.id, username: user.username, email: user.email, emailVerified: user.emailVerified },
-		{ username, email, timeZoneId, entryFillType, percentageCalculationType: percentage_calculation_type, dayCompletionStyle },
+		{ username, email, timeZoneId, entryFillType, percentageCalculationType: percentage_calculation_type, dayCompletionStyle, forgottenTimerHours },
 		{ VerifiedPasswordHash: verifiedPasswordHash, BrowserSignedInAt: via === "session" ? signedInAt : null },
 	);
 

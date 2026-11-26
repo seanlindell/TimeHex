@@ -12,7 +12,7 @@ import type { Tag } from "~~/shared/types/repository/Tag";
 /** A user's settings row with its time zone resolved to a name. */
 export type ExportSettingsRow = Pick<
     Settings,
-    "entry_fill_type" | "goal_percentage_calculation_type" | "day_completion_style"
+    "entry_fill_type" | "goal_percentage_calculation_type" | "day_completion_style" | "forgotten_timer_hours"
 > & {
     timezone_name: string | null;
 };

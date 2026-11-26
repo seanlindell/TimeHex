@@ -108,6 +108,7 @@ defineRouteMeta({
 									"weight_per_minute",
 								],
 							},
+							ForgottenTimerHours: { type: "integer", description: "Reminder interval in hours; 0 disables reminders." },
 							DayCompletionStyle: {
 								type: "string",
 							},

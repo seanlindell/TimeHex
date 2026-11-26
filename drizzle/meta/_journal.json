@@ -183,6 +183,13 @@
       "when": 1794898306939,
       "tag": "0025_day_cache_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795665827558,
+      "tag": "0026_forgotten_timer_hours",
+      "breakpoints": true
     }
   ]
 }

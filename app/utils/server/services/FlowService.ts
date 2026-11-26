@@ -3,7 +3,7 @@ import type { DayCacheService } from "./DayCacheService";
 import { DateTime } from "luxon";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { Flow } from "~~/shared/types/repository/Flow";
-import type { IFlowService, FlowInput, SplitFlowInput, FlowTagInput, ExpectedFlow } from "./interfaces/IFlowService";
+import type { IFlowService, FlowInput, SplitFlowInput, FlowTagInput, ExpectedFlow, StopFlowInput } from "./interfaces/IFlowService";
 import { FlowAlreadyRunningError, type IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
@@ -385,12 +385,14 @@ export class FlowService implements IFlowService {
         });
     }
 
-    async stopFlow(userId: number, input: ExpectedFlow = {}): Promise<boolean> {
+    async stopFlow(userId: number, input: StopFlowInput = {}): Promise<boolean> {
         if (!this.isExpectationValid(input)) return false;
+        const endTime: unknown = input.endTime;
+        if (endTime != null && (!Number.isSafeInteger(endTime) || (endTime as number) > this.nowSeconds())) return false;
         return await this.dayCacheService.mutate(userId, async () => this.stopFlowLocked(userId, input), async () => this.cacheIntervals(userId));
     }
 
-    private async stopFlowLocked(userId: number, input: ExpectedFlow): Promise<boolean> {
+    private async stopFlowLocked(userId: number, input: StopFlowInput): Promise<boolean> {
         return await this.transactionManager.run(async () => {
             // Whoever locks the flow first banks it and deletes it; the other
             // caller's read then finds nothing and is told so, rather than
@@ -400,7 +402,13 @@ export class FlowService implements IFlowService {
             if (currentFlow == null) return false;
             if (!this.meetsExpectation(input, currentFlow)) return false;
 
-            await this.bankFlowAsEntry(userId, currentFlow, this.nowSeconds());
+            // A chosen end has to fall inside the timer, for the reason a split
+            // point does: on or before the start there is nothing to bank, and
+            // the time the caller meant to keep would be lost with the timer.
+            const endTime = input.endTime ?? this.nowSeconds();
+            if (input.endTime != null && endTime <= currentFlow.start_time) return false;
+
+            await this.bankFlowAsEntry(userId, currentFlow, endTime);
 
             await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
             await this.flowRepository.deleteCurrentFlow(userId);

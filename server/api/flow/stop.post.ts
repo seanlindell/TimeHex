@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Flow",
 		],
 		summary: "Stop the current flow",
-		description: "Saves the flow as a completed entry. The request body is optional.\n\nReturns `Success: false` when there was no flow left to stop — including when a request arriving at the same moment stopped it first, so a retried or double-tapped stop cannot bank the same time twice.",
+		description: "Saves the flow as a completed entry, ending now or at `endTime`. The request body is optional.\n\nReturns `Success: false` when `endTime` is not after the flow's start or is later than now, or when there was no flow left to stop — including when a request arriving at the same moment stopped it first, so a retried or double-tapped stop cannot bank the same time twice.",
 		requestBody: {
 			required: false,
 			content: {
@@ -18,6 +18,10 @@ defineRouteMeta({
 							expectedStartTime: {
 								type: "integer",
 								description: "Optional guard for a client that chose to stop from the timer it last read: the `StartTime` of the timer it expects to be running. If the account's timer does not match, nothing changes and `Success` is false. Omit it to stop whatever is running.",
+							},
+							endTime: {
+								type: "integer",
+								description: "Optional end for a timer left running, in whole epoch seconds: the entry is saved up to this instant and the time after it is discarded. It must be after the flow's start and no later than now. Omit it to stop now. Send `expectedStartTime` with it, so a time chosen for one timer is refused once a timer with a different start is running. The check compares start times only: a replacement started at the same second still matches.",
 							},
 						},
 					},
@@ -43,15 +47,19 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
 	// The body is optional: older clients post none.
-	const body: { expectedStartTime?: number | null } | undefined = await readBody(event);
+	const body: { expectedStartTime?: number | null; endTime?: number | null } | undefined = await readBody(event);
 
 	const flowService = resolve(event, "flowService");
 
-	const success = await flowService.stopFlow(user.id, { expectedStartTime: body?.expectedStartTime });
+	const success = await flowService.stopFlow(user.id, { expectedStartTime: body?.expectedStartTime, endTime: body?.endTime });
+
+	const refusal = body?.endTime != null
+		? "The timer wasn't stopped: it changed, or the end time isn't between its start and now"
+		: "No flows found";
 
 	return new ActionResult<null>(
 		success,
-		success ? "Stop flow success" : "No flows found",
+		success ? "Stop flow success" : refusal,
 		null,
 	);
 });

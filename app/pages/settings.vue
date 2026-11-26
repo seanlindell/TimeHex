@@ -53,6 +53,9 @@
 				<UFormField label="Entry Day Ownership" name="entryOwnership" size="xl">
 					<USelect v-model="formState.entryOwnership" :items="entryBelongingOptions" value-key="value" label-key="label" class="min-w-80" />
 				</UFormField>
+				<UFormField label="Forgotten timer reminder" name="forgottenTimerHours" size="xl" help="Remind after this many hours or at local midnight. Keep going snoozes until the next interval. Off disables both reminders.">
+					<USelect v-model="formState.forgottenTimerHours" :items="timerReminderOptions" class="min-w-80" />
+				</UFormField>
 				<UFormField label="Day Completion on the Month Report" name="dayCompletionStyle" size="xl" help="How each day's goal completion is drawn on the calendar.">
 					<USelect v-model="formState.dayCompletionStyle" :items="DAY_COMPLETION_STYLE_OPTIONS" value-key="value" label-key="label" class="min-w-80" />
 				</UFormField>
@@ -252,6 +255,8 @@ const exportUrl = (format: "json" | "csv") => `${useRuntimeConfig().app.baseURL}
 const query = route.query;
 const authError = ref<string | null>(query.autherror as string || null);
 
+const timerReminderOptions = [{ label: "Off", value: 0 }, ...Array.from({ length: 24 }, (_, i) => ({ label: `${i + 1} hours`, value: i + 1 }))];
+
 const formState = reactive<{
 	username: string | undefined;
 	email: string | undefined;
@@ -259,6 +264,7 @@ const formState = reactive<{
 	entryOwnership: string | undefined;
 	dayCompletionStyle: DayCompletionStyle;
 	currentPassword: string;
+	forgottenTimerHours: number;
 }>({
 	username: undefined,
 	email: undefined,
@@ -266,6 +272,7 @@ const formState = reactive<{
 	entryOwnership: undefined,
 	dayCompletionStyle: DEFAULT_DAY_COMPLETION_STYLE,
 	currentPassword: "",
+	forgottenTimerHours: 4,
 });
 
 const emailChanged = computed(() => (formState.email ?? "").trim() !== originalEmail.value.trim());
@@ -350,6 +357,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				dayCompletionStyle: event.data.dayCompletionStyle,
 				// Only an email change needs it; not sent otherwise.
 				currentPassword: emailChanged.value ? event.data.currentPassword : undefined,
+				forgottenTimerHours: event.data.forgottenTimerHours,
 			},
 		}),
 		{ pending: submitting, errorTitle: "Couldn't save settings" }
@@ -362,6 +370,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		// navigation, so re-read it before leaving — otherwise the dashboard
 		// renders the old zone until a full reload.
 		await refreshAccountTimezone();
+		await refreshNuxtData("forgotten-timer-settings");
 		navigateTo("/dashboard");
 	}
 	else {
@@ -403,6 +412,7 @@ onMounted(() => run(async () => {
 	formState.timezoneId = currentUserSettings.TimezoneId;
 	formState.entryOwnership = currentUserSettings.EntryFillType;
 	formState.dayCompletionStyle = currentUserSettings.DayCompletionStyle;
+	formState.forgottenTimerHours = currentUserSettings.ForgottenTimerHours;
 
 	emailVerified.value = currentUserSettings.EmailVerified;
 

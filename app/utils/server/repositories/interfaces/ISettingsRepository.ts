@@ -15,6 +15,7 @@ export type UserSettingsView = {
     entry_fill_type: Settings["entry_fill_type"];
     goal_percentage_calculation_type: Settings["goal_percentage_calculation_type"];
     day_completion_style: Settings["day_completion_style"];
+    forgotten_timer_hours: number;
 };
 
 export interface ISettingsRepository {
@@ -28,11 +29,11 @@ export interface ISettingsRepository {
 
     getUserSettingsView(userId: number): Promise<UserSettingsView | null>;
 
-    createSettings(settings: Omit<Settings, "id" | "goal_percentage_calculation_type" | "day_completion_style">): Promise<boolean>;
+    createSettings(settings: Omit<Settings, "id" | "goal_percentage_calculation_type" | "day_completion_style" | "forgotten_timer_hours">): Promise<boolean>;
 
     updateSettings(
         userId: number,
-        fields: Partial<Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type" | "day_completion_style">>,
+        fields: Partial<Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type" | "day_completion_style" | "forgotten_timer_hours">>,
     ): Promise<boolean>;
 
     deleteSettingsByUserId(userId: number): Promise<boolean>;
