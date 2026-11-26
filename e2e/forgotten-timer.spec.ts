@@ -129,4 +129,6 @@ test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @
     await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("timehex-timer-reminders") ?? "{}")).length)).toBe(1);
     await nav.logout();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("timehex-timer-reminders"))).toBeNull();
+    // The worker's account is shared with later tests: leave no timer running.
+    expect((await (await request.post("/api/flow/stop")).json()).Success).toBe(true);
 });
