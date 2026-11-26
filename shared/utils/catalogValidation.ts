@@ -74,6 +74,8 @@ export function catalogNameError(value: unknown): string | null {
 	const name = normalizeCatalogName(value);
 
 	if (name.length === 0) return "Name is required.";
+	// PostgreSQL text can't hold one, so it would fail only at the write.
+	if (name.includes("\u0000")) return "Name can't contain a NUL character.";
 	// Postgres counts characters and JavaScript counts UTF-16 units, so a name
 	// of 128 emoji is 256 to `.length` and 128 to `varchar(255)`. Counting code
 	// points is what makes the check mean "fits the column".
