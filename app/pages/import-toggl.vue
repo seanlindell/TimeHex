@@ -12,16 +12,16 @@
         <form v-else-if="step === 'upload'" class="space-y-4" @submit.prevent="upload">
             <div class="space-y-1">
                 <label for="toggl-file" class="block text-sm font-medium">Toggl CSV file</label>
-                <input id="toggl-file" type="file" accept=".csv,text/csv" aria-describedby="toggl-file-help" class="block max-w-full focus-visible:outline-2 focus-visible:outline-primary" required @change="chooseFile" >
+                <input id="toggl-file" type="file" accept=".csv,text/csv" aria-describedby="toggl-file-help" :disabled="busy" class="block max-w-full focus-visible:outline-2 focus-visible:outline-primary" required @change="chooseFile" >
                 <p id="toggl-file-help" class="text-sm text-muted">UTF-8, comma-delimited, at most 16 MiB and 100,000 entries. Only import your own history.</p>
             </div>
             <UFormField label="Date format" help="Choose the format in your export. Ambiguous dates are never guessed.">
-                <USelect v-model="options.DateFormat" :items="dateFormats" class="w-full" />
+                <USelect v-model="options.DateFormat" :items="dateFormats" :disabled="busy" class="w-full" />
             </UFormField>
             <UFormField label="Repeated DST times" help="Nonexistent times during a clock change are always rejected. Earlier/later applies to every repeated clock time in this file.">
-                <USelect v-model="options.Overlap" :items="overlapChoices" class="w-full" />
+                <USelect v-model="options.Overlap" :items="overlapChoices" :disabled="busy" class="w-full" />
             </UFormField>
-            <UCheckbox v-model="options.IncludeClient" label="Group buckets by Client and Project" />
+            <UCheckbox v-model="options.IncludeClient" label="Group buckets by Client and Project" :disabled="busy" />
             <p class="text-sm">Supports 24-hour or AM/PM clocks, seconds optional; quoted commas/newlines; a UTF-8 BOM; and tags separated by commas or semicolons. Duration is calculated from start/end times. Billing, amount, task and user columns aren't imported. Descriptions over 255 characters must be shortened first.</p>
             <UButton type="submit" :loading="busy" :disabled="!file">Upload and map</UButton>
         </form>
@@ -40,9 +40,9 @@
                         <USelect v-model="mapping.ExistingId" :items="[{ label: 'Create new', value: 0 }, ...group.existing.map(item => ({ label: `${item.Code} ${item.Name}${group.kind === 'bucket' && 'Deleted' in item && item.Deleted ? ' (deleted)' : ''}`, value: item.Id }))]" class="w-full" />
                     </UFormField>
                     <div v-if="group.needed.includes(mapping.Source) && !mapping.ExistingId" class="flex flex-wrap gap-3">
-                        <UFormField :label="`Name for ${sourceLabel(mapping.Source, group.kind)}`"><UInput v-model="mapping.Create.name" required /></UFormField>
-                        <UFormField :label="`Code for ${sourceLabel(mapping.Source, group.kind)}`" help="3–4 letters or digits; unique in this catalog."><UInput v-model="mapping.Create.code" required maxlength="4" /></UFormField>
-                        <UFormField :label="`Color for ${sourceLabel(mapping.Source, group.kind)}`"><UInput v-model="mapping.Create.color" type="color" /></UFormField>
+                        <UFormField :label="`Name for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).name ?? undefined"><UInput v-model="mapping.Create.name" required /></UFormField>
+                        <UFormField :label="`Code for ${sourceLabel(mapping.Source, group.kind)}`" help="3–4 letters or digits; unique in this catalog." :error="createErrors(mapping).code ?? undefined"><UInput v-model="mapping.Create.code" required maxlength="4" /></UFormField>
+                        <UFormField :label="`Color for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).color ?? undefined"><UInput v-model="mapping.Create.color" type="color" /></UFormField>
                     </div>
                 </div>
             </div>
@@ -70,6 +70,7 @@ import type { ImportInput, ImportOptions, ImportPreview, ImportResult, ImportTar
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import { catalogIdentityErrors } from "~~/shared/utils/catalogValidation";
 
 useHead({ title: "Import from Toggl" });
 type Mapping = { Source: string; ExistingId: number; Create: { name: string; code: string; color: string } };
@@ -111,10 +112,19 @@ async function execute(action: () => Promise<void>) {
     catch (e) { error.value = (e as { data?: { statusMessage?: string }; message?: string }).data?.statusMessage ?? (e as Error).message ?? "Import failed. Try again."; }
     finally { busy.value = false; }
 }
+/** The shared rules' complaint about each field of a new item, shown beside it once it has a value. */
+function createErrors(mapping: Mapping) {
+    const { errors } = catalogIdentityErrors(mapping.Create);
+    return { name: errors.name, code: mapping.Create.code ? errors.code : null, color: errors.color };
+}
 function mappings(sources: string[], existing: (Bucket | Tag)[], kind: string): Mapping[] {
-    return sources.map(Source => {
-        const name = sourceName(Source, kind);
-        return { Source, ExistingId: existing.find(i => i.Name === name)?.Id ?? 0, Create: { name, code: "", color: "#3366cc" } };
+    const names = sources.map(Source => sourceName(Source, kind));
+    return sources.map((Source, index) => {
+        const name = names[index]!;
+        // Two sources suggesting one name (client "A / B" with project "C", and
+        // client "A" with project "B / C") are left for the person to map.
+        const unique = names.indexOf(name) === names.lastIndexOf(name);
+        return { Source, ExistingId: unique ? existing.find(i => i.Name === name)?.Id ?? 0 : 0, Create: { name, code: "", color: "#3366cc" } };
     });
 }
 async function upload() {

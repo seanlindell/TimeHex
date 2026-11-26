@@ -81,8 +81,36 @@ function localTime(date: string, time: string, zone: string, options: ImportOpti
     };
 }
 
-/** Adapter output is source-neutral. Further adapters can feed the same planner/committer. */
+/** Records normalized between yields to the event loop in `normalizeTogglYielding`. */
+const RECORDS_PER_SLICE = 1000;
+
+/**
+ * Adapter output is source-neutral. Further adapters can feed the same
+ * planner/committer. Synchronous; the server uses `normalizeTogglYielding`.
+ */
 export function normalizeToggl(csv: string, zone: string, options: ImportOptions, nowSeconds = Math.floor(Date.now() / 1000)) {
+    const steps = normalizeSteps(csv, zone, options, nowSeconds);
+    for (;;) {
+        const step = steps.next();
+        if (step.done) return step.value;
+    }
+}
+
+/**
+ * `normalizeToggl`, yielding to the event loop every `RECORDS_PER_SLICE`
+ * records: a 100,000-row file takes seconds of CPU, which would otherwise
+ * stall every other request the process is serving.
+ */
+export async function normalizeTogglYielding(csv: string, zone: string, options: ImportOptions, nowSeconds = Math.floor(Date.now() / 1000)) {
+    const steps = normalizeSteps(csv, zone, options, nowSeconds);
+    for (;;) {
+        const step = steps.next();
+        if (step.done) return step.value;
+        await new Promise<void>((resume) => setImmediate(resume));
+    }
+}
+
+function* normalizeSteps(csv: string, zone: string, options: ImportOptions, nowSeconds: number) {
     validateOptions(options);
     if (!DateTime.now().setZone(zone).isValid) throw new ImportValidationError("Your configured timezone is invalid.");
     const records = parseCsvRecords(csv);
@@ -95,7 +123,8 @@ export function normalizeToggl(csv: string, zone: string, options: ImportOptions
     let errorCount = 0;
     const seen = new Set<string>();
     let duplicates = 0;
-    records.forEach(({ Cells: record, Row }) => {
+    for (const [index, { Cells: record, Row }] of records.entries()) {
+        if (index > 0 && index % RECORDS_PER_SLICE === 0) yield;
         try {
             if (record.length !== headers.length) throw new ImportValidationError("Column count does not match the header.");
             const get = (name: string) => record[headers.indexOf(name)]?.trim() ?? "";
@@ -119,7 +148,7 @@ export function normalizeToggl(csv: string, zone: string, options: ImportOptions
             const project = get("project"), client = get("client");
             const wall = (seconds: number) => DateTime.fromSeconds(seconds, { zone }).toFormat("yyyy-MM-dd HH:mm:ss");
             const fingerprint = digest(["toggl-v1", get("user"), get("email"), client, project, get("task"), description, [wall(start), startLocal.occurrence], [wall(end), endLocal.occurrence], tags]);
-            if (seen.has(fingerprint)) { duplicates++; return; }
+            if (seen.has(fingerprint)) { duplicates++; continue; }
             seen.add(fingerprint);
             // JSON tuple keys cannot collide when names themselves contain slashes.
             entries.push({ Row, Fingerprint: fingerprint, Project: JSON.stringify(options.IncludeClient ? [client, project] : [project]), Tags: tags, Description: description, StartTime: start, EndTime: end });
@@ -127,6 +156,6 @@ export function normalizeToggl(csv: string, zone: string, options: ImportOptions
             errorCount++;
             if (errors.length < 50) errors.push(`Record ${Row}: ${(error as Error).message}`);
         }
-    });
+    }
     return { entries, errors, errorCount, duplicates, rows: records.length };
 }

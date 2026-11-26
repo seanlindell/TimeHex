@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DateTime } from "luxon";
-import { normalizeToggl, parseCsv } from "~~/app/utils/server/imports/toggl";
+import { normalizeToggl, normalizeTogglYielding, parseCsv } from "~~/app/utils/server/imports/toggl";
 import { planTargets, sourcesFor } from "~~/app/utils/server/imports/planner";
 import type { ImportOptions } from "~~/shared/types/view/ImportView";
 const fixture = (name: string) => readFileSync(`test/fixtures/${name}`, "utf8");
@@ -102,6 +102,15 @@ describe("Toggl parser/normalizer", () => {
         const long = 'Description,Start date,Start time,End date,End time\n' + 'x'.repeat(256) + ',2024-01-01,09:00,2024-01-01,10:00';
         expect(normalizeToggl(long, "utc", options).errors[0]).toContain('255-character');
         expect(() => parseCsv('x'.repeat(16 * 1024 * 1024 + 1))).toThrow('16 MiB');
+    });
+    it("yields to the event loop while normalizing a large file, with the same result", async () => {
+        const source = 'Description,Start date,Start time,End date,End time\n' + Array.from({ length: 3000 }, (_, i) => `${i},2024-01-01,09:00,2024-01-01,10:00`).join('\n');
+        // A check scheduled before it starts runs before it finishes.
+        let ran = false;
+        setImmediate(() => { ran = true; });
+        const yielded = await normalizeTogglYielding(source, "utc", options);
+        expect(ran).toBe(true);
+        expect(yielded).toEqual(normalizeToggl(source, "utc", options));
     });
     it("parses 30,000 rows without dropping any", () => {
         const rows = Array.from({ length: 30000 }, (_, i) => `${i},2024-01-01,09:00,2024-01-01,10:00`).join('\n');

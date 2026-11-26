@@ -6,7 +6,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { DayCacheService } from "./DayCacheService";
 import type { IImportService } from "./interfaces/IImportService";
 import type { ImportEntry, ImportInput, ImportPreview, ImportResult } from "~~/shared/types/view/ImportView";
-import { digest, normalizeToggl, ImportValidationError } from "../imports/toggl";
+import { digest, normalizeTogglYielding, ImportValidationError } from "../imports/toggl";
 import { planTargets, sourcesFor, type PlannedTarget } from "../imports/planner";
 
 interface Dependencies {
@@ -23,14 +23,17 @@ export class ImportService implements IImportService {
     constructor(private dependencies: Dependencies) {}
 
     private async prepare(userId: number, input: ImportInput) {
-        return this.dependencies.transactionManager.runReadOnlySnapshot(() => this.prepareSnapshot(userId, input));
+        if (!input || typeof input.Csv !== "string") throw new ImportValidationError("Upload a Toggl Detailed CSV export.");
+        // Parsed before the snapshot opens, so no connection waits on the CPU
+        // work. A settings change after this read is caught by the digest, or
+        // at the commit by the recheck under the lock.
+        const settings = await this.readSettings(userId);
+        const normalized = await normalizeTogglYielding(input.Csv, settings.zone, input.Options);
+        return this.dependencies.transactionManager.runReadOnlySnapshot(() => this.prepareSnapshot(userId, input, normalized, settings));
     }
 
-    private async prepareSnapshot(userId: number, input: ImportInput) {
-        if (!input || typeof input.Csv !== "string") throw new ImportValidationError("Upload a Toggl Detailed CSV export.");
+    private async prepareSnapshot(userId: number, input: ImportInput, normalized: Awaited<ReturnType<typeof normalizeTogglYielding>>, { zone, entryFillType }: { zone: string; entryFillType: string }) {
         const d = this.dependencies;
-        const { zone, entryFillType } = await this.readSettings(userId);
-        const normalized = normalizeToggl(input.Csv, zone, input.Options);
         const sources = sourcesFor(normalized.entries);
         if (sources.Projects.length + sources.Tags.length > 2000) throw new ImportValidationError("At most 2,000 distinct projects and tags may be mapped in one import.");
         const alreadyImported = await this.existing(userId, normalized.entries.map(r => r.Fingerprint));
