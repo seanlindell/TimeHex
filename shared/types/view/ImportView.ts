@@ -43,5 +43,4 @@ export interface ImportPreview {
 export interface ImportResult {
     Imported: number;
     Skipped: number;
-    CacheRefreshed: boolean;
 }

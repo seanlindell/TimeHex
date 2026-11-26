@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportService } from "~~/app/utils/server/services/ImportService";
-import { mockBucketRepository, mockTagRepository, mockSettingsRepository, mockTransactionManager, mockDayRecordRepository, mockDayRecordService } from "../helpers/mocks";
+import { mockBucketRepository, mockTagRepository, mockSettingsRepository, mockTransactionManager, mockDayRecordRepository, mockTimezoneService } from "../helpers/mocks";
+import { DayCacheService } from "~~/app/utils/server/services/DayCacheService";
 import type { IImportRepository } from "~~/app/utils/server/repositories/interfaces/IImportRepository";
 import type { ImportInput } from "~~/shared/types/view/ImportView";
 
@@ -12,10 +13,12 @@ const input: ImportInput = {
 };
 function setup() {
     const importRepository: IImportRepository = {
-        lockUser: vi.fn(), existing: vi.fn().mockResolvedValue([]), addReceipts: vi.fn(), createCatalog: vi.fn().mockResolvedValue(20),
-        insertEntries: vi.fn().mockResolvedValue([100]), insertTags: vi.fn(), cachedDates: vi.fn().mockResolvedValue(['2024-01-01']),
+        existing: vi.fn().mockResolvedValue([]), addReceipts: vi.fn(), createCatalog: vi.fn().mockResolvedValue(20),
+        insertEntries: vi.fn().mockResolvedValue([100]), insertTags: vi.fn(),
     };
-    const d = { importRepository, bucketRepository: mockBucketRepository(), tagRepository: mockTagRepository(), settingsRepository: mockSettingsRepository(), transactionManager: mockTransactionManager(), dayRecordRepository: mockDayRecordRepository(), dayRecordService: mockDayRecordService() };
+    const transactionManager = mockTransactionManager(), dayRecordRepository = mockDayRecordRepository();
+    const dayCacheService = new DayCacheService({ transactionManager, dayRecordRepository, timezoneService: mockTimezoneService() });
+    const d = { importRepository, bucketRepository: mockBucketRepository(), tagRepository: mockTagRepository(), settingsRepository: mockSettingsRepository(), transactionManager, dayRecordRepository, dayCacheService };
     vi.mocked(d.settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: 'America/New_York' });
     vi.mocked(d.settingsRepository.getSettingsByUserId).mockResolvedValue(null);
     vi.mocked(d.bucketRepository.getActiveBuckets).mockResolvedValue([]);
@@ -26,23 +29,23 @@ function setup() {
 let context: ReturnType<typeof setup>;
 beforeEach(() => { context = setup(); });
 describe('ImportService', () => {
-    it('previews without writes, commits all writes in a transaction, refreshes cache afterwards', async () => {
+    it('previews without writes, then commits under the cache lock, clearing the days the rows touch first', async () => {
         const { d, service } = context;
         const preview = await service.preview(1, input);
         expect(preview).toMatchObject({ CanCommit: true, Ready: 1, Timezone: 'America/New_York' });
         expect(d.transactionManager.run).not.toHaveBeenCalled();
-        let inside = false;
-        vi.mocked(d.transactionManager.run).mockImplementation(async callback => { inside = true; const value = await callback(); inside = false; return value; });
+        const order: string[] = [];
+        vi.mocked(d.dayRecordRepository.lockUserCache).mockImplementation(async () => { order.push('lock'); });
+        vi.mocked(d.importRepository.existing).mockImplementation(async () => { order.push('existing'); return []; });
+        vi.mocked(d.dayRecordRepository.invalidateCache).mockImplementation(async () => { order.push('invalidate'); });
         vi.mocked(d.importRepository.insertEntries).mockImplementation(async rows => {
-            expect(inside).toBe(true); expect(rows[0]!.end_time - rows[0]!.start_time).toBe(7200); return [100];
+            order.push('insert'); expect(rows[0]!.end_time - rows[0]!.start_time).toBe(7200); return [100];
         });
-        vi.mocked(d.dayRecordService.getDayRecord).mockImplementation(async () => { expect(inside).toBe(false); return { totalPercentage: null, goalStatuses: [] }; });
-        expect(await service.commit(1, { ...input, PreviewDigest: preview.Digest })).toMatchObject({ Imported: 1, CacheRefreshed: true });
+        expect(await service.commit(1, { ...input, PreviewDigest: preview.Digest })).toEqual({ Imported: 1, Skipped: 0 });
         expect(d.importRepository.insertTags).toHaveBeenCalledWith([{ entry_id: 100, tag_id: 8 }]);
-        expect(d.dayRecordRepository.deleteDayRecordsByUserId).toHaveBeenCalledWith(1);
-        expect(d.dayRecordService.getDayRecord).toHaveBeenCalledTimes(3);
-        const refreshed = vi.mocked(d.dayRecordService.getDayRecord).mock.calls.map(call => call[1].toISODate());
-        expect(refreshed).toEqual(expect.arrayContaining(['2024-01-01', '2024-01-02', '2024-01-03']));
+        // The commit's prepare reads receipts once before the lock; the recheck comes after it.
+        expect(order.slice(order.indexOf('lock'))).toEqual(['lock', 'existing', 'invalidate', 'insert']);
+        expect(d.dayRecordRepository.invalidateCache).toHaveBeenCalledWith(1, ['2024-01-01', '2024-01-02']);
     });
     it('rejects unreviewed or changed input and foreign mappings before writes', async () => {
         const { d, service } = context;
@@ -57,7 +60,9 @@ describe('ImportService', () => {
         const preview = await service.preview(1, input);
         vi.mocked(d.importRepository.existing).mockResolvedValue([preview.Samples[0]!.Fingerprint]);
         expect(await service.commit(1, { ...input, PreviewDigest: preview.Digest })).toMatchObject({ Imported: 0, Skipped: 1 });
-        expect(d.importRepository.lockUser).toHaveBeenCalledWith(1);
+        expect(d.dayRecordRepository.lockUserCache).toHaveBeenCalledWith(1);
+        // No row left to write, so no cached day is cleared.
+        expect(d.dayRecordRepository.invalidateCache).toHaveBeenCalledWith(1, []);
         expect(d.importRepository.createCatalog).not.toHaveBeenCalled();
         expect(d.importRepository.addReceipts).not.toHaveBeenCalled();
     });
@@ -88,10 +93,14 @@ describe('ImportService', () => {
         await expect(service.commit(1, { ...bad, PreviewDigest: preview.Digest })).rejects.toThrow('DST gap');
         expect(d.transactionManager.run).not.toHaveBeenCalled();
     });
-    it('reports post-commit refresh failures without claiming the import failed', async () => {
-        const { d, service } = context;
-        vi.mocked(d.dayRecordService.getDayRecord).mockRejectedValue(new Error('cache temporarily unavailable'));
-        const preview = await service.preview(1, input);
-        expect(await service.commit(1, { ...input, PreviewDigest: preview.Digest })).toMatchObject({ Imported: 1, CacheRefreshed: false });
+    it('refuses rows outside the entry limits', async () => {
+        const { service } = context;
+        const old = { ...input, Csv: input.Csv + '\nWork,Old,1999-12-30,09:00,1999-12-30,10:00,focus\nWork,Long,2024-02-01,09:00,2024-03-05,09:00,focus' };
+        const preview = await service.preview(1, old);
+        expect(preview.CanCommit).toBe(false);
+        expect(preview.Errors).toEqual([
+            'Record 3: Entries cannot start before the year 2000.',
+            'Record 4: An entry cannot be longer than 31 days.',
+        ]);
     });
 });

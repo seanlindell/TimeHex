@@ -1,13 +1,11 @@
-import { DateTime } from "luxon";
 import type { IImportRepository } from "../repositories/interfaces/IImportRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
-import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecordRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
-import type { IDayRecordService } from "./interfaces/IDayRecordService";
+import type { DayCacheService } from "./DayCacheService";
 import type { IImportService } from "./interfaces/IImportService";
-import type { ImportInput, ImportPreview, ImportResult } from "~~/shared/types/view/ImportView";
+import type { ImportEntry, ImportInput, ImportPreview, ImportResult } from "~~/shared/types/view/ImportView";
 import { digest, normalizeToggl, ImportValidationError } from "../imports/toggl";
 import { planTargets, sourcesFor, type PlannedTarget } from "../imports/planner";
 
@@ -17,8 +15,7 @@ interface Dependencies {
     tagRepository: ITagRepository;
     settingsRepository: ISettingsRepository;
     transactionManager: ITransactionManager;
-    dayRecordRepository: IDayRecordRepository;
-    dayRecordService: IDayRecordService;
+    dayCacheService: DayCacheService;
 }
 const chunks = <T>(values: T[], size = 1000): T[][] => Array.from({ length: Math.ceil(values.length / size) }, (_, i) => values.slice(i * size, (i + 1) * size));
 
@@ -83,20 +80,13 @@ export class ImportService implements IImportService {
         if (plan.discovery) throw new ImportValidationError("Review the mappings before confirming.");
         if (plan.errorCount || plan.mappingError) throw new ImportValidationError(plan.errors[0] ?? plan.mappingError!);
         if (input.PreviewDigest !== plan.planDigest) throw new ImportValidationError("The import or your settings changed. Review a fresh preview before confirming.");
-        let cachedDates: string[] = [];
-        const affectedDays = new Set<number>();
-        const result = await d.transactionManager.run(async () => {
-            await d.importRepository.lockUser(userId);
-            // Recheck within the transaction/lock: two confirmations cannot both claim a row.
-            const existing = await this.existing(userId, plan.entries.map((r) => r.Fingerprint));
-            const pending = plan.entries.filter((r) => !existing.has(r.Fingerprint));
-            const skipped = plan.duplicates + existing.size;
-            if (!pending.length) return { Imported: 0, Skipped: skipped, CacheRefreshed: true };
-            // Conservative UTC date envelope covering every possible user timezone.
-            // Deduplicate as integer days before allocating Luxon dates for a large CSV.
-            for (const row of pending) {
-                for (let day = Math.floor(row.StartTime / 86400) - 1; day <= Math.floor(row.EndTime / 86400) + 1; day++) affectedDays.add(day);
-            }
+        let pending: ImportEntry[] = [];
+        let skipped = 0;
+        // The account's cache lock serializes this with every other scoring
+        // write and with day-cache reads: two confirmations cannot both claim a
+        // row, and no reader can cache a day computed without these entries.
+        return await d.dayCacheService.mutate(userId, async () => {
+            if (!pending.length) return { Imported: 0, Skipped: skipped };
             const buckets = new Map<string, number>(), tags = new Map<string, number>();
             const used = sourcesFor(pending);
             // A disjoint import may have created codes since the preview snapshot.
@@ -121,19 +111,15 @@ export class ImportService implements IImportService {
                 const links = batch.flatMap((r, i) => [...new Set(r.Tags.map((t) => tags.get(t)!))].map((id) => ({ entry_id: ids[i]!, tag_id: id })));
                 for (const linksBatch of chunks(links)) await d.importRepository.insertTags(linksBatch);
             }
-            // Invalidate atomically too: a crash after commit must never leave pre-import percentages cached.
-            cachedDates = await d.importRepository.cachedDates(userId);
-            await d.dayRecordRepository.deleteDayRecordGoalInstancesByUserId(userId);
-            await d.dayRecordRepository.deleteDayRecordsByUserId(userId);
-            return { Imported: pending.length, Skipped: skipped, CacheRefreshed: true };
+            return { Imported: pending.length, Skipped: skipped };
+        }, async () => {
+            // Runs under the lock, before the write: recheck the receipts, since
+            // another confirmation may have claimed rows after the preview, and
+            // clear only the cached days the remaining rows touch.
+            const existing = await this.existing(userId, plan.entries.map((r) => r.Fingerprint));
+            pending = plan.entries.filter((r) => !existing.has(r.Fingerprint));
+            skipped = plan.duplicates + existing.size;
+            return pending.map((r) => ({ start: r.StartTime, end: r.EndTime }));
         });
-        // Also refresh every affected date, including caches created by another tab
-        // during the transaction. Match EntryService's force-refresh write path.
-        // The service calculates actual percentages; never seed placeholder zeroes.
-        try {
-            const dates = new Set([...cachedDates, ...[...affectedDays].map(day => DateTime.fromSeconds(day * 86400, { zone: "utc" }).toISODate()!)]);
-            for (const date of dates) await d.dayRecordService.getDayRecord(userId, DateTime.fromISO(date, { zone: plan.zone }), true);
-        } catch { result.CacheRefreshed = false; } // Data committed; retrying remains safe. Missing caches self-heal.
-        return result;
     }
 }

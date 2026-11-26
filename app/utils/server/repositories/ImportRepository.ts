@@ -1,16 +1,12 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
-import { importRows, timeBuckets, tags, timeEntries, entryTags, dayRecords } from "~~/shared/db/schema";
+import { importRows, timeBuckets, tags, timeEntries, entryTags } from "~~/shared/db/schema";
 import type { ImportRow } from "~~/shared/types/repository/ImportRow";
 import type { Entry } from "~~/shared/types/repository/Entry";
 import type { CatalogIdentity } from "~~/shared/utils/catalogValidation";
 import type { IImportRepository } from "./interfaces/IImportRepository";
 
 export class ImportRepository implements IImportRepository {
-    async lockUser(userId: number): Promise<void> {
-        // Transaction scoped, separate namespace from other app locks. Serializes imports only.
-        await getDb().execute(sql`SELECT pg_advisory_xact_lock(139, ${userId})`);
-    }
     async existing(userId: number, fingerprints: string[]): Promise<string[]> {
         if (!fingerprints.length) return [];
         const rows = await getDb().select({ fingerprint: importRows.fingerprint }).from(importRows)
@@ -32,9 +28,5 @@ export class ImportRepository implements IImportRepository {
     }
     async insertTags(rows: { entry_id: number; tag_id: number }[]): Promise<void> {
         if (rows.length) await getDb().insert(entryTags).values(rows);
-    }
-    async cachedDates(userId: number): Promise<string[]> {
-        const rows = await getDb().selectDistinct({ date: dayRecords.date }).from(dayRecords).where(eq(dayRecords.user_id, userId));
-        return rows.map((r) => r.date);
     }
 }

@@ -6,7 +6,6 @@
         <div v-if="result" role="status" class="space-y-4">
             <h2 class="text-xl">Import complete</h2>
             <p>{{ result.Imported }} entries imported. {{ result.Skipped }} duplicate rows skipped.</p>
-            <p v-if="!result.CacheRefreshed">Your entries are saved. Report caches will finish recalculating when you open them.</p>
             <UButton to="/dashboard">Go to dashboard</UButton>
             <UButton color="neutral" @click="reset">Import another file</UButton>
         </div>

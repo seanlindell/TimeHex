@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { DateTime } from "luxon";
-import { getDb, db } from "~~/shared/db";
+import { getDb } from "~~/shared/db";
 import { importRows, timeEntries, timeBuckets, entryTags, dayRecords, users } from "~~/shared/db/schema";
 import { createUser, createBucket, createDayRecord, createGoal } from "./helpers/factories";
 import { resolve } from "./helpers/container";
+import { waitForBlockedStatement } from "./helpers/database";
 import type { ImportInput } from "~~/shared/types/view/ImportView";
 import { ImportService } from "~~/app/utils/server/services/ImportService";
 
@@ -16,21 +17,25 @@ function input(bucketId: number): ImportInput {
         Tags: [{ Source: 'focus', Create: { name: 'Focus', code: 'FOC', color: '#3366cc' } }],
     };
 }
+afterEach(() => vi.restoreAllMocks());
+
 describe('Toggl import transaction', () => {
-    it('commits tags/entries/receipts, refreshes stale day caches and safely skips repeated/overlapping exports', async () => {
+    it('commits tags/entries/receipts, clears the cached days they touch and safely skips repeated/overlapping exports', async () => {
         const user = await createUser();
         const bucketId = await createBucket(user.id);
         await createGoal(user.id, { bucketIds: [bucketId] });
         await createDayRecord(user.id, { date: '2024-01-16', percentage: '0' });
+        await createDayRecord(user.id, { date: '2024-02-01', percentage: '0' });
         const service = resolve('importService'), request = input(bucketId);
         const preview = await service.preview(user.id, request);
         const result = await service.commit(user.id, { ...request, PreviewDigest: preview.Digest });
-        expect(result).toEqual({ Imported: 1, Skipped: 0, CacheRefreshed: true });
+        expect(result).toEqual({ Imported: 1, Skipped: 0 });
         const entries = await getDb().select().from(timeEntries).where(eq(timeEntries.user_id, user.id));
         expect(entries).toHaveLength(1);
         expect(entries[0]!.end_time - entries[0]!.start_time).toBe(5400);
         expect(await getDb().select().from(entryTags).where(eq(entryTags.entry_id, entries[0]!.id))).toHaveLength(1);
-        expect((await getDb().select().from(dayRecords).where(eq(dayRecords.user_id, user.id)))[0]!.cached_percentage).not.toBe('0');
+        // The touched day is recalculated on its next read; an untouched one keeps its cache.
+        expect((await getDb().select().from(dayRecords).where(eq(dayRecords.user_id, user.id))).map(r => r.date)).toEqual(['2024-02-01']);
         // The exact confirmation request is also safe after its new codes exist.
         expect(await service.commit(user.id, { ...request, PreviewDigest: preview.Digest })).toMatchObject({ Imported: 0, Skipped: 1 });
         // Mapping changes do not change source identity.
@@ -41,24 +46,32 @@ describe('Toggl import transaction', () => {
         expect(await service.commit(user.id, { ...retry, PreviewDigest: retryPreview.Digest })).toMatchObject({ Imported: 0, Skipped: 1 });
         expect(await getDb().select().from(importRows).where(eq(importRows.user_id, user.id))).toHaveLength(1);
     });
-    it('rebuilds a stale cache row created by another connection during the commit', async () => {
+    it('makes a day-cache read wait for the commit, so it never caches the day without the import', async () => {
         const user = await createUser();
         const bucketId = await createBucket(user.id);
         await createGoal(user.id, { bucketIds: [bucketId] });
         const service = resolve('importService'), request = input(bucketId);
         const preview = await service.preview(user.id, request);
-        const repository = resolve('dayRecordRepository');
-        const remove = repository.deleteDayRecordsByUserId.bind(repository);
-        const hook = vi.spyOn(repository, 'deleteDayRecordsByUserId').mockImplementationOnce(async id => {
-            const result = await remove(id);
-            // Explicit pool access models another request outside the ambient import transaction.
-            await db.insert(dayRecords).values({ user_id: user.id, date: '2024-01-16', cached_percentage: '0', last_updated: '2024-01-16' });
-            return result;
-        });
-        try { expect(await service.commit(user.id, { ...request, PreviewDigest: preview.Digest })).toMatchObject({ Imported: 1, CacheRefreshed: true }); }
-        finally { hook.mockRestore(); }
+        // Pause the commit after its entries are written, before it commits.
+        const repository = resolve('importRepository');
+        const insertTags = repository.insertTags.bind(repository);
+        let reached!: () => void, release!: () => void;
+        const atTags = new Promise<void>(done => { reached = done; }), proceed = new Promise<void>(done => { release = done; });
+        vi.spyOn(repository, 'insertTags').mockImplementationOnce(async rows => { reached(); await proceed; return await insertTags(rows); });
+        const committing = service.commit(user.id, { ...request, PreviewDigest: preview.Digest });
+        let reading: Promise<{ totalPercentage: number | null }> | undefined;
+        try {
+            await atTags;
+            reading = resolve('dayRecordService').getDayRecord(user.id, DateTime.fromISO('2024-01-16', { zone: user.timezoneName }));
+            await waitForBlockedStatement('pg_advisory_xact_lock');
+        } finally {
+            release();
+            await Promise.allSettled([committing, reading]);
+        }
+        expect(await committing).toMatchObject({ Imported: 1 });
+        expect((await reading!).totalPercentage).toBeGreaterThan(0);
         const cached = await getDb().select().from(dayRecords).where(eq(dayRecords.user_id, user.id));
-        expect(cached.find(r => r.date === '2024-01-16')!.cached_percentage).not.toBe('0');
+        expect(Number(cached.find(r => r.date === '2024-01-16')!.cached_percentage)).toBeGreaterThan(0);
     });
     it('imports both repeated-hour occurrences from separate exports and guards each retry', async () => {
         const user = await createUser();
@@ -83,8 +96,8 @@ describe('Toggl import transaction', () => {
         request.Buckets = [{ Source: '["Work"]', Create: { name: 'Work', code: 'WRK', color: '#3366cc' } }];
         const repository = resolve('importRepository');
         const service = new ImportService({
-            importRepository: { lockUser: repository.lockUser.bind(repository), existing: repository.existing.bind(repository), addReceipts: repository.addReceipts.bind(repository), createCatalog: repository.createCatalog.bind(repository), insertEntries: repository.insertEntries.bind(repository), cachedDates: repository.cachedDates.bind(repository), insertTags: vi.fn().mockRejectedValue(new Error('simulated failure')) },
-            bucketRepository: resolve('bucketRepository'), tagRepository: resolve('tagRepository'), settingsRepository: resolve('settingsRepository'), transactionManager: resolve('transactionManager'), dayRecordRepository: resolve('dayRecordRepository'), dayRecordService: resolve('dayRecordService'),
+            importRepository: { existing: repository.existing.bind(repository), addReceipts: repository.addReceipts.bind(repository), createCatalog: repository.createCatalog.bind(repository), insertEntries: repository.insertEntries.bind(repository), insertTags: vi.fn().mockRejectedValue(new Error('simulated failure')) },
+            bucketRepository: resolve('bucketRepository'), tagRepository: resolve('tagRepository'), settingsRepository: resolve('settingsRepository'), transactionManager: resolve('transactionManager'), dayCacheService: resolve('dayCacheService'),
         });
         const preview = await service.preview(user.id, request);
         await expect(service.commit(user.id, { ...request, PreviewDigest: preview.Digest })).rejects.toThrow('simulated failure');

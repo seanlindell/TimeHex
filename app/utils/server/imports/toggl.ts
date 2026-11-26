@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { DateTime } from "luxon";
 import type { ImportEntry, ImportOptions } from "~~/shared/types/view/ImportView";
+import { entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 export class ImportValidationError extends Error {}
 
@@ -74,7 +75,7 @@ function localTime(date: string, time: string, zone: string, options: ImportOpti
 }
 
 /** Adapter output is source-neutral. Further adapters can feed the same planner/committer. */
-export function normalizeToggl(csv: string, zone: string, options: ImportOptions) {
+export function normalizeToggl(csv: string, zone: string, options: ImportOptions, nowSeconds = Math.floor(Date.now() / 1000)) {
     validateOptions(options);
     if (!DateTime.now().setZone(zone).isValid) throw new ImportValidationError("Your configured timezone is invalid.");
     const records = parseCsvRecords(csv);
@@ -94,7 +95,9 @@ export function normalizeToggl(csv: string, zone: string, options: ImportOptions
             const startLocal = localTime(get("start date"), get("start time"), zone, options);
             const endLocal = localTime(get("end date"), get("end time"), zone, options);
             const start = startLocal.seconds, end = endLocal.seconds;
-            if (end <= start || end - start > 366 * 86400) throw new ImportValidationError("Entry must have positive duration and span at most 366 days.");
+            // The same limits as an entry saved any other way (2000 onwards, at most 31 days, ending at most 7 days ahead).
+            const problem = entryIntervalProblem(start, end, nowSeconds);
+            if (problem) throw new ImportValidationError(`${problem}.`);
             const description = record[headers.indexOf("description")] ?? "";
             if ([...description].length > 255) throw new ImportValidationError("Description exceeds TimeHex's 255-character limit; shorten it in the CSV.");
             const tags = [...new Set(get("tags").split(/[,;]/).map((s) => s.trim()).filter(Boolean))].sort();

@@ -7,6 +7,7 @@ import {
 	DISCARD_REFUSED_BODY_UP_TO_BYTES,
 	UNAUTHENTICATED_MAX_BODY_BYTES,
 	maxRequestBodyBytes,
+	IMPORT_MAX_BODY_BYTES,
 } from "~~/server/utils/bodyLimit";
 
 // Hackathon security review S3: h3 buffers a whole request body with no
@@ -47,11 +48,13 @@ function requestTo(path: string, headers: Record<string, string>, method = "POST
 describe("request body limit", () => {
 	beforeEach(() => vi.clearAllMocks());
 
-	it("gives the unauthenticated sign-in and email routes a lower cap than the rest", () => {
+	it("gives the unauthenticated sign-in and email routes a lower cap, and the import a higher one", () => {
 		expect(maxRequestBodyBytes("/api/auth/login")).toBe(UNAUTHENTICATED_MAX_BODY_BYTES);
 		expect(maxRequestBodyBytes("/api/email/forgotPassword?x=1")).toBe(UNAUTHENTICATED_MAX_BODY_BYTES);
 		expect(maxRequestBodyBytes("/api/entry/create")).toBe(DEFAULT_MAX_BODY_BYTES);
 		expect(maxRequestBodyBytes("/api/authority")).toBe(DEFAULT_MAX_BODY_BYTES);
+		expect(maxRequestBodyBytes("/api/user/import/toggl/commit")).toBe(IMPORT_MAX_BODY_BYTES);
+		expect(maxRequestBodyBytes("/api/user/delete")).toBe(DEFAULT_MAX_BODY_BYTES);
 	});
 
 	it("refuses a declared length over the cap with 413, before reading any of it", async () => {
