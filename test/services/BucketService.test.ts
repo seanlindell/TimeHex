@@ -337,7 +337,7 @@ describe("BucketService", () => {
 
 		it("deletes the bucket and everything referencing it", async () => {
 			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
-			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
 
 			const result = await service.permanentlyDeleteBucket(1, 7);
 
@@ -352,15 +352,17 @@ describe("BucketService", () => {
 
 		it("leaves the current flow alone when it uses a different bucket", async () => {
 			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
-			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(currentFlow(2));
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(currentFlow(2));
 
 			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(true);
+			expect(flowRepository.getCurrentFlowForUpdate).not.toHaveBeenCalled();
 			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
 			expect(flowRepository.deleteCurrentFlow).not.toHaveBeenCalled();
 		});
 
 		it("deletes the current flow and its tags when it uses the bucket", async () => {
 			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(currentFlow(1));
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(currentFlow(1));
 
 			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(true);
@@ -368,9 +370,10 @@ describe("BucketService", () => {
 			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
 		});
 
-		it("locks the running flow before deleting any tag rows", async () => {
+		it("locks a running flow on the bucket before deleting any tag rows", async () => {
 			const order: string[] = [];
 			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(currentFlow(1));
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockImplementation(async () => { order.push("lockFlow"); return currentFlow(1); });
 			vi.mocked(tagRepository.deleteEntryTagsByBucketId).mockImplementation(async () => { order.push("entryTags"); return true; });
 			vi.mocked(tagRepository.deleteFlowTagsByFlowId).mockImplementation(async () => { order.push("flowTags"); return true; });
@@ -378,7 +381,6 @@ describe("BucketService", () => {
 
 			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(true);
 			expect(order).toEqual(["lockFlow", "entryTags", "flowTags", "flow"]);
-			expect(flowRepository.getCurrentFlow).not.toHaveBeenCalled();
 		});
 	});
 });

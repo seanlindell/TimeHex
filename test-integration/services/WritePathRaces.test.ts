@@ -55,6 +55,8 @@ async function queueBehind<T>(first: () => Promise<T>, second: () => Promise<T>)
 		await waitForBlockedStatement("pg_advisory_xact_lock");
 	} finally {
 		hold.release();
+		// Both finish before the next test, even when the wait above failed.
+		await Promise.allSettled([running, queued]);
 	}
 	return [await running, await queued!];
 }
@@ -150,6 +152,7 @@ describe("write path races", () => {
 			await waitForBlockedStatement("time_flows");
 		} finally {
 			resume.release();
+			await Promise.allSettled([first, second]);
 		}
 
 		expect(await Promise.all([first, second!])).toEqual([true, true]);
@@ -180,6 +183,7 @@ describe("write path races", () => {
 				await waitForBlockedStatement("time_flows");
 			} finally {
 				resume.release();
+				await Promise.allSettled([clearing, removing]);
 			}
 
 			expect(await Promise.all([clearing, removing!])).toEqual([true, true]);
@@ -203,6 +207,7 @@ describe("write path races", () => {
 			await waitForBlockedStatement("time_flows");
 		} finally {
 			resume.release();
+			await Promise.allSettled([adding, removing]);
 		}
 
 		expect(await Promise.all([adding, removing!])).toEqual([true, true]);
@@ -226,6 +231,7 @@ describe("write path races", () => {
 			await waitForBlockedStatement("time_flows");
 		} finally {
 			resume.release();
+			await Promise.allSettled([adding, stopping]);
 		}
 
 		expect(await Promise.all([adding, stopping!])).toEqual([true, true]);
