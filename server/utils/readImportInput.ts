@@ -13,7 +13,7 @@ export async function readImportInput(event: H3Event, userId: number): Promise<I
         setResponseHeader(event, "Retry-After", limit.RetryAfterSeconds);
         throw createError({ statusCode: 429, statusMessage: "Too many import requests; try again later" });
     }
-    if (!getHeader(event, "content-type")?.startsWith("application/json")) throw createError({ statusCode: 415, statusMessage: "Send application/json" });
+    if (!/^application\/json\s*(;|$)/i.test(getHeader(event, "content-type") ?? "")) throw createError({ statusCode: 415, statusMessage: "Send application/json" });
     const body = await readRawBody(event, "utf8");
     try { return JSON.parse(body ?? "") as ImportInput; }
     catch { throw createError({ statusCode: 400, statusMessage: "Invalid JSON import request" }); }

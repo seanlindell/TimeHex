@@ -7,6 +7,8 @@ export class ImportValidationError extends Error {}
 
 export const MAX_CSV_BYTES = 16 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 100000;
+/** Toggl's Detailed export has about 15 columns; a record far wider is malformed. */
+export const MAX_CSV_COLUMNS = 256;
 export const digest = (value: unknown): string => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 /** RFC 4180 comma-delimited records, including CRLF, escaped quotes and embedded newlines. */
@@ -16,11 +18,16 @@ export function parseCsv(source: string): string[][] {
 
 function parseCsvRecords(source: string): { Row: number; Cells: string[] }[] {
     if (Buffer.byteLength(source, "utf8") > MAX_CSV_BYTES) throw new ImportValidationError("CSV must be at most 16 MiB.");
+    // PostgreSQL text cannot hold NUL, so a row carrying one would fail only at the commit.
+    if (source.includes("\u0000")) throw new ImportValidationError("CSV contains a NUL character, which can't be stored. Remove it and upload again.");
     const text = source.replace(/^\uFEFF/, "");
     const rows: { Row: number; Cells: string[] }[] = [];
     let recordNumber = 0;
     let row: string[] = [], field = "", quoted = false, closed = false;
-    const cell = () => { row.push(field); field = ""; closed = false; };
+    const cell = () => {
+        if (row.length === MAX_CSV_COLUMNS) throw new ImportValidationError(`CSV record ${recordNumber + 1} has more than ${MAX_CSV_COLUMNS} columns.`);
+        row.push(field); field = ""; closed = false;
+    };
     const record = () => {
         cell();
         recordNumber++;
@@ -95,6 +102,13 @@ export function normalizeToggl(csv: string, zone: string, options: ImportOptions
             const startLocal = localTime(get("start date"), get("start time"), zone, options);
             const endLocal = localTime(get("end date"), get("end time"), zone, options);
             const start = startLocal.seconds, end = endLocal.seconds;
+            // One file-wide earlier/later choice cannot place an entry that runs
+            // from one occurrence of a repeated hour into the other (01:15 EDT to
+            // 01:45 EST is 90 minutes, not 30). Toggl's Duration column tells.
+            const duration = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(get("duration"));
+            if ((startLocal.occurrence || endLocal.occurrence) && duration
+                && Math.abs(end - start - (Number(duration[1]) * 3600 + Number(duration[2]) * 60 + Number(duration[3]))) >= 60)
+                throw new ImportValidationError("Its times fall in a repeated clock-change hour and don't match its Duration with the chosen occurrence; correct the times in the CSV.");
             // The same limits as an entry saved any other way (2000 onwards, at most 31 days, ending at most 7 days ahead).
             const problem = entryIntervalProblem(start, end, nowSeconds);
             if (problem) throw new ImportValidationError(`${problem}.`);

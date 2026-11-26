@@ -10,9 +10,11 @@
             <UButton color="neutral" @click="reset">Import another file</UButton>
         </div>
         <form v-else-if="step === 'upload'" class="space-y-4" @submit.prevent="upload">
-            <UFormField label="Toggl CSV file" help="UTF-8, comma-delimited, at most 16 MiB and 100,000 entries. Only import your own history.">
-                <input id="toggl-file" type="file" accept=".csv,text/csv" aria-label="Toggl CSV file" class="block max-w-full focus-visible:outline-2 focus-visible:outline-primary" required @change="chooseFile" >
-            </UFormField>
+            <div class="space-y-1">
+                <label for="toggl-file" class="block text-sm font-medium">Toggl CSV file</label>
+                <input id="toggl-file" type="file" accept=".csv,text/csv" aria-describedby="toggl-file-help" class="block max-w-full focus-visible:outline-2 focus-visible:outline-primary" required @change="chooseFile" >
+                <p id="toggl-file-help" class="text-sm text-muted">UTF-8, comma-delimited, at most 16 MiB and 100,000 entries. Only import your own history.</p>
+            </div>
             <UFormField label="Date format" help="Choose the format in your export. Ambiguous dates are never guessed.">
                 <USelect v-model="options.DateFormat" :items="dateFormats" class="w-full" />
             </UFormField>
@@ -51,7 +53,7 @@
             <p>{{ preview.Ready }} entries ready. {{ preview.Duplicates }} duplicate rows will be skipped. Timezone: {{ preview.Timezone }}. Day ownership: {{ preview.EntryFillType }}.</p>
             <p>Entries keep their original interval. Reports apply your day ownership setting, including splitting time across days. New catalog items are created only for rows ready to import. Duplicate protection survives entry edits and deletions; identical source rows count once. New duplicates committed since this preview will also be skipped.</p>
             <h3 class="text-lg">Reviewed mappings</h3>
-            <ul class="list-disc pl-6"><li v-for="mapping in mappingSummary" :key="mapping">{{ mapping }}</li></ul>
+            <ul class="list-disc pl-6"><li v-for="(mapping, index) in mappingSummary" :key="index">{{ mapping }}</li></ul>
             <h3 class="text-lg">First {{ preview.Samples.length }} entries</h3>
             <ul class="space-y-2"><li v-for="entry in preview.Samples" :key="entry.Fingerprint" class="border rounded p-2 break-words">
                 Record {{ entry.Row }}: {{ local(entry.StartTime) }} → {{ local(entry.EndTime) }} · {{ sourceLabel(entry.Project, 'bucket') }} · {{ entry.Description || '(no description)' }} · Tags: {{ entry.Tags.join(', ') || 'none' }}
@@ -84,7 +86,14 @@ const groups = computed(() => [
     { kind: "bucket", label: "Projects → buckets", mappings: bucketMappings.value, existing: buckets.value, needed: preview.value?.PendingProjects ?? [] },
     { kind: "tag", label: "Toggl tags → tags", mappings: tagMappings.value, existing: tags.value, needed: preview.value?.PendingTags ?? [] },
 ]);
+/** The source shown to the person: client and project labelled apart, since either may contain " / ". */
 function sourceLabel(source: string, kind: string) {
+    if (kind !== "bucket") return source;
+    const parts = (JSON.parse(source) as string[]).map(s => s || "(none)");
+    return parts.length === 2 ? `Client “${parts[0]}”, project “${parts[1]}”` : parts[0]!;
+}
+/** The suggested name for a new bucket or tag, and the name an existing one is matched by. */
+function sourceName(source: string, kind: string) {
     return kind === "bucket" ? (JSON.parse(source) as string[]).map(s => s || "(none)").join(" / ") : source;
 }
 const mappingSummary = computed(() => groups.value.flatMap(group => group.mappings.map(m => `${sourceLabel(m.Source, group.kind)} → ${!group.needed.includes(m.Source) ? 'already imported' : m.ExistingId ? group.existing.find(i => i.Id === m.ExistingId)?.Name : `${m.Create.name} (${m.Create.code}, ${m.Create.color}) [new]`}`)));
@@ -104,14 +113,15 @@ async function execute(action: () => Promise<void>) {
 }
 function mappings(sources: string[], existing: (Bucket | Tag)[], kind: string): Mapping[] {
     return sources.map(Source => {
-        const name = sourceLabel(Source, kind);
+        const name = sourceName(Source, kind);
         return { Source, ExistingId: existing.find(i => i.Name === name)?.Id ?? 0, Create: { name, code: "", color: "#3366cc" } };
     });
 }
 async function upload() {
     await execute(async () => {
         if (!file.value || file.value.size > 16 * 1024 * 1024) throw new Error("Choose a CSV file at most 16 MiB.");
-        csv.value = await file.value.text();
+        try { csv.value = new TextDecoder("utf-8", { fatal: true }).decode(await file.value.arrayBuffer()); }
+        catch { throw new Error("This file isn't UTF-8 text. Export it from Toggl again, or save it as CSV UTF-8, and upload that."); }
         const response = await $fetch<IActionResult<ImportPreview | null>>("/api/user/import/toggl/preview", { method: "POST", body: { Csv: csv.value, Options: options } });
         if (!response.Success || !response.ResponseObject) throw new Error(response.Message);
         preview.value = response.ResponseObject;

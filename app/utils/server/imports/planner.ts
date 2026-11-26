@@ -13,7 +13,10 @@ export function planTargets(sources: string[], targets: unknown, existing: { id:
         if (!sourceSet.has(target.Source) || seen.has(target.Source)) throw new ImportValidationError("Unknown or repeated source mapping.");
         seen.add(target.Source);
         if (target.ExistingId !== undefined) {
-            if (target.Create !== undefined || !Number.isInteger(target.ExistingId) || !existing.some((r) => r.id === target.ExistingId)) throw new ImportValidationError("Mapped item is unavailable or belongs to another account.");
+            if (target.Create !== undefined || !Number.isInteger(target.ExistingId)) throw new ImportValidationError("Invalid mapping.");
+            // A duplicate-only source writes nothing, so an item deleted since it
+            // was matched must not block the rest; its mapping is hidden on the page.
+            if (needed.has(target.Source) && !existing.some((r) => r.id === target.ExistingId)) throw new ImportValidationError("Mapped item is unavailable or belongs to another account.");
             return { Source: target.Source, ExistingId: target.ExistingId };
         }
         // A duplicate-only source creates nothing. Keep valid identities normalized

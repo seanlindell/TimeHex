@@ -28,6 +28,11 @@ describe("import request boundaries", () => {
         readRawBody.mockResolvedValueOnce(undefined);
         await expect(readImportInput(event(), 1)).rejects.toMatchObject({ statusCode: 400 });
         await expect(readImportInput(event({ "content-type": "text/csv" }), 1)).rejects.toMatchObject({ statusCode: 415 });
+        await expect(readImportInput(event({ "content-type": "application/json-patch+json" }), 1)).rejects.toMatchObject({ statusCode: 415 });
+    });
+    it("accepts JSON in any case, with parameters", async () => {
+        readRawBody.mockResolvedValue("{}");
+        expect(await readImportInput(event({ "content-type": "Application/JSON; charset=utf-8" }), 1)).toEqual({});
     });
     it("rejects exhausted import budgets before reading the body", async () => {
         consume.mockResolvedValue({ Allowed: false, RetryAfterSeconds: 60 });

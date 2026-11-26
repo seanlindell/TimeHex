@@ -29,9 +29,7 @@ export class ImportService implements IImportService {
     private async prepareSnapshot(userId: number, input: ImportInput) {
         if (!input || typeof input.Csv !== "string") throw new ImportValidationError("Upload a Toggl Detailed CSV export.");
         const d = this.dependencies;
-        const timezone = await d.settingsRepository.getUserTimezone(userId);
-        const settings = await d.settingsRepository.getSettingsByUserId(userId);
-        const zone = timezone?.timezoneName ?? "America/New_York";
+        const { zone, entryFillType } = await this.readSettings(userId);
         const normalized = normalizeToggl(input.Csv, zone, input.Options);
         const sources = sourcesFor(normalized.entries);
         if (sources.Projects.length + sources.Tags.length > 2000) throw new ImportValidationError("At most 2,000 distinct projects and tags may be mapped in one import.");
@@ -47,10 +45,16 @@ export class ImportService implements IImportService {
                 tagPlan = planTargets(sources.Tags, input.Tags, tags, new Set(needed.Tags));
             }
         } catch (e) { mappingError = (e as Error).message; }
-        const entryFillType = settings?.entry_fill_type ?? "end_time";
         // Stable across new receipts/retries; changes to settings or reviewed content require another preview.
         const planDigest = digest([userId, input.Csv, input.Options, bucketPlan, tagPlan, zone, entryFillType]);
-        return { ...normalized, sources, bucketPlan, tagPlan, mappingError, discovery, zone, entryFillType, planDigest };
+        return { ...normalized, alreadyImported, sources, bucketPlan, tagPlan, mappingError, discovery, zone, entryFillType, planDigest };
+    }
+
+    /** The settings an import is read and reviewed under. */
+    private async readSettings(userId: number) {
+        const timezone = await this.dependencies.settingsRepository.getUserTimezone(userId);
+        const settings = await this.dependencies.settingsRepository.getSettingsByUserId(userId);
+        return { zone: timezone?.timezoneName ?? "America/New_York", entryFillType: settings?.entry_fill_type ?? "end_time" };
     }
 
     private async existing(userId: number, hashes: string[]): Promise<Set<string>> {
@@ -61,7 +65,8 @@ export class ImportService implements IImportService {
 
     async preview(userId: number, input: ImportInput): Promise<ImportPreview> {
         const plan = await this.prepare(userId, input);
-        const existing = await this.existing(userId, plan.entries.map((r) => r.Fingerprint));
+        // The snapshot's receipts, so the counts agree with the mapping check.
+        const existing = plan.alreadyImported;
         const ready = plan.entries.filter((r) => !existing.has(r.Fingerprint));
         const needed = sourcesFor(ready);
         return {
@@ -113,9 +118,14 @@ export class ImportService implements IImportService {
             }
             return { Imported: pending.length, Skipped: skipped };
         }, async () => {
-            // Runs under the lock, before the write: recheck the receipts, since
-            // another confirmation may have claimed rows after the preview, and
-            // clear only the cached days the remaining rows touch.
+            // Runs under the lock, before the write. A settings change may have
+            // committed since \`prepare\` read them; the rows were read in that zone.
+            const current = await this.readSettings(userId);
+            if (current.zone !== plan.zone || current.entryFillType !== plan.entryFillType)
+                throw new ImportValidationError("The import or your settings changed. Review a fresh preview before confirming.");
+            // Recheck the receipts, since another confirmation may have claimed
+            // rows after the preview, and clear only the cached days the
+            // remaining rows touch.
             const existing = await this.existing(userId, plan.entries.map((r) => r.Fingerprint));
             pending = plan.entries.filter((r) => !existing.has(r.Fingerprint));
             skipped = plan.duplicates + existing.size;

@@ -6,9 +6,10 @@ import { ImportValidationError } from "~/utils/server/imports/toggl";
 export default defineEventHandler(async (event) => {
     const user = await authorizeRequest(event);
     const input = await readImportInput(event, user.id);
+    // Refusals carry catalog names and row errors too.
+    setResponseHeader(event, "Cache-Control", "no-store");
     try {
         const result = await resolve(event, "importService").preview(user.id, input);
-        setResponseHeader(event, "Cache-Control", "no-store");
         return new ActionResult(true, "Import preview complete", result);
     } catch (error) {
         if (error instanceof ImportValidationError) return new ActionResult(false, error.message, null);

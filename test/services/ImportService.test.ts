@@ -66,6 +66,22 @@ describe('ImportService', () => {
         expect(d.importRepository.createCatalog).not.toHaveBeenCalled();
         expect(d.importRepository.addReceipts).not.toHaveBeenCalled();
     });
+    it('refuses a confirmation whose settings changed while it waited for the lock', async () => {
+        const { d, service } = context;
+        const preview = await service.preview(1, input);
+        // The commit's own prepare still reads the old zone; the change commits before the lock is granted.
+        vi.mocked(d.dayRecordRepository.lockUserCache).mockImplementation(async () => {
+            vi.mocked(d.settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 2, timezoneName: 'America/Chicago' });
+        });
+        await expect(service.commit(1, { ...input, PreviewDigest: preview.Digest })).rejects.toThrow('settings changed');
+        expect(d.importRepository.insertEntries).not.toHaveBeenCalled();
+        expect(d.dayRecordRepository.invalidateCache).not.toHaveBeenCalled();
+    });
+    it('reads receipts once for a preview, so its counts match its mapping check', async () => {
+        const { d, service } = context;
+        await service.preview(1, input);
+        expect(d.importRepository.existing).toHaveBeenCalledTimes(1);
+    });
     it('discovery previews have no false mapping error but cannot commit', async () => {
         const { service } = context;
         const discovery = { Csv: input.Csv, Options: input.Options };

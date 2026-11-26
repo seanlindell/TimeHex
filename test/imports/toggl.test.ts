@@ -52,6 +52,24 @@ describe("Toggl parser/normalizer", () => {
         const ordinary = csv("2024-11-04", "01:30", "01:45");
         expect(normalizeToggl(ordinary, "America/New_York", { ...options, Overlap: "earlier" }).entries[0]!.Fingerprint).toBe(normalizeToggl(ordinary, "America/New_York", { ...options, Overlap: "later" }).entries[0]!.Fingerprint);
     });
+    it("refuses a row that runs from one occurrence of a repeated hour into the other, by its Duration", () => {
+        const source = (duration: string) => `Start date,Start time,End date,End time,Duration\n2024-11-03,01:15,2024-11-03,01:45,${duration}`;
+        // 01:15 EDT to 01:45 EST lasts 90 minutes; one choice for both ends makes it 30.
+        for (const Overlap of ["earlier", "later"] as const) {
+            const crossing = normalizeToggl(source("01:30:00"), "America/New_York", { ...options, Overlap });
+            expect(crossing.errors[0]).toMatch(/^Record 2: .*Duration/);
+            expect(normalizeToggl(source("00:30:00"), "America/New_York", { ...options, Overlap }).errorCount).toBe(0);
+        }
+        // Without a Duration column, the file-wide choice stands.
+        expect(normalizeToggl(csv("2024-11-03", "01:15", "01:45"), "America/New_York", { ...options, Overlap: "earlier" }).errorCount).toBe(0);
+    });
+    it("refuses a NUL character, which PostgreSQL can't store, before the commit", () => {
+        expect(() => normalizeToggl(csv("2024-01-15", "09:00", "10:00").replace("09:00", "09:00\u0000"), "utc", options)).toThrow("NUL");
+    });
+    it("refuses a record wider than the column cap while scanning it", () => {
+        expect(() => parseCsv("a,".repeat(256) + "a")).toThrow("more than 256 columns");
+        expect(parseCsv("a,".repeat(255) + "a")[0]).toHaveLength(256);
+    });
     it("preserves record numbers across ignored blank records and quoted newlines", () => {
         const parsed = normalizeToggl('Description,Start date,Start time,End date,End time\n\n"two\nlines",2024-01-01,09:00,2024-01-01,10:00\n\nBad,2024-01-01,99:00,2024-01-01,10:00', "utc", options);
         expect(parsed.entries[0]!.Row).toBe(3);
@@ -97,6 +115,10 @@ describe("import mapping planner", () => {
         expect(() => planTargets(['a'], [], [])).toThrow("Map every");
         expect(() => planTargets(['a'], [{ Source: 'a', ExistingId: 123 }], [])).toThrow("another account");
         expect(() => planTargets(['a', 'b'], [{ Source: 'a', ExistingId: 1 }, { Source: 'a', ExistingId: 1 }], [{ id: 1, code: 'ABC' }])).toThrow("repeated");
+    });
+    it("doesn't refuse a duplicate-only source whose matched item has gone, since it writes nothing", () => {
+        expect(planTargets(['a'], [{ Source: 'a', ExistingId: 123 }], [], new Set())).toEqual([{ Source: 'a', ExistingId: 123 }]);
+        expect(() => planTargets(['a'], [{ Source: 'a', ExistingId: 1.5 }], [], new Set())).toThrow("Invalid mapping");
     });
     it("normalizes new identities, rejects duplicate codes and accepts many-to-one existing mappings", () => {
         const Create = { name: ' Work ', code: 'wrk', color: '#3366cc' };
