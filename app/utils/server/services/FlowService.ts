@@ -1,3 +1,5 @@
+import type { CacheInterval } from "./affectedCacheDates";
+import type { DayCacheService } from "./DayCacheService";
 import { DateTime } from "luxon";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { Flow } from "~~/shared/types/repository/Flow";
@@ -12,6 +14,7 @@ import { sameIdSet } from "~~/shared/utils/sameIdSet";
 import { isFlowStartAllowed } from "~~/shared/utils/entryBounds";
 
 interface FlowServiceDependencies {
+  dayCacheService: DayCacheService;
   flowRepository: IFlowRepository;
   bucketRepository: IBucketRepository;
   entryRepository: IEntryRepository;
@@ -27,12 +30,28 @@ export class FlowService implements IFlowService {
     private tagRepository: ITagRepository;
     private transactionManager: ITransactionManager;
 
-    constructor({ flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager }: FlowServiceDependencies) {
+    private dayCacheService: DayCacheService;
+
+    constructor({ dayCacheService, flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager }: FlowServiceDependencies) {
+        this.dayCacheService = dayCacheService;
         this.flowRepository = flowRepository;
         this.bucketRepository = bucketRepository;
         this.entryRepository = entryRepository;
         this.tagRepository = tagRepository;
         this.transactionManager = transactionManager;
+    }
+
+    private async cacheIntervals(userId: number, input?: { startTime?: number | null; splitTimestamp?: number | null }): Promise<CacheInterval[]> {
+        const flow = await this.flowRepository.getCurrentFlowForUpdate(userId);
+        const now = this.nowSeconds();
+        // A requested time counts only when a timer may hold it: the scope is
+        // worked out before the checks that refuse the rest, and an unchecked
+        // time could be decades away or past what a date can hold.
+        const requested = [input?.startTime, input?.splitTimestamp]
+            .filter((time): time is number => typeof time === "number" && time <= now && isFlowStartAllowed(time, now));
+        const times = [flow?.start_time, ...requested, now]
+            .filter((time): time is number => time != null && Number.isFinite(time));
+        return [{ start: Math.min(...times), end: Math.max(...times) }];
     }
 
     async getCurrentFlow(userId: number): Promise<CurrentFlowView> {
@@ -143,10 +162,26 @@ export class FlowService implements IFlowService {
         }
     }
 
+    // Malformed requests are refused before any database call, the cache
+    // lock included.
     async newFlow(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
         if (!this.isExpectationValid(input)) return false;
+        try {
+            return await this.dayCacheService.mutate(userId, async () => this.newFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+        } catch (error) {
+            // Nothing exists to lock when no flow is running, so two starts can
+            // still both reach the insert; the unique constraint refuses the
+            // second. Caught past the cache lock's transaction, which it
+            // rolls back whole, so the account keeps the one flow that won and
+            // this caller is told it did not start one.
+            if (error instanceof FlowAlreadyRunningError) return false;
 
+            throw error;
+        }
+    }
+
+    private async newFlowLocked(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean> {
         // A flow that has not started yet cannot be running, and its start would
         // sit ahead of the moment it is later banked at — the negative-duration
         // entry this guard exists to prevent.
@@ -161,62 +196,55 @@ export class FlowService implements IFlowService {
 
         if (!(await this.ownsAllTags(userId, input.newTags))) return false;
 
-        try {
-            return await this.transactionManager.run(async () => {
-                // Read the flow under the lock: deciding whether to bank the
-                // running one or start a fresh one outside the transaction is
-                // what let two simultaneous starts both act on what they read.
-                const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
+        return await this.transactionManager.run(async () => {
+            // Read the flow under the lock: deciding whether to bank the
+            // running one or start a fresh one outside the transaction is
+            // what let two simultaneous starts both act on what they read.
+            const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
 
-                // A caller that expects nothing running would otherwise bank
-                // and replace a timer it never saw (started on another device).
-                if (!this.meetsExpectation(input, currentFlow)) return false;
+            // A caller that expects nothing running would otherwise bank
+            // and replace a timer it never saw (started on another device).
+            if (!this.meetsExpectation(input, currentFlow)) return false;
 
-                if (currentFlow != null) {
-                    await this.bankFlowAsEntry(userId, currentFlow, this.nowSeconds());
+            if (currentFlow != null) {
+                await this.bankFlowAsEntry(userId, currentFlow, this.nowSeconds());
 
-                    await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
+                await this.tagRepository.deleteFlowTagsByFlowId(currentFlow.id);
 
-                    await this.flowRepository.updateFlow(currentFlow.id, {
-                        description: input.description ?? "",
-                        start_time: input.startTime ?? this.nowSeconds(),
-                        time_bucket_id: resolvedBucketId,
-                    });
-
-                    if (input.newTags != null && input.newTags.length > 0) {
-                        await this.tagRepository.createFlowTags(currentFlow.id, input.newTags);
-                    }
-
-                    return true;
-                }
-
-                const newFlowId = await this.flowRepository.createFlow({
-                    user_id: userId,
-                    time_bucket_id: resolvedBucketId,
+                await this.flowRepository.updateFlow(currentFlow.id, {
                     description: input.description ?? "",
                     start_time: input.startTime ?? this.nowSeconds(),
+                    time_bucket_id: resolvedBucketId,
                 });
 
                 if (input.newTags != null && input.newTags.length > 0) {
-                    await this.tagRepository.createFlowTags(newFlowId, input.newTags);
+                    await this.tagRepository.createFlowTags(currentFlow.id, input.newTags);
                 }
 
                 return true;
-            });
-        } catch (error) {
-            // Nothing exists to lock when no flow is running, so two starts can
-            // still both reach the insert; the unique constraint refuses the
-            // second. Its transaction has rolled back, so the account keeps the
-            // one flow that won and this caller is told it did not start one.
-            if (error instanceof FlowAlreadyRunningError) return false;
+            }
 
-            throw error;
-        }
+            const newFlowId = await this.flowRepository.createFlow({
+                user_id: userId,
+                time_bucket_id: resolvedBucketId,
+                description: input.description ?? "",
+                start_time: input.startTime ?? this.nowSeconds(),
+            });
+
+            if (input.newTags != null && input.newTags.length > 0) {
+                await this.tagRepository.createFlowTags(newFlowId, input.newTags);
+            }
+
+            return true;
+        });
     }
 
     async replaceFlow(userId: number, input: FlowInput): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
+        return await this.dayCacheService.mutate(userId, async () => this.replaceFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+    }
 
+    private async replaceFlowLocked(userId: number, input: FlowInput): Promise<boolean> {
         // Same rules as `newFlow`: a running flow cannot start in the future,
         // nor further back than an entry may last.
         if (input.startTime != null && input.startTime > this.nowSeconds()) return false;
@@ -298,6 +326,10 @@ export class FlowService implements IFlowService {
         // Request bodies are untrusted even though the service interface is typed.
         if (input.newTags != null && (!Array.isArray(input.newTags) ||
             !input.newTags.every((id: unknown) => typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 2147483647))) return false;
+        return await this.dayCacheService.mutate(userId, async () => this.splitFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+    }
+
+    private async splitFlowLocked(userId: number, input: SplitFlowInput): Promise<boolean> {
         const newTags = input.newTags != null ? [...new Set(input.newTags)] : null;
         if (!(await this.ownsAllTags(userId, newTags))) return false;
         let resolvedBucketId: number | null = null;
@@ -355,7 +387,10 @@ export class FlowService implements IFlowService {
 
     async stopFlow(userId: number, input: ExpectedFlow = {}): Promise<boolean> {
         if (!this.isExpectationValid(input)) return false;
+        return await this.dayCacheService.mutate(userId, async () => this.stopFlowLocked(userId, input), async () => this.cacheIntervals(userId));
+    }
 
+    private async stopFlowLocked(userId: number, input: ExpectedFlow): Promise<boolean> {
         return await this.transactionManager.run(async () => {
             // Whoever locks the flow first banks it and deletes it; the other
             // caller's read then finds nothing and is told so, rather than

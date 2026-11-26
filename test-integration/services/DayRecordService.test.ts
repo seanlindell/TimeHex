@@ -94,9 +94,9 @@ describe("DayRecordService", () => {
 		).toBe(1);
 	});
 
-	// The bulk path for a write spanning more days than are worth recomputing
-	// inline (moving a years-long legacy entry): one statement, inclusive
-	// bounds, goal instances with their rows, and nobody else's cache.
+	// The range delete the cache uses for an interval longer than an entry may
+	// last (a years-long legacy entry): one statement, inclusive bounds, goal
+	// instances with their rows, and nobody else's cache.
 	it("drops the cached days in a range, with their goal instances, and recomputes them when read", async () => {
 		const other = await createUser({ timezone: ZONE });
 		await createDayRecord(user.id, { date: "2023-11-12", goalId });
@@ -105,7 +105,7 @@ describe("DayRecordService", () => {
 		await createDayRecord(user.id, { date: "2023-11-15", goalId });
 		await createDayRecord(other.id, { date: "2023-11-13", goalId: await createGoal(other.id, { bucketIds: [await createBucket(other.id)] }) });
 
-		await dayRecordService.invalidateDayRecords(user.id, "2023-11-13", "2023-11-14");
+		await resolve("dayRecordRepository").deleteDayRecordsBetween(user.id, "2023-11-13", "2023-11-14");
 
 		const dates = await query<{ date: string }>(
 			sql`SELECT to_char(date, 'YYYY-MM-DD') AS date FROM day_records WHERE user_id = ${user.id} ORDER BY date`,

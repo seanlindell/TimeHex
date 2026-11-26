@@ -112,7 +112,7 @@ export class PercentageService implements IPercentageService {
                 name: timeGoal.name,
                 code: timeGoal.code,
                 color: timeGoal.color,
-                weight: Number(timeGoal.weight),
+                weight: finiteWeight(timeGoal.weight),
                 min: timeGoalMinRange,
                 max: timeGoalMaxRange,
                 status: goalStatus,
@@ -128,7 +128,7 @@ export class PercentageService implements IPercentageService {
         const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
         const calculationType = userSettings?.goal_percentage_calculation_type;
 
-        if (calculationType === "weight_per_goal") {
+        if (calculationType === "weight_per_goal" || (calculationType === "weight_per_minute" && !goalStatuses.some(goal => (goal.min ?? 0) * goal.weight > 0))) {
             if (goalStatuses.length === 0) return { totalPercentage: 0, goalStatuses: [] };
             let completedGoals = 0;
             let goalWeightDenominator = 0;
@@ -144,7 +144,7 @@ export class PercentageService implements IPercentageService {
                     }
                 }
             }
-            return { totalPercentage: (completedGoals / goalWeightDenominator) * 100, goalStatuses };
+            return { totalPercentage: finitePercentage(completedGoals, goalWeightDenominator), goalStatuses };
         }
 
         if (calculationType === "weight_per_minute") {
@@ -163,7 +163,7 @@ export class PercentageService implements IPercentageService {
                     actualGoalTime += goal.duration * goal.weight;
                 }
             }
-            return { totalPercentage: (actualGoalTime / minimumGoalTime) * 100, goalStatuses };
+            return { totalPercentage: finitePercentage(actualGoalTime, minimumGoalTime), goalStatuses };
         }
 
         return { totalPercentage: 0, goalStatuses: [] };
@@ -252,7 +252,7 @@ export class PercentageService implements IPercentageService {
                 .filter((entry) => entry.time_bucket_id != null && bucketIds.has(entry.time_bucket_id))
                 .map((entry) => ({ start: entry.start_time, end: entry.end_time }));
 
-            return { min, max, weight: Number(timeGoal.weight), contributingEntries };
+            return { min, max, weight: finiteWeight(timeGoal.weight), contributingEntries };
         });
 
         const points: GoalCompletionPointView[] = [];
@@ -337,7 +337,7 @@ function isComplete(duration: number, min: number | null, max: number | null): b
 function completionAt(goals: GoalSample[], t: number, calculationType: string | null): number {
     if (goals.length === 0) return 0;
 
-    if (calculationType === "weight_per_goal") {
+    if (calculationType === "weight_per_goal" || (calculationType === "weight_per_minute" && !goals.some(goal => (goal.min ?? 0) * goal.weight > 0))) {
         let denominator = 0;
         let numerator = 0;
         for (const goal of goals) {
@@ -351,7 +351,7 @@ function completionAt(goals: GoalSample[], t: number, calculationType: string | 
                 numerator += (goal.weight * duration) / goal.min;
             }
         }
-        return denominator > 0 ? round((numerator / denominator) * 100) : 0;
+        return denominator > 0 ? round(finitePercentage(numerator, denominator)) : 0;
     }
 
     if (calculationType === "weight_per_minute") {
@@ -368,7 +368,7 @@ function completionAt(goals: GoalSample[], t: number, calculationType: string | 
                 numerator += duration * goal.weight;
             }
         }
-        return denominator > 0 ? round((numerator / denominator) * 100) : 0;
+        return denominator > 0 ? round(finitePercentage(numerator, denominator)) : 0;
     }
 
     return 0;
@@ -376,4 +376,16 @@ function completionAt(goals: GoalSample[], t: number, calculationType: string | 
 
 function round(value: number): number {
     return Math.round(value * 100) / 100;
+}
+
+/** A zero minimum budget uses per-goal scoring; malformed legacy weights cannot leak NaN. */
+function finitePercentage(numerator: number, denominator: number): number {
+    if (!(denominator > 0) || !Number.isFinite(numerator) || !Number.isFinite(denominator)) return 0;
+    const result = numerator / denominator * 100;
+    return Number.isFinite(result) ? result : 0;
+}
+
+function finiteWeight(value: string | number): number {
+    const weight = Number(value);
+    return Number.isFinite(weight) && weight > 0 ? weight : 0;
 }

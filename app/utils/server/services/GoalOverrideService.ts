@@ -1,31 +1,29 @@
+import type { DayCacheService } from "./DayCacheService";
 import { DateTime } from "luxon";
 import type { GoalOverride } from "~~/shared/types/service/GoalOverride";
 import type { GoalOverride as RepositoryGoalOverride } from "~~/shared/types/repository/GoalOverride";
 import type { IGoalOverrideService, GoalOverrideInput, GoalOverrideResult } from "./interfaces/IGoalOverrideService";
 import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
-import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
-import type { IDayRecordService } from "./interfaces/IDayRecordService";
 
 interface GoalOverrideServiceDependencies {
+  dayCacheService: DayCacheService;
   goalOverrideRepository: IGoalOverrideRepository;
   goalRepository: IGoalRepository;
-  settingsRepository: ISettingsRepository;
-  dayRecordService: IDayRecordService;
+
 }
 
 export class GoalOverrideService implements IGoalOverrideService {
 
     private goalOverrideRepository: IGoalOverrideRepository;
     private goalRepository: IGoalRepository;
-    private settingsRepository: ISettingsRepository;
-    private dayRecordService: IDayRecordService;
 
-    constructor({ goalOverrideRepository, goalRepository, settingsRepository, dayRecordService }: GoalOverrideServiceDependencies) {
+    private dayCacheService: DayCacheService;
+
+    constructor({ dayCacheService, goalOverrideRepository, goalRepository }: GoalOverrideServiceDependencies) {
+        this.dayCacheService = dayCacheService;
         this.goalOverrideRepository = goalOverrideRepository;
         this.goalRepository = goalRepository;
-        this.settingsRepository = settingsRepository;
-        this.dayRecordService = dayRecordService;
     }
 
     private toServiceModel(override: RepositoryGoalOverride): GoalOverride {
@@ -64,19 +62,16 @@ export class GoalOverrideService implements IGoalOverrideService {
         return null;
     }
 
-    /** Re-derives the cached day record (and its goal instances) for an affected date. */
-    private async refreshDayRecord(userId: number, date: string): Promise<void> {
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-        const dt = DateTime.fromISO(date, { zone: userTimezone?.timezoneName ?? "America/New_York" });
-        await this.dayRecordService.getDayRecord(userId, dt, true);
-    }
-
     async getOverrideById(overrideId: number, userId: number): Promise<GoalOverride | null> {
         const override = await this.getOwnedOverride(overrideId, userId);
         return override == null ? null : this.toServiceModel(override);
     }
 
     async createOverride(userId: number, input: GoalOverrideInput): Promise<GoalOverrideResult> {
+        return await this.dayCacheService.mutate(userId, async () => this.createOverrideLocked(userId, input));
+    }
+
+    private async createOverrideLocked(userId: number, input: GoalOverrideInput): Promise<GoalOverrideResult> {
         const validationError = await this.validateInput(userId, input);
         if (validationError != null) return { success: false, error: validationError };
 
@@ -92,12 +87,14 @@ export class GoalOverrideService implements IGoalOverrideService {
             reason: input.reason.trim(),
         });
 
-        await this.refreshDayRecord(userId, input.date);
-
         return { success: true, error: null };
     }
 
     async updateOverride(userId: number, overrideId: number, input: GoalOverrideInput): Promise<GoalOverrideResult> {
+        return await this.dayCacheService.mutate(userId, async () => this.updateOverrideLocked(userId, overrideId, input));
+    }
+
+    private async updateOverrideLocked(userId: number, overrideId: number, input: GoalOverrideInput): Promise<GoalOverrideResult> {
         const override = await this.getOwnedOverride(overrideId, userId);
         if (override == null) return { success: false, error: "Override not found." };
 
@@ -116,21 +113,18 @@ export class GoalOverrideService implements IGoalOverrideService {
             reason: input.reason.trim(),
         });
 
-        await this.refreshDayRecord(userId, input.date);
-        if (override.date !== input.date) {
-            await this.refreshDayRecord(userId, override.date);
-        }
-
         return { success: true, error: null };
     }
 
     async deleteOverride(overrideId: number, userId: number): Promise<GoalOverrideResult> {
+        return await this.dayCacheService.mutate(userId, async () => this.deleteOverrideLocked(overrideId, userId));
+    }
+
+    private async deleteOverrideLocked(overrideId: number, userId: number): Promise<GoalOverrideResult> {
         const override = await this.getOwnedOverride(overrideId, userId);
         if (override == null) return { success: false, error: "Override not found." };
 
         await this.goalOverrideRepository.deleteOverride(overrideId);
-
-        await this.refreshDayRecord(userId, override.date);
 
         return { success: true, error: null };
     }

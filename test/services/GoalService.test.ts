@@ -1,3 +1,4 @@
+import { mockDayCacheService } from "~~/test/helpers/dayCache";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { GoalService } from "~~/app/utils/server/services/GoalService";
@@ -44,7 +45,7 @@ describe("GoalService", () => {
 		flowRepository = mockFlowRepository();
 		settingsRepository = mockSettingsRepository();
 		transactionManager = mockTransactionManager();
-		service = new GoalService({ goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, transactionManager });
+		service = new GoalService({ dayCacheService: mockDayCacheService(), goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, transactionManager });
 		// Bucket ownership passes by default; individual tests override to exercise rejection.
 		vi.mocked(bucketRepository.getBucketsByIds).mockImplementation(async (bucketIds: number[]) =>
 			bucketIds.map((id) => ({ id, name: "Work", code: "WRK", color: "#0f0", user_id: 7, deleted: false })));

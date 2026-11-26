@@ -21,6 +21,8 @@ export type DayRecordGoalInstanceWithGoal = {
 };
 
 export interface IDayRecordRepository {
+    lockUserCache(userId: number): Promise<void>;
+    invalidateCache(userId: number, dates?: string[]): Promise<void>;
 
     getDayRecordByDate(userId: number, date: string): Promise<DayRecord | null>;
 

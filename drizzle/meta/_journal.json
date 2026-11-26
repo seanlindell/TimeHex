@@ -169,6 +169,20 @@
       "when": 1794884655619,
       "tag": "0023_reset_timezone_day_records",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794898306222,
+      "tag": "0024_day_cache_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794898306939,
+      "tag": "0025_day_cache_constraints",
+      "breakpoints": true
     }
   ]
 }

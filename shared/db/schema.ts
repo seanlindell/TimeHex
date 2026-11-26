@@ -335,17 +335,8 @@ export const dayRecords = pgTable("day_records", {
 	cached_percentage: decimal().notNull(),
 	last_updated: date().notNull(),
 }, (table) => [
-	// The month grid calls getDayRecordByDate once per day (~43 per view), each a
-	// lookup by (user_id, date). Without this that FK filter is a sequential scan
-	// of every user's cache rows.
-	//
-	// Deliberately not unique. The app keeps one row per (user, day), but
-	// createOrUpdateDayRecord deletes and re-inserts outside a transaction, so
-	// two reads of the same uncached day arriving together can both insert. A
-	// unique index would fail the loser's request outright, which is worse
-	// than the duplicate cache row it would prevent. Making it unique means
-	// serializing that write path first.
-	index("day_records_user_id_date_idx").on(table.user_id, table.date),
+    uniqueIndex("day_records_user_id_date_idx").on(table.user_id, table.date),
+    check("day_records_percentage_finite", sql`${table.cached_percentage} NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)`),
 ]);
 
 export const dayRecordGoalInstances = pgTable("day_record_goal_instances", {

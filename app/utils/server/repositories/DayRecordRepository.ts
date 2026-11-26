@@ -7,6 +7,22 @@ import type { DayRecordGoalInstance } from "~~/shared/types/repository/DayRecord
 
 export class DayRecordRepository implements IDayRecordRepository {
 
+    async lockUserCache(userId: number): Promise<void> {
+        // Transaction-scoped, namespaced lock: publication and source writes use it.
+        await getDb().execute(sql`SELECT pg_advisory_xact_lock(1145133394, ${userId})`);
+    }
+
+    async invalidateCache(userId: number, dates?: string[]): Promise<void> {
+        if (dates?.length === 0) return;
+        const parents = getDb().select({ id: dayRecords.id }).from(dayRecords).where(and(
+            eq(dayRecords.user_id, userId), dates ? inArray(dayRecords.date, dates) : undefined,
+        ));
+        await getDb().delete(dayRecordGoalInstances).where(inArray(dayRecordGoalInstances.day_record_id, parents));
+        await getDb().delete(dayRecords).where(and(
+            eq(dayRecords.user_id, userId), dates ? inArray(dayRecords.date, dates) : undefined,
+        ));
+    }
+
     async getDayRecordByDate(userId: number, date: string): Promise<DayRecord | null> {
         const result = await getDb()
             .select()

@@ -1,3 +1,4 @@
+import type { DayCacheService } from "./DayCacheService";
 import { DateTime } from "luxon";
 import type { Goal } from "~~/shared/types/service/Goal";
 import type { Goal as RepositoryGoal } from "~~/shared/types/repository/Goal";
@@ -35,6 +36,7 @@ type ValidatedGoalInput = CatalogIdentity & {
 };
 
 interface GoalServiceDependencies {
+  dayCacheService: DayCacheService;
   goalRepository: IGoalRepository;
   goalOverrideRepository: IGoalOverrideRepository;
   bucketRepository: IBucketRepository;
@@ -54,7 +56,10 @@ export class GoalService implements IGoalService {
     private settingsRepository: ISettingsRepository;
     private transactionManager: ITransactionManager;
 
-    constructor({ goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, transactionManager }: GoalServiceDependencies) {
+    private dayCacheService: DayCacheService;
+
+    constructor({ dayCacheService, goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, transactionManager }: GoalServiceDependencies) {
+        this.dayCacheService = dayCacheService;
         this.goalRepository = goalRepository;
         this.goalOverrideRepository = goalOverrideRepository;
         this.bucketRepository = bucketRepository;
@@ -286,6 +291,10 @@ export class GoalService implements IGoalService {
     }
 
     async createGoal(userId: number, input: GoalInput): Promise<WriteResult> {
+        return await this.dayCacheService.mutate(userId, async () => this.createGoalLocked(userId, input));
+    }
+
+    private async createGoalLocked(userId: number, input: GoalInput): Promise<WriteResult> {
         const validated = await this.validateInput(userId, input);
         if (validated.input == null) return { success: false, error: validated.error };
 
@@ -324,6 +333,10 @@ export class GoalService implements IGoalService {
     }
 
     async updateGoal(userId: number, goalId: number, input: GoalInput): Promise<WriteResult> {
+        return await this.dayCacheService.mutate(userId, async () => this.updateGoalLocked(userId, goalId, input));
+    }
+
+    private async updateGoalLocked(userId: number, goalId: number, input: GoalInput): Promise<WriteResult> {
         const existingGoal = await this.goalRepository.getGoalByIdUnscoped(goalId);
         if (existingGoal == null || existingGoal.user_id !== userId)
             return { success: false, error: "Goal not found or not authorized." };
@@ -390,6 +403,10 @@ export class GoalService implements IGoalService {
     }
 
     async deleteGoal(goalId: number, userId: number): Promise<boolean> {
+        return await this.dayCacheService.mutate(userId, async () => this.deleteGoalLocked(goalId, userId));
+    }
+
+    private async deleteGoalLocked(goalId: number, userId: number): Promise<boolean> {
         const goal = await this.goalRepository.getGoalByIdUnscoped(goalId);
         if (goal != null && goal.user_id !== userId) return false;
 

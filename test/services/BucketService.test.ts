@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { BucketService } from "~~/app/utils/server/services/BucketService";
-import { mockBucketRepository, mockEntryRepository, mockFlowRepository, mockGoalRepository, mockTagRepository, mockDayRecordRepository, mockTransactionManager } from "../helpers/mocks";
+import { mockBucketRepository, mockEntryRepository, mockFlowRepository, mockGoalRepository, mockTagRepository, mockDayRecordRepository, mockTransactionManager, mockTimezoneService } from "../helpers/mocks";
+import { DayCacheService } from "~~/app/utils/server/services/DayCacheService";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
@@ -26,13 +27,12 @@ describe("BucketService", () => {
 		goalRepository = mockGoalRepository();
 		tagRepository = mockTagRepository();
 		dayRecordRepository = mockDayRecordRepository();
-		service = new BucketService({
+		service = new BucketService({ dayCacheService: new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService: mockTimezoneService() }),
 			bucketRepository,
 			entryRepository,
 			flowRepository,
 			goalRepository,
 			tagRepository,
-			dayRecordRepository,
 			transactionManager: mockTransactionManager(),
 		});
 	});
@@ -345,8 +345,8 @@ describe("BucketService", () => {
 			expect(tagRepository.deleteEntryTagsByBucketId).toHaveBeenCalledWith(1, 7);
 			expect(entryRepository.deleteEntriesByBucketId).toHaveBeenCalledWith(1, 7);
 			expect(goalRepository.deleteGoalBucketsByBucketId).toHaveBeenCalledWith(1);
-			expect(dayRecordRepository.deleteDayRecordGoalInstancesByUserId).toHaveBeenCalledWith(7);
-			expect(dayRecordRepository.deleteDayRecordsByUserId).toHaveBeenCalledWith(7);
+			// Its entries can be anywhere in history: the whole cache is cleared.
+			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7);
 			expect(bucketRepository.deleteBucketById).toHaveBeenCalledWith(1, 7);
 		});
 

@@ -1,4 +1,4 @@
-import type { ITransactionManager } from "../interfaces/ITransactionManager";
+import type { DayCacheService } from "./DayCacheService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import { DateTime } from "luxon";
 import type { IDayRecordService } from "./interfaces/IDayRecordService";
@@ -10,7 +10,7 @@ import type { dayRecordType } from "~~/shared/types/dayRecord.interface";
 import type { DayBounds, TimezoneTimeline } from "./timezoneTimeline";
 
 interface DayRecordServiceDependencies {
-  transactionManager: ITransactionManager;
+  dayCacheService: DayCacheService;
   settingsRepository: ISettingsRepository;
   percentageService: IPercentageService;
   timezoneService: ITimezoneService;
@@ -27,16 +27,16 @@ type CalculatedDayRecord = CalculatedDayPercentage;
 export const MAX_RECORD_RANGE_DAYS = 62;
 
 export class DayRecordService implements IDayRecordService {
+    private dayCacheService: DayCacheService;
 
-    private transactionManager: ITransactionManager;
     private settingsRepository: ISettingsRepository;
     private percentageService: IPercentageService;
     private timezoneService: ITimezoneService;
     private dayRecordRepository: IDayRecordRepository;
     private entryRepository: IEntryRepository;
 
-    constructor({ transactionManager, settingsRepository, percentageService, timezoneService, dayRecordRepository, entryRepository }: DayRecordServiceDependencies) {
-        this.transactionManager = transactionManager;
+    constructor({ dayCacheService, settingsRepository, percentageService, timezoneService, dayRecordRepository, entryRepository }: DayRecordServiceDependencies) {
+        this.dayCacheService = dayCacheService;
         this.settingsRepository = settingsRepository;
         this.percentageService = percentageService;
         this.timezoneService = timezoneService;
@@ -45,7 +45,7 @@ export class DayRecordService implements IDayRecordService {
     }
 
     async getDayRecord(userId: number, date: DateTime, forceUpdate: boolean = false): Promise<dayRecordType> {
-        return await this.transactionManager.run(async () => {
+        return await this.dayCacheService.read(userId, async () => {
             // Hold the same account row as zone writes before reading history.
             await this.settingsRepository.getSettingsByUserIdForUpdate(userId);
             return await this.getDayRecordLocked(userId, date, forceUpdate);
@@ -56,7 +56,7 @@ export class DayRecordService implements IDayRecordService {
         const timeline = await this.timezoneService.getTimeline(userId);
         const now = DateTime.now().toSeconds();
         const firstDay = await this.getFirstReportableDay(userId, timeline, now);
-        return await this.resolveDayRecord(userId, date, timeline.bounds(date.toISODate()!), now, firstDay, forceUpdate);
+        return await this.resolveDayRecord(userId, date, timeline.bounds(date.toISODate()!), now, timeline.dateAt(now), firstDay, forceUpdate);
     }
 
     async getDayRecordsForRange(userId: number, startDate: string, endDate: string): Promise<dayRecordType[]> {
@@ -70,7 +70,7 @@ export class DayRecordService implements IDayRecordService {
             return [];
         }
 
-        return await this.transactionManager.run(async () => {
+        return await this.dayCacheService.read(userId, async () => {
             // Hold the same account row as zone writes before reading history.
             await this.settingsRepository.getSettingsByUserIdForUpdate(userId);
             return await this.getDayRecordsForRangeLocked(userId, startDate, endDate);
@@ -93,19 +93,10 @@ export class DayRecordService implements IDayRecordService {
         // whole day west gained an extra one (#250).
         const lastDate = DateTime.fromISO(endDate, { zone: "utc" });
         for (let date = DateTime.fromISO(startDate, { zone: "utc" }); date <= lastDate; date = date.plus({ days: 1 })) {
-            dayRecords.push(await this.resolveDayRecord(userId, date, timeline.bounds(date.toISODate()!), now, firstReportableDay));
+            dayRecords.push(await this.resolveDayRecord(userId, date, timeline.bounds(date.toISODate()!), now, timeline.dateAt(now), firstReportableDay));
         }
 
         return dayRecords;
-    }
-
-    async invalidateDayRecords(userId: number, fromDate: string, toDate: string): Promise<void> {
-        // Under the settings row lock, like every other cache write here, so
-        // it waits for a refresh of the same days instead of deadlocking.
-        await this.transactionManager.run(async () => {
-            await this.settingsRepository.getSettingsByUserIdForUpdate(userId);
-            await this.dayRecordRepository.deleteDayRecordsBetween(userId, fromDate, toDate);
-        });
     }
 
     private async resolveDayRecord(
@@ -113,10 +104,12 @@ export class DayRecordService implements IDayRecordService {
         date: DateTime,
         bounds: DayBounds,
         now: number,
+        currentDate: string,
         firstReportableDay: string | null,
         forceUpdate: boolean = false,
     ): Promise<dayRecordType> {
-        if (bounds.dayStart > now || bounds.dayStart === bounds.nextDayStart || this.isBeforeFirstEntry(date, firstReportableDay)) {
+        // Compare ISO reporting labels in the account timeline, never date.toSeconds().
+        if (date.toISODate()! > currentDate || bounds.dayStart === bounds.nextDayStart || this.isBeforeFirstEntry(date, firstReportableDay)) {
             await this.clearDayRecord(userId, date);
             return {
                 totalPercentage: null,
@@ -124,7 +117,7 @@ export class DayRecordService implements IDayRecordService {
             };
         }
 
-        if (now < bounds.nextDayStart) {
+        if (date.toISODate() === currentDate) {
             await this.clearDayRecord(userId, date);
             return await this.calculateDayRecord(userId, date, bounds, now);
         }
@@ -161,7 +154,7 @@ export class DayRecordService implements IDayRecordService {
     private async getCachedDayRecord(userId: number, date: DateTime, bounds: DayBounds): Promise<dayRecordType> {
         const dayRecord = await this.dayRecordRepository.getDayRecordByDate(userId, date.toISODate() ?? "");
 
-        if (dayRecord == null) {
+        if (dayRecord == null || !Number.isFinite(Number(dayRecord.cached_percentage))) {
             return {
                 totalPercentage: null,
                 goalStatuses: [],
@@ -207,6 +200,8 @@ export class DayRecordService implements IDayRecordService {
         }
 
         const newRecord = await this.calculateDayRecord(userId, date, bounds, now);
+
+        if (!Number.isFinite(newRecord.totalPercentage)) throw new Error("Non-finite day score");
 
         const newDayRecordId = await this.dayRecordRepository.createDayRecord({
             user_id: userId,

@@ -18,30 +18,9 @@ export default function resolveGoalRange(
 
     const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;
 
-    switch (timeGoal.timeGoalRanges[0]?.time_type) {
-        case "all_days":
-            return {
-                minimum: timeGoal.timeGoalRanges[0]?.minimum ?? null,
-                maximum: timeGoal.timeGoalRanges[0]?.maximum ?? null,
-            };
-        case "weekdays":
-        case "weekends":
-            return {
-                minimum: timeGoal.timeGoalRanges[isWeekend ? 1 : 0]?.minimum ?? null,
-                maximum: timeGoal.timeGoalRanges[isWeekend ? 1 : 0]?.maximum ?? null,
-            };
-        case "monday":
-        case "tuesday":
-        case "wednesday":
-        case "thursday":
-        case "friday":
-        case "saturday":
-        case "sunday":
-            return {
-                minimum: timeGoal.timeGoalRanges[dayOfWeek - 1]?.minimum ?? null,
-                maximum: timeGoal.timeGoalRanges[dayOfWeek - 1]?.maximum ?? null,
-            };
-    }
-
-    return { minimum: null, maximum: null };
+    const weekday = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"][dayOfWeek - 1];
+    const range = timeGoal.timeGoalRanges.find(range => range.time_type === weekday)
+        ?? timeGoal.timeGoalRanges.find(range => range.time_type === (isWeekend ? "weekends" : "weekdays"))
+        ?? timeGoal.timeGoalRanges.find(range => range.time_type === "all_days");
+    return { minimum: range?.minimum ?? null, maximum: range?.maximum ?? null };
 }
