@@ -127,26 +127,47 @@ function keepGoing() {
     memory.value[identity.value] = { lastSeen: now.value, snoozedUntil: nextReminder(flow.value.StartTime, now.value, hours.value) };
 }
 // When the timer was last read, to estimate the server's clock from the
-// `Duration` it reported then.
-// `performance.now()` rather than the device clock, which can be corrected
-// in between.
+// `Duration` it reported then. `performance.now()` rather than the device
+// clock, which can be corrected in between.
 let flowReadAt = performance.now();
 watch(flow, () => { flowReadAt = performance.now(); });
 
+/** The suggested end for `view`, capped at the server's time as of `readAt`. */
+function suggestEnd(view: CurrentFlowView & { StartTime: number }, readAt: number) {
+    const suggestion = suggestedStop(view.StartTime, now.value, hours.value, (identity.value == null ? undefined : memory.value[identity.value])?.lastSeen);
+    // Capped at the server's time now, estimated from its answer, so a device
+    // clock that runs ahead can't suggest an end the server refuses.
+    const serverNow = view.StartTime + (view.Duration ?? 0) + (performance.now() - readAt) / 1000;
+    return { endTime: Math.floor(Math.min(suggestion.endTime, serverNow)), reason: suggestion.reason };
+}
+
 function prepareStop() {
     if (flow.value?.Id == null || flow.value.StartTime == null) return;
+    const opened = identity.value;
     target.value = { start: flow.value.StartTime };
-    const suggestion = suggestedStop(flow.value.StartTime, now.value, hours.value, (identity.value == null ? undefined : memory.value[identity.value])?.lastSeen);
-    // Capped at the server's time now, estimated from its last answer, so a
-    // device clock that runs ahead can't suggest an end the server refuses.
-    const serverNow = flow.value.StartTime + (flow.value.Duration ?? 0) + (performance.now() - flowReadAt) / 1000;
-    endTime.value = Math.floor(Math.min(suggestion.endTime, serverNow));
-    // The open dialog pauses the poll, so check the timer is still this one.
-    // A changed timer closes the dialog (the `identity` watcher above); the
-    // same one leaves what the user has chosen alone.
-    refresh();
-    suggestionReason.value = suggestion.reason;
+    const first = suggestEnd({ ...flow.value, StartTime: flow.value.StartTime }, flowReadAt);
+    endTime.value = first.endTime;
+    suggestionReason.value = first.reason;
     error.value = "";
+    // The open dialog pauses the poll, so check the timer is still this one,
+    // with a request of its own: a failure here leaves the dialog and the
+    // banner alone (the stop is guarded on the server anyway), where the
+    // shared fetch would clear the timer and close both.
+    const askedAt = performance.now();
+    $fetch<CurrentFlowView>("/api/flow/current").then((fresh) => {
+        if (!open.value || identity.value !== opened) return;
+        if (fresh.Id !== flow.value?.Id || fresh.StartTime !== target.value?.start) {
+            // Stopped or replaced elsewhere: the identity watcher closes the
+            // dialog once the banner catches up.
+            refresh();
+            return;
+        }
+        // Same timer: a fresh server time for the cap, unless the user has
+        // already chosen an end.
+        if (endTime.value === first.endTime && fresh.StartTime != null) {
+            endTime.value = suggestEnd({ ...fresh, StartTime: fresh.StartTime }, askedAt).endTime;
+        }
+    }).catch(() => { /* keep the dialog; the server checks the stop */ });
 }
 /** Stops the timer that started at `expectedStart`, at `end` or (omitted) now. */
 async function stopAt(end: number | undefined, expectedStart: number | undefined) {

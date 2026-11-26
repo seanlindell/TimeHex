@@ -84,15 +84,28 @@ test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @
     await expect(dialog).toBeVisible();
     const replacedStart = freshStart - 60;
     expect((await (await request.post("/api/flow/replace", { data: { timeBucketId: bucket.Id, startTime: replacedStart } })).json()).Success).toBe(true);
+    const currentRead = () => page.waitForResponse((response) => response.url().endsWith("/api/flow/current") && response.ok());
+    let settled = currentRead();
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(dialog).toBeHidden();
+    await settled;
     // Replaced again before the dialog opens, with no poll in between: opening
     // it checks the timer, finds a different one and closes again.
     const stopStart = replacedStart - 60;
     expect((await (await request.post("/api/flow/replace", { data: { timeBucketId: bucket.Id, startTime: stopStart } })).json()).Success).toBe(true);
+    // Two reads: the dialog's own check, then the refresh it starts on
+    // finding a different timer.
+    let reads = 0;
+    settled = page.waitForResponse((response) => response.url().endsWith("/api/flow/current") && response.ok() && ++reads === 2);
     await opener.click();
+    await settled;
     await expect(dialog).toBeHidden();
+    // A failed check leaves the dialog open: the server still guards the stop.
+    await page.route("**/api/flow/current", (route) => route.fulfill({ status: 400, body: "Failed check" }), { times: 1 });
+    const failedCheck = page.waitForResponse((response) => response.url().endsWith("/api/flow/current") && response.status() === 400);
     await opener.click();
+    await failedCheck;
+    await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Stop at chosen time" }).click();
     await expect(dialog).toBeHidden();
     await expect(banner).toBeHidden();
