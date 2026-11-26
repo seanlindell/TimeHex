@@ -37,12 +37,12 @@
                 <div v-for="mapping in group.mappings" :key="mapping.Source" class="border rounded p-3 space-y-3">
                     <p v-if="!group.needed.includes(mapping.Source)">{{ sourceLabel(mapping.Source, group.kind) }}: already imported; no mapping needed.</p>
                     <UFormField v-else :label="sourceLabel(mapping.Source, group.kind)">
-                        <USelect v-model="mapping.ExistingId" :items="[{ label: 'Create new', value: 0 }, ...group.existing.map(item => ({ label: `${item.Code} ${item.Name}${group.kind === 'bucket' && 'Deleted' in item && item.Deleted ? ' (deleted)' : ''}`, value: item.Id }))]" class="w-full" />
+                        <USelect v-model="mapping.ExistingId" :disabled="busy" :items="[{ label: 'Create new', value: 0 }, ...group.existing.map(item => ({ label: existingLabel(item, group.kind), value: item.Id }))]" class="w-full" />
                     </UFormField>
                     <div v-if="group.needed.includes(mapping.Source) && !mapping.ExistingId" class="flex flex-wrap gap-3">
-                        <UFormField :label="`Name for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).name ?? undefined"><UInput v-model="mapping.Create.name" required /></UFormField>
-                        <UFormField :label="`Code for ${sourceLabel(mapping.Source, group.kind)}`" help="3–4 letters or digits; unique in this catalog." :error="createErrors(mapping).code ?? undefined"><UInput v-model="mapping.Create.code" required maxlength="4" /></UFormField>
-                        <UFormField :label="`Color for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).color ?? undefined"><UInput v-model="mapping.Create.color" type="color" /></UFormField>
+                        <UFormField :label="`Name for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).name ?? undefined"><UInput v-model="mapping.Create.name" :disabled="busy" required /></UFormField>
+                        <UFormField :label="`Code for ${sourceLabel(mapping.Source, group.kind)}`" help="3–4 letters or digits; unique in this catalog." :error="createErrors(mapping).code ?? undefined"><UInput v-model="mapping.Create.code" :disabled="busy" required maxlength="4" /></UFormField>
+                        <UFormField :label="`Color for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).color ?? undefined"><UInput v-model="mapping.Create.color" :disabled="busy" type="color" /></UFormField>
                     </div>
                 </div>
             </div>
@@ -97,7 +97,7 @@ function sourceLabel(source: string, kind: string) {
 function sourceName(source: string, kind: string) {
     return kind === "bucket" ? (JSON.parse(source) as string[]).map(s => s || "(none)").join(" / ") : source;
 }
-const mappingSummary = computed(() => groups.value.flatMap(group => group.mappings.map(m => `${sourceLabel(m.Source, group.kind)} → ${!group.needed.includes(m.Source) ? 'already imported' : m.ExistingId ? group.existing.find(i => i.Id === m.ExistingId)?.Name : `${m.Create.name} (${m.Create.code}, ${m.Create.color}) [new]`}`)));
+const mappingSummary = computed(() => groups.value.flatMap(group => group.mappings.map(m => `${sourceLabel(m.Source, group.kind)} → ${!group.needed.includes(m.Source) ? 'already imported' : m.ExistingId ? existingLabel(group.existing.find(i => i.Id === m.ExistingId), group.kind) : `${m.Create.name} (${m.Create.code}, ${m.Create.color}) [new]`}`)));
 const local = (seconds: number) => DateTime.fromSeconds(seconds, { zone: preview.value?.Timezone }).toFormat("yyyy-MM-dd HH:mm:ss ZZZZ");
 function chooseFile(event: Event) { file.value = (event.target as HTMLInputElement).files?.[0] ?? null; }
 function reset() { step.value = "upload"; result.value = null; preview.value = null; csv.value = ""; file.value = null; confirmed.value = false; error.value = ""; }
@@ -112,6 +112,11 @@ async function execute(action: () => Promise<void>) {
     catch (e) { error.value = (e as { data?: { statusMessage?: string }; message?: string }).data?.statusMessage ?? (e as Error).message ?? "Import failed. Try again."; }
     finally { busy.value = false; }
 }
+/** An existing item as the mapping list shows it: code, name, and whether it's deleted. */
+function existingLabel(item: Bucket | Tag | undefined, kind: string) {
+    if (!item) return "";
+    return `${item.Code} ${item.Name}${kind === "bucket" && "Deleted" in item && item.Deleted ? " (deleted)" : ""}`;
+}
 /** The shared rules' complaint about each field of a new item, shown beside it once it has a value. */
 function createErrors(mapping: Mapping) {
     const { errors } = catalogIdentityErrors(mapping.Create);
@@ -123,8 +128,10 @@ function mappings(sources: string[], existing: (Bucket | Tag)[], kind: string): 
         const name = names[index]!;
         // Two sources suggesting one name (client "A / B" with project "C", and
         // client "A" with project "B / C") are left for the person to map.
-        const unique = names.indexOf(name) === names.lastIndexOf(name);
-        return { Source, ExistingId: unique ? existing.find(i => i.Name === name)?.Id ?? 0 : 0, Create: { name, code: "", color: "#3366cc" } };
+        // Nor is a name several existing items share: which one is meant is the person's call.
+        const matches = existing.filter(i => i.Name === name);
+        const unique = names.indexOf(name) === names.lastIndexOf(name) && matches.length === 1;
+        return { Source, ExistingId: unique ? matches[0]!.Id : 0, Create: { name, code: "", color: "#3366cc" } };
     });
 }
 async function upload() {

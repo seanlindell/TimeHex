@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportService } from "~~/app/utils/server/services/ImportService";
 import { mockBucketRepository, mockTagRepository, mockSettingsRepository, mockTransactionManager, mockDayRecordRepository, mockTimezoneService } from "../helpers/mocks";
 import { DayCacheService } from "~~/app/utils/server/services/DayCacheService";
+import { DateTime } from "luxon";
 import type { IImportRepository } from "~~/app/utils/server/repositories/interfaces/IImportRepository";
 import type { ImportInput } from "~~/shared/types/view/ImportView";
 
@@ -65,6 +66,18 @@ describe('ImportService', () => {
         expect(d.dayRecordRepository.invalidateCache).toHaveBeenCalledWith(1, []);
         expect(d.importRepository.createCatalog).not.toHaveBeenCalled();
         expect(d.importRepository.addReceipts).not.toHaveBeenCalled();
+    });
+    it('clears cached days by merged runs of the imported rows, not row by row', async () => {
+        const { d, service } = context;
+        const row = (date: string) => `\nWork,Notes ${date},${date},09:00,${date},10:00,focus`;
+        // 40 consecutive days, then one row far away.
+        const days = Array.from({ length: 40 }, (_, i) => DateTime.fromISO('2024-03-01').plus({ days: i }).toISODate()!);
+        const many = { ...input, Csv: input.Csv + days.map(row).join('') + row('2024-06-01') };
+        const preview = await service.preview(1, many);
+        expect(await service.commit(1, { ...many, PreviewDigest: preview.Digest })).toMatchObject({ Imported: 42 });
+        expect(d.dayRecordRepository.deleteDayRecordsBetween).toHaveBeenCalledTimes(1);
+        expect(d.dayRecordRepository.deleteDayRecordsBetween).toHaveBeenCalledWith(1, '2024-03-01', '2024-04-09');
+        expect(d.dayRecordRepository.invalidateCache).toHaveBeenCalledWith(1, ['2024-01-01', '2024-01-02', '2024-06-01']);
     });
     it('refuses a confirmation whose settings changed while it waited for the lock', async () => {
         const { d, service } = context;

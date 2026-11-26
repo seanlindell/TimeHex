@@ -8,6 +8,26 @@ import type { IImportService } from "./interfaces/IImportService";
 import type { ImportEntry, ImportInput, ImportPreview, ImportResult } from "~~/shared/types/view/ImportView";
 import { digest, normalizeTogglYielding, ImportValidationError } from "../imports/toggl";
 import { planTargets, sourcesFor, type PlannedTarget } from "../imports/planner";
+import type { CacheInterval } from "./affectedCacheDates";
+
+const CACHE_RUN_GAP_SECONDS = 2 * 24 * 60 * 60;
+
+/**
+ * The rows' intervals merged where they overlap or lie within two days of
+ * each other. Clearing the cached days in between as well is harmless (they
+ * rebuild on read), and 100,000 rows become a few runs, a long one cleared
+ * by date range, instead of a date walk per row.
+ */
+export function cacheRuns(rows: readonly ImportEntry[]): CacheInterval[] {
+    const sorted = rows.map((r) => ({ start: r.StartTime, end: r.EndTime })).sort((a, b) => a.start - b.start);
+    const runs: CacheInterval[] = [];
+    for (const interval of sorted) {
+        const last = runs.at(-1);
+        if (last && interval.start <= last.end + CACHE_RUN_GAP_SECONDS) last.end = Math.max(last.end, interval.end);
+        else runs.push(interval);
+    }
+    return runs;
+}
 
 interface Dependencies {
     importRepository: IImportRepository;
@@ -132,7 +152,7 @@ export class ImportService implements IImportService {
             const existing = await this.existing(userId, plan.entries.map((r) => r.Fingerprint));
             pending = plan.entries.filter((r) => !existing.has(r.Fingerprint));
             skipped = plan.duplicates + existing.size;
-            return pending.map((r) => ({ start: r.StartTime, end: r.EndTime }));
+            return cacheRuns(pending);
         });
     }
 }

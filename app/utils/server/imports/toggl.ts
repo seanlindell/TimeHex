@@ -13,45 +13,61 @@ export const digest = (value: unknown): string => createHash("sha256").update(JS
 
 /** RFC 4180 comma-delimited records, including CRLF, escaped quotes and embedded newlines. */
 export function parseCsv(source: string): string[][] {
-    return parseCsvRecords(source).map(record => record.Cells);
+    return [...csvRecords(source)].map(record => record.Cells);
 }
 
-function parseCsvRecords(source: string): { Row: number; Cells: string[] }[] {
+/**
+ * The non-blank records one at a time, numbered as in the file (blank
+ * records count). Fields are slices of the source rather than built a
+ * character at a time, and a record is let go once the caller has used it,
+ * so a 16 MiB file never holds more than the source and the current record.
+ */
+function* csvRecords(source: string): Generator<{ Row: number; Cells: string[] }> {
     if (Buffer.byteLength(source, "utf8") > MAX_CSV_BYTES) throw new ImportValidationError("CSV must be at most 16 MiB.");
     // PostgreSQL text cannot hold NUL, so a row carrying one would fail only at the commit.
     if (source.includes("\u0000")) throw new ImportValidationError("CSV contains a NUL character, which can't be stored. Remove it and upload again.");
     const text = source.replace(/^\uFEFF/, "");
-    const rows: { Row: number; Cells: string[] }[] = [];
-    let recordNumber = 0;
-    let row: string[] = [], field = "", quoted = false, closed = false;
-    const cell = () => {
-        if (row.length === MAX_CSV_COLUMNS) throw new ImportValidationError(`CSV record ${recordNumber + 1} has more than ${MAX_CSV_COLUMNS} columns.`);
-        row.push(field); field = ""; closed = false;
-    };
-    const record = () => {
-        cell();
-        recordNumber++;
-        if (row.some((value) => value.trim() !== "")) rows.push({ Row: recordNumber, Cells: row });
-        row = [];
-        if (rows.length > MAX_IMPORT_ROWS + 1) throw new ImportValidationError("CSV exceeds 100,000 entries. Export a smaller date range.");
-    };
-    for (let i = 0; i < text.length; i++) {
-        const c = text[i]!;
-        if (quoted) {
-            if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-            else if (c === '"') { quoted = false; closed = true; }
-            else field += c;
-        } else if (c === ",") cell();
-        else if (c === "\n" || c === "\r") { record(); if (c === "\r" && text[i + 1] === "\n") i++; }
-        else if (c === '"' && field === "" && !closed) quoted = true;
-        else {
-            if (closed || c === '"') throw new ImportValidationError(`Malformed CSV near record ${recordNumber + 1}.`);
-            field += c;
+    const n = text.length;
+    let i = 0, recordNumber = 0, kept = 0;
+    let row: string[] = [];
+    for (;;) {
+        let value: string;
+        if (text[i] === '"') {
+            // Quoted: up to the closing quote, a doubled quote standing for one.
+            value = "";
+            let segment = i + 1;
+            for (;;) {
+                const quote = text.indexOf('"', segment);
+                if (quote === -1) throw new ImportValidationError("CSV has an unclosed quoted field.");
+                if (text[quote + 1] === '"') { value += text.slice(segment, quote + 1); segment = quote + 2; continue; }
+                value += text.slice(segment, quote);
+                i = quote + 1;
+                break;
+            }
+            if (i < n && text[i] !== "," && text[i] !== "\n" && text[i] !== "\r") throw new ImportValidationError(`Malformed CSV near record ${recordNumber + 1}.`);
+        } else {
+            let end = i;
+            while (end < n && text[end] !== "," && text[end] !== "\n" && text[end] !== "\r") {
+                if (text[end] === '"') throw new ImportValidationError(`Malformed CSV near record ${recordNumber + 1}.`);
+                end++;
+            }
+            value = text.slice(i, end);
+            i = end;
         }
+        if (row.length === MAX_CSV_COLUMNS) throw new ImportValidationError(`CSV record ${recordNumber + 1} has more than ${MAX_CSV_COLUMNS} columns.`);
+        row.push(value);
+        if (text[i] === ",") { i++; continue; }
+        // A line break or the end of the file ends the record.
+        recordNumber++;
+        if (row.some((cell) => cell.trim() !== "")) {
+            if (++kept > MAX_IMPORT_ROWS + 1) throw new ImportValidationError("CSV exceeds 100,000 entries. Export a smaller date range.");
+            yield { Row: recordNumber, Cells: row };
+        }
+        row = [];
+        if (i >= n) return;
+        i += text[i] === "\r" && text[i + 1] === "\n" ? 2 : 1;
+        if (i >= n) return;
     }
-    if (quoted) throw new ImportValidationError("CSV has an unclosed quoted field.");
-    if (field !== "" || row.length > 0 || closed) record();
-    return rows;
 }
 
 export function validateOptions(value: unknown): asserts value is ImportOptions {
@@ -113,18 +129,20 @@ export async function normalizeTogglYielding(csv: string, zone: string, options:
 function* normalizeSteps(csv: string, zone: string, options: ImportOptions, nowSeconds: number) {
     validateOptions(options);
     if (!DateTime.now().setZone(zone).isValid) throw new ImportValidationError("Your configured timezone is invalid.");
-    const records = parseCsvRecords(csv);
-    const headers = records.shift()?.Cells.map((s) => s.trim().toLowerCase()) ?? [];
+    const records = csvRecords(csv);
+    const header = records.next();
+    const headers = header.done ? [] : header.value.Cells.map((s) => s.trim().toLowerCase());
     if (new Set(headers).size !== headers.length) throw new ImportValidationError("CSV contains duplicate column names.");
     for (const required of ["start date", "start time", "end date", "end time"])
         if (!headers.includes(required)) throw new ImportValidationError(`Missing required column: ${required}. Use Toggl's Detailed CSV export.`);
-    if (!records.length) throw new ImportValidationError("CSV contains no entries.");
     const entries: ImportEntry[] = [], errors: string[] = [];
     let errorCount = 0;
     const seen = new Set<string>();
     let duplicates = 0;
-    for (const [index, { Cells: record, Row }] of records.entries()) {
-        if (index > 0 && index % RECORDS_PER_SLICE === 0) yield;
+    let rows = 0;
+    for (const { Cells: record, Row } of records) {
+        if (rows > 0 && rows % RECORDS_PER_SLICE === 0) yield;
+        rows++;
         try {
             if (record.length !== headers.length) throw new ImportValidationError("Column count does not match the header.");
             const get = (name: string) => record[headers.indexOf(name)]?.trim() ?? "";
@@ -157,5 +175,6 @@ function* normalizeSteps(csv: string, zone: string, options: ImportOptions, nowS
             if (errors.length < 50) errors.push(`Record ${Row}: ${(error as Error).message}`);
         }
     }
-    return { entries, errors, errorCount, duplicates, rows: records.length };
+    if (!rows) throw new ImportValidationError("CSV contains no entries.");
+    return { entries, errors, errorCount, duplicates, rows };
 }
