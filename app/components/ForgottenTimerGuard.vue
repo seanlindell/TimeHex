@@ -141,37 +141,53 @@ function suggestEnd(view: CurrentFlowView & { StartTime: number }, readAt: numbe
     return { endTime: Math.floor(Math.min(suggestion.endTime, serverNow)), reason: suggestion.reason };
 }
 
+// Whether the user has chosen an end (or submitted one) since the dialog
+// opened, so the check below never replaces their choice.
+let endChosen = false;
+let settingEnd = false;
+watch(endTime, () => { if (!settingEnd) endChosen = true; });
+function suggestEndTime(value: number) {
+    settingEnd = true;
+    endTime.value = value;
+    nextTick(() => { settingEnd = false; });
+}
+
 function prepareStop() {
     if (flow.value?.Id == null || flow.value.StartTime == null) return;
     const opened = identity.value;
     target.value = { start: flow.value.StartTime };
     const first = suggestEnd({ ...flow.value, StartTime: flow.value.StartTime }, flowReadAt);
-    endTime.value = first.endTime;
+    endChosen = false;
+    suggestEndTime(first.endTime);
     suggestionReason.value = first.reason;
     error.value = "";
     // The open dialog pauses the poll, so check the timer is still this one,
     // with a request of its own: a failure here leaves the dialog and the
     // banner alone (the stop is guarded on the server anyway), where the
     // shared fetch would clear the timer and close both.
-    const askedAt = performance.now();
     $fetch<CurrentFlowView>("/api/flow/current").then((fresh) => {
+        // Counted from the answer's arrival: its `Duration` was taken before
+        // that, so the cap errs early rather than into the future.
+        const receivedAt = performance.now();
         if (!open.value || identity.value !== opened) return;
         if (fresh.Id !== flow.value?.Id || fresh.StartTime !== target.value?.start) {
-            // Stopped or replaced elsewhere: the identity watcher closes the
-            // dialog once the banner catches up.
+            // Stopped or replaced elsewhere: close now, and bring the banner
+            // up to date.
+            open.value = false;
             refresh();
             return;
         }
         // Same timer: a fresh server time for the cap, unless the user has
         // already chosen an end.
-        if (endTime.value === first.endTime && fresh.StartTime != null) {
-            endTime.value = suggestEnd({ ...fresh, StartTime: fresh.StartTime }, askedAt).endTime;
+        if (!endChosen && fresh.StartTime != null) {
+            suggestEndTime(suggestEnd({ ...fresh, StartTime: fresh.StartTime }, receivedAt).endTime);
         }
     }).catch(() => { /* keep the dialog; the server checks the stop */ });
 }
 /** Stops the timer that started at `expectedStart`, at `end` or (omitted) now. */
 async function stopAt(end: number | undefined, expectedStart: number | undefined) {
     if (pending.value || expectedStart == null) return;
+    endChosen = true;
     // An obvious mistake stays in the dialog. Whether the end is still in the
     // future is the server's call, on its own clock: the device's may be off.
     if (end !== undefined && end <= expectedStart) {
