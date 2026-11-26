@@ -1,0 +1,112 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { DateTime } from "luxon";
+import { normalizeToggl, parseCsv } from "~~/app/utils/server/imports/toggl";
+import { planTargets, sourcesFor } from "~~/app/utils/server/imports/planner";
+import type { ImportOptions } from "~~/shared/types/view/ImportView";
+const fixture = (name: string) => readFileSync(`test/fixtures/${name}`, "utf8");
+const options: ImportOptions = { DateFormat: "yyyy-MM-dd", IncludeClient: false, Overlap: "reject" };
+const csv = (date: string, start: string, end: string) => `Start date,Start time,End date,End time\n${date},${start},${date},${end}`;
+
+describe("Toggl parser/normalizer", () => {
+    it("reads realistic Detailed exports, embedded newlines/escaped quotes, optional fields and both tag separators", () => {
+        const parsed = normalizeToggl('\uFEFF' + fixture("toggl-detailed.csv").replace(/\n/g, "\r\n"), "America/New_York", options);
+        expect(parsed.errorCount).toBe(0);
+        expect(parsed.entries).toHaveLength(2);
+        expect(parsed.entries[0]).toMatchObject({ Description: 'Planning, research\r\nand "notes"', Tags: ["deep work", "planning", "review"], Project: '["Website"]' });
+        expect(parsed.entries[0]!.EndTime - parsed.entries[0]!.StartTime).toBe(5400);
+        expect(DateTime.fromSeconds(parsed.entries[0]!.StartTime, { zone: "utc" }).toISO()).toContain("2024-01-16T04:30");
+    });
+    it("accepts reordered/missing optional columns, a selected locale date format and 12h clocks", () => {
+        const parsed = normalizeToggl(fixture("toggl-locale.csv"), "Europe/London", { ...options, DateFormat: "dd/MM/yyyy" });
+        expect(parsed.errorCount).toBe(0);
+        expect(parsed.entries[0]!.EndTime - parsed.entries[0]!.StartTime).toBe(3600);
+    });
+    it.each([['MM/dd/yyyy', '01/15/2024'], ['dd.MM.yyyy', '15.01.2024'], ['yyyy/MM/dd', '2024/01/15']] as const)("supports %s", (DateFormat, date) => {
+        expect(normalizeToggl(csv(date, "09:00", "10:00"), "utc", { ...options, DateFormat }).errorCount).toBe(0);
+    });
+    it("does not guess ambiguous numeric dates", () => {
+        const source = csv("01/02/2024", "09:00", "10:00");
+        const us = normalizeToggl(source, "utc", { ...options, DateFormat: "MM/dd/yyyy" }).entries[0]!;
+        const eu = normalizeToggl(source, "utc", { ...options, DateFormat: "dd/MM/yyyy" }).entries[0]!;
+        expect(us.StartTime).not.toBe(eu.StartTime);
+    });
+    it("rejects DST gaps rather than silently shifting them", () => {
+        const parsed = normalizeToggl(csv("2024-03-10", "02:30", "04:00"), "America/New_York", options);
+        expect(parsed.errorCount).toBe(1);
+        expect(parsed.errors[0]).toContain("Nonexistent");
+    });
+    it("rejects DST overlaps by default and supports explicit earlier/later choices", () => {
+        const source = csv("2024-11-03", "01:30", "02:30");
+        expect(normalizeToggl(source, "America/New_York", options).errors[0]).toContain("Ambiguous");
+        const earlier = normalizeToggl(source, "America/New_York", { ...options, Overlap: "earlier" }).entries[0]!;
+        const later = normalizeToggl(source, "America/New_York", { ...options, Overlap: "later" }).entries[0]!;
+        expect(later.StartTime - earlier.StartTime).toBe(3600);
+    });
+    it("distinguishes repeated-hour occurrences across separate files", () => {
+        const source = csv("2024-11-03", "01:30", "01:45");
+        const earlier = normalizeToggl(source, "America/New_York", { ...options, Overlap: "earlier" }).entries[0]!;
+        const later = normalizeToggl(source, "America/New_York", { ...options, Overlap: "later" }).entries[0]!;
+        expect(earlier.Fingerprint).not.toBe(later.Fingerprint);
+        expect(later.StartTime - earlier.StartTime).toBe(3600);
+        const ordinary = csv("2024-11-04", "01:30", "01:45");
+        expect(normalizeToggl(ordinary, "America/New_York", { ...options, Overlap: "earlier" }).entries[0]!.Fingerprint).toBe(normalizeToggl(ordinary, "America/New_York", { ...options, Overlap: "later" }).entries[0]!.Fingerprint);
+    });
+    it("preserves record numbers across ignored blank records and quoted newlines", () => {
+        const parsed = normalizeToggl('Description,Start date,Start time,End date,End time\n\n"two\nlines",2024-01-01,09:00,2024-01-01,10:00\n\nBad,2024-01-01,99:00,2024-01-01,10:00', "utc", options);
+        expect(parsed.entries[0]!.Row).toBe(3);
+        expect(parsed.errors[0]).toContain('Record 5:');
+    });
+    it("handles non-hour DST transitions", () => {
+        expect(normalizeToggl(csv("2024-10-06", "02:15", "03:00"), "Australia/Lord_Howe", options).errors[0]).toContain("Nonexistent");
+    });
+    it.each(['2024-02-30,09:00,2024-02-30,10:00', '2024-01-01,24:00,2024-01-01,25:00', '2024-01-01,12:00,2024-01-01,11:00'])("refuses invalid intervals %s", row => {
+        expect(normalizeToggl('Start date,Start time,End date,End time\n' + row, "utc", options).errorCount).toBe(1);
+    });
+    it("rejects malformed CSV and headers", () => {
+        expect(() => parseCsv('a,b\n"unclosed')).toThrow("unclosed");
+        expect(() => parseCsv('a,b\n"closed"junk,b')).toThrow("Malformed");
+        expect(() => normalizeToggl("Duration\n01:00", "utc", options)).toThrow("Missing required");
+        expect(() => normalizeToggl("Start date,Start date\na,a", "utc", options)).toThrow("duplicate column");
+    });
+    it("collapses identical rows independently of grouping and preserves different users", () => {
+        const source = fixture("toggl-detailed.csv");
+        const one = normalizeToggl(source, "utc", options);
+        const duplicate = normalizeToggl(source + source.split('\n').slice(1).join('\n'), "utc", { ...options, IncludeClient: true });
+        expect(duplicate.duplicates).toBe(2);
+        expect(duplicate.entries[0]!.Fingerprint).toBe(one.entries[0]!.Fingerprint);
+        expect(duplicate.entries[0]!.Project).toBe('["Acme","Website"]');
+        expect(normalizeToggl(source.replaceAll('Alice', 'Bob'), "utc", options).entries[0]!.Fingerprint).not.toBe(one.entries[0]!.Fingerprint);
+    });
+    it("keeps fingerprints stable across timezone changes and rejects oversized descriptions", () => {
+        const source = csv("2024-01-01", "09:00", "10:00");
+        expect(normalizeToggl(source, "utc", options).entries[0]!.Fingerprint).toBe(normalizeToggl(source, "America/New_York", options).entries[0]!.Fingerprint);
+        const long = 'Description,Start date,Start time,End date,End time\n' + 'x'.repeat(256) + ',2024-01-01,09:00,2024-01-01,10:00';
+        expect(normalizeToggl(long, "utc", options).errors[0]).toContain('255-character');
+        expect(() => parseCsv('x'.repeat(16 * 1024 * 1024 + 1))).toThrow('16 MiB');
+    });
+    it("parses 30,000 rows without dropping any", () => {
+        const rows = Array.from({ length: 30000 }, (_, i) => `${i},2024-01-01,09:00,2024-01-01,10:00`).join('\n');
+        const parsed = normalizeToggl('Description,Start date,Start time,End date,End time\n' + rows, "utc", options);
+        expect(parsed.entries).toHaveLength(30000);
+    }, 30000);
+});
+
+describe("import mapping planner", () => {
+    it("requires complete, unique mappings and verifies ownership", () => {
+        expect(() => planTargets(['a'], [], [])).toThrow("Map every");
+        expect(() => planTargets(['a'], [{ Source: 'a', ExistingId: 123 }], [])).toThrow("another account");
+        expect(() => planTargets(['a', 'b'], [{ Source: 'a', ExistingId: 1 }, { Source: 'a', ExistingId: 1 }], [{ id: 1, code: 'ABC' }])).toThrow("repeated");
+    });
+    it("normalizes new identities, rejects duplicate codes and accepts many-to-one existing mappings", () => {
+        const Create = { name: ' Work ', code: 'wrk', color: '#3366cc' };
+        expect(planTargets(['a'], [{ Source: 'a', Create }], [])[0]!.Create?.name).toBe('Work');
+        expect(() => planTargets(['a'], [{ Source: 'a', Create }], [{ id: 1, code: 'WRK' }])).toThrow("already used");
+        expect(() => planTargets(['a'], [{ Source: 'a', Create: { ...Create, code: 'too long' } }], [])).toThrow("Code");
+        expect(planTargets(['a','b'], ['a','b'].map(Source => ({ Source, ExistingId: 1 })), [{ id: 1, code: 'WRK' }])).toHaveLength(2);
+    });
+    it("discovers source catalogs", () => {
+        const parsed = normalizeToggl(fixture('toggl-detailed.csv'), 'utc', options);
+        expect(sourcesFor(parsed.entries).Tags).toEqual(['deep work', 'planning', 'review']);
+    });
+});

@@ -104,6 +104,7 @@ describe("RateLimitService", () => {
 			"export",
 			"fp_email",
 			"fp_ip",
+			"import",
 			"li_email",
 			"li_ip",
 			"reset",

@@ -191,6 +191,17 @@ test.describe("signed in", () => {
 		await expect(page.getByText("Nothing running")).toBeVisible();
 	});
 
+    test("Toggl import upload and mapping forms scan clean @mobile", async ({ page, nav }) => {
+        await nav.open('/import-toggl');
+        await expect(page.getByRole('heading', { name: 'Import from Toggl' })).toBeVisible();
+        await expectNoViolations(page, '/import-toggl upload');
+        await page.getByLabel('Toggl CSV file').setInputFiles({ name: 'toggl.csv', mimeType: 'text/csv', buffer: Buffer.from('Project,Start date,Start time,End date,End time,Tags\nAccessibility import,2024-01-01,09:00,2024-01-01,10:00,focus') });
+        await page.getByRole('button', { name: 'Upload and map' }).click();
+        await expect(page.getByRole('heading', { name: 'Map projects and tags' })).toBeVisible();
+        await expect(page.getByRole('alert')).toHaveCount(0);
+        await expectNoViolations(page, '/import-toggl mapping');
+    });
+
 	test("the catalog and the settings scan clean @mobile", async ({ page, nav, api }) => {
 		const suffix = uniqueSuffix();
 		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });

@@ -1,4 +1,8 @@
 import { DayCacheService } from "../app/utils/server/services/DayCacheService";
+import { ImportRepository } from "../app/utils/server/repositories/ImportRepository";
+import type { IImportRepository } from "../app/utils/server/repositories/interfaces/IImportRepository";
+import { ImportService } from "../app/utils/server/services/ImportService";
+import type { IImportService } from "../app/utils/server/services/interfaces/IImportService";
 // Imported by path, not auto-imported: the integration suite loads this file outside Nitro.
 import { ReportService } from "../app/utils/server/services/ReportService";
 import type { IReportService } from "../app/utils/server/services/interfaces/IReportService";
@@ -88,6 +92,8 @@ import { TransactionManager } from "../app/utils/server/TransactionManager";
  */
 export interface AppContainer {
   dayCacheService: DayCacheService;
+  importRepository: IImportRepository;
+  importService: IImportService;
   apiKeyRepository: IApiKeyRepository;
   bucketRepository: IBucketRepository;
   dayRecordRepository: IDayRecordRepository;
@@ -141,6 +147,8 @@ export interface AppContainer {
 export const registerServices: ContainerSetup<AppContainer> = ({ container, service }) => {
   container.register({
     dayCacheService: service(DayCacheService),
+    importRepository: service(ImportRepository),
+    importService: service(ImportService),
     apiKeyRepository: service(ApiKeyRepository),
     bucketRepository: service(BucketRepository),
     dayRecordRepository: service(DayRecordRepository),

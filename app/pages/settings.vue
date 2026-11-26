@@ -154,6 +154,8 @@
 			</div>
 		</div>
 		<div class="m-4 space-y-4">
+			<h2 class="text-3xl">Import Your Data</h2>
+			<UButton to="/import-toggl" icon="i-lucide-upload">Import from Toggl</UButton>
 			<div class="text-3xl">Export Your Data</div>
 			<div class="text-sm max-w-lg">
 				Download everything in your account — every entry since you started, your buckets (deleted ones included), tags, goals and settings. JSON is one file for programs and backups; CSV is a ZIP of spreadsheet-ready tables. The same exports are available through the

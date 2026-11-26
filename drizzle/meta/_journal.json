@@ -190,6 +190,13 @@
       "when": 1795665827558,
       "tag": "0026_forgotten_timer_hours",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795712538259,
+      "tag": "0027_import_receipts",
+      "breakpoints": true
     }
   ]
 }
