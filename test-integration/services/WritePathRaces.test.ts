@@ -27,6 +27,23 @@ function holdCacheLockOnce() {
 	return { locked: locked.promise, release: proceed.release };
 }
 
+/**
+ * Pauses the first call of a repository method until `release`, after the
+ * write that made it has taken whatever locks it took before that call.
+ */
+function pauseOnce<R extends "tagRepository">(repository: R, method: "getFlowTagsByFlowId" | "deleteFlowTagsByFlowId") {
+	const repo = resolve(repository);
+	const original = (repo[method] as (flowId: number) => Promise<unknown>).bind(repo);
+	const reached = deferred();
+	const proceed = deferred();
+	vi.spyOn(repo, method).mockImplementationOnce((async (flowId: number) => {
+		reached.release();
+		await proceed.promise;
+		return await original(flowId);
+	}) as never);
+	return { reached: reached.promise, release: proceed.release };
+}
+
 /** Runs `second` while `first` holds the account's cache lock, then lets both finish. */
 async function queueBehind<T>(first: () => Promise<T>, second: () => Promise<T>): Promise<[T, T]> {
 	const hold = holdCacheLockOnce();
@@ -122,28 +139,75 @@ describe("write path races", () => {
 		const tag = await createTag(user.id);
 		await createFlow(user.id, { bucketId: bucket, startTime: Math.floor(Date.now() / 1000) - 3600 });
 
-		// Both calls reach the existence check before either writes, unless
-		// the first holds a lock that keeps the second from getting there; a
-		// short timeout lets the first go on alone in that case.
-		const repo = resolve("tagRepository");
-		const original = repo.getFlowTagsByFlowId.bind(repo);
-		const bothArrived = deferred();
-		let arrived = 0;
-		vi.spyOn(repo, "getFlowTagsByFlowId").mockImplementation(async (flowId) => {
-			if (++arrived === 2) bothArrived.release();
-			await Promise.race([bothArrived.promise, new Promise((done) => setTimeout(done, 300))]);
-			return await original(flowId);
-		});
+		// Pause the first addition after it has found the running flow, and
+		// check that the second waits for it rather than reading alongside.
+		const resume = pauseOnce("tagRepository", "getFlowTagsByFlowId");
+		const first = resolve("flowService").addTagToCurrentFlow(user.id, { tagId: tag });
+		let second: Promise<boolean> | undefined;
+		try {
+			await resume.reached;
+			second = resolve("flowService").addTagToCurrentFlow(user.id, { tagId: tag });
+			await waitForBlockedStatement("time_flows");
+		} finally {
+			resume.release();
+		}
 
-		expect(await Promise.all([
-			resolve("flowService").addTagToCurrentFlow(user.id, { tagId: tag }),
-			resolve("flowService").addTagToCurrentFlow(user.id, { tagId: tag }),
-		])).toEqual([true, true]);
-		vi.restoreAllMocks();
-
+		expect(await Promise.all([first, second!])).toEqual([true, true]);
 		expect(await query(sql`SELECT * FROM flow_tags WHERE tag_id = ${tag}`)).toHaveLength(1);
 		expect(await resolve("flowService").stopFlow(user.id)).toBe(true);
 		expect(await query(sql`SELECT * FROM entry_tags WHERE tag_id = ${tag}`)).toHaveLength(1);
+	});
+
+	// Clearing a timer's tags locks the timer, then deletes its tag rows. A
+	// delete that took them the other way round would deadlock with it.
+	for (const [name, remove] of [
+		["a permanent delete of its bucket", (userId: number, bucketId: number) => resolve("bucketService").permanentlyDeleteBucket(bucketId, userId)],
+		["an account delete", (userId: number) => resolve("userService").deleteAccount(userId)],
+	] as const) {
+		it(`clearing a timer's tags and ${name} take the timer first`, async () => {
+			const user = await createUser();
+			const bucket = await createBucket(user.id, { deleted: true });
+			const tag = await createTag(user.id);
+			const flow = await createFlow(user.id, { bucketId: bucket, startTime: Math.floor(Date.now() / 1000) - 3600 });
+			await resolve("tagRepository").createFlowTags(flow, [tag]);
+
+			const resume = pauseOnce("tagRepository", "deleteFlowTagsByFlowId");
+			const clearing = resolve("flowService").clearCurrentFlowTags(user.id);
+			let removing: Promise<boolean> | undefined;
+			try {
+				await resume.reached;
+				removing = remove(user.id, bucket);
+				await waitForBlockedStatement("time_flows");
+			} finally {
+				resume.release();
+			}
+
+			expect(await Promise.all([clearing, removing!])).toEqual([true, true]);
+			expect(await query(sql`SELECT * FROM time_flows WHERE user_id = ${user.id}`)).toHaveLength(0);
+			expect(await query(sql`SELECT * FROM flow_tags WHERE flow_id = ${flow}`)).toHaveLength(0);
+		});
+	}
+
+	it("a permanent bucket delete deletes a tag added to its timer while it waited", async () => {
+		const user = await createUser();
+		const bucket = await createBucket(user.id, { deleted: true });
+		const tag = await createTag(user.id);
+		await createFlow(user.id, { bucketId: bucket, startTime: Math.floor(Date.now() / 1000) - 3600 });
+
+		const resume = pauseOnce("tagRepository", "getFlowTagsByFlowId");
+		const adding = resolve("flowService").addTagToCurrentFlow(user.id, { tagId: tag });
+		let removing: Promise<boolean> | undefined;
+		try {
+			await resume.reached;
+			removing = resolve("bucketService").permanentlyDeleteBucket(bucket, user.id);
+			await waitForBlockedStatement("time_flows");
+		} finally {
+			resume.release();
+		}
+
+		expect(await Promise.all([adding, removing!])).toEqual([true, true]);
+		expect(await query(sql`SELECT * FROM time_flows WHERE user_id = ${user.id}`)).toHaveLength(0);
+		expect(await query(sql`SELECT * FROM flow_tags WHERE tag_id = ${tag}`)).toHaveLength(0);
 	});
 
 	it("D10: a stop waits for a tag being added and banks it", async () => {
@@ -153,24 +217,15 @@ describe("write path races", () => {
 		await createFlow(user.id, { bucketId: bucket, startTime: Math.floor(Date.now() / 1000) - 3600 });
 
 		// Pause the tag addition after it has found the running flow.
-		const repo = resolve("tagRepository");
-		const original = repo.getFlowTagsByFlowId.bind(repo);
-		const found = deferred();
-		const proceed = deferred();
-		vi.spyOn(repo, "getFlowTagsByFlowId").mockImplementationOnce(async (flowId) => {
-			found.release();
-			await proceed.promise;
-			return await original(flowId);
-		});
-
+		const resume = pauseOnce("tagRepository", "getFlowTagsByFlowId");
 		const adding = resolve("flowService").addTagToCurrentFlow(user.id, { tagId: tag });
 		let stopping: Promise<boolean> | undefined;
 		try {
-			await found.promise;
+			await resume.reached;
 			stopping = resolve("flowService").stopFlow(user.id);
 			await waitForBlockedStatement("time_flows");
 		} finally {
-			proceed.release();
+			resume.release();
 		}
 
 		expect(await Promise.all([adding, stopping!])).toEqual([true, true]);
