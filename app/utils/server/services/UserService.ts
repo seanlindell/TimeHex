@@ -531,6 +531,9 @@ export class UserService implements IUserService {
             // deadlocking over the rows both touch.
             await this.dayRecordRepository.lockUserCache(userId);
             await this.settingsRepository.getSettingsByUserIdForUpdate(userId);
+            // Then the running timer's row before its tags, the order every
+            // timer write takes them in.
+            await this.flowRepository.getCurrentFlowForUpdate(userId);
             await this.tagRepository.deleteEntryTagsByUserId(userId);
             await this.tagRepository.deleteFlowTagsByUserId(userId);
             await this.tagRepository.deleteTagsByUserId(userId);

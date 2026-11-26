@@ -355,6 +355,7 @@ describe("BucketService", () => {
 			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(currentFlow(2));
 
 			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(true);
+			expect(flowRepository.getCurrentFlowForUpdate).not.toHaveBeenCalled();
 			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
 			expect(flowRepository.deleteCurrentFlow).not.toHaveBeenCalled();
 		});
@@ -362,10 +363,24 @@ describe("BucketService", () => {
 		it("deletes the current flow and its tags when it uses the bucket", async () => {
 			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
 			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(currentFlow(1));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(currentFlow(1));
 
 			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(true);
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(55);
 			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
+		});
+
+		it("locks a running flow on the bucket before deleting any tag rows", async () => {
+			const order: string[] = [];
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(currentFlow(1));
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockImplementation(async () => { order.push("lockFlow"); return currentFlow(1); });
+			vi.mocked(tagRepository.deleteEntryTagsByBucketId).mockImplementation(async () => { order.push("entryTags"); return true; });
+			vi.mocked(tagRepository.deleteFlowTagsByFlowId).mockImplementation(async () => { order.push("flowTags"); return true; });
+			vi.mocked(flowRepository.deleteCurrentFlow).mockImplementation(async () => { order.push("flow"); return true; });
+
+			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(true);
+			expect(order).toEqual(["lockFlow", "entryTags", "flowTags", "flow"]);
 		});
 	});
 });

@@ -423,6 +423,19 @@ describe("UserService", () => {
 
 			expect(order).toEqual(["entryTags", "entries", "goals", "buckets", "user"]);
 		});
+
+		it("locks the cache, the settings row and the running flow before deleting tag rows", async () => {
+			const order: string[] = [];
+			vi.mocked(dayRecordRepository.lockUserCache).mockImplementation(async () => { order.push("cache"); });
+			vi.mocked(settingsRepository.getSettingsByUserIdForUpdate).mockImplementation(async () => { order.push("settings"); return null; });
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockImplementation(async () => { order.push("flow"); return null; });
+			vi.mocked(tagRepository.deleteEntryTagsByUserId).mockImplementation(async () => { order.push("entryTags"); return true; });
+			vi.mocked(tagRepository.deleteFlowTagsByUserId).mockImplementation(async () => { order.push("flowTags"); return true; });
+
+			await service.deleteAccount(7);
+
+			expect(order).toEqual(["cache", "settings", "flow", "entryTags", "flowTags"]);
+		});
 	});
 
 	describe("tryLinkGoogleAccount / unlinkGoogleAccount", () => {

@@ -170,9 +170,17 @@ export class BucketService implements IBucketService {
         const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
         if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return false;
 
-        const currentFlow = await this.flowRepository.getCurrentFlow(userId);
-
         await this.transactionManager.run(async () => {
+            // A timer on this bucket is locked before its tags, the order
+            // every timer write takes them in, so a tag change on it waits for
+            // this delete (or this delete for it) instead of deadlocking, and
+            // a tag it commits first is seen and deleted here. A timer on
+            // another bucket is left unlocked; it can't move onto this one
+            // meanwhile, since that write waits for the account's cache lock.
+            const runningFlow = await this.flowRepository.getCurrentFlow(userId);
+            const currentFlow = runningFlow?.time_bucket_id === bucketId
+                ? await this.flowRepository.getCurrentFlowForUpdate(userId)
+                : null;
             await this.tagRepository.deleteEntryTagsByBucketId(bucketId, userId);
             await this.entryRepository.deleteEntriesByBucketId(bucketId, userId);
 
