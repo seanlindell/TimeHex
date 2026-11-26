@@ -1,7 +1,11 @@
 <template>
     <ClientOnly>
+        <!-- Always mounted, so a reminder that comes due on an open page is
+             announced: a live region inserted with its text already in it
+             may not be. -->
+        <p role="status" class="sr-only">{{ visible ? "Still going? Your timer needs a check." : "" }}</p>
         <section v-if="visible" aria-label="Timer reminder" class="m-4 p-4 rounded-lg border border-warning space-y-3">
-            <p role="status">Still going? Your timer needs a check.</p>
+            <p aria-hidden="true">Still going? Your timer needs a check.</p>
             <p>Running for {{ duration }}</p>
             <p class="text-sm text-muted">{{ flow?.TimeBucketName }} · {{ crossedMidnight ? 'This timer crossed local midnight.' : 'Longer than your reminder interval.' }}</p>
             <div class="flex flex-wrap gap-2">
@@ -49,7 +53,8 @@ const suggestionReason = ref("");
 // `expectedStartTime`, so a time chosen for it can't end a timer started since.
 const target = ref<{ start: number } | null>(null);
 // Local to this browser, scoped to the account and exact flow generation.
-const memory = useLocalStorage<Record<string, { lastSeen?: number; snoozedUntil?: number }>>("timehex-timer-reminders", {});
+const REMINDER_STORAGE_KEY = "timehex-timer-reminders";
+const memory = useLocalStorage<Record<string, { lastSeen?: number; snoozedUntil?: number }>>(REMINDER_STORAGE_KEY, {});
 const identity = computed(() => loggedIn.value && user.value?.id != null && flow.value?.Id != null
     ? `${user.value.id}:${flow.value.Id}:${flow.value.StartTime}` : null);
 // Only the current generation needs browser memory. Drop completed flows and
@@ -61,6 +66,13 @@ watch(identity, (key) => {
     const current = key == null ? undefined : memory.value[key];
     memory.value = key != null && current != null ? { [key]: current } : {};
 }, { immediate: true });
+// Signing out removes this component (the layout's `v-if`) before the watcher
+// above would see it, so clear what it remembered on the way out. Directly:
+// `useLocalStorage` writes through a watcher that goes with the component.
+onBeforeUnmount(() => {
+    if (loggedIn.value) return;
+    try { localStorage.removeItem(REMINDER_STORAGE_KEY); } catch { /* storage unavailable: nothing kept */ }
+});
 const hours = computed(() => settings.value?.ForgottenTimerHours ?? 4);
 const crossedMidnight = computed(() => flow.value?.StartTime != null && fromSeconds(flow.value.StartTime).toISODate() !== fromSeconds(now.value).toISODate());
 const visible = computed(() => loggedIn.value && settings.value != null && timezone.value != null && flow.value?.StartTime != null
@@ -114,25 +126,29 @@ function keepGoing() {
     if (flow.value?.StartTime == null || identity.value == null) return;
     memory.value[identity.value] = { lastSeen: now.value, snoozedUntil: nextReminder(flow.value.StartTime, now.value, hours.value) };
 }
-async function prepareStop() {
-    // A fresh read, so the cap below is the server's time now rather than at
-    // the last poll.
-    await refresh();
+// When the timer was last read, to estimate the server's clock from the
+// `Duration` it reported then.
+let flowReadAt = Date.now();
+watch(flow, () => { flowReadAt = Date.now(); });
+
+function prepareStop() {
     if (flow.value?.Id == null || flow.value.StartTime == null) return;
     target.value = { start: flow.value.StartTime };
     const suggestion = suggestedStop(flow.value.StartTime, now.value, hours.value, (identity.value == null ? undefined : memory.value[identity.value])?.lastSeen);
-    // Duration comes from the server clock; cap defaults there even if this device is ahead.
-    endTime.value = Math.min(suggestion.endTime, Math.floor(flow.value.StartTime + (flow.value.Duration ?? 0)));
+    // Capped at the server's time now, estimated from its last answer, so a
+    // device clock that runs ahead can't suggest an end the server refuses.
+    const serverNow = flow.value.StartTime + (flow.value.Duration ?? 0) + (Date.now() - flowReadAt) / 1000;
+    endTime.value = Math.floor(Math.min(suggestion.endTime, serverNow));
     suggestionReason.value = suggestion.reason;
     error.value = "";
 }
 /** Stops the timer that started at `expectedStart`, at `end` or (omitted) now. */
 async function stopAt(end: number | undefined, expectedStart: number | undefined) {
     if (pending.value || expectedStart == null) return;
-    // The server checks this too, against its own clock; this check only
-    // keeps an obvious mistake in the dialog instead of a round trip.
-    if (end !== undefined && (end <= expectedStart || end > Math.floor(Date.now() / 1000))) {
-        error.value = "End time must be after the timer started and no later than now.";
+    // An obvious mistake stays in the dialog. Whether the end is still in the
+    // future is the server's call, on its own clock: the device's may be off.
+    if (end !== undefined && end <= expectedStart) {
+        error.value = "End time must be after the timer started.";
         return;
     }
     const result = await run(() => $fetch<IActionResult<null>>("/api/flow/stop", {

@@ -21,7 +21,7 @@ defineRouteMeta({
 							},
 							endTime: {
 								type: "integer",
-								description: "Optional end for a timer left running, in whole epoch seconds: the entry is saved up to this instant and the time after it is discarded. It must be after the flow's start and no later than now. Omit it to stop now. Send `expectedStartTime` with it, so a time chosen for one timer cannot end another.",
+								description: "Optional end for a timer left running, in whole epoch seconds: the entry is saved up to this instant and the time after it is discarded. It must be after the flow's start and no later than now. Omit it to stop now. Send `expectedStartTime` with it, so a time chosen for one timer is refused once a timer with a different start is running. The check compares start times only: a replacement started at the same second still matches.",
 							},
 						},
 					},

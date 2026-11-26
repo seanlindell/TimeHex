@@ -30,7 +30,7 @@ test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @
     await page.unroute("**/api/user/settings");
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(banner).toBeVisible();
-    await expect(banner.getByRole("status")).toHaveText("Still going? Your timer needs a check.");
+    await expect(page.getByRole("status").filter({ hasText: "Still going?" })).toHaveText("Still going? Your timer needs a check.");
     await expect(banner).toContainText("Running for 10h");
     const scan = await new AxeBuilder({ page }).include('section[aria-label="Timer reminder"]').withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
     expect(scan.violations).toEqual([]);
@@ -103,4 +103,11 @@ test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @
     await banner.getByRole("button", { name: "Stop now", exact: true }).click();
     await expect(banner).toBeHidden();
     await expect(page.getByText("Nothing running")).toBeVisible();
+    // Signing out leaves nothing about the account in this browser.
+    await start();
+    await nav.open("/dashboard");
+    await banner.getByRole("button", { name: "Keep going" }).click();
+    await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("timehex-timer-reminders") ?? "{}")).length)).toBe(1);
+    await nav.logout();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("timehex-timer-reminders"))).toBeNull();
 });
