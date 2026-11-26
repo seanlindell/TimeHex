@@ -16,6 +16,7 @@ import type { IEmailVerificationTokenRepository } from "../repositories/interfac
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 import { isDayCompletionStyle } from "~~/shared/utils/dayCompletionStyle";
+import { isForgottenTimerHours } from "~~/shared/utils/forgottenTimer";
 
 /**
  * How recently a browser session must have signed in to change the email of
@@ -93,6 +94,7 @@ export class SettingsService implements ISettingsService {
             EntryFillType: settings.entry_fill_type,
             GoalPercentageCalculationType: settings.goal_percentage_calculation_type,
             DayCompletionStyle: settings.day_completion_style,
+            ForgottenTimerHours: settings.forgotten_timer_hours,
         };
     }
 
@@ -139,6 +141,11 @@ export class SettingsService implements ISettingsService {
             return { Success: false, Message: "Unknown day completion style", MarkEmailVerified: false };
         }
 
+        const forgottenTimerHours = input.forgottenTimerHours;
+        if (forgottenTimerHours !== undefined && !isForgottenTimerHours(forgottenTimerHours)) {
+            return { Success: false, Message: "Timer reminder must be off (0) or 1–24 whole hours", MarkEmailVerified: false };
+        }
+
         // The stored row, not the caller's copy: a session cookie keeps the
         // email it was sealed with, and an API key's copy is only as fresh as
         // its lookup.
@@ -182,6 +189,7 @@ export class SettingsService implements ISettingsService {
                 entry_fill_type: input.entryFillType,
                 goal_percentage_calculation_type: input.percentageCalculationType,
                 day_completion_style: dayCompletionStyle,
+                forgotten_timer_hours: forgottenTimerHours,
             });
 
             // A verification link attests to the address it was sent to;

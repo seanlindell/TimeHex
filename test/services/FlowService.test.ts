@@ -590,6 +590,56 @@ describe("FlowService", () => {
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
 			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
 		});
+
+		describe("at a chosen end time", () => {
+			it("banks the timer up to that time, with its tags", async () => {
+				vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "late", start_time: 1000 }));
+				vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 1, tag_id: 3 }]);
+				vi.mocked(entryRepository.createEntry).mockResolvedValue(70);
+
+				expect(await service.stopFlow(7, { expectedStartTime: 1000, endTime: 5000 })).toBe(true);
+				expect(entryRepository.createEntry).toHaveBeenCalledWith(expect.objectContaining({ start_time: 1000, end_time: 5000 }));
+				expect(tagRepository.createEntryTags).toHaveBeenCalledWith(70, [3]);
+				expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
+			});
+
+			it("clears the cached days from the timer's start to now", async () => {
+				vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: NOW_S - 36_000 }));
+				vi.mocked(entryRepository.createEntry).mockResolvedValue(70);
+
+				expect(await service.stopFlow(7, { endTime: NOW_S - 30_000 })).toBe(true);
+				expect(dayRecordRepository.invalidateCache).toHaveBeenCalled();
+			});
+
+			it.each([
+				["on the start", 1000],
+				["before the start", 999],
+			])("refuses an end %s, writing nothing", async (_label, endTime) => {
+				vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: 1000 }));
+
+				expect(await service.stopFlow(7, { endTime })).toBe(false);
+				expect(entryRepository.createEntry).not.toHaveBeenCalled();
+				expect(flowRepository.deleteCurrentFlow).not.toHaveBeenCalled();
+			});
+
+			it.each([
+				["in the future", NOW_S + 1],
+				["not a whole number", 1500.5],
+				["a string", "1500"],
+				["far past what a date holds", 1e20],
+			])("refuses an end %s before taking any lock", async (_label, endTime) => {
+				expect(await service.stopFlow(7, { endTime: endTime as number })).toBe(false);
+				expect(dayRecordRepository.lockUserCache).not.toHaveBeenCalled();
+				expect(flowRepository.getCurrentFlowForUpdate).not.toHaveBeenCalled();
+			});
+
+			it("refuses when the timer isn't the one the caller expected", async () => {
+				vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: 2000 }));
+
+				expect(await service.stopFlow(7, { expectedStartTime: 1000, endTime: 5000 })).toBe(false);
+				expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			});
+		});
 	});
 
 	describe("serializing transitions", () => {

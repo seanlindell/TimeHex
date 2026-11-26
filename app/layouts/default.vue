@@ -5,6 +5,7 @@
 		<div class="flex-1 min-w-0 h-full pl-0 md:pl-50 pb-10">
 			<MainHeader />
 			<main>
+				<ForgottenTimerGuard v-if="loggedIn" />
 				<slot />
 			</main>
 		</div>
@@ -13,6 +14,8 @@
 </template>
 
 <script lang="ts" setup>
+
+const { loggedIn } = useUserSession();
 
 defineShortcuts({
   'meta_d': () => navigateTo('/dashboard'),

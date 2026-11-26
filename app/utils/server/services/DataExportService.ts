@@ -106,6 +106,7 @@ export class DataExportService implements IDataExportService {
                 EntryFillType: rows.settings.entry_fill_type,
                 GoalPercentageCalculationType: rows.settings.goal_percentage_calculation_type,
                 DayCompletionStyle: rows.settings.day_completion_style,
+                ForgottenTimerHours: rows.settings.forgotten_timer_hours,
                 TimezoneHistory: rows.timezoneHistory.map((change) => ({
                     Timezone: change.timezone_name,
                     ChangedAt: change.changed_at,
@@ -200,12 +201,13 @@ export function buildCsvFiles(view: DataExportView): Record<string, string> {
 
     return {
         "settings.csv": toCsv(
-            ["timezone", "entry_fill_type", "goal_percentage_calculation_type", "day_completion_style"],
+            ["timezone", "entry_fill_type", "goal_percentage_calculation_type", "day_completion_style", "forgotten_timer_hours"],
             settings == null ? [] : [[
                 settings.Timezone,
                 settings.EntryFillType,
                 settings.GoalPercentageCalculationType,
                 settings.DayCompletionStyle,
+                settings.ForgottenTimerHours,
             ]],
         ),
         "timezone_history.csv": toCsv(

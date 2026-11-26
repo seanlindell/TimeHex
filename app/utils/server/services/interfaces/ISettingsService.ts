@@ -11,6 +11,8 @@ export type UpdateSettingsInput = {
   percentageCalculationType?: Settings["GoalPercentageCalculationType"];
   /** Omitted leaves the stored style unchanged; anything not in the list is rejected. */
   dayCompletionStyle?: unknown;
+  /** 0 disables reminders; otherwise 1–24 whole hours. Omitted keeps the stored value. */
+  forgottenTimerHours?: unknown;
 };
 
 /** The identity of the user whose settings are being updated. */

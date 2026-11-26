@@ -6,5 +6,6 @@ export type Settings = {
     TimezoneId: number;
     EntryFillType: "end_time" | "start_time" | "split_time";
     GoalPercentageCalculationType: "weight_per_goal" | "weight_per_minute";
+    ForgottenTimerHours: number;
     DayCompletionStyle: DayCompletionStyle;
 };

@@ -84,6 +84,7 @@ describe("SettingsService", () => {
 		entry_fill_type: "end_time",
 		goal_percentage_calculation_type: "weight_per_goal",
 		day_completion_style: "dot",
+		forgotten_timer_hours: 4,
 		...overrides,
 	});
 
@@ -103,6 +104,7 @@ describe("SettingsService", () => {
 				entry_fill_type: "split_time",
 				goal_percentage_calculation_type: "weight_per_minute",
 				day_completion_style: "bar",
+				forgotten_timer_hours: 4,
 			});
 
 			expect(await service.getUserSettings(7)).toEqual({
@@ -113,6 +115,7 @@ describe("SettingsService", () => {
 				EntryFillType: "split_time",
 				GoalPercentageCalculationType: "weight_per_minute",
 				DayCompletionStyle: "bar",
+				ForgottenTimerHours: 4,
 			});
 		});
 	});
@@ -134,6 +137,18 @@ describe("SettingsService", () => {
 			percentageCalculationType: "weight_per_goal" as const,
 			dayCompletionStyle: "dot" as const,
 		};
+
+        it.each([-1, 25, 1.5, "4", null, NaN])("refuses invalid reminder hours %s", async (forgottenTimerHours) => {
+            vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+            expect((await service.updateUserSettings(currentUser, { ...input, forgottenTimerHours }, noProof)).Success).toBe(false);
+            expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
+            expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+        });
+        it.each([0, 1, 4, 24])("saves reminder interval %s", async (forgottenTimerHours) => {
+            vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+            expect((await service.updateUserSettings(currentUser, { ...input, forgottenTimerHours }, noProof)).Success).toBe(true);
+            expect(settingsRepository.updateSettings).toHaveBeenCalledWith(7, expect.objectContaining({ forgotten_timer_hours: forgottenTimerHours }));
+        });
 
 		it("rejects when the email is already used by another account", async () => {
 			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([

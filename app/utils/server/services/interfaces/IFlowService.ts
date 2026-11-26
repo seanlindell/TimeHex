@@ -19,6 +19,15 @@ export type ExpectedFlow = {
   expectedStartTime?: number | null;
 };
 
+/**
+ * Body for the flow stop endpoint. `endTime` (whole epoch seconds) banks the
+ * timer up to that instant instead of now, for a timer left running: it must
+ * fall after the timer's start and no later than now.
+ */
+export type StopFlowInput = ExpectedFlow & {
+  endTime?: number | null;
+};
+
 /** Body for the flow split endpoint. */
 /** Omit newTags to keep tags; supply a set (including []) to replace continuing tags. */
 export type SplitFlowInput = ExpectedFlow & {
@@ -45,7 +54,7 @@ export interface IFlowService {
 
   splitFlow(userId: number, input: SplitFlowInput): Promise<boolean>;
 
-  stopFlow(userId: number, input?: ExpectedFlow): Promise<boolean>;
+  stopFlow(userId: number, input?: StopFlowInput): Promise<boolean>;
 
   addTagToCurrentFlow(userId: number, input: FlowTagInput): Promise<boolean>;
 

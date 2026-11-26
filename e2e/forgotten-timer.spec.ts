@@ -1,0 +1,92 @@
+import AxeBuilder from "@axe-core/playwright";
+import { test, expect } from "./support/fixtures";
+import type { CurrentFlowView } from "../shared/types/view/CurrentFlowView";
+
+test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @mobile", async ({ page, nav, api, request, account }) => {
+    const bucket = await api.createBucket();
+    const tag = await api.createTag();
+    const startTime = Math.floor(Date.now() / 1000) - 10 * 3600;
+    const start = async () => {
+        const response = await request.post("/api/flow/new", { data: { timeBucketId: bucket.Id, startTime, newTags: [tag.Id] } });
+        expect((await response.json()).Success).toBe(true);
+    };
+    await start();
+    // Unknown preferences must not opt an account into reminders. Recover on
+    // visibility rather than waiting for a layout remount or settings save.
+    // SSR can populate the initial data; force the failed client refresh.
+    await page.route("**/api/user/settings", (route) => route.fulfill({ status: 400, body: "Failed settings" }));
+    await nav.open("/dashboard");
+    const banner = page.getByRole("region", { name: "Timer reminder" });
+    const failedSettings = page.waitForResponse((response) => response.url().endsWith("/api/user/settings") && response.status() === 400);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await failedSettings;
+    await expect(banner).toBeHidden();
+    await page.unroute("**/api/user/settings");
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(banner).toBeVisible();
+    await expect(banner.getByRole("status")).toHaveText("Still going? Your timer needs a check.");
+    await expect(banner).toContainText("Running for 10h");
+    const scan = await new AxeBuilder({ page }).include('section[aria-label="Timer reminder"]').withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
+    expect(scan.violations).toEqual([]);
+    await banner.getByRole("button", { name: "Keep going" }).click();
+    await expect(banner).toBeHidden();
+    await nav.to("Settings");
+    await expect(page.getByText("Forgotten timer reminder", { exact: true })).toBeVisible();
+    await expect(banner).toBeHidden();
+    await page.reload();
+    await expect(banner).toBeHidden();
+    // Editing tags keeps both snooze and its prior activity observation.
+    const extraTag = await api.createTag();
+    expect((await (await request.post("/api/flow/add-tag", { data: { tagId: extraTag.Id } })).json()).Success).toBe(true);
+    const beforeEdit = await page.evaluate(() => JSON.parse(localStorage.getItem("timehex-timer-reminders") ?? "{}"));
+    await page.reload();
+    await expect(banner).toBeHidden();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("timehex-timer-reminders") ?? "{}"))).toEqual(beforeEdit);
+    // A failed background poll must not erase snooze/activity across tabs.
+    await page.route("**/api/flow/current", (route) => route.fulfill({ status: 400, body: "Failed poll" }));
+    const failedPoll = page.waitForResponse((response) => response.url().endsWith("/api/flow/current") && response.status() === 400);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await failedPoll;
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("timehex-timer-reminders") ?? "{}"))).toEqual(beforeEdit);
+    await page.unroute("**/api/flow/current");
+    const recoveredPoll = page.waitForResponse((response) => response.url().endsWith("/api/flow/current") && response.ok());
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await recoveredPoll;
+    await expect(banner).toBeHidden();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("timehex-timer-reminders") ?? "{}"))).toEqual(beforeEdit);
+    // Snooze belongs to the exact flow generation. A replacement start makes
+    // the reminder eligible again without changing the account preference.
+    const freshStart = startTime - 60;
+    expect((await (await request.post("/api/flow/replace", { data: { timeBucketId: bucket.Id, startTime: freshStart } })).json()).Success).toBe(true);
+    await nav.open("/buckets");
+    await expect(banner).toBeVisible();
+    await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("timehex-timer-reminders") ?? "{}")))).toEqual([]);
+    const opener = banner.getByRole("button", { name: "Stop at…", exact: true });
+    await opener.click();
+    const dialog = page.getByRole("dialog", { name: "Stop timer at…" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("No earlier browser activity was recorded.", { exact: false })).toBeVisible();
+    // The entry form's picker, so no separate UTC offset to fill in.
+    await expect(dialog.getByText("UTC offset")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await dialog.getByRole("button", { name: "Stop at chosen time" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(banner).toBeHidden();
+    const current = await (await request.get("/api/flow/current")).json() as CurrentFlowView;
+    expect(current.IsRunning).toBe(false);
+    // Assert persisted interval and tag, not only that the dialog disappeared.
+    const result = await request.get("/api/entry/summary", { params: { startTime: freshStart - 1, endTime: Math.floor(Date.now() / 1000) + 1, minimumDuration: 0 }, headers: { Authorization: account.apiKey } });
+    const entries = await result.json() as { StartTime: number; EndTime: number; Tags: { Id: number }[] }[];
+    expect(entries.some((entry) => entry.StartTime === freshStart && entry.EndTime === freshStart + 4 * 3600 && entry.Tags.some((t) => t.Id === tag.Id))).toBe(true);
+    await start();
+    await nav.open("/dashboard");
+    // Stop now must use server time even on a device whose clock is ahead.
+    await page.clock.setFixedTime(new Date(Date.now() + 60000));
+    await banner.getByRole("button", { name: "Stop now", exact: true }).click();
+    await expect(banner).toBeHidden();
+    await expect(page.getByText("Nothing running")).toBeVisible();
+});

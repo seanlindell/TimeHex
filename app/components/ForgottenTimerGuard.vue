@@ -1,0 +1,121 @@
+<template>
+    <ClientOnly>
+        <section v-if="visible" aria-label="Timer reminder" class="m-4 p-4 rounded-lg border border-warning space-y-3">
+            <p role="status">Still going? Your timer needs a check.</p>
+            <p>Running for {{ duration }}</p>
+            <p class="text-sm text-muted">{{ flow?.TimeBucketName }} · {{ crossedMidnight ? 'This timer crossed local midnight.' : 'Longer than your reminder interval.' }}</p>
+            <div class="flex flex-wrap gap-2">
+                <UButton color="neutral" variant="outline" :disabled="pending" @click="keepGoing">Keep going</UButton>
+                <UModal v-model:open="open" title="Stop timer at…" description="Choose when this session actually ended. Time after that will be discarded.">
+                    <UButton color="neutral" variant="outline" :disabled="pending" @click="prepareStop">Stop at…</UButton>
+                    <template #body>
+                        <form class="space-y-4" @submit.prevent="stopAt(endTime, target?.start)">
+                            <p>{{ suggestionReason }}</p>
+                            <p class="text-sm">Started {{ target != null ? fromSeconds(target.start).toFormat('MMM d, HH:mm:ss') : '' }}.</p>
+                            <UFormField label="End time" size="xl">
+                                <InputTimestamp v-model="endTime" />
+                            </UFormField>
+                            <p v-if="error" role="alert" class="text-error">{{ error }}</p>
+                            <UButton type="submit" :loading="pending">Stop at chosen time</UButton>
+                        </form>
+                    </template>
+                </UModal>
+                <UButton color="warning" :loading="pending" @click="stopAt(undefined, flow?.StartTime ?? undefined)">Stop now</UButton>
+            </div>
+            <p v-if="error && !open" role="alert" class="text-error">{{ error }}</p>
+        </section>
+    </ClientOnly>
+</template>
+
+<script setup lang="ts">
+import { useEventListener, useIntervalFn, useLocalStorage, useThrottleFn } from "@vueuse/core";
+import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
+import type { SettingsView } from "~~/shared/types/view/SettingsView";
+import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import { shouldRemind, nextReminder, suggestedStop } from "~~/shared/utils/forgottenTimer";
+
+const { loggedIn, user } = useUserSession();
+const { timezone, fromSeconds } = useAccountTimezone();
+const { run } = useApi();
+const { data: flow, refresh } = await useFetch<CurrentFlowView>("/api/flow/current");
+const { data: settings, refresh: refreshSettings } = await useFetch<SettingsView | null>("/api/user/settings", { key: "forgotten-timer-settings" });
+const now = ref(Math.floor(Date.now() / 1000));
+const open = ref(false);
+const pending = ref(false);
+const error = ref("");
+const endTime = ref(0);
+const suggestionReason = ref("");
+// The timer the dialog was opened for. Its start goes with the stop as
+// `expectedStartTime`, so a time chosen for it can't end a timer started since.
+const target = ref<{ start: number } | null>(null);
+// Local to this browser, scoped to the account and exact flow generation.
+const memory = useLocalStorage<Record<string, { lastSeen?: number; snoozedUntil?: number }>>("timehex-timer-reminders", {});
+const identity = computed(() => loggedIn.value && user.value?.id != null && flow.value?.Id != null
+    ? `${user.value.id}:${flow.value.Id}:${flow.value.StartTime}` : null);
+// Only the current generation needs browser memory. Drop completed flows and
+// old snapshot-based keys, including when signing out or switching accounts.
+watch(identity, (key) => {
+    // A failed/background fetch clears Nuxt's data, not the running timer.
+    // Preserve memory until a successful response confirms its generation.
+    if (loggedIn.value && flow.value == null) return;
+    const current = key == null ? undefined : memory.value[key];
+    memory.value = key != null && current != null ? { [key]: current } : {};
+}, { immediate: true });
+const hours = computed(() => settings.value?.ForgottenTimerHours ?? 4);
+const crossedMidnight = computed(() => flow.value?.StartTime != null && fromSeconds(flow.value.StartTime).toISODate() !== fromSeconds(now.value).toISODate());
+const visible = computed(() => loggedIn.value && settings.value != null && timezone.value != null && flow.value?.StartTime != null
+    && shouldRemind(flow.value.StartTime, now.value, hours.value, timezone.value, (identity.value == null ? undefined : memory.value[identity.value])?.snoozedUntil));
+const duration = computed(() => {
+    const minutes = Math.floor((now.value - (flow.value?.StartTime ?? now.value)) / 60);
+    return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+});
+
+function recordActivity() {
+    // Preserve the last pre-warning observation for the suggestion. The input
+    // that opens the dialog must not become the proposed end of the absence.
+    if (identity.value == null || document.hidden || visible.value) return;
+    memory.value[identity.value] = { ...memory.value[identity.value], lastSeen: Math.floor(Date.now() / 1000) };
+}
+// Avoid serializing storage on every keystroke; recheck the active flow and
+// visibility when the throttled callback runs.
+const recordThrottledActivity = useThrottleFn(recordActivity, 1000);
+useEventListener("pointerdown", recordThrottledActivity, { passive: true });
+useEventListener("keydown", recordThrottledActivity);
+useEventListener(() => import.meta.client ? document : undefined, "visibilitychange", () => { if (!document.hidden) { now.value = Math.floor(Date.now() / 1000); refresh(); refreshSettings(); } });
+useIntervalFn(() => { now.value = Math.floor(Date.now() / 1000); }, 1000);
+// This fetch has its own Nuxt key. Follow changes made by iOS/another tab,
+// even when the page stays visible and nobody opens a timer dialog here.
+useIntervalFn(() => { if (!document.hidden && !open.value) { refresh(); refreshSettings(); } }, 30000);
+
+function keepGoing() {
+    if (flow.value?.StartTime == null || identity.value == null) return;
+    memory.value[identity.value] = { lastSeen: now.value, snoozedUntil: nextReminder(flow.value.StartTime, now.value, hours.value) };
+}
+function prepareStop() {
+    if (flow.value?.Id == null || flow.value.StartTime == null) return;
+    target.value = { start: flow.value.StartTime };
+    const suggestion = suggestedStop(flow.value.StartTime, now.value, hours.value, (identity.value == null ? undefined : memory.value[identity.value])?.lastSeen);
+    // Duration comes from the server clock; cap defaults there even if this device is ahead.
+    endTime.value = Math.min(suggestion.endTime, Math.floor(flow.value.StartTime + (flow.value.Duration ?? 0)));
+    suggestionReason.value = suggestion.reason;
+    error.value = "";
+}
+/** Stops the timer that started at `expectedStart`, at `end` or (omitted) now. */
+async function stopAt(end: number | undefined, expectedStart: number | undefined) {
+    if (pending.value || expectedStart == null) return;
+    // The server checks this too, against its own clock; this check only
+    // keeps an obvious mistake in the dialog instead of a round trip.
+    if (end !== undefined && (end <= expectedStart || end > Math.floor(Date.now() / 1000))) {
+        error.value = "End time must be after the timer started and no later than now.";
+        return;
+    }
+    const result = await run(() => $fetch<IActionResult<null>>("/api/flow/stop", {
+        method: "POST", body: { expectedStartTime: expectedStart, endTime: end },
+    }), { pending, errorTitle: "Couldn't stop timer" });
+    if (!result) return;
+    if (!result.Success) { error.value = result.Message; await refresh(); return; }
+    open.value = false;
+    error.value = "";
+    await refreshNuxtData();
+}
+</script>

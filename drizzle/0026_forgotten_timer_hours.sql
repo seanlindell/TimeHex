@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ADD COLUMN "forgotten_timer_hours" integer DEFAULT 4 NOT NULL;

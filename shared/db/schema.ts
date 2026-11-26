@@ -305,6 +305,7 @@ export const settings = pgTable("settings", {
 	entry_fill_type: entryFillTypeEnum().notNull().default("end_time"),
 	goal_percentage_calculation_type: goalPercentageCalculationTypeEnum().notNull().default("weight_per_goal"),
 	day_completion_style: dayCompletionStyleEnum().notNull().default("dot"),
+	forgotten_timer_hours: integer().notNull().default(4),
 }, (table) => [
 	// Read by user_id on nearly every request (timezone, split type), and the
 	// table holds a row for every account.

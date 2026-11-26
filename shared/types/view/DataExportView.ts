@@ -27,6 +27,7 @@ export type DataExportSettingsView = {
     EntryFillType: "end_time" | "start_time" | "split_time";
     GoalPercentageCalculationType: "weight_per_goal" | "weight_per_minute";
     DayCompletionStyle: DayCompletionStyle;
+    ForgottenTimerHours: number;
     /** Every recorded time zone change, oldest first. */
     TimezoneHistory: DataExportTimezoneChangeView[];
 };
