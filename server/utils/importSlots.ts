@@ -17,6 +17,18 @@ export async function withImportSlot<T>(event: H3Event, work: () => Promise<T>):
         throw createError({ statusCode: 503, statusMessage: "Other imports are running; try again in a minute" });
     }
     inFlight++;
+    let released = false;
+    const release = () => {
+        if (released) return;
+        released = true;
+        inFlight--;
+    };
+    // An upload that disconnects can leave its body read waiting forever, so
+    // the slot is also given back when the connection closes.
+    event.node.res.once("close", release);
     try { return await work(); }
-    finally { inFlight--; }
+    finally {
+        event.node.res.off("close", release);
+        release();
+    }
 }
