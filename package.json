@@ -48,7 +48,7 @@
 		"jose": "6.2.16",
 		"ls-layerbase": "github:seanlindell/LS-Layerbase#v0.2.0",
 		"luxon": "^3.7.2",
-		"nuxt": "^4.5.1",
+		"nuxt": "^4.7.0",
 		"nuxt-auth-utils": "^0.5.29",
 		"nuxt-authorization": "^0.3.5",
 		"pg": "^8.20.0",
@@ -57,13 +57,14 @@
 		"resend": "^6.10.0",
 		"sortablejs": "^1.15.6",
 		"tailwindcss": "4.3.5",
-		"vue": "^3.5.45",
+		"vue": "^3.5.46",
 		"vue-echarts": "^8.1.0",
-		"vue-router": "^5.5.0"
+		"vue-router": "^5.5.1"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.13.0",
 		"@iconify-json/lucide": "^1.2.124",
+		"@nuxt/devtools": "^3.4.4",
 		"@nuxt/eslint": "1.17.0",
 		"@playwright/test": "^1.63.0",
 		"@types/luxon": "^3.7.1",
