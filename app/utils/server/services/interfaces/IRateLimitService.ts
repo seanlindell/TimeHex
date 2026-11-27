@@ -13,7 +13,8 @@ export type RateLimitAction =
   | "loginEmail"
   | "completeResetPasswordIp"
   | "dataExport"
-  | "emailChangePassword";
+  | "emailChangePassword"
+  | "dataImport";
 
 /** The outcome of attempting to consume a point against a rate limit. */
 export type RateLimitOutcome = {

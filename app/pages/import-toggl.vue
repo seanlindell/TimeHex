@@ -1,0 +1,172 @@
+<template>
+    <div class="m-4 max-w-4xl space-y-6">
+        <h1 class="text-3xl">Import from Toggl</h1>
+        <p>Upload a Toggl Track Detailed report CSV. Nothing is saved until you review the mappings and confirm.</p>
+        <div v-if="error" role="alert"><UAlert title="Import error" :description="error" color="error" /></div>
+        <div v-if="result" role="status" class="space-y-4">
+            <h2 class="text-xl">Import complete</h2>
+            <p>{{ result.Imported }} entries imported. {{ result.Skipped }} duplicate rows skipped.</p>
+            <UButton to="/dashboard">Go to dashboard</UButton>
+            <UButton color="neutral" @click="reset">Import another file</UButton>
+        </div>
+        <form v-else-if="step === 'upload'" class="space-y-4" @submit.prevent="upload">
+            <div class="space-y-1">
+                <label for="toggl-file" class="block text-sm font-medium">Toggl CSV file</label>
+                <input id="toggl-file" type="file" accept=".csv,text/csv" aria-describedby="toggl-file-help" :disabled="busy" class="block max-w-full focus-visible:outline-2 focus-visible:outline-primary" required @change="chooseFile" >
+                <p id="toggl-file-help" class="text-sm text-muted">UTF-8, comma-delimited, at most 16 MiB and 100,000 entries. Only import your own history.</p>
+            </div>
+            <UFormField label="Date format" help="Choose the format in your export. Ambiguous dates are never guessed.">
+                <USelect v-model="options.DateFormat" :items="dateFormats" :disabled="busy" class="w-full" />
+            </UFormField>
+            <UFormField label="Repeated DST times" help="Nonexistent times during a clock change are always rejected. Earlier/later applies to every repeated clock time in this file.">
+                <USelect v-model="options.Overlap" :items="overlapChoices" :disabled="busy" class="w-full" />
+            </UFormField>
+            <UCheckbox v-model="options.IncludeClient" label="Group buckets by Client and Project" :disabled="busy" />
+            <p class="text-sm">Supports 24-hour or AM/PM clocks, seconds optional; quoted commas/newlines; a UTF-8 BOM; and tags separated by commas or semicolons. Duration is calculated from start/end times. Billing, amount, task and user columns aren't imported. Descriptions over 255 characters must be shortened first.</p>
+            <UButton type="submit" :loading="busy" :disabled="!file">Upload and map</UButton>
+        </form>
+        <form v-else-if="step === 'mapping'" class="space-y-6" @submit.prevent="review">
+            <h2 class="text-xl">Map projects and tags</h2>
+            <p>{{ preview?.Rows }} rows. Times use {{ preview?.Timezone }}. Day ownership: {{ preview?.EntryFillType }}.</p>
+            <div v-if="preview?.Errors.length" role="alert">
+                <p>{{ preview.ErrorCount }} problems found. Up to 50 row errors are shown; correct the CSV and upload again if needed.</p>
+                <ul class="list-disc pl-6"><li v-for="message in preview.Errors" :key="message">{{ message }}</li></ul>
+            </div>
+            <div v-for="group in groups" :key="group.kind" class="space-y-4">
+                <h3 class="text-lg">{{ group.label }}</h3>
+                <div v-for="mapping in group.mappings" :key="mapping.Source" class="border rounded p-3 space-y-3">
+                    <p v-if="!group.needed.includes(mapping.Source)">{{ sourceLabel(mapping.Source, group.kind) }}: already imported; no mapping needed.</p>
+                    <UFormField v-else :label="sourceLabel(mapping.Source, group.kind)">
+                        <USelect v-model="mapping.ExistingId" :disabled="busy" :items="[{ label: 'Create new', value: 0 }, ...group.existing.map(item => ({ label: existingLabel(item, group.kind), value: item.Id }))]" class="w-full" />
+                    </UFormField>
+                    <div v-if="group.needed.includes(mapping.Source) && !mapping.ExistingId" class="flex flex-wrap gap-3">
+                        <UFormField :label="`Name for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).name ?? undefined"><UInput v-model="mapping.Create.name" :disabled="busy" required /></UFormField>
+                        <UFormField :label="`Code for ${sourceLabel(mapping.Source, group.kind)}`" help="3–4 letters or digits; unique in this catalog." :error="createErrors(mapping).code ?? undefined"><UInput v-model="mapping.Create.code" :disabled="busy" required maxlength="4" /></UFormField>
+                        <UFormField :label="`Color for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).color ?? undefined"><UInput v-model="mapping.Create.color" :disabled="busy" type="color" /></UFormField>
+                    </div>
+                </div>
+            </div>
+            <div class="flex gap-3"><UButton type="submit" :loading="busy">Review import</UButton><UButton color="neutral" :disabled="busy" @click="reset">Choose another file</UButton></div>
+        </form>
+        <div v-else-if="step === 'confirm' && preview" class="space-y-4">
+            <h2 class="text-xl">Confirm import</h2>
+            <p>{{ preview.Ready }} entries ready. {{ preview.Duplicates }} duplicate rows will be skipped. Timezone: {{ preview.Timezone }}. Day ownership: {{ preview.EntryFillType }}.</p>
+            <p>Entries keep their original interval. Reports apply your day ownership setting, including splitting time across days. New catalog items are created only for rows ready to import. Duplicate protection survives entry edits and deletions; identical source rows count once. New duplicates committed since this preview will also be skipped.</p>
+            <h3 class="text-lg">Reviewed mappings</h3>
+            <ul class="list-disc pl-6"><li v-for="(mapping, index) in mappingSummary" :key="index">{{ mapping }}</li></ul>
+            <h3 class="text-lg">First {{ preview.Samples.length }} entries</h3>
+            <ul class="space-y-2"><li v-for="entry in preview.Samples" :key="entry.Fingerprint" class="border rounded p-2 break-words">
+                Record {{ entry.Row }}: {{ local(entry.StartTime) }} → {{ local(entry.EndTime) }} · {{ sourceLabel(entry.Project, 'bucket') }} · {{ entry.Description || '(no description)' }} · Tags: {{ entry.Tags.join(', ') || 'none' }}
+            </li></ul>
+            <UCheckbox v-model="confirmed" label="I reviewed the timezone, mappings and preview and want to import these entries" />
+            <div class="flex gap-3"><UButton :disabled="!confirmed" :loading="busy" @click="commit">Confirm import</UButton><UButton color="neutral" :disabled="busy" @click="step = 'mapping'; confirmed = false">Back to mapping</UButton></div>
+        </div>
+    </div>
+</template>
+
+<script setup lang="ts">
+import { DateTime } from "luxon";
+import type { ImportInput, ImportOptions, ImportPreview, ImportResult, ImportTarget } from "~~/shared/types/view/ImportView";
+import type { Bucket } from "~~/shared/types/service/Bucket";
+import type { Tag } from "~~/shared/types/service/Tag";
+import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import { catalogIdentityErrors } from "~~/shared/utils/catalogValidation";
+
+useHead({ title: "Import from Toggl" });
+type Mapping = { Source: string; ExistingId: number; Create: { name: string; code: string; color: string } };
+const file = ref<File | null>(null), csv = ref("");
+const step = ref<"upload" | "mapping" | "confirm">("upload");
+const busy = ref(false), confirmed = ref(false), error = ref("");
+const preview = ref<ImportPreview | null>(null), result = ref<ImportResult | null>(null);
+const buckets = ref<Bucket[]>([]), tags = ref<Tag[]>([]);
+const bucketMappings = ref<Mapping[]>([]), tagMappings = ref<Mapping[]>([]);
+const options = reactive<ImportOptions>({ DateFormat: "yyyy-MM-dd", IncludeClient: false, Overlap: "reject" });
+const dateFormats = ["yyyy-MM-dd", "MM/dd/yyyy", "dd/MM/yyyy", "dd.MM.yyyy", "yyyy/MM/dd"];
+const overlapChoices = [{ label: "Reject ambiguous times", value: "reject" }, { label: "Earlier occurrence", value: "earlier" }, { label: "Later occurrence", value: "later" }];
+const groups = computed(() => [
+    { kind: "bucket", label: "Projects → buckets", mappings: bucketMappings.value, existing: buckets.value, needed: preview.value?.PendingProjects ?? [] },
+    { kind: "tag", label: "Toggl tags → tags", mappings: tagMappings.value, existing: tags.value, needed: preview.value?.PendingTags ?? [] },
+]);
+/** The source shown to the person: client and project labelled apart, since either may contain " / ". */
+function sourceLabel(source: string, kind: string) {
+    if (kind !== "bucket") return source;
+    const parts = (JSON.parse(source) as string[]).map(s => s || "(none)");
+    return parts.length === 2 ? `Client “${parts[0]}”, project “${parts[1]}”` : parts[0]!;
+}
+/** The suggested name for a new bucket or tag, and the name an existing one is matched by. */
+function sourceName(source: string, kind: string) {
+    return kind === "bucket" ? (JSON.parse(source) as string[]).map(s => s || "(none)").join(" / ") : source;
+}
+const mappingSummary = computed(() => groups.value.flatMap(group => group.mappings.map(m => `${sourceLabel(m.Source, group.kind)} → ${!group.needed.includes(m.Source) ? 'already imported' : m.ExistingId ? existingLabel(group.existing.find(i => i.Id === m.ExistingId), group.kind) : `${m.Create.name} (${m.Create.code}, ${m.Create.color}) [new]`}`)));
+const local = (seconds: number) => DateTime.fromSeconds(seconds, { zone: preview.value?.Timezone }).toFormat("yyyy-MM-dd HH:mm:ss ZZZZ");
+function chooseFile(event: Event) { file.value = (event.target as HTMLInputElement).files?.[0] ?? null; }
+function reset() { step.value = "upload"; result.value = null; preview.value = null; csv.value = ""; file.value = null; confirmed.value = false; error.value = ""; }
+function payload(mappings: Mapping[]): ImportTarget[] {
+    return mappings.map(m => m.ExistingId ? { Source: m.Source, ExistingId: m.ExistingId } : { Source: m.Source, Create: { ...m.Create } });
+}
+function input(): ImportInput { return { Csv: csv.value, Options: { ...options }, Buckets: payload(bucketMappings.value), Tags: payload(tagMappings.value), PreviewDigest: preview.value?.Digest }; }
+async function execute(action: () => Promise<void>) {
+    if (busy.value) return;
+    busy.value = true; error.value = "";
+    try { await action(); }
+    catch (e) { error.value = (e as { data?: { statusMessage?: string }; message?: string }).data?.statusMessage ?? (e as Error).message ?? "Import failed. Try again."; }
+    finally { busy.value = false; }
+}
+/** An existing item as the mapping list shows it: code, name, and whether it's deleted. */
+function existingLabel(item: Bucket | Tag | undefined, kind: string) {
+    if (!item) return "";
+    return `${item.Code} ${item.Name}${kind === "bucket" && "Deleted" in item && item.Deleted ? " (deleted)" : ""}`;
+}
+/** The shared rules' complaint about each field of a new item, shown beside it once it has a value. */
+function createErrors(mapping: Mapping) {
+    const { errors } = catalogIdentityErrors(mapping.Create);
+    return { name: errors.name, code: mapping.Create.code ? errors.code : null, color: errors.color };
+}
+function mappings(sources: string[], existing: (Bucket | Tag)[], kind: string): Mapping[] {
+    const names = sources.map(Source => sourceName(Source, kind));
+    return sources.map((Source, index) => {
+        const name = names[index]!;
+        // Two sources suggesting one name (client "A / B" with project "C", and
+        // client "A" with project "B / C") are left for the person to map.
+        // Nor is a name several existing items share: which one is meant is the person's call.
+        const matches = existing.filter(i => i.Name === name);
+        const unique = names.indexOf(name) === names.lastIndexOf(name) && matches.length === 1;
+        return { Source, ExistingId: unique ? matches[0]!.Id : 0, Create: { name, code: "", color: "#3366cc" } };
+    });
+}
+async function upload() {
+    await execute(async () => {
+        if (!file.value || file.value.size > 16 * 1024 * 1024) throw new Error("Choose a CSV file at most 16 MiB.");
+        try { csv.value = new TextDecoder("utf-8", { fatal: true }).decode(await file.value.arrayBuffer()); }
+        catch { throw new Error("This file isn't UTF-8 text. Export it from Toggl again, or save it as CSV UTF-8, and upload that."); }
+        const response = await $fetch<IActionResult<ImportPreview | null>>("/api/user/import/toggl/preview", { method: "POST", body: { Csv: csv.value, Options: options } });
+        if (!response.Success || !response.ResponseObject) throw new Error(response.Message);
+        preview.value = response.ResponseObject;
+        buckets.value = [
+            ...await $fetch<Bucket[]>("/api/bucket/all"),
+            ...await $fetch<Bucket[]>("/api/bucket/alldeleted"),
+        ];
+        tags.value = await $fetch<Tag[]>("/api/tag/all");
+        bucketMappings.value = mappings(preview.value.Projects, buckets.value, "bucket");
+        tagMappings.value = mappings(preview.value.Tags, tags.value, "tag");
+        step.value = "mapping";
+    });
+}
+async function review() {
+    await execute(async () => {
+        const response = await $fetch<IActionResult<ImportPreview | null>>("/api/user/import/toggl/preview", { method: "POST", body: input() });
+        if (!response.Success || !response.ResponseObject) throw new Error(response.Message);
+        preview.value = response.ResponseObject;
+        if (!preview.value.CanCommit) throw new Error(preview.value.Errors.join("\n"));
+        confirmed.value = false; step.value = "confirm";
+    });
+}
+async function commit() {
+    if (!confirmed.value) return;
+    await execute(async () => {
+        const response = await $fetch<IActionResult<ImportResult | null>>("/api/user/import/toggl/commit", { method: "POST", body: input() });
+        if (!response.Success || !response.ResponseObject) throw new Error(response.Message);
+        result.value = response.ResponseObject;
+    });
+}
+</script>

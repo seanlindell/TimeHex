@@ -25,6 +25,11 @@
 					settings, your dashboard layout, and your time zone along with the dates you changed it.
 				</li>
 				<li>
+					<strong>Import fingerprints:</strong> if you import time entries from Toggl, a fingerprint of each imported
+					row, so that importing the same row again adds nothing. A fingerprint is a one-way hash of the row's Toggl
+					user, email, client, project, task, description, times and tags; the row cannot be read back from it.
+				</li>
+				<li>
 					<strong>API keys:</strong> the name and permission of each key you create. The key itself is stored only
 					as a hash.
 				</li>
@@ -110,6 +115,10 @@
 			<h2 id="privacy-retention">How long we keep it</h2>
 			<ul>
 				<li>Your account and time-tracking data: for as long as your account exists.</li>
+				<li>
+					Import fingerprints: for as long as your account exists, including after you delete the entries they came
+					from, so that a later import does not bring those entries back.
+				</li>
 				<li>
 					Email verification, password reset and account deletion links: each stops working within six hours at
 					most. The record of a link can stay stored after that, and is removed at the latest with your account.

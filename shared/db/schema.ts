@@ -703,3 +703,9 @@ export const flowTagsRelations = relations(flowTags, ({one}) => ({
 		references: [tags.id]
 	}),
 }));
+
+// Durable receipts survive entry edits/deletion; only account deletion clears them.
+export const importRows = pgTable("import_rows", {
+    user_id: integer().references(() => users.id, { onDelete: "cascade" }).notNull(),
+    fingerprint: varchar({ length: 64 }).notNull(),
+}, (table) => [uniqueIndex("import_rows_user_fingerprint_idx").on(table.user_id, table.fingerprint)]);

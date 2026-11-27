@@ -87,7 +87,7 @@ describe("RateLimitService", () => {
 	});
 
 	it("configures one limiter per action, all sharing the rate_limits table", () => {
-		expect(constructed).toHaveLength(14);
+		expect(constructed).toHaveLength(15);
 		for (const opts of constructed) {
 			expect(opts.tableName).toBe("rate_limits");
 			expect(opts.tableCreated).toBe(true);
@@ -104,6 +104,7 @@ describe("RateLimitService", () => {
 			"export",
 			"fp_email",
 			"fp_ip",
+			"import",
 			"li_email",
 			"li_ip",
 			"reset",

@@ -53,6 +53,9 @@ const LIMITS: Record<
     // a person or a nightly backup job, both formats counted together; a
     // loop requesting it back to back is what this stops.
     dataExport: { keyPrefix: "export", keyType: "user", points: 20, duration: 60 * 60 },
+    // A Toggl import preview or commit parses up to 16 MiB of CSV; a commit
+    // writes up to 100,000 entries in one transaction.
+    dataImport: { keyPrefix: "import", keyType: "user", points: 60, duration: 60 * 60 },
     // The current password an email change re-enters. Per account, because
     // the caller is already authorized (possibly by a leaked API key) and
     // this is the one place it could guess the password.

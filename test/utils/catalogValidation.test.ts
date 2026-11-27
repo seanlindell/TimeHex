@@ -27,6 +27,10 @@ describe("catalogNameError", () => {
 		expect(catalogNameError(value)).toBe("Name is required.");
 	});
 
+	it("refuses a NUL character, which PostgreSQL text can't hold", () => {
+		expect(catalogNameError("Deep\u0000Work")).toBe("Name can't contain a NUL character.");
+	});
+
 	it("refuses a name longer than the column", () => {
 		expect(catalogNameError("N".repeat(CATALOG_NAME_MAX_LENGTH + 1))).toBe("Name must be 255 characters or fewer.");
 	});

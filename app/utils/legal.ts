@@ -23,7 +23,7 @@ export const legalDetails = {
 	/** The domain of the hosted service these pages describe. */
 	domain: "timehex.net",
 	/** When the policies last changed, shown on every legal page. */
-	lastUpdated: "November 14, 2026",
+	lastUpdated: "November 26, 2026",
 } as const;
 
 /** The public legal pages, in the order the legal navigation lists them. */

@@ -34,7 +34,14 @@ export const DISCARD_REFUSED_BODY_UP_TO_BYTES = 8 * 1024 * 1024;
  */
 export const DISCARD_REFUSED_BODY_DEADLINE_MS = 10_000;
 
+/**
+ * 32 MiB for the Toggl import: a 16 MiB CSV sent as a JSON string, whose
+ * escaped quotes and newlines can nearly double it.
+ */
+export const IMPORT_MAX_BODY_BYTES = 32 * 1024 * 1024;
+
 export const REQUEST_BODY_LIMITS: ReadonlyArray<{ prefix: string; maxBytes: number }> = [
+  { prefix: "/api/user/import/", maxBytes: IMPORT_MAX_BODY_BYTES },
   { prefix: "/api/auth/", maxBytes: UNAUTHENTICATED_MAX_BODY_BYTES },
   { prefix: "/api/email/", maxBytes: UNAUTHENTICATED_MAX_BODY_BYTES },
 ];
