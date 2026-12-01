@@ -75,7 +75,9 @@ function startOfSundayWeek(now: DateTime): DateTime {
 /** Resolves a single bound to a concrete date, relative to `now`. */
 export function resolveDateBound(bound: DateBound, now: DateTime): DateTime {
 	if (bound.kind === "fixed") {
-		return DateTime.fromISO(bound.date);
+		// Fixed bounds are calendar dates, not instants in the device's zone;
+		// parsing in UTC avoids DST/date-line shifts from the host timezone.
+		return DateTime.fromISO(bound.date, { zone: "utc" });
 	}
 	switch (bound.preset) {
 		case "today":

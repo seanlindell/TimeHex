@@ -60,6 +60,21 @@ describe("resolveDateRange", () => {
 		expect(start.toISODate()).toBe("2026-06-21");
 		expect(end.toISODate()).toBe("2026-06-27");
 	});
+
+	it("resolves fixed calendar dates in UTC so host DST or date-line zones cannot shift them", () => {
+		const config: DateRangeConfig = {
+			start: { kind: "fixed", date: "2024-03-30" },
+			end: { kind: "fixed", date: "2024-09-08" },
+		};
+		const { start, end } = resolveDateRange(
+			config,
+			DateTime.fromISO("2024-03-30T12:00:00", { zone: "America/Nuuk" }),
+		);
+		expect(start.toISODate()).toBe("2024-03-30");
+		expect(end.toISODate()).toBe("2024-09-08");
+		expect(start.zoneName).toBe("UTC");
+		expect(end.zoneName).toBe("UTC");
+	});
 });
 
 describe("formatDateRange", () => {
@@ -187,6 +202,22 @@ describe("parseDateRangeConfig", () => {
 		).toEqual({
 			start: { kind: "fixed", date: "2025-12-29" },
 			end: { kind: "fixed", date: "2026-01-01" },
+		});
+
+		// A legacy local date-time falling inside a midnight DST spring-forward gap
+		// (e.g. America/Nuuk on 2024-03-30T23:30:00) keeps its literal calendar date
+		// rather than shifting a day based on the viewer's host timezone.
+		expect(
+			parseDateRangeConfig(
+				{
+					start: { kind: "fixed", date: "2024-03-30T23:30:00" },
+					end: { kind: "fixed", date: "2024-03-31" },
+				},
+				{ canonicalizeLegacyDates: true },
+			),
+		).toEqual({
+			start: { kind: "fixed", date: "2024-03-30" },
+			end: { kind: "fixed", date: "2024-03-31" },
 		});
 
 		// Strict writes still reject signed 6-digit years, local date-times, and partial dates.
