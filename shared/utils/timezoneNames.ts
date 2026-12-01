@@ -1,7 +1,7 @@
-import timezoneAliases from "~~/ios/TimeHex/Timezone/TimezoneAliases.json";
+import timezoneAliases from "./timezoneAliases.json";
 
-// Both clients use the same alias table. Intl and Foundation can preserve
-// different names for the same timezone.
+// Keep the iOS bundle copy in sync when this table changes. Intl and
+// Foundation can preserve different names for the same timezone.
 const aliases = new Map(Object.entries(timezoneAliases).map(([alias, name]) => [alias.toLowerCase(), name]));
 
 export function canonicalTimezoneName(name: string): string {
