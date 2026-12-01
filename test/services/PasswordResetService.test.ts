@@ -79,22 +79,37 @@ describe("PasswordResetService", () => {
 			expect(sendMock).not.toHaveBeenCalled();
 		});
 
-		it("creates a 1-hour token and sends the reset email for a verified user", async () => {
+		it("creates an inactive 1-hour token under the auth-token lock, sends the email, and activates it", async () => {
 			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 
 			const result = await service.sendPasswordResetEmail("sean@example.com");
 
 			expect(result).toBe(true);
+			expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(7);
 			expect(tokenRepository.createToken).toHaveBeenCalledWith({
 				user_id: 7,
 				token: "fixed-token-0000-0000-0000-000000000000",
 				expires_at: NOW_S + 60 * 60 * 1,
+				active: false,
 			});
 			expect(sendMock).toHaveBeenCalledTimes(1);
+			expect(tokenRepository.activateByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
+		});
+
+		it("aborts without inserting or sending when the account email changed before the lock was acquired", async () => {
+			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser({ email: "old@example.com" }));
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email: "new@example.com", email_verified: false }));
+
+			expect(await service.sendPasswordResetEmail("old@example.com")).toBe(false);
+			expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(7);
+			expect(tokenRepository.createToken).not.toHaveBeenCalled();
+			expect(sendMock).not.toHaveBeenCalled();
 		});
 
 		it("returns false and keeps recipient details out of provider error logs", async () => {
 			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 			const log = vi.spyOn(console, "error").mockImplementation(() => {});
 			sendMock.mockResolvedValue({
 				error: { name: "validation_error", statusCode: 422, message: "Delivery to sean@example.com failed" },
@@ -108,24 +123,41 @@ describe("PasswordResetService", () => {
 				code: 422,
 				requestId: null,
 			}]]);
-			// DAT-16: a link the user never received is not left live.
+			// DAT-16: a link the user never received is never activated and is cleaned up.
+			expect(tokenRepository.activateByToken).not.toHaveBeenCalled();
 			expect(tokenRepository.deleteByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
 		it("removes the token and reports failure when the send request throws", async () => {
 			vi.spyOn(console, "error").mockImplementation(() => {});
 			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 			sendMock.mockRejectedValue(new Error("network down"));
 
 			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(false);
+			expect(tokenRepository.activateByToken).not.toHaveBeenCalled();
 			expect(tokenRepository.deleteByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
+		});
+
+		it("keeps the token inactive and returns false when delivery fails and cleanup delete also fails", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			sendMock.mockRejectedValue(new Error("network timeout"));
+			vi.mocked(tokenRepository.deleteByToken).mockRejectedValue(new Error("db hiccup"));
+
+			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(false);
+			expect(tokenRepository.createToken).toHaveBeenCalledWith(expect.objectContaining({ active: false }));
+			expect(tokenRepository.activateByToken).not.toHaveBeenCalled();
 		});
 
 		it("keeps the token when the email was sent", async () => {
 			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 
 			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(true);
 			expect(tokenRepository.deleteByToken).not.toHaveBeenCalled();
+			expect(tokenRepository.activateByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
 		it("reports failure without writing a token when no API key is configured", async () => {
@@ -163,7 +195,7 @@ describe("PasswordResetService", () => {
 			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
 				expect(tokenRepository.consumeTokenForUser).not.toHaveBeenCalled();
 				const value = await work();
-				expect(tokenRepository.consumeTokenForUser).toHaveBeenCalledWith(7, 1, NOW_S);
+				expect(tokenRepository.consumeTokenForUser).toHaveBeenCalledWith(7, 1);
 				expect(userRepository.updatePassword).toHaveBeenCalledWith(7, "newhash");
 				return value;
 			});

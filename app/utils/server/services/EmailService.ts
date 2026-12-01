@@ -88,11 +88,17 @@ export class EmailService implements IEmailService {
 
         const token = crypto.randomUUID();
 
-        await this.emailVerificationTokenRepository.createToken({
-            user_id: userId,
-            sent_to: email,
-            token: token,
-            expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 6,
+        // Serialize insertion with email-change invalidation and keep the token
+        // inactive until the mail provider accepts delivery.
+        await this.transactionManager.run(async () => {
+            await this.userRepository.lockUserAuthTokens(userId);
+            await this.emailVerificationTokenRepository.createToken({
+                user_id: userId,
+                sent_to: email,
+                token: token,
+                expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 6,
+                active: false,
+            });
         });
 
         const appDomain = this.getAppDomain();
@@ -115,7 +121,12 @@ export class EmailService implements IEmailService {
             return false;
         }
 
-        return true;
+        try {
+            return await this.emailVerificationTokenRepository.activateByToken(token);
+        } catch (error) {
+            console.error("EmailService: activating verification link failed", error);
+            return false;
+        }
     }
 
     async completeVerification(token: string | null): Promise<EmailResult> {
@@ -178,22 +189,32 @@ export class EmailService implements IEmailService {
         const resend = this.createResendClient();
         if (resend == null) return false;
 
-        const user = await this.userRepository.getUserById(userId);
-        if (user == null) return false;
-
         const token = crypto.randomUUID();
 
-        await this.accountDeletionTokenRepository.createToken({
-            user_id: userId,
-            token: token,
-            expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 1,
+        // Read the recipient and insert the inactive code under the per-account
+        // auth-token lock shared with email changes, so an overlapping email
+        // change cannot leave a code sent to the old address live.
+        const recipientEmail = await this.transactionManager.run(async () => {
+            await this.userRepository.lockUserAuthTokens(userId);
+            const user = await this.userRepository.getUserById(userId);
+            if (user == null) return null;
+
+            await this.accountDeletionTokenRepository.createToken({
+                user_id: userId,
+                token: token,
+                expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 1,
+                active: false,
+            });
+            return user.email;
         });
+
+        if (recipientEmail == null) return false;
 
         // The code is pasted back into the settings page rather than followed as
         // a link, so the deletion is confirmed where it was started.
         const delivered = await this.deliver(resend, {
             from: "TimeHex <timehex@notifications.timehex.net>",
-            to: [user.email],
+            to: [recipientEmail],
             subject: "TimeHex.net Account Deletion Confirmation",
             html:
                 "<p>You requested to permanently delete your TimeHex account.</p>" +
@@ -208,11 +229,16 @@ export class EmailService implements IEmailService {
             return false;
         }
 
-        return true;
+        try {
+            return await this.accountDeletionTokenRepository.activateByToken(token);
+        } catch (error) {
+            console.error("EmailService: activating deletion code failed", error);
+            return false;
+        }
     }
 
     async verifyAccountDeletionToken(userId: number, token: string | null): Promise<EmailResult> {
-        if (!token) {
+        if (typeof token !== "string" || token.trim().length === 0) {
             return { Success: false, Message: "Token not provided" };
         }
 
@@ -221,12 +247,12 @@ export class EmailService implements IEmailService {
             return { Success: false, Message: "Invalid account deletion token" };
         }
 
-        if (tokenRecord.expires_at < Math.floor(Date.now() / 1000)) {
+        if (tokenRecord.expires_at <= Math.floor(Date.now() / 1000)) {
             return { Success: false, Message: "Token expired" };
         }
 
-        // The token is not consumed here; deleteAccount removes every token row
-        // the user owns as part of the wipe.
+        // The token is not consumed here; deleteAccount re-checks it under the
+        // deletion transaction's locks before wiping the account.
         return { Success: true, Message: "Token valid" };
     }
 }

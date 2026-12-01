@@ -29,12 +29,31 @@ export interface IAppleAuthService {
    * also survives the cross-site form_post where the Lax session is absent.
    * `ttlSeconds` defaults to 600 (10 minutes); callers with a shorter cookie
    * lifetime pass that lifetime so the JWT and cookie expire together.
-   * Null when the session password isn't configured.
+   * When `oauthState` is supplied, the token is bound to that exact OAuth
+   * `state` value. Null when the session password isn't configured.
    */
-  createLinkToken(userId: number, ttlSeconds?: number): Promise<string | null>;
+  createLinkToken(userId: number, ttlSeconds?: number, oauthState?: string): Promise<string | null>;
 
-  /** Verify a link token and return its user id, or null when invalid/expired. */
-  verifyLinkToken(linkToken: string): Promise<number | null>;
+  /**
+   * Verify a link token and return its user id, or null when invalid/expired.
+   * When `expectedState` is provided, the token must carry a matching `state`
+   * claim; when omitted, the token must be unbound (`state` absent).
+   */
+  verifyLinkToken(linkToken: string, expectedState?: string): Promise<number | null>;
+
+  /**
+   * Mint a short-lived signed token recording positive Apple web sign-in
+   * intent (distinct from linking). Bound to `oauthState` once GET
+   * `/api/auth/appleweb` issues the OAuth redirect. Null when the session
+   * password isn't configured.
+   */
+  createSigninToken(oauthState?: string, ttlSeconds?: number): Promise<string | null>;
+
+  /**
+   * Verify a sign-in intent token. When `expectedState` is provided, the token
+   * must carry a matching `state` claim; when omitted, `state` must be absent.
+   */
+  verifySigninToken(token: string, expectedState?: string): Promise<boolean>;
 
   /**
    * Mint a two-minute signed token carrying the account a web Apple link was

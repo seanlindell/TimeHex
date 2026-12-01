@@ -5,6 +5,7 @@ import type {
     IUserService,
     RegisterUserInput,
     AppleLoginOutcome,
+    DeleteAccountOptions,
     GoogleIdentity,
     GoogleLoginOutcome,
     ProviderLinkOutcome,
@@ -12,7 +13,11 @@ import type {
 import type { AppleIdentity } from "./interfaces/IAppleAuthService";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import { UserIdentityConflictError } from "../repositories/interfaces/IUserRepository";
-import { SignupsClosedError, AccountStillSubscribedError } from "./interfaces/IUserService";
+import {
+    SignupsClosedError,
+    AccountStillSubscribedError,
+    InvalidAccountDeletionTokenError,
+} from "./interfaces/IUserService";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "../repositories/interfaces/IDashboardWidgetRepository";
@@ -511,7 +516,7 @@ export class UserService implements IUserService {
         };
     }
 
-    async deleteAccount(userId: number): Promise<boolean> {
+    async deleteAccount(userId: number, options?: DeleteAccountOptions): Promise<boolean> {
         // Deleting the account does not tell the billing provider anything, so
         // a subscription it will charge again would go on billing a customer
         // who no longer exists here. The customer cancels first. This reads
@@ -534,6 +539,20 @@ export class UserService implements IUserService {
             // Then the running timer's row before its tags, the order every
             // timer write takes them in.
             await this.flowRepository.getCurrentFlowForUpdate(userId);
+            // Serialize with concurrent email changes and token issuance before
+            // checking deletion proof or wiping any rows.
+            await this.userRepository.lockUserAuthTokens(userId);
+
+            if (options?.deletionToken !== undefined) {
+                const token = typeof options.deletionToken === "string" ? options.deletionToken.trim() : "";
+                const record = token.length > 0
+                    ? await this.accountDeletionTokenRepository.getTokenByToken(token)
+                    : null;
+                const now = Math.floor(Date.now() / 1000);
+                if (record == null || record.user_id !== userId || record.expires_at <= now) {
+                    throw new InvalidAccountDeletionTokenError();
+                }
+            }
             await this.tagRepository.deleteEntryTagsByUserId(userId);
             await this.tagRepository.deleteFlowTagsByUserId(userId);
             await this.tagRepository.deleteTagsByUserId(userId);

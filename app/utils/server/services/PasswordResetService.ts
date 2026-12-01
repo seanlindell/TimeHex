@@ -49,27 +49,44 @@ export class PasswordResetService implements IPasswordResetService {
         const resend = this.createResendClient();
         if (resend == null) return false;
 
-        const user = await this.userRepository.getUserByEmail(email);
-        if (user == null) return false;
-        if (!user.email_verified) return false;
+        const initial = await this.userRepository.getUserByEmail(email);
+        if (initial == null) return false;
+        if (!initial.email_verified) return false;
 
         const appDomain = this.getAppDomain();
-
         const token = crypto.randomUUID();
 
-        await this.passwordResetTokenRepository.createToken({
-            user_id: user.id,
-            token: token,
-            expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 1,
+        // Serialize token creation with concurrent email changes on the same
+        // account: re-read the row under the per-account auth-token lock and
+        // insert the token inactive before releasing it. Delivery stays outside
+        // the transaction; the token is activated only after provider acceptance
+        // (and activation fails cleanly if an email change removed the row in
+        // the meantime).
+        const recipientEmail = await this.transactionManager.run(async () => {
+            await this.userRepository.lockUserAuthTokens(initial.id);
+            const current = await this.userRepository.getUserById(initial.id);
+            if (current == null || current.email !== initial.email || !current.email_verified) {
+                return null;
+            }
+            await this.passwordResetTokenRepository.createToken({
+                user_id: current.id,
+                token: token,
+                expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 1,
+                active: false,
+            });
+            return current.email;
         });
 
-        // A link the user never receives must not stay usable: when the
-        // provider refuses or the request fails, the row is removed again.
+        if (recipientEmail == null) return false;
+
+        // A link the user never receives must not become usable: tokens start
+        // inactive, are activated only after delivery is accepted, and failed
+        // sends remove the inactive row as housekeeping.
         let delivered = false;
         try {
             const response = await resend.emails.send({
                 from: "TimeHex <timehex@notifications.timehex.net>",
-                to: [user.email],
+                to: [recipientEmail],
                 subject: "TimeHex.net Password Reset",
                 html:
                     "<p>Please reset your password by clicking the link below:</p>" +
@@ -96,7 +113,12 @@ export class PasswordResetService implements IPasswordResetService {
             return false;
         }
 
-        return true;
+        try {
+            return await this.passwordResetTokenRepository.activateByToken(token);
+        } catch (error) {
+            console.error("PasswordResetService: activating reset link failed", error);
+            return false;
+        }
     }
 
     async completePasswordReset(token: string, hashedPassword: string): Promise<PasswordResetResult> {
@@ -108,16 +130,14 @@ export class PasswordResetService implements IPasswordResetService {
             };
         }
 
-        const now = Math.floor(Date.now() / 1000);
-        if (tokenRecord.expires_at <= now) {
+        if (tokenRecord.expires_at <= Math.floor(Date.now() / 1000)) {
             return { Success: false, Message: "Token expired" };
         }
 
         // One transaction, so a reset either happens completely or not at all:
-        // - all reset tokens for the account are locked in id order and deleted
-        //   only while this token is still present and unexpired, so concurrent
-        //   submissions (using the same link or two different links for the
-        //   same account) serialize without deadlocking and only one succeeds;
+        // - all reset tokens for the account are locked in id order, then
+        //   expiry is checked against the current time after the lock wait,
+        //   and all of the account's reset tokens are deleted together;
         // - every other reset link the account was sent dies with it: the
         //   owner has just chosen a password, and a second link sitting in a
         //   mailbox (or with whoever read it) must not replace it.
@@ -127,7 +147,6 @@ export class PasswordResetService implements IPasswordResetService {
             const consumed = await this.passwordResetTokenRepository.consumeTokenForUser(
                 tokenRecord.user_id,
                 tokenRecord.id,
-                now,
             );
             if (!consumed) return false;
             await this.userRepository.updatePassword(tokenRecord.user_id, hashedPassword);
@@ -141,7 +160,7 @@ export class PasswordResetService implements IPasswordResetService {
         // Housekeeping, outside the transaction: other accounts' expired
         // links. Best effort; the reset has committed.
         try {
-            await this.passwordResetTokenRepository.deleteExpiredOrById(tokenRecord.id, now);
+            await this.passwordResetTokenRepository.deleteExpiredOrById(tokenRecord.id, Math.floor(Date.now() / 1000));
         } catch (error) {
             logServerError("PasswordResetService: expired reset link cleanup failed", error);
         }

@@ -17,9 +17,15 @@ export interface IEmailVerificationTokenRepository {
     consumeToken(tokenId: number, currentTime: number): Promise<boolean>;
 
     /**
-     * Delete the row holding exactly this token value. Used when the email
-     * carrying it could not be sent, so no link the user never received is
-     * left live.
+     * Activate a previously inserted inactive token once the mail provider has
+     * accepted delivery. Returns false when the row was already removed (for
+     * example by a concurrent email change).
+     */
+    activateByToken(token: string): Promise<boolean>;
+
+    /**
+     * Delete the row holding exactly this token value. Used for housekeeping
+     * when the email carrying an inactive token could not be sent.
      */
     deleteByToken(token: string): Promise<boolean>;
 }

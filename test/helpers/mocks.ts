@@ -90,6 +90,7 @@ export function mockEmailVerificationTokenRepository(): IEmailVerificationTokenR
 		deleteExpiredOrById: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
 		consumeToken: vi.fn(),
+		activateByToken: vi.fn().mockResolvedValue(true),
 		deleteByToken: vi.fn(),
 	};
 }
@@ -101,6 +102,7 @@ export function mockPasswordResetTokenRepository(): IPasswordResetTokenRepositor
 		deleteExpiredOrById: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
 		consumeTokenForUser: vi.fn(),
+		activateByToken: vi.fn().mockResolvedValue(true),
 		deleteByToken: vi.fn(),
 	};
 }
@@ -110,6 +112,7 @@ export function mockAccountDeletionTokenRepository(): IAccountDeletionTokenRepos
 		getTokenByToken: vi.fn(),
 		createToken: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
+		activateByToken: vi.fn().mockResolvedValue(true),
 		deleteByToken: vi.fn(),
 	};
 }
@@ -240,6 +243,7 @@ export function mockUserRepository(): IUserRepository {
 		createUser: vi.fn(),
 		hasAnyUser: vi.fn(),
 		lockFirstAccountGate: vi.fn(),
+		lockUserAuthTokens: vi.fn(),
 		getUserById: vi.fn(),
 		getUserByIdForUpdate: vi.fn(),
 		getUserByEmail: vi.fn(),

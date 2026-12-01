@@ -1,4 +1,4 @@
-import { and, eq, gt, or, lte } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { emailVerificationTokens } from "~~/shared/db/schema";
 import type { IEmailVerificationTokenRepository } from "./interfaces/IEmailVerificationTokenRepository";
@@ -10,7 +10,7 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
         const result = await getDb()
             .select()
             .from(emailVerificationTokens)
-            .where(eq(emailVerificationTokens.token, token));
+            .where(and(eq(emailVerificationTokens.token, token), eq(emailVerificationTokens.active, true)));
 
         return result.length > 0 ? result[0]! : null;
     }
@@ -24,14 +24,18 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
     }
 
     async deleteExpiredOrById(tokenId: number, currentTime: number): Promise<boolean> {
-        await getDb()
-            .delete(emailVerificationTokens)
-            .where(
-                or(
-                    lte(emailVerificationTokens.expires_at, currentTime),
-                    eq(emailVerificationTokens.id, tokenId),
-                ),
-            );
+        // Bounded, id-ordered SKIP LOCKED sweep so background housekeeping
+        // never blocks on or deadlocks with foreground verification or email change.
+        await getDb().execute(sql`
+            DELETE FROM email_verification_tokens
+            WHERE id IN (
+                SELECT id FROM email_verification_tokens
+                WHERE expires_at <= ${currentTime} OR id = ${tokenId}
+                ORDER BY id ASC
+                LIMIT 100
+                FOR UPDATE SKIP LOCKED
+            )
+        `);
 
         return true;
     }
@@ -39,7 +43,13 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
     async consumeToken(tokenId: number, currentTime: number): Promise<boolean> {
         const deleted = await getDb()
             .delete(emailVerificationTokens)
-            .where(and(eq(emailVerificationTokens.id, tokenId), gt(emailVerificationTokens.expires_at, currentTime)))
+            .where(
+                and(
+                    eq(emailVerificationTokens.id, tokenId),
+                    eq(emailVerificationTokens.active, true),
+                    gt(emailVerificationTokens.expires_at, currentTime),
+                ),
+            )
             .returning({ id: emailVerificationTokens.id });
 
         return deleted.length > 0;
@@ -47,10 +57,27 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
 
     async deleteTokensByUserId(userId: number): Promise<boolean> {
         await getDb()
+            .select({ id: emailVerificationTokens.id })
+            .from(emailVerificationTokens)
+            .where(eq(emailVerificationTokens.user_id, userId))
+            .orderBy(asc(emailVerificationTokens.id))
+            .for("update");
+
+        await getDb()
             .delete(emailVerificationTokens)
             .where(eq(emailVerificationTokens.user_id, userId));
 
         return true;
+    }
+
+    async activateByToken(token: string): Promise<boolean> {
+        const updated = await getDb()
+            .update(emailVerificationTokens)
+            .set({ active: true })
+            .where(and(eq(emailVerificationTokens.token, token), eq(emailVerificationTokens.active, false)))
+            .returning({ id: emailVerificationTokens.id });
+
+        return updated.length > 0;
     }
 
     async deleteByToken(token: string): Promise<boolean> {

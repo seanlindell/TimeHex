@@ -12,19 +12,26 @@ export interface IPasswordResetTokenRepository {
 
     /**
      * Lock every password-reset token belonging to `userId` in ascending primary-key
-     * order, verify that `tokenId` is still present and unexpired (`expires_at > currentTime`),
-     * and if so delete every reset token for `userId` in the same transaction.
+     * order, evaluate the current time after acquiring the locks, verify that
+     * `tokenId` is still present, active, and unexpired, and if so delete every
+     * reset token for `userId` in the same transaction.
      *
      * Locking all of the account's reset rows in a fixed order before deleting
      * prevents both concurrent replays of the same link and AB-BA deadlocks when
      * two submissions race with different links for the same account.
      */
-    consumeTokenForUser(userId: number, tokenId: number, currentTime: number): Promise<boolean>;
+    consumeTokenForUser(userId: number, tokenId: number): Promise<boolean>;
 
     /**
-     * Delete the row holding exactly this token value. Used when the email
-     * carrying it could not be sent, so no link the user never received is
-     * left live.
+     * Activate a previously inserted inactive token once the mail provider has
+     * accepted delivery. Returns false when the row was already removed (for
+     * example by a concurrent email change or password reset).
+     */
+    activateByToken(token: string): Promise<boolean>;
+
+    /**
+     * Delete the row holding exactly this token value. Used for housekeeping
+     * when the email carrying an inactive token could not be sent.
      */
     deleteByToken(token: string): Promise<boolean>;
 }

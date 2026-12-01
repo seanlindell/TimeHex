@@ -9,6 +9,8 @@ const APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys";
 // Audience of the HS256 link tokens minted for the web link flow, so they can
 // never be confused with any other JWT signed with the session password.
 const LINK_TOKEN_AUDIENCE = "timehex:apple-link";
+// Audience of the HS256 token recording positive Apple web sign-in intent.
+const SIGNIN_TOKEN_AUDIENCE = "timehex:apple-signin";
 // Audience of the token that carries a verified Apple identity from the
 // cross-site callback to the same-site request that finishes the link.
 const PENDING_LINK_TOKEN_AUDIENCE = "timehex:apple-link-pending";
@@ -74,7 +76,7 @@ export class AppleAuthService implements IAppleAuthService {
         }
     }
 
-    async createLinkToken(userId: number, ttlSeconds: number = 60 * 10): Promise<string | null> {
+    async createLinkToken(userId: number, ttlSeconds: number = 60 * 10, oauthState?: string): Promise<string | null> {
         const secret = process.env.NUXT_SESSION_PASSWORD;
 
         if (!secret) {
@@ -82,7 +84,7 @@ export class AppleAuthService implements IAppleAuthService {
             return null;
         }
 
-        return await new SignJWT({})
+        return await new SignJWT(oauthState !== undefined ? { state: oauthState } : {})
             .setProtectedHeader({ alg: "HS256" })
             .setSubject(String(userId))
             .setAudience(LINK_TOKEN_AUDIENCE)
@@ -91,7 +93,7 @@ export class AppleAuthService implements IAppleAuthService {
             .sign(new TextEncoder().encode(secret));
     }
 
-    async verifyLinkToken(linkToken: string): Promise<number | null> {
+    async verifyLinkToken(linkToken: string, expectedState?: string): Promise<number | null> {
         const secret = process.env.NUXT_SESSION_PASSWORD;
 
         if (!secret) {
@@ -103,10 +105,55 @@ export class AppleAuthService implements IAppleAuthService {
                 audience: LINK_TOKEN_AUDIENCE,
             });
 
+            if (expectedState !== undefined) {
+                if (expectedState.length === 0 || payload.state !== expectedState) {
+                    return null;
+                }
+            } else if (payload.state !== undefined) {
+                return null;
+            }
+
             const userId = Number(payload.sub);
             return Number.isInteger(userId) && userId > 0 ? userId : null;
         } catch {
             return null;
+        }
+    }
+
+    async createSigninToken(oauthState?: string, ttlSeconds: number = 60 * 10): Promise<string | null> {
+        const secret = process.env.NUXT_SESSION_PASSWORD;
+
+        if (!secret) {
+            console.error("AppleAuthService: NUXT_SESSION_PASSWORD is not configured, cannot mint sign-in token");
+            return null;
+        }
+
+        return await new SignJWT(oauthState !== undefined ? { state: oauthState } : {})
+            .setProtectedHeader({ alg: "HS256" })
+            .setAudience(SIGNIN_TOKEN_AUDIENCE)
+            .setIssuedAt()
+            .setExpirationTime(`${ttlSeconds}s`)
+            .sign(new TextEncoder().encode(secret));
+    }
+
+    async verifySigninToken(token: string, expectedState?: string): Promise<boolean> {
+        const secret = process.env.NUXT_SESSION_PASSWORD;
+
+        if (!secret) {
+            return false;
+        }
+
+        try {
+            const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), {
+                audience: SIGNIN_TOKEN_AUDIENCE,
+            });
+
+            if (expectedState !== undefined) {
+                return expectedState.length > 0 && payload.state === expectedState;
+            }
+            return payload.state === undefined;
+        } catch {
+            return false;
         }
     }
 

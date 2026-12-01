@@ -1,10 +1,18 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { accountDeletionTokens, emailVerificationTokens, passwordResetTokens, users } from "~~/shared/db/schema";
+import { InvalidAccountDeletionTokenError } from "~~/app/utils/server/services/interfaces/IUserService";
 import { countRows, query } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import { createUser, type TestUser } from "../helpers/factories";
+
+const { sendMock } = vi.hoisted(() => ({ sendMock: vi.fn() }));
+vi.mock("resend", () => ({
+	Resend: class {
+		emails = { send: sendMock };
+	},
+}));
 
 /**
  * Password reset links and account-deletion codes against PostgreSQL
@@ -42,7 +50,13 @@ async function saveSettings(user: TestUser, email: string) {
 	);
 }
 
+beforeEach(() => {
+	sendMock.mockReset();
+	sendMock.mockResolvedValue({ error: null });
+});
+
 afterEach(() => {
+	vi.unstubAllEnvs();
 	vi.restoreAllMocks();
 });
 
@@ -234,5 +248,227 @@ describe("undelivered token cleanup against PostgreSQL (DAT-16)", () => {
 		await resolve("accountDeletionTokenRepository").deleteByToken(delDrop);
 		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${accountDeletionTokens} WHERE token = ${delDrop}`)).toBe(0);
 		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${accountDeletionTokens} WHERE token = ${delKeep}`)).toBe(1);
+	});
+
+	it("leaves failed-send tokens inactive and unredeemable even when cleanup delete fails", async () => {
+		vi.stubEnv("RESEND_API_KEY", "re_test_key");
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		const user = await createUser({ emailVerified: true, password: "original-hash" });
+
+		// Simulate Resend failing AND deleteByToken throwing for all three flows.
+		sendMock.mockResolvedValue({ error: { message: "provider error" } });
+
+		const resetRepo = resolve("passwordResetTokenRepository");
+		vi.spyOn(resetRepo, "deleteByToken").mockRejectedValueOnce(new Error("cleanup failed"));
+		expect(await resolve("passwordResetService").sendPasswordResetEmail(user.email)).toBe(false);
+		const [resetRow] = await query<{ token: string; active: boolean }>(
+			sql`SELECT token, active FROM password_reset_tokens WHERE user_id = ${user.id}`,
+		);
+		expect(resetRow?.active).toBe(false);
+		expect((await resolve("passwordResetService").completePasswordReset(resetRow!.token, "stolen-hash")).Success).toBe(false);
+		expect(await storedPassword(user.id)).toBe("original-hash");
+
+		const verifyRepo = resolve("emailVerificationTokenRepository");
+		vi.spyOn(verifyRepo, "deleteByToken").mockRejectedValueOnce(new Error("cleanup failed"));
+		expect(await resolve("emailService").sendVerificationEmail(user.id, user.email)).toBe(false);
+		const [verifyRow] = await query<{ token: string; active: boolean }>(
+			sql`SELECT token, active FROM email_verification_tokens WHERE user_id = ${user.id}`,
+		);
+		expect(verifyRow?.active).toBe(false);
+		expect((await resolve("emailService").completeVerification(verifyRow!.token)).Success).toBe(false);
+
+		const delRepo = resolve("accountDeletionTokenRepository");
+		vi.spyOn(delRepo, "deleteByToken").mockRejectedValueOnce(new Error("cleanup failed"));
+		expect(await resolve("emailService").sendAccountDeletionEmail(user.id)).toBe(false);
+		const [delRow] = await query<{ token: string; active: boolean }>(
+			sql`SELECT token, active FROM account_deletion_tokens WHERE user_id = ${user.id}`,
+		);
+		expect(delRow?.active).toBe(false);
+		expect((await resolve("emailService").verifyAccountDeletionToken(user.id, delRow!.token)).Success).toBe(false);
+	});
+});
+
+describe("review pass 1 hardening against PostgreSQL", () => {
+	it("serializes password-reset issuance with an overlapping email change so the old address never gets a live token", async () => {
+		vi.stubEnv("RESEND_API_KEY", "re_test_key");
+		const user = await createUser({ emailVerified: true });
+		const oldEmail = user.email;
+
+		// Pause sendPasswordResetEmail right after its initial unlocked email lookup
+		// so the email change commits before issuance enters the per-account lock.
+		const userRepo = resolve("userRepository");
+		const originalByEmail = userRepo.getUserByEmail.bind(userRepo);
+		const initialReadDone = deferred();
+		const emailChanged = deferred();
+		vi.spyOn(userRepo, "getUserByEmail").mockImplementationOnce(async (email: string) => {
+			const row = await originalByEmail(email);
+			initialReadDone.release();
+			await emailChanged.promise;
+			return row;
+		});
+
+		const sendPromise = resolve("passwordResetService").sendPasswordResetEmail(oldEmail);
+		await initialReadDone.promise;
+		expect((await saveSettings(user, `moved-${oldEmail}`)).Success).toBe(true);
+		emailChanged.release();
+
+		expect(await sendPromise).toBe(false);
+		expect(sendMock).not.toHaveBeenCalled();
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE user_id = ${user.id}`)).toBe(0);
+	});
+
+	it("voids an in-flight account-deletion code when an email change commits while delivery is in flight", async () => {
+		vi.stubEnv("RESEND_API_KEY", "re_test_key");
+		const user = await createUser({ emailVerified: true });
+		const inDelivery = deferred();
+		const emailChanged = deferred();
+
+		sendMock.mockImplementationOnce(async () => {
+			inDelivery.release();
+			await emailChanged.promise;
+			return { error: null };
+		});
+
+		const sendPromise = resolve("emailService").sendAccountDeletionEmail(user.id);
+		await inDelivery.promise;
+		// While Resend is in flight, the user changes their email.
+		expect((await saveSettings(user, `moved-${user.email}`)).Success).toBe(true);
+		emailChanged.release();
+
+		// Activation fails cleanly because the email change already deleted the inactive row.
+		expect(await sendPromise).toBe(false);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM account_deletion_tokens WHERE user_id = ${user.id}`)).toBe(0);
+	});
+
+	it("re-checks the OAuth deletion token inside deleteAccount after locking, refusing when invalidated by an email change", async () => {
+		const user = await createUser({ emailVerified: true, password: null });
+		const deleteToken = `del-race-${user.id}-${Math.random().toString(16).slice(2)}`;
+		await getDb().insert(accountDeletionTokens).values({
+			user_id: user.id,
+			token: deleteToken,
+			expires_at: Math.floor(Date.now() / 1000) + 3600,
+			active: true,
+		});
+
+		// Pre-check succeeds before the email change.
+		expect((await resolve("emailService").verifyAccountDeletionToken(user.id, deleteToken)).Success).toBe(true);
+
+		// Email change commits before deleteAccount acquires its locks (OAuth-only
+		// user changes email using recent browser sign-in proof).
+		expect((await resolve("settingsService").updateUserSettings(
+			{ id: user.id, username: user.username, email: user.email, emailVerified: true },
+			{ username: user.username, email: `moved-${user.email}`, timeZoneId: user.timezoneId, entryFillType: "end_time" },
+			{ VerifiedPasswordHash: null, BrowserSignedInAt: Date.now() },
+		)).Success).toBe(true);
+
+		// deleteAccount refuses without deleting the user row.
+		await expect(
+			resolve("userService").deleteAccount(user.id, { deletionToken: deleteToken }),
+		).rejects.toThrow(InvalidAccountDeletionTokenError);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM users WHERE id = ${user.id}`)).toBe(1);
+	});
+
+	it("keeps an active deletion token intact when deleteAccount aborts before wiping", async () => {
+		const user = await createUser({ emailVerified: true, password: null });
+		const validToken = `del-keep-rb-${user.id}-${Math.random().toString(16).slice(2)}`;
+		await getDb().insert(accountDeletionTokens).values({
+			user_id: user.id,
+			token: validToken,
+			expires_at: Math.floor(Date.now() / 1000) + 3600,
+			active: true,
+		});
+
+		// Submitting a wrong code rolls back without touching the valid token.
+		await expect(
+			resolve("userService").deleteAccount(user.id, { deletionToken: "wrong-code" }),
+		).rejects.toThrow(InvalidAccountDeletionTokenError);
+		expect((await resolve("emailService").verifyAccountDeletionToken(user.id, validToken)).Success).toBe(true);
+	});
+
+	it("sweeps unlocked expired reset tokens via SKIP LOCKED without blocking on a locked row", async () => {
+		const user = await createUser({ emailVerified: true });
+		const expiredAt = Math.floor(Date.now() / 1000) - 60;
+		const lockedToken = `expired-locked-${user.id}-${Math.random().toString(16).slice(2)}`;
+		const freeToken = `expired-free-${user.id}-${Math.random().toString(16).slice(2)}`;
+
+		const [lockedRow] = await getDb().insert(passwordResetTokens).values({
+			user_id: user.id,
+			token: lockedToken,
+			expires_at: expiredAt,
+			active: true,
+		}).returning({ id: passwordResetTokens.id });
+		await getDb().insert(passwordResetTokens).values({
+			user_id: user.id,
+			token: freeToken,
+			expires_at: expiredAt,
+			active: true,
+		});
+
+		const rowLocked = deferred();
+		const releaseLock = deferred();
+		const holder = resolve("transactionManager").run(async () => {
+			await getDb().execute(sql`SELECT id FROM password_reset_tokens WHERE id = ${lockedRow!.id} FOR UPDATE`);
+			rowLocked.release();
+			await releaseLock.promise;
+		});
+
+		await rowLocked.promise;
+		// Housekeeping runs concurrently and completes immediately without blocking on lockedRow.
+		await resolve("passwordResetTokenRepository").deleteExpiredOrById(-1, Math.floor(Date.now() / 1000));
+
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE token = ${freeToken}`)).toBe(0);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE token = ${lockedToken}`)).toBe(1);
+
+		releaseLock.release();
+		await holder;
+	});
+
+	it("evaluates reset expiry after acquiring the token lock when the deadline passes while waiting", async () => {
+		const user = await createUser({ emailVerified: true, password: "original-hash" });
+		const expiresAt = Math.floor(Date.now() / 1000) + 2;
+		const token = `expiring-under-lock-${user.id}-${Math.random().toString(16).slice(2)}`;
+		const [inserted] = await getDb().insert(passwordResetTokens).values({
+			user_id: user.id,
+			token,
+			expires_at: expiresAt,
+			active: true,
+		}).returning({ id: passwordResetTokens.id });
+
+		const rowLocked = deferred();
+		const releaseLock = deferred();
+		// Hold a row lock on the token without deleting it while the clock crosses `expiresAt`.
+		const blocker = resolve("transactionManager").run(async () => {
+			await getDb().execute(sql`SELECT id FROM password_reset_tokens WHERE id = ${inserted!.id} FOR UPDATE`);
+			rowLocked.release();
+			await releaseLock.promise;
+		});
+
+		await rowLocked.promise;
+
+		const repo = resolve("passwordResetTokenRepository");
+		const originalConsume = repo.consumeTokenForUser.bind(repo);
+		const enteredConsume = deferred();
+		const consumeSpy = vi.spyOn(repo, "consumeTokenForUser").mockImplementationOnce(async (uid, tid) => {
+			enteredConsume.release();
+			return await originalConsume(uid, tid);
+		});
+
+		// Start completePasswordReset BEFORE expiry so it passes the pre-check and
+		// enters consumeTokenForUser where it blocks on `FOR UPDATE`.
+		const resetPromise = resolve("passwordResetService").completePasswordReset(token, "too-late-hash");
+		await enteredConsume.promise;
+
+		// Wait until wall clock strictly reaches `expiresAt`, then release the blocker.
+		while (Math.floor(Date.now() / 1000) < expiresAt) {
+			await new Promise((r) => setTimeout(r, 100));
+		}
+		releaseLock.release();
+		await blocker;
+
+		const result = await resetPromise;
+		expect(consumeSpy).toHaveBeenCalledTimes(1);
+		expect(result.Success).toBe(false);
+		expect(await storedPassword(user.id)).toBe("original-hash");
 	});
 });

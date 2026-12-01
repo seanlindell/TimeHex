@@ -166,6 +166,17 @@ describe("AppleAuthService", () => {
 			}
 		});
 
+		it("binds link tokens to an OAuth state and rejects unbound or mismatched state", async () => {
+			const unbound = await service.createLinkToken(7, 300);
+			const bound = await service.createLinkToken(7, 300, "oauth-state-abc");
+
+			expect(await service.verifyLinkToken(unbound!)).toBe(7);
+			expect(await service.verifyLinkToken(unbound!, "oauth-state-abc")).toBeNull();
+			expect(await service.verifyLinkToken(bound!, "oauth-state-abc")).toBe(7);
+			expect(await service.verifyLinkToken(bound!, "oauth-state-other")).toBeNull();
+			expect(await service.verifyLinkToken(bound!)).toBeNull();
+		});
+
 		it("refuses to mint or verify without a session password", async () => {
 			const token = await service.createLinkToken(7);
 			vi.stubEnv("NUXT_SESSION_PASSWORD", "");
@@ -212,6 +223,44 @@ describe("AppleAuthService", () => {
 			vi.stubEnv("NUXT_SESSION_PASSWORD", "");
 
 			expect(await service.createPendingLinkToken(7, identity)).toBeNull();
+		});
+	});
+
+	describe("sign-in intent tokens (SEC2-1)", () => {
+		beforeEach(() => {
+			vi.stubEnv("NUXT_SESSION_PASSWORD", "a-test-session-password-32-chars!!");
+		});
+
+		it("round-trips unbound and state-bound sign-in tokens and rejects mismatches", async () => {
+			const unbound = await service.createSigninToken();
+			const bound = await service.createSigninToken("oauth-state-xyz");
+
+			expect(await service.verifySigninToken(unbound!)).toBe(true);
+			expect(await service.verifySigninToken(unbound!, "oauth-state-xyz")).toBe(false);
+			expect(await service.verifySigninToken(bound!, "oauth-state-xyz")).toBe(true);
+			expect(await service.verifySigninToken(bound!, "oauth-state-other")).toBe(false);
+			expect(await service.verifySigninToken(bound!)).toBe(false);
+		});
+
+		it("is not interchangeable with link or pending link tokens", async () => {
+			const linkToken = await service.createLinkToken(7, 300, "state-1");
+			const signinToken = await service.createSigninToken("state-1");
+
+			expect(await service.verifySigninToken(linkToken!, "state-1")).toBe(false);
+			expect(await service.verifyLinkToken(signinToken!, "state-1")).toBeNull();
+		});
+
+		it("expires after ten minutes", async () => {
+			vi.useFakeTimers();
+			try {
+				const token = await service.createSigninToken("state-1", 600);
+				expect(await service.verifySigninToken(token!, "state-1")).toBe(true);
+
+				vi.advanceTimersByTime(601_000);
+				expect(await service.verifySigninToken(token!, "state-1")).toBe(false);
+			} finally {
+				vi.useRealTimers();
+			}
 		});
 	});
 });

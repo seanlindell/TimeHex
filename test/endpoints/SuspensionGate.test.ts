@@ -57,9 +57,7 @@ const newApiKeyHandler = (await import("~~/server/api/user/newApiKey.post")).def
 const googleLinkHandler = (await import("~~/server/api/auth/googlelink.get")).default as unknown as (
 	event: unknown,
 ) => Promise<string>;
-const appleWebHandler = (await import("~~/server/api/auth/appleweb")).default as unknown as {
-	onSuccess: (event: unknown, payload: { user: unknown; payload: Record<string, unknown> }) => Promise<string>;
-};
+const appleWebHandler = (await import("~~/server/api/auth/appleweb")).appleOAuthHandlers;
 
 const appleAuthService = { createLinkToken: vi.fn() };
 const apiKeyService = { createApiKey: vi.fn() };
@@ -170,7 +168,8 @@ describe("the suspension gate on session-only endpoints", () => {
 		}
 
 		it("refuses to complete a link for an account suspended since it began", async () => {
-			vi.stubGlobal("getCookie", () => "link-token-for-7");
+			vi.stubGlobal("getCookie", (_e: unknown, name: string) => name === "apple_link" ? "link-token-for-7" : undefined);
+			readBody.mockResolvedValue({ state: "oauth-state-1" });
 			const { event, userService } = callbackEventFor(Date.now() + 60_000);
 
 			const redirect = await appleWebHandler.onSuccess(event, { user: undefined, payload: claims });
@@ -182,7 +181,8 @@ describe("the suspension gate on session-only endpoints", () => {
 		// The link itself is made by /api/auth/applelinkfinish, which checks the
 		// suspension again (test/endpoints/AuthTokens.test.ts).
 		it("hands an unsuspended account on to the finish step", async () => {
-			vi.stubGlobal("getCookie", () => "link-token-for-7");
+			vi.stubGlobal("getCookie", (_e: unknown, name: string) => name === "apple_link" ? "link-token-for-7" : undefined);
+			readBody.mockResolvedValue({ state: "oauth-state-1" });
 			const { event, userService } = callbackEventFor(null);
 
 			const redirect = await appleWebHandler.onSuccess(event, { user: undefined, payload: claims });

@@ -242,6 +242,7 @@ export class SettingsService implements ISettingsService {
         // because it is no longer theirs: they die with the change. A
         // save that keeps the address (trimmed equal) leaves them alone.
         if (emailChanging) {
+            await this.userRepository.lockUserAuthTokens(currentUser.id);
             await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
             await this.passwordResetTokenRepository.deleteTokensByUserId(currentUser.id);
             await this.accountDeletionTokenRepository.deleteTokensByUserId(currentUser.id);

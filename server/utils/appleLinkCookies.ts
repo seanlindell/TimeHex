@@ -1,14 +1,21 @@
-// The cookies of the web "link Sign in with Apple" flow, in one place so every
-// set and delete uses the same attributes (a delete whose path or SameSite
-// differs from the set does not clear the cookie in every browser).
+// The cookies of the web Sign in with Apple flows, in one place so every set
+// and delete uses the same attributes (a delete whose path or SameSite differs
+// from the set does not clear the cookie in every browser).
 //
-// 1. `apple_link` — set by /api/auth/applelink (same-site, session present),
-//    read by Apple's callback at /api/auth/appleweb. That callback is a
+// 1. `apple_link` — set by /api/auth/applelink (same-site, session present)
+//    and bound to the verified OAuth `state` on GET /api/auth/appleweb, then
+//    read by Apple's callback at POST /api/auth/appleweb. That callback is a
 //    cross-site form_post, on which a Lax cookie is never sent, so this one
-//    has to be SameSite=None (nuxt-auth-utils' own OAuth state cookie is
-//    SameSite=None for the same reason). It is kept short and path-scoped,
-//    and every callback clears it, success or not.
-// 2. `apple_link_pending` — set by the callback, carrying the account and the
+//    has to be SameSite=None (nuxt-auth-utils' own `nuxt-auth-state` cookie is
+//    SameSite=None for the same reason). It is kept short (5 minutes),
+//    path-scoped, state-bound, and cleared on every callback, error,
+//    cancellation, sign-out, or fresh sign-in start.
+// 2. `apple_signin` — positive sign-in intent set by /api/auth/applestart and
+//    bound to the OAuth `state` on GET /api/auth/appleweb for the full
+//    10-minute `nuxt-auth-state` window. Required before POST /api/auth/appleweb
+//    may enter the sign-in/signup path, so an expired or missing `apple_link`
+//    cookie can never fall through into signing in or creating an account.
+// 3. `apple_link_pending` — set by the callback, carrying the account and the
 //    verified Apple identity, read by /api/auth/applelinkfinish. That request
 //    is a top-level GET in the same browser, so this one is SameSite=Lax, and
 //    the session cookie arrives with it: the link is made only when the
@@ -23,6 +30,15 @@ export const APPLE_LINK_COOKIE_OPTIONS = {
 	path: "/api/auth/appleweb",
 } as const;
 
+export const APPLE_SIGNIN_COOKIE = "apple_signin";
+export const APPLE_SIGNIN_MAX_AGE_SECONDS = 60 * 10;
+export const APPLE_SIGNIN_COOKIE_OPTIONS = {
+	httpOnly: true,
+	secure: true,
+	sameSite: "none",
+	path: "/api/auth/appleweb",
+} as const;
+
 export const APPLE_LINK_PENDING_COOKIE = "apple_link_pending";
 export const APPLE_LINK_PENDING_MAX_AGE_SECONDS = 60 * 2;
 export const APPLE_LINK_FINISH_PATH = "/api/auth/applelinkfinish";
@@ -31,4 +47,14 @@ export const APPLE_LINK_PENDING_COOKIE_OPTIONS = {
 	secure: true,
 	sameSite: "lax",
 	path: APPLE_LINK_FINISH_PATH,
+} as const;
+
+// Matches nuxt-auth-utils' `handleState(..., { sameSite: "none" })` cookie.
+export const NUXT_AUTH_STATE_COOKIE = "nuxt-auth-state";
+export const NUXT_AUTH_STATE_MAX_AGE_SECONDS = 60 * 10;
+export const NUXT_AUTH_STATE_COOKIE_OPTIONS = {
+	httpOnly: true,
+	secure: true,
+	sameSite: "none",
+	path: "/",
 } as const;

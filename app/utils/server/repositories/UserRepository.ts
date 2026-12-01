@@ -25,6 +25,12 @@ function stillVerifiedAs(email: string | undefined) {
  * connection and never contends with this one.
  */
 const FIRST_ACCOUNT_LOCK_ID = 827364502;
+/**
+ * Namespace key for per-account auth-token serialization (paired with `userId`
+ * in two-key `pg_advisory_xact_lock`). Distinct from `DayRecordRepository`'s
+ * cache lock namespace (`1145133394`).
+ */
+const AUTH_TOKENS_LOCK_NAMESPACE = 1145133395;
 
 export class UserRepository implements IUserRepository {
 
@@ -56,6 +62,10 @@ export class UserRepository implements IUserRepository {
 
     async lockFirstAccountGate(): Promise<void> {
         await getDb().execute(sql`SELECT pg_advisory_xact_lock(${FIRST_ACCOUNT_LOCK_ID})`);
+    }
+
+    async lockUserAuthTokens(userId: number): Promise<void> {
+        await getDb().execute(sql`SELECT pg_advisory_xact_lock(${AUTH_TOKENS_LOCK_NAMESPACE}, ${userId})`);
     }
 
     async getUserByIdForUpdate(userId: number): Promise<User | null> {

@@ -74,18 +74,21 @@ describe("EmailService", () => {
 	});
 
 	describe("sendVerificationEmail", () => {
-		it("creates a 6-hour token, sends the email, and returns true", async () => {
+		it("creates an inactive 6-hour token, sends the email, activates it, and returns true", async () => {
 			const result = await service.sendVerificationEmail(7, "sean@example.com");
 
 			expect(result).toBe(true);
+			expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(7);
 			expect(tokenRepository.createToken).toHaveBeenCalledTimes(1);
 			expect(tokenRepository.createToken).toHaveBeenCalledWith({
 				user_id: 7,
 				sent_to: "sean@example.com",
 				token: "fixed-token-0000-0000-0000-000000000000",
 				expires_at: NOW_S + 60 * 60 * 6,
+				active: false,
 			});
 			expect(sendMock).toHaveBeenCalledTimes(1);
+			expect(tokenRepository.activateByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
 		it("returns false and keeps recipient details out of provider error logs", async () => {
@@ -102,7 +105,8 @@ describe("EmailService", () => {
 				code: 422,
 				requestId: null,
 			}]]);
-			// DAT-16: a link the user never received is not left live.
+			// DAT-16: a link the user never received is never activated and is cleaned up.
+			expect(tokenRepository.activateByToken).not.toHaveBeenCalled();
 			expect(tokenRepository.deleteByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
@@ -111,6 +115,7 @@ describe("EmailService", () => {
 			sendMock.mockRejectedValue(new Error("network down"));
 
 			expect(await service.sendVerificationEmail(7, "sean@example.com")).toBe(false);
+			expect(tokenRepository.activateByToken).not.toHaveBeenCalled();
 			expect(tokenRepository.deleteByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
@@ -227,13 +232,16 @@ describe("EmailService", () => {
 			const result = await service.sendAccountDeletionEmail(7);
 
 			expect(result).toBe(true);
+			expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(7);
 			expect(accountDeletionTokenRepository.createToken).toHaveBeenCalledTimes(1);
 			expect(accountDeletionTokenRepository.createToken).toHaveBeenCalledWith({
 				user_id: 7,
 				token: "fixed-token-0000-0000-0000-000000000000",
 				expires_at: NOW_S + 60 * 60,
+				active: false,
 			});
 			expect(sendMock).toHaveBeenCalledTimes(1);
+			expect(accountDeletionTokenRepository.activateByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
 		it("returns false when the user does not exist", async () => {

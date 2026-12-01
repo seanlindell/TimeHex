@@ -5,6 +5,8 @@ import {
 	APPLE_LINK_MAX_AGE_SECONDS,
 	APPLE_LINK_PENDING_COOKIE,
 	APPLE_LINK_PENDING_COOKIE_OPTIONS,
+	APPLE_SIGNIN_COOKIE,
+	APPLE_SIGNIN_COOKIE_OPTIONS,
 } from "~~/server/utils/appleLinkCookies";
 
 // Starts linking Sign in with Apple to the logged-in account from the web
@@ -33,6 +35,7 @@ export default defineEventHandler(async (event) => {
 		return sendRedirect(event, "/settings?autherror=Apple sign-in is not configured");
 	}
 
+	deleteCookie(event, APPLE_SIGNIN_COOKIE, APPLE_SIGNIN_COOKIE_OPTIONS);
 	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, APPLE_LINK_PENDING_COOKIE_OPTIONS);
 	setCookie(event, APPLE_LINK_COOKIE, linkToken, {
 		...APPLE_LINK_COOKIE_OPTIONS,

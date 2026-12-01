@@ -42,6 +42,27 @@ export class AccountStillSubscribedError extends Error {
 }
 
 /**
+ * Thrown by `deleteAccount` when a confirmation code was required for an
+ * OAuth-only account and the code is missing, invalidated (for example by an
+ * overlapping email change), or expired once the deletion locks are held.
+ */
+export class InvalidAccountDeletionTokenError extends Error {
+  constructor() {
+    super("Invalid account deletion token");
+    this.name = "InvalidAccountDeletionTokenError";
+  }
+}
+
+export type DeleteAccountOptions = {
+  /**
+   * When provided, `deleteAccount` verifies this active, unexpired confirmation
+   * code inside its transaction after acquiring the account locks and before
+   * performing any destructive writes.
+   */
+  deletionToken?: string | null;
+};
+
+/**
  * The outcome of resolving a Google identity to a local account.
  *
  * `unverified_account`: the provider's verified email matches a local account
@@ -149,7 +170,9 @@ export interface IUserService {
   /**
    * Permanently deletes the user and every row they own, in one transaction.
    * Throws `AccountStillSubscribedError` while the billing provider still
-   * bills the account (see `IBillingService.getSubscription`).
+   * bills the account (see `IBillingService.getSubscription`), or
+   * `InvalidAccountDeletionTokenError` when `options.deletionToken` is passed
+   * and no longer valid once the transaction holds the account locks.
    */
-  deleteAccount(userId: number): Promise<boolean>;
+  deleteAccount(userId: number, options?: DeleteAccountOptions): Promise<boolean>;
 }

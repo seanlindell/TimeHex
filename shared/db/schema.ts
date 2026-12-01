@@ -390,6 +390,10 @@ export const emailVerificationTokens = pgTable("email_verification_tokens", {
 	sent_to: varchar({ length: 255 }).notNull(),
 	token: varchar({ length: 255 }).notNull(),
 	expires_at: bigint({ mode: "number" }).notNull(),
+	// Tokens are inserted inactive before calling the mail provider and
+	// activated only after delivery is accepted, so a failed send whose
+	// cleanup delete also fails never leaves a redeemable token behind.
+	active: boolean().notNull().default(true),
 });
 
 export const passwordResetTokens = pgTable("password_reset_tokens", {
@@ -399,6 +403,7 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
 		.notNull(),
 	token: varchar({ length: 255 }).notNull(),
 	expires_at: bigint({ mode: "number" }).notNull(),
+	active: boolean().notNull().default(true),
 });
 
 // Emailed confirmation codes that let OAuth-only accounts (no password to
@@ -410,6 +415,7 @@ export const accountDeletionTokens = pgTable("account_deletion_tokens", {
 		.notNull(),
 	token: varchar({ length: 255 }).notNull(),
 	expires_at: bigint({ mode: "number" }).notNull(),
+	active: boolean().notNull().default(true),
 });
 
 // Storage table for rate-limiter-flexible (RateLimiterPostgres). The library
