@@ -169,6 +169,7 @@ export function mockGoalOverrideRepository(): IGoalOverrideRepository {
 		getOverrideById: vi.fn(),
 		getOverridesByGoalIdsAndDate: vi.fn().mockResolvedValue([]),
 		updateOverride: vi.fn(),
+		moveOverridesFromDate: vi.fn().mockResolvedValue(0),
 		deleteOverride: vi.fn(),
 		deleteOverridesByUserId: vi.fn(),
 	};

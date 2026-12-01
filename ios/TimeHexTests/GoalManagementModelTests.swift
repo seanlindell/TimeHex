@@ -65,6 +65,15 @@ struct ManagementModelDecodingTests {
         #expect(override.reason == "Travel day")
     }
 
+    @Test("an existing override saves on the goal version it was loaded with")
+    func overrideSavesOnLoadedVersion() {
+        // Opened from a day report that showed version 5; the goal was edited
+        // elsewhere since, which moved the override onto version 9.
+        #expect(GoalOverrideEditorView.goalIdToSave(openedWith: 5, loadedGoalId: 9) == 9)
+        // A new override has nothing loaded and uses the version it was opened for.
+        #expect(GoalOverrideEditorView.goalIdToSave(openedWith: 5, loadedGoalId: nil) == 5)
+    }
+
     @Test("a bucket delete impact decodes its entry count")
     func deleteImpactDecoding() throws {
         #expect(try decode(BucketDeleteImpact.self, from: Fixtures.bucketDeleteImpact).entryCount == 12)

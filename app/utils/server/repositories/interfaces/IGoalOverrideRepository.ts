@@ -11,6 +11,12 @@ export interface IGoalOverrideRepository {
 
     updateOverride(overrideId: number, override: Omit<GoalOverride, "id">): Promise<boolean>;
 
+    /**
+     * Moves the overrides of one goal version dated `fromDate` or later onto
+     * another, returning how many moved. Used when an edit supersedes a version.
+     */
+    moveOverridesFromDate(fromGoalId: number, toGoalId: number, fromDate: string): Promise<number>;
+
     deleteOverride(overrideId: number): Promise<boolean>;
 
     deleteOverridesByUserId(userId: number): Promise<boolean>;

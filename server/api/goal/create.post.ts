@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Goals",
 		],
 		summary: "Create a goal",
-		description: "`buckets` is a list of bucket IDs. Each entry in `goalRanges` is a GoalRangeInput.",
+		description: "`buckets` is a list of bucket IDs. Each entry in `goalRanges` is a GoalRangeInput; at most one range per `TimeType` (a second range for the same day type is rejected with `Success: false`).",
 		requestBody: {
 			required: true,
 			content: {
@@ -48,7 +48,7 @@ defineRouteMeta({
 								items: {
 									type: "integer",
 								},
-								description: "Bucket IDs you own",
+								description: "Bucket IDs you own, each at most 2147483647. A bucket listed more than once is stored once.",
 							},
 							goalRanges: {
 								type: "array",

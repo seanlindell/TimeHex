@@ -251,8 +251,10 @@ export const timeGoalBuckets = pgTable("time_goal_buckets", {
 		.notNull(),
 }, (table) => [
 	// Loaded per goal by getGoalsWithRelationsByIds on every uncached day, and
-	// joined onto the goal list.
-	index("time_goal_buckets_time_goal_id_idx").on(table.time_goal_id),
+	// joined onto the goal list. Unique: a bucket counts towards a goal once,
+	// and a repeated link summed every entry in that bucket once per link
+	// (migration 0032 removed the old repeats).
+	uniqueIndex("time_goal_buckets_time_goal_id_time_bucket_id_idx").on(table.time_goal_id, table.time_bucket_id),
 ]);
 
 export const timeGoalRanges = pgTable("time_goal_ranges", {
@@ -264,8 +266,10 @@ export const timeGoalRanges = pgTable("time_goal_ranges", {
 	maximum: bigint({ mode: "number" }),
 	time_type: goalTimeTypeEnum().notNull(),
 }, (table) => [
-	// Read by goal on every uncached day and on the goal form.
-	index("time_goal_ranges_time_goal_id_idx").on(table.time_goal_id),
+	// Read by goal on every uncached day and on the goal form. Unique: one
+	// range per day type, since `resolveGoalRange` takes the first match and a
+	// second one made the day's target depend on row order.
+	uniqueIndex("time_goal_ranges_time_goal_id_time_type_idx").on(table.time_goal_id, table.time_type),
 ]);
 
 export const timeGoalPeriods = pgTable("time_goal_periods", {
@@ -299,8 +303,10 @@ export const timeGoalOverrides = pgTable("time_goal_overrides", {
 	reason: varchar({ length: 255 }).notNull(),
 }, (table) => [
 	// Every percentage calculation asks "overrides for these goals on this
-	// date", and the cached-day read joins on the same pair.
-	index("time_goal_overrides_time_goal_id_date_idx").on(table.time_goal_id, table.date),
+	// date", and the cached-day read joins on the same pair. Unique: a second
+	// override for the same day made the cached read return the goal twice
+	// (migration 0032 removed the old repeats).
+	uniqueIndex("time_goal_overrides_time_goal_id_date_idx").on(table.time_goal_id, table.date),
 ]);
 
 // The IANA zone reference table, seeded by migration. Names are unique: they are

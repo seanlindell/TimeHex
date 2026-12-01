@@ -9,6 +9,7 @@ import {
 	mockEntryRepository,
 	mockFlowRepository,
 	mockSettingsRepository,
+	mockTimezoneService,
 	mockTransactionManager,
 } from "../helpers/mocks";
 import { buildEntryWithBucket, buildFullTimeGoal, buildGoalOverride } from "../helpers/fixtures";
@@ -45,7 +46,7 @@ describe("GoalService", () => {
 		flowRepository = mockFlowRepository();
 		settingsRepository = mockSettingsRepository();
 		transactionManager = mockTransactionManager();
-		service = new GoalService({ dayCacheService: mockDayCacheService(), goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, transactionManager });
+		service = new GoalService({ dayCacheService: mockDayCacheService(), goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, timezoneService: mockTimezoneService(), transactionManager });
 		// Bucket ownership passes by default; individual tests override to exercise rejection.
 		vi.mocked(bucketRepository.getBucketsByIds).mockImplementation(async (bucketIds: number[]) =>
 			bucketIds.map((id) => ({ id, name: "Work", code: "WRK", color: "#0f0", user_id: 7, deleted: false })));
@@ -549,6 +550,41 @@ describe("GoalService", () => {
 				end_time: null,
 			});
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
+		});
+
+		it("moves the overrides for the edit's own day and later onto the new version (COR-10)", async () => {
+			// 17:00 UTC is 13:00 in New York: the new version scores 2026-06-10
+			// and every day after, so their overrides go with it.
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 1 }));
+			vi.mocked(goalRepository.createGoal).mockResolvedValue(60);
+
+			await service.updateGoal(7, 1, goalInput);
+
+			expect(goalOverrideRepository.moveOverridesFromDate).toHaveBeenCalledWith(1, 60, "2026-06-10");
+		});
+
+		it("closes the old version and opens the new one at the same instant (COR-7)", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 1 }));
+			vi.mocked(goalRepository.createGoal).mockResolvedValue(60);
+			// The clock moves on while the old period is being closed.
+			vi.mocked(goalRepository.endGoalPeriods).mockImplementation(async () => {
+				vi.setSystemTime(new Date(NOW_MS + 1000));
+				return 1;
+			});
+
+			await service.updateGoal(7, 1, goalInput);
+
+			expect(goalRepository.endGoalPeriods).toHaveBeenCalledWith(1, NOW_S);
+			expect(goalRepository.createGoalPeriod).toHaveBeenCalledWith(expect.objectContaining({ start_time: NOW_S }));
+		});
+
+		it("moves no overrides when the edit loses to a concurrent one", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 1 }));
+			vi.mocked(goalRepository.endGoalPeriods).mockResolvedValue(0);
+
+			await service.updateGoal(7, 1, goalInput);
+
+			expect(goalOverrideRepository.moveOverridesFromDate).not.toHaveBeenCalled();
 		});
 
 		it("does not open a transaction when validation fails", async () => {
