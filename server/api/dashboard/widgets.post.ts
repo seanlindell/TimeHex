@@ -23,93 +23,174 @@ defineRouteMeta({
 								type: "array",
 								items: {
 									type: "object",
-									required: [
-										"widgetType",
-									],
-									properties: {
-										widgetType: {
-											$ref: "#/components/schemas/WidgetType",
-										},
-										config: {
-											type: [
-												"object",
-												"null",
+									oneOf: [
+										{
+											type: "object",
+											description: "Bucket Totals widget",
+											required: [
+												"widgetType",
 											],
-											description: "Omit or null for the widget's default. Config-less widgets ignore any object and store null.",
-											oneOf: [
-												{
-													type: "null",
-												},
-												{
-													type: "object",
-													description: "Config for `bucket-totals`",
-													required: [
-														"monthsAgo",
+											properties: {
+												widgetType: {
+													type: "string",
+													enum: [
+														"bucket-totals",
 													],
-													properties: {
-														monthsAgo: {
-															type: "integer",
-															minimum: 0,
-															maximum: 1200,
-															description: "Relative month offset (0 = current month, max 1200)",
-														},
-													},
 												},
-												{
-													type: "object",
-													description: "Config for `hourly-heatmap`; omitting `dateRange` or passing null normalizes to the default current-month range (`null`)",
-													properties: {
-														dateRange: {
-															type: [
-																"object",
-																"null",
+												config: {
+													type: [
+														"object",
+														"null",
+													],
+													description: "Omit or null for the current month (`monthsAgo: 0`)",
+													oneOf: [
+														{
+															type: "null",
+														},
+														{
+															type: "object",
+															required: [
+																"monthsAgo",
 															],
-															oneOf: [
-																{
-																	type: "null",
+															properties: {
+																monthsAgo: {
+																	type: "integer",
+																	minimum: 0,
+																	maximum: 1200,
+																	description: "Relative month offset (0 = current month, max 1200)",
 																},
-																{
-																	type: "object",
-																	required: [
-																		"start",
-																		"end",
+															},
+														},
+													],
+												},
+											},
+										},
+										{
+											type: "object",
+											description: "Hourly Heatmap widget",
+											required: [
+												"widgetType",
+											],
+											properties: {
+												widgetType: {
+													type: "string",
+													enum: [
+														"hourly-heatmap",
+													],
+												},
+												config: {
+													type: [
+														"object",
+														"null",
+													],
+													description: "Omit, null, or an object without `dateRange` (including legacy `monthsAgo` objects) for the default current-month range",
+													oneOf: [
+														{
+															type: "null",
+														},
+														{
+															type: "object",
+															properties: {
+																dateRange: {
+																	type: [
+																		"object",
+																		"null",
 																	],
-																	properties: {
-																		start: {
-																			$ref: "#/components/schemas/WidgetDateBound",
+																	oneOf: [
+																		{
+																			type: "null",
 																		},
-																		end: {
-																			$ref: "#/components/schemas/WidgetDateBound",
+																		{
+																			type: "object",
+																			required: [
+																				"start",
+																				"end",
+																			],
+																			properties: {
+																				start: {
+																					$ref: "#/components/schemas/WidgetDateBound",
+																				},
+																				end: {
+																					$ref: "#/components/schemas/WidgetDateBound",
+																				},
+																			},
 																		},
-																	},
+																	],
 																},
-															],
+															},
 														},
-													},
-												},
-												{
-													type: "object",
-													description: "Config for `goal-completion-today`",
-													required: [
-														"xAxisSpan",
 													],
-													properties: {
-														xAxisSpan: {
-															type: "string",
-															enum: [
-																"full-day",
-																"day-so-far",
-															],
-														},
-													},
 												},
-												{
-													type: "object",
+											},
+										},
+										{
+											type: "object",
+											description: "Goal Completion Today widget",
+											required: [
+												"widgetType",
+											],
+											properties: {
+												widgetType: {
+													type: "string",
+													enum: [
+														"goal-completion-today",
+													],
+												},
+												config: {
+													type: [
+														"object",
+														"null",
+													],
+													description: "Omit or null for `full-day`",
+													oneOf: [
+														{
+															type: "null",
+														},
+														{
+															type: "object",
+															required: [
+																"xAxisSpan",
+															],
+															properties: {
+																xAxisSpan: {
+																	type: "string",
+																	enum: [
+																		"full-day",
+																		"day-so-far",
+																	],
+																},
+															},
+														},
+													],
+												},
+											},
+										},
+										{
+											type: "object",
+											description: "Config-less widgets (any config is ignored and stored as null)",
+											required: [
+												"widgetType",
+											],
+											properties: {
+												widgetType: {
+													type: "string",
+													enum: [
+														"time-activity-today",
+														"current-flow",
+														"goals-progress",
+														"day-goal-progress",
+													],
+												},
+												config: {
+													type: [
+														"object",
+														"null",
+													],
 													description: "Ignored for config-less widgets (stored as null)",
 												},
-											],
+											},
 										},
-									},
+									],
 								},
 							},
 						},

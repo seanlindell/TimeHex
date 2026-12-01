@@ -113,14 +113,17 @@ export function formatDateRange(start: DateTime, end: DateTime): string {
 export type ParseDateRangeOptions = {
 	/**
 	 * When true (for reading already-stored rows), canonicalize unambiguous
-	 * legacy ISO-8601 date-only variants (week dates like `2026-W01-1`, ordinal
-	 * dates like `2026-001`, basic `YYYYMMDD`) into `YYYY-MM-DD`. New writes
-	 * leave this false and require `YYYY-MM-DD`.
+	 * legacy ISO-8601 date-only variants (signed six-digit year calendar dates
+	 * like `+002026-01-01` / `+0020260101`, basic `YYYYMMDD`, week dates like
+	 * `2026-W01-1`, and ordinal dates like `2026-001`) into `YYYY-MM-DD` when
+	 * they resolve to a valid 4-digit calendar date. New writes leave this false
+	 * and require `YYYY-MM-DD`.
 	 */
 	canonicalizeLegacyDates?: boolean;
 };
 
-const LEGACY_ISO_DATE_ONLY = /^(?:\d{8}|\d{4}-?W\d{2}-?[1-7]|\d{4}-?\d{3})$/;
+const LEGACY_ISO_DATE_ONLY =
+	/^(?:[+-]\d{6}(?:-\d{2}-\d{2}|\d{4})|\d{8}|\d{4}-?W\d{2}-?[1-7]|\d{4}-?\d{3})$/;
 
 function describeValue(value: unknown): string {
 	if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value == null) {

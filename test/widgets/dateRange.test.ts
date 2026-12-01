@@ -150,6 +150,46 @@ describe("parseDateRangeConfig", () => {
 			end: { kind: "fixed", date: "2026-01-31" },
 		});
 
+		expect(
+			parseDateRangeConfig(
+				{
+					start: { kind: "fixed", date: "+002026-01-01" },
+					end: { kind: "fixed", date: "+0020260131" },
+				},
+				{ canonicalizeLegacyDates: true },
+			),
+		).toEqual({
+			start: { kind: "fixed", date: "2026-01-01" },
+			end: { kind: "fixed", date: "2026-01-31" },
+		});
+
+		// Strict writes still reject signed 6-digit years, while read fallback
+		// rejects out-of-range signed years that don't format as 4-digit YYYY-MM-DD.
+		expect(() =>
+			parseDateRangeConfig({
+				start: { kind: "fixed", date: "+002026-01-01" },
+				end: { kind: "fixed", date: "2026-01-31" },
+			}),
+		).toThrow();
+		expect(() =>
+			parseDateRangeConfig(
+				{
+					start: { kind: "fixed", date: "-000001-01-01" },
+					end: { kind: "fixed", date: "2026-01-31" },
+				},
+				{ canonicalizeLegacyDates: true },
+			),
+		).toThrow();
+		expect(() =>
+			parseDateRangeConfig(
+				{
+					start: { kind: "fixed", date: "+012026-01-01" },
+					end: { kind: "fixed", date: "2026-01-31" },
+				},
+				{ canonicalizeLegacyDates: true },
+			),
+		).toThrow();
+
 		expect(() =>
 			parseDateRangeConfig(
 				{
