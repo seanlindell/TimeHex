@@ -64,4 +64,3 @@ describe("DASH-12: the switch preview names a sub-minute offset", () => {
 		},
 	);
 });
-
