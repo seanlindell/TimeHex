@@ -11,7 +11,8 @@ import type { SQL } from "drizzle-orm";
  * the coercion is what keeps callers from comparing a number to "1700000000".
  */
 let capturedWhere: SQL | undefined;
-let rows: { start: unknown; end: unknown }[] = [];
+/** What each successive select returns: the earliest end, then the earliest start. */
+let rows: { value: unknown }[][] = [];
 
 vi.mock("~~/shared/db", () => ({
 	getDb: () => ({
@@ -20,7 +21,7 @@ vi.mock("~~/shared/db", () => ({
 				where: (condition: SQL) => {
 					capturedWhere = condition;
 					void fields;
-					return Promise.resolve(rows);
+					return Promise.resolve(rows.shift() ?? [{ value: null }]);
 				},
 			}),
 		}),
@@ -46,7 +47,7 @@ describe("EntryRepository", () => {
 
 	describe("getFirstEntryTimes", () => {
 		it("scopes the aggregate to the user", async () => {
-			rows = [{ start: null, end: null }];
+			rows = [[{ value: null }]];
 
 			await repository.getFirstEntryTimes(7);
 
@@ -54,13 +55,13 @@ describe("EntryRepository", () => {
 		});
 
 		it("coerces the driver's bigint string into a number", async () => {
-			rows = [{ start: "1699990000", end: "1700000000" }];
+			rows = [[{ value: "1700000000" }], [{ value: "1699990000" }]];
 
 			expect(await repository.getFirstEntryTimes(7)).toEqual({ start: 1_699_990_000, end: 1_700_000_000 });
 		});
 
 		it("returns null for an account that has never logged an entry", async () => {
-			rows = [{ start: null, end: null }];
+			rows = [[{ value: null }]];
 
 			expect(await repository.getFirstEntryTimes(7)).toBeNull();
 		});

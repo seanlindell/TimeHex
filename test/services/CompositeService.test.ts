@@ -77,6 +77,8 @@ describe("CompositeService", () => {
 				id: 1,
 				start_time: NINE,
 				end_time: NINE + 150,
+				owned_start_time: NINE,
+				owned_end_time: NINE + 150,
 				description: "deep work",
 				time_bucket_id: 10,
 				time_bucket_name: "Work",
@@ -150,19 +152,25 @@ describe("CompositeService", () => {
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([overnight()]);
 
 			const seconds = async (date: string) => (await service.getDayComposite(7, date)).entries
-				.reduce((sum, entry) => sum + entry.end_time - entry.start_time, 0);
+				.reduce((sum, entry) => sum + entry.owned_end_time - entry.owned_start_time, 0);
 
 			expect(await seconds("2026-06-12")).toBe(onTwelfth);
 			expect(await seconds("2026-06-13")).toBe(onThirteenth);
 		});
 
-		it("clamps the entry to the day under split_time", async () => {
+		it("keeps the stored times and reports the day's part under split_time", async () => {
 			withFillType("split_time");
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([overnight()]);
 
 			const [entry] = (await service.getDayComposite(7, "2026-06-13")).entries;
 
-			expect(entry).toMatchObject({ id: 3, start_time: at("2026-06-13T00:00"), end_time: at("2026-06-13T01:00") });
+			expect(entry).toMatchObject({
+				id: 3,
+				start_time: at("2026-06-12T23:00"),
+				end_time: at("2026-06-13T01:00"),
+				owned_start_time: at("2026-06-13T00:00"),
+				owned_end_time: at("2026-06-13T01:00"),
+			});
 		});
 	});
 });

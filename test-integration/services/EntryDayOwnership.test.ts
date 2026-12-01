@@ -1,10 +1,12 @@
+import { readFile } from "node:fs/promises";
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { eq } from "drizzle-orm";
-import { db } from "~~/shared/db";
+import { eq, sql } from "drizzle-orm";
+import { db, getDb } from "~~/shared/db";
 import { timeEntries } from "~~/shared/db/schema";
 import { DateTime } from "luxon";
 import { resolve } from "../helpers/container";
-import { createBucket, createEntry, createGoal, createUser } from "../helpers/factories";
+import { createBucket, createDayRecord, createEntry, createGoal, createUser } from "../helpers/factories";
+import { query } from "../helpers/database";
 
 /**
  * The account's "Entry Day Ownership" setting (`settings.entry_fill_type`,
@@ -198,5 +200,35 @@ describe("bucket totals read one snapshot", () => {
 
 		// The state before the edit: one hour, not that hour plus the edited 14.
 		expect(totals.find((total) => total.TimeBucketId === bucketId)?.TotalDuration).toBe(HOUR);
+	});
+});
+
+/**
+ * Review pass 1, finding 1: day records cached by an earlier release scored
+ * every entry by its end, whatever the setting. Migration 0031 drops those of
+ * accounts on start_time or split_time, which then rebuild under the setting.
+ */
+describe("migration 0031", () => {
+	it("drops start/split accounts' cached days so they rebuild under the setting, and keeps end_time accounts' days", async () => {
+		const { user } = await setUp("start_time");
+		const control = await createUser({ timezone: ZONE, entryFillType: "end_time" });
+		// What the old scorer cached for the start-time account: 0 on the 14th.
+		const goalId = (await query<{ id: number }>(sql`SELECT id FROM time_goals WHERE user_id = ${user.id}`))[0]!.id;
+		await createDayRecord(user.id, { date: "2023-11-14", percentage: "0.00", goalId, duration: 0 });
+		await createDayRecord(control.id, { date: "2023-11-14", percentage: "42.00" });
+		expect((await resolve("dayRecordService").getDayRecord(user.id, day("2023-11-14"))).goalStatuses[0]?.duration).toBe(0);
+
+		const migration = await readFile("drizzle/0031_entry_ownership.sql", "utf8");
+		// Only the data statements: the index already exists. Rolled back, so
+		// no other test's cache is touched.
+		const dataStatements = migration.split("--> statement-breakpoint").slice(1);
+		await expect(resolve("transactionManager").run(async () => {
+			for (const statement of dataStatements) await getDb().execute(sql.raw(statement));
+			expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${user.id}`)).toEqual([]);
+			expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${control.id}`)).toHaveLength(1);
+			const rebuilt = await resolve("dayRecordService").getDayRecord(user.id, day("2023-11-14"));
+			expect(rebuilt.goalStatuses[0]?.duration).toBe(4 * HOUR);
+			throw new Error("rollback migration exercise");
+		})).rejects.toThrow("rollback migration exercise");
 	});
 });

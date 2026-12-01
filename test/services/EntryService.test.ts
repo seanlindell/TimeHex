@@ -209,7 +209,7 @@ describe("EntryService", () => {
 			expect(result.map((entry) => entry.Id)).toEqual(expected);
 		});
 
-		it("clamps an entry that began yesterday to the day start when the fill type is split_time", async () => {
+		it("keeps the stored start and reports today's part from the day start when the fill type is split_time", async () => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("split_time"));
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, start_time: 0, end_time: dayStart + 500, time_bucket_id: 5 }),
@@ -217,10 +217,12 @@ describe("EntryService", () => {
 
 			const result = await service.getTodayEntries(7);
 
-			expect(result[0]!.StartTime).toBe(dayStart);
+			// The stored start stays, for an edit to send back; the owned part is today's.
+			expect(result[0]!.StartTime).toBe(0);
+			expect(result[0]!.OwnedStartTime).toBe(dayStart);
 		});
 
-		it("clamps an entry running past midnight to the day end when the fill type is split_time", async () => {
+		it("keeps the stored end and reports today's part up to the day end when the fill type is split_time", async () => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("split_time"));
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, start_time: nextDayStart - 500, end_time: nextDayStart + 5000, time_bucket_id: 5 }),
@@ -230,8 +232,9 @@ describe("EntryService", () => {
 
 			// Previously only the leading edge was clamped, so tonight's entry
 			// was reported with tomorrow's end time.
-			expect(result[0]!.EndTime).toBe(nextDayStart);
-			expect(result[0]!.StartTime).toBe(nextDayStart - 500);
+			expect(result[0]!.OwnedEndTime).toBe(nextDayStart);
+			expect(result[0]!.EndTime).toBe(nextDayStart + 5000);
+			expect(result[0]!.OwnedStartTime).toBe(nextDayStart - 500);
 		});
 	});
 
@@ -269,7 +272,9 @@ describe("EntryService", () => {
 
 			const result = await service.getSummaryEntries(7, { startTime: 0, endTime: 1000, minimumDuration: 0, date: undefined as never });
 
-			expect(result.map((entry) => [entry.Id, entry.StartTime, entry.EndTime])).toEqual(expected);
+			expect(result.map((entry) => [entry.Id, entry.OwnedStartTime, entry.OwnedEndTime])).toEqual(expected);
+			// The stored times are always kept.
+			expect(result.every((entry) => entry.Id !== 3 || (entry.StartTime === 900 && entry.EndTime === 1500))).toBe(true);
 		});
 
 		it("reads every entry overlapping the range when asked to, with the same minimum duration", async () => {

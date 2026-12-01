@@ -76,3 +76,18 @@ describe("entryOwnership", () => {
 		});
 	});
 });
+
+describe("the long-entry partial index", () => {
+	// The repository bounds range reads with LONG_ENTRY_SECONDS and finds
+	// longer entries in a partial index whose predicate spells the same number.
+	// PostgreSQL proves a partial index usable only against that constant, so
+	// the two must not drift apart.
+	it("uses the same threshold in the schema, the migration and the queries", async () => {
+		const { readFile } = await import("node:fs/promises");
+		const { LONG_ENTRY_SECONDS } = await import("~~/shared/db/schema");
+		const predicate = `> ${LONG_ENTRY_SECONDS}`;
+
+		expect(await readFile("shared/db/schema.ts", "utf8")).toContain(`\${table.start_time} ${predicate}\``);
+		expect(await readFile("drizzle/0031_entry_ownership.sql", "utf8")).toContain(`"time_entries"."start_time" ${predicate};`);
+	});
+});
