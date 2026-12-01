@@ -7,6 +7,8 @@ import { expect, test } from "./support/fixtures";
 import type { CurrentFlowView } from "../shared/types/view/CurrentFlowView";
 
 test.describe("timer controls on a timer changed elsewhere", () => {
+	// The toast's title is matched exactly: its live region repeats the text
+	// with a "Notification" prefix, which a pattern would also match.
 	test("FE-2: a split the server refuses is reported, not closed silently", async ({ page, nav, api }) => {
 		const first = await api.createBucket();
 		const second = await api.createBucket();
@@ -28,7 +30,7 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 		await dialog.getByRole("button", { name: "Split" }).click();
 		expect(((await (await answer).json()) as { Success: boolean }).Success, "the server refused the split").toBe(false);
 
-		await expect(page.getByText(/couldn't split timer/i).or(dialog.getByRole("alert"))).toBeVisible();
+		await expect(page.getByText("Couldn't split timer", { exact: true }).or(dialog.getByRole("alert"))).toBeVisible();
 		await api.discardFlow(second.Id);
 	});
 
@@ -53,7 +55,7 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 		expect(current.IsRunning, "the timer started on the other device should still be running").toBe(true);
 		expect(current.TimeBucketId).toBe(second.Id);
 		// The refusal is reported, and the header catches up with what is running.
-		await expect(page.getByText(/couldn't stop timer/i)).toBeVisible();
+		await expect(page.getByText("Couldn't stop timer", { exact: true })).toBeVisible();
 		await expect(page.getByText(second.Code, { exact: true })).toBeVisible();
 		await api.discardFlow(second.Id);
 	});
@@ -80,7 +82,7 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 
 		const current = (await (await page.request.get("/api/flow/current")).json()) as CurrentFlowView;
 		expect(current.TimeBucketId).toBe(second.Id);
-		await expect(page.getByText(/couldn't switch timer/i)).toBeVisible();
+		await expect(page.getByText("Couldn't switch timer", { exact: true })).toBeVisible();
 		// Still open, now for the timer that is running, to try again.
 		await expect(dialog).toBeVisible();
 		await page.keyboard.press("Escape");
@@ -109,7 +111,7 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 		const current = (await (await page.request.get("/api/flow/current")).json()) as CurrentFlowView;
 		expect(current.TimeBucketId).toBe(second.Id);
 		expect(current.Description).toBe("Second");
-		await expect(page.getByText(/couldn't update timer/i)).toBeVisible();
+		await expect(page.getByText("Couldn't update timer", { exact: true })).toBeVisible();
 		await api.discardFlow(second.Id);
 	});
 });
