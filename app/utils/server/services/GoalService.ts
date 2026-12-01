@@ -15,6 +15,7 @@ import type { IEntryRepository } from "../repositories/interfaces/IEntryReposito
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
+import type { ITimezoneService } from "./interfaces/ITimezoneService";
 import {
     validateCatalogIdentity,
     validateGoalBuckets,
@@ -44,6 +45,7 @@ interface GoalServiceDependencies {
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
   settingsRepository: ISettingsRepository;
+  timezoneService: ITimezoneService;
   transactionManager: ITransactionManager;
 }
 
@@ -55,11 +57,12 @@ export class GoalService implements IGoalService {
     private entryRepository: IEntryRepository;
     private flowRepository: IFlowRepository;
     private settingsRepository: ISettingsRepository;
+    private timezoneService: ITimezoneService;
     private transactionManager: ITransactionManager;
 
     private dayCacheService: DayCacheService;
 
-    constructor({ dayCacheService, goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, transactionManager }: GoalServiceDependencies) {
+    constructor({ dayCacheService, goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, timezoneService, transactionManager }: GoalServiceDependencies) {
         this.dayCacheService = dayCacheService;
         this.goalRepository = goalRepository;
         this.goalOverrideRepository = goalOverrideRepository;
@@ -67,6 +70,7 @@ export class GoalService implements IGoalService {
         this.entryRepository = entryRepository;
         this.flowRepository = flowRepository;
         this.settingsRepository = settingsRepository;
+        this.timezoneService = timezoneService;
         this.transactionManager = transactionManager;
     }
 
@@ -353,6 +357,17 @@ export class GoalService implements IGoalService {
 
         const goal = validated.input;
 
+        // One instant for both sides of the edit. Reading the clock twice could
+        // close the old version at 23:59:59 and open the new one at 00:00:00,
+        // leaving neither active at the instant a day is scored (COR-7).
+        const cutover = Math.floor(Date.now() / 1000);
+
+        // A day is scored by the version active at its last second, so every
+        // day from the cutover's date on now belongs to the new version, and
+        // its overrides go with it. Earlier days keep theirs on the old one.
+        const timeline = await this.timezoneService.getTimeline(userId);
+        const firstNewVersionDate = timeline.dateAt(cutover);
+
         // Editing versions the goal, and superseded versions stay queryable for
         // historical reports — so a client holding a stale id (a form opened
         // before the goal was edited elsewhere) can still post it. Editing that
@@ -364,7 +379,7 @@ export class GoalService implements IGoalService {
         // serializes on the same row — closes nothing and writes nothing. A read
         // beforehand could not do this; both racers would pass it.
         const versioned = await this.transactionManager.run(async () => {
-            const closedPeriods = await this.goalRepository.endGoalPeriods(existingGoal.id, Math.floor(Date.now() / 1000));
+            const closedPeriods = await this.goalRepository.endGoalPeriods(existingGoal.id, cutover);
             if (closedPeriods === 0) return false;
 
             const newGoalId = await this.goalRepository.createGoal({
@@ -390,9 +405,11 @@ export class GoalService implements IGoalService {
             await this.goalRepository.createGoalPeriod({
                 time_goal_id: newGoalId,
                 user_id: userId,
-                start_time: Math.floor(Date.now() / 1000),
+                start_time: cutover,
                 end_time: null,
             });
+
+            await this.goalOverrideRepository.moveOverridesFromDate(existingGoal.id, newGoalId, firstNewVersionDate);
 
             return true;
         });

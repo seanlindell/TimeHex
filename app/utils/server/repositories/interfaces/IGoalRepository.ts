@@ -45,6 +45,9 @@ export interface IGoalRepository {
     /** Ids of the user's goals whose period contains `timestamp`. */
     getActiveGoalIdsAt(userId: number, timestamp: number): Promise<number[]>;
 
+    /** Every goal period the user has, open and closed: the material `goalVersionAt` rebuilds a goal's versions from. */
+    getGoalPeriodsByUserId(userId: number): Promise<GoalPeriod[]>;
+
     /** Full goals (with ranges, buckets, and periods) for the given goal ids. */
     getGoalsWithRelationsByIds(goalIds: number[]): Promise<fullTimeGoalType[]>;
 

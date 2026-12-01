@@ -61,10 +61,13 @@ describe("goal overrides survive a goal edit (TST-2)", () => {
 		expect(goalStatuses[0]!.min).toBe(0);
 		expect(goalStatuses[0]!.overrideReason).toBe("Vacation");
 
-		// The override row itself is still there, on the superseded version.
+		// The explorer's version asserted that the row stayed on the superseded
+		// version, which is how the bug happened. The edit now carries it over:
+		// tomorrow is scored by the new version, so the override lives there.
+		const [current] = await goalService.getActiveGoals(user.id);
 		const rows = await query<{ time_goal_id: number }>(
-			sql`SELECT time_goal_id FROM time_goal_overrides WHERE date = ${tomorrow.toISODate()!} AND reason = 'Vacation' AND time_goal_id = ${original!.Id}`,
+			sql`SELECT time_goal_id FROM time_goal_overrides WHERE date = ${tomorrow.toISODate()!} AND reason = 'Vacation'`,
 		);
-		expect(rows).toHaveLength(1);
+		expect(rows).toEqual([{ time_goal_id: current!.Id }]);
 	});
 });

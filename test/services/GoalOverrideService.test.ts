@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { DateTime } from "luxon";
 import { GoalOverrideService } from "~~/app/utils/server/services/GoalOverrideService";
 import {
 	mockGoalOverrideRepository,
@@ -32,7 +33,12 @@ describe("GoalOverrideService", () => {
 		settingsRepository = mockSettingsRepository();
 		dayRecordRepository = mockDayRecordRepository();
 		const dayCacheService = new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService: mockTimezoneService() });
-		service = new GoalOverrideService({ dayCacheService, goalOverrideRepository, goalRepository });
+		service = new GoalOverrideService({ dayCacheService, goalOverrideRepository, goalRepository, timezoneService: mockTimezoneService() });
+
+		// Goal 1 has been active since the epoch, so every date resolves to it.
+		vi.mocked(goalRepository.getGoalPeriodsByUserId).mockResolvedValue([
+			{ id: 1, time_goal_id: 1, user_id: 7, start_time: 0, end_time: null },
+		]);
 
 		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 	});
@@ -133,6 +139,54 @@ describe("GoalOverrideService", () => {
 
 			expect(result.success).toBe(false);
 			expect(result.error).toContain("already exists");
+			expect(goalOverrideRepository.createOverride).not.toHaveBeenCalled();
+		});
+
+		describe("on a goal that has been edited", () => {
+			// Goal 1 was edited at the start of 2026-06-01 (New York), which made
+			// goal 2 its current version.
+			const edit = DateTime.fromISO("2026-06-01T09:00", { zone: ZONE }).toSeconds();
+
+			beforeEach(() => {
+				vi.mocked(goalRepository.getGoalPeriodsByUserId).mockResolvedValue([
+					{ id: 1, time_goal_id: 1, user_id: 7, start_time: 0, end_time: edit },
+					{ id: 2, time_goal_id: 2, user_id: 7, start_time: edit, end_time: null },
+				]);
+			});
+
+			it("stores an override for a day before the edit on the version that scored it (COR2-4)", async () => {
+				vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 2 }));
+
+				await service.createOverride(7, { ...input, timeGoalId: 2, date: "2026-05-31" });
+
+				expect(goalOverrideRepository.createOverride).toHaveBeenCalledWith(expect.objectContaining({ time_goal_id: 1 }));
+			});
+
+			it("stores an override for the edit's own day, and later, on the new version", async () => {
+				await service.createOverride(7, { ...input, timeGoalId: 1, date: "2026-06-01" });
+				await service.createOverride(7, { ...input, timeGoalId: 1, date: "2026-06-10" });
+
+				expect(goalOverrideRepository.createOverride).toHaveBeenNthCalledWith(1, expect.objectContaining({ time_goal_id: 2 }));
+				expect(goalOverrideRepository.createOverride).toHaveBeenNthCalledWith(2, expect.objectContaining({ time_goal_id: 2 }));
+			});
+
+			it("checks for an existing override on the version it resolved to", async () => {
+				vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 2 }));
+
+				await service.createOverride(7, { ...input, timeGoalId: 2, date: "2026-05-31" });
+
+				expect(goalOverrideRepository.getOverridesByGoalIdsAndDate).toHaveBeenCalledWith([1], "2026-05-31");
+			});
+		});
+
+		it("refuses a day on which no version of the goal was active", async () => {
+			vi.mocked(goalRepository.getGoalPeriodsByUserId).mockResolvedValue([
+				{ id: 1, time_goal_id: 1, user_id: 7, start_time: DateTime.fromISO("2026-06-01", { zone: ZONE }).toSeconds(), end_time: null },
+			]);
+
+			const result = await service.createOverride(7, { ...input, date: "2026-05-20" });
+
+			expect(result).toEqual({ success: false, error: "This goal was not active on that day." });
 			expect(goalOverrideRepository.createOverride).not.toHaveBeenCalled();
 		});
 	});

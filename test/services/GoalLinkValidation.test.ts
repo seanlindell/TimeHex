@@ -9,6 +9,7 @@ import {
 	mockGoalOverrideRepository,
 	mockGoalRepository,
 	mockSettingsRepository,
+	mockTimezoneService,
 	mockTransactionManager,
 } from "../helpers/mocks";
 
@@ -34,6 +35,7 @@ describe("Service-layer API contract and input validation findings", () => {
 			entryRepository: mockEntryRepository(),
 			flowRepository: mockFlowRepository(),
 			settingsRepository: mockSettingsRepository(),
+			timezoneService: mockTimezoneService(),
 			transactionManager: mockTransactionManager(),
 		});
 

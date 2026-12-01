@@ -5,12 +5,14 @@ import type { GoalOverride as RepositoryGoalOverride } from "~~/shared/types/rep
 import type { IGoalOverrideService, GoalOverrideInput, GoalOverrideResult } from "./interfaces/IGoalOverrideService";
 import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
+import type { ITimezoneService } from "./interfaces/ITimezoneService";
+import goalVersionAt from "../goalVersionAt";
 
 interface GoalOverrideServiceDependencies {
   dayCacheService: DayCacheService;
   goalOverrideRepository: IGoalOverrideRepository;
   goalRepository: IGoalRepository;
-
+  timezoneService: ITimezoneService;
 }
 
 export class GoalOverrideService implements IGoalOverrideService {
@@ -18,12 +20,15 @@ export class GoalOverrideService implements IGoalOverrideService {
     private goalOverrideRepository: IGoalOverrideRepository;
     private goalRepository: IGoalRepository;
 
+    private timezoneService: ITimezoneService;
+
     private dayCacheService: DayCacheService;
 
-    constructor({ dayCacheService, goalOverrideRepository, goalRepository }: GoalOverrideServiceDependencies) {
+    constructor({ dayCacheService, goalOverrideRepository, goalRepository, timezoneService }: GoalOverrideServiceDependencies) {
         this.dayCacheService = dayCacheService;
         this.goalOverrideRepository = goalOverrideRepository;
         this.goalRepository = goalRepository;
+        this.timezoneService = timezoneService;
     }
 
     private toServiceModel(override: RepositoryGoalOverride): GoalOverride {
@@ -48,18 +53,41 @@ export class GoalOverrideService implements IGoalOverrideService {
         return override;
     }
 
-    private async validateInput(userId: number, input: GoalOverrideInput): Promise<string | null> {
-        if (!DateTime.fromISO(input.date).isValid) return "Invalid date.";
-        if (input.reason.trim().length === 0) return "A reason is required.";
-        if (input.minimum != null && input.minimum < 0) return "Minimum must not be negative.";
-        if (input.maximum != null && input.maximum < 0) return "Maximum must not be negative.";
+    /**
+     * Checks the input and finds the goal version the override belongs on.
+     *
+     * Editing a goal versions it, and a day is scored by the version active at
+     * the day's last second (`PercentageService`, through `DayRecordService`).
+     * An override stored on any other version is never read. The caller names
+     * whichever version it has — the override page lists only the current
+     * ones, the day summary the one that scored that day — so the override is
+     * stored on the version of the same goal that is active on its date
+     * (COR2-4). An edit moves the overrides for its own day and later onto
+     * the new version (`GoalService.updateGoal`), which keeps that true.
+     */
+    private async validateInput(
+        userId: number,
+        input: GoalOverrideInput,
+    ): Promise<{ goalId: number; error: null } | { goalId: null; error: string }> {
+        const invalid = (error: string) => ({ goalId: null, error });
+
+        if (!DateTime.fromISO(input.date).isValid) return invalid("Invalid date.");
+        if (input.reason.trim().length === 0) return invalid("A reason is required.");
+        if (input.minimum != null && input.minimum < 0) return invalid("Minimum must not be negative.");
+        if (input.maximum != null && input.maximum < 0) return invalid("Maximum must not be negative.");
         if (input.minimum != null && input.maximum != null && input.minimum > input.maximum)
-            return "Minimum must not exceed maximum.";
+            return invalid("Minimum must not exceed maximum.");
 
         const goal = await this.goalRepository.getGoalByIdUnscoped(input.timeGoalId);
-        if (goal == null || goal.user_id !== userId) return "Goal not found.";
+        if (goal == null || goal.user_id !== userId) return invalid("Goal not found.");
 
-        return null;
+        const timeline = await this.timezoneService.getTimeline(userId);
+        const scoredAt = timeline.bounds(input.date).nextDayStart - 1;
+        const periods = await this.goalRepository.getGoalPeriodsByUserId(userId);
+        const goalId = goalVersionAt(periods, goal.id, scoredAt);
+        if (goalId == null) return invalid("This goal was not active on that day.");
+
+        return { goalId, error: null };
     }
 
     async getOverrideById(overrideId: number, userId: number): Promise<GoalOverride | null> {
@@ -72,15 +100,15 @@ export class GoalOverrideService implements IGoalOverrideService {
     }
 
     private async createOverrideLocked(userId: number, input: GoalOverrideInput): Promise<GoalOverrideResult> {
-        const validationError = await this.validateInput(userId, input);
-        if (validationError != null) return { success: false, error: validationError };
+        const validated = await this.validateInput(userId, input);
+        if (validated.goalId == null) return { success: false, error: validated.error };
 
-        const existing = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate([input.timeGoalId], input.date);
+        const existing = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate([validated.goalId], input.date);
         if (existing.length > 0)
             return { success: false, error: "An override already exists for this goal on this day." };
 
         await this.goalOverrideRepository.createOverride({
-            time_goal_id: input.timeGoalId,
+            time_goal_id: validated.goalId,
             date: input.date,
             minimum: input.minimum,
             maximum: input.maximum,
@@ -98,15 +126,15 @@ export class GoalOverrideService implements IGoalOverrideService {
         const override = await this.getOwnedOverride(overrideId, userId);
         if (override == null) return { success: false, error: "Override not found." };
 
-        const validationError = await this.validateInput(userId, input);
-        if (validationError != null) return { success: false, error: validationError };
+        const validated = await this.validateInput(userId, input);
+        if (validated.goalId == null) return { success: false, error: validated.error };
 
-        const existing = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate([input.timeGoalId], input.date);
+        const existing = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate([validated.goalId], input.date);
         if (existing.some((other) => other.id !== overrideId))
             return { success: false, error: "An override already exists for this goal on this day." };
 
         await this.goalOverrideRepository.updateOverride(overrideId, {
-            time_goal_id: input.timeGoalId,
+            time_goal_id: validated.goalId,
             date: input.date,
             minimum: input.minimum,
             maximum: input.maximum,

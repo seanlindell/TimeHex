@@ -162,6 +162,13 @@ export class GoalRepository implements IGoalRepository {
         return rows.map((row) => row.id);
     }
 
+    async getGoalPeriodsByUserId(userId: number): Promise<GoalPeriod[]> {
+        return await getDb()
+            .select()
+            .from(timeGoalPeriods)
+            .where(eq(timeGoalPeriods.user_id, userId));
+    }
+
     async deleteGoalRangesByUserId(userId: number): Promise<boolean> {
         await getDb()
             .delete(timeGoalRanges)
