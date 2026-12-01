@@ -242,7 +242,6 @@ describe("EntryService", () => {
 		it("returns mapped entries with an explicit range and no running flow", async () => {
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, start_time: 10, end_time: 70, time_bucket_id: 5 }),
-				buildEntryWithBucket({ id: 2, start_time: 100, end_time: 120, time_bucket_id: 5 }),
 			]);
 
 			const result = await service.getSummaryEntries(7, {
@@ -252,9 +251,9 @@ describe("EntryService", () => {
 				date: "2026-06-10",
 			});
 
-			// 20 seconds is not longer than 30.
 			expect(result.map((entry) => entry.Id)).toEqual([1]);
-			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 0, 1000);
+			// The "longer than" rule runs in SQL, on the whole entry.
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 0, 1000, 30);
 		});
 
 		// Without `overlapping`, the range lists what it owns under the
@@ -280,7 +279,6 @@ describe("EntryService", () => {
 		it("reads every entry overlapping the range when asked to, with the same minimum duration", async () => {
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, start_time: 10, end_time: 70, time_bucket_id: 5 }),
-				buildEntryWithBucket({ id: 2, start_time: 100, end_time: 120, time_bucket_id: 5 }),
 				buildEntryWithBucket({ id: 3, start_time: 900, end_time: 1500, time_bucket_id: 5 }),
 			]);
 
@@ -292,9 +290,10 @@ describe("EntryService", () => {
 				overlapping: true,
 			});
 
-			// 20 seconds is not longer than 30; one running on past the range is kept.
+			// One running on past the range is kept, unclipped.
 			expect(result.map((entry) => entry.Id)).toEqual([1, 3]);
-			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 0, 1000);
+			expect(result[1]!.OwnedEndTime).toBe(1500);
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 0, 1000, 30);
 		});
 
 		it("finds no overlap in an empty or reversed range, as the query string gives it", async () => {
@@ -313,7 +312,7 @@ describe("EntryService", () => {
 			// "999" < "1000" is false as text: the bounds are compared as numbers.
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 			await service.getSummaryEntries(7, { startTime: "999" as never, endTime: "1000" as never, minimumDuration: 0, date: undefined as never, overlapping: true });
-			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 999, 1000);
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 999, 1000, 0);
 		});
 
 		it("returns an empty list for today when no entries have been logged", async () => {

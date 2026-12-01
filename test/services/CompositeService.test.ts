@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { CompositeService } from "~~/app/utils/server/services/CompositeService";
-import { mockPercentageService, mockSettingsRepository, mockEntryRepository } from "../helpers/mocks";
+import { mockPercentageService, mockSettingsRepository, mockEntryRepository, mockTransactionManager } from "../helpers/mocks";
 import { buildEntryWithBucket } from "../helpers/fixtures";
 import type { IPercentageService, CalculatedDayPercentage } from "~~/app/utils/server/services/interfaces/IPercentageService";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
@@ -46,7 +46,7 @@ describe("CompositeService", () => {
 		percentageService = mockPercentageService();
 		settingsRepository = mockSettingsRepository();
 		entryRepository = mockEntryRepository();
-		service = new CompositeService({ percentageService, settingsRepository, entryRepository });
+		service = new CompositeService({ percentageService, settingsRepository, entryRepository, transactionManager: mockTransactionManager() });
 
 		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 		vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);

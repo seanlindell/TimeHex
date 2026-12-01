@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { db, getDb } from "~~/shared/db";
-import { timeEntries } from "~~/shared/db/schema";
+import { settings, timeEntries } from "~~/shared/db/schema";
 import { DateTime } from "luxon";
 import { resolve } from "../helpers/container";
 import { createBucket, createDayRecord, createEntry, createGoal, createUser } from "../helpers/factories";
@@ -200,6 +200,34 @@ describe("bucket totals read one snapshot", () => {
 
 		// The state before the edit: one hour, not that hour plus the edited 14.
 		expect(totals.find((total) => total.TimeBucketId === bucketId)?.TotalDuration).toBe(HOUR);
+	});
+});
+
+/**
+ * Review pass 2, finding 2: the day composite reads the setting and the
+ * entries for its entry list, and the scorer reads them again. A settings
+ * save committing between the two must not answer one day under two rules.
+ */
+describe("the day composite reads one snapshot", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it("lists and scores the day under the same setting when it changes mid-request", async () => {
+		const { user } = await setUp("start_time");
+		const repository = resolve("entryRepository");
+		const readOverlap = repository.getEntriesWithBucketOverlappingRange.bind(repository);
+		vi.spyOn(repository, "getEntriesWithBucketOverlappingRange").mockImplementationOnce(async (...args) => {
+			const entries = await readOverlap(...args);
+			// Another request's settings save, on its own connection.
+			await db.update(settings).set({ entry_fill_type: "split_time" }).where(eq(settings.user_id, user.id));
+			return entries;
+		});
+
+		const composite = await resolve("compositeService").getDayComposite(user.id, "2023-11-15");
+
+		// start_time throughout: the 22:00-02:00 entry belongs to the 14th, so
+		// the 15th lists none of it and scores none of it.
+		expect(composite.entries).toEqual([]);
+		expect(composite.goalStatuses[0]?.duration).toBe(0);
 	});
 });
 

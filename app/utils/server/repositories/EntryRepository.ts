@@ -73,6 +73,7 @@ export class EntryRepository implements IEntryRepository {
         userId: number,
         startTime: number,
         endTime: number,
+        longerThan: number = 0,
     ): Promise<EntryWithBucket[]> {
         return await getDb()
             .select(entryWithBucketColumns)
@@ -82,6 +83,9 @@ export class EntryRepository implements IEntryRepository {
                 and(
                     eq(timeEntries.user_id, userId),
                     overlapping(startTime, endTime),
+                    // Every entry is longer than 0 (a check constraint), so
+                    // the default leaves the condition out.
+                    longerThan > 0 ? gt(sql`${timeEntries.end_time} - ${timeEntries.start_time}`, longerThan) : undefined,
                 ),
             )
             .orderBy(asc(timeEntries.start_time));

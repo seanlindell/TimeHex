@@ -98,7 +98,7 @@ final class TrackingStore {
     /// Everything tracked today, including the time the running flow has
     /// accumulated so far.
     func trackedToday(asOf now: Date = Date()) -> TimeInterval {
-        entries.reduce(0) { $0 + $1.duration } + (flow.elapsed(asOf: now).map { max($0, 0) } ?? 0)
+        entries.reduce(0) { $0 + $1.ownedDuration } + (flow.elapsed(asOf: now).map { max($0, 0) } ?? 0)
     }
 
     /// End of the most recent entry today, which is the sensible default start

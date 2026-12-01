@@ -168,8 +168,7 @@ export class EntryService implements IEntryService {
 
         // The same "longer than" rule both ways, on the entry's whole length.
         const minimumDuration = Number(input.minimumDuration ?? 0) || 0;
-        const overlapping = (await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, range.start, range.end))
-            .filter((entry) => entry.end_time - entry.start_time > minimumDuration);
+        const overlapping = await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, range.start, range.end, minimumDuration);
         // Without `overlapping`, the entries the range owns under the
         // account's "Entry Day Ownership" setting, as the day views list them.
         const owned = input.overlapping === true

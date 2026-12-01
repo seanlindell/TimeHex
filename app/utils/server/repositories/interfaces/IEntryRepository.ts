@@ -36,12 +36,14 @@ export interface IEntryRepository {
     /**
      * Entries overlapping `[startTime, endTime)`: `end_time > startTime` and
      * `start_time < endTime`. A superset of what any "Entry Day Ownership"
-     * mode files under the range (`services/entryOwnership.ts`).
+     * mode files under the range (`services/entryOwnership.ts`). With
+     * `longerThan`, only entries whose whole length exceeds it.
      */
     getEntriesWithBucketOverlappingRange(
         userId: number,
         startTime: number,
         endTime: number,
+        longerThan?: number,
     ): Promise<EntryWithBucket[]>;
 
     searchEntriesWithBucket(userId: number, filters: EntrySearchFilters): Promise<EntryWithBucket[]>;

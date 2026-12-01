@@ -21,6 +21,15 @@ nonisolated struct Entry: Decodable, Identifiable, Hashable, Sendable {
     /// `DateTime.now().toSeconds()` end time), but other endpoints still compute seconds
     /// with Luxon, and decoding a fractional value into `Int` throws.
     let endTime: Double
+    /// Epoch seconds. The part of the entry the requested day counts under the
+    /// account's Entry Day Ownership setting — clamped to the day under
+    /// `split_time`. Servers before that setting applied everywhere don't send
+    /// it (their `/api/entry/today` clamped `StartTime`/`EndTime` instead), so
+    /// it falls back to the stored time. Display and day totals only: an edit
+    /// or a split always works from `startTime`/`endTime`.
+    let ownedStartTime: Double
+    /// Epoch seconds. See `ownedStartTime`.
+    let ownedEndTime: Double
     let description: String?
     let timeBucketId: Int?
     let timeBucketName: String?
@@ -32,12 +41,29 @@ nonisolated struct Entry: Decodable, Identifiable, Hashable, Sendable {
         case id = "Id"
         case startTime = "StartTime"
         case endTime = "EndTime"
+        case ownedStartTime = "OwnedStartTime"
+        case ownedEndTime = "OwnedEndTime"
         case description = "Description"
         case timeBucketId = "TimeBucketId"
         case timeBucketName = "TimeBucketName"
         case timeBucketCode = "TimeBucketCode"
         case timeBucketColor = "TimeBucketColor"
         case tags = "Tags"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        startTime = try container.decode(Double.self, forKey: .startTime)
+        endTime = try container.decode(Double.self, forKey: .endTime)
+        ownedStartTime = try container.decodeIfPresent(Double.self, forKey: .ownedStartTime) ?? startTime
+        ownedEndTime = try container.decodeIfPresent(Double.self, forKey: .ownedEndTime) ?? endTime
+        description = try container.decodeIfPresent(String.self, forKey: .description)
+        timeBucketId = try container.decodeIfPresent(Int.self, forKey: .timeBucketId)
+        timeBucketName = try container.decodeIfPresent(String.self, forKey: .timeBucketName)
+        timeBucketCode = try container.decodeIfPresent(String.self, forKey: .timeBucketCode)
+        timeBucketColor = try container.decodeIfPresent(String.self, forKey: .timeBucketColor)
+        tags = try container.decode([EntryTag].self, forKey: .tags)
     }
 
     var startDate: Date {
@@ -48,8 +74,21 @@ nonisolated struct Entry: Decodable, Identifiable, Hashable, Sendable {
         Epoch.date(seconds: endTime)
     }
 
-    /// Length of the entry in seconds.
+    /// Length of the stored entry in seconds — what a split divides.
     var duration: TimeInterval {
         endTime - startTime
+    }
+
+    var ownedStartDate: Date {
+        Epoch.date(seconds: ownedStartTime)
+    }
+
+    var ownedEndDate: Date {
+        Epoch.date(seconds: ownedEndTime)
+    }
+
+    /// Seconds the requested day counts — what a day's list shows and totals.
+    var ownedDuration: TimeInterval {
+        ownedEndTime - ownedStartTime
     }
 }

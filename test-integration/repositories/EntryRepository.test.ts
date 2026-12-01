@@ -91,6 +91,37 @@ describe("EntryRepository", () => {
 		});
 	});
 
+	// Review pass 2, finding 4. These rows end more than LONG_ENTRY_SECONDS
+	// after the range (and after the first-ending entry), so only the long-
+	// entry branch of each query, through the partial index, can return them.
+	describe("entries longer than a day", () => {
+		const DAY = 24 * HOUR;
+
+		it("finds an entry spanning the range from far either side, once, in the overlap and crossing reads", async () => {
+			const spanner = await createUser();
+			const spannerBucket = await createBucket(spanner.id);
+			const spanning = await createEntry(spanner.id, { bucketId: spannerBucket, startTime: DAY_START - 3 * DAY, endTime: DAY_END + 3 * DAY });
+			const inside = await createEntry(spanner.id, { bucketId: spannerBucket, startTime: DAY_START + HOUR, endTime: DAY_START + 2 * HOUR });
+
+			const overlapping = (await repository.getEntriesWithBucketOverlappingRange(spanner.id, DAY_START, DAY_END)).map((entry) => entry.id);
+			const crossing = (await repository.getEntriesWithBucketCrossingRange(spanner.id, DAY_START, DAY_END)).map((entry) => entry.id);
+			const within = await repository.getBucketTotalsWithinRange(spanner.id, DAY_START, DAY_END);
+
+			expect(overlapping).toEqual([spanning, inside]);
+			expect(crossing).toEqual([spanning]);
+			expect(within[0]!.totalDuration).toBe(HOUR);
+		});
+
+		it("takes the earliest start from a long entry ending well after the first-ending one", async () => {
+			const early = await createUser();
+			const earlyBucket = await createBucket(early.id);
+			await createEntry(early.id, { bucketId: earlyBucket, startTime: DAY_START, endTime: DAY_START + HOUR });
+			await createEntry(early.id, { bucketId: earlyBucket, startTime: DAY_START - 10 * DAY, endTime: DAY_START + 5 * DAY });
+
+			expect(await repository.getFirstEntryTimes(early.id)).toEqual({ start: DAY_START - 10 * DAY, end: DAY_START + HOUR });
+		});
+	});
+
 	describe("bigint columns", () => {
 		it("returns the earliest start and end times as numbers, not the strings the driver produces", async () => {
 			const scoped = await createUser();
