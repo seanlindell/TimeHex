@@ -62,6 +62,8 @@
 import { CalendarDate } from "@internationalized/date";
 import { DateTime } from "luxon";
 import type { Goal } from "~~/shared/types/service/Goal";
+import type { dayRecordType } from "~~/shared/types/dayRecord.interface";
+import isIsoDate from "~~/shared/utils/isIsoDate";
 import type { GoalOverride } from "~~/shared/types/service/GoalOverride";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
@@ -179,17 +181,48 @@ async function deleteOverride() {
 	}
 }
 
-onMounted(() => run(async () => {
-	const activeGoals = await $fetch<Goal[]>("/api/goal/all");
-	goalOptions.value = activeGoals.map((goal) => ({ Id: goal.Id, Name: goal.Name }));
+/**
+ * The goals an override for `date` can apply to.
+ *
+ * Editing a goal versions it, and the server accepts an override only on the
+ * version that scored its day, so a past day offers the versions its record
+ * lists, which may be older than the current goals (an edit may even have
+ * changed their code). A day with nothing scored yet (today before any goal
+ * counts, or a future day) offers the current goals, which are the ones that
+ * will score it.
+ */
+async function goalsForDate(date: string): Promise<{ Id: number; Name: string }[]> {
+	const record = isIsoDate(date) ? await $fetch<dayRecordType | null>(`/api/record/${date}`) : null;
+	const scored = (record?.goalStatuses ?? []).flatMap((status) =>
+		status.goalId == null ? [] : [{ Id: status.goalId, Name: status.name ?? status.code ?? `Goal ${status.goalId}` }]);
+	if (scored.length > 0) return scored;
 
+	const activeGoals = await $fetch<Goal[]>("/api/goal/all");
+	return activeGoals.map((goal) => ({ Id: goal.Id, Name: goal.Name }));
+}
+
+// Picking another date can change which versions are on offer; a selection
+// that is not among them would only be refused on save.
+const optionsReady = ref(false);
+watch(() => formState.date, async (date) => {
+	if (!optionsReady.value) return;
+	const options = await run(() => goalsForDate(date), { errorTitle: "Couldn't load goals" });
+	if (options == null || date !== formState.date) return;
+	goalOptions.value = options;
+	if (!options.some((goal) => goal.Id === formState.timeGoalId)) formState.timeGoalId = undefined;
+});
+
+onMounted(() => run(async () => {
 	if (!route.params.id) {
 		// Prefilled by the Day Summary gear icon; both fall back to sane defaults.
 		const goalIdParam = Number(route.query.goalId);
 		if (goalIdParam > 0) formState.timeGoalId = goalIdParam;
 
 		const dateParam = route.query.date?.toString() ?? "";
-		formState.date = DateTime.fromISO(dateParam).isValid ? dateParam : (DateTime.now().toISODate() ?? "");
+		formState.date = isIsoDate(dateParam) ? dateParam : (DateTime.now().toISODate() ?? "");
+		goalOptions.value = await goalsForDate(formState.date);
+		if (!goalOptions.value.some((goal) => goal.Id === formState.timeGoalId)) formState.timeGoalId = undefined;
+		optionsReady.value = true;
 		return;
 	}
 
@@ -205,6 +238,7 @@ onMounted(() => run(async () => {
 	formState.minimum = currentOverride.Minimum;
 	formState.maximum = currentOverride.Maximum;
 	formState.reason = currentOverride.Reason;
+	goalOptions.value = await goalsForDate(formState.date);
 
 	// The override may point at a goal version that is no longer active (goal
 	// edits create a new goal id), so make sure it still appears as an option.
@@ -214,6 +248,7 @@ onMounted(() => run(async () => {
 			goalOptions.value.push({ Id: overrideGoal.Id, Name: overrideGoal.Name });
 		}
 	}
+	optionsReady.value = true;
 }, { pending: loading, errorTitle: "Couldn't load goal override" }));
 </script>
 

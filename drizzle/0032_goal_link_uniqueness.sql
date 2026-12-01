@@ -25,13 +25,25 @@
 -- cache was computed from the repeated rows, and `day_records` is recomputed
 -- only when a day's row is missing.
 --
--- The tables are locked first, for the whole migration (it runs in one
--- transaction), so an instance still on the previous release cannot write a
--- new repeat between the clean-up and the index build, which would fail the
--- build and stop this release from starting, or write a cached day computed
--- from repeats after the cache was cleared.
-LOCK TABLE "time_goal_buckets", "time_goal_ranges", "time_goal_overrides", "day_records", "day_record_goal_instances"
-	IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
+-- The three goal tables are locked first, in this order, for the rest of the
+-- migration (it runs in one transaction), so an instance still on the previous
+-- release cannot write a new repeat between the clean-up and the index build,
+-- which would fail the build and stop this release from starting. SHARE ROW
+-- EXCLUSIVE blocks writes and lets reads through, so an old instance's day
+-- reads are not stalled and cannot deadlock against this lock; the cache
+-- tables are not locked at all. A lock that cannot be had within 15 seconds
+-- fails the boot with a message rather than waiting indefinitely; the final
+-- index swap also needs a brief exclusive lock under the same limit.
+--
+-- An old instance can still publish a cached day computed from repeats after
+-- this commits. Stop instances of the previous release before this one starts.
+SELECT set_config('lock_timeout', '15s', true);--> statement-breakpoint
+DO $$
+BEGIN
+	LOCK TABLE "time_goal_buckets", "time_goal_ranges", "time_goal_overrides" IN SHARE ROW EXCLUSIVE MODE;
+EXCEPTION WHEN lock_not_available THEN
+	RAISE EXCEPTION 'Migration 0028 could not lock the goal tables within 15 seconds. Stop instances of the previous release, then start this one again.';
+END $$;--> statement-breakpoint
 DO $$
 DECLARE
 	"links" bigint;
@@ -119,4 +131,5 @@ DROP INDEX "time_goal_ranges_time_goal_id_idx";--> statement-breakpoint
 DROP INDEX "time_goal_overrides_time_goal_id_date_idx";--> statement-breakpoint
 CREATE UNIQUE INDEX "time_goal_buckets_time_goal_id_time_bucket_id_idx" ON "time_goal_buckets" USING btree ("time_goal_id","time_bucket_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "time_goal_ranges_time_goal_id_time_type_idx" ON "time_goal_ranges" USING btree ("time_goal_id","time_type");--> statement-breakpoint
-CREATE UNIQUE INDEX "time_goal_overrides_time_goal_id_date_idx" ON "time_goal_overrides" USING btree ("time_goal_id","date");
+CREATE UNIQUE INDEX "time_goal_overrides_time_goal_id_date_idx" ON "time_goal_overrides" USING btree ("time_goal_id","date");--> statement-breakpoint
+SET LOCAL lock_timeout TO DEFAULT;

@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Goal Overrides",
 		],
 		summary: "Create a goal override",
-		description: "Fails if an override already exists for the goal on that day. On failure, `ResponseObject` holds a user-facing reason. The affected day's cached record is refreshed.\n\nThe override is stored on the version of the goal that scores `date`: editing a goal creates a new version with a new ID, so `timeGoalId` may name any version of the goal, and the override is attached to the one that was active at the end of that day. It is rejected with `Success: false` when no version of the goal was active that day, when the version cannot be told for certain (for example after an edit that changed the goal's code), or when the account's time zone change skipped `date`.",
+		description: "Fails if an override already exists for the goal on that day. On failure, `ResponseObject` holds a user-facing reason. The affected day's cached record is refreshed.\n\nEditing a goal creates a new version with a new ID, and a day is scored by the version active at the end of that day (in the account's time zone history). `timeGoalId` must be that version: the IDs a day's record (`GET /api/record/{day}`) lists for that date, or the current goals for today and later days. Any other version is rejected with `Success: false`, as is a date the account's time zone change skipped.",
 		requestBody: {
 			required: true,
 			content: {
@@ -24,11 +24,11 @@ defineRouteMeta({
 						properties: {
 							timeGoalId: {
 								type: "integer",
-								description: "Any version of the goal; see the description",
+								description: "The goal version that scores `date`; see the description",
 							},
 							date: {
 								type: "string",
-								description: "ISO date yyyy-MM-dd",
+								description: "A calendar date, exactly yyyy-MM-dd; a timestamp is rejected",
 							},
 							minimum: {
 								type: [

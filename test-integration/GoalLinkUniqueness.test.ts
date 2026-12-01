@@ -164,4 +164,36 @@ describe("goal link uniqueness", () => {
 			await client.end();
 		}
 	});
+
+	it("migration 0028 blocks goal-table writes while it runs but lets reads through (review pass 2)", async () => {
+		// The lock is taken by the migration's opening statements. A read from
+		// an old instance has to proceed (a read that waited here could
+		// deadlock with the migration), and a write has to wait, or it could
+		// slip a new repeat in before the unique index is built.
+		const user = await createUser();
+		const bucketId = await createBucket(user.id);
+		const goalId = await createGoal(user.id, { bucketIds: [] });
+		const statements = (await readFile("drizzle/0028_goal_link_uniqueness.sql", "utf8")).split("--> statement-breakpoint");
+		const migrating = await openSeparateConnection();
+		const writer = await openSeparateConnection();
+
+		try {
+			await migrating.query("BEGIN");
+			await migrating.query(statements[0]!);
+			await migrating.query(statements[1]!);
+
+			const read = await writer.query("SELECT COUNT(*) AS count FROM time_goal_buckets WHERE time_goal_id = $1", [goalId]);
+			expect(read.rows).toEqual([{ count: "0" }]);
+
+			await writer.query("SET lock_timeout = '200ms'");
+			await expect(
+				writer.query("INSERT INTO time_goal_buckets (time_goal_id, time_bucket_id) VALUES ($1, $2)", [goalId, bucketId]),
+			).rejects.toMatchObject({ code: "55P03" });
+		}
+		finally {
+			await migrating.query("ROLLBACK");
+			await migrating.end();
+			await writer.end();
+		}
+	});
 });

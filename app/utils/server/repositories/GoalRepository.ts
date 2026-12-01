@@ -6,7 +6,6 @@ import type { Goal } from "~~/shared/types/repository/Goal";
 import type { GoalPeriod } from "~~/shared/types/repository/GoalPeriod";
 import type { GoalRange } from "~~/shared/types/repository/GoalRange";
 import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
-import type { GoalVersionPeriod } from "~~/shared/types/repository/GoalVersionPeriod";
 
 export class GoalRepository implements IGoalRepository {
 
@@ -161,19 +160,6 @@ export class GoalRepository implements IGoalRepository {
             );
 
         return rows.map((row) => row.id);
-    }
-
-    async getGoalVersionPeriodsByUserId(userId: number): Promise<GoalVersionPeriod[]> {
-        return await getDb()
-            .select({
-                time_goal_id: timeGoalPeriods.time_goal_id,
-                start_time: timeGoalPeriods.start_time,
-                end_time: timeGoalPeriods.end_time,
-                code: timeGoals.code,
-            })
-            .from(timeGoalPeriods)
-            .innerJoin(timeGoals, eq(timeGoals.id, timeGoalPeriods.time_goal_id))
-            .where(eq(timeGoals.user_id, userId));
     }
 
     async deleteGoalRangesByUserId(userId: number): Promise<boolean> {

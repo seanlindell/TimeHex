@@ -48,4 +48,44 @@ test.describe("goal overrides across a goal edit", () => {
 		expect(status?.min).toBe(600);
 		expect(status?.max).toBe(1800);
 	});
+
+	test("the override form opened from a day summary offers the goal that scored the day, after its code changed", async ({ page, nav, request, api }) => {
+		// Review pass 2: the server accepts an override only on the version that
+		// scored its day, so the form has to offer that version. Today, after an
+		// edit, that is the new version; on a past day it is whatever the day's
+		// record lists (covered against the database in GoalOverridePastDay).
+		const suffix = uniqueSuffix();
+		const bucket = await api.createBucket({ name: `FormBucket ${suffix}` });
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 7200, name: `FormGoal ${suffix}` });
+		const renamed = `FormGoal Edited ${suffix}`;
+		const edited = await request.post("/api/goal/edit", {
+			data: {
+				id: goal.Id,
+				name: renamed,
+				code: "ZQX",
+				color: goal.Color,
+				weight: goal.Weight,
+				favorite: goal.Favorite,
+				buckets: [bucket.Id],
+				goalRanges: [{ Minimum: 7200, Maximum: null, TimeType: "all_days" }],
+			},
+		});
+		expect((await edited.json()).Success).toBe(true);
+		const todayIso = accountNow().toISODate()!;
+
+		await nav.open(`/day/${todayIso}`);
+		await page.getByRole("link", { name: "Create Goal Override" }).click();
+		await expect(page).toHaveURL(new RegExp(`/goaloverride\\?date=${todayIso}$`));
+		await page.getByRole("combobox", { name: "Goal" }).click();
+		await page.getByRole("option", { name: renamed }).click();
+		await page.getByRole("textbox", { name: "Reason" }).fill("Short day");
+		await page.getByRole("button", { name: "Save" }).click();
+		await expect(page).toHaveURL(new RegExp(`/day/${todayIso}$`));
+
+		const day = (await (await request.get(`/api/composite/day?date=${todayIso}`)).json()) as {
+			goalStatuses: { name: string; overrideReason: string | null }[];
+		};
+		expect(day.goalStatuses.find((status) => status.name === renamed)?.overrideReason).toBe("Short day");
+	});
 });
+
