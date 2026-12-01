@@ -63,7 +63,7 @@
 			</div>
 			<div class="flex flex-wrap gap-3">
 				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="i-lucide-search">Query</UButton>
-				<UButton size="xl" variant="outline" color="neutral" class="cursor-pointer" type="button" icon="i-lucide-rotate-ccw" @click="resetFilters">Reset</UButton>
+				<UButton :loading="resetting" size="xl" variant="outline" color="neutral" class="cursor-pointer" type="button" icon="i-lucide-rotate-ccw" @click="resetFilters">Reset</UButton>
 			</div>
 		</UForm>
 
@@ -154,17 +154,23 @@ import { DateTime } from 'luxon';
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
+import type { QueryRangeView } from "~~/shared/types/view/QueryRangeView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
+import { TimezoneTimeline } from "~/utils/server/services/timezoneTimeline";
 import {
 	CUSTOM_QUERY_STORAGE_VERSION,
 	DEFAULT_ENTRY_QUERY_MAX_DURATION,
 	DEFAULT_ENTRY_QUERY_MIN_DURATION,
 	LEGACY_MAX_DURATION_SECONDS,
 	defaultEntryQueryRange,
+	detectLegacyPresetMonths,
+	formatYearMonth,
 	migrateStoredCustomQuery,
+	monthRangeFromTimeline,
 	type EntryQueryRange,
 	type StoredCustomQuery,
+	type YearMonth,
 } from "~/utils/entryQueryDefaults";
 
 const includeDeletedBuckets = ref(false);
@@ -191,6 +197,7 @@ const activeTags = ref<Tag[]>([]);
 const queryResults = ref<QueryResultView | null>(null);
 
 const submitting = ref(false);
+const resetting = ref(false);
 const loading = ref(true);
 
 const { run } = useApi();
@@ -288,12 +295,22 @@ const matchRuleOptions = [
 
 // The range fields are edited in the account's timezone (see InputTimestamp), so
 // the default month has to be the account's month too — resolved on the server
-// through TimezoneTimeline (matching ReportService.getBucketTotals) once mounted,
-// with a single-zone TimezoneTimeline fallback before mount.
-const resolvedDefaultRange = ref<EntryQueryRange | null>(null);
-
-function defaultRange(): EntryQueryRange {
-	return resolvedDefaultRange.value ?? defaultEntryQueryRange(accountNow());
+// through TimezoneTimeline (matching ReportService.getBucketTotals) when mounted
+// or reset, with a single-zone TimezoneTimeline fallback before mount or when
+// the preset endpoint is unavailable.
+async function fetchMonthRangeOrFallback(month?: YearMonth): Promise<EntryQueryRange> {
+	try {
+		const params = month ? { month: formatYearMonth(month) } : undefined;
+		const response = await $fetch<QueryRangeView>("/api/query/default-range", { params });
+		return { startTime: response.StartTime, endTime: response.EndTime };
+	}
+	catch {
+		const now = accountNow();
+		const zone = now.zoneName ?? "UTC";
+		return month
+			? monthRangeFromTimeline(new TimezoneTimeline([], zone), month.year, month.month)
+			: defaultEntryQueryRange(now);
+	}
 }
 
 const formState = reactive<{
@@ -306,7 +323,7 @@ const formState = reactive<{
 	tagIds: number[];
 	matchRule: string;
 }>({
-	...defaultRange(),
+	...defaultEntryQueryRange(accountNow()),
 	description: undefined,
 	timeBucketIds: undefined,
 	minDuration: DEFAULT_ENTRY_QUERY_MIN_DURATION,
@@ -319,10 +336,15 @@ function enableMaxDuration() {
 	formState.maxDuration = Math.min(Math.max(formState.minDuration, 3600), LEGACY_MAX_DURATION_SECONDS);
 }
 
-function resetFilters() {
-	const range = defaultRange();
-	formState.startTime = range.startTime;
-	formState.endTime = range.endTime;
+async function resetFilters() {
+	const freshRange = await run(
+		() => $fetch<QueryRangeView>("/api/query/default-range"),
+		{ pending: resetting, errorTitle: "Couldn't reset query filters" },
+	);
+	if (!freshRange) return;
+
+	formState.startTime = freshRange.StartTime;
+	formState.endTime = freshRange.EndTime;
 	formState.description = undefined;
 	formState.timeBucketIds = undefined;
 	formState.minDuration = DEFAULT_ENTRY_QUERY_MIN_DURATION;
@@ -609,20 +631,15 @@ watch(formState, (newValue: Schema) => {
 });
 
 onMounted(() => run(async () => {
-	const [fetchedActiveBuckets, fetchedDeletedBuckets, fetchedTags, serverDefaultRange] = await Promise.all([
+	const [fetchedActiveBuckets, fetchedDeletedBuckets, fetchedTags] = await Promise.all([
 		$fetch<Bucket[]>("/api/bucket/all"),
 		$fetch<Bucket[]>("/api/bucket/alldeleted"),
 		$fetch<Tag[]>("/api/tag/all"),
-		$fetch<{ StartTime: number; EndTime: number }>("/api/query/default-range"),
 		whenTimezoneLoaded(),
 	]);
 	activeBuckets.value = fetchedActiveBuckets;
 	deletedBuckets.value = fetchedDeletedBuckets;
 	activeTags.value = fetchedTags;
-	resolvedDefaultRange.value = {
-		startTime: serverDefaultRange.StartTime,
-		endTime: serverDefaultRange.EndTime,
-	};
 
 	if (sessionStorage.getItem("includeDeletedBucketsInCustomQuery") != null) {
 		includeDeletedBuckets.value = sessionStorage.getItem("includeDeletedBucketsInCustomQuery") == "true";
@@ -654,17 +671,53 @@ onMounted(() => run(async () => {
 	}
 
 	const storedQuery = sessionStorage.getItem("customQuery");
-	if (storedQuery == null) {
-		Object.assign(formState, resolvedDefaultRange.value);
+	let parsedFormstate: StoredCustomQuery | null = null;
+	if (storedQuery != null) {
+		try {
+			const parsed: unknown = JSON.parse(storedQuery);
+			if (parsed != null && typeof parsed === "object" && !Array.isArray(parsed)) {
+				parsedFormstate = parsed as StoredCustomQuery;
+			}
+		}
+		catch {
+			parsedFormstate = null;
+		}
+	}
+
+	if (parsedFormstate == null) {
+		Object.assign(formState, await fetchMonthRangeOrFallback());
 	}
 	else {
 		const now = accountNow();
-		const parsedFormstate = JSON.parse(storedQuery) as StoredCustomQuery;
+		const accountZone = now.zoneName ?? "UTC";
+		const detected = detectLegacyPresetMonths(parsedFormstate, accountZone);
+
+		const monthsToFetch: YearMonth[] = [];
+		for (const month of [detected.startMonth, detected.endMonth]) {
+			if (month == null) continue;
+			const key = formatYearMonth(month);
+			if (!monthsToFetch.some((existing) => formatYearMonth(existing) === key)) {
+				monthsToFetch.push(month);
+			}
+		}
+
+		const [fallbackRange, ...monthRanges] = await Promise.all([
+			detected.needsFallbackRange
+				? fetchMonthRangeOrFallback()
+				: Promise.resolve(defaultEntryQueryRange(now)),
+			...monthsToFetch.map((month) => fetchMonthRangeOrFallback(month)),
+		]);
+		const resolvedMonths = new Map<string, EntryQueryRange>();
+		monthsToFetch.forEach((month, index) => {
+			resolvedMonths.set(formatYearMonth(month), monthRanges[index]!);
+		});
+
 		const restored = migrateStoredCustomQuery(
 			parsedFormstate,
-			resolvedDefaultRange.value,
-			now.zoneName ?? "UTC",
-			now,
+			(month) => resolvedMonths.get(formatYearMonth(month))
+				?? monthRangeFromTimeline(new TimezoneTimeline([], accountZone), month.year, month.month),
+			fallbackRange,
+			accountZone,
 		);
 		formState.startTime = restored.startTime;
 		formState.endTime = restored.endTime;

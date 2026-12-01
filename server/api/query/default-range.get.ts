@@ -1,14 +1,23 @@
-import { DateTime } from "luxon";
 import authorizeRequest from "~/utils/authorizeRequest";
-import { defaultEntryQueryRange } from "~/utils/entryQueryDefaults";
 
 defineRouteMeta({
 	openAPI: {
 		tags: [
 			"Query",
 		],
-		summary: "Get the default current-month query time range in the account's timezone timeline",
-		description: "Returns `[StartTime, EndTime]` for the account's current calendar month resolved through the account's timezone history (matching the monthly bucket totals report, including repeated midnights and mid-month timezone changes).",
+		summary: "Get a calendar month's query time range in the account's timezone timeline",
+		description: "Returns `[StartTime, EndTime]` for the requested calendar month (or the account's current calendar month when `month` is omitted), resolved through the account's timezone history so boundaries match the monthly bucket totals report across repeated midnights and timezone changes.",
+		parameters: [
+			{
+				name: "month",
+				in: "query",
+				description: "Optional calendar month in `YYYY-MM` format (`1970-01` through `2999-12`); omit for the account's current month",
+				schema: {
+					type: "string",
+					example: "2026-11",
+				},
+			},
+		],
 		responses: {
 			200: {
 				description: "OK",
@@ -19,7 +28,7 @@ defineRouteMeta({
 							properties: {
 								StartTime: {
 									type: "integer",
-									description: "Unix timestamp (seconds) opening the current month",
+									description: "Unix timestamp (seconds) opening the month",
 								},
 								EndTime: {
 									type: "integer",
@@ -30,21 +39,30 @@ defineRouteMeta({
 					},
 				},
 			},
+			400: {
+				description: "Invalid month parameter",
+			},
 		},
 	},
 });
 
+const MONTH_PATTERN = /^(19[7-9]\d|2\d{3})-(0[1-9]|1[0-2])$/;
+
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const timezoneService = resolve(event, "timezoneService");
-	const timeline = await timezoneService.getTimeline(user.id);
+	const query = getQuery(event);
 
-	const nowSeconds = Math.floor(Date.now() / 1000);
-	const now = DateTime.fromSeconds(nowSeconds, { zone: timeline.zoneAt(nowSeconds) });
-	const { startTime, endTime } = defaultEntryQueryRange(now, timeline);
+	let targetMonth: { year: number; month: number } | undefined;
+	if (query.month !== undefined && query.month !== "") {
+		if (typeof query.month !== "string") {
+			throw createError({ statusCode: 400, statusMessage: "month must be in YYYY-MM format (1970-01 to 2999-12)" });
+		}
+		const match = MONTH_PATTERN.exec(query.month);
+		if (!match) {
+			throw createError({ statusCode: 400, statusMessage: "month must be in YYYY-MM format (1970-01 to 2999-12)" });
+		}
+		targetMonth = { year: Number(match[1]), month: Number(match[2]) };
+	}
 
-	return {
-		StartTime: startTime,
-		EndTime: endTime,
-	};
+	return await resolve(event, "reportService").getMonthQueryRange(user.id, targetMonth);
 });

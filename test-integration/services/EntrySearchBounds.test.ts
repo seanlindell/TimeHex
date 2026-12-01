@@ -37,7 +37,6 @@ function pageDefaultsFor(month: DateTime): EntrySearchInput {
 describe("entry query search bounds, escaping, and deduplication", () => {
 	const entryService = resolve("entryService");
 	const reportService = resolve("reportService");
-	const timezoneService = resolve("timezoneService");
 	const timezoneRepository = resolve("timezoneRepository");
 	const tagRepository = resolve("tagRepository");
 
@@ -128,14 +127,15 @@ describe("entry query search bounds, escaping, and deduplication", () => {
 		});
 
 		it("GOAL-4: the default query totals the same time as ReportService.getBucketTotals when an entry runs past a day", async () => {
-			const nov2026 = DateTime.fromISO("2026-11-15T12:00:00", { zone: ZONE });
+			const nov2026 = DateTime.fromISO("2026-11-15T12:00:00", { zone: ZONE }).toSeconds();
 			await createEntry(user.id, { bucketId, startTime: ny("2026-11-10T09:00"), endTime: ny("2026-11-11T10:00") });
 			await createEntry(user.id, { bucketId, startTime: ny("2026-11-12T09:00"), endTime: ny("2026-11-12T10:00") });
 
-			const timeline = await timezoneService.getTimeline(user.id);
+			const defaultRange = await reportService.getMonthQueryRange(user.id, undefined, nov2026);
 			const totals = await reportService.getBucketTotals(user.id, "2026-11-01", "2026-11-30");
 			const query = await entryService.searchEntries(user.id, {
-				...defaultEntryQueryRange(nov2026, timeline),
+				startTime: defaultRange.StartTime,
+				endTime: defaultRange.EndTime,
 				minDuration: DEFAULT_ENTRY_QUERY_MIN_DURATION,
 				maxDuration: DEFAULT_ENTRY_QUERY_MAX_DURATION,
 				bucketIds: [],
@@ -160,14 +160,22 @@ describe("entry query search bounds, escaping, and deduplication", () => {
 				endTime: entryEnd,
 			});
 
-			const timeline = await timezoneService.getTimeline(havanaUser.id);
-			const octRange = defaultEntryQueryRange(DateTime.fromISO("2026-10-15T12:00:00", { zone: "America/Havana" }), timeline);
-			const novRange = defaultEntryQueryRange(DateTime.fromISO("2026-11-15T12:00:00", { zone: "America/Havana" }), timeline);
-			expect(octRange.endTime).toBe(novRange.startTime);
+			const octRange = await reportService.getMonthQueryRange(
+				havanaUser.id,
+				undefined,
+				DateTime.fromISO("2026-10-15T12:00:00", { zone: "America/Havana" }).toSeconds(),
+			);
+			const novRange = await reportService.getMonthQueryRange(
+				havanaUser.id,
+				undefined,
+				DateTime.fromISO("2026-11-15T12:00:00", { zone: "America/Havana" }).toSeconds(),
+			);
+			expect(octRange.EndTime).toBe(novRange.StartTime);
 
 			const novTotals = await reportService.getBucketTotals(havanaUser.id, "2026-11-01", "2026-11-30");
 			const octQuery = await entryService.searchEntries(havanaUser.id, {
-				...octRange,
+				startTime: octRange.StartTime,
+				endTime: octRange.EndTime,
 				minDuration: 0,
 				maxDuration: null,
 				bucketIds: [],
@@ -176,7 +184,8 @@ describe("entry query search bounds, escaping, and deduplication", () => {
 				matchRule: "bucket_or_all_tags",
 			});
 			const novQuery = await entryService.searchEntries(havanaUser.id, {
-				...novRange,
+				startTime: novRange.StartTime,
+				endTime: novRange.EndTime,
 				minDuration: 0,
 				maxDuration: null,
 				bucketIds: [],
@@ -191,37 +200,44 @@ describe("entry query search bounds, escaping, and deduplication", () => {
 			expect(novQuery.TotalDuration).toBe(novTotals[0]!.TotalDuration);
 		});
 
-		it("matches ReportService.getBucketTotals after a mid-month timezone change", async () => {
-			const travelUser = await createUser({ timezone: "America/New_York" });
+		it("matches ReportService.getBucketTotals after a mid-month LA -> NY timezone change (both current and historical month lookup)", async () => {
+			const travelUser = await createUser({ timezone: "America/Los_Angeles" });
 			const travelBucket = await createBucket(travelUser.id);
-			const oct1Ny = DateTime.fromISO("2026-10-01T00:00:00", { zone: "America/New_York" }).toSeconds();
+			const oct1La = DateTime.fromISO("2026-10-01T00:00:00", { zone: "America/Los_Angeles" }).toSeconds();
 			const nov15 = DateTime.fromISO("2026-11-15T12:00:00Z").toSeconds();
 			await timezoneRepository.createTimezoneHistory({
 				user_id: travelUser.id,
-				timezone_id: await timezoneIdFor("America/New_York"),
-				changed_at: oct1Ny,
+				timezone_id: await timezoneIdFor("America/Los_Angeles"),
+				changed_at: oct1La,
 				changed_by: "test",
 			});
 			await timezoneRepository.createTimezoneHistory({
 				user_id: travelUser.id,
-				timezone_id: await timezoneIdFor("Asia/Tokyo"),
+				timezone_id: await timezoneIdFor("America/New_York"),
 				changed_at: nov15,
 				changed_by: "test",
 			});
 
-			// Ended at 2026-11-01T01:00 in NY (2026-11-01T05:00Z, still inside Nov 1 NY).
-			// An entry ending at 2026-10-31T23:30 NY (2026-11-01T03:30Z) is October in NY,
-			// even though it would be November in Tokyo.
-			const inOctNy = DateTime.fromISO("2026-10-31T23:30:00", { zone: "America/New_York" }).toSeconds();
-			const inNovNy = DateTime.fromISO("2026-11-01T01:00:00", { zone: "America/New_York" }).toSeconds();
-			await createEntry(travelUser.id, { bucketId: travelBucket, startTime: inOctNy - HOUR, endTime: inOctNy });
-			const novEntryId = await createEntry(travelUser.id, { bucketId: travelBucket, startTime: inNovNy - HOUR, endTime: inNovNy });
+			// 2026-11-01T05:00Z is Oct 31 22:00 in Los Angeles (October), even though it
+			// would be Nov 1 01:00 in New York. 2026-11-01T08:00Z is Nov 1 01:00 in LA (November).
+			const octInLa = DateTime.fromISO("2026-11-01T05:00:00Z").toSeconds();
+			const novInLa = DateTime.fromISO("2026-11-01T08:00:00Z").toSeconds();
+			await createEntry(travelUser.id, { bucketId: travelBucket, startTime: octInLa - HOUR, endTime: octInLa });
+			const novEntryId = await createEntry(travelUser.id, { bucketId: travelBucket, startTime: novInLa - HOUR, endTime: novInLa });
 
-			const timeline = await timezoneService.getTimeline(travelUser.id);
-			const novRange = defaultEntryQueryRange(DateTime.fromISO("2026-11-20T12:00:00", { zone: "Asia/Tokyo" }), timeline);
+			// Current-month lookup late in November (while in NY) and historical-month lookup from December agree.
+			const novCurrent = await reportService.getMonthQueryRange(
+				travelUser.id,
+				undefined,
+				DateTime.fromISO("2026-11-20T12:00:00", { zone: "America/New_York" }).toSeconds(),
+			);
+			const novHistorical = await reportService.getMonthQueryRange(travelUser.id, { year: 2026, month: 11 });
+			expect(novHistorical).toEqual(novCurrent);
+
 			const novTotals = await reportService.getBucketTotals(travelUser.id, "2026-11-01", "2026-11-30");
 			const novQuery = await entryService.searchEntries(travelUser.id, {
-				...novRange,
+				startTime: novHistorical.StartTime,
+				endTime: novHistorical.EndTime,
 				minDuration: 0,
 				maxDuration: null,
 				bucketIds: [],

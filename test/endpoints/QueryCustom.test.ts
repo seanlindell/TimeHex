@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DateTime } from "luxon";
 import type { EntrySearchInput } from "~~/app/utils/server/services/interfaces/IEntryService";
-import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
 import { extractRouteMeta, routeFiles } from "../openapi/extractRouteMeta";
 
 // Regression tests for GET /api/query/custom (API-9, GOAL-4, TST-3).
@@ -67,6 +65,7 @@ describe("GET /api/query/custom", () => {
 		["malformed decimal start", { start: "1700.0.1", end: "1700003600" }],
 		["scientific notation start", { start: "1e9", end: "1700003600" }],
 		["unsafe-integer start", { start: "9007199254740992", end: "1700003600" }],
+		["above-maximum decimal end (9007199254740991.4)", { start: "1700000000", end: "9007199254740991.4" }],
 		["unsafe-integer decimal end", { start: "1700000000", end: "9007199254740991.9" }],
 		["repeated start", { start: ["1700000000", "1700000100"], end: "1700003600" }],
 		["empty end", { start: "1700000000", end: "" }],
@@ -92,10 +91,10 @@ describe("GET /api/query/custom", () => {
 		expect(searchEntries).not.toHaveBeenCalled();
 	});
 
-	it("floors finite decimal start/end timestamps from an already-open pre-upgrade tab", async () => {
+	it("floors finite decimal start/end timestamps from an already-open pre-upgrade tab without IEEE-754 rounding", async () => {
 		getQuery.mockReturnValue({
 			start: "1793505600.25",
-			end: "1796097599.999",
+			end: "1796097599.999999999",
 			minDuration: "0",
 			maxDuration: "86399",
 		});
@@ -107,6 +106,20 @@ describe("GET /api/query/custom", () => {
 			endTime: 1796097599,
 			minDuration: 0,
 			maxDuration: 86399,
+		}));
+	});
+
+	it("accepts exact MAX_SAFE_INTEGER with trailing zero fraction", async () => {
+		getQuery.mockReturnValue({
+			start: "0",
+			end: "9007199254740991.000",
+		});
+
+		await queryCustomHandler(makeEvent());
+
+		expect(searchEntries).toHaveBeenCalledWith(7, expect.objectContaining({
+			startTime: 0,
+			endTime: 9007199254740991,
 		}));
 	});
 
@@ -198,13 +211,13 @@ describe("GET /api/query/custom", () => {
 });
 
 describe("GET /api/query/default-range", () => {
-	const getTimeline = vi.fn();
+	const getMonthQueryRange = vi.fn();
 
 	const makeEvent = () => ({
 		method: "GET",
 		context: {
 			container: {
-				resolve: (name: string) => (name === "timezoneService" ? { getTimeline } : undefined),
+				resolve: (name: string) => (name === "reportService" ? { getMonthQueryRange } : undefined),
 			},
 		},
 	});
@@ -212,21 +225,37 @@ describe("GET /api/query/default-range", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		authorizeRequest.mockResolvedValue({ id: 7 });
+		getMonthQueryRange.mockResolvedValue({ StartTime: 1793505600, EndTime: 1796101200 });
 	});
 
-	it("resolves the current month through TimezoneTimeline (first midnight in Havana)", async () => {
-		vi.spyOn(Date, "now").mockReturnValue(DateTime.fromISO("2026-11-15T12:00:00", { zone: "America/Havana" }).toMillis());
-		getTimeline.mockResolvedValue(new TimezoneTimeline([], "America/Havana"));
+	it("delegates current-month lookup to reportService.getMonthQueryRange when month is omitted", async () => {
+		getQuery.mockReturnValue({});
 
-		try {
-			const result = await queryDefaultRangeHandler(makeEvent());
-			expect(result).toEqual({
-				StartTime: DateTime.fromISO("2026-11-01T04:00:00Z").toSeconds(),
-				EndTime: DateTime.fromISO("2026-12-01T05:00:00Z").toSeconds(),
-			});
-		}
-		finally {
-			vi.restoreAllMocks();
-		}
+		const result = await queryDefaultRangeHandler(makeEvent());
+
+		expect(getMonthQueryRange).toHaveBeenCalledExactlyOnceWith(7, undefined);
+		expect(result).toEqual({ StartTime: 1793505600, EndTime: 1796101200 });
+	});
+
+	it("passes a parsed YYYY-MM month to reportService.getMonthQueryRange", async () => {
+		getQuery.mockReturnValue({ month: "2026-11" });
+
+		await queryDefaultRangeHandler(makeEvent());
+
+		expect(getMonthQueryRange).toHaveBeenCalledExactlyOnceWith(7, { year: 2026, month: 11 });
+	});
+
+	it.each([
+		["out-of-range month", { month: "2026-13" }],
+		["month zero", { month: "2026-00" }],
+		["pre-1970 year", { month: "1969-12" }],
+		["post-2999 year", { month: "9999-12" }],
+		["full ISO date", { month: "2026-11-01" }],
+		["repeated month", { month: ["2026-11", "2026-12"] }],
+	])("refuses %s with 400", async (_label, query) => {
+		getQuery.mockReturnValue(query);
+
+		await expect(queryDefaultRangeHandler(makeEvent())).rejects.toMatchObject({ statusCode: 400 });
+		expect(getMonthQueryRange).not.toHaveBeenCalled();
 	});
 });

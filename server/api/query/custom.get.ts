@@ -14,7 +14,7 @@ defineRouteMeta({
 				name: "start",
 				in: "query",
 				required: true,
-				description: "Unix timestamp (seconds), exclusive lower bound on entry end time (fractional values are floored)",
+				description: "Unix timestamp (seconds), exclusive lower bound on entry end time (fixed-point decimal values without exponent notation are floored)",
 				schema: {
 					type: "number",
 					minimum: 0,
@@ -25,7 +25,7 @@ defineRouteMeta({
 				name: "end",
 				in: "query",
 				required: true,
-				description: "Unix timestamp (seconds), inclusive upper bound on entry end time (fractional values are floored)",
+				description: "Unix timestamp (seconds), inclusive upper bound on entry end time (fixed-point decimal values without exponent notation are floored)",
 				schema: {
 					type: "number",
 					minimum: 0,
@@ -143,6 +143,7 @@ defineRouteMeta({
 });
 
 const MAX_INT32 = 2_147_483_647;
+const MAX_SAFE_INT_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
 
 function parseSafeInteger(value: unknown): number | null {
 	if (typeof value === "number") {
@@ -156,23 +157,34 @@ function parseSafeInteger(value: unknown): number | null {
 }
 
 /**
- * Parses a non-negative Unix timestamp in seconds, accepting finite decimal
- * strings/numbers (such as Luxon's `.endOf("month").toSeconds()` sent by an
- * already-open pre-upgrade tab) and flooring them to a safe integer.
+ * Parses a non-negative Unix timestamp in seconds, accepting fixed-point
+ * decimal strings/numbers without exponent notation (such as Luxon's
+ * `.endOf("month").toSeconds()` sent by an already-open pre-upgrade tab) and
+ * flooring them without IEEE-754 rounding.
  */
 function parseFlooredNonNegativeTimestamp(value: unknown): number | null {
 	if (typeof value === "number") {
-		if (!Number.isFinite(value) || value < 0) return null;
-		const floored = Math.floor(value);
-		return Number.isSafeInteger(floored) ? floored : null;
+		if (!Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER) return null;
+		return Math.floor(value);
 	}
-	if (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value)) {
+	if (typeof value !== "string") return null;
+	const match = /^(\d+)(?:\.(\d+))?$/.exec(value);
+	if (!match) return null;
+
+	const trimmedInt = match[1]!.replace(/^0+(?=\d)/, "");
+	if (trimmedInt.length > 16) return null;
+	const intPart = BigInt(trimmedInt);
+	const hasNonZeroFraction = /[1-9]/.test(match[2] ?? "");
+
+	// Check the exact decimal value against Number.MAX_SAFE_INTEGER before
+	// converting, so values like 9007199254740991.4 are refused rather than
+	// rounded down, and 1796097599.999999999 floors to 1796097599 rather than
+	// rounding up to 1796097600.
+	if (intPart > MAX_SAFE_INT_BIGINT || (intPart === MAX_SAFE_INT_BIGINT && hasNonZeroFraction)) {
 		return null;
 	}
-	const parsed = Number(value);
-	if (!Number.isFinite(parsed) || parsed < 0) return null;
-	const floored = Math.floor(parsed);
-	return Number.isSafeInteger(floored) ? floored : null;
+
+	return Number(intPart);
 }
 
 function parsePositiveInt32List(raw: unknown, paramName: string): number[] {

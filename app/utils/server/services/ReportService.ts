@@ -1,8 +1,11 @@
+import { DateTime } from "luxon";
 import type { IReportService } from "./interfaces/IReportService";
 import type { IBucketService } from "./interfaces/IBucketService";
 import type { IEntryService } from "./interfaces/IEntryService";
 import type { ITimezoneService } from "./interfaces/ITimezoneService";
 import { nextCalendarDate } from "./timezoneTimeline";
+import { monthRangeFromTimeline } from "../../entryQueryDefaults";
+import type { QueryRangeView } from "~~/shared/types/view/QueryRangeView";
 
 interface ReportServiceDependencies {
     timezoneService: ITimezoneService;
@@ -27,5 +30,19 @@ export class ReportService implements IReportService {
         return await this.dependencies.entryService.getHourlyBucketHeatmap(
             userId, timeline.boundary(startDate), timeline.boundary(nextCalendarDate(endDate)), timeline,
         );
+    }
+
+    async getMonthQueryRange(
+        userId: number,
+        month?: { year: number; month: number },
+        nowSeconds: number = Math.floor(Date.now() / 1000),
+    ): Promise<QueryRangeView> {
+        const timeline = await this.dependencies.timezoneService.getTimeline(userId);
+        const target = month ?? (() => {
+            const now = DateTime.fromSeconds(nowSeconds, { zone: timeline.zoneAt(nowSeconds) });
+            return { year: now.year, month: now.month };
+        })();
+        const { startTime, endTime } = monthRangeFromTimeline(timeline, target.year, target.month);
+        return { StartTime: startTime, EndTime: endTime };
     }
 }

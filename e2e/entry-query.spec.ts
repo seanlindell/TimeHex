@@ -142,13 +142,74 @@ test.describe("entry query regressions (GOAL-4, TST-3, USE-7, USE-9, FE-8, COR-9
 			await expect(page.getByText("Total Entries:")).toContainText("1");
 			await expect(page.getByText("Total Duration:")).toContainText("26:00:00");
 
-			// Reset clears explicit filters and restores defaults.
+			// Reset fetches a fresh default range and clears explicit filters.
 			await page.getByRole("button", { name: "Reset", exact: true }).click();
 			await expect(descriptionInput).toHaveValue("");
 			await expect(page.getByRole("button", { name: "No maximum" })).toBeVisible();
 		}
 		finally {
 			await page.request.post("/api/entry/delete", { data: { id: entryId } });
+			await page.evaluate(() => sessionStorage.removeItem("customQuery"));
+		}
+	});
+
+	test("preserves an explicitly edited Start Time during legacy migration and handles Reset / default-range failure gracefully", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket({ name: `KeepStart ${uniqueSuffix()}` });
+		const description = `CustomStart ${uniqueSuffix()}`;
+		const now = accountNow();
+		const customStart = Math.floor(now.startOf("month").plus({ days: 5, hours: 9 }).toSeconds());
+
+		try {
+			// Finding 1: user edited only Start Time while leaving legacy .999 End Time.
+			const legacyStartEdited = {
+				startTime: customStart,
+				endTime: now.endOf("month").toSeconds(),
+				description,
+				timeBucketIds: [bucket.Id],
+				minDuration: 0,
+				maxDuration: 23 * 3600 + 59 * 60 + 59,
+				tagIds: [],
+				matchRule: "bucket_or_all_tags",
+			};
+			await nav.open("/dashboard");
+			await page.evaluate((payload) => {
+				sessionStorage.setItem("customQuery", JSON.stringify(payload));
+			}, legacyStartEdited);
+
+			// Finding 4: even if /api/query/default-range returns 404 (e.g. rolling deploy),
+			// catalogs and saved filters still load and the edited Start Time is preserved.
+			await page.route("**/api/query/default-range**", (route) =>
+				route.fulfill({ status: 404, json: { statusMessage: "Not found" } }),
+			);
+			await nav.open("/entryquery");
+			await expect(page.getByRole("textbox", { name: "Description" })).toHaveValue(description);
+			await expect(page.getByRole("button", { name: "No maximum" })).toBeVisible();
+
+			const customQueryReq = page.waitForRequest((req) => req.url().includes("/api/query/custom"));
+			await page.getByRole("button", { name: "Query", exact: true }).click();
+			const sentUrl = new URL((await customQueryReq).url());
+			expect(Number(sentUrl.searchParams.get("start"))).toBe(customStart);
+
+			// Finding 3: Reset fetches a fresh range from /api/query/default-range rather than
+			// reusing the range captured at mount (e.g. after midnight into a new month).
+			const nextMonthStart = Math.floor(now.startOf("month").plus({ months: 1 }).toSeconds());
+			const monthAfterStart = Math.floor(now.startOf("month").plus({ months: 2 }).toSeconds());
+			await page.unroute("**/api/query/default-range**");
+			await page.route("**/api/query/default-range**", (route) =>
+				route.fulfill({ status: 200, json: { StartTime: nextMonthStart, EndTime: monthAfterStart } }),
+			);
+
+			await page.getByRole("button", { name: "Reset", exact: true }).click();
+			await expect(page.getByRole("textbox", { name: "Description" })).toHaveValue("");
+
+			const afterResetReq = page.waitForRequest((req) => req.url().includes("/api/query/custom"));
+			await page.getByRole("button", { name: "Query", exact: true }).click();
+			const resetUrl = new URL((await afterResetReq).url());
+			expect(Number(resetUrl.searchParams.get("start"))).toBe(nextMonthStart);
+			expect(Number(resetUrl.searchParams.get("end"))).toBe(monthAfterStart);
+		}
+		finally {
+			await page.unroute("**/api/query/default-range**");
 			await page.evaluate(() => sessionStorage.removeItem("customQuery"));
 		}
 	});
