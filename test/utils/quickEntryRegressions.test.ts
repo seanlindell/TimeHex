@@ -27,6 +27,12 @@ describe("DASH-1: a range with the meridiem on its end only", () => {
 		["WRK yesterday 1pm-2", "2026-11-15T13:00:00", "2026-11-15T14:00:00"],
 		["WRK yesterday 3 pm - 5", "2026-11-15T15:00:00", "2026-11-15T17:00:00"],
 		["WRK yesterday noon-2", "2026-11-15T12:00:00", "2026-11-15T14:00:00"],
+		["WRK yesterday noon-12:30", "2026-11-15T12:00:00", "2026-11-15T12:30:00"],
+		["WRK yesterday noon-15:00", "2026-11-15T12:00:00", "2026-11-15T15:00:00"],
+		["WRK yesterday noon-13", "2026-11-15T12:00:00", "2026-11-15T13:00:00"],
+		["WRK yesterday 9-noon", "2026-11-15T09:00:00", "2026-11-15T12:00:00"],
+		["WRK yesterday 10:30-noon", "2026-11-15T10:30:00", "2026-11-15T12:00:00"],
+		["WRK yesterday 00:30-noon", "2026-11-15T00:30:00", "2026-11-15T12:00:00"],
 		["WRK yesterday 12am-12:30", "2026-11-15T00:00:00", "2026-11-15T00:30:00"],
 		["WRK 2026-11-01 12:30-11:30am", "2026-11-01T00:30:00", "2026-11-01T11:30:00"],
 	])("%s resolves to the expected clock times", (text, start, end) => {
@@ -45,6 +51,8 @@ describe("DASH-1: a range with the meridiem on its end only", () => {
 		"WRK 1-1pm",
 		"WRK 13-2pm",
 		"WRK 1pm-14",
+		"WRK yesterday 12:30-noon",
+		"WRK yesterday noon-12",
 	])(
 		"%s asks for explicit clock times",
 		(text) => {
@@ -65,6 +73,20 @@ describe("DASH-2: a clock time written with a space before am/pm", () => {
 		expect(parseQuickEntry(text, context)).toMatchObject({
 			Ok: true,
 			Intent: { Kind: "log", StartTime: seconds(start), Description: description },
+		});
+	});
+
+	it.each([
+		["WRK yesterday 09:00-17:00 PM sync", "PM sync"],
+		["WRK yesterday 14:00 - 15:00 PM review", "PM review"],
+		["WRK yesterday 23:00-00:30 am testing", "am testing"],
+		["WRK 1h 15:00 PM review", "PM review"],
+		["WRK 1h 00:30 am testing", "am testing"],
+		["WRK 25:00 PM sync", "PM sync"],
+	])("preserves a description after a 24-hour time or duration in %s", (text, description) => {
+		expect(parseQuickEntry(text, context)).toMatchObject({
+			Ok: true,
+			Intent: { Kind: "log", Description: description },
 		});
 	});
 

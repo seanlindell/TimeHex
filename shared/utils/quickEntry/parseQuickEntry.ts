@@ -60,7 +60,7 @@ export const QUICK_MAX_DESCRIPTION_LENGTH = 255;
 /** Clock components are parsed after resolving the bucket name. */
 const clockRangePattern = /^(\d{1,2}(?::\d{2})?(?:am|pm)?|noon)\s*-\s*(\d{1,2}(?::\d{2})?(?:am|pm)?|noon)(?=\s|$)/i;
 const shortClock = /^(?:0?[1-9]|1[0-2])(?::\d{2})?$/;
-const clockBeforeMeridiem = /^(?:(?:\d{1,2}(?::\d{2})?(?:am|pm)?|noon)?-)?\d{1,2}(?::\d{2})?$/i;
+const clockBeforeMeridiem = /^(?:(?:\d{1,2}(?::\d{2})?(?:am|pm)?|noon)?-)?(?:0?[1-9]|1[0-2])(?::\d{2})?$/i;
 const spacedMeridiem = /^(?:am|pm)(?:-(?:\d{1,2}(?::\d{2})?(?:am|pm)?|noon)?)?$/i;
 const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 function isDay(value: string): boolean {
@@ -132,16 +132,20 @@ function clockRange(tokens: readonly Token[]) {
 	return match ? { from: match[1]!, to: match[2]!, count: match[0].split(" ").length } : null;
 }
 
-function clockMeridiem(value: string): string | undefined {
-	return lower(value) === "noon" ? "pm" : /(?:am|pm)$/i.exec(value)?.[0];
-}
-
 function resolveClockRange(day: CalendarDate, zone: string, from: string, to: string) {
-	const fromMeridiem = clockMeridiem(from);
-	const toMeridiem = clockMeridiem(to);
-	const inferred = (fromMeridiem == null) !== (toMeridiem == null);
+	const meridiem = /(?:am|pm)$/i;
+	const fromMeridiem = meridiem.exec(from)?.[0];
+	const toMeridiem = meridiem.exec(to)?.[0];
+	const startsAtNoon = lower(from) === "noon";
+	const endsAtNoon = lower(to) === "noon";
+	const inferAfterNoon = startsAtNoon && shortClock.test(to);
+	const inferFromSuffix = !startsAtNoon && !endsAtNoon &&
+		((fromMeridiem == null) !== (toMeridiem == null));
 	const ambiguous = "This range is ambiguous. Add am or pm to both times, or use 24-hour times such as 09:00-17:00.";
-	if (inferred) {
+	// Noon is a fixed time. A short clock after it can take an implied pm.
+	if (inferAfterNoon) {
+		to += "pm";
+	} else if (inferFromSuffix) {
 		if (fromMeridiem == null && shortClock.test(from)) from += toMeridiem;
 		else if (toMeridiem == null && shortClock.test(to)) to += fromMeridiem;
 		else fail(ambiguous);
@@ -150,8 +154,10 @@ function resolveClockRange(day: CalendarDate, zone: string, from: string, to: st
 	const endClock = clock(to);
 	const clockMinutes = (endClock.hour - startClock.hour) * 60 + endClock.minute - startClock.minute;
 	// Inference is based on the wall clock. DST can change the elapsed duration.
-	if (inferred && (clockMinutes <= 0 || clockMinutes >= 12 * 60)) fail(ambiguous);
-	if (clockMinutes < 0 && shortClock.test(from) && shortClock.test(to)) fail(ambiguous);
+	if ((inferAfterNoon || inferFromSuffix) && (clockMinutes <= 0 || clockMinutes >= 12 * 60))
+		fail(ambiguous);
+	if (clockMinutes < 0 && shortClock.test(from) && (endsAtNoon || shortClock.test(to)))
+		fail(ambiguous);
 
 	return {
 		start: localTime(day, zone, from),
