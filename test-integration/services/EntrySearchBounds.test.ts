@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { DateTime } from "luxon";
 import { resolve } from "../helpers/container";
-import { createBucket, createEntry, createTag, createUser, type TestUser } from "../helpers/factories";
+import { createBucket, createEntry, createTag, createUser, timezoneIdFor, type TestUser } from "../helpers/factories";
 import type { EntrySearchInput } from "~~/app/utils/server/services/interfaces/IEntryService";
 import {
 	DEFAULT_ENTRY_QUERY_MAX_DURATION,
@@ -196,8 +196,18 @@ describe("entry query search bounds, escaping, and deduplication", () => {
 			const travelBucket = await createBucket(travelUser.id);
 			const oct1Ny = DateTime.fromISO("2026-10-01T00:00:00", { zone: "America/New_York" }).toSeconds();
 			const nov15 = DateTime.fromISO("2026-11-15T12:00:00Z").toSeconds();
-			await timezoneRepository.recordTimezoneChange(travelUser.id, "America/New_York", oct1Ny);
-			await timezoneRepository.recordTimezoneChange(travelUser.id, "Asia/Tokyo", nov15);
+			await timezoneRepository.createTimezoneHistory({
+				user_id: travelUser.id,
+				timezone_id: await timezoneIdFor("America/New_York"),
+				changed_at: oct1Ny,
+				changed_by: "test",
+			});
+			await timezoneRepository.createTimezoneHistory({
+				user_id: travelUser.id,
+				timezone_id: await timezoneIdFor("Asia/Tokyo"),
+				changed_at: nov15,
+				changed_by: "test",
+			});
 
 			// Ended at 2026-11-01T01:00 in NY (2026-11-01T05:00Z, still inside Nov 1 NY).
 			// An entry ending at 2026-10-31T23:30 NY (2026-11-01T03:30Z) is October in NY,
