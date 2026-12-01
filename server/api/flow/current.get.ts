@@ -6,7 +6,7 @@ defineRouteMeta({
 			"Flow",
 		],
 		summary: "Get the current running flow",
-		description: "Returns `IsRunning: false` with all other fields null when no flow is active.",
+		description: "Returns `IsRunning: false` and an empty tag list when no flow is active.",
 		responses: {
 			200: {
 				description: "OK",
@@ -20,6 +20,7 @@ defineRouteMeta({
 										"integer",
 										"null",
 									],
+									description: "Segment ID. Changes on switch or split and is used as expectedFlowId when adjusting.",
 								},
 								StartTime: {
 									type: [

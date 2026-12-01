@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { timeFlows, timeBuckets } from "~~/shared/db/schema";
 import { FlowAlreadyRunningError, type IFlowRepository, type FlowWithBucket } from "./interfaces/IFlowRepository";
@@ -62,21 +62,29 @@ export class FlowRepository implements IFlowRepository {
         }
     }
 
-    async updateFlow(
+    async restartFlow(
         flowId: number,
-        fields: Partial<Pick<Flow, "description" | "start_time" | "time_bucket_id">>,
-    ): Promise<boolean> {
-        await getDb()
-            .update(timeFlows)
-            .set(fields)
-            .where(eq(timeFlows.id, flowId));
+        fields: Pick<Flow, "description" | "start_time" | "time_bucket_id">,
+    ): Promise<number> {
+        // Drizzle excludes generated identities from its update type.
+        // PostgreSQL allows DEFAULT here to allocate the next identity.
+        const updated = await getDb().execute<{ id: number }>(sql`
+            UPDATE ${timeFlows}
+            SET id = DEFAULT,
+                description = ${fields.description},
+                start_time = ${fields.start_time},
+                time_bucket_id = ${fields.time_bucket_id}
+            WHERE ${timeFlows.id} = ${flowId}
+            RETURNING id
+        `);
 
-        return true;
+        return updated.rows[0]!.id;
     }
 
     async updateCurrentFlow(
         userId: number,
         fields: { description: string | null; start_time?: number; time_bucket_id: number },
+        expectedFlowId?: number,
     ): Promise<number | null> {
         const updated = await getDb()
             .update(timeFlows)
@@ -85,7 +93,10 @@ export class FlowRepository implements IFlowRepository {
                 time_bucket_id: fields.time_bucket_id,
                 ...(fields.start_time !== undefined ? { start_time: fields.start_time } : {}),
             })
-            .where(eq(timeFlows.user_id, userId))
+            .where(and(
+                eq(timeFlows.user_id, userId),
+                expectedFlowId === undefined ? undefined : eq(timeFlows.id, expectedFlowId),
+            ))
             .returning({ id: timeFlows.id });
 
         return updated.length > 0 ? updated[0]!.id : null;

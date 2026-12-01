@@ -83,7 +83,7 @@ describe("FlowService", () => {
 			expect(entryTags).toBe(1);
 			expect(await countRows(sql`SELECT COUNT(*) AS count FROM flow_tags WHERE tag_id = ${tagId}`)).toBe(0);
 
-			// Still one flow: the old one was repointed, not replaced.
+			// Still exactly one running flow on the account.
 			expect(await flowCount(user.id)).toBe(1);
 			expect((await flowService.getCurrentFlow(user.id)).TimeBucketCode).toBe("EM");
 		});

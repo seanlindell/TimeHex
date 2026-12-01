@@ -36,6 +36,7 @@ describe("FlowService", () => {
 		vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
 		// Ownership checks pass by default; individual tests override to exercise rejections.
 		vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) => bucket({ id: bucketId }));
+		vi.mocked(bucketRepository.getActiveBucketById).mockImplementation(async (bucketId: number) => bucket({ id: bucketId }));
 		vi.mocked(tagRepository.getTagsByIds).mockImplementation(async (tagIds: number[]) =>
 			tagIds.map((id) => ({ id, name: "t", code: "T", color: "#000", user_id: 7 })));
 	});
@@ -108,17 +109,17 @@ describe("FlowService", () => {
 		});
 
 		it("returns false when the provided code does not resolve to a bucket", async () => {
-			vi.mocked(bucketRepository.getBucketByCode).mockResolvedValue(null);
+			vi.mocked(bucketRepository.getActiveBucketByCode).mockResolvedValue(null);
 
 			expect(await service.newFlow(7, { code: "ZZ" })).toBe(false);
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
 
 		it("returns false when the bucket id does not belong to the user", async () => {
-			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
+			vi.mocked(bucketRepository.getActiveBucketById).mockResolvedValue(null);
 
 			expect(await service.newFlow(7, { timeBucketId: 10 })).toBe(false);
-			expect(bucketRepository.getBucketById).toHaveBeenCalledWith(10, 7);
+			expect(bucketRepository.getActiveBucketById).toHaveBeenCalledWith(10, 7);
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
 
@@ -151,6 +152,23 @@ describe("FlowService", () => {
 			expect(await service.newFlow(7, { timeBucketId: 10, startTime: NOW_S - MAX_ENTRY_DURATION_SECONDS })).toBe(true);
 		});
 
+		it("keeps a switch contiguous when banking crosses a second boundary", async () => {
+			const startTime = NOW_S - 3600;
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ start_time: startTime }));
+			vi.mocked(entryRepository.createEntry).mockResolvedValue(50);
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockImplementationOnce(async () => {
+				// The request is waiting on the old timer's tags as the next second arrives.
+				vi.setSystemTime(NOW_MS + 1000);
+				return [];
+			});
+
+			expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: startTime })).toBe(true);
+			const storedEntry = vi.mocked(entryRepository.createEntry).mock.calls[0]?.[0];
+			const successor = vi.mocked(flowRepository.restartFlow).mock.calls[0]?.[1];
+			expect(storedEntry?.end_time).toBeDefined();
+			expect(successor?.start_time).toBe(storedEntry?.end_time);
+		});
+
 		it("closes the running flow into an entry before starting the new one", async () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "old", start_time: 1000 }));
 			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 1, tag_id: 3 }]);
@@ -169,14 +187,32 @@ describe("FlowService", () => {
 			});
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(50, [3]);
-			// Flow row is reused for the new flow.
-			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, {
+			// The next segment gets its own ID and tag links.
+			expect(flowRepository.restartFlow).toHaveBeenCalledWith(1, {
 				description: "new",
 				start_time: NOW_S,
 				time_bucket_id: 10,
 			});
-			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(1, [9]);
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(2, [9]);
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+		});
+
+		it("COR-11: a backdated switch stops the old timer at the new timer's start", async () => {
+			const startTime = NOW_S - 1800;
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ start_time: NOW_S - 3600 }));
+
+			expect(await service.newFlow(7, { timeBucketId: 10, startTime })).toBe(true);
+			expect(entryRepository.createEntry).toHaveBeenCalledWith(expect.objectContaining({ end_time: startTime }));
+			expect(flowRepository.restartFlow).toHaveBeenCalledWith(1, expect.objectContaining({ start_time: startTime }));
+		});
+
+		it("refuses a switch before the running timer began", async () => {
+			const startTime = NOW_S - 1800;
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ start_time: startTime }));
+
+			expect(await service.newFlow(7, { timeBucketId: 10, startTime: startTime - 1 })).toBe(false);
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.restartFlow).not.toHaveBeenCalled();
 		});
 
 		it("reports failure rather than a false success when another start won the race", async () => {
@@ -206,7 +242,7 @@ describe("FlowService", () => {
 
 				expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: null })).toBe(false);
 				expect(entryRepository.createEntry).not.toHaveBeenCalled();
-				expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+				expect(flowRepository.restartFlow).not.toHaveBeenCalled();
 				expect(flowRepository.createFlow).not.toHaveBeenCalled();
 			});
 
@@ -229,12 +265,12 @@ describe("FlowService", () => {
 				vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ start_time: 1000 }));
 				vi.mocked(entryRepository.createEntry).mockResolvedValue(50);
 				expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: 1000 })).toBe(true);
-				expect(flowRepository.updateFlow).toHaveBeenCalled();
+				expect(flowRepository.restartFlow).toHaveBeenCalled();
 			});
 
 			it.each(["1000", 1000.5, {}, true])("refuses a malformed expectation %j before any repository call", async (expected) => {
 				expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: expected as number })).toBe(false);
-				expect(bucketRepository.getBucketById).not.toHaveBeenCalled();
+				expect(bucketRepository.getActiveBucketById).not.toHaveBeenCalled();
 				expect(flowRepository.getCurrentFlowForUpdate).not.toHaveBeenCalled();
 			});
 		});
@@ -259,12 +295,18 @@ describe("FlowService", () => {
 			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
 		});
 
-		it("returns true and skips tag work when there is no current flow to update", async () => {
+		it.each([null, 0, 1.5, "1", 2147483648])("rejects malformed expected flow ID %j", async (expectedFlowId) => {
+			expect(await service.replaceFlow(7, { timeBucketId: 10, expectedFlowId: expectedFlowId as number })).toBe(false);
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
+			expect(flowRepository.getCurrentFlowForUpdate).not.toHaveBeenCalled();
+		});
+
+		it("COR-8: replacing a timer reports failure and skips tag work when there is no timer to update", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(null);
 
 			const result = await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
 
-			expect(result).toBe(true);
+			expect(result).toBe(false);
 			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
 		});
 
@@ -305,7 +347,7 @@ describe("FlowService", () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
 
 			expect(await service.replaceFlow(7, { timeBucketId: 10, description: "renamed", startTime: longAgo })).toBe(true);
-			expect(flowRepository.updateCurrentFlow).toHaveBeenCalledWith(7, { description: "renamed", time_bucket_id: 10 });
+			expect(flowRepository.updateCurrentFlow).toHaveBeenCalledWith(7, { description: "renamed", time_bucket_id: 10 }, undefined);
 		});
 
 		it("still refuses moving such a timer's start", async () => {
@@ -398,7 +440,7 @@ describe("FlowService", () => {
 
 			expect(await service.splitFlow(7, { splitTimestamp: 2000 })).toBe(false);
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
-			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+			expect(flowRepository.restartFlow).not.toHaveBeenCalled();
 		});
 
 		it.each([[[4, 4]], [[]]])(
@@ -420,7 +462,7 @@ describe("FlowService", () => {
 				expect(tagRepository.createEntryTags).toHaveBeenCalledWith(60, [3]);
 				expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(1);
 				if (ids.length)
-					expect(tagRepository.createFlowTags).toHaveBeenCalledWith(1, [4]);
+					expect(tagRepository.createFlowTags).toHaveBeenCalledWith(2, [4]);
 				else expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
 			},
 		);
@@ -449,11 +491,12 @@ describe("FlowService", () => {
 				end_time: 2000,
 			});
 			expect(tagRepository.createEntryTags).toHaveBeenCalledWith(60, [3]);
-			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, {
+			expect(flowRepository.restartFlow).toHaveBeenCalledWith(1, {
 				description: "next",
 				start_time: 2000,
 				time_bucket_id: 10,
 			});
+			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(2, [3]);
 		});
 
 		it("returns false when the bucket id does not belong to the user", async () => {
@@ -461,7 +504,7 @@ describe("FlowService", () => {
 
 			expect(await service.splitFlow(7, { splitTimestamp: 2000, timeBucketId: 10 })).toBe(false);
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
-			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+			expect(flowRepository.restartFlow).not.toHaveBeenCalled();
 		});
 
 		// #161: a split point outside the running flow banks a stretch that runs
@@ -472,7 +515,7 @@ describe("FlowService", () => {
 			expect(await service.splitFlow(7, { splitTimestamp: 1000 })).toBe(false);
 			expect(await service.splitFlow(7, { splitTimestamp: 900 })).toBe(false);
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
-			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+			expect(flowRepository.restartFlow).not.toHaveBeenCalled();
 		});
 
 		it("refuses a split point in the future", async () => {
@@ -480,7 +523,7 @@ describe("FlowService", () => {
 
 			expect(await service.splitFlow(7, { splitTimestamp: NOW_S + 60 })).toBe(false);
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
-			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+			expect(flowRepository.restartFlow).not.toHaveBeenCalled();
 		});
 
 		it("refuses when the running timer is not the one the caller expected", async () => {
@@ -490,7 +533,7 @@ describe("FlowService", () => {
 			expect(await service.splitFlow(7, { splitTimestamp: 2000, expectedStartTime: null })).toBe(false);
 			expect(await service.splitFlow(7, { splitTimestamp: 2000, expectedStartTime: "1000" as unknown as number })).toBe(false);
 			expect(entryRepository.createEntry).not.toHaveBeenCalled();
-			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+			expect(flowRepository.restartFlow).not.toHaveBeenCalled();
 		});
 
 		it("splits when the running timer is the one the caller expected", async () => {
@@ -498,7 +541,7 @@ describe("FlowService", () => {
 			vi.mocked(entryRepository.createEntry).mockResolvedValue(60);
 
 			expect(await service.splitFlow(7, { splitTimestamp: 2000, expectedStartTime: 1000 })).toBe(true);
-			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, expect.objectContaining({ start_time: 2000 }));
+			expect(flowRepository.restartFlow).toHaveBeenCalledWith(1, expect.objectContaining({ start_time: 2000 }));
 		});
 
 		it("derives the split point from splitTimeAgo when no timestamp is given", async () => {
@@ -511,7 +554,7 @@ describe("FlowService", () => {
 				expect.objectContaining({ end_time: NOW_S - 300 }),
 			);
 			// No new bucket resolved → keep the existing one.
-			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, expect.objectContaining({ time_bucket_id: 5, start_time: NOW_S - 300 }));
+			expect(flowRepository.restartFlow).toHaveBeenCalledWith(1, expect.objectContaining({ time_bucket_id: 5, start_time: NOW_S - 300 }));
 		});
 	});
 
@@ -523,7 +566,7 @@ describe("FlowService", () => {
 
 			expect(await service.newFlow(7, { timeBucketId: 5, startTime: NOW_S + 60 })).toBe(false);
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
-			expect(flowRepository.updateFlow).not.toHaveBeenCalled();
+			expect(flowRepository.restartFlow).not.toHaveBeenCalled();
 		});
 
 		it("refuses to move a flow's start into the future", async () => {

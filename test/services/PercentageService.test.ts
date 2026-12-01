@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { PercentageService } from "~~/app/utils/server/services/PercentageService";
-import { mockGoalService, mockSettingsRepository, mockEntryRepository, mockFlowRepository, mockGoalOverrideRepository } from "../helpers/mocks";
+import { mockGoalService, mockSettingsRepository, mockEntryRepository, mockFlowRepository, mockGoalOverrideRepository, mockTransactionManager } from "../helpers/mocks";
 import { buildFullTimeGoal, buildEntryWithBucket, buildGoalOverride } from "../helpers/fixtures";
 import type { IGoalService } from "~~/app/utils/server/services/interfaces/IGoalService";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
@@ -29,7 +29,7 @@ describe("PercentageService", () => {
 		entryRepository = mockEntryRepository();
 		flowRepository = mockFlowRepository();
 		goalOverrideRepository = mockGoalOverrideRepository();
-		service = new PercentageService({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository });
+		service = new PercentageService({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository, transactionManager: mockTransactionManager() });
 	});
 
 	afterEach(() => {

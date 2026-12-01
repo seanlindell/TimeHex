@@ -114,6 +114,7 @@ describe("GoalService", () => {
 			expect(result).toHaveLength(1);
 			expect(result[0]).toMatchObject({ Status: "complete", Duration: 150, Min: 100, Max: 200, FormattedDuration: "02:30" });
 			expect(flowRepository.getCurrentFlow).toHaveBeenCalledTimes(1);
+			expect(transactionManager.runReadOnlySnapshot).toHaveBeenCalledTimes(1);
 		});
 
 		it("marks a goal over when the summed duration exceeds the maximum", async () => {
