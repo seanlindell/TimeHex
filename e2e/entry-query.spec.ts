@@ -134,8 +134,9 @@ test.describe("entry query regressions (GOAL-4, TST-3, USE-7, USE-9, FE-8, COR-9
 
 			await nav.open("/entryquery");
 			// Legacy 86399 cap migrated to "No maximum"; explicit description preserved.
+			const descriptionInput = page.getByRole("textbox", { name: "Description" });
 			await expect(page.getByRole("button", { name: "No maximum" })).toBeVisible();
-			await expect(page.getByLabel("Description")).toHaveValue(description);
+			await expect(descriptionInput).toHaveValue(description);
 
 			await page.getByRole("button", { name: "Query", exact: true }).click();
 			await expect(page.getByText("Total Entries:")).toContainText("1");
@@ -143,7 +144,7 @@ test.describe("entry query regressions (GOAL-4, TST-3, USE-7, USE-9, FE-8, COR-9
 
 			// Reset clears explicit filters and restores defaults.
 			await page.getByRole("button", { name: "Reset", exact: true }).click();
-			await expect(page.getByLabel("Description")).toHaveValue("");
+			await expect(descriptionInput).toHaveValue("");
 			await expect(page.getByRole("button", { name: "No maximum" })).toBeVisible();
 		}
 		finally {
