@@ -91,3 +91,77 @@ describe("entry day ownership in reports (TST-1)", () => {
 		expect(Number(endDay.find((total) => total.TimeBucketId === bucketId)?.TotalDuration ?? 0)).toBe(2 * HOUR);
 	});
 });
+
+/**
+ * COR-1 (explore-correctness): the account's very first entry crosses
+ * midnight, so the first reportable day must follow the setting too, and the
+ * day composite's entry list carries each day's share.
+ */
+describe("entry day ownership for the account's first entry (COR-1)", () => {
+	const DAY = "2024-04-08";
+	const NEXT = "2024-04-09";
+	const at = (iso: string) => DateTime.fromISO(iso, { zone: ZONE }).toSeconds();
+
+	it.each([
+		["start_time", 2 * HOUR, 0],
+		["split_time", HOUR, HOUR],
+	] as const)("COR-1: %s attributes the first cross-midnight entry to the days that own it", async (entryFillType, onFirst, onSecond) => {
+		const user = await createUser({ entryFillType });
+		const bucketId = await createBucket(user.id);
+		const goalId = await createGoal(user.id, { bucketIds: [bucketId] });
+		await createEntry(user.id, { bucketId, startTime: at(`${DAY}T23:00`), endTime: at(`${NEXT}T01:00`) });
+
+		for (const [date, duration] of [[DAY, onFirst], [NEXT, onSecond]] as const) {
+			const totals = await resolve("reportService").getBucketTotals(user.id, date, date);
+			const record = await resolve("dayRecordService").getDayRecord(user.id, DateTime.fromISO(date, { zone: ZONE }));
+			const composite = await resolve("compositeService").getDayComposite(user.id, date);
+			expect.soft(totals.find((total) => total.TimeBucketId === bucketId)?.TotalDuration ?? 0).toBe(duration);
+			expect.soft(record.goalStatuses.find((goal) => goal.goalId === goalId)?.duration).toBe(duration);
+			expect.soft(composite.entries.reduce((sum, entry) => sum + entry.end_time - entry.start_time, 0)).toBe(duration);
+		}
+	});
+});
+
+/** DAT-1 (explore-data): the same rule through the month calendar's range read and the composite. */
+describe("DAT-1: entry_fill_type is ignored by reports and percentages", () => {
+	const zone = "America/New_York";
+	const priorStart = DateTime.fromISO("2024-06-09T10:00:00", { zone }).toSeconds();
+	const priorEnd = DateTime.fromISO("2024-06-09T11:00:00", { zone }).toSeconds();
+	const start = DateTime.fromISO("2024-06-10T23:00:00", { zone }).toSeconds();
+	const end = DateTime.fromISO("2024-06-11T01:00:00", { zone }).toSeconds(); // 2h overnight
+
+	it("attributes overnight entry to its start day when entry_fill_type is start_time", async () => {
+		const user = await createUser({ timezone: zone, entryFillType: "start_time" });
+		const bucketId = await createBucket(user.id);
+		await createGoal(user.id, { bucketIds: [bucketId], periodStart: priorStart - 86_400 });
+		// Seed an earlier day so June 10 is past firstReportableDay.
+		await createEntry(user.id, { bucketId, startTime: priorStart, endTime: priorEnd });
+		await createEntry(user.id, { bucketId, startTime: start, endTime: end });
+
+		const records = await resolve("dayRecordService").getDayRecordsForRange(user.id, "2024-06-10", "2024-06-11");
+		const day1Composite = await resolve("compositeService").getDayComposite(user.id, "2024-06-10");
+		const day1Totals = await resolve("reportService").getBucketTotals(user.id, "2024-06-10", "2024-06-10");
+
+		expect(records[0]!.goalStatuses[0]!.duration).toBe(7200);
+		expect(records[1]!.goalStatuses[0]!.duration).toBe(0);
+		expect(day1Composite.entries).toHaveLength(1);
+		expect(day1Totals[0]?.TotalDuration).toBe(7200);
+	});
+
+	it("splits an overnight entry across both days when entry_fill_type is split_time", async () => {
+		const user = await createUser({ timezone: zone, entryFillType: "split_time" });
+		const bucketId = await createBucket(user.id);
+		await createGoal(user.id, { bucketIds: [bucketId], periodStart: priorStart - 86_400 });
+		await createEntry(user.id, { bucketId, startTime: priorStart, endTime: priorEnd });
+		await createEntry(user.id, { bucketId, startTime: start, endTime: end });
+
+		const records = await resolve("dayRecordService").getDayRecordsForRange(user.id, "2024-06-10", "2024-06-11");
+		const day1Totals = await resolve("reportService").getBucketTotals(user.id, "2024-06-10", "2024-06-10");
+		const day2Totals = await resolve("reportService").getBucketTotals(user.id, "2024-06-11", "2024-06-11");
+
+		expect(records[0]!.goalStatuses[0]!.duration).toBe(3600);
+		expect(records[1]!.goalStatuses[0]!.duration).toBe(3600);
+		expect(day1Totals[0]?.TotalDuration).toBe(3600);
+		expect(day2Totals[0]?.TotalDuration).toBe(3600);
+	});
+});
