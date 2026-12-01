@@ -191,7 +191,11 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 			await dialog.getByPlaceholder("Description").fill("Kept through the retry");
 			await dialog.getByRole("combobox").click();
 			await page.getByRole("option", { name: tag.Name }).click();
-			await dialog.getByPlaceholder("Description").click();
+			// A multiple select stays open after a pick; Escape closes the list,
+			// not the dialog (as in catalog.spec.ts).
+			await page.keyboard.press("Escape");
+			await expect(page.getByRole("listbox")).toBeHidden();
+			await expect(dialog).toBeVisible();
 
 			// Deleted on another device before the user picks the bucket.
 			const deleted = await request.post("/api/tag/delete", { data: { id: tag.Id } });
