@@ -62,7 +62,6 @@
 import { CalendarDate } from "@internationalized/date";
 import { DateTime } from "luxon";
 import type { Goal } from "~~/shared/types/service/Goal";
-import type { dayRecordType } from "~~/shared/types/dayRecord.interface";
 import isIsoDate from "~~/shared/utils/isIsoDate";
 import type { GoalOverride } from "~~/shared/types/service/GoalOverride";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
@@ -185,20 +184,15 @@ async function deleteOverride() {
  * The goals an override for `date` can apply to.
  *
  * Editing a goal versions it, and the server accepts an override only on the
- * version that scored its day, so a past day offers the versions its record
- * lists, which may be older than the current goals (an edit may even have
- * changed their code). A day with nothing scored yet (today before any goal
- * counts, or a future day) offers the current goals, which are the ones that
- * will score it.
+ * version that scored its day. It lists those versions for any date, by the
+ * same rule it checks on save: a past day's may be older than the current
+ * goals (an edit may even have changed their code), and today's and later
+ * days' are the current goals.
  */
 async function goalsForDate(date: string): Promise<{ Id: number; Name: string }[]> {
-	const record = isIsoDate(date) ? await $fetch<dayRecordType | null>(`/api/record/${date}`) : null;
-	const scored = (record?.goalStatuses ?? []).flatMap((status) =>
-		status.goalId == null ? [] : [{ Id: status.goalId, Name: status.name ?? status.code ?? `Goal ${status.goalId}` }]);
-	if (scored.length > 0) return scored;
-
-	const activeGoals = await $fetch<Goal[]>("/api/goal/all");
-	return activeGoals.map((goal) => ({ Id: goal.Id, Name: goal.Name }));
+	if (!isIsoDate(date)) return [];
+	const goals = await $fetch<Goal[]>("/api/goaloverride/goals", { query: { date } });
+	return goals.map((goal) => ({ Id: goal.Id, Name: goal.Name }));
 }
 
 // Picking another date can change which versions are on offer; a selection

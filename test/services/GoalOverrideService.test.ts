@@ -11,7 +11,7 @@ import {
 } from "../helpers/mocks";
 import { DayCacheService } from "~~/app/utils/server/services/DayCacheService";
 import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
-import { buildGoalOverride } from "../helpers/fixtures";
+import { buildFullTimeGoal, buildGoalOverride } from "../helpers/fixtures";
 import type { IGoalOverrideRepository } from "~~/app/utils/server/repositories/interfaces/IGoalOverrideRepository";
 import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
@@ -228,6 +228,26 @@ describe("GoalOverrideService", () => {
 			expect((await service.createOverride(7, { ...input, timeGoalId: 1, date: "2024-04-08" })).success).toBe(true);
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 2 }));
 			expect((await service.createOverride(7, { ...input, timeGoalId: 2, date: "2024-04-08" })).success).toBe(false);
+		});
+	});
+
+	describe("getGoalsScoringDate", () => {
+		it("lists the versions that score the date, by the last second of its day", async () => {
+			const edit = DateTime.fromISO("2026-06-01T09:00", { zone: ZONE }).toSeconds();
+			versions([{ goalId: 1, start: 0, end: edit }, { goalId: 2, start: edit, end: null }]);
+			vi.mocked(goalRepository.getGoalsWithRelationsByIds).mockImplementation(async (ids) =>
+				ids.map((id) => buildFullTimeGoal({ id, name: `Goal ${id}` })));
+
+			expect((await service.getGoalsScoringDate(7, "2026-05-31")).map((goal) => goal.Id)).toEqual([1]);
+			expect((await service.getGoalsScoringDate(7, "2026-06-01")).map((goal) => goal.Id)).toEqual([2]);
+		});
+
+		it("lists nothing for a malformed date or a day before any goal", async () => {
+			versions([{ goalId: 1, start: DateTime.fromISO("2026-06-01", { zone: ZONE }).toSeconds(), end: null }]);
+
+			expect(await service.getGoalsScoringDate(7, "2026-06-01T00:00:00Z")).toEqual([]);
+			expect(await service.getGoalsScoringDate(7, "2026-05-20")).toEqual([]);
+			expect(goalRepository.getGoalsWithRelationsByIds).not.toHaveBeenCalled();
 		});
 	});
 

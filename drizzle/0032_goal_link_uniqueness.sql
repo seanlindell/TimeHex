@@ -30,8 +30,9 @@
 -- release cannot write a new repeat between the clean-up and the index build,
 -- which would fail the build and stop this release from starting. SHARE ROW
 -- EXCLUSIVE blocks writes and lets reads through, so an old instance's day
--- reads are not stalled and cannot deadlock against this lock; the cache
--- tables are not locked at all. A lock that cannot be had within 15 seconds
+-- reads are not stalled by it. Before it, each affected account's cache lock
+-- is taken (see below), which is what keeps the cache sweep from racing a
+-- day being published. A lock that cannot be had within 15 seconds
 -- fails the boot with a message rather than waiting indefinitely; the final
 -- index swap also needs a brief exclusive lock under the same limit.
 --
@@ -39,10 +40,31 @@
 -- this commits. Stop instances of the previous release before this one starts.
 SELECT set_config('lock_timeout', '15s', true);--> statement-breakpoint
 DO $$
+DECLARE
+	"account" integer;
 BEGIN
+	-- Each affected account's cache lock first, in account order: the same
+	-- transaction-scoped advisory lock the app takes before it publishes a
+	-- cached day or writes a goal (`DayRecordRepository.lockUserCache`). Held
+	-- from here, no request for that account can publish a cache row while it
+	-- is swept below, and a request that already holds it finishes before this
+	-- migration holds anything that request still needs.
+	FOR "account" IN SELECT DISTINCT "user_id" FROM "time_goals"
+		WHERE "id" IN (
+			SELECT "time_goal_id" FROM "time_goal_buckets" GROUP BY "time_goal_id", "time_bucket_id" HAVING COUNT(*) > 1
+			UNION
+			SELECT "time_goal_id" FROM "time_goal_ranges" GROUP BY "time_goal_id", "time_type" HAVING COUNT(*) > 1
+			UNION
+			SELECT "time_goal_id" FROM "time_goal_overrides" GROUP BY "time_goal_id", "date" HAVING COUNT(*) > 1
+		)
+		ORDER BY 1
+	LOOP
+		PERFORM pg_advisory_xact_lock(1145133394, "account");
+	END LOOP;
+
 	LOCK TABLE "time_goal_buckets", "time_goal_ranges", "time_goal_overrides" IN SHARE ROW EXCLUSIVE MODE;
 EXCEPTION WHEN lock_not_available THEN
-	RAISE EXCEPTION 'Migration 0028 could not lock the goal tables within 15 seconds. Stop instances of the previous release, then start this one again.';
+	RAISE EXCEPTION 'Migration 0028 could not lock the goal tables or the affected accounts'' caches within 15 seconds. Stop instances of the previous release, then start this one again.';
 END $$;--> statement-breakpoint
 DO $$
 DECLARE
@@ -79,10 +101,15 @@ BEGIN
 		RAISE WARNING 'Dropping goal overrides that repeat a day, ids: %', "overrides";
 	END IF;
 END $$;--> statement-breakpoint
-DELETE FROM "day_record_goal_instances"
-WHERE "day_record_id" IN (
-	SELECT "id" FROM "day_records" WHERE "user_id" IN (
-		SELECT "user_id" FROM "time_goals"
+DO $$
+DECLARE
+	"account" integer;
+BEGIN
+	-- Listed again now that the goal tables are locked, in case a repeat was
+	-- written before the lock; locking an account already locked above is a
+	-- no-op. Children before parents, under the account's cache lock, so no
+	-- parent can be published in between.
+	FOR "account" IN SELECT DISTINCT "user_id" FROM "time_goals"
 		WHERE "id" IN (
 			SELECT "time_goal_id" FROM "time_goal_buckets" GROUP BY "time_goal_id", "time_bucket_id" HAVING COUNT(*) > 1
 			UNION
@@ -90,18 +117,16 @@ WHERE "day_record_id" IN (
 			UNION
 			SELECT "time_goal_id" FROM "time_goal_overrides" GROUP BY "time_goal_id", "date" HAVING COUNT(*) > 1
 		)
-	)
-);--> statement-breakpoint
-DELETE FROM "day_records" WHERE "user_id" IN (
-	SELECT "user_id" FROM "time_goals"
-	WHERE "id" IN (
-		SELECT "time_goal_id" FROM "time_goal_buckets" GROUP BY "time_goal_id", "time_bucket_id" HAVING COUNT(*) > 1
-		UNION
-		SELECT "time_goal_id" FROM "time_goal_ranges" GROUP BY "time_goal_id", "time_type" HAVING COUNT(*) > 1
-		UNION
-		SELECT "time_goal_id" FROM "time_goal_overrides" GROUP BY "time_goal_id", "date" HAVING COUNT(*) > 1
-	)
-);--> statement-breakpoint
+		ORDER BY 1
+	LOOP
+		PERFORM pg_advisory_xact_lock(1145133394, "account");
+		DELETE FROM "day_record_goal_instances"
+		WHERE "day_record_id" IN (SELECT "id" FROM "day_records" WHERE "user_id" = "account");
+		DELETE FROM "day_records" WHERE "user_id" = "account";
+	END LOOP;
+EXCEPTION WHEN lock_not_available THEN
+	RAISE EXCEPTION 'Migration 0028 could not lock an affected account''s cache within 15 seconds. Stop instances of the previous release, then start this one again.';
+END $$;--> statement-breakpoint
 DELETE FROM "time_goal_buckets"
 WHERE "id" IN (
 	SELECT "id" FROM (

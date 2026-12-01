@@ -138,6 +138,10 @@ server, run:
 pnpm db:migrate
 ```
 
+As on a deploy (see *Production*), stop every running instance of the old
+release first. Some migrations clean up rows and rebuild cached days while
+they hold locks, and a running instance can make them wait or fail.
+
 ## Production
 
 ```bash

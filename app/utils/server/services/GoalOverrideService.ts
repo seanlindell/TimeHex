@@ -1,5 +1,6 @@
 import type { DayCacheService } from "./DayCacheService";
 import type { GoalOverride } from "~~/shared/types/service/GoalOverride";
+import type { Goal } from "~~/shared/types/service/Goal";
 import type { GoalOverride as RepositoryGoalOverride } from "~~/shared/types/repository/GoalOverride";
 import type { IGoalOverrideService, GoalOverrideInput, GoalOverrideResult } from "./interfaces/IGoalOverrideService";
 import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
@@ -91,18 +92,45 @@ export class GoalOverrideService implements IGoalOverrideService {
         const goal = await this.goalRepository.getGoalByIdUnscoped(input.timeGoalId);
         if (goal == null || goal.user_id !== userId) return invalid("Goal not found.");
 
-        // A date the account's clock skipped (a time zone change across the
-        // date line) has no length and never gets a record, so an override for
-        // it could never show.
-        const timeline = await this.timezoneService.getTimeline(userId);
-        const { dayStart, nextDayStart } = timeline.bounds(input.date);
-        if (dayStart === nextDayStart) return invalid("That date was skipped when your time zone changed.");
-
-        const scoringGoalIds = await this.goalRepository.getActiveGoalIdsAt(userId, nextDayStart - 1);
+        const scoringGoalIds = await this.scoringGoalIds(userId, input.date);
+        if (scoringGoalIds == null) return invalid("That date was skipped when your time zone changed.");
         if (!scoringGoalIds.includes(goal.id))
             return invalid("This version of the goal did not score that day. Pick the goal from that day's goal list.");
 
         return { goalId: goal.id, error: null };
+    }
+
+    /** The ids of the goal versions that score `date`, or null for a date the account's clock skipped. */
+    private async scoringGoalIds(userId: number, date: string): Promise<number[] | null> {
+        // The same day bounds the day records are scored and cached by. A date
+        // the account's clock skipped (a time zone change across the date line)
+        // has no length and never gets a record.
+        const timeline = await this.timezoneService.getTimeline(userId);
+        const { dayStart, nextDayStart } = timeline.bounds(date);
+        if (dayStart === nextDayStart) return null;
+
+        return await this.goalRepository.getActiveGoalIdsAt(userId, nextDayStart - 1);
+    }
+
+    async getGoalsScoringDate(userId: number, date: string): Promise<Goal[]> {
+        if (!isIsoDate(date)) return [];
+
+        const goalIds = await this.scoringGoalIds(userId, date);
+        if (goalIds == null || goalIds.length === 0) return [];
+
+        const goals = await this.goalRepository.getGoalsWithRelationsByIds(goalIds);
+        return goals
+            .map((goal) => ({
+                Id: goal.id,
+                Name: goal.name,
+                Code: goal.code,
+                Color: goal.color,
+                UserId: goal.user_id,
+                Favorite: goal.favorite,
+                Weight: goal.weight,
+                Hash: goal.hash,
+            }))
+            .sort((a, b) => a.Name.localeCompare(b.Name));
     }
 
     async getOverrideById(overrideId: number, userId: number): Promise<GoalOverride | null> {

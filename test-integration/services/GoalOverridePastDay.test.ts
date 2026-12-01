@@ -93,4 +93,25 @@ describe("COR2-4: an override for a past day after the goal was edited", () => {
 		const record = await dayRecordService.getDayRecord(user.id, day());
 		expect(record.goalStatuses).toMatchObject([{ goalId: deleted, overrideReason: null }]);
 	});
+
+	it("lists the version that scored a past day the account has no record for yet, and accepts it (review pass 3)", async () => {
+		// Created on Monday, edited on Tuesday, first entry on Wednesday: Monday
+		// gets no day record (it is before the first entry), but Monday's
+		// version is still the one an override for Monday must be made on.
+		const user = await createUser({ timezone: ZONE });
+		const bucketId = await createBucket(user.id);
+		const at = (iso: string) => DateTime.fromISO(iso, { zone: ZONE }).toSeconds();
+		const monday = await createGoal(user.id, { bucketIds: [bucketId], code: "BOOK", periodStart: at("2023-11-13T09:00"), periodEnd: at("2023-11-14T12:00") });
+		const tuesday = await createGoal(user.id, { bucketIds: [bucketId], code: "READ", periodStart: at("2023-11-14T12:00") });
+		await createEntry(user.id, { bucketId, startTime: at("2023-11-15T10:00"), endTime: at("2023-11-15T11:00") });
+
+		expect((await goalOverrideService.getGoalsScoringDate(user.id, "2023-11-13")).map((goal) => goal.Id)).toEqual([monday]);
+		expect((await goalOverrideService.getGoalsScoringDate(user.id, "2023-11-14")).map((goal) => goal.Id)).toEqual([tuesday]);
+		expect((await goalOverrideService.getGoalsScoringDate(user.id, "2023-11-12")).map((goal) => goal.Id)).toEqual([]);
+
+		expect(await goalOverrideService.createOverride(user.id, {
+			timeGoalId: monday, date: "2023-11-13", minimum: 0, maximum: null, reason: "Ill",
+		})).toEqual({ success: true, error: null });
+	});
 });
+

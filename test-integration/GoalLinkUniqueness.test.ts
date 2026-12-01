@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { getDb } from "~~/shared/db";
 import { timeGoalBuckets, timeGoalRanges } from "~~/shared/db/schema";
 import { resolve } from "./helpers/container";
-import { expectDatabaseError, openSeparateConnection } from "./helpers/database";
+import { expectDatabaseError, openSeparateConnection, waitForBlockedStatement } from "./helpers/database";
 import {
 	createBucket,
 	createDayRecord,
@@ -121,6 +121,20 @@ describe("goal link uniqueness", () => {
 				await client.query(statement);
 			}
 
+			// The account's cache lock is held until the migration commits, so a
+			// day read cannot publish a cache row between the sweep's child and
+			// parent deletes (review pass 3).
+			const reader = await openSeparateConnection();
+			try {
+				await reader.query("BEGIN");
+				await reader.query("SET LOCAL lock_timeout = '200ms'");
+				await expect(reader.query("SELECT pg_advisory_xact_lock(1145133394, $1)", [user.id])).rejects.toMatchObject({ code: "55P03" });
+			}
+			finally {
+				await reader.query("ROLLBACK");
+				await reader.end();
+			}
+
 			// One link per bucket, the other bucket untouched.
 			const links = await rows<{ time_bucket_id: number; count: string }>(
 				"SELECT time_bucket_id, COUNT(*) AS count FROM time_goal_buckets WHERE time_goal_id = $1 GROUP BY time_bucket_id ORDER BY time_bucket_id",
@@ -196,4 +210,73 @@ describe("goal link uniqueness", () => {
 			await writer.end();
 		}
 	});
+
+	it("migration 0028 waits for a request holding an affected account's cache lock instead of deadlocking with it (review pass 3)", async () => {
+		// An old instance's request takes the account's cache lock, then writes
+		// an override. If the migration locked the goal tables first and then
+		// waited for that cache lock, each would wait on the other. It takes the
+		// cache lock first, so the request finishes and the migration follows.
+		//
+		// The 0027 indexes and a repeat are committed here (the migration has
+		// to run on its own connection while the request holds the lock), and
+		// the migration commits too, which leaves the schema the chain built.
+		const user = await createUser();
+		const bucketId = await createBucket(user.id);
+		const goalId = await createGoal(user.id, { bucketIds: [bucketId] });
+		const statements = (await readFile("drizzle/0028_goal_link_uniqueness.sql", "utf8")).split("--> statement-breakpoint");
+		const setup = await openSeparateConnection();
+		const migrating = await openSeparateConnection();
+		const request = await openSeparateConnection();
+		let migrated = false;
+
+		try {
+			await setup.query(`
+				DROP INDEX time_goal_buckets_time_goal_id_time_bucket_id_idx;
+				DROP INDEX time_goal_ranges_time_goal_id_time_type_idx;
+				DROP INDEX time_goal_overrides_time_goal_id_date_idx;
+				CREATE INDEX time_goal_buckets_time_goal_id_idx ON time_goal_buckets (time_goal_id);
+				CREATE INDEX time_goal_ranges_time_goal_id_idx ON time_goal_ranges (time_goal_id);
+				CREATE INDEX time_goal_overrides_time_goal_id_date_idx ON time_goal_overrides (time_goal_id, date);
+			`);
+			await setup.query("INSERT INTO time_goal_buckets (time_goal_id, time_bucket_id) VALUES ($1, $2)", [goalId, bucketId]);
+
+			await request.query("BEGIN");
+			await request.query("SELECT pg_advisory_xact_lock(1145133394, $1)", [user.id]);
+
+			await migrating.query("BEGIN");
+			const migration = (async () => {
+				for (const statement of statements) await migrating.query(statement);
+				await migrating.query("COMMIT");
+				migrated = true;
+			})();
+			await waitForBlockedStatement("pg_advisory_xact_lock");
+
+			await request.query("INSERT INTO time_goal_overrides (time_goal_id, date, reason) VALUES ($1, '2024-07-01', 'during the upgrade')", [goalId]);
+			await request.query("COMMIT");
+			await migration;
+
+			const links = await setup.query("SELECT COUNT(*) AS count FROM time_goal_buckets WHERE time_goal_id = $1", [goalId]);
+			expect(links.rows).toEqual([{ count: "1" }]);
+			const overrides = await setup.query("SELECT reason FROM time_goal_overrides WHERE time_goal_id = $1", [goalId]);
+			expect(overrides.rows).toEqual([{ reason: "during the upgrade" }]);
+		}
+		finally {
+			await request.query("ROLLBACK").catch(() => {});
+			if (!migrated) {
+				// Put the schema back however the test failed.
+				await migrating.query("ROLLBACK").catch(() => {});
+				await setup.query(`
+					DELETE FROM time_goal_buckets WHERE time_goal_id = ${goalId} AND id NOT IN (SELECT MIN(id) FROM time_goal_buckets WHERE time_goal_id = ${goalId});
+					DROP INDEX IF EXISTS time_goal_buckets_time_goal_id_idx;
+					DROP INDEX IF EXISTS time_goal_ranges_time_goal_id_idx;
+					DROP INDEX IF EXISTS time_goal_overrides_time_goal_id_date_idx;
+					CREATE UNIQUE INDEX IF NOT EXISTS time_goal_buckets_time_goal_id_time_bucket_id_idx ON time_goal_buckets (time_goal_id, time_bucket_id);
+					CREATE UNIQUE INDEX IF NOT EXISTS time_goal_ranges_time_goal_id_time_type_idx ON time_goal_ranges (time_goal_id, time_type);
+					CREATE UNIQUE INDEX IF NOT EXISTS time_goal_overrides_time_goal_id_date_idx ON time_goal_overrides (time_goal_id, date);
+				`);
+			}
+			await Promise.all([setup.end(), migrating.end(), request.end()]);
+		}
+	});
 });
+
