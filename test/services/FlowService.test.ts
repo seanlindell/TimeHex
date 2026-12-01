@@ -151,6 +151,23 @@ describe("FlowService", () => {
 			expect(await service.newFlow(7, { timeBucketId: 10, startTime: NOW_S - MAX_ENTRY_DURATION_SECONDS })).toBe(true);
 		});
 
+		it("keeps a switch contiguous when banking crosses a second boundary", async () => {
+			const startTime = NOW_S - 3600;
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ start_time: startTime }));
+			vi.mocked(entryRepository.createEntry).mockResolvedValue(50);
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockImplementationOnce(async () => {
+				// The request is waiting on the old timer's tags as the next second arrives.
+				vi.setSystemTime(NOW_MS + 1000);
+				return [];
+			});
+
+			expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: startTime })).toBe(true);
+			const storedEntry = vi.mocked(entryRepository.createEntry).mock.calls[0]?.[0];
+			const successor = vi.mocked(flowRepository.updateFlow).mock.calls[0]?.[1];
+			expect(storedEntry?.end_time).toBeDefined();
+			expect(successor?.start_time).toBe(storedEntry?.end_time);
+		});
+
 		it("closes the running flow into an entry before starting the new one", async () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, time_bucket_id: 5, description: "old", start_time: 1000 }));
 			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([{ id: 1, flow_id: 1, tag_id: 3 }]);
@@ -177,6 +194,15 @@ describe("FlowService", () => {
 			});
 			expect(tagRepository.createFlowTags).toHaveBeenCalledWith(1, [9]);
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+		});
+
+		it("COR-11: a backdated switch stops the old timer at the new timer's start", async () => {
+			const startTime = NOW_S - 1800;
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ start_time: NOW_S - 3600 }));
+
+			expect(await service.newFlow(7, { timeBucketId: 10, startTime })).toBe(true);
+			expect(entryRepository.createEntry).toHaveBeenCalledWith(expect.objectContaining({ end_time: startTime }));
+			expect(flowRepository.updateFlow).toHaveBeenCalledWith(1, expect.objectContaining({ start_time: startTime }));
 		});
 
 		it("reports failure rather than a false success when another start won the race", async () => {
@@ -259,12 +285,12 @@ describe("FlowService", () => {
 			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
 		});
 
-		it("returns true and skips tag work when there is no current flow to update", async () => {
+		it("COR-8: replacing a timer reports failure and skips tag work when there is no timer to update", async () => {
 			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(null);
 
 			const result = await service.replaceFlow(7, { timeBucketId: 10, newTags: [9] });
 
-			expect(result).toBe(true);
+			expect(result).toBe(false);
 			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
 		});
 
