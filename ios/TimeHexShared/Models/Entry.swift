@@ -51,21 +51,6 @@ nonisolated struct Entry: Decodable, Identifiable, Hashable, Sendable {
         case tags = "Tags"
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(Int.self, forKey: .id)
-        startTime = try container.decode(Double.self, forKey: .startTime)
-        endTime = try container.decode(Double.self, forKey: .endTime)
-        ownedStartTime = try container.decodeIfPresent(Double.self, forKey: .ownedStartTime) ?? startTime
-        ownedEndTime = try container.decodeIfPresent(Double.self, forKey: .ownedEndTime) ?? endTime
-        description = try container.decodeIfPresent(String.self, forKey: .description)
-        timeBucketId = try container.decodeIfPresent(Int.self, forKey: .timeBucketId)
-        timeBucketName = try container.decodeIfPresent(String.self, forKey: .timeBucketName)
-        timeBucketCode = try container.decodeIfPresent(String.self, forKey: .timeBucketCode)
-        timeBucketColor = try container.decodeIfPresent(String.self, forKey: .timeBucketColor)
-        tags = try container.decode([EntryTag].self, forKey: .tags)
-    }
-
     var startDate: Date {
         Epoch.date(seconds: startTime)
     }
@@ -90,5 +75,50 @@ nonisolated struct Entry: Decodable, Identifiable, Hashable, Sendable {
     /// Seconds the requested day counts — what a day's list shows and totals.
     var ownedDuration: TimeInterval {
         ownedEndTime - ownedStartTime
+    }
+}
+
+/// In an extension, so the struct keeps its memberwise initializer.
+extension Entry {
+    /// For previews and tests: the owned part defaults to the whole entry.
+    init(
+        id: Int,
+        startTime: Double,
+        endTime: Double,
+        ownedStartTime: Double? = nil,
+        ownedEndTime: Double? = nil,
+        description: String?,
+        timeBucketId: Int?,
+        timeBucketName: String?,
+        timeBucketCode: String?,
+        timeBucketColor: String?,
+        tags: [EntryTag]
+    ) {
+        self.id = id
+        self.startTime = startTime
+        self.endTime = endTime
+        self.ownedStartTime = ownedStartTime ?? startTime
+        self.ownedEndTime = ownedEndTime ?? endTime
+        self.description = description
+        self.timeBucketId = timeBucketId
+        self.timeBucketName = timeBucketName
+        self.timeBucketCode = timeBucketCode
+        self.timeBucketColor = timeBucketColor
+        self.tags = tags
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        startTime = try container.decode(Double.self, forKey: .startTime)
+        endTime = try container.decode(Double.self, forKey: .endTime)
+        ownedStartTime = try container.decodeIfPresent(Double.self, forKey: .ownedStartTime) ?? startTime
+        ownedEndTime = try container.decodeIfPresent(Double.self, forKey: .ownedEndTime) ?? endTime
+        description = try container.decodeIfPresent(String.self, forKey: .description)
+        timeBucketId = try container.decodeIfPresent(Int.self, forKey: .timeBucketId)
+        timeBucketName = try container.decodeIfPresent(String.self, forKey: .timeBucketName)
+        timeBucketCode = try container.decodeIfPresent(String.self, forKey: .timeBucketCode)
+        timeBucketColor = try container.decodeIfPresent(String.self, forKey: .timeBucketColor)
+        tags = try container.decode([EntryTag].self, forKey: .tags)
     }
 }
