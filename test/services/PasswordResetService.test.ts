@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { PasswordResetService } from "~~/app/utils/server/services/PasswordResetService";
-import { mockPasswordResetTokenRepository, mockUserRepository } from "../helpers/mocks";
+import { mockPasswordResetTokenRepository, mockTransactionManager, mockUserRepository } from "../helpers/mocks";
 import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
+import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { PasswordResetToken } from "~~/shared/types/repository/PasswordResetToken";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 
@@ -17,6 +18,7 @@ vi.mock("resend", () => ({
 describe("PasswordResetService", () => {
 	let tokenRepository: IPasswordResetTokenRepository;
 	let userRepository: IUserRepository;
+	let transactionManager: ITransactionManager;
 	let service: PasswordResetService;
 
 	const NOW_MS = Date.parse("2026-06-13T12:00:00.000Z");
@@ -33,7 +35,8 @@ describe("PasswordResetService", () => {
 		sendMock.mockResolvedValue({ error: null });
 		tokenRepository = mockPasswordResetTokenRepository();
 		userRepository = mockUserRepository();
-		service = new PasswordResetService({ passwordResetTokenRepository: tokenRepository, userRepository });
+		transactionManager = mockTransactionManager();
+		service = new PasswordResetService({ passwordResetTokenRepository: tokenRepository, userRepository, transactionManager });
 	});
 
 	afterEach(() => {
@@ -105,6 +108,24 @@ describe("PasswordResetService", () => {
 				code: 422,
 				requestId: null,
 			}]]);
+			// DAT-16: a link the user never received is not left live.
+			expect(tokenRepository.deleteByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
+		});
+
+		it("removes the token and reports failure when the send request throws", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
+			sendMock.mockRejectedValue(new Error("network down"));
+
+			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(false);
+			expect(tokenRepository.deleteByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
+		});
+
+		it("keeps the token when the email was sent", async () => {
+			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
+
+			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(true);
+			expect(tokenRepository.deleteByToken).not.toHaveBeenCalled();
 		});
 
 		it("reports failure without writing a token when no API key is configured", async () => {
@@ -136,14 +157,43 @@ describe("PasswordResetService", () => {
 			expect(userRepository.updatePassword).not.toHaveBeenCalled();
 		});
 
-		it("updates the password and clears the token on success", async () => {
+		it("consumes the token, voids the account's other links and updates the password in one transaction", async () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
+			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(7);
+			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
+				expect(tokenRepository.consumeToken).not.toHaveBeenCalled();
+				const value = await work();
+				expect(tokenRepository.consumeToken).toHaveBeenCalledWith(1, NOW_S);
+				expect(tokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+				expect(userRepository.updatePassword).toHaveBeenCalledWith(7, "newhash");
+				return value;
+			});
 
 			const result = await service.completePasswordReset("abc", "newhash");
 
 			expect(result.Success).toBe(true);
-			expect(userRepository.updatePassword).toHaveBeenCalledWith(7, "newhash");
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledWith(1, NOW_S);
+		});
+
+		it("refuses without touching the password when the token was used meanwhile", async () => {
+			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
+			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(null);
+
+			const result = await service.completePasswordReset("abc", "newhash");
+
+			expect(result.Success).toBe(false);
+			expect(userRepository.updatePassword).not.toHaveBeenCalled();
+			expect(tokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+		});
+
+		it("still reports success when the expired-link housekeeping fails after the commit", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
+			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(7);
+			vi.mocked(tokenRepository.deleteExpiredOrById).mockRejectedValue(new Error("db hiccup"));
+
+			expect((await service.completePasswordReset("abc", "newhash")).Success).toBe(true);
 		});
 	});
 });

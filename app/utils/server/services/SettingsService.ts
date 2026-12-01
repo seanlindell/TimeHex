@@ -13,6 +13,8 @@ import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRe
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { IEmailVerificationTokenRepository } from "../repositories/interfaces/IEmailVerificationTokenRepository";
+import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
+import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 import { isDayCompletionStyle } from "~~/shared/utils/dayCompletionStyle";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
@@ -55,6 +57,8 @@ interface SettingsServiceDependencies {
   userRepository: IUserRepository;
   timezoneRepository: ITimezoneRepository;
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
+  passwordResetTokenRepository: IPasswordResetTokenRepository;
+  accountDeletionTokenRepository: IAccountDeletionTokenRepository;
 }
 
 export class SettingsService implements ISettingsService {
@@ -64,6 +68,8 @@ export class SettingsService implements ISettingsService {
     private userRepository: IUserRepository;
     private timezoneRepository: ITimezoneRepository;
     private emailVerificationTokenRepository: IEmailVerificationTokenRepository;
+    private passwordResetTokenRepository: IPasswordResetTokenRepository;
+    private accountDeletionTokenRepository: IAccountDeletionTokenRepository;
 
     constructor({
         dayCacheService,
@@ -71,12 +77,16 @@ export class SettingsService implements ISettingsService {
         userRepository,
         timezoneRepository,
         emailVerificationTokenRepository,
+        passwordResetTokenRepository,
+        accountDeletionTokenRepository,
     }: SettingsServiceDependencies) {
         this.dayCacheService = dayCacheService;
         this.settingsRepository = settingsRepository;
         this.userRepository = userRepository;
         this.timezoneRepository = timezoneRepository;
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
+        this.passwordResetTokenRepository = passwordResetTokenRepository;
+        this.accountDeletionTokenRepository = accountDeletionTokenRepository;
     }
 
     async getUserSettings(userId: number): Promise<SettingsView | null> {
@@ -227,8 +237,14 @@ export class SettingsService implements ISettingsService {
         // Tokens before the user row: the order verification and
         // account deletion take them in, so none of the three can
         // wait on another in a cycle.
+        // Password reset links and account-deletion codes went to the
+        // old address too, which may be a mailbox the owner is leaving
+        // because it is no longer theirs: they die with the change. A
+        // save that keeps the address (trimmed equal) leaves them alone.
         if (emailChanging) {
             await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
+            await this.passwordResetTokenRepository.deleteTokensByUserId(currentUser.id);
+            await this.accountDeletionTokenRepository.deleteTokensByUserId(currentUser.id);
         }
 
         const locked = await this.userRepository.getUserByIdForUpdate(currentUser.id);

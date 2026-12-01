@@ -42,6 +42,37 @@ export class EmailService implements IEmailService {
         return new Resend(process.env.RESEND_API_KEY);
     }
 
+    /**
+     * Sends one email and reports whether the provider accepted it. A refusal
+     * or a failed request both count as not sent: the caller then removes the
+     * token it stored, so no link the user never received stays usable.
+     */
+    private async deliver(
+        resend: Resend,
+        message: Parameters<Resend["emails"]["send"]>[0],
+        failureMessage: string,
+    ): Promise<boolean> {
+        try {
+            const response = await resend.emails.send(message);
+            if (response.error) {
+                logServerError(failureMessage, response.error);
+                return false;
+            }
+            return true;
+        } catch (error) {
+            logServerError(failureMessage, error);
+            return false;
+        }
+    }
+
+    private async discardUndelivered(remove: () => Promise<boolean>): Promise<void> {
+        try {
+            await remove();
+        } catch (error) {
+            logServerError("EmailService: undelivered link cleanup failed", error);
+        }
+    }
+
     private getAppDomain(): string {
         if (process.env.NODE_ENV === "development") {
             return "https://localhost:3000";
@@ -66,7 +97,7 @@ export class EmailService implements IEmailService {
 
         const appDomain = this.getAppDomain();
 
-        const response = await resend.emails.send({
+        const delivered = await this.deliver(resend, {
             from: "TimeHex <timehex@notifications.timehex.net>",
             to: [email],
             subject: "TimeHex.net Email Verification",
@@ -77,10 +108,10 @@ export class EmailService implements IEmailService {
                 `<p>${appDomain}/verifyemail?token=${token}</p>` +
                 "<p>This link will expire in 6 hours.</p>" +
                 "<p>If you did not request this email, please ignore this message.</p>",
-        });
+        }, "Could not send verification email");
 
-        if (response.error) {
-            logServerError("Could not send verification email", response.error);
+        if (!delivered) {
+            await this.discardUndelivered(() => this.emailVerificationTokenRepository.deleteByToken(token));
             return false;
         }
 
@@ -160,7 +191,7 @@ export class EmailService implements IEmailService {
 
         // The code is pasted back into the settings page rather than followed as
         // a link, so the deletion is confirmed where it was started.
-        const response = await resend.emails.send({
+        const delivered = await this.deliver(resend, {
             from: "TimeHex <timehex@notifications.timehex.net>",
             to: [user.email],
             subject: "TimeHex.net Account Deletion Confirmation",
@@ -170,10 +201,10 @@ export class EmailService implements IEmailService {
                 `<p><strong>${token}</strong></p>` +
                 "<p>This code will expire in 1 hour.</p>" +
                 "<p>If you did not request this, please ignore this message — your account will not be deleted.</p>",
-        });
+        }, "Could not send account deletion email");
 
-        if (response.error) {
-            logServerError("Could not send account deletion email", response.error);
+        if (!delivered) {
+            await this.discardUndelivered(() => this.accountDeletionTokenRepository.deleteByToken(token));
             return false;
         }
 

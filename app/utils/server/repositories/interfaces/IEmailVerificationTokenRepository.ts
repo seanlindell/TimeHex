@@ -15,4 +15,11 @@ export interface IEmailVerificationTokenRepository {
      * was read), so a caller inside a transaction can refuse in that case.
      */
     consumeToken(tokenId: number, currentTime: number): Promise<boolean>;
+
+    /**
+     * Delete the row holding exactly this token value. Used when the email
+     * carrying it could not be sent, so no link the user never received is
+     * left live.
+     */
+    deleteByToken(token: string): Promise<boolean>;
 }

@@ -1,4 +1,4 @@
-import { eq, or, lte } from "drizzle-orm";
+import { and, eq, gt, or, lte } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { passwordResetTokens } from "~~/shared/db/schema";
 import type { IPasswordResetTokenRepository } from "./interfaces/IPasswordResetTokenRepository";
@@ -40,6 +40,23 @@ export class PasswordResetTokenRepository implements IPasswordResetTokenReposito
         await getDb()
             .delete(passwordResetTokens)
             .where(eq(passwordResetTokens.user_id, userId));
+
+        return true;
+    }
+
+    async consumeToken(tokenId: number, currentTime: number): Promise<number | null> {
+        const deleted = await getDb()
+            .delete(passwordResetTokens)
+            .where(and(eq(passwordResetTokens.id, tokenId), gt(passwordResetTokens.expires_at, currentTime)))
+            .returning({ userId: passwordResetTokens.user_id });
+
+        return deleted[0]?.userId ?? null;
+    }
+
+    async deleteByToken(token: string): Promise<boolean> {
+        await getDb()
+            .delete(passwordResetTokens)
+            .where(eq(passwordResetTokens.token, token));
 
         return true;
     }

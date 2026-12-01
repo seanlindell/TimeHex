@@ -14,7 +14,16 @@ export default defineEventHandler(async (event) => {
         );
     }
 
-    if (!user.emailVerified) {
+    // The account as stored now, not the session cookie's copy: the cookie
+    // keeps the address and verification it was sealed with at sign-in, so
+    // it can still say "unverified" after the link was followed, or name an
+    // address the account has since moved away from (DAT-3, ACC-2).
+    const account = await resolve(event, "userService").getUserById(user.id);
+    if (account == null) {
+        return new ActionResult<string>(false, "Account not found", "Something went wrong sending the email. Please try again.");
+    }
+
+    if (!account.EmailVerified) {
         return new ActionResult<string>(false, "Email not verified", "Your email address is not verified.");
     }
 
@@ -26,7 +35,7 @@ export default defineEventHandler(async (event) => {
 
     const passwordResetService = resolve(event, "passwordResetService");
 
-    const sent = await passwordResetService.sendPasswordResetEmail(user.email);
+    const sent = await passwordResetService.sendPasswordResetEmail(account.Email);
 
     return new ActionResult<string | null>(
         sent,

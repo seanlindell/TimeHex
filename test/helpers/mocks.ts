@@ -90,6 +90,7 @@ export function mockEmailVerificationTokenRepository(): IEmailVerificationTokenR
 		deleteExpiredOrById: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
 		consumeToken: vi.fn(),
+		deleteByToken: vi.fn(),
 	};
 }
 
@@ -99,6 +100,8 @@ export function mockPasswordResetTokenRepository(): IPasswordResetTokenRepositor
 		createToken: vi.fn(),
 		deleteExpiredOrById: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
+		consumeToken: vi.fn(),
+		deleteByToken: vi.fn(),
 	};
 }
 
@@ -107,6 +110,7 @@ export function mockAccountDeletionTokenRepository(): IAccountDeletionTokenRepos
 		getTokenByToken: vi.fn(),
 		createToken: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
+		deleteByToken: vi.fn(),
 	};
 }
 

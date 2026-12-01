@@ -127,7 +127,8 @@ export interface IUserRepository {
      * Mark the account's email verified, but only while it is still `email`
      * (the address a verification link was sent to). One conditional UPDATE,
      * so an email change committed in between makes it match no row. True
-     * when a row was updated.
+     * when a row was updated. Surrounding whitespace is ignored on both sides,
+     * as a settings save ignores it when deciding whether the address changed.
      */
     verifyEmailIfCurrent(userId: number, email: string): Promise<boolean>;
 

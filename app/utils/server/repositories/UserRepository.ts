@@ -229,7 +229,10 @@ export class UserRepository implements IUserRepository {
         const updated = await getDb()
             .update(users)
             .set({ email_verified: true })
-            .where(and(eq(users.id, userId), eq(users.email, email)))
+            // Trimmed on both sides, as a settings save compares them: a save
+            // that only trims a legacy padded address keeps the same address,
+            // so a link sent to the padded spelling still verifies it (REC-5).
+            .where(and(eq(users.id, userId), sql`btrim(${users.email}, E' \\t\\r\\n') = btrim(${email}, E' \\t\\r\\n')`))
             .returning({ id: users.id });
 
         return updated.length > 0;

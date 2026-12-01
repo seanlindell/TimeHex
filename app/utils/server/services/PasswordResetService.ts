@@ -3,20 +3,24 @@ import { Resend } from "resend";
 import type { IPasswordResetService, PasswordResetResult } from "./interfaces/IPasswordResetService";
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
+import type { ITransactionManager } from "../interfaces/ITransactionManager";
 
 interface PasswordResetServiceDependencies {
   passwordResetTokenRepository: IPasswordResetTokenRepository;
   userRepository: IUserRepository;
+  transactionManager: ITransactionManager;
 }
 
 export class PasswordResetService implements IPasswordResetService {
 
     private passwordResetTokenRepository: IPasswordResetTokenRepository;
     private userRepository: IUserRepository;
+    private transactionManager: ITransactionManager;
 
-    constructor({ passwordResetTokenRepository, userRepository }: PasswordResetServiceDependencies) {
+    constructor({ passwordResetTokenRepository, userRepository, transactionManager }: PasswordResetServiceDependencies) {
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.userRepository = userRepository;
+        this.transactionManager = transactionManager;
     }
 
     /**
@@ -59,20 +63,36 @@ export class PasswordResetService implements IPasswordResetService {
             expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 1,
         });
 
-        const response = await resend.emails.send({
-            from: "TimeHex <timehex@notifications.timehex.net>",
-            to: [user.email],
-            subject: "TimeHex.net Password Reset",
-            html:
-                "<p>Please reset your password by clicking the link below:</p>" +
-                `<p><a href="${appDomain}/resetpassword?token=${token}">Reset Password</a></p>` +
-                "<p>or by pasting the following link into your browser:</p>" +
-                `<p>${appDomain}/resetpassword?token=${token}</p>` +
-                "<p>This link will expire in 1 hour.</p>",
-        });
+        // A link the user never receives must not stay usable: when the
+        // provider refuses or the request fails, the row is removed again.
+        let delivered = false;
+        try {
+            const response = await resend.emails.send({
+                from: "TimeHex <timehex@notifications.timehex.net>",
+                to: [user.email],
+                subject: "TimeHex.net Password Reset",
+                html:
+                    "<p>Please reset your password by clicking the link below:</p>" +
+                    `<p><a href="${appDomain}/resetpassword?token=${token}">Reset Password</a></p>` +
+                    "<p>or by pasting the following link into your browser:</p>" +
+                    `<p>${appDomain}/resetpassword?token=${token}</p>` +
+                    "<p>This link will expire in 1 hour.</p>",
+            });
+            if (response.error) {
+                logServerError("Could not send password reset email", response.error);
+            } else {
+                delivered = true;
+            }
+        } catch (error) {
+            logServerError("Could not send password reset email", error);
+        }
 
-        if (response.error) {
-            logServerError("Could not send password reset email", response.error);
+        if (!delivered) {
+            try {
+                await this.passwordResetTokenRepository.deleteByToken(token);
+            } catch (error) {
+                logServerError("PasswordResetService: undelivered reset link cleanup failed", error);
+            }
             return false;
         }
 
@@ -92,8 +112,35 @@ export class PasswordResetService implements IPasswordResetService {
             return { Success: false, Message: "Token expired" };
         }
 
-        await this.userRepository.updatePassword(tokenRecord.user_id, hashedPassword);
-        await this.passwordResetTokenRepository.deleteExpiredOrById(tokenRecord.id, Math.floor(Date.now() / 1000));
+        // One transaction, so a reset either happens completely or not at all:
+        // - the token is consumed by a conditional DELETE first, so of two
+        //   submissions racing on one link only one gets the row, and the
+        //   other refuses without touching the password;
+        // - every other reset link the account was sent dies with it: the
+        //   owner has just chosen a password, and a second link sitting in a
+        //   mailbox (or with whoever read it) must not replace it.
+        // Tokens before the user row, the order an email change, verification
+        // and account deletion take them in.
+        const now = Math.floor(Date.now() / 1000);
+        const reset = await this.transactionManager.run(async () => {
+            const userId = await this.passwordResetTokenRepository.consumeToken(tokenRecord.id, now);
+            if (userId == null) return false;
+            await this.passwordResetTokenRepository.deleteTokensByUserId(userId);
+            await this.userRepository.updatePassword(userId, hashedPassword);
+            return true;
+        });
+
+        if (!reset) {
+            return { Success: false, Message: "This password reset link is no longer valid. Request a new one." };
+        }
+
+        // Housekeeping, outside the transaction: other accounts' expired
+        // links. Best effort; the reset has committed.
+        try {
+            await this.passwordResetTokenRepository.deleteExpiredOrById(tokenRecord.id, now);
+        } catch (error) {
+            logServerError("PasswordResetService: expired reset link cleanup failed", error);
+        }
 
         return { Success: true, Message: "Password reset successfully" };
     }

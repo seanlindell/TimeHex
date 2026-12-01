@@ -1,12 +1,17 @@
-import authorizeRequest from "~/utils/authorizeRequest";
+import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 
 // Sign in with Apple for native clients (iOS). The client performs the Apple
 // authorization ceremony (ASAuthorizationController) and posts the resulting
 // identity token here; the server verifies it against Apple's JWKS and then
-// mirrors the Google OAuth flow: link when a user is already authenticated,
+// mirrors the Google OAuth flow: link when a browser session is signed in,
 // log in or sign up otherwise. The web app uses /api/auth/appleweb instead.
+//
+// An API key never links (SEC-3): a linked Apple ID is a sign-in of its own
+// that outlives revoking the key, so a leaked `edit` key must not be able to
+// add one. The iOS app calls this route only to sign in, before it holds a
+// key (`APIClient+Auth.swift`), so it is unaffected.
 //
 // Apple only provides the user's name on the very first authorization, so the
 // client passes it along as `fullName` when it has one. The email in the token
@@ -49,11 +54,19 @@ export default defineEventHandler(async (event) => {
 	}
 
 	const userService = resolve(event, "userService");
-	const currentLoggedInUser = await authorizeRequest(event).catch(() => null);
+	const authorized = await authorizeRequestDetailed(event).catch(() => null);
 
-	if (currentLoggedInUser) {
-		// Link the Apple account to the already-authenticated user.
-		const linkOutcome = await userService.tryLinkAppleAccount(currentLoggedInUser.id, identity);
+	if (authorized?.via === "apiKey") {
+		return new ActionResult<null>(
+			false,
+			"Linking a sign-in method needs a signed-in browser session, not an API key",
+			null,
+		);
+	}
+
+	if (authorized) {
+		// Link the Apple account to the user signed in in this browser.
+		const linkOutcome = await userService.tryLinkAppleAccount(authorized.user.id, identity);
 
 		if (linkOutcome === "conflict") {
 			return new ActionResult<null>(

@@ -157,7 +157,10 @@ describe("the suspension gate on session-only endpoints", () => {
 			};
 			const services: Record<string, unknown> = {
 				userService,
-				appleAuthService: { verifyLinkToken: vi.fn().mockResolvedValue(7) },
+				appleAuthService: {
+					verifyLinkToken: vi.fn().mockResolvedValue(7),
+					createPendingLinkToken: vi.fn().mockResolvedValue("pending-for-7"),
+				},
 			};
 
 			return {
@@ -176,14 +179,16 @@ describe("the suspension gate on session-only endpoints", () => {
 			expect(redirect).toContain("autherror");
 		});
 
-		it("completes the link when the account is not suspended", async () => {
+		// The link itself is made by /api/auth/applelinkfinish, which checks the
+		// suspension again (test/endpoints/AppleWebLink.test.ts).
+		it("hands an unsuspended account on to the finish step", async () => {
 			vi.stubGlobal("getCookie", () => "link-token-for-7");
 			const { event, userService } = callbackEventFor(null);
 
 			const redirect = await appleWebHandler.onSuccess(event, { user: undefined, payload: claims });
 
-			expect(userService.tryLinkAppleAccount).toHaveBeenCalledWith(7, expect.objectContaining({ AppleUserId: "apple-sub-1" }));
-			expect(redirect).toBe("/settings");
+			expect(userService.tryLinkAppleAccount).not.toHaveBeenCalled();
+			expect(redirect).toBe("/api/auth/applelinkfinish");
 		});
 	});
 });

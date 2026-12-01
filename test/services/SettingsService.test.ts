@@ -8,7 +8,7 @@ import {
 	RECENT_SIGN_IN_MS,
 	SIGN_IN_CLOCK_SKEW_MS,
 } from "~~/app/utils/server/services/SettingsService";
-import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager, mockEmailVerificationTokenRepository } from "../helpers/mocks";
+import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager, mockEmailVerificationTokenRepository, mockPasswordResetTokenRepository, mockAccountDeletionTokenRepository } from "../helpers/mocks";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
@@ -16,6 +16,8 @@ import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransa
 import type { Settings } from "~~/shared/types/repository/Settings";
 import type { SettingsCredentials, SettingsUser } from "~~/app/utils/server/services/interfaces/ISettingsService";
 import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
+import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
+import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 
 
@@ -26,6 +28,8 @@ describe("SettingsService", () => {
 	let transactionManager: ITransactionManager;
 	let dayCacheService: ReturnType<typeof mockDayCacheService>;
 	let emailVerificationTokenRepository: IEmailVerificationTokenRepository;
+	let passwordResetTokenRepository: IPasswordResetTokenRepository;
+	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
 	let service: SettingsService;
 
 	beforeEach(() => {
@@ -37,12 +41,16 @@ describe("SettingsService", () => {
 		transactionManager = mockTransactionManager();
 		emailVerificationTokenRepository = mockEmailVerificationTokenRepository();
 		dayCacheService = mockDayCacheService(transactionManager);
+		passwordResetTokenRepository = mockPasswordResetTokenRepository();
+		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
 		service = new SettingsService({
 			dayCacheService,
 			settingsRepository,
 			userRepository,
 			timezoneRepository,
 			emailVerificationTokenRepository,
+			passwordResetTokenRepository,
+			accountDeletionTokenRepository,
 		});
 		// The stored account: verified, with a password, at the email `input` keeps.
 		vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser());
@@ -289,8 +297,13 @@ describe("SettingsService", () => {
 			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
 			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
 				expect(emailVerificationTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+				expect(passwordResetTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+				expect(accountDeletionTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
 				const value = await work();
 				expect(emailVerificationTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+				// SEC-9 / DAT-2: reset links and deletion codes went to the old address too.
+				expect(passwordResetTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+				expect(accountDeletionTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
 				return value;
 			});
 
@@ -305,6 +318,8 @@ describe("SettingsService", () => {
 			await service.updateUserSettings(currentUser, input, noProof);
 
 			expect(emailVerificationTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+			expect(passwordResetTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+			expect(accountDeletionTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
 		});
 
 		// Hackathon security review S1: an `edit` API key (or a session left

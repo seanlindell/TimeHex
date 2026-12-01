@@ -33,4 +33,17 @@ export interface IAppleAuthService {
 
   /** Verify a link token and return its user id, or null when invalid/expired. */
   verifyLinkToken(linkToken: string): Promise<number | null>;
+
+  /**
+   * Mint a two-minute signed token carrying the account a web Apple link was
+   * started for and the Apple identity the callback verified. Apple's
+   * callback is a cross-site form_post with no session cookie, so the link is
+   * finished on the next, same-browser request, where the session is present
+   * and must still be that account (`/api/auth/applelinkfinish`). Null when
+   * the session password isn't configured.
+   */
+  createPendingLinkToken(userId: number, identity: AppleIdentity): Promise<string | null>;
+
+  /** Verify a pending-link token, or null when invalid/expired. */
+  verifyPendingLinkToken(token: string): Promise<{ UserId: number; Identity: AppleIdentity } | null>;
 }

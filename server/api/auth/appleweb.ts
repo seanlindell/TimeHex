@@ -8,9 +8,25 @@ import { takeOAuthSignupTimezone } from "~~/server/utils/oauthSignupTimezone";
 // JWKS (audience = the Services ID in NUXT_OAUTH_APPLE_CLIENT_ID), and calls
 // onSuccess. Requires NUXT_OAUTH_APPLE_TEAM_ID / KEY_ID / PRIVATE_KEY /
 // CLIENT_ID / REDIRECT_URL.
+import {
+	APPLE_LINK_COOKIE,
+	APPLE_LINK_COOKIE_OPTIONS,
+	APPLE_LINK_FINISH_PATH,
+	APPLE_LINK_PENDING_COOKIE,
+	APPLE_LINK_PENDING_COOKIE_OPTIONS,
+	APPLE_LINK_PENDING_MAX_AGE_SECONDS,
+} from "~~/server/utils/appleLinkCookies";
+
 export default defineOAuthAppleEventHandler({
 	async onSuccess(event, { user, payload }) {
 		const timezone = takeOAuthSignupTimezone(event, "apple");
+		// The link cookie is read once and cleared on every callback, before
+		// anything can return early, so an abandoned link attempt cannot fire
+		// on a later ceremony in this browser (SEC2-1).
+		const linkToken = getCookie(event, APPLE_LINK_COOKIE);
+		if (linkToken) {
+			deleteCookie(event, APPLE_LINK_COOKIE, APPLE_LINK_COOKIE_OPTIONS);
+		}
 		// payload holds the verified id_token claims; `user` is Apple's
 		// first-authorization-only form field with the chosen name.
 		if (typeof payload.sub !== "string" || payload.sub.length === 0) {
@@ -32,12 +48,9 @@ export default defineOAuthAppleEventHandler({
 
 		// Link flow: /api/auth/applelink stashed a short-lived SameSite=None
 		// cookie carrying the user id, because the Lax session cookie is not
-		// sent on Apple's cross-site form_post.
-		const linkToken = getCookie(event, "apple_link");
+		// sent on Apple's cross-site form_post. A link attempt stays on the
+		// link path; it never signs anyone in.
 		if (linkToken) {
-			// Must match the path the cookie was set with or it won't clear.
-			deleteCookie(event, "apple_link", { path: "/api/auth/appleweb" });
-
 			const linkUserId = await appleAuthService.verifyLinkToken(linkToken);
 			if (linkUserId == null) {
 				return sendRedirect(event, "/settings?autherror=Apple link attempt expired, please try again");
@@ -55,12 +68,21 @@ export default defineOAuthAppleEventHandler({
 				return sendRedirect(event, "/settings?autherror=This account is suspended");
 			}
 
-			const linkOutcome = await userService.tryLinkAppleAccount(linkUserId, identity);
-			if (linkOutcome === "conflict") {
-				return sendRedirect(event, "/settings?autherror=This sign-in method cannot be linked");
+			// Not linked here: this request carries no session, so nothing
+			// says the browser is still signed in to the account that started
+			// the link (it may have signed out, and another person signed in,
+			// since). The verified identity goes to the same-site finish step,
+			// which links only for that account's live session.
+			const pendingToken = await appleAuthService.createPendingLinkToken(linkUserId, identity);
+			if (pendingToken == null) {
+				return sendRedirect(event, "/settings?autherror=Apple link attempt expired, please try again");
 			}
+			setCookie(event, APPLE_LINK_PENDING_COOKIE, pendingToken, {
+				...APPLE_LINK_PENDING_COOKIE_OPTIONS,
+				maxAge: APPLE_LINK_PENDING_MAX_AGE_SECONDS,
+			});
 
-			return sendRedirect(event, "/settings");
+			return sendRedirect(event, APPLE_LINK_FINISH_PATH);
 		}
 
 		// Login or signup. Apple sends the name only on first authorization, as
@@ -128,6 +150,8 @@ export default defineOAuthAppleEventHandler({
 
 	async onError(event, error) {
 		takeOAuthSignupTimezone(event, "apple");
+		// A failed or cancelled ceremony ends the link attempt too.
+		deleteCookie(event, APPLE_LINK_COOKIE, APPLE_LINK_COOKIE_OPTIONS);
 		logServerError("Apple OAuth failed", error, event);
 		return sendRedirect(event, "/login?error=apple_oauth_failed");
 	},

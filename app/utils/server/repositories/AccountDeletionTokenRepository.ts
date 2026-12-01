@@ -30,4 +30,12 @@ export class AccountDeletionTokenRepository implements IAccountDeletionTokenRepo
 
         return true;
     }
+
+    async deleteByToken(token: string): Promise<boolean> {
+        await getDb()
+            .delete(accountDeletionTokens)
+            .where(eq(accountDeletionTokens.token, token));
+
+        return true;
+    }
 }

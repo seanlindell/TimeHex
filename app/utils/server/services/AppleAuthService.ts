@@ -9,6 +9,9 @@ const APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys";
 // Audience of the HS256 link tokens minted for the web link flow, so they can
 // never be confused with any other JWT signed with the session password.
 const LINK_TOKEN_AUDIENCE = "timehex:apple-link";
+// Audience of the token that carries a verified Apple identity from the
+// cross-site callback to the same-site request that finishes the link.
+const PENDING_LINK_TOKEN_AUDIENCE = "timehex:apple-link-pending";
 
 export class AppleAuthService implements IAppleAuthService {
 
@@ -102,6 +105,58 @@ export class AppleAuthService implements IAppleAuthService {
 
             const userId = Number(payload.sub);
             return Number.isInteger(userId) && userId > 0 ? userId : null;
+        } catch {
+            return null;
+        }
+    }
+
+    async createPendingLinkToken(userId: number, identity: AppleIdentity): Promise<string | null> {
+        const secret = process.env.NUXT_SESSION_PASSWORD;
+
+        if (!secret) {
+            console.error("AppleAuthService: NUXT_SESSION_PASSWORD is not configured, cannot mint pending link token");
+            return null;
+        }
+
+        return await new SignJWT({
+            appleUserId: identity.AppleUserId,
+            email: identity.Email,
+            emailVerified: identity.EmailVerified,
+            isPrivateEmail: identity.IsPrivateEmail,
+        })
+            .setProtectedHeader({ alg: "HS256" })
+            .setSubject(String(userId))
+            .setAudience(PENDING_LINK_TOKEN_AUDIENCE)
+            .setIssuedAt()
+            .setExpirationTime("2m")
+            .sign(new TextEncoder().encode(secret));
+    }
+
+    async verifyPendingLinkToken(token: string): Promise<{ UserId: number; Identity: AppleIdentity } | null> {
+        const secret = process.env.NUXT_SESSION_PASSWORD;
+
+        if (!secret) {
+            return null;
+        }
+
+        try {
+            const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), {
+                audience: PENDING_LINK_TOKEN_AUDIENCE,
+            });
+
+            const userId = Number(payload.sub);
+            if (!Number.isInteger(userId) || userId <= 0) return null;
+            if (typeof payload.appleUserId !== "string" || payload.appleUserId.length === 0) return null;
+
+            return {
+                UserId: userId,
+                Identity: {
+                    AppleUserId: payload.appleUserId,
+                    Email: typeof payload.email === "string" ? payload.email : null,
+                    EmailVerified: payload.emailVerified === true,
+                    IsPrivateEmail: payload.isPrivateEmail === true,
+                },
+            };
         } catch {
             return null;
         }

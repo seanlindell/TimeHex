@@ -102,6 +102,16 @@ describe("EmailService", () => {
 				code: 422,
 				requestId: null,
 			}]]);
+			// DAT-16: a link the user never received is not left live.
+			expect(tokenRepository.deleteByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
+		});
+
+		it("removes the token and reports failure when the send request throws", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			sendMock.mockRejectedValue(new Error("network down"));
+
+			expect(await service.sendVerificationEmail(7, "sean@example.com")).toBe(false);
+			expect(tokenRepository.deleteByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
 		it("reports failure without writing a token when no API key is configured", async () => {
@@ -249,6 +259,7 @@ describe("EmailService", () => {
 				code: 422,
 				requestId: null,
 			}]]);
+			expect(accountDeletionTokenRepository.deleteByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
 		it("reports failure without writing a token when no API key is configured", async () => {

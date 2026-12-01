@@ -52,4 +52,12 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
 
         return true;
     }
+
+    async deleteByToken(token: string): Promise<boolean> {
+        await getDb()
+            .delete(emailVerificationTokens)
+            .where(eq(emailVerificationTokens.token, token));
+
+        return true;
+    }
 }
