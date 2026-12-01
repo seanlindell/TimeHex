@@ -92,29 +92,41 @@ export class EntryRepository implements IEntryRepository {
     }
 
     async searchEntriesWithBucket(userId: number, filters: EntrySearchFilters): Promise<EntryWithBucket[]> {
+        const durationSeconds = sql`${timeEntries.end_time} - ${timeEntries.start_time}`;
         const conditions: SQL[] = [
             eq(timeEntries.user_id, userId),
             eq(timeBuckets.user_id, userId),
+            // Matches the `(rangeStart, rangeEnd]` end-time convention used by
+            // every other read above, so consecutive periods tile cleanly and
+            // an entry ending at the upper bound is included.
             gt(timeEntries.end_time, filters.startTime),
-            lt(timeEntries.end_time, filters.endTime),
-            gt(sql`${timeEntries.end_time} - ${timeEntries.start_time}`, filters.minDuration),
-            lt(sql`${timeEntries.end_time} - ${timeEntries.start_time}`, filters.maxDuration),
+            lte(timeEntries.end_time, filters.endTime),
+            gte(durationSeconds, filters.minDuration),
         ];
 
-        if (filters.description) {
-            conditions.push(ilike(timeEntries.description, `%${filters.description}%`));
+        if (filters.maxDuration != null) {
+            conditions.push(lte(durationSeconds, filters.maxDuration));
         }
 
-        const bucketCondition = filters.bucketIds.length > 0
-            ? inArray(timeEntries.time_bucket_id, filters.bucketIds)
+        if (filters.description) {
+            // Escape PostgreSQL LIKE metacharacters (`\`, `%`, `_`) so the
+            // filter is a literal case-insensitive substring match.
+            const escaped = filters.description.replace(/[\\%_]/g, "\\$&");
+            conditions.push(ilike(timeEntries.description, `%${escaped}%`));
+        }
+
+        const uniqueBucketIds = [...new Set(filters.bucketIds)];
+        const bucketCondition = uniqueBucketIds.length > 0
+            ? inArray(timeEntries.time_bucket_id, uniqueBucketIds)
             : undefined;
 
+        const uniqueTagIds = [...new Set(filters.tagIds)];
         let tagCondition: SQL | undefined;
-        if (filters.tagIds.length > 0) {
-            const matchingTagCount = sql`(SELECT COUNT(DISTINCT ${entryTags.tag_id}) FROM ${entryTags} WHERE ${entryTags.entry_id} = ${timeEntries.id} AND ${inArray(entryTags.tag_id, filters.tagIds)})`;
+        if (uniqueTagIds.length > 0) {
+            const matchingTagCount = sql`(SELECT COUNT(DISTINCT ${entryTags.tag_id}) FROM ${entryTags} WHERE ${entryTags.entry_id} = ${timeEntries.id} AND ${inArray(entryTags.tag_id, uniqueTagIds)})`;
             tagCondition = filters.matchRule === "bucket_or_any_tags" || filters.matchRule === "bucket_and_any_tags"
                 ? sql`${matchingTagCount} > 0`
-                : sql`${matchingTagCount} = ${filters.tagIds.length}`;
+                : sql`${matchingTagCount} = ${uniqueTagIds.length}`;
         }
 
         // An empty bucket or tag list drops its side of the rule entirely.
