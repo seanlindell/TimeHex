@@ -50,6 +50,12 @@ nonisolated struct CurrentFlow: Decodable, Hashable, Sendable {
         startTime.map { Epoch.date(seconds: $0) }
     }
 
+    /// The start in whole epoch seconds, the form the server stores it in and
+    /// the one its `expectedStartTime` guards compare against.
+    var startSeconds: Int? {
+        startTime.map { Int($0.rounded(.down)) }
+    }
+
     /// Elapsed time recomputed against the device clock, so a view can tick
     /// without refetching.
     func elapsed(asOf now: Date = Date()) -> TimeInterval? {

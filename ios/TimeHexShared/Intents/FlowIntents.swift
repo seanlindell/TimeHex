@@ -81,7 +81,9 @@ nonisolated struct StopFlowIntent: LiveActivityIntent {
             return .result(dialog: "Nothing is running.")
         }
 
-        let result = try await client.stopFlow()
+        // The start just read goes with the stop, so a timer switched in the
+        // moment between the read and the stop is refused, not stopped unseen.
+        let result = try await client.stopFlow(expectedStartTime: flow.startSeconds)
         try FlowIntentSupport.check(result)
         await TrackingSync.refresh(client: client)
 

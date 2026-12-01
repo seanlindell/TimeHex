@@ -90,8 +90,10 @@ extension TrackView {
             tags: store.tags,
             bucketStore: bucketStore,
             tagStore: tagStore,
-            onSave: { bucketId, description, tagIds in
-                Task { await store.adjustFlow(bucketId: bucketId, description: description, tagIds: tagIds) }
+            onSave: { bucketId, description, tagIds, observed in
+                Task {
+                    await store.adjustFlow(bucketId: bucketId, description: description, tagIds: tagIds, observed: observed)
+                }
             }
         )
     }
@@ -102,8 +104,10 @@ extension TrackView {
             buckets: store.orderedBuckets,
             timeZone: timeZoneStore.timeZone,
             bucketStore: bucketStore,
-            onSplit: { splitPoint, bucketId, description in
-                Task { await store.splitFlow(at: splitPoint, bucketId: bucketId, description: description) }
+            onSplit: { splitPoint, bucketId, description, observed in
+                Task {
+                    await store.splitFlow(at: splitPoint, bucketId: bucketId, description: description, observed: observed)
+                }
             }
         )
     }

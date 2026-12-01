@@ -183,24 +183,30 @@ final class TrackingStore {
         }
     }
 
-    /// Closes the running flow into an entry.
+    /// Closes the flow on screen into an entry. Its start goes along, so a
+    /// timer started elsewhere since the last refresh is refused, not stopped.
     func stopFlow() async {
+        let expectedStartTime = flow.startSeconds
         await run(fallback: "Couldn't stop the timer.") {
-            try await self.client.stopFlow().outcome
+            try await self.client.stopFlow(expectedStartTime: expectedStartTime).outcome
         }
     }
 
     /// Rewrites the running flow in place — for a flow started in the wrong
     /// bucket, or whose description or tags need fixing. Nothing is saved as an
     /// entry and the elapsed time carries over.
-    func adjustFlow(bucketId: Int, description: String, tagIds: [Int]) async {
+    /// `observed` (the sheet's flow; the one on screen when nil) guards it: the
+    /// server refuses once that timer has stopped, switched or split.
+    func adjustFlow(bucketId: Int, description: String, tagIds: [Int], observed: CurrentFlow? = nil) async {
+        let expectedFlowId = (observed ?? flow).id
         let updated = await run(fallback: "Couldn't update the timer.") {
             // `flow/replace` replaces the whole tag set with `newTags`: an empty
             // list clears the tags, so a single call handles every selection.
             try await self.client.replaceFlow(
                 bucketId: bucketId,
                 description: description,
-                tagIds: tagIds
+                tagIds: tagIds,
+                expectedFlowId: expectedFlowId
             ).outcome
         }
 
@@ -211,12 +217,20 @@ final class TrackingStore {
 
     /// Banks everything up to `splitPoint` as an entry and keeps tracking from
     /// there, optionally in a different bucket.
-    func splitFlow(at splitPoint: Date, bucketId: Int? = nil, description: String? = nil) async {
+    /// `observed` guards it as in `adjustFlow`.
+    func splitFlow(
+        at splitPoint: Date,
+        bucketId: Int? = nil,
+        description: String? = nil,
+        observed: CurrentFlow? = nil
+    ) async {
+        let expectedStartTime = (observed ?? flow).startSeconds
         let split = await run(fallback: "Couldn't split the timer.") {
             try await self.client.splitFlow(
                 at: splitPoint,
                 bucketId: bucketId,
-                description: description
+                description: description,
+                expectedStartTime: expectedStartTime
             ).outcome
         }
 
@@ -240,6 +254,7 @@ final class TrackingStore {
 
         let bucketId = flow.timeBucketId
         let description = flow.description ?? ""
+        let expectedFlowId = flow.id
 
         await run(fallback: "Couldn't update the flow's tags.") {
             if desired.isEmpty {
@@ -266,7 +281,8 @@ final class TrackingStore {
             return try await self.client.replaceFlow(
                 bucketId: bucketId,
                 description: description,
-                tagIds: tagIds
+                tagIds: tagIds,
+                expectedFlowId: expectedFlowId
             ).outcome
         }
     }
