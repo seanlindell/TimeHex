@@ -64,6 +64,15 @@ export class GoalOverrideService implements IGoalOverrideService {
      * stored on the version of the same goal that is active on its date
      * (COR2-4). An edit moves the overrides for its own day and later onto
      * the new version (`GoalService.updateGoal`), which keeps that true.
+     *
+     * The redirect happens only where the versions are linked beyond doubt
+     * (`goalVersionAt`); anything less is refused rather than guessed, since a
+     * wrong guess would change another goal's score.
+     *
+     * The day is the account's day as its time zone history draws it, the same
+     * bounds the cached day records use. The live day view and Goal Progress
+     * still draw "today" in the settings zone (#271), so for some hours after a
+     * westward zone change the two can disagree about which version scores it.
      */
     private async validateInput(
         userId: number,
@@ -81,11 +90,18 @@ export class GoalOverrideService implements IGoalOverrideService {
         const goal = await this.goalRepository.getGoalByIdUnscoped(input.timeGoalId);
         if (goal == null || goal.user_id !== userId) return invalid("Goal not found.");
 
+        // The same day bounds the day records are scored and cached by. A date
+        // the account's clock skipped (a time zone change across the date line)
+        // has no length and never gets a record, so an override for it could
+        // never show.
         const timeline = await this.timezoneService.getTimeline(userId);
-        const scoredAt = timeline.bounds(input.date).nextDayStart - 1;
-        const periods = await this.goalRepository.getGoalPeriodsByUserId(userId);
-        const goalId = goalVersionAt(periods, goal.id, scoredAt);
-        if (goalId == null) return invalid("This goal was not active on that day.");
+        const { dayStart, nextDayStart } = timeline.bounds(input.date);
+        if (dayStart === nextDayStart) return invalid("That date was skipped when your time zone changed.");
+
+        const periods = await this.goalRepository.getGoalVersionPeriodsByUserId(userId);
+        const goalId = goalVersionAt(periods, goal.id, nextDayStart - 1);
+        if (goalId == null)
+            return invalid("This goal was not active on that day. Set the override from that day's summary instead.");
 
         return { goalId, error: null };
     }

@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import goalVersionAt, { GOAL_VERSION_GAP_SECONDS } from "~~/app/utils/server/goalVersionAt";
-import type { GoalPeriod } from "~~/shared/types/repository/GoalPeriod";
+import type { GoalVersionPeriod } from "~~/shared/types/repository/GoalVersionPeriod";
 
-let nextId = 1;
-const period = (goalId: number, start: number, end: number | null): GoalPeriod =>
-	({ id: nextId++, time_goal_id: goalId, user_id: 7, start_time: start, end_time: end });
+const period = (goalId: number, start: number, end: number | null, code = "READ"): GoalVersionPeriod =>
+	({ time_goal_id: goalId, start_time: start, end_time: end, code });
 
 describe("goalVersionAt", () => {
-	// Goal A: versions 1 → 2 → 3, edited at 1000 and 2000.
+	// One goal: versions 1 → 2 → 3, edited at 1000 and 2000.
 	const chain = [period(1, 0, 1000), period(2, 1000, 2000), period(3, 2000, null)];
 
 	it("finds the version active at an instant from any version of the goal", () => {
@@ -34,7 +33,7 @@ describe("goalVersionAt", () => {
 		expect(goalVersionAt(chain, 99, 500)).toBeNull();
 	});
 
-	it("links a legacy edit whose new version started a moment after the old one ended", () => {
+	it("links a legacy edit whose new version started a second after the old one ended", () => {
 		const legacy = [period(1, 0, 1000), period(2, 1000 + GOAL_VERSION_GAP_SECONDS, null)];
 
 		expect(goalVersionAt(legacy, 2, 500)).toBe(1);
@@ -46,18 +45,39 @@ describe("goalVersionAt", () => {
 		expect(goalVersionAt(separate, 2, 500)).toBeNull();
 	});
 
+	it("does not link a deleted goal to an unrelated one created at the same moment (review pass 1)", () => {
+		// Goal A deleted at 1000; goal B, with its own code, created that second.
+		const deleteThenCreate = [period(1, 0, 1000, "READ"), period(2, 1000, null, "GYM")];
+
+		expect(goalVersionAt(deleteThenCreate, 2, 500)).toBeNull();
+		expect(goalVersionAt(deleteThenCreate, 1, 500)).toBe(1);
+	});
+
 	it("never crosses into another goal that runs alongside", () => {
-		const twoGoals = [...chain, period(10, 0, null)];
+		const twoGoals = [...chain, period(10, 0, null, "GYM")];
 
 		expect(goalVersionAt(twoGoals, 3, 500)).toBe(1);
 		expect(goalVersionAt(twoGoals, 10, 500)).toBe(10);
 		expect(goalVersionAt(twoGoals, 10, 1500)).toBe(10);
 	});
 
-	it("does not guess when two goals end where another starts", () => {
+	it("refuses to guess when two versions with the code end where another starts", () => {
 		const ambiguous = [period(1, 0, 1000), period(2, 0, 1000), period(3, 1000, null)];
 
 		expect(goalVersionAt(ambiguous, 3, 500)).toBeNull();
 		expect(goalVersionAt(ambiguous, 1, 500)).toBe(1);
+	});
+
+	it("follows two edits made inside one second, skipping the version that was never active (review pass 1)", () => {
+		const sameSecond = [period(1, 0, 1000), period(2, 1000, 1000), period(3, 1000, null)];
+
+		expect(goalVersionAt(sameSecond, 3, 500)).toBe(1);
+		expect(goalVersionAt(sameSecond, 1, 1500)).toBe(3);
+	});
+
+	it("keeps a version that was active at the instant, whatever its neighbours look like", () => {
+		const crowded = [period(1, 0, 1000), period(2, 0, 1000), period(3, 1000, null)];
+
+		expect(goalVersionAt(crowded, 2, 500)).toBe(2);
 	});
 });

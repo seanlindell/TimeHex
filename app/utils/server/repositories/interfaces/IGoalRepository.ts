@@ -3,6 +3,7 @@ import type { Goal } from "~~/shared/types/repository/Goal";
 import type { GoalPeriod } from "~~/shared/types/repository/GoalPeriod";
 import type { GoalRange } from "~~/shared/types/repository/GoalRange";
 import type { fullTimeGoalType } from "~~/shared/types/fullTimeGoal.interface";
+import type { GoalVersionPeriod } from "~~/shared/types/repository/GoalVersionPeriod";
 
 /** A goal row joined with one of its (nullable) buckets. */
 export type GoalWithBucket = {
@@ -45,8 +46,8 @@ export interface IGoalRepository {
     /** Ids of the user's goals whose period contains `timestamp`. */
     getActiveGoalIdsAt(userId: number, timestamp: number): Promise<number[]>;
 
-    /** Every goal period the user has, open and closed: the material `goalVersionAt` rebuilds a goal's versions from. */
-    getGoalPeriodsByUserId(userId: number): Promise<GoalPeriod[]>;
+    /** Every goal period the user has, open and closed, with its version's code: what `goalVersionAt` rebuilds a goal's versions from. */
+    getGoalVersionPeriodsByUserId(userId: number): Promise<GoalVersionPeriod[]>;
 
     /** Full goals (with ranges, buckets, and periods) for the given goal ids. */
     getGoalsWithRelationsByIds(goalIds: number[]): Promise<fullTimeGoalType[]>;

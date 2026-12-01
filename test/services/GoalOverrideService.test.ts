@@ -17,6 +17,8 @@ import type { IGoalRepository } from "~~/app/utils/server/repositories/interface
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { GoalOverrideInput } from "~~/app/utils/server/services/interfaces/IGoalOverrideService";
 import type { Goal as RepositoryGoal } from "~~/shared/types/repository/Goal";
+import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
 
 const ZONE = "America/New_York";
 
@@ -25,6 +27,7 @@ describe("GoalOverrideService", () => {
 	let goalRepository: IGoalRepository;
 	let settingsRepository: ISettingsRepository;
 	let dayRecordRepository: IDayRecordRepository;
+	let timezoneService: ITimezoneService;
 	let service: GoalOverrideService;
 
 	beforeEach(() => {
@@ -33,11 +36,12 @@ describe("GoalOverrideService", () => {
 		settingsRepository = mockSettingsRepository();
 		dayRecordRepository = mockDayRecordRepository();
 		const dayCacheService = new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService: mockTimezoneService() });
-		service = new GoalOverrideService({ dayCacheService, goalOverrideRepository, goalRepository, timezoneService: mockTimezoneService() });
+		timezoneService = mockTimezoneService();
+		service = new GoalOverrideService({ dayCacheService, goalOverrideRepository, goalRepository, timezoneService });
 
 		// Goal 1 has been active since the epoch, so every date resolves to it.
-		vi.mocked(goalRepository.getGoalPeriodsByUserId).mockResolvedValue([
-			{ id: 1, time_goal_id: 1, user_id: 7, start_time: 0, end_time: null },
+		vi.mocked(goalRepository.getGoalVersionPeriodsByUserId).mockResolvedValue([
+			{ time_goal_id: 1, code: "G", start_time: 0, end_time: null },
 		]);
 
 		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
@@ -148,9 +152,9 @@ describe("GoalOverrideService", () => {
 			const edit = DateTime.fromISO("2026-06-01T09:00", { zone: ZONE }).toSeconds();
 
 			beforeEach(() => {
-				vi.mocked(goalRepository.getGoalPeriodsByUserId).mockResolvedValue([
-					{ id: 1, time_goal_id: 1, user_id: 7, start_time: 0, end_time: edit },
-					{ id: 2, time_goal_id: 2, user_id: 7, start_time: edit, end_time: null },
+				vi.mocked(goalRepository.getGoalVersionPeriodsByUserId).mockResolvedValue([
+					{ time_goal_id: 1, code: "G", start_time: 0, end_time: edit },
+					{ time_goal_id: 2, code: "G", start_time: edit, end_time: null },
 				]);
 			});
 
@@ -180,14 +184,53 @@ describe("GoalOverrideService", () => {
 		});
 
 		it("refuses a day on which no version of the goal was active", async () => {
-			vi.mocked(goalRepository.getGoalPeriodsByUserId).mockResolvedValue([
-				{ id: 1, time_goal_id: 1, user_id: 7, start_time: DateTime.fromISO("2026-06-01", { zone: ZONE }).toSeconds(), end_time: null },
+			vi.mocked(goalRepository.getGoalVersionPeriodsByUserId).mockResolvedValue([
+				{ time_goal_id: 1, code: "G", start_time: DateTime.fromISO("2026-06-01", { zone: ZONE }).toSeconds(), end_time: null },
 			]);
 
 			const result = await service.createOverride(7, { ...input, date: "2026-05-20" });
 
-			expect(result).toEqual({ success: false, error: "This goal was not active on that day." });
+			expect(result.success).toBe(false);
+			expect(result.error).toContain("This goal was not active on that day.");
 			expect(goalOverrideRepository.createOverride).not.toHaveBeenCalled();
+		});
+
+		it("refuses a date the account's clock skipped when its time zone changed (review pass 1)", async () => {
+			// Honolulu to Kiritimati at 2024-04-09 10:00 UTC: Honolulu's 2024-04-09
+			// had begun, and Kiritimati was already into the 10th, so the 9th has
+			// no length.
+			const changedAt = DateTime.fromISO("2024-04-09T10:00:00Z").toSeconds();
+			timezoneService.getTimeline = vi.fn().mockResolvedValue(new TimezoneTimeline(
+				[{ ChangedAt: 0, Zone: "Pacific/Honolulu" }, { ChangedAt: changedAt, Zone: "Pacific/Kiritimati" }],
+				"Pacific/Kiritimati",
+			));
+
+			const skipped = await service.createOverride(7, { ...input, date: "2024-04-09" });
+			const normal = await service.createOverride(7, { ...input, date: "2024-04-08" });
+
+			expect(skipped).toEqual({ success: false, error: "That date was skipped when your time zone changed." });
+			expect(normal).toEqual({ success: true, error: null });
+			expect(goalOverrideRepository.createOverride).toHaveBeenCalledTimes(1);
+		});
+
+		it("resolves the version by the day bounds of the account's time zone history (review pass 1)", async () => {
+			// Tokyo until 2024-04-08 16:00 UTC, Los Angeles after. Tokyo's 8th
+			// ended at 15:00 UTC; a goal edited at 15:30 UTC scored the 8th with
+			// its old version, as the cached day record does.
+			const edit = DateTime.fromISO("2024-04-08T15:30:00Z").toSeconds();
+			timezoneService.getTimeline = vi.fn().mockResolvedValue(new TimezoneTimeline(
+				[{ ChangedAt: 0, Zone: "Asia/Tokyo" }, { ChangedAt: DateTime.fromISO("2024-04-08T16:00:00Z").toSeconds(), Zone: "America/Los_Angeles" }],
+				"America/Los_Angeles",
+			));
+			vi.mocked(goalRepository.getGoalVersionPeriodsByUserId).mockResolvedValue([
+				{ time_goal_id: 1, code: "G", start_time: 0, end_time: edit },
+				{ time_goal_id: 2, code: "G", start_time: edit, end_time: null },
+			]);
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 2 }));
+
+			await service.createOverride(7, { ...input, timeGoalId: 2, date: "2024-04-08" });
+
+			expect(goalOverrideRepository.createOverride).toHaveBeenCalledWith(expect.objectContaining({ time_goal_id: 1 }));
 		});
 	});
 

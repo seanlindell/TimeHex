@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { DateTime } from "luxon";
 import { resolve } from "../helpers/container";
 import { createBucket, createEntry, createGoal, createUser } from "../helpers/factories";
@@ -58,5 +58,33 @@ describe("COR2-4: an override for a past day applies after the goal was edited",
 		expect(record.goalStatuses[0]!.overrideReason).toBe("Ill");
 		expect(record.goalStatuses[0]!.min).toBe(0);
 		expect(record.totalPercentage).toBe(100);
+	});
+
+	it("does not move an override onto a deleted goal that an unrelated new goal replaced (review pass 1)", async () => {
+		const user = await createUser({ timezone: ZONE });
+		const bucketId = await createBucket(user.id);
+		const deleted = await createGoal(user.id, { bucketIds: [bucketId], code: "READ" });
+		await createEntry(user.id, { bucketId, startTime: ENTRY_END - 1800, endTime: ENTRY_END });
+
+		// Goal A deleted and goal B created in the same second.
+		const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+		try {
+			expect(await goalService.deleteGoal(deleted, user.id)).toBe(true);
+			expect((await goalService.createGoal(user.id, {
+				name: "Gym", code: "GYM", color: "#4f46e5", weight: 1, favorite: false,
+				buckets: [bucketId], goalRanges: [{ Minimum: 600, Maximum: null, TimeType: "all_days" }],
+			})).success).toBe(true);
+		} finally {
+			clock.mockRestore();
+		}
+		const [created] = await goalService.getActiveGoals(user.id);
+
+		const result = await goalOverrideService.createOverride(user.id, {
+			timeGoalId: created!.Id, date: ENTRY_DATE, minimum: 0, maximum: null, reason: "Ill",
+		});
+
+		expect(result.success).toBe(false);
+		const record = await dayRecordService.getDayRecord(user.id, DateTime.fromISO(ENTRY_DATE, { zone: ZONE }));
+		expect(record.goalStatuses).toMatchObject([{ goalId: deleted, overrideReason: null }]);
 	});
 });

@@ -154,7 +154,7 @@ export function mockGoalRepository(): IGoalRepository {
 		getGoalRangesByGoalId: vi.fn(),
 		getActiveGoalIds: vi.fn(),
 		getActiveGoalIdsAt: vi.fn(),
-		getGoalPeriodsByUserId: vi.fn().mockResolvedValue([]),
+		getGoalVersionPeriodsByUserId: vi.fn().mockResolvedValue([]),
 		getGoalsWithRelationsByIds: vi.fn(),
 		deleteGoalRangesByUserId: vi.fn(),
 		deleteGoalBucketsByBucketId: vi.fn(),
