@@ -101,6 +101,10 @@ watchFetchError(tagsError, "Couldn't load tags");
 const timer = useTimerReads();
 let fetchRead = 0;
 const { data: fetched, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current", {
+	// A key per instance (the header, and the dashboard's timer widget): with
+	// the shared default key, only the first instance's `onRequest` would run,
+	// and the other's reads could never be ordered against its own.
+	key: `current-flow-${useId()}`,
 	// Nuxt cancels a superseded refresh, so an answer is for the latest request.
 	onRequest: () => { fetchRead = timer.begin(); },
 });

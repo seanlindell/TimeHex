@@ -52,7 +52,7 @@ watch(open, (isOpen) => {
 	}
 });
 
-useDroppedTags(() => props.tags, tagIds);
+useDroppedTags(() => props.tags, open, tagIds);
 
 const switching = computed(() => props.shown != null);
 const title = computed(() => switching.value ? "Switch bucket" : "Start tracking");

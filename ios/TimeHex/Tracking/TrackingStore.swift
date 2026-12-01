@@ -242,11 +242,11 @@ final class TrackingStore {
     /// but rewrites the flow's bucket and description on the way through.
     /// `observed`: the flow the selection was made for; another one is refused.
     func setFlowTags(_ tagIds: [Int], observed: CurrentFlow? = nil) async {
-        guard flow.isRunning else { return }
-        if let observed, observed.id != flow.id {
+        if let observed, !flow.isRunning || observed.id != flow.id {
             actionError = "The timer changed on another device, so its tags weren't changed."
             return
         }
+        guard flow.isRunning else { return }
 
         let current = Set(flow.tags)
         let desired = Set(tagIds)

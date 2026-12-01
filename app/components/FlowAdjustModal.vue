@@ -103,7 +103,7 @@ const startError = computed(() => {
 });
 const canSave = computed(() => bucketId.value != null && !startInFuture.value && !startTooEarly.value);
 
-useDroppedTags(() => props.tags, tagIds, openedTags);
+useDroppedTags(() => props.tags, open, tagIds, openedTags);
 
 // True only when the selection differs, as a set, from the tags the dialog
 // opened with, so a reorder or an untouched selection sends no `newTags` and

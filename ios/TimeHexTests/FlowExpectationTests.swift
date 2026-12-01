@@ -167,6 +167,18 @@ struct FlowExpectationTests {
         #expect(!harness.requestPaths.contains { $0.hasPrefix("/api/flow/") && $0 != "/api/flow/current" })
     }
 
+    @Test("review 3: a tag selection for a timer stopped elsewhere is refused, not dropped silently")
+    func tagsForAStoppedTimerAreRefused() async throws {
+        let harness = TrackingHarness(flowJSON: Fixtures.currentFlowIdle)
+        defer { harness.finish() }
+
+        await harness.store.load()
+        let opened = try JSONDecoder().decode(CurrentFlow.self, from: Fixtures.data(Fixtures.currentFlowRunning))
+        await harness.store.setFlowTags([3], observed: opened)
+
+        #expect(harness.store.actionError != nil)
+    }
+
     @Test("review 2: Switch sends the shown start, and Start sends null")
     func switchAndStartSendExpectation() async {
         let harness = TrackingHarness(flowJSON: Fixtures.currentFlowRunning)

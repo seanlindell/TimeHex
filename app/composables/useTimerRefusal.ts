@@ -102,15 +102,23 @@ export function useTimerReads(): TimerReads {
  * a selection the user can no longer see, and every retry would send it
  * again. A catalog that failed to load (`null`/`undefined`) proves nothing, so
  * it removes nothing. Tags are deleted outright (`TagService.deleteTag`), so a
- * tag missing from a successful catalog is gone.
+ * tag missing from a successful catalog is gone. Only while the dialog is
+ * `open`: a closed one keeps its last selection until it reopens and seeds a
+ * new one, and deleting a tag elsewhere in the app must not say anything about
+ * it. Names are still recorded while closed. Opening checks nothing: the
+ * catalog may be older than a timer tag added elsewhere, which isn't deleted.
  */
-export function useDroppedTags(tags: () => Tag[] | null | undefined, selection: Ref<number[]>, baseline?: Ref<number[]>) {
+export function useDroppedTags(tags: () => Tag[] | null | undefined, open: Ref<boolean>, selection: Ref<number[]>, baseline?: Ref<number[]>) {
 	const { notifyError } = useApi();
 	// The last names seen, to say which tags went.
 	const names = new Map<number, string>();
 
 	watch(tags, (next) => {
 		if (next == null) return;
+		if (!open.value) {
+			for (const tag of next) names.set(tag.Id, tag.Name);
+			return;
+		}
 
 		const present = new Set(next.map((tag) => tag.Id));
 		const dropped = selection.value.filter((id) => !present.has(id));

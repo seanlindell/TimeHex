@@ -72,7 +72,7 @@ describe("useDroppedTags", () => {
 		const selection = ref([7]);
 		const baseline = ref([7]);
 		const scope = effectScope();
-		scope.run(() => useDroppedTags(() => catalog.value, selection, baseline));
+		scope.run(() => useDroppedTags(() => catalog.value, ref(true), selection, baseline));
 
 		catalog.value = undefined; // the refresh failed: proves nothing
 		await nextTick();
@@ -86,11 +86,25 @@ describe("useDroppedTags", () => {
 		scope.stop();
 	});
 
+	it("says nothing while the dialog is closed", async () => {
+		notifyError.mockClear();
+		const catalog = ref<Tag[] | null | undefined>([tag(7, "Deep")]);
+		const selection = ref([7]);
+		const scope = effectScope();
+		scope.run(() => useDroppedTags(() => catalog.value, ref(false), selection));
+
+		catalog.value = []; // deleted on the tags page, with no timer dialog open
+		await nextTick();
+
+		expect(notifyError).not.toHaveBeenCalled();
+		scope.stop();
+	});
+
 	it("keeps tags that still exist", async () => {
 		const catalog = ref<Tag[] | null | undefined>([tag(7, "Deep"), tag(8, "Calls")]);
 		const selection = ref([7, 8]);
 		const scope = effectScope();
-		scope.run(() => useDroppedTags(() => catalog.value, selection));
+		scope.run(() => useDroppedTags(() => catalog.value, ref(true), selection));
 
 		catalog.value = [tag(8, "Calls")];
 		await nextTick();
