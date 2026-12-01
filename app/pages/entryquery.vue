@@ -4,13 +4,19 @@
 
 		<UButton size="xl" class="cursor-pointer mb-6" icon="i-lucide-circle-plus" @click="() => { navigateTo('/entry') }">Create Manual Entry</UButton>
 
-		<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
+		<UForm
+			:validate="validate"
+			:state="formState"
+			class="space-y-4"
+			@keydown.backspace.capture="invalidatePendingReset"
+			@submit="onSubmit"
+		>
 			<div class="flex flex-wrap gap-10">
 				<UFormField label="Start Time" name="startTime" size="xl">
-					<InputTimestamp v-model="formState.startTime" />
+					<InputTimestamp :model-value="formState.startTime" @update:model-value="editRangeBound('startTime', $event)" />
 				</UFormField>
 				<UFormField label="End Time" name="endTime" size="xl">
-					<InputTimestamp v-model="formState.endTime" />
+					<InputTimestamp :model-value="formState.endTime" @update:model-value="editRangeBound('endTime', $event)" />
 				</UFormField>
 			</div>
 			<div class="flex flex-wrap gap-10">
@@ -157,30 +163,27 @@ import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
 import type { QueryRangeView } from "~~/shared/types/view/QueryRangeView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
-import { TimezoneTimeline } from "~/utils/server/services/timezoneTimeline";
 import {
-	CUSTOM_QUERY_STORAGE_VERSION,
 	DEFAULT_ENTRY_QUERY_MAX_DURATION,
 	DEFAULT_ENTRY_QUERY_MIN_DURATION,
-	LEGACY_MAX_DURATION_SECONDS,
+	MAX_DURATION_PICKER_SECONDS,
+	buildStoredCustomQuery,
 	defaultEntryQueryRange,
-	detectLegacyPresetMonths,
-	formatYearMonth,
-	migrateStoredCustomQuery,
-	monthRangeFromTimeline,
+	parseStoredCustomQuery,
+	type EntryQueryFormState,
 	type EntryQueryRange,
-	type StoredCustomQuery,
-	type YearMonth,
+	type QueryRangeMode,
 } from "~/utils/entryQueryDefaults";
 
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
 	if (loading.value) return;
+	invalidatePendingReset();
 	sessionStorage.setItem("includeDeletedBucketsInCustomQuery", newValue.toString());
 	if (!newValue && formState.timeBucketIds != null) {
 		formState.timeBucketIds = formState.timeBucketIds.filter((bucket) => activeBuckets.value.some((activeBucket) => activeBucket.Id === bucket));
 	}
-});
+}, { flush: "sync" });
 
 const buckets = computed(() => {
 	if (includeDeletedBuckets.value) {
@@ -293,64 +296,89 @@ const matchRuleOptions = [
 	{ label: "Entry Bucket and Any Tags Match", value: "bucket_and_any_tags" },
 ];
 
-// The range fields are edited in the account's timezone (see InputTimestamp), so
-// the default month has to be the account's month too — resolved on the server
-// through TimezoneTimeline (matching ReportService.getBucketTotals) when mounted
-// or reset, with a single-zone TimezoneTimeline fallback before mount or when
-// the preset endpoint is unavailable.
-async function fetchMonthRangeOrFallback(month?: YearMonth): Promise<EntryQueryRange> {
+// Track which dates are still browser estimates so editing one bound during
+// an outage cannot save the other, untouched estimate as an explicit date.
+type RangeBound = keyof EntryQueryRange;
+const fallbackBounds = new Set<RangeBound>(["startTime", "endTime"]);
+let rangeMode: QueryRangeMode = "current_month";
+let applyingReset = false;
+let formInteractionVersion = 0;
+
+// A cleared date/time segment may not emit an updated model. Backspace still
+// counts as an edit while Reset is waiting.
+function invalidatePendingReset() {
+	formInteractionVersion++;
+}
+
+onBeforeUnmount(invalidatePendingReset);
+
+async function fetchDefaultRange() {
 	try {
-		const params = month ? { month: formatYearMonth(month) } : undefined;
-		const response = await $fetch<QueryRangeView>("/api/query/default-range", { params });
-		return { startTime: response.StartTime, endTime: response.EndTime };
+		const { StartTime, EndTime } = await $fetch<QueryRangeView>("/api/query/default-range");
+		return { range: { startTime: StartTime, endTime: EndTime }, isFallback: false };
 	}
 	catch {
-		const now = accountNow();
-		const zone = now.zoneName ?? "UTC";
-		return month
-			? monthRangeFromTimeline(new TimezoneTimeline([], zone), month.year, month.month)
-			: defaultEntryQueryRange(now);
+		return { range: defaultEntryQueryRange(accountNow()), isFallback: true };
 	}
 }
 
-const formState = reactive<{
-	startTime: number;
-	endTime: number;
-	description: string | undefined;
-	timeBucketIds: number[] | undefined;
-	minDuration: number;
-	maxDuration: number | null;
-	tagIds: number[];
-	matchRule: string;
-}>({
-	...defaultEntryQueryRange(accountNow()),
+function applyDefaultRange({ range, isFallback }: Awaited<ReturnType<typeof fetchDefaultRange>>) {
+	fallbackBounds.clear();
+	if (isFallback) {
+		fallbackBounds.add("startTime");
+		fallbackBounds.add("endTime");
+	}
+	rangeMode = "current_month";
+	Object.assign(formState, range);
+}
+
+const defaultFilters = () => ({
 	description: undefined,
 	timeBucketIds: undefined,
 	minDuration: DEFAULT_ENTRY_QUERY_MIN_DURATION,
 	maxDuration: DEFAULT_ENTRY_QUERY_MAX_DURATION,
 	tagIds: [],
-	matchRule: "bucket_or_all_tags"
-})
+	matchRule: "bucket_or_all_tags",
+});
+
+const formState = reactive<EntryQueryFormState>({
+	...defaultEntryQueryRange(accountNow()),
+	...defaultFilters(),
+});
+
+function editRangeBound(bound: RangeBound, value: number) {
+	if (formState[bound] === value) return;
+	fallbackBounds.delete(bound);
+	rangeMode = fallbackBounds.size === 0 ? "custom" : "current_month";
+	formState[bound] = value;
+}
+
+function saveQuery() {
+	sessionStorage.setItem("customQuery", JSON.stringify(buildStoredCustomQuery(formState, rangeMode)));
+}
 
 function enableMaxDuration() {
-	formState.maxDuration = Math.min(Math.max(formState.minDuration, 3600), LEGACY_MAX_DURATION_SECONDS);
+	formState.maxDuration = Math.min(Math.max(formState.minDuration, 3600), MAX_DURATION_PICKER_SECONDS);
 }
 
 async function resetFilters() {
-	const freshRange = await run(
-		() => $fetch<QueryRangeView>("/api/query/default-range"),
-		{ pending: resetting, errorTitle: "Couldn't reset query filters" },
-	);
-	if (!freshRange) return;
+	if (resetting.value) return;
+	const startedVersion = formInteractionVersion;
+	const freshRange = await run(fetchDefaultRange, {
+		pending: resetting,
+		errorTitle: "Couldn't reset query filters",
+	});
+	if (!freshRange || formInteractionVersion !== startedVersion) return;
 
-	formState.startTime = freshRange.StartTime;
-	formState.endTime = freshRange.EndTime;
-	formState.description = undefined;
-	formState.timeBucketIds = undefined;
-	formState.minDuration = DEFAULT_ENTRY_QUERY_MIN_DURATION;
-	formState.maxDuration = DEFAULT_ENTRY_QUERY_MAX_DURATION;
-	formState.tagIds = [];
-	formState.matchRule = "bucket_or_all_tags";
+	applyingReset = true;
+	try {
+		applyDefaultRange(freshRange);
+		Object.assign(formState, defaultFilters());
+		saveQuery();
+	}
+	finally {
+		applyingReset = false;
+	}
 }
 
 type Schema = typeof formState
@@ -400,6 +428,7 @@ async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> 
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	invalidatePendingReset();
 	entriesPanelOpen.value = false;
 
 	await runQuery({
@@ -623,12 +652,11 @@ const chartCategories = computed<ChartCategory[]>(() =>
 // The legend wraps onto multiple lines when needed; past this many chips even wrapping gets unwieldy, so hide it (tooltips still identify segments).
 const hideChartLegend = computed(() => chartAggregates.value.length > 30);
 
-watch(formState, (newValue: Schema) => {
-	sessionStorage.setItem("customQuery", JSON.stringify({
-		version: CUSTOM_QUERY_STORAGE_VERSION,
-		...newValue,
-	}));
-});
+watch(formState, () => {
+	if (loading.value || applyingReset) return;
+	invalidatePendingReset();
+	saveQuery();
+}, { flush: "sync" });
 
 onMounted(() => run(async () => {
 	const [fetchedActiveBuckets, fetchedDeletedBuckets, fetchedTags] = await Promise.all([
@@ -670,57 +698,25 @@ onMounted(() => run(async () => {
 		}
 	}
 
-	const storedQuery = sessionStorage.getItem("customQuery");
-	let parsedFormstate: StoredCustomQuery | null = null;
-	if (storedQuery != null) {
-		try {
-			const parsed: unknown = JSON.parse(storedQuery);
-			if (parsed != null && typeof parsed === "object" && !Array.isArray(parsed)) {
-				parsedFormstate = parsed as StoredCustomQuery;
-			}
-		}
-		catch {
-			parsedFormstate = null;
-		}
+	const rawStoredQuery = sessionStorage.getItem("customQuery");
+	const restored = parseStoredCustomQuery(rawStoredQuery);
+	if (rawStoredQuery != null && restored == null) {
+		// Discard unversioned pre-upgrade (or corrupt) storage cleanly instead of
+		// heuristically guessing whether old timestamps/caps were defaults.
+		sessionStorage.removeItem("customQuery");
 	}
 
-	if (parsedFormstate == null) {
-		Object.assign(formState, await fetchMonthRangeOrFallback());
-	}
-	else {
-		const now = accountNow();
-		const accountZone = now.zoneName ?? "UTC";
-		const detected = detectLegacyPresetMonths(parsedFormstate, accountZone);
-
-		const monthsToFetch: YearMonth[] = [];
-		for (const month of [detected.startMonth, detected.endMonth]) {
-			if (month == null) continue;
-			const key = formatYearMonth(month);
-			if (!monthsToFetch.some((existing) => formatYearMonth(existing) === key)) {
-				monthsToFetch.push(month);
-			}
-		}
-
-		const [fallbackRange, ...monthRanges] = await Promise.all([
-			detected.needsFallbackRange
-				? fetchMonthRangeOrFallback()
-				: Promise.resolve(defaultEntryQueryRange(now)),
-			...monthsToFetch.map((month) => fetchMonthRangeOrFallback(month)),
-		]);
-		const resolvedMonths = new Map<string, EntryQueryRange>();
-		monthsToFetch.forEach((month, index) => {
-			resolvedMonths.set(formatYearMonth(month), monthRanges[index]!);
-		});
-
-		const restored = migrateStoredCustomQuery(
-			parsedFormstate,
-			(month) => resolvedMonths.get(formatYearMonth(month))
-				?? monthRangeFromTimeline(new TimezoneTimeline([], accountZone), month.year, month.month),
-			fallbackRange,
-			accountZone,
-		);
+	if (restored?.rangeMode === "custom") {
+		fallbackBounds.clear();
+		rangeMode = restored.rangeMode;
 		formState.startTime = restored.startTime;
 		formState.endTime = restored.endTime;
+	}
+	else {
+		applyDefaultRange(await fetchDefaultRange());
+	}
+
+	if (restored) {
 		formState.timeBucketIds = restored.timeBucketIds;
 		formState.description = restored.description;
 		formState.minDuration = restored.minDuration;
@@ -735,10 +731,9 @@ onMounted(() => run(async () => {
 		}
 
 		formState.tagIds = restored.tagIds.filter((tag) => activeTags.value.some((activeTag) => activeTag.Id === tag));
-
-		formState.matchRule = matchRuleOptions.some((option) => option.value === restored.matchRule)
-			? restored.matchRule!
-			: "bucket_or_all_tags";
+		if (matchRuleOptions.some((option) => option.value === restored.matchRule)) {
+			formState.matchRule = restored.matchRule;
+		}
 	}
 }, { pending: loading, errorTitle: "Couldn't load custom query" }));
 

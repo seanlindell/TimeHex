@@ -48,4 +48,19 @@ describe("ReportService", () => {
         const historical = await service.getMonthQueryRange(7, { year: 2026, month: 11 });
         expect(historical).toEqual(current);
     });
+
+    it("clamps a current month starting before the Unix epoch", async () => {
+        const timezoneService = mockTimezoneService();
+        vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], "Asia/Tokyo"));
+        const service = new ReportService({
+            timezoneService,
+            bucketService: {} as IBucketService,
+            entryService: {} as IEntryService,
+        });
+
+        await expect(service.getMonthQueryRange(7, undefined, 0)).resolves.toEqual({
+            StartTime: 0,
+            EndTime: 2646000,
+        });
+    });
 });

@@ -43,6 +43,8 @@ export class ReportService implements IReportService {
             return { year: now.year, month: now.month };
         })();
         const { startTime, endTime } = monthRangeFromTimeline(timeline, target.year, target.month);
-        return { StartTime: startTime, EndTime: endTime };
+        // The query API accepts non-negative Unix timestamps. A civil month
+        // can begin before the epoch in a zone ahead of UTC.
+        return { StartTime: Math.max(0, startTime), EndTime: Math.max(0, endTime) };
     }
 }

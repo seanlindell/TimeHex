@@ -1,5 +1,20 @@
+import type { Page } from "@playwright/test";
 import { accountNow, accountTime, uniqueSuffix } from "./support/data";
 import { expect, test } from "./support/fixtures";
+
+const defaultRangeRoute = "**/api/query/default-range";
+const november = { StartTime: 1793505600, EndTime: 1796101200 };
+const december = { StartTime: november.EndTime, EndTime: 1798779600 };
+
+async function submitQuery(page: Page) {
+	const request = page.waitForRequest((req) => new URL(req.url()).pathname === "/api/query/custom");
+	await page.getByRole("button", { name: "Query", exact: true }).click();
+	return new URL((await request).url()).searchParams;
+}
+
+function savedQuery(page: Page) {
+	return page.evaluate(() => JSON.parse(sessionStorage.getItem("customQuery") ?? "null"));
+}
 
 test.describe("entry query regressions (GOAL-4, TST-3, USE-7, USE-9, FE-8, COR-9, API-9)", () => {
 	test("USE-7: Entry Query includes exact duration/time boundary matches", async ({ request, api }) => {
@@ -106,111 +121,140 @@ test.describe("entry query regressions (GOAL-4, TST-3, USE-7, USE-9, FE-8, COR-9
 		expect(legacyDecimalEnd.status()).toBe(200);
 	});
 
-	test("migrates a legacy pre-upgrade sessionStorage query and supports Reset", async ({ page, nav, api }) => {
-		const bucket = await api.createBucket({ name: `Legacy ${uniqueSuffix()}` });
-		const description = `Legacy26h ${uniqueSuffix()}`;
-		const now = accountNow();
-		const monthStart = Math.floor(now.startOf("month").toSeconds());
-		const end = Math.max(Math.floor(now.toSeconds()) - 60, monthStart + 120);
-		const start = end - 26 * 3600;
-		const entryId = await api.createEntry({ bucketId: bucket.Id, startTime: start, endTime: end, description });
+	test("discards an unversioned saved query and uses the server's current month", async ({ page, nav }) => {
+		await nav.open("/dashboard");
+		await page.evaluate(() => {
+			sessionStorage.setItem("customQuery", JSON.stringify({
+				startTime: 1793505600,
+				endTime: 1793512800,
+				description: "Discard this old filter set",
+				maxDuration: 86399,
+			}));
+		});
 
-		try {
-			// Seed the exact pre-upgrade sessionStorage shape before opening /entryquery.
-			const legacyPayload = {
-				startTime: now.startOf("month").toSeconds(),
-				endTime: now.endOf("month").toSeconds(), // fractional .999
-				description,
-				timeBucketIds: [bucket.Id],
-				minDuration: 0,
-				maxDuration: 23 * 3600 + 59 * 60 + 59,
-				tagIds: [],
-				matchRule: "bucket_or_all_tags",
-			};
-			await nav.open("/dashboard");
-			await page.evaluate((payload) => {
-				sessionStorage.setItem("customQuery", JSON.stringify(payload));
-			}, legacyPayload);
+		await page.route(defaultRangeRoute, (route) => route.fulfill({ json: december }));
+		await nav.open("/entryquery");
 
-			await nav.open("/entryquery");
-			// Legacy 86399 cap migrated to "No maximum"; explicit description preserved.
-			const descriptionInput = page.getByRole("textbox", { name: "Description" });
-			await expect(page.getByRole("button", { name: "No maximum" })).toBeVisible();
-			await expect(descriptionInput).toHaveValue(description);
-
-			await page.getByRole("button", { name: "Query", exact: true }).click();
-			await expect(page.getByText("Total Entries:")).toContainText("1");
-			await expect(page.getByText("Total Duration:")).toContainText("26:00:00");
-
-			// Reset fetches a fresh default range and clears explicit filters.
-			await page.getByRole("button", { name: "Reset", exact: true }).click();
-			await expect(descriptionInput).toHaveValue("");
-			await expect(page.getByRole("button", { name: "No maximum" })).toBeVisible();
-		}
-		finally {
-			await page.request.post("/api/entry/delete", { data: { id: entryId } });
-			await page.evaluate(() => sessionStorage.removeItem("customQuery"));
-		}
+		await expect(page.getByRole("textbox", { name: "Description" })).toHaveValue("");
+		await expect(page.getByRole("button", { name: "No maximum" })).toBeVisible();
+		expect(await savedQuery(page)).toBeNull();
+		const sent = await submitQuery(page);
+		expect(sent.get("start")).toBe(String(december.StartTime));
+		expect(sent.get("end")).toBe(String(december.EndTime));
 	});
 
-	test("preserves an explicitly edited Start Time during legacy migration and handles Reset / default-range failure gracefully", async ({ page, nav, api }) => {
-		const bucket = await api.createBucket({ name: `KeepStart ${uniqueSuffix()}` });
-		const description = `CustomStart ${uniqueSuffix()}`;
-		const now = accountNow();
-		const customStart = Math.floor(now.startOf("month").plus({ days: 5, hours: 9 }).toSeconds());
+	test("preserves explicit edits on reload and saves Reset as a current-month preset", async ({ page, nav }) => {
+		let range = november;
+		await page.route(defaultRangeRoute, (route) => route.fulfill({ json: range }));
+		await nav.open("/entryquery");
+		const description = page.getByRole("textbox", { name: "Description" });
+		await description.fill("Keep this filter");
 
+		// Move the start from midnight on November 1 to midnight on November 2.
+		await page.getByRole("spinbutton", { name: "day", exact: true }).first().press("ArrowUp");
+		const customStart = 1793595600;
+		const explicitRange = {
+			version: 2,
+			rangeMode: "custom",
+			startTime: customStart,
+			endTime: november.EndTime,
+		};
+		await expect.poll(() => savedQuery(page)).toMatchObject(explicitRange);
+
+		range = december;
+		await nav.open("/entryquery");
+		await expect(description).toHaveValue("Keep this filter");
+		const restored = await submitQuery(page);
+		expect(restored.get("start")).toBe(String(customStart));
+		expect(restored.get("end")).toBe(String(november.EndTime));
+
+		await page.getByRole("button", { name: "Reset", exact: true }).click();
+		await expect(description).toHaveValue("");
+		const reset = await submitQuery(page);
+		expect(reset.get("start")).toBe(String(december.StartTime));
+		expect(reset.get("end")).toBe(String(december.EndTime));
+		const stored = await savedQuery(page);
+		expect(stored).toMatchObject({ version: 2, rangeMode: "current_month" });
+		expect(stored).not.toHaveProperty("startTime");
+		expect(stored).not.toHaveProperty("endTime");
+	});
+
+	test("recovers a saved current month after a range lookup failure without saving guessed dates", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket({ name: `RangeFallback ${uniqueSuffix()}` });
+		await nav.open("/dashboard");
+		await page.evaluate(() => {
+			sessionStorage.setItem("customQuery", JSON.stringify({
+				version: 2,
+				rangeMode: "current_month",
+				description: "Keep on reload",
+			}));
+		});
+		await page.route(defaultRangeRoute, (route) => route.fulfill({ status: 404 }));
+		await nav.open("/entryquery");
+
+		const description = page.getByRole("textbox", { name: "Description" });
+		await expect(description).toHaveValue("Keep on reload");
+		await page.getByRole("combobox", { name: "Buckets" }).click();
+		await page.getByRole("option", { name: bucket.Name, exact: true }).click();
+		await page.keyboard.press("Escape");
+
+		const monthStart = accountNow().startOf("month");
+		// One date edit still leaves the other bound estimated. The view can
+		// query with it, but storage must keep a symbolic range.
+		await page.getByRole("spinbutton", { name: "day", exact: true }).first().press("ArrowUp");
+		const fallback = await submitQuery(page);
+		expect(fallback.get("start")).toBe(String(monthStart.plus({ days: 1 }).toSeconds()));
+		expect(fallback.get("end")).toBe(String(monthStart.plus({ months: 1 }).toSeconds()));
+		const stored = await savedQuery(page);
+		expect(stored).toMatchObject({
+			version: 2,
+			rangeMode: "current_month",
+			timeBucketIds: [bucket.Id],
+		});
+		expect(stored).not.toHaveProperty("startTime");
+		expect(stored).not.toHaveProperty("endTime");
+
+		const serverRange = {
+			StartTime: monthStart.plus({ months: 1 }).toSeconds(),
+			EndTime: monthStart.plus({ months: 2 }).toSeconds(),
+		};
+		await page.unroute(defaultRangeRoute);
+		await page.route(defaultRangeRoute, (route) => route.fulfill({ json: serverRange }));
+		await nav.open("/entryquery");
+		await expect(description).toHaveValue("Keep on reload");
+		const recovered = await submitQuery(page);
+		expect(recovered.get("start")).toBe(String(serverRange.StartTime));
+		expect(recovered.get("end")).toBe(String(serverRange.EndTime));
+		expect(recovered.get("bucketIds")).toBe(String(bucket.Id));
+	});
+
+	test("keeps edits made while Reset is waiting for the server", async ({ page, nav }) => {
+		await page.route(defaultRangeRoute, (route) => route.fulfill({ json: november }));
+		await nav.open("/entryquery");
+		const description = page.getByRole("textbox", { name: "Description" });
+		await description.fill("Before Reset");
+
+		await page.unroute(defaultRangeRoute);
+		const responseGate = Promise.withResolvers<undefined>();
+		await page.route(defaultRangeRoute, async (route) => {
+			await responseGate.promise;
+			await route.fulfill({ json: december });
+		});
+
+		const reset = page.getByRole("button", { name: "Reset", exact: true });
 		try {
-			// Finding 1: user edited only Start Time while leaving legacy .999 End Time.
-			const legacyStartEdited = {
-				startTime: customStart,
-				endTime: now.endOf("month").toSeconds(),
-				description,
-				timeBucketIds: [bucket.Id],
-				minDuration: 0,
-				maxDuration: 23 * 3600 + 59 * 60 + 59,
-				tagIds: [],
-				matchRule: "bucket_or_all_tags",
-			};
-			await nav.open("/dashboard");
-			await page.evaluate((payload) => {
-				sessionStorage.setItem("customQuery", JSON.stringify(payload));
-			}, legacyStartEdited);
-
-			// Finding 4: even if /api/query/default-range returns 404 (e.g. rolling deploy),
-			// catalogs and saved filters still load and the edited Start Time is preserved.
-			await page.route("**/api/query/default-range**", (route) =>
-				route.fulfill({ status: 404, json: { statusMessage: "Not found" } }),
-			);
-			await nav.open("/entryquery");
-			await expect(page.getByRole("textbox", { name: "Description" })).toHaveValue(description);
-			await expect(page.getByRole("button", { name: "No maximum" })).toBeVisible();
-
-			const customQueryReq = page.waitForRequest((req) => req.url().includes("/api/query/custom"));
-			await page.getByRole("button", { name: "Query", exact: true }).click();
-			const sentUrl = new URL((await customQueryReq).url());
-			expect(Number(sentUrl.searchParams.get("start"))).toBe(customStart);
-
-			// Finding 3: Reset fetches a fresh range from /api/query/default-range rather than
-			// reusing the range captured at mount (e.g. after midnight into a new month).
-			const nextMonthStart = Math.floor(now.startOf("month").plus({ months: 1 }).toSeconds());
-			const monthAfterStart = Math.floor(now.startOf("month").plus({ months: 2 }).toSeconds());
-			await page.unroute("**/api/query/default-range**");
-			await page.route("**/api/query/default-range**", (route) =>
-				route.fulfill({ status: 200, json: { StartTime: nextMonthStart, EndTime: monthAfterStart } }),
-			);
-
-			await page.getByRole("button", { name: "Reset", exact: true }).click();
-			await expect(page.getByRole("textbox", { name: "Description" })).toHaveValue("");
-
-			const afterResetReq = page.waitForRequest((req) => req.url().includes("/api/query/custom"));
-			await page.getByRole("button", { name: "Query", exact: true }).click();
-			const resetUrl = new URL((await afterResetReq).url());
-			expect(Number(resetUrl.searchParams.get("start"))).toBe(nextMonthStart);
-			expect(Number(resetUrl.searchParams.get("end"))).toBe(monthAfterStart);
+			const requested = page.waitForRequest((req) => new URL(req.url()).pathname === "/api/query/default-range");
+			await reset.click();
+			await requested;
+			await description.fill("Edited while waiting");
 		}
 		finally {
-			await page.unroute("**/api/query/default-range**");
-			await page.evaluate(() => sessionStorage.removeItem("customQuery"));
+			responseGate.resolve(undefined);
 		}
+		await expect(reset).toBeEnabled();
+		await expect(description).toHaveValue("Edited while waiting");
+		expect(await savedQuery(page)).toMatchObject({ description: "Edited while waiting" });
+		const sent = await submitQuery(page);
+		expect(sent.get("start")).toBe(String(november.StartTime));
 	});
 });

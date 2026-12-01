@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { EntrySearchInput } from "~~/app/utils/server/services/interfaces/IEntryService";
+import { ReportService } from "~~/app/utils/server/services/ReportService";
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
+import type { EntrySearchInput, IEntryService } from "~~/app/utils/server/services/interfaces/IEntryService";
+import type { IBucketService } from "~~/app/utils/server/services/interfaces/IBucketService";
+import type { QueryRangeView } from "~~/shared/types/view/QueryRangeView";
+import { mockTimezoneService } from "../helpers/mocks";
 import { extractRouteMeta, routeFiles } from "../openapi/extractRouteMeta";
 
 // Regression tests for GET /api/query/custom (API-9, GOAL-4, TST-3).
@@ -44,6 +49,28 @@ describe("GET /api/query/custom", () => {
 		vi.clearAllMocks();
 		authorizeRequest.mockResolvedValue({ id: 7 });
 		searchEntries.mockResolvedValue(emptyResult);
+	});
+
+	it("accepts the earliest documented month range for an account ahead of UTC", async () => {
+		const timezoneService = mockTimezoneService();
+		vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], "Asia/Tokyo"));
+		const reportService = new ReportService({
+			timezoneService,
+			bucketService: {} as IBucketService,
+			entryService: {} as IEntryService,
+		});
+		getQuery.mockReturnValue({ month: "1970-01" });
+		const range = await queryDefaultRangeHandler({
+			context: { container: { resolve: () => reportService } },
+		}) as QueryRangeView;
+		expect(range).toEqual({ StartTime: 0, EndTime: 2646000 });
+
+		getQuery.mockReturnValue({ start: String(range.StartTime), end: String(range.EndTime) });
+		await expect(queryCustomHandler(makeEvent())).resolves.toEqual(emptyResult);
+		expect(searchEntries).toHaveBeenCalledExactlyOnceWith(7, expect.objectContaining({
+			startTime: 0,
+			endTime: 2646000,
+		}));
 	});
 
 	it("API-9: refuses missing start or end with 400 before calling entryService", async () => {

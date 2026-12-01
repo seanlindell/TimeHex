@@ -8,7 +8,8 @@ export interface IReportService {
     /**
      * Resolves a calendar month's `[StartTime, EndTime]` query range through the
      * account's timezone timeline (matching `getBucketTotals`). Omit `month` for
-     * the account's current civil month at `nowSeconds`.
+     * the account's current civil month at `nowSeconds`. Bounds before the
+     * Unix epoch are clamped to zero for the entry query API.
      */
     getMonthQueryRange(
         userId: number,

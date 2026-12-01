@@ -6,7 +6,7 @@ defineRouteMeta({
 			"Query",
 		],
 		summary: "Get a calendar month's query time range in the account's timezone timeline",
-		description: "Returns `[StartTime, EndTime]` for the requested calendar month (or the account's current calendar month when `month` is omitted), resolved through the account's timezone history so boundaries match the monthly bucket totals report across repeated midnights and timezone changes.",
+		description: "Returns `[StartTime, EndTime]` for the requested calendar month (or the account's current calendar month when `month` is omitted), resolved through the account's timezone history so boundaries match the monthly bucket totals report across repeated midnights and timezone changes. Bounds before the Unix epoch are clamped to zero for use with the custom query endpoint.",
 		parameters: [
 			{
 				name: "month",
@@ -28,10 +28,12 @@ defineRouteMeta({
 							properties: {
 								StartTime: {
 									type: "integer",
+									minimum: 0,
 									description: "Unix timestamp (seconds) opening the month",
 								},
 								EndTime: {
 									type: "integer",
+									minimum: 0,
 									description: "Unix timestamp (seconds) opening the next month",
 								},
 							},
