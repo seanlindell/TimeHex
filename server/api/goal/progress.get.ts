@@ -6,7 +6,7 @@ defineRouteMeta({
 			"Goals",
 		],
 		summary: "Get today's goal progress",
-		description: "Returns all active goals with today's accumulated duration and status, bounded to the current day in your timezone setting — entries dated in the future do not count towards it. Includes the running flow in totals, counting only the part of it that falls inside today.",
+		description: "Returns all active goals with today's accumulated duration and status, bounded to the current day in your timezone setting — entries dated in the future do not count towards it. An entry crossing midnight counts by your Entry Day Ownership setting, as in every report. Includes the running flow in totals, counting only the part of it that falls inside today.",
 		responses: {
 			200: {
 				description: "OK",

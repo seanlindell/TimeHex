@@ -6,7 +6,7 @@ defineRouteMeta({
 			"Composite",
 		],
 		summary: "Get a day's entries, goal statuses, and overall percentage in one call",
-		description: "Returns `null` when `date` is missing.",
+		description: "The entries and goal durations follow your Entry Day Ownership setting: an entry crossing midnight belongs to the day it ends (`end_time`) or starts (`start_time`), or each day gets its own part (`split_time`, with `start_time`/`end_time` clamped to the day). Returns `null` when `date` is missing.",
 		parameters: [
 			{
 				name: "date",
