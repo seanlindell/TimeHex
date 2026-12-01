@@ -123,7 +123,7 @@ describe("parseDateRangeConfig", () => {
 		).toThrow();
 	});
 
-	it("canonicalizes unambiguous legacy ISO date-only variants only when opted in", () => {
+	it("canonicalizes legacy date-bearing ISO variants without zones only when opted in", () => {
 		expect(
 			parseDateRangeConfig(
 				{
@@ -163,51 +163,62 @@ describe("parseDateRangeConfig", () => {
 			end: { kind: "fixed", date: "2026-01-31" },
 		});
 
-		// Strict writes still reject signed 6-digit years, while read fallback
-		// rejects out-of-range signed years that don't format as 4-digit YYYY-MM-DD.
-		expect(() =>
-			parseDateRangeConfig({
-				start: { kind: "fixed", date: "+002026-01-01" },
-				end: { kind: "fixed", date: "2026-01-31" },
-			}),
-		).toThrow();
-		expect(() =>
+		expect(
 			parseDateRangeConfig(
 				{
-					start: { kind: "fixed", date: "-000001-01-01" },
-					end: { kind: "fixed", date: "2026-01-31" },
+					start: { kind: "fixed", date: "2026-01-01T12:00:00" },
+					end: { kind: "fixed", date: "2026-01" },
 				},
 				{ canonicalizeLegacyDates: true },
 			),
-		).toThrow();
-		expect(() =>
-			parseDateRangeConfig(
-				{
-					start: { kind: "fixed", date: "+012026-01-01" },
-					end: { kind: "fixed", date: "2026-01-31" },
-				},
-				{ canonicalizeLegacyDates: true },
-			),
-		).toThrow();
+		).toEqual({
+			start: { kind: "fixed", date: "2026-01-01" },
+			end: { kind: "fixed", date: "2026-01-01" },
+		});
 
-		expect(() =>
+		expect(
 			parseDateRangeConfig(
 				{
-					start: { kind: "fixed", date: "2026" },
-					end: { kind: "preset", preset: "today" },
+					start: { kind: "fixed", date: "2026-W01" },
+					end: { kind: "fixed", date: "2026" },
 				},
 				{ canonicalizeLegacyDates: true },
 			),
-		).toThrow();
-		expect(() =>
-			parseDateRangeConfig(
-				{
-					start: { kind: "fixed", date: "2025-W53-1" },
-					end: { kind: "preset", preset: "today" },
-				},
-				{ canonicalizeLegacyDates: true },
-			),
-		).toThrow();
+		).toEqual({
+			start: { kind: "fixed", date: "2025-12-29" },
+			end: { kind: "fixed", date: "2026-01-01" },
+		});
+
+		// Strict writes still reject signed 6-digit years, local date-times, and partial dates.
+		for (const date of ["+002026-01-01", "2026-01-01T12:00:00", "2026-01", "2026-W01"]) {
+			expect(() =>
+				parseDateRangeConfig({
+					start: { kind: "fixed", date },
+					end: { kind: "fixed", date: "2026-01-31" },
+				}),
+			).toThrow();
+		}
+
+		// Legacy read path still rejects out-of-range signed years, invalid calendar dates,
+		// time-only strings, and zoned timestamps whose calendar date depends on timezone.
+		for (const date of [
+			"-000001-01-01",
+			"+012026-01-01",
+			"2025-W53-1",
+			"12:00:00",
+			"2026-01-01T23:30:00Z",
+			"2026-01-01T00:30:00+02:00",
+		]) {
+			expect(() =>
+				parseDateRangeConfig(
+					{
+						start: { kind: "fixed", date },
+						end: { kind: "fixed", date: "2026-01-31" },
+					},
+					{ canonicalizeLegacyDates: true },
+				),
+			).toThrow();
+		}
 	});
 
 	it("does not throw TypeError when formatting invalid non-primitive bound values", () => {

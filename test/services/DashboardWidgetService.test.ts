@@ -174,7 +174,7 @@ describe("DashboardWidgetService", () => {
 			]);
 		});
 
-		it("canonicalizes previously accepted ISO week-date and signed six-digit-year fixed bounds on read instead of discarding the range", async () => {
+		it("canonicalizes previously accepted legacy ISO fixed bounds on read instead of discarding the range", async () => {
 			const rows: DashboardWidget[] = [
 				{
 					id: 1,
@@ -199,6 +199,32 @@ describe("DashboardWidgetService", () => {
 						dateRange: {
 							start: { kind: "fixed", date: "+002026-01-01" },
 							end: { kind: "fixed", date: "+0020260131" },
+						},
+					},
+				},
+				{
+					id: 3,
+					user_id: 7,
+					widget_type: "hourly-heatmap",
+					position: 2,
+					config: {
+						type: "hourly-heatmap",
+						dateRange: {
+							start: { kind: "fixed", date: "2026-01-01T12:00:00" },
+							end: { kind: "fixed", date: "2026-01-31" },
+						},
+					},
+				},
+				{
+					id: 4,
+					user_id: 7,
+					widget_type: "hourly-heatmap",
+					position: 3,
+					config: {
+						type: "hourly-heatmap",
+						dateRange: {
+							start: { kind: "fixed", date: "2026-W01" },
+							end: { kind: "fixed", date: "2026-01" },
 						},
 					},
 				},
@@ -227,6 +253,30 @@ describe("DashboardWidgetService", () => {
 						dateRange: {
 							start: { kind: "fixed", date: "2026-01-01" },
 							end: { kind: "fixed", date: "2026-01-31" },
+						},
+					},
+				},
+				{
+					Id: 3,
+					WidgetType: "hourly-heatmap",
+					Position: 2,
+					Config: {
+						type: "hourly-heatmap",
+						dateRange: {
+							start: { kind: "fixed", date: "2026-01-01" },
+							end: { kind: "fixed", date: "2026-01-31" },
+						},
+					},
+				},
+				{
+					Id: 4,
+					WidgetType: "hourly-heatmap",
+					Position: 3,
+					Config: {
+						type: "hourly-heatmap",
+						dateRange: {
+							start: { kind: "fixed", date: "2025-12-29" },
+							end: { kind: "fixed", date: "2026-01-01" },
 						},
 					},
 				},

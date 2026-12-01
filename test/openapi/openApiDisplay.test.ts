@@ -101,6 +101,46 @@ describe("schemaToShape", () => {
 				items: { $ref: "#/components/schemas/Tag" },
 			}),
 		).toMatch(/^\{\n[\s\S]*\n\}\[\]$/);
+		expect(
+			schemaToShape(
+				spec,
+				{
+					type: "array",
+					items: {
+						type: "object",
+						oneOf: [
+							{
+								type: "object",
+								required: ["kind"],
+								properties: {
+									kind: { type: "string", enum: ["a"] },
+									value: { type: "integer" },
+								},
+							},
+							{
+								type: "object",
+								required: ["kind"],
+								properties: {
+									kind: { type: "string", enum: ["b"] },
+									label: { type: "string" },
+								},
+							},
+						],
+					},
+				},
+				true,
+			),
+		).toBe(
+			[
+				"({",
+				'  kind: "a"',
+				"  value?: number",
+				"} | {",
+				'  kind: "b"',
+				"  label?: string",
+				"})[]",
+			].join("\n"),
+		);
 	});
 
 	it("puts a multi-line field's comment on its closing line", () => {
@@ -190,6 +230,12 @@ describe("docSections", () => {
 		const one = endpoints.find((entry) => entry.path === "/api/bucket/{id}")!;
 		expect(one.editKeyRequired).toBe(false);
 		expect(one.pathParameters).toContain("id: number");
+
+		const dashboardSave = endpoints.find(
+			(entry) => entry.path === "/api/dashboard/widgets" && entry.method === "POST",
+		)!;
+		expect(dashboardSave.requestBody).toContain("  widgets: ({");
+		expect(dashboardSave.requestBody).toContain("  })[]");
 	});
 
 	it("slugs anchors", () => {

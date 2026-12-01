@@ -112,18 +112,24 @@ export function formatDateRange(start: DateTime, end: DateTime): string {
 
 export type ParseDateRangeOptions = {
 	/**
-	 * When true (for reading already-stored rows), canonicalize unambiguous
-	 * legacy ISO-8601 date-only variants (signed six-digit year calendar dates
-	 * like `+002026-01-01` / `+0020260101`, basic `YYYYMMDD`, week dates like
-	 * `2026-W01-1`, and ordinal dates like `2026-001`) into `YYYY-MM-DD` when
-	 * they resolve to a valid 4-digit calendar date. New writes leave this false
-	 * and require `YYYY-MM-DD`.
+	 * When true (for reading already-stored rows), canonicalize legacy
+	 * date-bearing ISO-8601 forms without a timezone/offset (signed six-digit
+	 * years, basic `YYYYMMDD`, partial `YYYY`/`YYYY-MM`/`YYYY-Www`, week dates,
+	 * ordinal dates, and local date-times like `2026-01-01T12:00:00`) into
+	 * `YYYY-MM-DD` when Luxon resolves them to a valid 4-digit calendar date.
+	 * New writes leave this false and require `YYYY-MM-DD`.
 	 */
 	canonicalizeLegacyDates?: boolean;
 };
 
-const LEGACY_ISO_DATE_ONLY =
-	/^(?:[+-]\d{6}(?:-\d{2}-\d{2}|\d{4})|\d{8}|\d{4}-?W\d{2}-?[1-7]|\d{4}-?\d{3})$/;
+/**
+ * Date-bearing ISO-8601 forms without a timezone/offset (YMD with optional
+ * month/day, week date with optional weekday, ordinal date, plus an optional
+ * local time component). Every valid match resolves to the same calendar date
+ * in every timezone; time-only strings and zoned timestamps are excluded.
+ */
+const LEGACY_ISO_DATE =
+	/^(?:(?:[+-]\d{6}|\d{4})(?:-?\d{2}(?:-?\d{2})?)?|\d{4}-?W\d{2}(?:-?[1-7])?|\d{4}-?\d{3})(?:[Tt]\d{2}(?::?\d{2}(?::?\d{2}(?:[.,]\d+)?)?)?)?$/;
 
 function describeValue(value: unknown): string {
 	if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value == null) {
@@ -134,7 +140,7 @@ function describeValue(value: unknown): string {
 
 function parseFixedDate(value: unknown, canonicalizeLegacy: boolean): string | null {
 	if (isIsoDate(value)) return value;
-	if (!canonicalizeLegacy || typeof value !== "string" || !LEGACY_ISO_DATE_ONLY.test(value)) {
+	if (!canonicalizeLegacy || typeof value !== "string" || !LEGACY_ISO_DATE.test(value)) {
 		return null;
 	}
 	const parsed = DateTime.fromISO(value, { zone: "utc" });
