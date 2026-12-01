@@ -320,7 +320,7 @@ export function validateGoalRanges(value: unknown): GoalRangesResult {
 		// One range per day type: `resolveGoalRange` takes the first match, and
 		// the rows come back in no particular order, so a second range for the
 		// same type would make the day's target depend on the query plan. The
-		// database refuses the pair as well (migration 0028).
+		// database refuses the pair as well (migration 0032).
 		if (ranges.some((other) => other.TimeType === range.TimeType))
 			return { ranges: null, error: `Only one goal range per day type: ${range.TimeType} appears twice.` };
 
@@ -344,7 +344,7 @@ const MAX_ROW_ID = 2_147_483_647;
  * The selection is a set: listing a bucket twice means the same as listing it
  * once, so a repeat is dropped rather than refused. Stored twice, it counted
  * every entry in that bucket twice towards the goal (COR-2); the database now
- * refuses the pair as well (migration 0028).
+ * refuses the pair as well (migration 0032).
  */
 export function validateGoalBuckets(value: unknown): GoalBucketsResult {
 	if (!Array.isArray(value)) return { buckets: null, error: "Buckets must be a list of bucket ids." };

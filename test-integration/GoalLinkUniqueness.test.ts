@@ -16,7 +16,7 @@ import {
 
 /**
  * One bucket link per bucket, one range per day type and one override per day
- * for each goal version (migration 0028). The services refuse or collapse
+ * for each goal version (migration 0032). The services refuse or collapse
  * repeats, and these indexes are what holds when a request races past them or
  * an API client posts what the forms never would.
  */
@@ -68,10 +68,10 @@ describe("goal link uniqueness", () => {
 		expect(cached.goalStatuses.map((status) => status.goalId)).toEqual([goal]);
 	});
 
-	it("migration 0028 removes existing repeats, keeps a deterministic row of each, and clears the affected caches", async () => {
+	it("migration 0032 removes existing repeats, keeps a deterministic row of each, and clears the affected caches", async () => {
 		// A database migrated from empty never holds a repeat, so this puts the
-		// 0027 indexes back on a separate connection, writes the repeats an old
-		// deployment can hold, runs 0028 over them, and rolls the whole thing
+		// pre-0032 indexes back on a separate connection, writes the repeats an old
+		// deployment can hold, runs 0032 over them, and rolls the whole thing
 		// back: DDL is transactional, so the rest of the run sees the schema the
 		// chain built.
 		const user = await createUser();
@@ -90,7 +90,7 @@ describe("goal link uniqueness", () => {
 		const bystanderGoal = await createGoal(bystander.id, { bucketIds: [bystanderBucket] });
 		const bystanderRecord = await createDayRecord(bystander.id, { date: "2024-06-03", goalId: bystanderGoal, duration: 60 });
 
-		const migration = await readFile("drizzle/0028_goal_link_uniqueness.sql", "utf8");
+		const migration = await readFile("drizzle/0032_goal_link_uniqueness.sql", "utf8");
 		const client = await openSeparateConnection();
 		const warnings: string[] = [];
 		client.on("notice", (notice) => warnings.push(notice.message ?? ""));
@@ -179,7 +179,7 @@ describe("goal link uniqueness", () => {
 		}
 	});
 
-	it("migration 0028 blocks goal-table writes while it runs but lets reads through (review pass 2)", async () => {
+	it("migration 0032 blocks goal-table writes while it runs but lets reads through (review pass 2)", async () => {
 		// The lock is taken by the migration's opening statements. A read from
 		// an old instance has to proceed (a read that waited here could
 		// deadlock with the migration), and a write has to wait, or it could
@@ -187,7 +187,7 @@ describe("goal link uniqueness", () => {
 		const user = await createUser();
 		const bucketId = await createBucket(user.id);
 		const goalId = await createGoal(user.id, { bucketIds: [] });
-		const statements = (await readFile("drizzle/0028_goal_link_uniqueness.sql", "utf8")).split("--> statement-breakpoint");
+		const statements = (await readFile("drizzle/0032_goal_link_uniqueness.sql", "utf8")).split("--> statement-breakpoint");
 		const migrating = await openSeparateConnection();
 		const writer = await openSeparateConnection();
 
@@ -211,19 +211,19 @@ describe("goal link uniqueness", () => {
 		}
 	});
 
-	it("migration 0028 waits for a request holding an affected account's cache lock instead of deadlocking with it (review pass 3)", async () => {
+	it("migration 0032 waits for a request holding an affected account's cache lock instead of deadlocking with it (review pass 3)", async () => {
 		// An old instance's request takes the account's cache lock, then writes
 		// an override. If the migration locked the goal tables first and then
 		// waited for that cache lock, each would wait on the other. It takes the
 		// cache lock first, so the request finishes and the migration follows.
 		//
-		// The 0027 indexes and a repeat are committed here (the migration has
+		// The pre-0032 indexes and a repeat are committed here (the migration has
 		// to run on its own connection while the request holds the lock), and
 		// the migration commits too, which leaves the schema the chain built.
 		const user = await createUser();
 		const bucketId = await createBucket(user.id);
 		const goalId = await createGoal(user.id, { bucketIds: [bucketId] });
-		const statements = (await readFile("drizzle/0028_goal_link_uniqueness.sql", "utf8")).split("--> statement-breakpoint");
+		const statements = (await readFile("drizzle/0032_goal_link_uniqueness.sql", "utf8")).split("--> statement-breakpoint");
 		const setup = await openSeparateConnection();
 		const migrating = await openSeparateConnection();
 		const request = await openSeparateConnection();
@@ -279,7 +279,7 @@ describe("goal link uniqueness", () => {
 		}
 	});
 
-	it("migration 0028 stops instead of waiting when a repeat appears for a new account while it runs (review pass 4)", async () => {
+	it("migration 0032 stops instead of waiting when a repeat appears for a new account while it runs (review pass 4)", async () => {
 		// The migration waits for account A's cache lock. Meanwhile an old
 		// instance writes a repeat for account B, which was clean at the first
 		// scan, and a request for B takes B's cache lock and next needs the
@@ -292,7 +292,7 @@ describe("goal link uniqueness", () => {
 		const userB = await createUser();
 		const bucketB = await createBucket(userB.id);
 		const goalB = await createGoal(userB.id, { bucketIds: [bucketB] });
-		const statements = (await readFile("drizzle/0028_goal_link_uniqueness.sql", "utf8")).split("--> statement-breakpoint");
+		const statements = (await readFile("drizzle/0032_goal_link_uniqueness.sql", "utf8")).split("--> statement-breakpoint");
 		const setup = await openSeparateConnection();
 		const migrating = await openSeparateConnection();
 		const holdingA = await openSeparateConnection();

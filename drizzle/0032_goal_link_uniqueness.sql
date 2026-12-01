@@ -64,7 +64,7 @@ BEGIN
 
 	LOCK TABLE "time_goal_buckets", "time_goal_ranges", "time_goal_overrides" IN SHARE ROW EXCLUSIVE MODE;
 EXCEPTION WHEN lock_not_available THEN
-	RAISE EXCEPTION 'Migration 0028 could not lock the goal tables or the affected accounts'' caches within 15 seconds. Stop instances of the previous release, then start this one again.';
+	RAISE EXCEPTION 'Migration 0032 could not lock the goal tables or the affected accounts'' caches within 15 seconds. Stop instances of the previous release, then start this one again.';
 END $$;--> statement-breakpoint
 DO $$
 DECLARE
@@ -128,7 +128,7 @@ BEGIN
 		ORDER BY 1
 	LOOP
 		IF NOT pg_try_advisory_xact_lock(1145133394, "account") THEN
-			RAISE EXCEPTION 'Migration 0028 found a goal repeat written while it ran. Stop instances of the previous release, then start this one again.';
+			RAISE EXCEPTION 'Migration 0032 found a goal repeat written while it ran. Stop instances of the previous release, then start this one again.';
 		END IF;
 		DELETE FROM "day_record_goal_instances"
 		WHERE "day_record_id" IN (SELECT "id" FROM "day_records" WHERE "user_id" = "account");

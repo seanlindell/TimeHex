@@ -253,7 +253,7 @@ export const timeGoalBuckets = pgTable("time_goal_buckets", {
 	// Loaded per goal by getGoalsWithRelationsByIds on every uncached day, and
 	// joined onto the goal list. Unique: a bucket counts towards a goal once,
 	// and a repeated link summed every entry in that bucket once per link
-	// (migration 0028 removed the old repeats).
+	// (migration 0032 removed the old repeats).
 	uniqueIndex("time_goal_buckets_time_goal_id_time_bucket_id_idx").on(table.time_goal_id, table.time_bucket_id),
 ]);
 
@@ -305,7 +305,7 @@ export const timeGoalOverrides = pgTable("time_goal_overrides", {
 	// Every percentage calculation asks "overrides for these goals on this
 	// date", and the cached-day read joins on the same pair. Unique: a second
 	// override for the same day made the cached read return the goal twice
-	// (migration 0028 removed the old repeats).
+	// (migration 0032 removed the old repeats).
 	uniqueIndex("time_goal_overrides_time_goal_id_date_idx").on(table.time_goal_id, table.date),
 ]);
 
