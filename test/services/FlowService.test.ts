@@ -36,6 +36,7 @@ describe("FlowService", () => {
 		vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
 		// Ownership checks pass by default; individual tests override to exercise rejections.
 		vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) => bucket({ id: bucketId }));
+		vi.mocked(bucketRepository.getActiveBucketById).mockImplementation(async (bucketId: number) => bucket({ id: bucketId }));
 		vi.mocked(tagRepository.getTagsByIds).mockImplementation(async (tagIds: number[]) =>
 			tagIds.map((id) => ({ id, name: "t", code: "T", color: "#000", user_id: 7 })));
 	});
@@ -108,17 +109,17 @@ describe("FlowService", () => {
 		});
 
 		it("returns false when the provided code does not resolve to a bucket", async () => {
-			vi.mocked(bucketRepository.getBucketByCode).mockResolvedValue(null);
+			vi.mocked(bucketRepository.getActiveBucketByCode).mockResolvedValue(null);
 
 			expect(await service.newFlow(7, { code: "ZZ" })).toBe(false);
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
 
 		it("returns false when the bucket id does not belong to the user", async () => {
-			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
+			vi.mocked(bucketRepository.getActiveBucketById).mockResolvedValue(null);
 
 			expect(await service.newFlow(7, { timeBucketId: 10 })).toBe(false);
-			expect(bucketRepository.getBucketById).toHaveBeenCalledWith(10, 7);
+			expect(bucketRepository.getActiveBucketById).toHaveBeenCalledWith(10, 7);
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
 
@@ -269,7 +270,7 @@ describe("FlowService", () => {
 
 			it.each(["1000", 1000.5, {}, true])("refuses a malformed expectation %j before any repository call", async (expected) => {
 				expect(await service.newFlow(7, { timeBucketId: 10, expectedStartTime: expected as number })).toBe(false);
-				expect(bucketRepository.getBucketById).not.toHaveBeenCalled();
+				expect(bucketRepository.getActiveBucketById).not.toHaveBeenCalled();
 				expect(flowRepository.getCurrentFlowForUpdate).not.toHaveBeenCalled();
 			});
 		});

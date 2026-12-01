@@ -29,7 +29,7 @@ defineRouteMeta({
 							},
 							startTime: {
 								type: "integer",
-								description: "Unix timestamp (seconds); defaults to now. Must not be in the future, nor more than 31 days ago. If a timer is already running, its entry ends here and the timestamp must not be before its start",
+								description: "Unix timestamp (seconds); defaults to now. Must not be in the future, nor more than 31 days ago. If a timer is already running, its entry ends here and an explicitly supplied timestamp must be after its start",
 							},
 							newTags: {
 								type: "array",

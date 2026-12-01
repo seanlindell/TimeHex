@@ -96,13 +96,12 @@ export class FlowService implements IFlowService {
         };
     }
 
-    /** Resolves an input bucket id or code to a bucket owned by the user. */
+    /** Prefer an active match when a code has been reused. */
     private async resolveOwnedBucket(userId: number, timeBucketId: number | undefined | null, code: string | undefined | null) {
-        return timeBucketId != null
-            ? await this.bucketRepository.getBucketById(timeBucketId, userId)
-            : code != null
-                ? await this.bucketRepository.getBucketByCode(userId, code)
-                : null;
+        if (timeBucketId != null) return await this.bucketRepository.getBucketById(timeBucketId, userId);
+        if (code == null) return null;
+        return await this.bucketRepository.getActiveBucketByCode(userId, code)
+            ?? await this.bucketRepository.getBucketByCode(userId, code);
     }
 
     /** Returns false when any of the requested tag ids does not belong to the user. */
@@ -200,8 +199,10 @@ export class FlowService implements IFlowService {
         // entryBounds`): stopping it banks that whole span as one entry.
         if (input.startTime != null && !isFlowStartAllowed(input.startTime, this.nowSeconds())) return false;
 
-        const bucket = await this.resolveOwnedBucket(userId, input.timeBucketId, input.code);
-        if (bucket == null || bucket.deleted) return false;
+        const bucket = input.timeBucketId != null
+            ? await this.bucketRepository.getActiveBucketById(input.timeBucketId, userId)
+            : await this.bucketRepository.getActiveBucketByCode(userId, input.code!);
+        if (bucket == null) return false;
 
         if (!(await this.ownsAllTags(userId, input.newTags))) return false;
 
@@ -223,7 +224,7 @@ export class FlowService implements IFlowService {
             };
 
             if (currentFlow != null) {
-                if (cutover < currentFlow.start_time) return false;
+                if (input.startTime != null && cutover <= currentFlow.start_time) return false;
                 await this.bankFlowAsEntry(userId, currentFlow, cutover);
                 await this.restartFlow(currentFlow.id, fields, input.newTags ?? []);
                 return true;
@@ -270,20 +271,17 @@ export class FlowService implements IFlowService {
         if (!(await this.ownsAllTags(userId, newTags))) return false;
 
         return await this.transactionManager.run(async () => {
-            // Usually no explicit lock: this transition never reads the flow
-            // before writing it, so the update is itself the claim. A
-            // concurrent transition holding the row makes this one wait, and it
-            // then sees either the row that transition left or none at all.
-            //
-            // The exception is an out-of-bounds start, accepted only as the
-            // stored one. That needs a read, taken with the row lock, so a split
-            // or switch cannot replace the segment between the check and the
-            // write and have this edit land on the new segment.
+            // The update alone claims the timer unless we need to compare the
+            // bucket or start with the running segment first.
             let startTime = input.startTime;
-            if (startNeedsMatch) {
+            if (startNeedsMatch || bucket.deleted) {
                 const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
-                if (currentFlow == null || currentFlow.start_time !== startTime) return false;
-                startTime = undefined;
+                if (currentFlow == null) return false;
+                if (bucket.deleted && currentFlow.time_bucket_id !== bucket.id) return false;
+                if (startNeedsMatch) {
+                    if (currentFlow.start_time !== startTime) return false;
+                    startTime = undefined;
+                }
             }
 
             const updatedFlowId = await this.flowRepository.updateCurrentFlow(userId, {
@@ -334,20 +332,9 @@ export class FlowService implements IFlowService {
     private async splitFlowLocked(userId: number, input: SplitFlowInput): Promise<boolean> {
         const newTags = input.newTags != null ? [...new Set(input.newTags)] : null;
         if (!(await this.ownsAllTags(userId, newTags))) return false;
-        let resolvedBucketId: number | null = null;
-
-        if (input.timeBucketId != null) {
-            const bucket = await this.bucketRepository.getBucketById(input.timeBucketId, userId);
-            if (bucket == null) return false;
-            resolvedBucketId = bucket.id;
-        }
-        else if (input.code != null) {
-            // An unknown code intentionally falls back to the current flow's bucket.
-            const bucket = await this.bucketRepository.getBucketByCode(userId, input.code);
-            if (bucket != null) {
-                resolvedBucketId = bucket.id;
-            }
-        }
+        const bucket = await this.resolveOwnedBucket(userId, input.timeBucketId, input.code);
+        // An unknown code intentionally falls back to the current flow's bucket.
+        if (input.timeBucketId != null && bucket == null) return false;
 
         const splitPoint = input.splitTimestamp ?? this.nowSeconds() - (input.splitTimeAgo ?? 0);
 
@@ -362,6 +349,7 @@ export class FlowService implements IFlowService {
 
             if (currentFlow == null) return false;
             if (!this.meetsExpectation(input, currentFlow)) return false;
+            if (bucket?.deleted && bucket.id !== currentFlow.time_bucket_id) return false;
 
             // The split point has to fall strictly inside the running flow, for
             // the reason `EntryService.splitEntry` requires the same: on or
@@ -374,7 +362,7 @@ export class FlowService implements IFlowService {
             await this.restartFlow(currentFlow.id, {
                 description: input.description ?? null,
                 start_time: splitPoint,
-                time_bucket_id: resolvedBucketId ?? currentFlow.time_bucket_id,
+                time_bucket_id: bucket?.id ?? currentFlow.time_bucket_id,
             }, newTags ?? bankedTags);
 
             return true;

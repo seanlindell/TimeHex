@@ -17,11 +17,11 @@ defineRouteMeta({
 						properties: {
 							timeBucketId: {
 								type: "integer",
-								description: "Required if code is omitted",
+								description: "Required if code is omitted. An archived bucket is allowed only if already assigned to the running timer.",
 							},
 							code: {
 								type: "string",
-								description: "Bucket code; required if timeBucketId is omitted",
+								description: "Required if timeBucketId is omitted. Prefers an active bucket when a code was reused.",
 							},
 							description: {
 								type: "string",

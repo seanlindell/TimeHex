@@ -56,6 +56,7 @@ export function mockBucketRepository(): IBucketRepository {
 		getBucketById: vi.fn(),
 		getBucketsByIds: vi.fn(),
 		getActiveBucketById: vi.fn(),
+		getActiveBucketByCode: vi.fn(),
 		getBucketByIdUnscoped: vi.fn(),
 		getBucketByCode: vi.fn(),
 		updateBucket: vi.fn(),

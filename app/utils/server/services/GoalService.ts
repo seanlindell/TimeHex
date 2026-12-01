@@ -139,25 +139,29 @@ export class GoalService implements IGoalService {
     }
 
     async getProgress(userId: number): Promise<GoalProgressView[]> {
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
+        // Resolve the reporting day, duration sources and goal definitions in one snapshot.
+        const { dt, dayStart, nextDayStart, userTimeEntries, timeFlow, timeGoalData, overridesByGoalId } =
+            await this.transactionManager.runReadOnlySnapshot(async () => {
+                const userTimezone = await this.settingsRepository.getUserTimezone(userId);
+                const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
+                const dt = DateTime.now().setZone(finalTimeZone);
+                const { dayStart, nextDayStart } = singleDayTimeStamps(dt, finalTimeZone);
 
-        const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
-        const dt = DateTime.now().setZone(finalTimeZone);
-        const { dayStart, nextDayStart } = singleDayTimeStamps(dt, finalTimeZone);
+                const userTimeEntries: { start_time: number; end_time: number; time_bucket_id: number | null }[] = ownedEntries(
+                    await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
+                    { start: dayStart, end: nextDayStart },
+                    entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId)),
+                );
+                const timeFlow = await this.flowRepository.getCurrentFlow(userId);
+                const timeGoalData = await this.getActiveGoalsWithRelations(userId);
+                const overrides = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate(
+                    timeGoalData.map((goal) => goal.id),
+                    dt.toISODate() ?? "",
+                );
+                const overridesByGoalId = new Map(overrides.map((override) => [override.time_goal_id, override]));
 
-        // Bounded at both ends. This read used to ask only for entries ending
-        // after the start of today, so an entry logged against a future date
-        // was counted towards today's progress and stayed there until the day
-        // caught up with it.
-        const [userTimeEntries, timeFlow] = await this.transactionManager.runReadOnlySnapshot(async () => {
-            const entries: { start_time: number; end_time: number; time_bucket_id: number | null }[] = ownedEntries(
-                await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
-                { start: dayStart, end: nextDayStart },
-                entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId)),
-            );
-            const flow = await this.flowRepository.getCurrentFlow(userId);
-            return [entries, flow] as const;
-        });
+                return { dt, dayStart, nextDayStart, userTimeEntries, timeFlow, timeGoalData, overridesByGoalId };
+            });
 
         if (timeFlow != null) {
             // Only the part of the running flow that falls inside today counts:
@@ -176,13 +180,6 @@ export class GoalService implements IGoalService {
         }
 
         const dayOfWeek = dt.weekday;
-
-        const timeGoalData = await this.getActiveGoalsWithRelations(userId);
-        const overrides = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate(
-            timeGoalData.map((goal) => goal.id),
-            dt.toISODate() ?? "",
-        );
-        const overridesByGoalId = new Map(overrides.map((override) => [override.time_goal_id, override]));
 
         const goalStatuses: GoalProgressView[] = [];
 
