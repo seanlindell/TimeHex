@@ -27,6 +27,8 @@ struct GoalOverrideEditorView: View {
     @State private var maximum: Int?
     @State private var reason = ""
     @State private var goalName: String?
+    /// The goal version the loaded override is stored on; nil until it loads.
+    @State private var loadedGoalId: Int?
     @State private var loadState: LoadState
     @Environment(\.dismiss) private var dismiss
 
@@ -55,6 +57,19 @@ struct GoalOverrideEditorView: View {
 
     private var isCreating: Bool {
         overrideId == nil
+    }
+
+    /// The goal version a save names.
+    ///
+    /// Editing a goal creates a new version with a new id, and moves the
+    /// overrides for that day and later onto it. So an existing override may
+    /// now be stored on a newer version than the one the day report showed
+    /// when this screen was opened, and the server accepts an override only on
+    /// the version that scores its day. An existing override is therefore saved
+    /// on the version it was loaded with; a new one on the version it was
+    /// opened for.
+    static func goalIdToSave(openedWith goalId: Int, loadedGoalId: Int?) -> Int {
+        loadedGoalId ?? goalId
     }
 
     private var trimmedReason: String {
@@ -120,6 +135,10 @@ struct GoalOverrideEditorView: View {
             }
 
             date = DayBoundary(timeZone: timeZone).date(fromKey: override.date) ?? date
+            loadedGoalId = override.timeGoalId
+            if override.timeGoalId != goalId {
+                goalName = await store.goalName(id: override.timeGoalId)
+            }
             minimum = override.minimum
             maximum = override.maximum
             reason = override.reason
@@ -215,7 +234,7 @@ struct GoalOverrideEditorView: View {
 
     private func save() {
         let input = GoalOverrideInput(
-            timeGoalId: goalId,
+            timeGoalId: Self.goalIdToSave(openedWith: goalId, loadedGoalId: loadedGoalId),
             date: DayBoundary(timeZone: timeZone).dayKey(for: date),
             minimum: minimum,
             maximum: maximum,

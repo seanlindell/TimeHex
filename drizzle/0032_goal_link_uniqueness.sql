@@ -106,9 +106,17 @@ DECLARE
 	"account" integer;
 BEGIN
 	-- Listed again now that the goal tables are locked, in case a repeat was
-	-- written before the lock; locking an account already locked above is a
-	-- no-op. Children before parents, under the account's cache lock, so no
-	-- parent can be published in between.
+	-- written before the lock. Children before parents, under the account's
+	-- cache lock, so no parent can be published in between.
+	--
+	-- This pass never waits for a lock. Every lock wait in this migration
+	-- happens in the first statement, in one sorted pass over the accounts
+	-- and then the goal tables, so it cannot wait in a cycle. An account
+	-- already locked above is granted again at once. An account first seen
+	-- here had its repeat written by a running instance of the previous
+	-- release, which may hold that account's lock while it waits for the
+	-- goal tables. Waiting for it here could deadlock, so the migration stops
+	-- instead, with the message that says how to proceed.
 	FOR "account" IN SELECT DISTINCT "user_id" FROM "time_goals"
 		WHERE "id" IN (
 			SELECT "time_goal_id" FROM "time_goal_buckets" GROUP BY "time_goal_id", "time_bucket_id" HAVING COUNT(*) > 1
@@ -119,13 +127,13 @@ BEGIN
 		)
 		ORDER BY 1
 	LOOP
-		PERFORM pg_advisory_xact_lock(1145133394, "account");
+		IF NOT pg_try_advisory_xact_lock(1145133394, "account") THEN
+			RAISE EXCEPTION 'Migration 0028 found a goal repeat written while it ran. Stop instances of the previous release, then start this one again.';
+		END IF;
 		DELETE FROM "day_record_goal_instances"
 		WHERE "day_record_id" IN (SELECT "id" FROM "day_records" WHERE "user_id" = "account");
 		DELETE FROM "day_records" WHERE "user_id" = "account";
 	END LOOP;
-EXCEPTION WHEN lock_not_available THEN
-	RAISE EXCEPTION 'Migration 0028 could not lock an affected account''s cache within 15 seconds. Stop instances of the previous release, then start this one again.';
 END $$;--> statement-breakpoint
 DELETE FROM "time_goal_buckets"
 WHERE "id" IN (

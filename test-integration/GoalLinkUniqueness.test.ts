@@ -278,5 +278,71 @@ describe("goal link uniqueness", () => {
 			await Promise.all([setup.end(), migrating.end(), request.end()]);
 		}
 	});
+
+	it("migration 0028 stops instead of waiting when a repeat appears for a new account while it runs (review pass 4)", async () => {
+		// The migration waits for account A's cache lock. Meanwhile an old
+		// instance writes a repeat for account B, which was clean at the first
+		// scan, and a request for B takes B's cache lock and next needs the
+		// goal tables. Once A is released the migration locks the goal tables
+		// and finds B in its second scan. Waiting for B's lock there would
+		// deadlock with that request, so it must fail at once with the message.
+		const userA = await createUser();
+		const bucketA = await createBucket(userA.id);
+		const goalA = await createGoal(userA.id, { bucketIds: [bucketA] });
+		const userB = await createUser();
+		const bucketB = await createBucket(userB.id);
+		const goalB = await createGoal(userB.id, { bucketIds: [bucketB] });
+		const statements = (await readFile("drizzle/0028_goal_link_uniqueness.sql", "utf8")).split("--> statement-breakpoint");
+		const setup = await openSeparateConnection();
+		const migrating = await openSeparateConnection();
+		const holdingA = await openSeparateConnection();
+		const holdingB = await openSeparateConnection();
+
+		try {
+			await setup.query(`
+				DROP INDEX time_goal_buckets_time_goal_id_time_bucket_id_idx;
+				DROP INDEX time_goal_ranges_time_goal_id_time_type_idx;
+				DROP INDEX time_goal_overrides_time_goal_id_date_idx;
+				CREATE INDEX time_goal_buckets_time_goal_id_idx ON time_goal_buckets (time_goal_id);
+				CREATE INDEX time_goal_ranges_time_goal_id_idx ON time_goal_ranges (time_goal_id);
+				CREATE INDEX time_goal_overrides_time_goal_id_date_idx ON time_goal_overrides (time_goal_id, date);
+			`);
+			await setup.query("INSERT INTO time_goal_buckets (time_goal_id, time_bucket_id) VALUES ($1, $2)", [goalA, bucketA]);
+
+			await holdingA.query("BEGIN");
+			await holdingA.query("SELECT pg_advisory_xact_lock(1145133394, $1)", [userA.id]);
+
+			await migrating.query("BEGIN");
+			const migration = (async () => {
+				for (const statement of statements) await migrating.query(statement);
+			})();
+			await waitForBlockedStatement("pg_advisory_xact_lock");
+
+			// B gets its repeat and its lock while the migration waits on A.
+			await setup.query("INSERT INTO time_goal_buckets (time_goal_id, time_bucket_id) VALUES ($1, $2)", [goalB, bucketB]);
+			await holdingB.query("BEGIN");
+			await holdingB.query("SELECT pg_advisory_xact_lock(1145133394, $1)", [userB.id]);
+
+			await holdingA.query("COMMIT");
+			await expect(migration).rejects.toThrow("Stop instances of the previous release");
+		}
+		finally {
+			await holdingA.query("ROLLBACK").catch(() => {});
+			await holdingB.query("ROLLBACK").catch(() => {});
+			await migrating.query("ROLLBACK").catch(() => {});
+			// Put the schema back as the chain built it.
+			await setup.query(`
+				DELETE FROM time_goal_buckets WHERE time_goal_id IN (${goalA}, ${goalB})
+					AND id NOT IN (SELECT MIN(id) FROM time_goal_buckets WHERE time_goal_id IN (${goalA}, ${goalB}) GROUP BY time_goal_id, time_bucket_id);
+				DROP INDEX IF EXISTS time_goal_buckets_time_goal_id_idx;
+				DROP INDEX IF EXISTS time_goal_ranges_time_goal_id_idx;
+				DROP INDEX IF EXISTS time_goal_overrides_time_goal_id_date_idx;
+				CREATE UNIQUE INDEX IF NOT EXISTS time_goal_buckets_time_goal_id_time_bucket_id_idx ON time_goal_buckets (time_goal_id, time_bucket_id);
+				CREATE UNIQUE INDEX IF NOT EXISTS time_goal_ranges_time_goal_id_time_type_idx ON time_goal_ranges (time_goal_id, time_type);
+				CREATE UNIQUE INDEX IF NOT EXISTS time_goal_overrides_time_goal_id_date_idx ON time_goal_overrides (time_goal_id, date);
+			`);
+			await Promise.all([setup.end(), migrating.end(), holdingA.end(), holdingB.end()]);
+		}
+	});
 });
 
