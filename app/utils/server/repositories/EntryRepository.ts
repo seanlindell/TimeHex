@@ -46,6 +46,17 @@ const entryWithBucketColumns = {
 
 export class EntryRepository implements IEntryRepository {
 
+    async getEntriesWithSameTimes(entry: Pick<Entry, "user_id" | "time_bucket_id" | "start_time" | "end_time">): Promise<Entry[]> {
+        return await getDb().select().from(timeEntries)
+            .where(and(
+                eq(timeEntries.user_id, entry.user_id),
+                eq(timeEntries.time_bucket_id, entry.time_bucket_id),
+                eq(timeEntries.start_time, entry.start_time),
+                eq(timeEntries.end_time, entry.end_time),
+            ))
+            .orderBy(asc(timeEntries.id));
+    }
+
     async getEntryById(entryId: number, userId: number): Promise<Entry | null> {
         const entry = await getDb()
             .select()

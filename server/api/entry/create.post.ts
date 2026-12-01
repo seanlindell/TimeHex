@@ -1,6 +1,6 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
-import { entryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { entryIntervalProblem, quickEntryIntervalProblem } from "~~/shared/utils/entryBounds";
 
 defineRouteMeta({
 	openAPI: {
@@ -8,7 +8,7 @@ defineRouteMeta({
 			"Entries",
 		],
 		summary: "Create an entry manually",
-		description: "Creates a completed entry directly, without a flow. On success the `ResponseObject` is the new entry's ID.\n\nThe entry must start on or after 2000-01-01T00:00:00Z, end no more than 7 days from now, and last at most 31 days; otherwise `Success` is false.",
+		description: "Creates an entry directly, without a flow. On success the `ResponseObject` is the saved entry's ID.\n\nThe entry must start on or after 2000-01-01T00:00:00Z, end no more than 7 days from now, and last at most 31 days; otherwise `Success` is false.",
 		requestBody: {
 			required: true,
 			content: {
@@ -42,6 +42,10 @@ defineRouteMeta({
 								},
 								description: "Tag IDs",
 							},
+							quickEntry: {
+								type: "boolean",
+								description: "When true, the end must be at or before server time. An existing entry with the same bucket, times, description and tag set returns its existing ID.",
+							},
 						},
 					},
 				},
@@ -68,7 +72,7 @@ defineRouteMeta({
 										"integer",
 										"null",
 									],
-									description: "The new entry's ID",
+									description: "The saved entry's ID",
 								},
 							},
 						},
@@ -81,7 +85,9 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { timeBucketId, startTime, endTime, description, newTags } = await readBody(event);
+	const body = await readBody(event);
+	const { timeBucketId, startTime, endTime, description, newTags } = body;
+	const quickEntry = body.quickEntry === true;
 
 	const input = {
 		timeBucketId: Number(timeBucketId),
@@ -91,7 +97,8 @@ export default defineEventHandler(async (event) => {
 
 	// The service refuses these too; checking here first says which bound, as
 	// the entry form does, instead of the generic refusal below.
-	const problem = entryIntervalProblem(input.startTime, input.endTime, Math.floor(Date.now() / 1000));
+	const validateInterval = quickEntry ? quickEntryIntervalProblem : entryIntervalProblem;
+	const problem = validateInterval(input.startTime, input.endTime, Math.floor(Date.now() / 1000));
 	if (problem != null) return new ActionResult<number | null>(false, problem, null);
 
 	const entryService = resolve(event, "entryService");
@@ -100,11 +107,12 @@ export default defineEventHandler(async (event) => {
 		...input,
 		description,
 		newTags: newTags ?? [],
+		quickEntry,
 	});
 
 	return new ActionResult<number | null>(
 		newEntryId != null,
-		newEntryId != null ? "Entry created" : "Could not create entry",
+		newEntryId != null ? (quickEntry ? "Entry saved" : "Entry created") : "Could not create entry",
 		newEntryId,
 	);
 });

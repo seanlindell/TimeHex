@@ -42,6 +42,8 @@ export type CreateEntryInput = {
   endTime: number;
   description?: string | null;
   newTags: number[];
+  /** Completed time only. Reuses the ID of an exact match. */
+  quickEntry?: boolean;
 };
 
 /** Body for editing an entry. */

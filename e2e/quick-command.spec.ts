@@ -24,7 +24,7 @@ test("quick entry logs a tagged entry with a preview and Enter @mobile", async (
 	await command.press("Enter");
 	await expect(dialog).toBeHidden();
 	await expect(
-		page.getByText("Entry created", { exact: true }).first(),
+		page.getByText("Entry saved", { exact: true }).first(),
 	).toBeVisible();
 	await nav.open(`/day/${accountNow().minus({ days: 1 }).toISODate()}`);
 	await expect(page.getByText(note, { exact: true })).toBeVisible();
@@ -159,7 +159,7 @@ test("late command responses survive closing and reopening @mobile", async ({
 		release();
 		if (success) {
 			await expect(
-				page.getByText("Entry created", { exact: true }).first(),
+				page.getByText("Entry saved", { exact: true }).first(),
 			).toBeVisible();
 			await expect(dialog).toBeVisible();
 			await expect(command).toBeEnabled();

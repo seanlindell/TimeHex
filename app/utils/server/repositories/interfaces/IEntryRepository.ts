@@ -73,6 +73,8 @@ export interface IEntryRepository {
 
     createEntry(entry: Omit<Entry, "id">): Promise<number>;
 
+    getEntriesWithSameTimes(entry: Pick<Entry, "user_id" | "time_bucket_id" | "start_time" | "end_time">): Promise<Entry[]>;
+
     /**
      * With `expected`, writes only while the entry still has those times (one
      * conditional UPDATE), for an edit whose validity depends on them. Returns

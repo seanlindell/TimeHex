@@ -127,7 +127,13 @@ const pending = ref(false);
 const active = ref(-1);
 const input = useTemplateRef("input");
 const listId = useId();
-const now = useNowSeconds(open);
+let serverClock: { seconds: number; receivedAt: number } | null = null;
+function readServerSeconds() {
+	return serverClock == null
+		? Number.NaN
+		: serverClock.seconds + Math.floor((performance.now() - serverClock.receivedAt) / 1000);
+}
+const now = useNowSeconds(open, readServerSeconds);
 let opener: HTMLElement | null = null;
 let session = 0;
 let contextLoad = 0;
@@ -137,22 +143,29 @@ async function loadContext() {
 	loading.value = true;
 	loadError.value = "";
 	const loaded = await run(async () => {
-		const [bucketList, tagList, currentFlow] = await Promise.all([
+		const [bucketList, tagList, currentFlow, clock] = await Promise.all([
 			$fetch<Bucket[]>("/api/bucket/all"),
 			$fetch<Tag[]>("/api/tag/all"),
 			$fetch<CurrentFlowView>("/api/flow/current"),
+			$fetch<{ Now: number }>("/api/utilities/now").then(({ Now }) => ({
+				seconds: Now,
+				receivedAt: performance.now(),
+			})),
 			refreshTimezone(),
 		]);
 		if (load !== contextLoad) return true;
 		buckets.value = bucketList.filter((bucket) => !bucket.Deleted);
 		tags.value = tagList;
 		flow.value = currentFlow;
+		// Anchor elapsed time at receipt so network latency cannot advance
+		// the preview beyond the server's clock.
+		serverClock = clock;
+		now.value = readServerSeconds();
 		return true;
 	});
 	if (load !== contextLoad) return;
 	if (!loaded || !timezone.value)
-		loadError.value =
-			"Couldn't load command context. Your saved timezone is required.";
+		loadError.value = "Couldn't load command context. Reopen Quick entry to try again.";
 	loading.value = false;
 	await nextTick();
 	if (open.value) input.value?.inputRef?.focus();
@@ -331,7 +344,7 @@ async function submit() {
 	}
 	notifySuccess(
 		intent.Kind === "log"
-			? "Entry created"
+			? "Entry saved"
 			: intent.Kind === "stop"
 				? "Timer stopped"
 				: "Timer saved",

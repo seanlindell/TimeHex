@@ -15,7 +15,7 @@ import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRe
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
-import { editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { editableDuration, entryIntervalProblem, quickEntryIntervalProblem } from "~~/shared/utils/entryBounds";
 import { entryFillTypeOf, ownedParts } from "./entryOwnership";
 
 interface EntryServiceDependencies {
@@ -199,19 +199,18 @@ export class EntryService implements IEntryService {
     }
 
     async createEntry(userId: number, input: CreateEntryInput): Promise<number | null> {
-        // Only a write that can succeed names days to clear: the scope is
-        // worked out before the checks below, and an unchecked interval could
-        // be decades long.
-        const scope = async () => entryIntervalProblem(input.startTime, input.endTime, Math.floor(Date.now() / 1000)) == null
+        const validateInterval = input.quickEntry ? quickEntryIntervalProblem : entryIntervalProblem;
+        // Use one time check for the write and its cache scope.
+        const problem = validateInterval(input.startTime, input.endTime, Math.floor(Date.now() / 1000));
+        const scope = async () => problem == null
             ? [{ start: input.startTime, end: input.endTime }]
             : [];
-        return await this.dayCacheService.mutate(userId, async () => this.createEntryLocked(userId, input), scope);
+        return await this.dayCacheService.mutate(userId, async () => problem == null
+            ? this.createEntryLocked(userId, input)
+            : null, scope);
     }
 
     private async createEntryLocked(userId: number, input: CreateEntryInput): Promise<number | null> {
-        // Ordered, and bounded in time and length (`shared/utils/entryBounds`).
-        if (entryIntervalProblem(input.startTime, input.endTime, Math.floor(Date.now() / 1000)) != null) return null;
-
         // Deleted buckets are intentionally allowed (matching entry edit); only ownership is enforced.
         const bucket = await this.bucketRepository.getBucketById(input.timeBucketId, userId);
         if (bucket == null) return null;
@@ -219,14 +218,31 @@ export class EntryService implements IEntryService {
         const databaseTags = await this.tagRepository.getTagsByIds(input.newTags, userId);
         if (input.newTags.length !== databaseTags.length) return null;
 
+        const entry = {
+            user_id: userId,
+            time_bucket_id: input.timeBucketId,
+            description: input.description ?? null,
+            start_time: input.startTime,
+            end_time: input.endTime,
+        };
+        if (input.quickEntry) {
+            // The cache mutation holds the account lock through commit. A
+            // simultaneous submission checks after the first entry and its
+            // tags are visible, including across separate server instances.
+            const candidates = (await this.entryRepository.getEntriesWithSameTimes(entry))
+                .filter((candidate) => (candidate.description ?? "") === (entry.description ?? ""));
+            if (candidates.length) {
+                const tagsByEntry = await this.getTagsByEntryId(candidates.map(({ id }) => id));
+                const identical = candidates.find(({ id }) => {
+                    const savedTags = new Set((tagsByEntry.get(id) ?? []).map(({ Id }) => Id));
+                    return savedTags.size === input.newTags.length && input.newTags.every((tag) => savedTags.has(tag));
+                });
+                if (identical) return identical.id;
+            }
+        }
+
         const newEntryId = await this.transactionManager.run(async () => {
-            const entryId = await this.entryRepository.createEntry({
-                user_id: userId,
-                time_bucket_id: input.timeBucketId,
-                description: input.description ?? null,
-                start_time: input.startTime,
-                end_time: input.endTime,
-            });
+            const entryId = await this.entryRepository.createEntry(entry);
 
             if (input.newTags.length > 0) {
                 await this.tagRepository.createEntryTags(entryId, input.newTags);

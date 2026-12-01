@@ -481,6 +481,34 @@ describe("EntryService", () => {
 			});
 			expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
 		});
+
+		it("reuses an exact Quick Entry match, including its tags", async () => {
+			vi.mocked(entryRepository.getEntriesWithSameTimes).mockResolvedValue([
+				repoEntry({ id: 20, description: baseInput.description }),
+				repoEntry({ id: 21, description: baseInput.description }),
+			]);
+			vi.mocked(tagRepository.getTagDetailsForEntryIds).mockResolvedValue([
+				{ entry_id: 20, tag_id: 10, name: "other", code: "O", color: "#000" },
+				{ entry_id: 21, tag_id: 9, name: "t", code: "T", color: "#000" },
+			]);
+
+			expect(await service.createEntry(7, { ...baseInput, quickEntry: true })).toBe(21);
+			expect(entryRepository.getEntriesWithSameTimes).toHaveBeenCalledWith(expect.objectContaining({
+				user_id: 7, time_bucket_id: 5, start_time: baseInput.startTime, end_time: baseInput.endTime,
+			}));
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
+		it("preserves entries that differ by description or tag set", async () => {
+			vi.mocked(entryRepository.getEntriesWithSameTimes).mockResolvedValue([
+				repoEntry({ id: 20, description: "different" }),
+				repoEntry({ id: 21, description: baseInput.description }),
+			]);
+			vi.mocked(tagRepository.getTagDetailsForEntryIds).mockResolvedValue([]);
+
+			expect(await service.createEntry(7, { ...baseInput, quickEntry: true })).toBe(42);
+			expect(tagRepository.getTagDetailsForEntryIds).toHaveBeenCalledWith([21]);
+		});
 	});
 
 	describe("editEntry", () => {

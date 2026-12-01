@@ -14,16 +14,18 @@ test("DASH-5: Quick entry on a device whose clock runs ahead does not log time i
 	await command.fill(`${bucket.Code} 30m`);
 	await expect(dialog.getByRole("status")).toContainText(`Log 0h 30m to ${bucket.Code}`);
 
-	const sent = page.waitForRequest((request) => request.url().endsWith("/api/entry/create"));
+	const sent = page.waitForResponse((response) => response.url().endsWith("/api/entry/create"));
 	await command.press("Enter");
-	const body = (await sent).postDataJSON() as { endTime: number };
+	const response = await sent;
+	const body = response.request().postDataJSON() as { startTime: number; endTime: number };
 	const serverNow = Math.floor(Date.now() / 1000);
-	expect(body.endTime, "the logged entry's end, against the real time").toBeLessThanOrEqual(serverNow + 60);
+	expect(body.endTime, "the logged entry's end, against the real time").toBeLessThanOrEqual(serverNow);
+	expect(body.endTime).toBeGreaterThan(serverNow - 60);
+	expect(body.endTime - body.startTime).toBe(1800);
+	expect(await response.json()).toMatchObject({ Success: true });
 });
 
 test("DASH-13: the shortcut that opened Quick entry closes it again @mobile", async ({ page, nav }) => {
-	// app.vue toggles (`if (open.value) open.value = false`), but it ignores a
-	// key press inside any input first, and Quick entry's own input has focus.
 	await nav.open("/dashboard");
 	await page.keyboard.press("ControlOrMeta+k");
 	const dialog = page.getByRole("dialog", { name: "Quick entry" });
@@ -50,6 +52,7 @@ test("USE2-11: simultaneous identical Quick Entry submissions from Desktop and P
 	const phone = await phoneCtx.newPage();
 	try {
 		const bucket = await api.createBucket();
+		const tag = await api.createTag();
 		await openHydrated(desktop, "/dashboard");
 		await openHydrated(phone, "/dashboard");
 
@@ -60,8 +63,8 @@ test("USE2-11: simultaneous identical Quick Entry submissions from Desktop and P
 		await expect(dInput).toBeEnabled();
 		await expect(pInput).toBeEnabled();
 
-		const description = `Standup sync ${uniqueSuffix()}`;
-		const cmd = `${bucket.Code} 30m yesterday 9am ${description}`;
+		const description = `Standup sync ref-${uniqueSuffix()}`;
+		const cmd = `${bucket.Code} 30m yesterday 9am #${tag.Code} ${description}`;
 		await dInput.fill(cmd);
 		await pInput.fill(cmd);
 		await expect(desktop.locator('[role="dialog"] button:has-text("Execute")')).toBeEnabled();
@@ -79,6 +82,9 @@ test("USE2-11: simultaneous identical Quick Entry submissions from Desktop and P
 		]);
 		expect(dRes[0].ok()).toBe(true);
 		expect(pRes[0].ok()).toBe(true);
+		const [desktopResult, phoneResult] = await Promise.all([dRes[0].json(), pRes[0].json()]);
+		expect(desktopResult).toMatchObject({ Success: true, ResponseObject: expect.any(Number) });
+		expect(phoneResult).toMatchObject({ Success: true, ResponseObject: desktopResult.ResponseObject });
 
 		const entries = (await (
 			await desktop.request.get("/api/entry/summary", {
@@ -87,8 +93,8 @@ test("USE2-11: simultaneous identical Quick Entry submissions from Desktop and P
 		).json()) as EntryView[];
 		const matching = entries.filter((e) => e.Description === description);
 
-		// Expected: Identical concurrent quick entries should be deduplicated or rejected, not double-logged.
 		expect(matching).toHaveLength(1);
+		expect(matching[0]?.Tags).toMatchObject([{ Id: tag.Id }]);
 	} finally {
 		await phoneCtx.close();
 	}

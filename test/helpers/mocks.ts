@@ -114,6 +114,7 @@ export function mockEntryRepository(): IEntryRepository {
 	return {
 		getEntryById: vi.fn(),
 		getEntryByIdUnscoped: vi.fn(),
+		getEntriesWithSameTimes: vi.fn(),
 		getEntriesWithBucketOverlappingRange: vi.fn(),
 		searchEntriesWithBucket: vi.fn(),
 		getBucketTotalsWithinRange: vi.fn(),
