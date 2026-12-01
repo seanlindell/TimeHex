@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
-import { accountDeletionTokens, passwordResetTokens, users } from "~~/shared/db/schema";
+import { accountDeletionTokens, emailVerificationTokens, passwordResetTokens, users } from "~~/shared/db/schema";
 import { countRows, query } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import { createUser, type TestUser } from "../helpers/factories";
@@ -128,6 +128,35 @@ describe("password reset links (SEC-2, DAT-4)", () => {
 		expect(winners).toHaveLength(1);
 		expect(await storedPassword(user.id)).toBe(first.Success ? "password-one" : "password-two");
 	});
+
+	it("serializes two concurrent submissions using two different reset links for the same account without deadlocking", async () => {
+		const user = await createUser({ emailVerified: true, password: "original-hash" });
+		const firstToken = await issueResetToken(user);
+		const secondToken = await issueResetToken(user);
+
+		const repository = resolve("passwordResetTokenRepository");
+		const original = repository.getTokenByToken.bind(repository);
+		let seen = 0;
+		const bothRead = deferred();
+		vi.spyOn(repository, "getTokenByToken").mockImplementation(async (value) => {
+			const row = await original(value);
+			seen++;
+			if (seen === 2) bothRead.release();
+			await bothRead.promise;
+			return row;
+		});
+
+		const service = resolve("passwordResetService");
+		const [first, second] = await Promise.all([
+			service.completePasswordReset(firstToken, "password-from-first-link"),
+			service.completePasswordReset(secondToken, "password-from-second-link"),
+		]);
+
+		const winners = [first, second].filter((result) => result.Success);
+		expect(winners).toHaveLength(1);
+		expect(await storedPassword(user.id)).toBe(first.Success ? "password-from-first-link" : "password-from-second-link");
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE user_id = ${user.id}`)).toBe(0);
+	});
 });
 
 describe("email change and links already in flight (SEC-9, DAT-2)", () => {
@@ -172,5 +201,38 @@ describe("email change and links already in flight (SEC-9, DAT-2)", () => {
 
 		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${passwordResetTokens} WHERE token = ${resetToken}`)).toBe(1);
 		expect((await resolve("emailService").verifyAccountDeletionToken(user.id, deleteToken)).Success).toBe(true);
+	});
+});
+
+describe("undelivered token cleanup against PostgreSQL (DAT-16)", () => {
+	it("deleteByToken removes only the specified token row on all three token tables", async () => {
+		const user = await createUser({ emailVerified: true });
+		const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+
+		const verifyKeep = `verify-keep-${user.id}`;
+		const verifyDrop = `verify-drop-${user.id}`;
+		await getDb().insert(emailVerificationTokens).values([
+			{ user_id: user.id, sent_to: user.email, token: verifyKeep, expires_at: expiresAt },
+			{ user_id: user.id, sent_to: user.email, token: verifyDrop, expires_at: expiresAt },
+		]);
+		await resolve("emailVerificationTokenRepository").deleteByToken(verifyDrop);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${emailVerificationTokens} WHERE token = ${verifyDrop}`)).toBe(0);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${emailVerificationTokens} WHERE token = ${verifyKeep}`)).toBe(1);
+
+		const resetKeep = await issueResetToken(user);
+		const resetDrop = await issueResetToken(user);
+		await resolve("passwordResetTokenRepository").deleteByToken(resetDrop);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${passwordResetTokens} WHERE token = ${resetDrop}`)).toBe(0);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${passwordResetTokens} WHERE token = ${resetKeep}`)).toBe(1);
+
+		const delKeep = `del-keep-${user.id}`;
+		const delDrop = `del-drop-${user.id}`;
+		await getDb().insert(accountDeletionTokens).values([
+			{ user_id: user.id, token: delKeep, expires_at: expiresAt },
+			{ user_id: user.id, token: delDrop, expires_at: expiresAt },
+		]);
+		await resolve("accountDeletionTokenRepository").deleteByToken(delDrop);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${accountDeletionTokens} WHERE token = ${delDrop}`)).toBe(0);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${accountDeletionTokens} WHERE token = ${delKeep}`)).toBe(1);
 	});
 });

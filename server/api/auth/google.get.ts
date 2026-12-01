@@ -1,5 +1,5 @@
 import { logServerError } from "~~/shared/server/errorLog";
-import authorizeRequest from "~/utils/authorizeRequest";
+import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
 import { takeOAuthSignupTimezone } from "~~/server/utils/oauthSignupTimezone";
 
 const LINK_CONFLICT_MESSAGE = "This sign-in method cannot be linked";
@@ -23,7 +23,9 @@ export default defineOAuthGoogleEventHandler({
     };
 
     const userService = resolve(event, "userService");
-    const currentLoggedInUser = await authorizeRequest(event).catch(() => null);
+    // Linking requires a browser session, never an API key (SEC-3).
+    const authorized = await authorizeRequestDetailed(event).catch(() => null);
+    const currentLoggedInUser = authorized?.via === "session" ? authorized.user : null;
     // nuxt-auth-utils validates its own OAuth state before invoking onSuccess.
     // Our cookies identify intent, not the provider's independently generated
     // state. Any link artifact must stay on the link path, never sign in.

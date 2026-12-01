@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const authorizeRequest = vi.fn();
+const authorizeRequestDetailed = vi.fn();
 const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const replaceUserSession = vi.fn();
 // A sign-in replaces the session; merging into one is what this must not do.
@@ -14,7 +14,7 @@ let linkUserToken: string | undefined;
 let expectedSigninState: string | undefined;
 let signupTimezone: string | undefined;
 
-vi.mock("~/utils/authorizeRequest", () => ({ default: authorizeRequest }));
+vi.mock("~/utils/authorizeRequest", () => ({ authorizeRequestDetailed }));
 vi.stubGlobal("defineOAuthGoogleEventHandler", (handlers: unknown) => handlers);
 vi.stubGlobal("sendRedirect", sendRedirect);
 vi.stubGlobal("replaceUserSession", replaceUserSession);
@@ -75,7 +75,7 @@ describe("Google OAuth endpoint", () => {
 	});
 
 	it("links a new identity without replacing the authenticated session", async () => {
-		authorizeRequest.mockResolvedValue({ id: 7 });
+		authorizeRequestDetailed.mockResolvedValue({ user: { id: 7 }, via: "session", signedInAt: null, sessionMaxAge: null });
 		userService.tryLinkGoogleAccount.mockResolvedValue("linked");
 
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
@@ -90,8 +90,18 @@ describe("Google OAuth endpoint", () => {
 		expect(redirect).toBe("/settings");
 	});
 
+	it("refuses to link a Google identity when authorized only by an API key (SEC-3)", async () => {
+		authorizeRequestDetailed.mockResolvedValue({ user: { id: 7 }, via: "apiKey", signedInAt: null, sessionMaxAge: null });
+
+		const redirect = await googleHandler.onSuccess(event, { user: identity });
+
+		expect(userService.tryLinkGoogleAccount).not.toHaveBeenCalled();
+		expect(replaceUserSession).not.toHaveBeenCalled();
+		expect(redirect).toContain("/login?error=Google link attempt expired");
+	});
+
 	it("returns a non-enumerating linking error and preserves the session on conflicts", async () => {
-		authorizeRequest.mockResolvedValue({ id: 7 });
+		authorizeRequestDetailed.mockResolvedValue({ user: { id: 7 }, via: "session", signedInAt: null, sessionMaxAge: null });
 		userService.tryLinkGoogleAccount.mockResolvedValue("conflict");
 
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
@@ -101,7 +111,7 @@ describe("Google OAuth endpoint", () => {
 	});
 
 	it("rejects an incomplete link intent instead of falling through to sign-in", async () => {
-		authorizeRequest.mockResolvedValue({ id: 7 });
+		authorizeRequestDetailed.mockResolvedValue({ user: { id: 7 }, via: "session", signedInAt: null, sessionMaxAge: null });
 		linkUserToken = undefined;
 		expectedSigninState = "signin-marker";
 
@@ -113,7 +123,7 @@ describe("Google OAuth endpoint", () => {
 	});
 
 	it("never turns an expired signed link token into a sign-in", async () => {
-		authorizeRequest.mockResolvedValue({ id: 7 });
+		authorizeRequestDetailed.mockResolvedValue({ user: { id: 7 }, via: "session", signedInAt: null, sessionMaxAge: null });
 		appleAuthService.verifyLinkToken.mockResolvedValue(null);
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 		expect(userService.tryLinkGoogleAccount).not.toHaveBeenCalled();
@@ -123,7 +133,7 @@ describe("Google OAuth endpoint", () => {
 	});
 
 	it("rejects linking if a different local account is active on callback", async () => {
-		authorizeRequest.mockResolvedValue({ id: 8 });
+		authorizeRequestDetailed.mockResolvedValue({ user: { id: 8 }, via: "session", signedInAt: null, sessionMaxAge: null });
 
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
@@ -133,7 +143,7 @@ describe("Google OAuth endpoint", () => {
 	});
 
 	it("rejects sign-in callbacks that did not start in this browser", async () => {
-		authorizeRequest.mockRejectedValue(new Error("not signed in"));
+		authorizeRequestDetailed.mockRejectedValue(new Error("not signed in"));
 		queryState = "library-generated-state";
 		expectedLinkState = undefined;
 		linkUserToken = undefined;
@@ -147,7 +157,7 @@ describe("Google OAuth endpoint", () => {
 	});
 
 	it("creates a session from the user selected by the sign-in service", async () => {
-		authorizeRequest.mockRejectedValue(new Error("not signed in"));
+		authorizeRequestDetailed.mockRejectedValue(new Error("not signed in"));
 		queryState = "library-generated-state";
 		// Starting sign-in clears an abandoned link intent.
 		expectedLinkState = undefined;
@@ -187,7 +197,7 @@ describe("Google OAuth endpoint", () => {
 	});
 
 	it("hands the signup switch to the service, which owns the decision to create an account", async () => {
-		authorizeRequest.mockRejectedValue(new Error("not signed in"));
+		authorizeRequestDetailed.mockRejectedValue(new Error("not signed in"));
 		queryState = "library-generated-state";
 		expectedLinkState = undefined;
 		linkUserToken = undefined;
@@ -203,7 +213,7 @@ describe("Google OAuth endpoint", () => {
 	});
 
 	it("explains, without signing in, when the email belongs to an unverified account", async () => {
-		authorizeRequest.mockRejectedValue(new Error("not signed in"));
+		authorizeRequestDetailed.mockRejectedValue(new Error("not signed in"));
 		expectedLinkState = undefined;
 		linkUserToken = undefined;
 		expectedSigninState = "valid-signin-state";
@@ -219,7 +229,7 @@ describe("Google OAuth endpoint", () => {
 	});
 
 	it("uses validated sign-in state even if a session appeared after the flow started", async () => {
-		authorizeRequest.mockResolvedValue({ id: 7 });
+		authorizeRequestDetailed.mockResolvedValue({ user: { id: 7 }, via: "session", signedInAt: null, sessionMaxAge: null });
 		queryState = "library-generated-state";
 		expectedLinkState = undefined;
 		linkUserToken = undefined;

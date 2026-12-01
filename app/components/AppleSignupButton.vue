@@ -15,8 +15,10 @@
 
 const props = defineProps<{
     buttonText: string,
-    // Defaults to the web OAuth flow; pass another URL (e.g. /api/auth/applelink)
-    // or null to render a plain button that emits `click` instead.
+    // Defaults to the web OAuth sign-in entry point (which clears any abandoned
+    // link cookies before redirecting to /api/auth/appleweb); pass another URL
+    // (e.g. /api/auth/applelink) or null to render a plain button that emits
+    // `click` instead.
     linkUrl?: string | null
 }>();
 

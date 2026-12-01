@@ -262,6 +262,15 @@ describe("EmailService", () => {
 			expect(accountDeletionTokenRepository.deleteByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
+		it("removes the token and reports failure when the send request throws", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			sendMock.mockRejectedValue(new Error("network down"));
+
+			expect(await service.sendAccountDeletionEmail(7)).toBe(false);
+			expect(accountDeletionTokenRepository.deleteByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
+		});
+
 		it("reports failure without writing a token when no API key is configured", async () => {
 			vi.stubEnv("RESEND_API_KEY", "");
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());

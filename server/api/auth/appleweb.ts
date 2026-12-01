@@ -24,9 +24,7 @@ export default defineOAuthAppleEventHandler({
 		// anything can return early, so an abandoned link attempt cannot fire
 		// on a later ceremony in this browser (SEC2-1).
 		const linkToken = getCookie(event, APPLE_LINK_COOKIE);
-		if (linkToken) {
-			deleteCookie(event, APPLE_LINK_COOKIE, APPLE_LINK_COOKIE_OPTIONS);
-		}
+		deleteCookie(event, APPLE_LINK_COOKIE, APPLE_LINK_COOKIE_OPTIONS);
 		// payload holds the verified id_token claims; `user` is Apple's
 		// first-authorization-only form field with the chosen name.
 		if (typeof payload.sub !== "string" || payload.sub.length === 0) {
@@ -57,7 +55,7 @@ export default defineOAuthAppleEventHandler({
 			}
 
 			// /api/auth/applelink gated this when the flow began, but the link
-			// token is good for ten minutes and a suspension can land inside
+			// token is good for five minutes and a suspension can land inside
 			// that window. Unlike Google's callback there is no
 			// `authorizeRequest` here to catch it — Apple's form_post is
 			// cross-site, so the session cookie isn't sent — so recheck by id.
@@ -152,6 +150,7 @@ export default defineOAuthAppleEventHandler({
 		takeOAuthSignupTimezone(event, "apple");
 		// A failed or cancelled ceremony ends the link attempt too.
 		deleteCookie(event, APPLE_LINK_COOKIE, APPLE_LINK_COOKIE_OPTIONS);
+		deleteCookie(event, APPLE_LINK_PENDING_COOKIE, APPLE_LINK_PENDING_COOKIE_OPTIONS);
 		logServerError("Apple OAuth failed", error, event);
 		return sendRedirect(event, "/login?error=apple_oauth_failed");
 	},

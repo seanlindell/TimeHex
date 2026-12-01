@@ -100,7 +100,7 @@ export function mockPasswordResetTokenRepository(): IPasswordResetTokenRepositor
 		createToken: vi.fn(),
 		deleteExpiredOrById: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
-		consumeToken: vi.fn(),
+		consumeTokenForUser: vi.fn(),
 		deleteByToken: vi.fn(),
 	};
 }

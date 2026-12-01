@@ -74,7 +74,7 @@ export class AppleAuthService implements IAppleAuthService {
         }
     }
 
-    async createLinkToken(userId: number): Promise<string | null> {
+    async createLinkToken(userId: number, ttlSeconds: number = 60 * 10): Promise<string | null> {
         const secret = process.env.NUXT_SESSION_PASSWORD;
 
         if (!secret) {
@@ -87,7 +87,7 @@ export class AppleAuthService implements IAppleAuthService {
             .setSubject(String(userId))
             .setAudience(LINK_TOKEN_AUDIENCE)
             .setIssuedAt()
-            .setExpirationTime("10m")
+            .setExpirationTime(`${ttlSeconds}s`)
             .sign(new TextEncoder().encode(secret));
     }
 

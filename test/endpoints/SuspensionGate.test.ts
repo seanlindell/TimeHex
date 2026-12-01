@@ -137,13 +137,13 @@ describe("the suspension gate on session-only endpoints", () => {
 		expect(apiKeyService.createApiKey).toHaveBeenCalledWith(7, "laptop", "edit");
 
 		await appleLinkHandler(eventFor(null));
-		expect(appleAuthService.createLinkToken).toHaveBeenCalledWith(7);
+		expect(appleAuthService.createLinkToken).toHaveBeenCalledWith(7, 300);
 
 		await googleLinkHandler(eventFor(null));
 		expect(appleAuthService.createLinkToken).toHaveBeenCalledTimes(2);
 	});
 
-	// The link token is good for ten minutes, so a suspension can land after the
+	// The link token is good for five minutes, so a suspension can land after the
 	// flow started. Apple's callback is a cross-site form_post with no session
 	// cookie, so unlike Google's callback there is no authorizeRequest here to
 	// catch it -- the completion has to recheck by user id.
@@ -180,7 +180,7 @@ describe("the suspension gate on session-only endpoints", () => {
 		});
 
 		// The link itself is made by /api/auth/applelinkfinish, which checks the
-		// suspension again (test/endpoints/AppleWebLink.test.ts).
+		// suspension again (test/endpoints/AuthTokens.test.ts).
 		it("hands an unsuspended account on to the finish step", async () => {
 			vi.stubGlobal("getCookie", () => "link-token-for-7");
 			const { event, userService } = callbackEventFor(null);

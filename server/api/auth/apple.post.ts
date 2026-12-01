@@ -1,4 +1,4 @@
-import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
+import { authorizeRequestDetailed, type AuthorizedRequest } from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 
@@ -54,7 +54,30 @@ export default defineEventHandler(async (event) => {
 	}
 
 	const userService = resolve(event, "userService");
-	const authorized = await authorizeRequestDetailed(event).catch(() => null);
+	let authorized: AuthorizedRequest | null = null;
+	try {
+		authorized = await authorizeRequestDetailed(event);
+	} catch (error) {
+		// 401 means the caller is not signed in (the normal native sign-in
+		// path). 403s from `authorizeRequestDetailed` — a read-only API key
+		// or a suspended account — must not fall through into sign-in.
+		const statusCode = typeof error === "object" && error !== null && "statusCode" in error
+			? (error as { statusCode?: unknown }).statusCode
+			: undefined;
+		if (statusCode !== 401) {
+			const code = typeof error === "object" && error !== null && "data" in error
+				? (error as { data?: { code?: unknown } }).data?.code
+				: undefined;
+			if (code === "read_only_key") {
+				return new ActionResult<null>(
+					false,
+					"Linking a sign-in method needs a signed-in browser session, not an API key",
+					null,
+				);
+			}
+			throw error;
+		}
+	}
 
 	if (authorized?.via === "apiKey") {
 		return new ActionResult<null>(

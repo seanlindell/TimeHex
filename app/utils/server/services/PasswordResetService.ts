@@ -108,25 +108,29 @@ export class PasswordResetService implements IPasswordResetService {
             };
         }
 
-        if (tokenRecord.expires_at < Math.floor(Date.now() / 1000)) {
+        const now = Math.floor(Date.now() / 1000);
+        if (tokenRecord.expires_at <= now) {
             return { Success: false, Message: "Token expired" };
         }
 
         // One transaction, so a reset either happens completely or not at all:
-        // - the token is consumed by a conditional DELETE first, so of two
-        //   submissions racing on one link only one gets the row, and the
-        //   other refuses without touching the password;
+        // - all reset tokens for the account are locked in id order and deleted
+        //   only while this token is still present and unexpired, so concurrent
+        //   submissions (using the same link or two different links for the
+        //   same account) serialize without deadlocking and only one succeeds;
         // - every other reset link the account was sent dies with it: the
         //   owner has just chosen a password, and a second link sitting in a
         //   mailbox (or with whoever read it) must not replace it.
         // Tokens before the user row, the order an email change, verification
         // and account deletion take them in.
-        const now = Math.floor(Date.now() / 1000);
         const reset = await this.transactionManager.run(async () => {
-            const userId = await this.passwordResetTokenRepository.consumeToken(tokenRecord.id, now);
-            if (userId == null) return false;
-            await this.passwordResetTokenRepository.deleteTokensByUserId(userId);
-            await this.userRepository.updatePassword(userId, hashedPassword);
+            const consumed = await this.passwordResetTokenRepository.consumeTokenForUser(
+                tokenRecord.user_id,
+                tokenRecord.id,
+                now,
+            );
+            if (!consumed) return false;
+            await this.userRepository.updatePassword(tokenRecord.user_id, hashedPassword);
             return true;
         });
 

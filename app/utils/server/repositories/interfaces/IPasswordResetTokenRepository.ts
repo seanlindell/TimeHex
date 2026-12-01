@@ -11,13 +11,15 @@ export interface IPasswordResetTokenRepository {
     deleteTokensByUserId(userId: number): Promise<boolean>;
 
     /**
-     * Delete one unexpired token, as the act of using it, and return the
-     * account it belonged to. Null when it is gone already (used by a
-     * concurrent submission, expired, or voided since it was read), so a
-     * caller inside a transaction refuses in that case. A conditional
-     * DELETE: of two submissions racing on one token, exactly one gets a row.
+     * Lock every password-reset token belonging to `userId` in ascending primary-key
+     * order, verify that `tokenId` is still present and unexpired (`expires_at > currentTime`),
+     * and if so delete every reset token for `userId` in the same transaction.
+     *
+     * Locking all of the account's reset rows in a fixed order before deleting
+     * prevents both concurrent replays of the same link and AB-BA deadlocks when
+     * two submissions race with different links for the same account.
      */
-    consumeToken(tokenId: number, currentTime: number): Promise<number | null>;
+    consumeTokenForUser(userId: number, tokenId: number, currentTime: number): Promise<boolean>;
 
     /**
      * Delete the row holding exactly this token value. Used when the email

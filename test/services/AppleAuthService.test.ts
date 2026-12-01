@@ -153,6 +153,19 @@ describe("AppleAuthService", () => {
 			expect(await service.verifyLinkToken(await signToken())).toBeNull();
 		});
 
+		it("honors a shorter custom TTL", async () => {
+			vi.useFakeTimers();
+			try {
+				const token = await service.createLinkToken(7, 300);
+				expect(await service.verifyLinkToken(token!)).toBe(7);
+
+				vi.advanceTimersByTime(301_000);
+				expect(await service.verifyLinkToken(token!)).toBeNull();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
 		it("refuses to mint or verify without a session password", async () => {
 			const token = await service.createLinkToken(7);
 			vi.stubEnv("NUXT_SESSION_PASSWORD", "");

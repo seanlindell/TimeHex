@@ -17,13 +17,23 @@ const isAppleWebOAuthConfigured = vi.fn(() => true);
 
 class MockHttpError extends Error {
 	statusCode: number;
-	constructor(input: { statusCode: number; statusMessage: string }) {
+	data: unknown;
+	constructor(input: { statusCode: number; statusMessage: string; data?: unknown }) {
 		super(input.statusMessage);
 		this.statusCode = input.statusCode;
+		this.data = input.data;
 	}
 }
 
+const clearHooks: Array<(_session: unknown, event: unknown) => void> = [];
+
 vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
+vi.stubGlobal("defineNitroPlugin", (plugin: () => void) => plugin);
+vi.stubGlobal("sessionHooks", {
+	hook: (name: string, fn: (_session: unknown, event: unknown) => void) => {
+		if (name === "clear") clearHooks.push(fn);
+	},
+});
 vi.stubGlobal("defineOAuthAppleEventHandler", (handlers: unknown) => handlers);
 vi.stubGlobal("requireUserSession", requireUserSession);
 vi.stubGlobal("readBody", readBody);
@@ -37,7 +47,7 @@ vi.stubGlobal("isEmailDeliveryConfigured", () => true);
 vi.stubGlobal("isAppleWebOAuthConfigured", isAppleWebOAuthConfigured);
 vi.stubGlobal("signupsEnabledByConfig", () => true);
 vi.stubGlobal("unverifiedAccountMessage", (await import("~~/server/utils/providerSignIn")).unverifiedAccountMessage);
-vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string }) => new MockHttpError(input));
+vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string; data?: unknown }) => new MockHttpError(input));
 
 type Result = { Success: boolean; Message: string; ResponseObject: unknown };
 type Handler = (event: unknown) => Promise<Result>;
@@ -45,8 +55,11 @@ type RedirectHandler = (event: unknown) => Promise<string>;
 
 const startResetPassword = (await import("~~/server/api/email/startResetPassword.post")).default as unknown as Handler;
 const appleHandler = (await import("~~/server/api/auth/apple.post")).default as unknown as Handler;
+const appleStartHandler = (await import("~~/server/api/auth/applestart.get")).default as unknown as RedirectHandler;
 const appleLinkHandler = (await import("~~/server/api/auth/applelink.get")).default as unknown as RedirectHandler;
 const appleLinkFinish = (await import("~~/server/api/auth/applelinkfinish.get")).default as unknown as RedirectHandler;
+const appleLinkSignOutPlugin = (await import("~~/server/plugins/02.appleLinkSignOut")).default as unknown as () => void;
+appleLinkSignOutPlugin();
 const appleWebHandler = (await import("~~/server/api/auth/appleweb")).default as unknown as {
 	onSuccess: (event: unknown, payload: { user?: unknown; payload: Record<string, unknown> }) => Promise<string>;
 	onError: (event: unknown, error: unknown) => Promise<string>;
@@ -151,6 +164,31 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 		expect(findOrCreateAppleUser).not.toHaveBeenCalled();
 		expect(createApiKey).not.toHaveBeenCalled();
 		expect(result.Success).toBe(false);
+	});
+
+	it("refuses a read-only API key without falling through to sign-in", async () => {
+		(services.apiKeyService as { authenticateApiKey: ReturnType<typeof vi.fn> }).authenticateApiKey.mockResolvedValue({
+			id: 7, name: "victim", email: "victim@example.com", emailVerified: true, permission: "read_only", suspendedUntil: null,
+		});
+
+		const result = await appleHandler(eventWith(services, { Authorization: "a-readonly-key" }));
+
+		expect(tryLinkAppleAccount).not.toHaveBeenCalled();
+		expect(findOrCreateAppleUser).not.toHaveBeenCalled();
+		expect(createApiKey).not.toHaveBeenCalled();
+		expect(result.Success).toBe(false);
+	});
+
+	it("propagates suspension 403 for a suspended browser session instead of falling through to sign-in", async () => {
+		requireUserSession.mockResolvedValue({ user: { id: 7, username: "sean", email: "s@example.com", emailVerified: true } });
+		(services.userService as { getActiveSuspension: ReturnType<typeof vi.fn> }).getActiveSuspension.mockResolvedValue(Date.now() + 60_000);
+
+		const error = await appleHandler(eventWith(services)).catch((err: unknown) => err);
+
+		expect(error).toBeInstanceOf(MockHttpError);
+		expect((error as MockHttpError).statusCode).toBe(403);
+		expect(tryLinkAppleAccount).not.toHaveBeenCalled();
+		expect(findOrCreateAppleUser).not.toHaveBeenCalled();
 	});
 
 	it("still signs in the native app, which calls it with no key", async () => {
@@ -290,6 +328,37 @@ describe("the web Apple link flow (SEC2-1)", () => {
 		expect(appleAuthService.verifyPendingLinkToken).not.toHaveBeenCalled();
 		expect(userService.tryLinkAppleAccount).not.toHaveBeenCalled();
 		expect(location).toContain("autherror");
+	});
+
+	it("clears abandoned link cookies when starting a fresh Apple sign-in via /api/auth/applestart", async () => {
+		const { event } = linkServices();
+
+		const location = await appleStartHandler(event);
+
+		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link", expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link_pending", expect.objectContaining({ path: "/api/auth/applelinkfinish", sameSite: "lax", secure: true }));
+		expect(location).toBe("/api/auth/appleweb");
+	});
+
+	it("still clears abandoned link cookies and redirects to login when Apple web OAuth is unconfigured on /api/auth/applestart", async () => {
+		isAppleWebOAuthConfigured.mockReturnValue(false);
+		const { event } = linkServices();
+
+		const location = await appleStartHandler(event);
+
+		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link", expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link_pending", expect.objectContaining({ path: "/api/auth/applelinkfinish", sameSite: "lax", secure: true }));
+		expect(location).toBe("/login?error=apple_oauth_failed");
+	});
+
+	it("clears both Apple link cookies when the session clears on sign-out", () => {
+		const { event } = linkServices();
+
+		expect(clearHooks).toHaveLength(1);
+		clearHooks[0]!({}, event);
+
+		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link", expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link_pending", expect.objectContaining({ path: "/api/auth/applelinkfinish", sameSite: "lax", secure: true }));
 	});
 
 	it("refuses for an account suspended since the link started", async () => {

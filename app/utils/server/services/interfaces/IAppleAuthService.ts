@@ -27,9 +27,11 @@ export interface IAppleAuthService {
    * Mint a short-lived signed token carrying `userId`, used to bind an OAuth
    * account-link callback to the local account that started it. For Apple it
    * also survives the cross-site form_post where the Lax session is absent.
+   * `ttlSeconds` defaults to 600 (10 minutes); callers with a shorter cookie
+   * lifetime pass that lifetime so the JWT and cookie expire together.
    * Null when the session password isn't configured.
    */
-  createLinkToken(userId: number): Promise<string | null>;
+  createLinkToken(userId: number, ttlSeconds?: number): Promise<string | null>;
 
   /** Verify a link token and return its user id, or null when invalid/expired. */
   verifyLinkToken(linkToken: string): Promise<number | null>;

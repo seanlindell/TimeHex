@@ -159,12 +159,11 @@ describe("PasswordResetService", () => {
 
 		it("consumes the token, voids the account's other links and updates the password in one transaction", async () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
-			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(7);
+			vi.mocked(tokenRepository.consumeTokenForUser).mockResolvedValue(true);
 			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
-				expect(tokenRepository.consumeToken).not.toHaveBeenCalled();
+				expect(tokenRepository.consumeTokenForUser).not.toHaveBeenCalled();
 				const value = await work();
-				expect(tokenRepository.consumeToken).toHaveBeenCalledWith(1, NOW_S);
-				expect(tokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+				expect(tokenRepository.consumeTokenForUser).toHaveBeenCalledWith(7, 1, NOW_S);
 				expect(userRepository.updatePassword).toHaveBeenCalledWith(7, "newhash");
 				return value;
 			});
@@ -178,19 +177,18 @@ describe("PasswordResetService", () => {
 
 		it("refuses without touching the password when the token was used meanwhile", async () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
-			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(null);
+			vi.mocked(tokenRepository.consumeTokenForUser).mockResolvedValue(false);
 
 			const result = await service.completePasswordReset("abc", "newhash");
 
 			expect(result.Success).toBe(false);
 			expect(userRepository.updatePassword).not.toHaveBeenCalled();
-			expect(tokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
 		});
 
 		it("still reports success when the expired-link housekeeping fails after the commit", async () => {
 			vi.spyOn(console, "error").mockImplementation(() => {});
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
-			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(7);
+			vi.mocked(tokenRepository.consumeTokenForUser).mockResolvedValue(true);
 			vi.mocked(tokenRepository.deleteExpiredOrById).mockRejectedValue(new Error("db hiccup"));
 
 			expect((await service.completePasswordReset("abc", "newhash")).Success).toBe(true);

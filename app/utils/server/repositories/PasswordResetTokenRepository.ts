@@ -1,4 +1,4 @@
-import { and, eq, gt, or, lte } from "drizzle-orm";
+import { asc, eq, or, lte } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { passwordResetTokens } from "~~/shared/db/schema";
 import type { IPasswordResetTokenRepository } from "./interfaces/IPasswordResetTokenRepository";
@@ -37,6 +37,16 @@ export class PasswordResetTokenRepository implements IPasswordResetTokenReposito
     }
 
     async deleteTokensByUserId(userId: number): Promise<boolean> {
+        // Lock in primary-key order before deleting so concurrent reset
+        // completion and email-change / account-deletion invalidations always
+        // acquire row locks in the same order.
+        await getDb()
+            .select({ id: passwordResetTokens.id })
+            .from(passwordResetTokens)
+            .where(eq(passwordResetTokens.user_id, userId))
+            .orderBy(asc(passwordResetTokens.id))
+            .for("update");
+
         await getDb()
             .delete(passwordResetTokens)
             .where(eq(passwordResetTokens.user_id, userId));
@@ -44,13 +54,27 @@ export class PasswordResetTokenRepository implements IPasswordResetTokenReposito
         return true;
     }
 
-    async consumeToken(tokenId: number, currentTime: number): Promise<number | null> {
-        const deleted = await getDb()
-            .delete(passwordResetTokens)
-            .where(and(eq(passwordResetTokens.id, tokenId), gt(passwordResetTokens.expires_at, currentTime)))
-            .returning({ userId: passwordResetTokens.user_id });
+    async consumeTokenForUser(userId: number, tokenId: number, currentTime: number): Promise<boolean> {
+        const locked = await getDb()
+            .select({
+                id: passwordResetTokens.id,
+                expires_at: passwordResetTokens.expires_at,
+            })
+            .from(passwordResetTokens)
+            .where(eq(passwordResetTokens.user_id, userId))
+            .orderBy(asc(passwordResetTokens.id))
+            .for("update");
 
-        return deleted[0]?.userId ?? null;
+        const target = locked.find((row) => row.id === tokenId);
+        if (target == null || target.expires_at <= currentTime) {
+            return false;
+        }
+
+        await getDb()
+            .delete(passwordResetTokens)
+            .where(eq(passwordResetTokens.user_id, userId));
+
+        return true;
     }
 
     async deleteByToken(token: string): Promise<boolean> {
