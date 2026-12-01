@@ -13,9 +13,9 @@ import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRe
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { IEmailVerificationTokenRepository } from "../repositories/interfaces/IEmailVerificationTokenRepository";
-import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 import { isDayCompletionStyle } from "~~/shared/utils/dayCompletionStyle";
+import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 import { isForgottenTimerHours } from "~~/shared/utils/forgottenTimer";
 
 /**
@@ -54,7 +54,6 @@ interface SettingsServiceDependencies {
   userRepository: IUserRepository;
   timezoneRepository: ITimezoneRepository;
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
-  transactionManager: ITransactionManager;
 }
 
 export class SettingsService implements ISettingsService {
@@ -64,7 +63,6 @@ export class SettingsService implements ISettingsService {
     private userRepository: IUserRepository;
     private timezoneRepository: ITimezoneRepository;
     private emailVerificationTokenRepository: IEmailVerificationTokenRepository;
-    private transactionManager: ITransactionManager;
 
     constructor({
         dayCacheService,
@@ -72,14 +70,12 @@ export class SettingsService implements ISettingsService {
         userRepository,
         timezoneRepository,
         emailVerificationTokenRepository,
-        transactionManager,
     }: SettingsServiceDependencies) {
         this.dayCacheService = dayCacheService;
         this.settingsRepository = settingsRepository;
         this.userRepository = userRepository;
         this.timezoneRepository = timezoneRepository;
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
-        this.transactionManager = transactionManager;
     }
 
     async getUserSettings(userId: number): Promise<SettingsView | null> {
@@ -98,18 +94,17 @@ export class SettingsService implements ISettingsService {
         };
     }
 
-    // A save can change the zone or the scoring method, so it runs under the
-    // account's cache lock and clears the whole day cache (`mutate`).
+    // Read, write and invalidate under the same account cache lock.
     async updateUserSettings(
         currentUser: SettingsUser,
         input: UpdateSettingsInput,
         credentials: SettingsCredentials,
     ): Promise<SettingsUpdateResult> {
         // The refusals below are thrown inside the save and caught out here,
-        // past the cache lock's transaction (the save's own run() joins it),
+        // past the cache lock's transaction,
         // so a refused save rolls back every write it made.
         try {
-            return await this.dayCacheService.mutate(currentUser.id, async () => this.updateUserSettingsLocked(currentUser, input, credentials));
+            return await this.dayCacheService.read(currentUser.id, async () => this.updateUserSettingsLocked(currentUser, input, credentials));
         } catch (error) {
             if (error instanceof AccountChangedWhileSavingError) {
                 return { Success: false, Message: ACCOUNT_CHANGED_WHILE_SAVING, MarkEmailVerified: false };
@@ -126,14 +121,37 @@ export class SettingsService implements ISettingsService {
         input: UpdateSettingsInput,
         credentials: SettingsCredentials,
     ): Promise<SettingsUpdateResult> {
-        if (typeof input.email !== "string") {
-            return { Success: false, Message: "Email is required", MarkEmailVerified: false };
+        const refused = (Message: string): SettingsUpdateResult => ({ Success: false, Message, MarkEmailVerified: false });
+        const partial = input.partial === true;
+        const { username, entryFillType, percentageCalculationType } = input;
+        if (username !== undefined && (typeof username !== "string" || !username.trim() || [...username].length > 255 || username.includes("\0"))) {
+            return refused("Username must contain 1–255 characters");
         }
-        const email = input.email.trim();
+        if ((!partial || entryFillType !== undefined) && entryFillType !== "end_time" && entryFillType !== "start_time" && entryFillType !== "split_time") {
+            return refused("Unknown entry day ownership");
+        }
+        if (percentageCalculationType !== undefined && percentageCalculationType !== "weight_per_goal" && percentageCalculationType !== "weight_per_minute") {
+            return refused("Unknown percentage calculation type");
+        }
 
-        const existingEmailUsers = await this.userRepository.getOtherUserByEmail(input.email, currentUser.id);
-        if (existingEmailUsers.length > 0) {
-            return { Success: false, Message: "Email already in use", MarkEmailVerified: false };
+        let timezoneId: number | undefined;
+        if (!partial || input.timeZoneId !== undefined) {
+            // Some existing clients serialize numeric IDs as strings.
+            const suppliedId = input.timeZoneId;
+            const id = typeof suppliedId === "string" && /^\d+$/.test(suppliedId) ? Number(suppliedId) : suppliedId;
+            if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > 2_147_483_647) {
+                return refused("Unknown timezone");
+            }
+            timezoneId = id;
+        }
+
+        const suppliedEmail = input.email;
+        if ((!partial || suppliedEmail !== undefined) && typeof suppliedEmail !== "string") {
+            return refused("Email is required");
+        }
+        const email = suppliedEmail?.trim();
+        if (email !== undefined && ([...email].length > 255 || email.includes("\0"))) {
+            return refused("Email must contain at most 255 characters");
         }
 
         const dayCompletionStyle = input.dayCompletionStyle;
@@ -158,12 +176,15 @@ export class SettingsService implements ISettingsService {
         // stored value with surrounding spaces is still the same address.
         // Blank may not replace an address, but an account an earlier release
         // let save a blank one keeps saving its other settings.
-        if (email.length === 0 && account.email.trim().length !== 0) {
+        if (email === "" && account.email.trim().length !== 0) {
             return { Success: false, Message: "Email is required", MarkEmailVerified: false };
         }
 
-        const emailChanging = account.email.trim() !== email;
+        const emailChanging = email !== undefined && account.email.trim() !== email;
         if (emailChanging) {
+            if ((await this.userRepository.getOtherUserByEmail(email, currentUser.id)).length > 0) {
+                return refused("Email already in use");
+            }
             const refusal = this.emailChangeRefusal(account, credentials);
             if (refusal != null) {
                 return { Success: false, Message: refusal, MarkEmailVerified: false };
@@ -177,79 +198,81 @@ export class SettingsService implements ISettingsService {
         // between voids that proof). Checked against the row locked inside
         // the transaction, in code, so the hash never becomes a query
         // parameter that an error message could carry into the logs.
-        let markEmailVerified = false;
-        let stored: { username: string; email: string } | null = null;
-        await this.transactionManager.run(async () => {
-            // The previous timezone, read under the row lock: a save that
-            // overlaps another must see what that one committed, or a
-            // revert of its change goes unrecorded in the history.
-            const previousSettings = await this.settingsRepository.getSettingsByUserIdForUpdate(currentUser.id);
-            await this.settingsRepository.updateSettings(currentUser.id, {
-                timezone_id: input.timeZoneId,
-                entry_fill_type: input.entryFillType,
-                goal_percentage_calculation_type: input.percentageCalculationType,
-                day_completion_style: dayCompletionStyle,
-                forgotten_timer_hours: forgottenTimerHours,
-            });
+        const previousSettings = await this.settingsRepository.getSettingsByUserIdForUpdate(currentUser.id);
+        if (previousSettings == null) return refused("Account settings not found");
 
-            // A verification link attests to the address it was sent to;
-            // once the address changes, none still in flight may be used.
-            // Tokens before the user row: the order verification and
-            // account deletion take them in, so none of the three can
-            // wait on another in a cycle.
-            if (emailChanging) {
-                await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
-            }
+        const changedTimezoneId = timezoneId !== previousSettings.timezone_id ? timezoneId : undefined;
+        if (changedTimezoneId !== undefined && !await this.timezoneRepository.getTimezoneById(changedTimezoneId)) {
+            return refused("Unknown timezone");
+        }
+        const fillChanged = entryFillType !== undefined && entryFillType !== previousSettings.entry_fill_type;
+        const calculationChanged = percentageCalculationType !== undefined
+            && percentageCalculationType !== previousSettings.goal_percentage_calculation_type;
+        const settingsFields = {
+            ...(changedTimezoneId !== undefined ? { timezone_id: changedTimezoneId } : {}),
+            ...(fillChanged ? { entry_fill_type: entryFillType } : {}),
+            ...(calculationChanged ? { goal_percentage_calculation_type: percentageCalculationType } : {}),
+            ...(dayCompletionStyle !== undefined && dayCompletionStyle !== previousSettings.day_completion_style
+                ? { day_completion_style: dayCompletionStyle } : {}),
+            ...(forgottenTimerHours !== undefined && forgottenTimerHours !== previousSettings.forgotten_timer_hours
+                ? { forgotten_timer_hours: forgottenTimerHours } : {}),
+        };
+        if (Object.keys(settingsFields).length > 0) {
+            await this.settingsRepository.updateSettings(currentUser.id, settingsFields);
+        }
 
-            const locked = await this.userRepository.getUserByIdForUpdate(currentUser.id);
-            if (
-                locked == null
-                || locked.email !== account.email
-                || (emailChanging && locked.password !== account.password)
-            ) {
-                throw new AccountChangedWhileSavingError();
-            }
+        // A verification link attests to the address it was sent to;
+        // once the address changes, none still in flight may be used.
+        // Tokens before the user row: the order verification and
+        // account deletion take them in, so none of the three can
+        // wait on another in a cycle.
+        if (emailChanging) {
+            await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
+        }
 
-            // Only what this save changes. The address and its
-            // verification are written only on a real change: writing back
-            // the flag this save read could restore a verification an email
-            // change away and back cleared meanwhile. A stored address that
-            // differs only by surrounding spaces is saved trimmed, its
-            // verification untouched, so the session and the row agree.
-            const fields: Partial<Pick<RepositoryUser, "username" | "email" | "email_verified">> = {};
-            if (typeof input.username === "string") fields.username = input.username;
-            if (emailChanging) {
-                fields.email = email;
-                fields.email_verified = false;
-            } else if (locked.email !== email) {
-                fields.email = email;
-            }
+        const locked = await this.userRepository.getUserByIdForUpdate(currentUser.id);
+        if (
+            locked == null
+            || (email !== undefined && locked.email !== account.email)
+            || (emailChanging && locked.password !== account.password)
+        ) {
+            throw new AccountChangedWhileSavingError();
+        }
 
-            if (Object.keys(fields).length > 0) {
-                const written = await this.userRepository.updateUserProfile(currentUser.id, fields);
-                if (written === "email_taken") throw new EmailTakenWhileSavingError();
-            }
-            markEmailVerified = emailChanging ? false : locked.email_verified;
-            stored = { username: fields.username ?? locked.username, email: fields.email ?? locked.email };
+        // Only what this save changes. The address and its
+        // verification are written only on a real change: writing back
+        // the flag this save read could restore a verification an email
+        // change away and back cleared meanwhile. A stored address that
+        // differs only by surrounding spaces is saved trimmed, its
+        // verification untouched, so the session and the row agree.
+        const fields: Partial<Pick<RepositoryUser, "username" | "email" | "email_verified">> = {};
+        if (username !== undefined && username !== locked.username) fields.username = username;
+        if (emailChanging) {
+            fields.email = email;
+            fields.email_verified = false;
+        } else if (email !== undefined && locked.email !== email) {
+            fields.email = email;
+        }
 
-            if (previousSettings != null && previousSettings.timezone_id !== input.timeZoneId) {
-                await this.ensureBaseline(currentUser.id, previousSettings.timezone_id);
-                await this.timezoneRepository.createTimezoneHistory({
-                    user_id: currentUser.id,
-                    timezone_id: input.timeZoneId,
-                    changed_at: Math.floor(Date.now() / 1000),
-                    changed_by: currentUser.username,
-                });
-            }
-        });
+        if (Object.keys(fields).length > 0) {
+            const written = await this.userRepository.updateUserProfile(currentUser.id, fields);
+            if (written === "email_taken") throw new EmailTakenWhileSavingError();
+        }
+        const changedAt = changedTimezoneId !== undefined
+            ? await this.recordTimezoneChange(currentUser.id, previousSettings.timezone_id, changedTimezoneId, currentUser.username)
+            : undefined;
+        if (fillChanged || calculationChanged) {
+            await this.dayCacheService.invalidate(currentUser.id);
+        } else if (changedAt !== undefined) {
+            await this.dayCacheService.invalidate(currentUser.id, [{ start: changedAt, end: changedAt }]);
+        }
 
-        const saved = stored as { username: string; email: string } | null;
         return {
             Success: true,
             Message: "Settings updated",
-            MarkEmailVerified: markEmailVerified,
-            Username: saved?.username ?? null,
-            Email: saved?.email ?? null,
+            MarkEmailVerified: emailChanging ? false : locked.email_verified,
+            Username: fields.username ?? locked.username,
+            Email: fields.email ?? locked.email,
         };
     }
 
@@ -289,34 +312,44 @@ export class SettingsService implements ISettingsService {
     }
 
     async updateTimezoneByName(userId: number, username: string, timezoneName: string): Promise<TimezoneUpdateResult> {
-        return await this.dayCacheService.mutate(userId, async () => this.updateTimezoneByNameLocked(userId, username, timezoneName));
-    }
-
-    private async updateTimezoneByNameLocked(userId: number, username: string, timezoneName: string): Promise<TimezoneUpdateResult> {
         const timezone = await this.timezoneRepository.getTimezoneByName(timezoneName);
         if (timezone == null) {
             return { Success: false, Message: `Unknown timezone: ${timezoneName}` };
         }
 
-        // Update the saved timezone and record the change together so they
-        // commit or roll back as one, deciding from the previous timezone read
-        // under the row lock (see `updateUserSettings`).
-        await this.transactionManager.run(async () => {
+        return await this.dayCacheService.read(userId, async () => {
             const previousSettings = await this.settingsRepository.getSettingsByUserIdForUpdate(userId);
-            await this.settingsRepository.updateSettings(userId, { timezone_id: timezone.id });
+            if (previousSettings?.timezone_id === timezone.id) return { Success: true, Message: "Timezone updated" };
 
-            if (previousSettings != null && previousSettings.timezone_id !== timezone.id) {
-                await this.ensureBaseline(userId, previousSettings.timezone_id);
-                await this.timezoneRepository.createTimezoneHistory({
-                    user_id: userId,
-                    timezone_id: timezone.id,
-                    changed_at: Math.floor(Date.now() / 1000),
-                    changed_by: username,
-                });
+            if (previousSettings == null) {
+                if (await this.userRepository.getUserById(userId) == null) {
+                    return { Success: false, Message: "Account not found" };
+                }
+                const fallback = await this.timezoneRepository.getTimezoneByName(DEFAULT_TIMEZONE_NAME);
+                if (fallback == null) return { Success: false, Message: "Default timezone is unavailable" };
+                await this.settingsRepository.createSettings({ user_id: userId, timezone_id: timezone.id, entry_fill_type: "end_time" });
+                await this.recordTimezoneChange(userId, fallback.id, timezone.id, username);
+                await this.dayCacheService.invalidate(userId);
+            } else {
+                await this.settingsRepository.updateSettings(userId, { timezone_id: timezone.id });
+                const changedAt = await this.recordTimezoneChange(userId, previousSettings.timezone_id, timezone.id, username);
+                await this.dayCacheService.invalidate(userId, [{ start: changedAt, end: changedAt }]);
             }
-        });
 
-        return { Success: true, Message: "Timezone updated" };
+            return { Success: true, Message: "Timezone updated" };
+        });
+    }
+
+    private async recordTimezoneChange(userId: number, previousTimezoneId: number, timezoneId: number, username: string): Promise<number> {
+        await this.ensureBaseline(userId, previousTimezoneId);
+        const changedAt = Math.floor(Date.now() / 1000);
+        await this.timezoneRepository.createTimezoneHistory({
+            user_id: userId,
+            timezone_id: timezoneId,
+            changed_at: changedAt,
+            changed_by: username,
+        });
+        return changedAt;
     }
 
     private async ensureBaseline(userId: number, timezoneId: number): Promise<void> {

@@ -85,9 +85,10 @@ export async function openSeparateConnection(): Promise<pg.Client> {
  * fail loudly instead of passing quietly.
  */
 export async function waitForBlockedStatement(tableName: string, timeoutMs = 10_000): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
+	// This timeout must still advance in tests that freeze the application clock.
+	const deadline = performance.now() + timeoutMs;
 
-	while (Date.now() < deadline) {
+	while (performance.now() < deadline) {
 		const blocked = await countRows(
 			sql`SELECT COUNT(*) AS count FROM pg_stat_activity
 				WHERE datname = current_database()

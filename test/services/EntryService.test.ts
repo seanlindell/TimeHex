@@ -537,7 +537,7 @@ describe("EntryService", () => {
 		// The cache is cleared inside the write's transaction, under the
 		// account's cache lock, and rebuilt when next read: nothing is
 		// recomputed as part of the edit.
-		it("clears the days of the interval read and of the one requested, before the write", async () => {
+		it("clears the days of the interval read and of the one requested, after the write", async () => {
 			const day = 86400;
 			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
@@ -551,7 +551,7 @@ describe("EntryService", () => {
 
 			const utcDate = (epoch: number) => DateTime.fromSeconds(epoch, { zone: "utc" }).toISODate();
 			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, expect.arrayContaining([utcDate(T0), utcDate(T0 - 5 * day)]));
-			expect(order).toEqual(["clear", "write"]);
+			expect(order).toEqual(["write", "clear"]);
 		});
 
 		// A legacy entry can span years: its days are one run, cleared by
@@ -570,10 +570,10 @@ describe("EntryService", () => {
 			expect(vi.mocked(dayRecordRepository.deleteDayRecordsBetween).mock.calls).toEqual([
 				[7, utcDate(start), utcDate(T0 - 300 * day)],
 			]);
-			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, []);
+			expect(dayRecordRepository.invalidateCache).not.toHaveBeenCalled();
 		});
 
-		it.each([["far future", 1e15], ["beyond a PostgreSQL date", 1e12], ["the epoch", 0]])("clears only the stored days for a move to %s, which it refuses", async (_label, startTime) => {
+		it.each([["far future", 1e15], ["beyond a PostgreSQL date", 1e12], ["the epoch", 0]])("preserves the cache when it refuses a move to %s", async (_label, startTime) => {
 			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
@@ -581,12 +581,12 @@ describe("EntryService", () => {
 			expect(await service.editEntry(7, { id: 1, startTime, endTime: startTime + 60, newTags: [] })).toBe(false);
 
 			expect(dayRecordRepository.deleteDayRecordsBetween).not.toHaveBeenCalled();
-			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, [DateTime.fromSeconds(T0, { zone: "utc" }).toISODate()]);
+			expect(dayRecordRepository.invalidateCache).not.toHaveBeenCalled();
 		});
 
 		it("names no days to clear for a create the bounds refuse", async () => {
 			expect(await service.createEntry(7, { timeBucketId: 5, startTime: 0, endTime: 4_000_000_000, newTags: [] })).toBeNull();
-			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, []);
+			expect(dayRecordRepository.invalidateCache).not.toHaveBeenCalled();
 			expect(dayRecordRepository.deleteDayRecordsBetween).not.toHaveBeenCalled();
 		});
 
