@@ -1,5 +1,5 @@
 <template>
-    <component :is="linkUrl ? 'a' : 'span'" :href="linkUrl ?? undefined">
+    <component :is="destination ? 'a' : 'span'" :href="destination ?? undefined">
         <button block class="apple-signin-button" type="button" @click="onClick">
             <span class="apple-signin-icon">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="display: block;">
@@ -13,19 +13,20 @@
 
 <script setup lang="ts">
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
     buttonText: string,
     // Defaults to the web OAuth flow; pass another URL (e.g. /api/auth/applelink)
     // or null to render a plain button that emits `click` instead.
     linkUrl?: string | null
-}>(), {
-    linkUrl: "/api/auth/appleweb"
-});
+}>();
+
+const signupUrl = useSignupTimezoneUrl("/api/auth/applestart");
+const destination = computed(() => props.linkUrl === undefined ? signupUrl.value : props.linkUrl);
 
 const emit = defineEmits<{ click: [] }>();
 
 function onClick() {
-    if (!props.linkUrl) {
+    if (!destination.value) {
         emit("click");
     }
 }

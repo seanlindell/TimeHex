@@ -100,11 +100,16 @@ describe("migrations", () => {
 		expect(names).toContain("America/New_York");
 		expect(names).toContain("Europe/London");
 		expect(names).toContain("Asia/Tokyo");
+		expect(names).toEqual(expect.arrayContaining([
+			...Intl.supportedValuesOf("timeZone"),
+			"Asia/Kolkata", "Europe/Kyiv", "Asia/Ho_Chi_Minh", "Asia/Kathmandu", "UTC",
+		]));
 		expect(new Set(names).size).toBe(names.length);
 
 		// New zones go on the end of the seed list so that ids already assigned
 		// in existing deployments do not shift underneath their settings rows.
-		expect(names.at(-1)).toBe("America/Coyhaique");
+		expect(zones.find((zone) => zone.name === "America/Coyhaique")?.id).toBe(430);
+		expect(zones.find((zone) => zone.name === "Asia/Kolkata")?.id).toBeGreaterThan(430);
 	});
 
 	it("makes time zone names unique", async () => {

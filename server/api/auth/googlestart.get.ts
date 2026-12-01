@@ -1,3 +1,5 @@
+import { stashOAuthSignupTimezone } from "~~/server/utils/oauthSignupTimezone";
+
 // nuxt-auth-utils owns OAuth CSRF state; this cookie records sign-in intent.
 export default defineEventHandler(async (event) => {
     if (!isGoogleOAuthConfigured()) {
@@ -6,6 +8,7 @@ export default defineEventHandler(async (event) => {
 
     deleteCookie(event, "google_link_state", { path: "/" });
     deleteCookie(event, "google_link_user", { path: "/" });
+    stashOAuthSignupTimezone(event, "google");
     const state = crypto.randomUUID();
     setCookie(event, "google_signin_state", state, {
         httpOnly: true,

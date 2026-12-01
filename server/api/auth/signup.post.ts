@@ -1,5 +1,5 @@
 import { logServerError } from "~~/shared/server/errorLog";
-import { SignupsClosedError } from "~/utils/server/services/interfaces/IUserService";
+import { SignupsClosedError, UnknownSignupTimezoneError } from "~/utils/server/services/interfaces/IUserService";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 
@@ -76,8 +76,7 @@ export default defineEventHandler(async (event) => {
 			emailVerified: false,
 		}, signupsEnabledByConfig());
 	} catch (error) {
-		// Another request took the first account while this one was hashing.
-		if (error instanceof SignupsClosedError) {
+		if (error instanceof SignupsClosedError || error instanceof UnknownSignupTimezoneError) {
 			return new ActionResult<null>(false, error.message, null);
 		}
 

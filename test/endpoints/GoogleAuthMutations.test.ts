@@ -19,6 +19,7 @@ vi.stubGlobal("requireUserSession", requireUserSession);
 vi.stubGlobal("sendRedirect", sendRedirect);
 vi.stubGlobal("setCookie", setCookie);
 vi.stubGlobal("deleteCookie", deleteCookie);
+vi.stubGlobal("getQuery", () => ({ timezone: "Asia/Kolkata" }));
 vi.stubGlobal("isGoogleOAuthConfigured", isGoogleOAuthConfigured);
 
 const googleLinkHandler = (await import("~~/server/api/auth/googlelink.get")).default as unknown as (
@@ -71,6 +72,12 @@ describe("Google auth state-changing endpoints", () => {
 			"google_signin_state",
 			expect.any(String),
 			expect.objectContaining({ httpOnly: true, sameSite: "lax", maxAge: 600, path: "/" }),
+		);
+		expect(setCookie).toHaveBeenCalledWith(
+			{},
+			"oauth_signup_timezone",
+			"Asia/Kolkata",
+			expect.objectContaining({ httpOnly: true, sameSite: "lax", maxAge: 600, path: "/api/auth/google" }),
 		);
 	});
 

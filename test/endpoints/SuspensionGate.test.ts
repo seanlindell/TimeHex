@@ -17,6 +17,7 @@ const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const setCookie = vi.fn();
 const readBody = vi.fn();
 const isGoogleOAuthConfigured = vi.fn(() => true);
+const isAppleWebOAuthConfigured = vi.fn(() => true);
 
 class MockHttpError extends Error {
 	statusCode: number;
@@ -36,12 +37,17 @@ vi.stubGlobal("sendRedirect", sendRedirect);
 vi.stubGlobal("setCookie", setCookie);
 vi.stubGlobal("readBody", readBody);
 vi.stubGlobal("isGoogleOAuthConfigured", isGoogleOAuthConfigured);
+vi.stubGlobal("isAppleWebOAuthConfigured", isAppleWebOAuthConfigured);
+vi.stubGlobal("signupsEnabledByConfig", () => true);
 vi.stubGlobal("getQuery", () => ({}));
 vi.stubGlobal("getCookie", () => undefined);
 vi.stubGlobal("deleteCookie", vi.fn());
 vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string; data: unknown }) => new MockHttpError(input));
 
 const appleLinkHandler = (await import("~~/server/api/auth/applelink.get")).default as unknown as (
+	event: unknown,
+) => Promise<string>;
+const appleStartHandler = (await import("~~/server/api/auth/applestart.get")).default as unknown as (
 	event: unknown,
 ) => Promise<string>;
 const newApiKeyHandler = (await import("~~/server/api/user/newApiKey.post")).default as unknown as (
@@ -67,10 +73,30 @@ function eventFor(suspendedUntil: number | null) {
 describe("the suspension gate on session-only endpoints", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		vi.stubGlobal("getQuery", () => ({}));
+		vi.stubGlobal("getCookie", () => undefined);
 		requireUserSession.mockResolvedValue({ user: { id: 7 } });
 		readBody.mockResolvedValue({ name: "laptop", permission: "edit" });
 		appleAuthService.createLinkToken.mockResolvedValue("signed-user-7");
 		apiKeyService.createApiKey.mockResolvedValue({ Id: 1, Key: "k" });
+	});
+
+	it("passes the browser timezone through Apple's cross-site callback", async () => {
+		vi.stubGlobal("getQuery", () => ({ timezone: "Europe/Kyiv" }));
+		const findOrCreateAppleUser = vi.fn().mockResolvedValue({ Status: "signups_disabled" });
+		const event = { context: { container: { resolve: () => ({ findOrCreateAppleUser }) } } };
+
+		expect(await appleStartHandler(event)).toBe("/api/auth/appleweb");
+		expect(setCookie).toHaveBeenCalledWith(event, "oauth_signup_timezone", "Europe/Kyiv", {
+			path: "/api/auth/appleweb", secure: true, sameSite: "none", httpOnly: true, maxAge: 600,
+		});
+
+		vi.stubGlobal("getCookie", (_event: unknown, name: string) => name === "oauth_signup_timezone" ? "Europe/Kyiv" : undefined);
+		await appleWebHandler.onSuccess(event, {
+			user: undefined,
+			payload: { sub: "apple-kyiv", email: "kyiv@example.com", email_verified: true },
+		});
+		expect(findOrCreateAppleUser).toHaveBeenCalledWith(expect.anything(), undefined, "Europe/Kyiv", true);
 	});
 
 	// Minting a key while suspended is the worst of the two: the key is dead on

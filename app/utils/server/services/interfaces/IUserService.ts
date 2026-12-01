@@ -10,7 +10,7 @@ export type RegisterUserInput = {
   googleId?: string | null;
   appleId?: string | null;
   emailVerified: boolean;
-  timezone: string;
+  timezone?: unknown;
 };
 
 export type GoogleIdentity = {
@@ -27,6 +27,13 @@ export class SignupsClosedError extends Error {
   constructor() {
     super("Not accepting signups right now.");
     this.name = "SignupsClosedError";
+  }
+}
+
+export class UnknownSignupTimezoneError extends Error {
+  constructor() {
+    super("Unrecognized timezone. Check your device timezone and try again.");
+    this.name = "UnknownSignupTimezoneError";
   }
 }
 
@@ -53,6 +60,7 @@ export class AccountStillSubscribedError extends Error {
 export type GoogleLoginOutcome =
   | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean }
   | { Status: "signups_disabled" }
+  | { Status: "unknown_timezone"; Message: string }
   | { Status: "identity_conflict" }
   | { Status: "unverified_account" };
 
@@ -60,6 +68,7 @@ export type GoogleLoginOutcome =
 export type AppleLoginOutcome =
   | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean }
   | { Status: "signups_disabled" }
+  | { Status: "unknown_timezone"; Message: string }
   | { Status: "email_missing" }
   | { Status: "identity_conflict" }
   | { Status: "unverified_account" };
@@ -85,7 +94,8 @@ export interface IUserService {
    * the account is created only if the instance has none yet — the check runs
    * inside the same transaction as the insert, serialized against every other
    * creation, so two requests racing for the first account cannot both get
-   * in. Throws `SignupsClosedError` when the gate is shut.
+   * in. Throws `SignupsClosedError` when the gate is shut and
+   * `UnknownSignupTimezoneError` when a supplied timezone is unknown.
    */
   createUser(input: RegisterUserInput, signupsEnabledByConfig: boolean): Promise<number>;
 
@@ -128,7 +138,7 @@ export interface IUserService {
    */
   findOrCreateGoogleUser(
     identity: GoogleIdentity,
-    timezone: string,
+    timezone: string | undefined,
     signupsEnabledByConfig: boolean,
   ): Promise<GoogleLoginOutcome>;
 
@@ -142,7 +152,7 @@ export interface IUserService {
   findOrCreateAppleUser(
     identity: AppleIdentity,
     fullName: string | undefined,
-    timezone: string,
+    timezone: unknown,
     signupsEnabledByConfig: boolean,
   ): Promise<AppleLoginOutcome>;
 

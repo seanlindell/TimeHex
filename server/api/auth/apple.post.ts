@@ -66,21 +66,10 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(true, "Apple account linked", null);
 	}
 
-	let signupTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-	if (typeof timezone === "string" && timezone.trim().length > 0) {
-		try {
-			// Validate the IANA identifier before handing it to account creation.
-			new Intl.DateTimeFormat("en-US", { timeZone: timezone.trim() }).format();
-			signupTimezone = timezone.trim();
-		} catch {
-			// Fall back to the server timezone for malformed non-native requests.
-		}
-	}
-
 	const loginOutcome = await userService.findOrCreateAppleUser(
 		identity,
 		typeof fullName === "string" ? fullName : undefined,
-		signupTimezone,
+		timezone,
 		signupsEnabledByConfig(),
 	);
 
@@ -102,6 +91,10 @@ export default defineEventHandler(async (event) => {
 
 	if (loginOutcome.Status === "identity_conflict") {
 		return new ActionResult<null>(false, "Apple sign-in failed", null);
+	}
+
+	if (loginOutcome.Status === "unknown_timezone") {
+		return new ActionResult<null>(false, loginOutcome.Message, null);
 	}
 
 	if (loginOutcome.Status === "unverified_account") {

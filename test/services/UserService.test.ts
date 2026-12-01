@@ -67,11 +67,11 @@ describe("UserService", () => {
 		vi.setSystemTime(new Date("2026-06-13T12:00:00.000Z"));
 		userRepository = mockUserRepository();
 		timezoneRepository = mockTimezoneRepository();
-		// A seeded database always knows the default zone; individual tests
-		// override this when they care about the requested one.
-		vi.mocked(timezoneRepository.getTimezoneByName).mockImplementation(async (name) =>
-			name === DEFAULT_TIMEZONE_NAME ? { id: 155, name } : null,
-		);
+		vi.mocked(timezoneRepository.getTimezoneByName).mockImplementation(async (name) => {
+			if (name === DEFAULT_TIMEZONE_NAME) return { id: 155, name };
+			if (name === "Europe/London") return { id: 42, name };
+			return null;
+		});
 		settingsRepository = mockSettingsRepository();
 		dashboardWidgetRepository = mockDashboardWidgetRepository();
 		tagRepository = mockTagRepository();
@@ -286,14 +286,13 @@ describe("UserService", () => {
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 		});
 
-		it("falls back to the default timezone when the timezone name is unknown", async () => {
+		it("uses the default timezone when the client omits it", async () => {
 			vi.mocked(userRepository.createUser).mockResolvedValue(99);
 
 			await service.createUser({
 				username: "sean",
 				email: "sean@example.com",
 				emailVerified: true,
-				timezone: "Mars/Olympus",
 			}, true);
 
 			expect(timezoneRepository.getTimezoneByName).toHaveBeenCalledWith(DEFAULT_TIMEZONE_NAME);
@@ -304,6 +303,17 @@ describe("UserService", () => {
 			});
 		});
 
+		it("refuses an explicitly unknown timezone before writing anything", async () => {
+			await expect(service.createUser({
+				username: "sean",
+				email: "sean@example.com",
+				emailVerified: true,
+				timezone: "Mars/Olympus",
+			}, true)).rejects.toThrow(/Unrecognized timezone/);
+
+			expect(transactionManager.run).not.toHaveBeenCalled();
+		});
+
 		it("throws instead of writing a dangling timezone id when the timezone table is empty", async () => {
 			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue(null);
 
@@ -312,7 +322,6 @@ describe("UserService", () => {
 					username: "sean",
 					email: "sean@example.com",
 					emailVerified: true,
-					timezone: "Europe/London",
 				}, true),
 			).rejects.toThrow(/not seeded/);
 

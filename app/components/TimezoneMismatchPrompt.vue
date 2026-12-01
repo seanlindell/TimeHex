@@ -28,6 +28,7 @@
 
 <script setup lang="ts">
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import { canonicalTimezoneName } from "~~/shared/utils/timezoneNames";
 
 // Browser timezone the user last declined updating to; we stay quiet until the
 // browser reports a different one. Scoped per-browser via localStorage.
@@ -82,14 +83,14 @@ function promptIfMismatched(detected: string) {
 
 	// Browser already matches the saved timezone — nothing to prompt. Clear any
 	// stale dismissal so a future change starts fresh.
-	if (timezone.TimezoneName === detected) {
+	if (timezone.TimezoneName && canonicalTimezoneName(timezone.TimezoneName) === canonicalTimezoneName(detected)) {
 		clearDismissed();
 		return;
 	}
 
-	// The user already declined this exact browser timezone — stay quiet until it
-	// changes to a different one.
-	if (getDismissed() === detected) return;
+	// Stay quiet until the browser reports a different zone.
+	const dismissed = getDismissed();
+	if (dismissed && canonicalTimezoneName(dismissed) === canonicalTimezoneName(detected)) return;
 
 	open.value = true;
 }

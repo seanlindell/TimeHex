@@ -1,4 +1,6 @@
 import { logServerError } from "~~/shared/server/errorLog";
+import { takeOAuthSignupTimezone } from "~~/server/utils/oauthSignupTimezone";
+
 // Web Sign in with Apple. No method suffix on this file because the same URL
 // serves two requests: the initial same-site GET (redirects to Apple) and
 // Apple's cross-site form_post callback (a POST with the authorization code).
@@ -8,6 +10,7 @@ import { logServerError } from "~~/shared/server/errorLog";
 // CLIENT_ID / REDIRECT_URL.
 export default defineOAuthAppleEventHandler({
 	async onSuccess(event, { user, payload }) {
+		const timezone = takeOAuthSignupTimezone(event, "apple");
 		// payload holds the verified id_token claims; `user` is Apple's
 		// first-authorization-only form field with the chosen name.
 		if (typeof payload.sub !== "string" || payload.sub.length === 0) {
@@ -75,7 +78,7 @@ export default defineOAuthAppleEventHandler({
 		const loginOutcome = await userService.findOrCreateAppleUser(
 			identity,
 			fullName,
-			Intl.DateTimeFormat().resolvedOptions().timeZone,
+			timezone,
 			signupsEnabledByConfig(),
 		);
 
@@ -89,6 +92,10 @@ export default defineOAuthAppleEventHandler({
 
 		if (loginOutcome.Status === "identity_conflict") {
 			return sendRedirect(event, "/login?error=apple_oauth_failed");
+		}
+
+		if (loginOutcome.Status === "unknown_timezone") {
+			return sendRedirect(event, `/login?error=${encodeURIComponent(loginOutcome.Message)}`);
 		}
 
 		if (loginOutcome.Status === "unverified_account") {
@@ -124,6 +131,7 @@ export default defineOAuthAppleEventHandler({
 	},
 
 	async onError(event, error) {
+		takeOAuthSignupTimezone(event, "apple");
 		logServerError("Apple OAuth failed", error, event);
 		return sendRedirect(event, "/login?error=apple_oauth_failed");
 	},

@@ -1,10 +1,11 @@
 import type { TimezoneHistoryRow } from "~~/shared/types/repository/TimezoneHistoryRow";
-import { eq, asc } from "drizzle-orm";
+import { eq, asc, inArray } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { timeZones, userTimezoneHistory } from "~~/shared/db/schema";
 import type { ITimezoneRepository } from "./interfaces/ITimezoneRepository";
 import type { Timezone } from "~~/shared/types/repository/Timezone";
 import type { UserTimezoneHistory } from "~~/shared/types/repository/UserTimezoneHistory";
+import { canonicalTimezoneName } from "~~/shared/utils/timezoneNames";
 
 export class TimezoneRepository implements ITimezoneRepository {
 
@@ -20,12 +21,23 @@ export class TimezoneRepository implements ITimezoneRepository {
     }
 
     async getTimezoneByName(name: string): Promise<Timezone | null> {
+        const requested = name.trim();
+        let recognized: string;
+        try {
+            recognized = new Intl.DateTimeFormat("en", { timeZone: requested }).resolvedOptions().timeZone;
+        } catch {
+            return null;
+        }
+
+        // Prefer the exact catalog row when present. Intl also resolves some
+        // alternate spellings, e.g. US/Eastern on older ICU versions.
+        const candidates = [...new Set([requested, recognized, canonicalTimezoneName(recognized)])];
         const result = await getDb()
             .select()
             .from(timeZones)
-            .where(eq(timeZones.name, name));
+            .where(inArray(timeZones.name, candidates));
 
-        return result.length > 0 ? result[0]! : null;
+        return candidates.map((candidate) => result.find((zone) => zone.name === candidate)).find(Boolean) ?? null;
     }
 
     async getTimezoneHistory(userId: number): Promise<TimezoneHistoryRow[]> {

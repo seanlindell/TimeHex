@@ -22,6 +22,7 @@ vi.stubGlobal("getQuery", () => ({ state: queryState }));
 vi.stubGlobal("getCookie", (_event: unknown, name: string) => {
 	if (name === "google_link_state") return expectedLinkState;
 	if (name === "google_link_user") return linkUserToken;
+	if (name === "oauth_signup_timezone") return "Asia/Kolkata";
 	return expectedSigninState;
 });
 vi.stubGlobal("deleteCookie", deleteCookie);
@@ -181,7 +182,7 @@ describe("Google OAuth endpoint", () => {
 
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
-		expect(userService.findOrCreateGoogleUser).toHaveBeenCalledWith(expect.anything(), expect.any(String), true);
+		expect(userService.findOrCreateGoogleUser).toHaveBeenCalledWith(expect.anything(), "Asia/Kolkata", true);
 		expect(replaceUserSession).not.toHaveBeenCalled();
 		expect(redirect).toBe("/login?error=Not accepting signups right now.");
 	});
