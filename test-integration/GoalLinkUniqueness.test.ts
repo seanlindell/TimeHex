@@ -68,7 +68,7 @@ describe("goal link uniqueness", () => {
 		expect(cached.goalStatuses.map((status) => status.goalId)).toEqual([goal]);
 	});
 
-	it("migration 0028 removes existing repeats, keeps the rows the app was reading, and clears the affected caches", async () => {
+	it("migration 0028 removes existing repeats, keeps a deterministic row of each, and clears the affected caches", async () => {
 		// A database migrated from empty never holds a repeat, so this puts the
 		// 0027 indexes back on a separate connection, writes the repeats an old
 		// deployment can hold, runs 0028 over them, and rolls the whole thing
@@ -131,15 +131,17 @@ describe("goal link uniqueness", () => {
 				{ time_bucket_id: otherBucketId, count: "1" },
 			]);
 
-			// The first range (the one `resolveGoalRange` found) and the latest override survive.
+			// The deterministic defaults: the first range written and the last override written.
 			const ranges = await rows<{ minimum: string }>("SELECT minimum FROM time_goal_ranges WHERE time_goal_id = $1", [goalId]);
 			expect(ranges).toEqual([{ minimum: "3600" }]);
 			const overrides = await rows<{ id: number; reason: string }>("SELECT id, reason FROM time_goal_overrides WHERE time_goal_id = $1", [goalId]);
 			expect(overrides).toEqual([{ id: laterOverride!.id, reason: "Concurrent save" }]);
 
-			// What was dropped is in the log, so it can be put back by hand.
-			expect(warnings.some((warning) => warning.includes(`range ${laterRange!.id} (goal ${goalId}, all_days, minimum 7200`))).toBe(true);
-			expect(warnings.some((warning) => warning.includes(`override ${firstOverride}`) && warning.includes("'First save'"))).toBe(true);
+			// What was dropped is in the log by id, never by the user's own text.
+			expect(warnings).toContain("Dropping 1 repeated goal bucket link(s)");
+			expect(warnings).toContain(`Dropping goal ranges that repeat a day type, ids: ${laterRange!.id}`);
+			expect(warnings).toContain(`Dropping goal overrides that repeat a day, ids: ${firstOverride}`);
+			expect(warnings.join("\n")).not.toContain("First save");
 
 			// The cache computed from the repeats is gone; the bystander's stays.
 			expect(await rows("SELECT id FROM day_records WHERE id = $1", [affectedRecord])).toHaveLength(0);

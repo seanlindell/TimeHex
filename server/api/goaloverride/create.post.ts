@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Goal Overrides",
 		],
 		summary: "Create a goal override",
-		description: "Fails if an override already exists for the goal on that day. On failure, `ResponseObject` holds a user-facing reason. The affected day's cached record is refreshed.",
+		description: "Fails if an override already exists for the goal on that day. On failure, `ResponseObject` holds a user-facing reason. The affected day's cached record is refreshed.\n\nThe override is stored on the version of the goal that scores `date`: editing a goal creates a new version with a new ID, so `timeGoalId` may name any version of the goal, and the override is attached to the one that was active at the end of that day. It is rejected with `Success: false` when no version of the goal was active that day, when the version cannot be told for certain (for example after an edit that changed the goal's code), or when the account's time zone change skipped `date`.",
 		requestBody: {
 			required: true,
 			content: {
@@ -24,6 +24,7 @@ defineRouteMeta({
 						properties: {
 							timeGoalId: {
 								type: "integer",
+								description: "Any version of the goal; see the description",
 							},
 							date: {
 								type: "string",
