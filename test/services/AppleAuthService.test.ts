@@ -161,4 +161,44 @@ describe("AppleAuthService", () => {
 			expect(await service.verifyLinkToken(token!)).toBeNull();
 		});
 	});
+
+	describe("pending link tokens (SEC2-1)", () => {
+		const identity = { AppleUserId: "apple-sub-1", Email: "s@example.com", EmailVerified: true, IsPrivateEmail: false };
+
+		beforeEach(() => {
+			vi.stubEnv("NUXT_SESSION_PASSWORD", "a-test-session-password-32-chars!!");
+		});
+
+		it("round-trips the account and the Apple identity", async () => {
+			const token = await service.createPendingLinkToken(7, identity);
+
+			expect(await service.verifyPendingLinkToken(token!)).toEqual({ UserId: 7, Identity: identity });
+		});
+
+		it("is not interchangeable with a link token, either way", async () => {
+			const linkToken = await service.createLinkToken(7);
+			const pendingToken = await service.createPendingLinkToken(7, identity);
+
+			expect(await service.verifyPendingLinkToken(linkToken!)).toBeNull();
+			expect(await service.verifyLinkToken(pendingToken!)).toBeNull();
+		});
+
+		it("expires after two minutes", async () => {
+			vi.useFakeTimers();
+			try {
+				const token = await service.createPendingLinkToken(7, identity);
+				vi.advanceTimersByTime(121_000);
+
+				expect(await service.verifyPendingLinkToken(token!)).toBeNull();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it("refuses to mint without a session password", async () => {
+			vi.stubEnv("NUXT_SESSION_PASSWORD", "");
+
+			expect(await service.createPendingLinkToken(7, identity)).toBeNull();
+		});
+	});
 });
