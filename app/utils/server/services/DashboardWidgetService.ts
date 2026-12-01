@@ -27,7 +27,7 @@ export class DashboardWidgetService implements IDashboardWidgetService {
 
     private normalizeStoredConfig(widgetType: WidgetType, config: unknown): DashboardWidgetConfig | null {
         try {
-            return normalizeWidgetConfig(widgetType, config);
+            return normalizeWidgetConfig(widgetType, config, { canonicalizeLegacyDates: true });
         } catch (error) {
             if (error instanceof WidgetConfigError) {
                 return null;

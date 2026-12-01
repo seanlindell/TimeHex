@@ -9,8 +9,9 @@ import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositorie
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { DashboardWidget } from "~~/shared/types/repository/DashboardWidget";
 import { isWidgetType } from "~~/shared/widgets/catalog";
-import type { DashboardWidgetConfig } from "~~/shared/widgets/config";
+import { MAX_MONTHS_AGO, type DashboardWidgetConfig } from "~~/shared/widgets/config";
 import { DEFAULT_DATE_RANGE, resolveDateRange, type DateRangeConfig } from "~~/shared/widgets/dateRange";
+import { monthFromNow, monthRange } from "~~/shared/reports/monthRange";
 
 describe("DashboardWidgetService", () => {
 	let dashboardWidgetRepository: IDashboardWidgetRepository;
@@ -117,7 +118,8 @@ describe("DashboardWidgetService", () => {
 			expect(() => resolveDateRange(range, DateTime.now().setZone("America/New_York"))).not.toThrow();
 		});
 
-		it("falls back to null when a stored widget row holds a malformed config", async () => {
+		it("falls back to null when a stored widget row holds a malformed, out-of-range, or unstringifiable config", async () => {
+			const unstringifiable = { toString: null };
 			const rows: DashboardWidget[] = [
 				{
 					id: 1,
@@ -129,16 +131,80 @@ describe("DashboardWidgetService", () => {
 				{
 					id: 2,
 					user_id: 7,
-					widget_type: "goal-completion-today",
+					widget_type: "bucket-totals",
 					position: 1,
-					config: { type: "goal-completion-today", xAxisSpan: "retired" } as unknown as DashboardWidgetConfig,
+					config: { type: "bucket-totals", monthsAgo: Number.MAX_SAFE_INTEGER } as unknown as DashboardWidgetConfig,
+				},
+				{
+					id: 3,
+					user_id: 7,
+					widget_type: "bucket-totals",
+					position: 2,
+					config: { type: "bucket-totals", monthsAgo: unstringifiable } as unknown as DashboardWidgetConfig,
+				},
+				{
+					id: 4,
+					user_id: 7,
+					widget_type: "goal-completion-today",
+					position: 3,
+					config: { type: "goal-completion-today", xAxisSpan: unstringifiable } as unknown as DashboardWidgetConfig,
+				},
+				{
+					id: 5,
+					user_id: 7,
+					widget_type: "hourly-heatmap",
+					position: 4,
+					config: {
+						type: "hourly-heatmap",
+						dateRange: {
+							start: { kind: "fixed", date: unstringifiable },
+							end: { kind: "preset", preset: "today" },
+						},
+					} as unknown as DashboardWidgetConfig,
 				},
 			];
 			vi.mocked(dashboardWidgetRepository.getWidgetsByUserId).mockResolvedValue(rows);
 
 			expect(await service.getDashboardWidgets(7)).toEqual([
 				{ Id: 1, WidgetType: "bucket-totals", Position: 0, Config: null },
-				{ Id: 2, WidgetType: "goal-completion-today", Position: 1, Config: null },
+				{ Id: 2, WidgetType: "bucket-totals", Position: 1, Config: null },
+				{ Id: 3, WidgetType: "bucket-totals", Position: 2, Config: null },
+				{ Id: 4, WidgetType: "goal-completion-today", Position: 3, Config: null },
+				{ Id: 5, WidgetType: "hourly-heatmap", Position: 4, Config: null },
+			]);
+		});
+
+		it("canonicalizes previously accepted ISO week-date fixed bounds on read instead of discarding the range", async () => {
+			const rows: DashboardWidget[] = [
+				{
+					id: 1,
+					user_id: 7,
+					widget_type: "hourly-heatmap",
+					position: 0,
+					config: {
+						type: "hourly-heatmap",
+						dateRange: {
+							start: { kind: "fixed", date: "2026-W01-1" },
+							end: { kind: "fixed", date: "2026-01-31" },
+						},
+					},
+				},
+			];
+			vi.mocked(dashboardWidgetRepository.getWidgetsByUserId).mockResolvedValue(rows);
+
+			expect(await service.getDashboardWidgets(7)).toEqual([
+				{
+					Id: 1,
+					WidgetType: "hourly-heatmap",
+					Position: 0,
+					Config: {
+						type: "hourly-heatmap",
+						dateRange: {
+							start: { kind: "fixed", date: "2025-12-29" },
+							end: { kind: "fixed", date: "2026-01-31" },
+						},
+					},
+				},
 			]);
 		});
 	});
@@ -371,6 +437,55 @@ describe("DashboardWidgetService", () => {
 				},
 			]);
 			expect(weekIsoDate.Success).toBe(false);
+
+			expect(transactionManager.run).not.toHaveBeenCalled();
+			expect(dashboardWidgetRepository.deleteWidgetsByUserId).not.toHaveBeenCalled();
+		});
+
+		it("rejects out-of-range bucket-totals monthsAgo offsets and accepts bounded offsets", async () => {
+			for (const monthsAgo of [MAX_MONTHS_AGO + 1, Number.MAX_SAFE_INTEGER]) {
+				const refused = await service.saveDashboardWidgets(7, [
+					{ widgetType: "bucket-totals", config: { monthsAgo } },
+				]);
+				expect(refused.Success).toBe(false);
+			}
+			expect(transactionManager.run).not.toHaveBeenCalled();
+
+			for (const monthsAgo of [0, 3, MAX_MONTHS_AGO]) {
+				const accepted = await service.saveDashboardWidgets(7, [
+					{ widgetType: "bucket-totals", config: { monthsAgo } },
+				]);
+				expect(accepted.Success).toBe(true);
+				const target = monthFromNow(DateTime.fromISO("2026-12-01", { zone: "America/New_York" }), monthsAgo);
+				expect(() => monthRange(target.year, target.month)).not.toThrow();
+			}
+		});
+
+		it("refuses non-primitive unstringifiable config values without throwing TypeError", async () => {
+			const unstringifiable = { toString: null };
+
+			const bucketTotals = await service.saveDashboardWidgets(7, [
+				{ widgetType: "bucket-totals", config: { monthsAgo: unstringifiable } },
+			]);
+			expect(bucketTotals.Success).toBe(false);
+
+			const goalCompletion = await service.saveDashboardWidgets(7, [
+				{ widgetType: "goal-completion-today", config: { xAxisSpan: unstringifiable } },
+			]);
+			expect(goalCompletion.Success).toBe(false);
+
+			const heatmap = await service.saveDashboardWidgets(7, [
+				{
+					widgetType: "hourly-heatmap",
+					config: {
+						dateRange: {
+							start: { kind: "fixed", date: unstringifiable },
+							end: { kind: "preset", preset: "today" },
+						},
+					},
+				},
+			]);
+			expect(heatmap.Success).toBe(false);
 
 			expect(transactionManager.run).not.toHaveBeenCalled();
 			expect(dashboardWidgetRepository.deleteWidgetsByUserId).not.toHaveBeenCalled();

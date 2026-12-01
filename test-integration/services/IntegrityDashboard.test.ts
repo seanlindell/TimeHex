@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { resolve } from "../helpers/container";
-import { sql } from "drizzle-orm";
-import { countRows, waitForBlockedStatement } from "../helpers/database";
+import { waitForBlockedStatement } from "../helpers/database";
 import { createUser } from "../helpers/factories";
 
 afterEach(() => vi.restoreAllMocks());
@@ -26,20 +25,15 @@ it("keeps exactly one complete layout when two saves overlap", async () => {
 	});
 	const first = service.saveDashboardWidgets(user.id, [{ widgetType: "current-flow" }]);
 	let second: ReturnType<typeof service.saveDashboardWidgets> | undefined;
+	let secondFinished = false;
 	try {
 		await Promise.race([deleted, first]);
-		let secondFinished = false;
 		second = service.saveDashboardWidgets(user.id, [{ widgetType: "goals-progress" }])
 			.finally(() => { secondFinished = true; });
-		// With serialization, the second save must be allowed to wait for the first.
-		await vi.waitFor(async () => {
-			if (secondFinished) return;
-			const blocked = await countRows(sql`
-				SELECT COUNT(*) AS count FROM pg_stat_activity
-				WHERE datname = current_database() AND wait_event_type = 'Lock'
-			`);
-			expect(blocked).toBeGreaterThan(0);
-		});
+		// The second save must actually wait on the per-account advisory lock
+		// until the first save commits, rather than returning early or bypassing it.
+		await waitForBlockedStatement("pg_advisory_xact_lock");
+		expect(secondFinished).toBe(false);
 	} finally {
 		releaseInsert();
 		await Promise.allSettled([first, second]);
@@ -48,8 +42,11 @@ it("keeps exactly one complete layout when two saves overlap", async () => {
 
 	expect((await first).Success).toBe(true);
 	expect((await second)?.Success).toBe(true);
+	expect(secondFinished).toBe(true);
 	const widgets = await service.getDashboardWidgets(user.id);
-	expect(widgets.map(({ Position }) => Position)).toEqual([0]);
+	expect(widgets.map(({ WidgetType, Position }) => ({ WidgetType, Position }))).toEqual([
+		{ WidgetType: "goals-progress", Position: 0 },
+	]);
 });
 
 it("COR-6: overlapping dashboard saves leave the later layout intact", async () => {
@@ -71,12 +68,14 @@ it("COR-6: overlapping dashboard saves leave the later layout intact", async () 
 
 	const first = widgets.saveDashboardWidgets(user.id, [{ widgetType: "current-flow" }]);
 	let second: ReturnType<typeof widgets.saveDashboardWidgets> | undefined;
+	let secondFinished = false;
 	try {
 		await Promise.race([deleted, first]);
-		second = widgets.saveDashboardWidgets(user.id, [{ widgetType: "bucket-totals" }]);
-		// The later save is already trying to write. It can wait on the old
-		// widget row, or on an account lock that serializes the whole save.
-		await waitForBlockedStatement("");
+		second = widgets.saveDashboardWidgets(user.id, [{ widgetType: "bucket-totals" }])
+			.finally(() => { secondFinished = true; });
+		// The later save must block on the per-account advisory lock while the first is in flight.
+		await waitForBlockedStatement("pg_advisory_xact_lock");
+		expect(secondFinished).toBe(false);
 	} finally {
 		releaseFirst();
 		await Promise.allSettled([first, second]);
@@ -84,5 +83,8 @@ it("COR-6: overlapping dashboard saves leave the later layout intact", async () 
 
 	expect(await first).toMatchObject({ Success: true });
 	expect(await second).toMatchObject({ Success: true });
-	expect((await widgets.getDashboardWidgets(user.id)).map((widget) => widget.WidgetType)).toEqual(["bucket-totals"]);
+	expect(secondFinished).toBe(true);
+	expect(
+		(await widgets.getDashboardWidgets(user.id)).map(({ WidgetType, Position }) => ({ WidgetType, Position })),
+	).toEqual([{ WidgetType: "bucket-totals", Position: 0 }]);
 });

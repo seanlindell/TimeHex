@@ -110,6 +110,36 @@ export function formatDateRange(start: DateTime, end: DateTime): string {
 	return `${startLabel} – ${end.toFormat("LLL d, yyyy")}`;
 }
 
+export type ParseDateRangeOptions = {
+	/**
+	 * When true (for reading already-stored rows), canonicalize unambiguous
+	 * legacy ISO-8601 date-only variants (week dates like `2026-W01-1`, ordinal
+	 * dates like `2026-001`, basic `YYYYMMDD`) into `YYYY-MM-DD`. New writes
+	 * leave this false and require `YYYY-MM-DD`.
+	 */
+	canonicalizeLegacyDates?: boolean;
+};
+
+const LEGACY_ISO_DATE_ONLY = /^(?:\d{8}|\d{4}-?W\d{2}-?[1-7]|\d{4}-?\d{3})$/;
+
+function describeValue(value: unknown): string {
+	if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value == null) {
+		return String(value);
+	}
+	return Array.isArray(value) ? "array" : typeof value;
+}
+
+function parseFixedDate(value: unknown, canonicalizeLegacy: boolean): string | null {
+	if (isIsoDate(value)) return value;
+	if (!canonicalizeLegacy || typeof value !== "string" || !LEGACY_ISO_DATE_ONLY.test(value)) {
+		return null;
+	}
+	const parsed = DateTime.fromISO(value, { zone: "utc" });
+	if (!parsed.isValid) return null;
+	const canonical = parsed.toISODate();
+	return isIsoDate(canonical) ? canonical : null;
+}
+
 /**
  * Validates and normalises an unknown value into a `DateRangeConfig`.
  *
@@ -119,15 +149,19 @@ export function formatDateRange(start: DateTime, end: DateTime): string {
  * `WidgetConfigError`, keeping this module free of any dependency on the widget
  * config layer; the caller wraps the error as it sees fit.
  */
-export function parseDateRangeConfig(value: unknown): DateRangeConfig {
+export function parseDateRangeConfig(value: unknown, options?: ParseDateRangeOptions): DateRangeConfig {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		throw new Error("Invalid date range: expected an object with start and end bounds");
 	}
+	const canonicalizeLegacy = options?.canonicalizeLegacyDates === true;
 	const { start, end } = value as { start?: unknown; end?: unknown };
-	return { start: parseDateBound(start, "start"), end: parseDateBound(end, "end") };
+	return {
+		start: parseDateBound(start, "start", canonicalizeLegacy),
+		end: parseDateBound(end, "end", canonicalizeLegacy),
+	};
 }
 
-function parseDateBound(value: unknown, which: "start" | "end"): DateBound {
+function parseDateBound(value: unknown, which: "start" | "end", canonicalizeLegacy: boolean): DateBound {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		throw new Error(`Invalid date range ${which}: expected a bound object`);
 	}
@@ -135,17 +169,18 @@ function parseDateBound(value: unknown, which: "start" | "end"): DateBound {
 
 	if (bound.kind === "preset") {
 		if (!isPreset(bound.preset)) {
-			throw new Error(`Invalid date range ${which}: unknown preset "${String(bound.preset)}"`);
+			throw new Error(`Invalid date range ${which}: unknown preset "${describeValue(bound.preset)}"`);
 		}
 		return { kind: "preset", preset: bound.preset };
 	}
 
 	if (bound.kind === "fixed") {
-		if (!isIsoDate(bound.date)) {
-			throw new Error(`Invalid date range ${which}: "${String(bound.date)}" is not an ISO date`);
+		const date = parseFixedDate(bound.date, canonicalizeLegacy);
+		if (date === null) {
+			throw new Error(`Invalid date range ${which}: "${describeValue(bound.date)}" is not an ISO date`);
 		}
-		return { kind: "fixed", date: bound.date };
+		return { kind: "fixed", date };
 	}
 
-	throw new Error(`Invalid date range ${which}: unknown kind "${String(bound.kind)}"`);
+	throw new Error(`Invalid date range ${which}: unknown kind "${describeValue(bound.kind)}"`);
 }

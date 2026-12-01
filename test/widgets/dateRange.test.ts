@@ -122,4 +122,68 @@ describe("parseDateRangeConfig", () => {
 			}),
 		).toThrow();
 	});
+
+	it("canonicalizes unambiguous legacy ISO date-only variants only when opted in", () => {
+		expect(
+			parseDateRangeConfig(
+				{
+					start: { kind: "fixed", date: "2026-W01-1" },
+					end: { kind: "fixed", date: "2026-01-31" },
+				},
+				{ canonicalizeLegacyDates: true },
+			),
+		).toEqual({
+			start: { kind: "fixed", date: "2025-12-29" },
+			end: { kind: "fixed", date: "2026-01-31" },
+		});
+
+		expect(
+			parseDateRangeConfig(
+				{
+					start: { kind: "fixed", date: "2026-001" },
+					end: { kind: "fixed", date: "20260131" },
+				},
+				{ canonicalizeLegacyDates: true },
+			),
+		).toEqual({
+			start: { kind: "fixed", date: "2026-01-01" },
+			end: { kind: "fixed", date: "2026-01-31" },
+		});
+
+		expect(() =>
+			parseDateRangeConfig(
+				{
+					start: { kind: "fixed", date: "2026" },
+					end: { kind: "preset", preset: "today" },
+				},
+				{ canonicalizeLegacyDates: true },
+			),
+		).toThrow();
+		expect(() =>
+			parseDateRangeConfig(
+				{
+					start: { kind: "fixed", date: "2025-W53-1" },
+					end: { kind: "preset", preset: "today" },
+				},
+				{ canonicalizeLegacyDates: true },
+			),
+		).toThrow();
+	});
+
+	it("does not throw TypeError when formatting invalid non-primitive bound values", () => {
+		const unstringifiable = { toString: null };
+		for (const start of [
+			{ kind: unstringifiable },
+			{ kind: "preset", preset: unstringifiable },
+			{ kind: "fixed", date: unstringifiable },
+		]) {
+			try {
+				parseDateRangeConfig({ start, end: { kind: "preset", preset: "today" } });
+				expect.unreachable("expected parseDateRangeConfig to throw");
+			} catch (error) {
+				expect(error).toBeInstanceOf(Error);
+				expect(error).not.toBeInstanceOf(TypeError);
+			}
+		}
+	});
 });
