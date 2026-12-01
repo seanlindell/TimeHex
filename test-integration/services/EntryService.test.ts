@@ -309,9 +309,12 @@ describe("EntryService", () => {
 			const entries = await entryService.getTodayEntries(splitUser.id);
 			const byId = new Map(entries.map((entry) => [entry.Id, entry]));
 
-			// Both are reported as the part of them that falls inside today.
-			expect(byId.get(acrossStartId)?.StartTime).toBe(dayStart);
-			expect(byId.get(acrossEndId)?.EndTime).toBe(nextDayStart);
+			// Both are reported as the part of them that falls inside today,
+			// beside the stored times an edit sends back.
+			expect(byId.get(acrossStartId)?.OwnedStartTime).toBe(dayStart);
+			expect(byId.get(acrossStartId)?.StartTime).toBe(epochAt(yesterday, zone, 23));
+			expect(byId.get(acrossEndId)?.OwnedEndTime).toBe(nextDayStart);
+			expect(byId.get(acrossEndId)?.EndTime).toBe(epochAt(tomorrow, zone, 1));
 		});
 	});
 
