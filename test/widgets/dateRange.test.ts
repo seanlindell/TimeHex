@@ -106,4 +106,20 @@ describe("parseDateRangeConfig", () => {
 	it("rejects a missing bound", () => {
 		expect(() => parseDateRangeConfig({ start: { kind: "preset", preset: "today" } })).toThrow();
 	});
+
+	it("rejects partial or week ISO dates and array inputs", () => {
+		expect(() => parseDateRangeConfig([])).toThrow();
+		expect(() =>
+			parseDateRangeConfig({
+				start: { kind: "fixed", date: "2026" },
+				end: { kind: "preset", preset: "today" },
+			}),
+		).toThrow();
+		expect(() =>
+			parseDateRangeConfig({
+				start: { kind: "fixed", date: "2026-W01-1" },
+				end: { kind: "preset", preset: "today" },
+			}),
+		).toThrow();
+	});
 });

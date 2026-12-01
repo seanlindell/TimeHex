@@ -634,6 +634,49 @@ test("a refresh brings in a layout saved in another tab when nothing here is uns
 	}
 });
 
+test("a dashboard refresh recovers when a saved layout's response was lost", async ({ page, nav, api }) => {
+	const bucket = await api.createBucket();
+	const before = await api.getWidgets();
+	const widgetUrl = "**/api/dashboard/widgets";
+	try {
+		await api.setWidgets([]);
+		await nav.open("/dashboard");
+		await page.route(widgetUrl, async (route) => {
+			if (route.request().method() !== "POST") return route.continue();
+			const saved = await route.fetch();
+			expect(await saved.json()).toMatchObject({ Success: true });
+			await route.fulfill({ status: 503, body: "Response lost" });
+		});
+		await page.getByRole("button", { name: "Customize" }).click();
+		await page.getByRole("button", { name: "Add widget" }).click();
+		await page.getByRole("dialog", { name: "Add a widget" }).getByRole("button", { name: "Goal Progress" }).click();
+		await expect(page.getByText("Couldn't save your dashboard", { exact: true })).toBeVisible();
+		await expect.poll(() => api.getWidgets()).toMatchObject([{ widgetType: "day-goal-progress" }]);
+		await page.getByRole("button", { name: "Done" }).click();
+
+		const refreshWithEntry = async () => {
+			const read = page.waitForResponse((response) => response.url().endsWith("/api/dashboard/widgets") && response.request().method() === "GET" && response.ok());
+			await page.keyboard.press("ControlOrMeta+k");
+			const dialog = page.getByRole("dialog", { name: "Quick entry" });
+			const command = dialog.getByRole("combobox", { name: "Command" });
+			await expect(command).toBeEnabled();
+			await command.fill(`${bucket.Code} 30m`);
+			await command.press("Enter");
+			await expect(dialog).toBeHidden();
+			await read;
+		};
+
+		// A successful read confirms the lost response covered the local edit.
+		await refreshWithEntry();
+		await api.setWidgets([{ widgetType: "bucket-totals", config: null }]);
+		await refreshWithEntry();
+		await expect(page.getByRole("heading", { name: "Bucket Totals", level: 2 })).toBeVisible();
+	} finally {
+		await page.unroute(widgetUrl);
+		await api.setWidgets(before);
+	}
+});
+
 test("after a failed query, a refresh reruns the query whose results are on screen", async ({
 	page,
 	nav,

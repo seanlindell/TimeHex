@@ -43,7 +43,7 @@ const CONFIG_WIDGET_TYPES = new Set<WidgetType>([
 export class WidgetConfigError extends Error {}
 
 function isNonNegativeInteger(value: unknown): value is number {
-	return typeof value === "number" && Number.isInteger(value) && value >= 0;
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 /**
@@ -64,7 +64,7 @@ export function normalizeWidgetConfig(
 ): DashboardWidgetConfig | null {
 	if (!CONFIG_WIDGET_TYPES.has(widgetType) || config == null) return null;
 
-	if (typeof config !== "object") {
+	if (typeof config !== "object" || Array.isArray(config)) {
 		throw new WidgetConfigError(
 			`Invalid config for widget "${widgetType}": expected an object`,
 		);

@@ -8,7 +8,7 @@ defineRouteMeta({
 			"Dashboard",
 		],
 		summary: "Replace the dashboard's widgets",
-		description: "Replaces the whole layout with the posted list, in that order. Only `bucket-totals` (`{ monthsAgo }`), `hourly-heatmap` (`{ dateRange }`) and `goal-completion-today` (`{ xAxisSpan }`, `full-day` or `day-so-far`) keep a config; other widgets store null. An unknown widget type or a malformed config rejects the whole save, with the reason in `Message`.",
+		description: "Replaces the whole layout with the posted list, in that order. Only `bucket-totals` (`{ monthsAgo }`), `hourly-heatmap` (`{ dateRange }`) and `goal-completion-today` (`{ xAxisSpan }`, `full-day` or `day-so-far`) keep a config; other widgets store null. A missing or non-array `widgets` field, a malformed widget entry, an unknown widget type, or a malformed config rejects the whole save (`Success: false`), with the reason in `Message`.",
 		requestBody: {
 			required: true,
 			content: {
@@ -64,7 +64,10 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
 	const body = await readBody(event);
-	const widgets: SaveWidgetInput[] = Array.isArray(body?.widgets) ? body.widgets : [];
+	if (!body || typeof body !== "object" || Array.isArray(body) || !Array.isArray(body.widgets)) {
+		return new ActionResult<null>(false, "widgets must be an array", null);
+	}
+	const widgets: SaveWidgetInput[] = body.widgets;
 
 	const dashboardWidgetService = resolve(event, "dashboardWidgetService");
 

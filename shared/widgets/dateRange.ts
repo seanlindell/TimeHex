@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import isIsoDate from "../utils/isIsoDate";
 
 /**
  * A reusable date-range configuration shared by dashboard widgets.
@@ -119,7 +120,7 @@ export function formatDateRange(start: DateTime, end: DateTime): string {
  * config layer; the caller wraps the error as it sees fit.
  */
 export function parseDateRangeConfig(value: unknown): DateRangeConfig {
-	if (typeof value !== "object" || value === null) {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		throw new Error("Invalid date range: expected an object with start and end bounds");
 	}
 	const { start, end } = value as { start?: unknown; end?: unknown };
@@ -127,7 +128,7 @@ export function parseDateRangeConfig(value: unknown): DateRangeConfig {
 }
 
 function parseDateBound(value: unknown, which: "start" | "end"): DateBound {
-	if (typeof value !== "object" || value === null) {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		throw new Error(`Invalid date range ${which}: expected a bound object`);
 	}
 	const bound = value as { kind?: unknown; preset?: unknown; date?: unknown };
@@ -140,7 +141,7 @@ function parseDateBound(value: unknown, which: "start" | "end"): DateBound {
 	}
 
 	if (bound.kind === "fixed") {
-		if (typeof bound.date !== "string" || !DateTime.fromISO(bound.date).isValid) {
+		if (!isIsoDate(bound.date)) {
 			throw new Error(`Invalid date range ${which}: "${String(bound.date)}" is not an ISO date`);
 		}
 		return { kind: "fixed", date: bound.date };

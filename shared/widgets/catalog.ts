@@ -32,8 +32,8 @@ export type WidgetType = keyof typeof WIDGET_CATALOG;
 
 export const WIDGET_TYPES = Object.keys(WIDGET_CATALOG) as WidgetType[];
 
-export function isWidgetType(key: string): key is WidgetType {
-	return key in WIDGET_CATALOG;
+export function isWidgetType(key: unknown): key is WidgetType {
+	return typeof key === "string" && Object.hasOwn(WIDGET_CATALOG, key);
 }
 
 /** The layout a user sees before they have customised anything. */
