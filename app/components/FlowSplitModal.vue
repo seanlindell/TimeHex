@@ -42,6 +42,7 @@
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import type { ShownTimer } from "~/composables/useTimerRefusal";
 
 /**
  * Banks the running timer up to a chosen moment and keeps tracking from there
@@ -60,6 +61,7 @@ const emit = defineEmits<{ saved: [] }>();
 const open = defineModel<boolean>("open", { required: true });
 
 const { run } = useApi();
+const reportRefusal = useTimerRefusal();
 
 // Ticks while the modal is open. Freezing it at the opening instant would make
 // "5m ago" mean five minutes before the modal opened, and would reject a split
@@ -69,10 +71,15 @@ const splitPoint = ref(0);
 const bucketId = ref<number | undefined>(undefined);
 const description = ref("");
 const pending = ref(false);
+// The timer the dialog was opened for. Its start goes with the split, so a
+// split point chosen for it can't cut a timer started since in another tab or
+// on another device.
+const opened = ref<ShownTimer>(null);
 
 watch(open, (isOpen) => {
 	if (!isOpen) return;
 
+	opened.value = { Id: props.flow.Id, StartTime: props.flow.StartTime };
 	splitPoint.value = now.value;
 	bucketId.value = props.flow.TimeBucketId ?? undefined;
 	description.value = props.flow.Description ?? "";
@@ -101,6 +108,7 @@ const preview = computed(() => {
 async function split() {
 	if (!canSplit.value || pending.value) return;
 
+	const shown = opened.value;
 	const result = await run(() => $fetch<IActionResult<null>>("/api/flow/split", {
 		method: "POST",
 		body: {
@@ -109,10 +117,18 @@ async function split() {
 			// Always sent: the server writes whatever it gets, and an omitted
 			// description would blank the continuing timer's.
 			description: description.value,
+			expectedStartTime: shown?.StartTime ?? null,
 		},
 	}), { pending, errorTitle: "Couldn't split timer" });
 
 	if (result == null) return;
+
+	if (!result.Success) {
+		// The dialog keeps the user's choices; it closes only when the timer it
+		// was opened for has gone, since they were made for that one.
+		if (await reportRefusal(shown, "Couldn't split timer", result.Message)) open.value = false;
+		return;
+	}
 
 	open.value = false;
 	emit("saved");

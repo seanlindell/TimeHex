@@ -64,7 +64,7 @@
 			<UButton icon="i-lucide-play" class="cursor-pointer" @click="() => { startOpen = true }">Start</UButton>
 		</div>
 
-		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags ?? []" :mode="data?.Id != null ? 'switch' : 'start'" @saved="refreshAll" />
+		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags ?? []" :shown="shownTimer" @saved="refreshAll" />
 	</ClientOnly>
 </template>
 
@@ -75,6 +75,7 @@ import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import type { ShownTimer } from "~/composables/useTimerRefusal";
 
 const props = defineProps<{
 	/** Show at most this many tag chips and count the rest; every tag when unset. */
@@ -89,6 +90,7 @@ const props = defineProps<{
 // - Split (`flow/split`) banks time up to a chosen moment and carries on.
 
 const { run, watchFetchError } = useApi();
+const reportRefusal = useTimerRefusal();
 
 const { data: buckets, error: bucketsError } = useFetch<Bucket[]>("/api/bucket/all");
 watchFetchError(bucketsError, "Couldn't load buckets");
@@ -152,6 +154,9 @@ const displayTime = computed(() => {
 	return formatFlowDuration(timeStamp.value, data.value.StartTime);
 });
 
+/** The timer on screen, which Stop and Switch act on; `null` when nothing is running. */
+const shownTimer = computed<ShownTimer>(() => data.value?.Id != null ? { Id: data.value.Id, StartTime: data.value.StartTime } : null);
+
 /** What the timer is for: its description, or the bucket's name when it has none. */
 const title = computed(() => {
 	if (data.value == null) return "";
@@ -167,11 +172,20 @@ async function refreshAll() {
 async function stopFlow() {
 	if (pending.value) return;
 
+	// The timer on screen goes with the stop: one started in another tab or on
+	// another device since the last refresh is refused, not stopped unseen.
+	const shown = shownTimer.value;
 	const result = await run(() => $fetch<IActionResult<null>>("/api/flow/stop", {
 		method: "POST",
+		body: { expectedStartTime: shown?.StartTime ?? null },
 	}), { pending, errorTitle: "Couldn't stop timer" });
 
 	if (result == null) return;
+
+	if (!result.Success) {
+		await reportRefusal(shown, "Couldn't stop timer", result.Message);
+		return;
+	}
 
 	await refreshAll();
 }

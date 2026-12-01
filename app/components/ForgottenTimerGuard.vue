@@ -43,7 +43,27 @@ const { timezone, timezoneView, fromSeconds, refresh: refreshTimezone } = useAcc
 const { run } = useApi();
 const { data: flow, refresh } = await useFetch<CurrentFlowView>("/api/flow/current");
 const { data: settings, refresh: refreshSettings } = await useFetch<SettingsView | null>("/api/user/settings", { key: "forgotten-timer-settings" });
-const now = ref(Math.floor(Date.now() / 1000));
+// When the timer was last read, to estimate the server's clock from the
+// `Duration` it reported then. `performance.now()` rather than the device
+// clock, which can be corrected in between.
+let flowReadAt = performance.now();
+// The server's time when the timer was read (`StartTime + Duration`). Every
+// "now" below is the server's, estimated from it, because the timer's start is
+// a server instant: a device clock running a day fast would otherwise flag a
+// timer started a minute ago as forgotten (REC-2), and one running slow would
+// hold the reminder back. Re-anchored on every read: the poll, and a tab
+// becoming visible again, which also covers a sleep `performance.now()` may
+// not have counted.
+let serverAnchor: number | null = null;
+watch(flow, (view) => {
+    flowReadAt = performance.now();
+    serverAnchor = view?.StartTime != null && view.Duration != null ? view.StartTime + view.Duration : null;
+}, { immediate: true });
+/** The server's time now, in whole seconds; the device's while no timer has been read. */
+function clockNow(): number {
+    return Math.floor(serverAnchor == null ? Date.now() / 1000 : serverAnchor + (performance.now() - flowReadAt) / 1000);
+}
+const now = ref(clockNow());
 const open = ref(false);
 const pending = ref(false);
 const error = ref("");
@@ -97,7 +117,7 @@ function recordActivity() {
     // whether the timer is overdue can't be told.
     // One clock reading decides both whether the reminder is due and what is
     // recorded, so input just past the threshold isn't taken for activity.
-    now.value = Math.floor(Date.now() / 1000);
+    now.value = clockNow();
     if (identity.value == null || document.hidden || visible.value) return;
     if (settings.value == null || timezone.value == null) return;
     memory.value[identity.value] = { ...memory.value[identity.value], lastSeen: now.value };
@@ -116,8 +136,8 @@ async function refreshAll() {
         await refreshTimezone();
     }
 }
-useEventListener(() => import.meta.client ? document : undefined, "visibilitychange", () => { if (!document.hidden) { now.value = Math.floor(Date.now() / 1000); refreshAll(); } });
-useIntervalFn(() => { now.value = Math.floor(Date.now() / 1000); }, 1000);
+useEventListener(() => import.meta.client ? document : undefined, "visibilitychange", () => { if (!document.hidden) { now.value = clockNow(); refreshAll(); } });
+useIntervalFn(() => { now.value = clockNow(); }, 1000);
 // This fetch has its own Nuxt key. Follow changes made by iOS/another tab,
 // even when the page stays visible and nobody opens a timer dialog here.
 useIntervalFn(() => { if (!document.hidden && !open.value) refreshAll(); }, 30000);
@@ -126,12 +146,6 @@ function keepGoing() {
     if (flow.value?.StartTime == null || identity.value == null) return;
     memory.value[identity.value] = { lastSeen: now.value, snoozedUntil: nextReminder(flow.value.StartTime, now.value, hours.value) };
 }
-// When the timer was last read, to estimate the server's clock from the
-// `Duration` it reported then. `performance.now()` rather than the device
-// clock, which can be corrected in between.
-let flowReadAt = performance.now();
-watch(flow, () => { flowReadAt = performance.now(); });
-
 /** The suggested end for `view`, capped at the server's time as of `readAt`. */
 function suggestEnd(view: CurrentFlowView & { StartTime: number }, readAt: number) {
     const suggestion = suggestedStop(view.StartTime, now.value, hours.value, (identity.value == null ? undefined : memory.value[identity.value])?.lastSeen);

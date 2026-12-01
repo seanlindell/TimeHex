@@ -1,0 +1,115 @@
+/**
+ * The header's timer controls act on the timer they show, and say so when the
+ * server refuses (FE-2, FE-3). Each test changes the timer through the API, as
+ * another device would, inside the header's 30-second refresh window.
+ */
+import { expect, test } from "./support/fixtures";
+import type { CurrentFlowView } from "../shared/types/view/CurrentFlowView";
+
+test.describe("timer controls on a timer changed elsewhere", () => {
+	test("FE-2: a split the server refuses is reported, not closed silently", async ({ page, nav, api }) => {
+		const first = await api.createBucket();
+		const second = await api.createBucket();
+		const now = Math.floor(Date.now() / 1000);
+		await api.startFlow({ bucketId: first.Id, startTime: now - 2 * 3600 });
+
+		await nav.open("/dashboard");
+		await page.getByRole("button", { name: "More timer actions" }).click();
+		await page.getByRole("menuitem", { name: "Split timer…" }).click();
+		const dialog = page.getByRole("dialog", { name: "Split timer" });
+		await expect(dialog).toBeVisible();
+
+		// Meanwhile, on the phone, the user switched to another bucket a minute ago.
+		await api.startFlow({ bucketId: second.Id, startTime: now - 60 });
+
+		// "15m ago" is before the new timer started, so the server refuses the split.
+		await dialog.getByRole("button", { name: "15m ago" }).click();
+		const answer = page.waitForResponse((response) => response.url().endsWith("/api/flow/split"));
+		await dialog.getByRole("button", { name: "Split" }).click();
+		expect(((await (await answer).json()) as { Success: boolean }).Success, "the server refused the split").toBe(false);
+
+		await expect(page.getByText(/couldn't split timer/i).or(dialog.getByRole("alert"))).toBeVisible();
+		await api.discardFlow(second.Id);
+	});
+
+	test("FE-3: Stop in a tab showing an older timer does not stop the timer started elsewhere", async ({ page, nav, api }) => {
+		const first = await api.createBucket();
+		const second = await api.createBucket();
+		const now = Math.floor(Date.now() / 1000);
+		await api.startFlow({ bucketId: first.Id, startTime: now - 2 * 3600 });
+
+		await nav.open("/dashboard");
+		await expect(page.getByText(first.Code, { exact: true })).toBeVisible();
+
+		// Within the header's 30-second refresh, a switch happens on another device.
+		await api.startFlow({ bucketId: second.Id, startTime: now - 120 });
+
+		// The tab still shows the first timer; its Stop is meant for that one.
+		const answer = page.waitForResponse((response) => response.url().endsWith("/api/flow/stop"));
+		await page.getByRole("button", { name: "Stop timer" }).click();
+		await answer;
+
+		const current = (await (await page.request.get("/api/flow/current")).json()) as CurrentFlowView;
+		expect(current.IsRunning, "the timer started on the other device should still be running").toBe(true);
+		expect(current.TimeBucketId).toBe(second.Id);
+		// The refusal is reported, and the header catches up with what is running.
+		await expect(page.getByText(/couldn't stop timer/i)).toBeVisible();
+		await expect(page.getByText(second.Code, { exact: true })).toBeVisible();
+		await api.discardFlow(second.Id);
+	});
+
+	test("FE-3: Switch in a tab showing an older timer keeps the dialog and banks nothing unseen", async ({ page, nav, api }) => {
+		const first = await api.createBucket();
+		const second = await api.createBucket();
+		const third = await api.createBucket();
+		const now = Math.floor(Date.now() / 1000);
+		await api.startFlow({ bucketId: first.Id, startTime: now - 2 * 3600 });
+
+		await nav.open("/dashboard");
+		await expect(page.getByText(first.Code, { exact: true })).toBeVisible();
+		await page.getByRole("button", { name: "Switch bucket" }).click();
+		const dialog = page.getByRole("dialog", { name: "Switch bucket" });
+		await expect(dialog).toBeVisible();
+
+		await api.startFlow({ bucketId: second.Id, startTime: now - 60 });
+
+		const answer = page.waitForResponse((response) => response.url().endsWith("/api/flow/new"));
+		await page.getByPlaceholder("Search Buckets").fill(third.Code);
+		await page.keyboard.press("Enter");
+		expect(((await (await answer).json()) as { Success: boolean }).Success, "the server refused the switch").toBe(false);
+
+		const current = (await (await page.request.get("/api/flow/current")).json()) as CurrentFlowView;
+		expect(current.TimeBucketId).toBe(second.Id);
+		await expect(page.getByText(/couldn't switch timer/i)).toBeVisible();
+		// Still open, now for the timer that is running, to try again.
+		await expect(dialog).toBeVisible();
+		await page.keyboard.press("Escape");
+		await api.discardFlow(second.Id);
+	});
+
+	test("FE-3: Adjust saved for a timer that has since switched leaves the new timer alone", async ({ page, nav, api }) => {
+		const first = await api.createBucket();
+		const second = await api.createBucket();
+		const now = Math.floor(Date.now() / 1000);
+		await api.startFlow({ bucketId: first.Id, startTime: now - 2 * 3600, description: "First" });
+
+		await nav.open("/dashboard");
+		await page.getByRole("button", { name: "More timer actions" }).click();
+		await page.getByRole("menuitem", { name: "Adjust timer…" }).click();
+		const dialog = page.getByRole("dialog", { name: "Adjust timer" });
+		await expect(dialog).toBeVisible();
+
+		await api.startFlow({ bucketId: second.Id, startTime: now - 60, description: "Second" });
+
+		await dialog.getByLabel("Description").fill("Meant for the first timer");
+		const answer = page.waitForResponse((response) => response.url().endsWith("/api/flow/replace"));
+		await dialog.getByRole("button", { name: "Save" }).click();
+		expect(((await (await answer).json()) as { Success: boolean }).Success, "the server refused the adjustment").toBe(false);
+
+		const current = (await (await page.request.get("/api/flow/current")).json()) as CurrentFlowView;
+		expect(current.TimeBucketId).toBe(second.Id);
+		expect(current.Description).toBe("Second");
+		await expect(page.getByText(/couldn't update timer/i)).toBeVisible();
+		await api.discardFlow(second.Id);
+	});
+});

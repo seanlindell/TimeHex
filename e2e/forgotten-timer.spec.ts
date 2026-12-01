@@ -2,6 +2,21 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "./support/fixtures";
 import type { CurrentFlowView } from "../shared/types/view/CurrentFlowView";
 
+test("a fast device clock does not flag a newly started timer as forgotten", async ({ page, nav, api, request }) => {
+    const bucket = await api.createBucket();
+    const response = await request.post("/api/flow/new", { data: { timeBucketId: bucket.Id } });
+    expect((await response.json()).Success).toBe(true);
+    try {
+        const current = await (await request.get("/api/flow/current")).json() as CurrentFlowView;
+        expect(current.Duration).toBeLessThan(60);
+        await page.clock.setFixedTime(new Date(Date.now() + 26 * 3600 * 1000));
+        await nav.open("/dashboard");
+        await expect(page.getByRole("region", { name: "Timer reminder" })).toBeHidden();
+    } finally {
+        expect((await (await request.post("/api/flow/stop")).json()).Success).toBe(true);
+    }
+});
+
 test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @mobile", async ({ page, nav, api, request, account }) => {
     const bucket = await api.createBucket();
     const tag = await api.createTag();

@@ -32,6 +32,7 @@ import { isFlowStartAllowed } from "~~/shared/utils/entryBounds";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import type { ShownTimer } from "~/composables/useTimerRefusal";
 import { sameIdSet } from "~~/shared/utils/sameIdSet";
 
 /**
@@ -49,19 +50,25 @@ const emit = defineEmits<{ saved: [] }>();
 
 const open = defineModel<boolean>("open", { required: true });
 
-const { run, notifyError } = useApi();
+const { run } = useApi();
+const reportRefusal = useTimerRefusal();
 
 const bucketId = ref<number | undefined>(undefined);
 const description = ref("");
 const tagIds = ref<number[]>([]);
 const startTime = ref(0);
 const pending = ref(false);
+// The timer the dialog was opened for. Its id goes with the save
+// (`expectedFlowId`), so an edit made for it is refused once it has stopped,
+// switched or split, rather than written onto the timer running now.
+const opened = ref<ShownTimer>(null);
 
 // Seed from the flow each time the modal opens, so a cancelled edit never
 // leaks into the next one.
 watch(open, (isOpen) => {
 	if (!isOpen) return;
 
+	opened.value = { Id: props.flow.Id, StartTime: props.flow.StartTime };
 	bucketId.value = props.flow.TimeBucketId ?? undefined;
 	description.value = props.flow.Description ?? "";
 	tagIds.value = [...props.flow.Tags];
@@ -93,6 +100,7 @@ const tagsChanged = computed(() => !sameIdSet(props.flow.Tags, tagIds.value));
 async function save() {
 	if (!canSave.value || pending.value) return;
 
+	const shown = opened.value;
 	const result = await run(() => $fetch<IActionResult<null>>("/api/flow/replace", {
 		method: "POST",
 		body: {
@@ -102,6 +110,7 @@ async function save() {
 			// The whole set when it changed (an emptied field clears the tags);
 			// omitted when unchanged, so the server does not rewrite the rows.
 			...(tagsChanged.value ? { newTags: tagIds.value } : {}),
+			...(shown?.Id != null ? { expectedFlowId: shown.Id } : {}),
 		},
 	}), { pending, errorTitle: "Couldn't update timer" });
 
@@ -109,8 +118,9 @@ async function save() {
 
 	if (!result.Success) {
 		// A rejected save is an HTTP 200, so surface the reason here — this is
-		// how a client learns the server refused (e.g. an unowned tag).
-		notifyError(result.Message || "Please try again.", "Couldn't update timer");
+		// how a client learns the server refused (e.g. an unowned tag). The
+		// draft stays, unless the timer it was made for has gone.
+		if (await reportRefusal(shown, "Couldn't update timer", result.Message)) open.value = false;
 		return;
 	}
 
