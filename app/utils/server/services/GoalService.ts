@@ -26,6 +26,7 @@ import type { CatalogIdentity, GoalRangeInput } from "~~/shared/utils/catalogVal
 import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
+import { entryFillTypeOf, ownedEntries } from "./entryOwnership";
 
 /** A goal write after validation: normalized, typed, and safe to store. */
 type ValidatedGoalInput = CatalogIdentity & {
@@ -148,7 +149,13 @@ export class GoalService implements IGoalService {
         // after the start of today, so an entry logged against a future date
         // was counted towards today's progress and stayed there until the day
         // caught up with it.
-        const userTimeEntries = await this.entryRepository.getEntriesByEndTimeRange(userId, dayStart, nextDayStart);
+        // The entries today owns under the account's "Entry Day Ownership"
+        // setting, as every report files them (`entryOwnership.ts`).
+        const userTimeEntries: { start_time: number; end_time: number; time_bucket_id: number | null }[] = ownedEntries(
+            await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
+            { start: dayStart, end: nextDayStart },
+            entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId)),
+        );
 
         const timeFlow = await this.flowRepository.getCurrentFlow(userId);
 
@@ -161,12 +168,9 @@ export class GoalService implements IGoalService {
 
             if (flowEnd > flowStart) {
                 userTimeEntries.push({
-                    id: 0,
                     start_time: flowStart,
                     end_time: flowEnd,
                     time_bucket_id: timeFlow.time_bucket_id,
-                    description: timeFlow.description,
-                    user_id: userId,
                 });
             }
         }

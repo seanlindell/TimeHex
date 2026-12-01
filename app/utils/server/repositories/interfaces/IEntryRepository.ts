@@ -34,38 +34,39 @@ export interface IEntryRepository {
     getEntryByIdUnscoped(entryId: number): Promise<Entry | null>;
 
     /**
-     * Entries whose `end_time` falls in the half-open range
-     * `[startTime, endTime)`. Both bounds matter: goal progress used an
-     * unbounded "after" query, so an entry logged for a future date counted
-     * towards today.
+     * Entries overlapping `[startTime, endTime)`: `end_time > startTime` and
+     * `start_time < endTime`. A superset of what any "Entry Day Ownership"
+     * mode files under the range (`services/entryOwnership.ts`).
      */
-    getEntriesByEndTimeRange(userId: number, startTime: number, endTime: number): Promise<Entry[]>;
-
-    getEntriesWithBucketByEndTimeRange(
-        userId: number,
-        startTime: number,
-        endTime: number,
-        minDuration: number,
-    ): Promise<EntryWithBucket[]>;
-
     getEntriesWithBucketOverlappingRange(
         userId: number,
         startTime: number,
         endTime: number,
     ): Promise<EntryWithBucket[]>;
 
-    getEntriesWithBucketEndingBetween(userId: number, rangeStart: number, rangeEnd: number): Promise<EntryWithBucket[]>;
-
-    /** Entries starting in the half-open range `[rangeStart, rangeEnd)`. */
-    getEntriesWithBucketStartingBetween(userId: number, rangeStart: number, rangeEnd: number): Promise<EntryWithBucket[]>;
-
     searchEntriesWithBucket(userId: number, filters: EntrySearchFilters): Promise<EntryWithBucket[]>;
 
-    getBucketTotalsByEndTimeRange(
+    /**
+     * Per-bucket seconds of the entries lying wholly inside `[rangeStart,
+     * rangeEnd]` (`start_time >= rangeStart` and `end_time <= rangeEnd`),
+     * which every ownership mode files under the range in full.
+     */
+    getBucketTotalsWithinRange(
         userId: number,
-        startTimestamp: number,
-        endTimestamp: number,
+        rangeStart: number,
+        rangeEnd: number,
     ): Promise<bucketTotalType[]>;
+
+    /**
+     * Entries overlapping `[rangeStart, rangeEnd)` that are not wholly inside
+     * it: the complement of `getBucketTotalsWithinRange` among the overlapping
+     * ones, whose share depends on the ownership mode.
+     */
+    getEntriesWithBucketCrossingRange(
+        userId: number,
+        rangeStart: number,
+        rangeEnd: number,
+    ): Promise<EntryWithBucket[]>;
 
     createEntry(entry: Omit<Entry, "id">): Promise<number>;
 
@@ -87,8 +88,11 @@ export interface IEntryRepository {
 
     deleteEntriesByUserId(userId: number): Promise<boolean>;
 
-    /** The earliest `end_time` the user has ever logged, or null when they have no entries. */
-    getFirstEntryEndTime(userId: number): Promise<number | null>;
+    /**
+     * The earliest `start_time` and the earliest `end_time` the user has ever
+     * logged (possibly of different entries), or null when they have no entries.
+     */
+    getFirstEntryTimes(userId: number): Promise<{ start: number; end: number } | null>;
 
     countEntriesByBucketId(bucketId: number, userId: number): Promise<number>;
 

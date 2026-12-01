@@ -584,7 +584,7 @@ describe("EntryService", () => {
 			expect(await entryRepository.getEntryByIdUnscoped(originalId)).toBeNull();
 			expect(await countRows(sql`SELECT COUNT(*) AS count FROM entry_tags WHERE entry_id = ${originalId}`)).toBe(0);
 
-			const halves = await entryRepository.getEntriesWithBucketByEndTimeRange(user.id, 1_699_000_000, 1_701_000_000, 0);
+			const halves = await entryRepository.getEntriesWithBucketOverlappingRange(user.id, 1_699_000_000, 1_701_000_000);
 
 			expect(halves).toHaveLength(2);
 			expect(halves[0]!.start_time).toBe(1_700_000_000);

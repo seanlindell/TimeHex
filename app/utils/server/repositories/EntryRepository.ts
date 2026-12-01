@@ -6,22 +6,10 @@ import type { Entry } from "~~/shared/types/repository/Entry";
 import type { bucketTotalType } from "~~/shared/types/bucketTotal.interface";
 
 /**
- * How a day owns an entry, applied by every read below.
- *
- * A day is `[dayStart, nextDayStart)` in the account timezone (see
- * `singleDayTimeStamps`), and midnight belongs to the day it opens. So:
- *
- * - **By end time** — `(rangeStart, rangeEnd]`. An entry is owned by the day it
- *   finished in, and one finishing exactly at midnight finished in the day that
- *   just closed. The upper bound has to be inclusive for that: with `<` on both
- *   sides an entry ending exactly on a boundary fell into neither day, and one
- *   ending at 23:59:59 was dropped from its own day once the bound was the
- *   floored `endOf("day")`.
- * - **By start time** — `[rangeStart, rangeEnd)`. An entry starting exactly at
- *   midnight is owned by the day that opens then.
- *
- * Either way consecutive days tile the timeline: every entry lands in exactly
- * one of them, and none is counted twice.
+ * Which day owns an entry is the account's "Entry Day Ownership" setting, and
+ * `app/utils/server/services/entryOwnership.ts` is the one place that applies
+ * it. The reads below hand it candidates: every entry overlapping a range is a
+ * superset of what any mode files under that range.
  */
 const entryWithBucketColumns = {
     id: timeEntries.id,
@@ -59,40 +47,6 @@ export class EntryRepository implements IEntryRepository {
         return entry.length > 0 ? entry[0]! : null;
     }
 
-    async getEntriesByEndTimeRange(userId: number, startTime: number, endTime: number): Promise<Entry[]> {
-        return await getDb()
-            .select()
-            .from(timeEntries)
-            .where(
-                and(
-                    eq(timeEntries.user_id, userId),
-                    gt(timeEntries.end_time, startTime),
-                    lte(timeEntries.end_time, endTime),
-                ),
-            );
-    }
-
-    async getEntriesWithBucketByEndTimeRange(
-        userId: number,
-        startTime: number,
-        endTime: number,
-        minDuration: number,
-    ): Promise<EntryWithBucket[]> {
-        return await getDb()
-            .select(entryWithBucketColumns)
-            .from(timeEntries)
-            .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
-            .where(
-                and(
-                    eq(timeEntries.user_id, userId),
-                    gt(timeEntries.end_time, startTime),
-                    lte(timeEntries.end_time, endTime),
-                    gt(sql`${timeEntries.end_time} - ${timeEntries.start_time}`, minDuration),
-                ),
-            )
-            .orderBy(asc(timeEntries.start_time));
-    }
-
     async getEntriesWithBucketOverlappingRange(
         userId: number,
         startTime: number,
@@ -107,39 +61,6 @@ export class EntryRepository implements IEntryRepository {
                     eq(timeEntries.user_id, userId),
                     gt(timeEntries.end_time, startTime),
                     lt(timeEntries.start_time, endTime),
-                ),
-            )
-            .orderBy(asc(timeEntries.start_time));
-    }
-
-    async getEntriesWithBucketEndingBetween(userId: number, rangeStart: number, rangeEnd: number): Promise<EntryWithBucket[]> {
-        return await getDb()
-            .select(entryWithBucketColumns)
-            .from(timeEntries)
-            .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
-            .where(
-                and(
-                    eq(timeEntries.user_id, userId),
-                    gt(timeEntries.end_time, rangeStart),
-                    lte(timeEntries.end_time, rangeEnd),
-                ),
-            )
-            .orderBy(asc(timeEntries.start_time));
-    }
-
-    async getEntriesWithBucketStartingBetween(userId: number, rangeStart: number, rangeEnd: number): Promise<EntryWithBucket[]> {
-        return await getDb()
-            .select(entryWithBucketColumns)
-            .from(timeEntries)
-            .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
-            .where(
-                and(
-                    eq(timeEntries.user_id, userId),
-                    // Inclusive: an entry starting at the first instant of the
-                    // day is that day's. The upper bound is the next day's
-                    // first instant, so it stays exclusive.
-                    gte(timeEntries.start_time, rangeStart),
-                    lt(timeEntries.start_time, rangeEnd),
                 ),
             )
             .orderBy(asc(timeEntries.start_time));
@@ -194,10 +115,10 @@ export class EntryRepository implements IEntryRepository {
             .orderBy(asc(timeEntries.start_time));
     }
 
-    async getBucketTotalsByEndTimeRange(
+    async getBucketTotalsWithinRange(
         userId: number,
-        startTimestamp: number,
-        endTimestamp: number,
+        rangeStart: number,
+        rangeEnd: number,
     ): Promise<bucketTotalType[]> {
         const totals = await getDb()
             .select({
@@ -212,8 +133,8 @@ export class EntryRepository implements IEntryRepository {
             .where(
                 and(
                     eq(timeEntries.user_id, userId),
-                    gt(timeEntries.end_time, startTimestamp),
-                    lte(timeEntries.end_time, endTimestamp),
+                    gte(timeEntries.start_time, rangeStart),
+                    lte(timeEntries.end_time, rangeEnd),
                 ),
             )
             .groupBy(timeEntries.time_bucket_id, timeBuckets.name, timeBuckets.code, timeBuckets.color)
@@ -222,8 +143,28 @@ export class EntryRepository implements IEntryRepository {
         // SUM() over a bigint is itself a bigint, which the driver hands back as
         // a string. `bucketTotalType.totalDuration` is a number and the value
         // goes out over the API as one (`BucketTotalView.TotalDuration`), so the
-        // conversion belongs here — same reason `getFirstEntryEndTime` does it.
+        // conversion belongs here — same reason `getFirstEntryTimes` does it.
         return totals.map((total) => ({ ...total, totalDuration: Number(total.totalDuration) }));
+    }
+
+    async getEntriesWithBucketCrossingRange(
+        userId: number,
+        rangeStart: number,
+        rangeEnd: number,
+    ): Promise<EntryWithBucket[]> {
+        return await getDb()
+            .select(entryWithBucketColumns)
+            .from(timeEntries)
+            .leftJoin(timeBuckets, eq(timeEntries.time_bucket_id, timeBuckets.id))
+            .where(
+                and(
+                    eq(timeEntries.user_id, userId),
+                    gt(timeEntries.end_time, rangeStart),
+                    lt(timeEntries.start_time, rangeEnd),
+                    or(lt(timeEntries.start_time, rangeStart), gt(timeEntries.end_time, rangeEnd)),
+                ),
+            )
+            .orderBy(asc(timeEntries.start_time));
     }
 
     async createEntry(entry: Omit<Entry, "id">): Promise<number> {
@@ -281,15 +222,16 @@ export class EntryRepository implements IEntryRepository {
         return true;
     }
 
-    async getFirstEntryEndTime(userId: number): Promise<number | null> {
+    async getFirstEntryTimes(userId: number): Promise<{ start: number; end: number } | null> {
         const result = await getDb()
-            .select({ value: min(timeEntries.end_time) })
+            .select({ start: min(timeEntries.start_time), end: min(timeEntries.end_time) })
             .from(timeEntries)
             .where(eq(timeEntries.user_id, userId));
 
-        const firstEndTime = result[0]?.value;
+        const first = result[0];
 
-        return firstEndTime == null ? null : Number(firstEndTime);
+        // MIN() of a bigint comes back from the driver as a string.
+        return first?.start == null || first.end == null ? null : { start: Number(first.start), end: Number(first.end) };
     }
 
     async countEntriesByBucketId(bucketId: number, userId: number): Promise<number> {

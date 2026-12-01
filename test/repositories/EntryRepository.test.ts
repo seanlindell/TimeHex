@@ -4,14 +4,14 @@ import type { SQL } from "drizzle-orm";
 
 /**
  * Repository queries are normally exercised through the service tests, which
- * mock the repository away. `getFirstEntryEndTime` needs its own coverage for
+ * mock the repository away. `getFirstEntryTimes` needs its own coverage for
  * two reasons the service tests cannot reach: it must be scoped to the user
  * (an unscoped MIN would leak one account's history into another's calendar),
  * and `MIN()` over a bigint column comes back from the driver as a string, so
  * the coercion is what keeps callers from comparing a number to "1700000000".
  */
 let capturedWhere: SQL | undefined;
-let rows: { value: unknown }[] = [];
+let rows: { start: unknown; end: unknown }[] = [];
 
 vi.mock("~~/shared/db", () => ({
 	getDb: () => ({
@@ -44,25 +44,25 @@ describe("EntryRepository", () => {
 		repository = new EntryRepository();
 	});
 
-	describe("getFirstEntryEndTime", () => {
+	describe("getFirstEntryTimes", () => {
 		it("scopes the aggregate to the user", async () => {
-			rows = [{ value: null }];
+			rows = [{ start: null, end: null }];
 
-			await repository.getFirstEntryEndTime(7);
+			await repository.getFirstEntryTimes(7);
 
 			expect(capturedSql()).toContain(`"user_id" = `);
 		});
 
 		it("coerces the driver's bigint string into a number", async () => {
-			rows = [{ value: "1700000000" }];
+			rows = [{ start: "1699990000", end: "1700000000" }];
 
-			expect(await repository.getFirstEntryEndTime(7)).toBe(1_700_000_000);
+			expect(await repository.getFirstEntryTimes(7)).toEqual({ start: 1_699_990_000, end: 1_700_000_000 });
 		});
 
 		it("returns null for an account that has never logged an entry", async () => {
-			rows = [{ value: null }];
+			rows = [{ start: null, end: null }];
 
-			expect(await repository.getFirstEntryEndTime(7)).toBeNull();
+			expect(await repository.getFirstEntryTimes(7)).toBeNull();
 		});
 	});
 });

@@ -56,16 +56,16 @@ describe("PercentageService", () => {
 		});
 
 		it("returns 0 with no goals", async () => {
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([]);
 
-			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, false);
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 1000, false);
 
 			expect(result).toEqual({ totalPercentage: 0, goalStatuses: [] });
 		});
 
 		it("gives full credit for a complete goal and partial credit for an under-target goal (75%)", async () => {
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 100 }),
 				buildEntryWithBucket({ id: 2, time_bucket_id: 20, start_time: 0, end_time: 50 }),
 			]);
@@ -74,7 +74,7 @@ describe("PercentageService", () => {
 				buildFullTimeGoal({ id: 2, weight: "1", bucketIds: [20], ranges: [{ minimum: 100, maximum: 200, time_type: "all_days" }] }),
 			]);
 
-			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, false);
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 1000, false);
 
 			// Goal 1: complete → +1 weight. Goal 2: 50/100 of the way → +0.5 weight. Denominator = 2.
 			expect(result.totalPercentage).toBe(75);
@@ -85,7 +85,7 @@ describe("PercentageService", () => {
 		});
 
 		it("penalises an over-target goal so it cancels a complete goal (0%)", async () => {
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 50 }),
 				buildEntryWithBucket({ id: 2, time_bucket_id: 20, start_time: 0, end_time: 200 }),
 			]);
@@ -94,7 +94,7 @@ describe("PercentageService", () => {
 				buildFullTimeGoal({ id: 2, weight: "1", bucketIds: [20], ranges: [{ minimum: 0, maximum: 100, time_type: "all_days" }] }),
 			]);
 
-			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, false);
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 1000, false);
 
 			// Goal 1: complete → +1. Goal 2: over by 100 of a 100 max → -1. (1 - 1) / 2 = 0.
 			expect(result.totalPercentage).toBe(0);
@@ -102,14 +102,14 @@ describe("PercentageService", () => {
 		});
 
 		it("marks an incomplete goal as failed when markIncompleteAsFail is set", async () => {
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 50 }),
 			]);
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
 				buildFullTimeGoal({ id: 1, weight: "1", bucketIds: [10], ranges: [{ minimum: 100, maximum: 200, time_type: "all_days" }] }),
 			]);
 
-			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, true);
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 1000, true);
 
 			expect(result.goalStatuses[0]!.status).toBe("fail");
 			expect(result.goalStatuses[0]!.complete).toBe(false);
@@ -124,14 +124,14 @@ describe("PercentageService", () => {
 		});
 
 		it("returns 0 with no goals", async () => {
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([]);
 
-			expect((await service.calculateDayPercentageFromRange(7, date, 0, 100, false)).totalPercentage).toBe(0);
+			expect((await service.calculateDayPercentageFromRange(7, date, 0, 1000, false)).totalPercentage).toBe(0);
 		});
 
 		it("credits completed minutes and the partial progress of an incomplete goal (75%)", async () => {
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 150 }),
 				buildEntryWithBucket({ id: 2, time_bucket_id: 20, start_time: 0, end_time: 50 }),
 			]);
@@ -140,14 +140,14 @@ describe("PercentageService", () => {
 				buildFullTimeGoal({ id: 2, weight: "1", bucketIds: [20], ranges: [{ minimum: 100, maximum: 200, time_type: "all_days" }] }),
 			]);
 
-			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, false);
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 1000, false);
 
 			// minimum target = 100 + 100 = 200. Goal 1 complete → +100, Goal 2 incomplete → +50. 150/200 = 75%.
 			expect(result.totalPercentage).toBe(75);
 		});
 
 		it("subtracts the overage of an over-target goal (0%)", async () => {
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 100 }),
 				buildEntryWithBucket({ id: 2, time_bucket_id: 20, start_time: 0, end_time: 300 }),
 			]);
@@ -156,7 +156,7 @@ describe("PercentageService", () => {
 				buildFullTimeGoal({ id: 2, weight: "1", bucketIds: [20], ranges: [{ minimum: 100, maximum: 200, time_type: "all_days" }] }),
 			]);
 
-			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, false);
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 1000, false);
 
 			// minimum target = 200. Goal 1 complete → +100, Goal 2 over by 100 → -100. 0/200 = 0%.
 			expect(result.totalPercentage).toBe(0);
@@ -166,7 +166,7 @@ describe("PercentageService", () => {
 	describe("calculateDayPercentageFromRange — no calculation type configured", () => {
 		it("returns zero and an empty breakdown", async () => {
 			const date = DateTime.fromObject({ year: 2026, month: 6, day: 10 }, { zone: ZONE });
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 150 }),
 			]);
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
@@ -174,7 +174,7 @@ describe("PercentageService", () => {
 			]);
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith(undefined));
 
-			expect(await service.calculateDayPercentageFromRange(7, date, 0, 100, false)).toEqual({
+			expect(await service.calculateDayPercentageFromRange(7, date, 0, 1000, false)).toEqual({
 				totalPercentage: 0,
 				goalStatuses: [],
 			});
@@ -184,7 +184,7 @@ describe("PercentageService", () => {
 	describe("calculateDayPercentageFromRange — day-type range selection", () => {
 		beforeEach(() => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith("weight_per_goal"));
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 150 }),
 			]);
 		});
@@ -203,7 +203,7 @@ describe("PercentageService", () => {
 				}),
 			]);
 
-			const result = await service.calculateDayPercentageFromRange(7, saturday, 0, 100, false);
+			const result = await service.calculateDayPercentageFromRange(7, saturday, 0, 1000, false);
 
 			// 150 fits the weekend window [100,200] → complete; it would be "over" the weekday window.
 			expect(result.goalStatuses[0]!.min).toBe(100);
@@ -222,7 +222,7 @@ describe("PercentageService", () => {
 				buildFullTimeGoal({ id: 1, weight: "1", bucketIds: [10], ranges }),
 			]);
 
-			const result = await service.calculateDayPercentageFromRange(7, saturday, 0, 100, false);
+			const result = await service.calculateDayPercentageFromRange(7, saturday, 0, 1000, false);
 
 			expect(result.goalStatuses[0]!.min).toBe(100);
 			expect(result.goalStatuses[0]!.max).toBe(200);
@@ -235,7 +235,7 @@ describe("PercentageService", () => {
 
 		beforeEach(() => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith("weight_per_goal"));
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 50 }),
 			]);
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
@@ -250,7 +250,7 @@ describe("PercentageService", () => {
 				buildGoalOverride({ id: 9, time_goal_id: 1, date: "2026-06-10", minimum: 0, maximum: 60, reason: "Sick day" }),
 			]);
 
-			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, false);
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 1000, false);
 
 			expect(goalOverrideRepository.getOverridesByGoalIdsAndDate).toHaveBeenCalledWith([1], "2026-06-10");
 			expect(result.goalStatuses[0]).toMatchObject({
@@ -269,7 +269,7 @@ describe("PercentageService", () => {
 				buildGoalOverride({ id: 9, time_goal_id: 1, minimum: null, maximum: null }),
 			]);
 
-			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, false);
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 1000, false);
 
 			expect(result.goalStatuses[0]).toMatchObject({ min: null, max: null, status: "complete" });
 		});
@@ -279,7 +279,7 @@ describe("PercentageService", () => {
 				buildGoalOverride({ id: 9, time_goal_id: 999, minimum: 0, maximum: 60 }),
 			]);
 
-			const result = await service.calculateDayPercentageFromRange(7, date, 0, 100, false);
+			const result = await service.calculateDayPercentageFromRange(7, date, 0, 1000, false);
 
 			expect(result.goalStatuses[0]).toMatchObject({
 				min: 100,
@@ -296,7 +296,7 @@ describe("PercentageService", () => {
 
 		beforeEach(() => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith("weight_per_goal"));
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 		});
 
 		it("flags a goal whose active period starts within the day", async () => {
@@ -366,8 +366,10 @@ describe("PercentageService", () => {
 		it("returns the current day's goal breakdown, leaving incomplete goals unfailed", async () => {
 			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith("weight_per_goal"));
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
-				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 50 }),
+			// 09:00 to 09:00:50 today in New York (system time is 13:00 there).
+			const nine = DateTime.fromObject({ year: 2026, month: 6, day: 13, hour: 9 }, { zone: ZONE }).toSeconds();
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: nine, end_time: nine + 50 }),
 			]);
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
 				buildFullTimeGoal({ id: 1, weight: "1", bucketIds: [10], ranges: [{ minimum: 100, maximum: 200, time_type: "all_days" }] }),
@@ -399,7 +401,7 @@ describe("PercentageService", () => {
 		});
 
 		it("samples from the start of the day to now, one point per minute", async () => {
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([]);
 
 			const series = await service.getTodayGoalCompletionSeries(7);
@@ -413,7 +415,7 @@ describe("PercentageService", () => {
 
 		it("grows the completion line linearly across a contributing entry's span", async () => {
 			// One goal (min 1h, max 2h) fed by a single 08:00–12:00 entry.
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: at(8), end_time: at(12) }),
 			]);
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
@@ -429,7 +431,7 @@ describe("PercentageService", () => {
 		});
 
 		it("spikes down the moment a capped goal exceeds its maximum, then trends negative", async () => {
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: at(8), end_time: at(12) }),
 			]);
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
@@ -448,7 +450,7 @@ describe("PercentageService", () => {
 
 		it("folds the currently running flow in as a still-growing entry ending now", async () => {
 			// No logged entries, but a flow on the goal's bucket has been running since 12:00.
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue({
 				id: 1,
 				user_id: 7,

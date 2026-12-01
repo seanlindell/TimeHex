@@ -16,6 +16,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import { editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { entryFillTypeOf, ownedEntries } from "./entryOwnership";
 
 interface EntryServiceDependencies {
   dayCacheService: DayCacheService;
@@ -113,34 +114,20 @@ export class EntryService implements IEntryService {
         const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
         const { dayStart, nextDayStart } = singleDayTimeStamps(DateTime.now().setZone(finalTimeZone), finalTimeZone);
 
-        const fillType = userSettings?.entry_fill_type;
-
         // Bounded at both ends. These queries used to have a lower bound only,
         // so "today" meant every entry from this morning onwards — a manually
         // created future entry showed up in today's list and never left it.
-        const entries = fillType === "start_time"
-            ? await this.entryRepository.getEntriesWithBucketStartingBetween(userId, dayStart, nextDayStart)
-            // `split_time` splits an entry across the days it touches, so it
-            // wants everything *overlapping* today rather than everything that
-            // ended in it — an entry running past midnight still has time that
-            // belongs to today.
-            : fillType === "split_time"
-                ? await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart)
-                : await this.entryRepository.getEntriesWithBucketEndingBetween(userId, dayStart, nextDayStart);
+        // Which entries today owns, and under split_time the part of each
+        // inside it, is the account's "Entry Day Ownership" setting, applied
+        // by the same rule as every report (`entryOwnership.ts`).
+        const entries = ownedEntries(
+            await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
+            { start: dayStart, end: nextDayStart },
+            entryFillTypeOf(userSettings),
+        );
 
         const tagsByEntryId = await this.getTagsByEntryId(entries.map((entry) => entry.id));
         const views = entries.map((entry) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? []));
-
-        if (fillType === "split_time") {
-            // Clamp both edges, so an entry spanning either midnight is
-            // reported as the part that falls inside today. Only the first and
-            // last rows can be out of range, but clamping all of them costs
-            // nothing and can't miss one.
-            for (const view of views) {
-                if (view.StartTime < dayStart) view.StartTime = dayStart;
-                if (view.EndTime > nextDayStart) view.EndTime = nextDayStart;
-            }
-        }
 
         return views;
     }
@@ -168,22 +155,21 @@ export class EntryService implements IEntryService {
             endTime = dayBoundaries.nextDayStart;
         }
 
-        // An empty or reversed range overlaps nothing, though the overlap query
-        // would return what spans its bounds. The query string hands the bounds
-        // over as text, so they are compared as numbers.
-        if (input.overlapping === true && !(Number(startTime) < Number(endTime))) return [];
+        // The query string hands the bounds over as text, so they are taken
+        // as numbers. An empty, reversed or missing range holds nothing,
+        // though the overlap query would return what spans its bounds.
+        const range = { start: Number(startTime), end: Number(endTime) };
+        if (!(range.start < range.end)) return [];
 
-        // The same "longer than" rule both ways.
+        // The same "longer than" rule both ways, on the entry's whole length.
         const minimumDuration = Number(input.minimumDuration ?? 0) || 0;
+        const overlapping = (await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, range.start, range.end))
+            .filter((entry) => entry.end_time - entry.start_time > minimumDuration);
+        // Without `overlapping`, the entries the range owns under the
+        // account's "Entry Day Ownership" setting, as the day views list them.
         const entries = input.overlapping === true
-            ? (await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, startTime, endTime))
-                .filter((entry) => entry.end_time - entry.start_time > minimumDuration)
-            : await this.entryRepository.getEntriesWithBucketByEndTimeRange(
-                userId,
-                startTime,
-                endTime,
-                input.minimumDuration ?? 0,
-            );
+            ? overlapping
+            : ownedEntries(overlapping, range, entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId)));
 
         const tagsByEntryId = await this.getTagsByEntryId(entries.map((entry) => entry.id));
 

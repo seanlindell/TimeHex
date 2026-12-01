@@ -6,6 +6,7 @@ import type { IEntryRepository } from "../repositories/interfaces/IEntryReposito
 import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
+import { entryFillTypeOf, ownedEntries } from "./entryOwnership";
 
 interface CompositeServiceDependencies {
   percentageService: IPercentageService;
@@ -34,7 +35,14 @@ export class CompositeService implements ICompositeService {
 
         const { dayStart, nextDayStart } = singleDayTimeStamps(dt, finalTimeZone);
 
-        const repoEntries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, nextDayStart, 0);
+        // The day's entries under the account's "Entry Day Ownership"
+        // setting; under split_time each is the part inside the day.
+        const fillType = entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId));
+        const repoEntries = ownedEntries(
+            await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
+            { start: dayStart, end: nextDayStart },
+            fillType,
+        );
 
         const entries: dataTimeEntryType[] = repoEntries.map((entry) => ({
             id: entry.id,
