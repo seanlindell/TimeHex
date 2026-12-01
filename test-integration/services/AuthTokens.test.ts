@@ -342,7 +342,8 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 	});
 
 	it("re-checks the OAuth deletion token inside deleteAccount after locking, refusing when invalidated by an email change", async () => {
-		const user = await createUser({ emailVerified: true, password: null });
+		const user = await createUser({ emailVerified: true });
+		await getDb().update(users).set({ password: null }).where(eq(users.id, user.id));
 		const deleteToken = `del-race-${user.id}-${Math.random().toString(16).slice(2)}`;
 		await getDb().insert(accountDeletionTokens).values({
 			user_id: user.id,
@@ -370,7 +371,8 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 	});
 
 	it("keeps an active deletion token intact when deleteAccount aborts before wiping", async () => {
-		const user = await createUser({ emailVerified: true, password: null });
+		const user = await createUser({ emailVerified: true });
+		await getDb().update(users).set({ password: null }).where(eq(users.id, user.id));
 		const validToken = `del-keep-rb-${user.id}-${Math.random().toString(16).slice(2)}`;
 		await getDb().insert(accountDeletionTokens).values({
 			user_id: user.id,
