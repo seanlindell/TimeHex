@@ -66,12 +66,20 @@ export class BucketService implements IBucketService {
         // An entry lying wholly inside the range is the range's in every
         // ownership mode, so those are summed in SQL. Only an entry crossing
         // one of the range's edges depends on the account's "Entry Day
-        // Ownership" setting, and the shared rule decides its share.
-        const totals = await this.entryRepository.getBucketTotalsWithinRange(userId, startTimestamp, endTimestamp);
-        const crossing = await this.entryRepository.getEntriesWithBucketCrossingRange(userId, startTimestamp, endTimestamp);
+        // Ownership" setting, and the shared rule decides its share. The
+        // reads share one snapshot (joining the caller's, when it has one), so
+        // an edit moving an entry between the two cannot count it twice or
+        // drop it.
+        const { totals, crossing, fillType } = await this.transactionManager.runReadOnlySnapshot(async () => {
+            const totals = await this.entryRepository.getBucketTotalsWithinRange(userId, startTimestamp, endTimestamp);
+            const crossing = await this.entryRepository.getEntriesWithBucketCrossingRange(userId, startTimestamp, endTimestamp);
+            const fillType = crossing.length > 0
+                ? entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId))
+                : "end_time";
+            return { totals, crossing, fillType };
+        });
 
         if (crossing.length > 0) {
-            const fillType = entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId));
             const range = { start: startTimestamp, end: endTimestamp };
             const byBucket = new Map(totals.map((total) => [total.time_bucket_id, total]));
             const summedInSql = totals.length;

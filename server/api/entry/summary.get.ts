@@ -44,7 +44,7 @@ defineRouteMeta({
 			{
 				name: "overlapping",
 				in: "query",
-				description: "true: every entry that overlaps the range, including one that started before it or ends after it. Otherwise the entries the range owns under your Entry Day Ownership setting, as the day views list them: `end_time` lists those ending in the range, `start_time` those starting in it, and `split_time` every entry overlapping it with its `StartTime`/`EndTime` clamped to the range.",
+				description: "true: every entry that overlaps the range, including one that started before it or ends after it. Otherwise the entries the range owns under your Entry Day Ownership setting, as the day views list them: `end_time` lists those ending in the range, `start_time` those starting in it, and `split_time` every entry overlapping it, with `OwnedStartTime`/`OwnedEndTime` clamped to the range. `StartTime`/`EndTime` are always the stored times.",
 				schema: {
 					type: "boolean",
 				},

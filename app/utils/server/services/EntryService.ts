@@ -16,7 +16,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import { editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
-import { entryFillTypeOf, ownedEntries } from "./entryOwnership";
+import { entryFillTypeOf, ownedParts } from "./entryOwnership";
 
 interface EntryServiceDependencies {
   dayCacheService: DayCacheService;
@@ -48,11 +48,18 @@ export class EntryService implements IEntryService {
         this.transactionManager = transactionManager;
     }
 
-    private toEntryView(entry: EntryWithBucket, tags: EntryTagView[] = []): EntryView {
+    /**
+     * `owned` is the part of the entry the requested range counts
+     * (`entryOwnership.ownedPart`); the stored times are kept as they are, so
+     * a client that edits from a list never writes a clipped interval back.
+     */
+    private toEntryView(entry: EntryWithBucket, tags: EntryTagView[] = [], owned: { start_time: number; end_time: number } = entry): EntryView {
         return {
             Id: entry.id,
             StartTime: entry.start_time,
             EndTime: entry.end_time,
+            OwnedStartTime: owned.start_time,
+            OwnedEndTime: owned.end_time,
             Description: entry.description,
             TimeBucketId: entry.time_bucket_id,
             TimeBucketName: entry.time_bucket_name,
@@ -120,16 +127,14 @@ export class EntryService implements IEntryService {
         // Which entries today owns, and under split_time the part of each
         // inside it, is the account's "Entry Day Ownership" setting, applied
         // by the same rule as every report (`entryOwnership.ts`).
-        const entries = ownedEntries(
+        const owned = ownedParts(
             await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
             { start: dayStart, end: nextDayStart },
             entryFillTypeOf(userSettings),
         );
 
-        const tagsByEntryId = await this.getTagsByEntryId(entries.map((entry) => entry.id));
-        const views = entries.map((entry) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? []));
-
-        return views;
+        const tagsByEntryId = await this.getTagsByEntryId(owned.map(({ entry }) => entry.id));
+        return owned.map(({ entry, part }) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? [], part));
     }
 
     async getSummaryEntries(userId: number, input: SummaryEntriesInput): Promise<EntryView[]> {
@@ -167,16 +172,16 @@ export class EntryService implements IEntryService {
             .filter((entry) => entry.end_time - entry.start_time > minimumDuration);
         // Without `overlapping`, the entries the range owns under the
         // account's "Entry Day Ownership" setting, as the day views list them.
-        const entries = input.overlapping === true
-            ? overlapping
-            : ownedEntries(overlapping, range, entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId)));
+        const owned = input.overlapping === true
+            ? overlapping.map((entry) => ({ entry, part: entry }))
+            : ownedParts(overlapping, range, entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId)));
 
-        const tagsByEntryId = await this.getTagsByEntryId(entries.map((entry) => entry.id));
+        const tagsByEntryId = await this.getTagsByEntryId(owned.map(({ entry }) => entry.id));
 
         // Real entries only. The running flow is deliberately not appended here: its id is a
         // flow id, and callers treat every Id in this list as an entry id (entry/edit,
         // entry/delete, entry/split). Clients that want to show it fetch flow/current.
-        return entries.map((entry) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? []));
+        return owned.map(({ entry, part }) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? [], part));
     }
 
     async searchEntries(userId: number, filters: EntrySearchInput): Promise<QueryResultView> {

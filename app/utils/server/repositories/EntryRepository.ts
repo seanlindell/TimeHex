@@ -1,6 +1,6 @@
 import { eq, and, or, gt, gte, lt, lte, asc, count, min, ilike, inArray, sql, type SQL } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
-import { timeEntries, timeBuckets, entryTags } from "~~/shared/db/schema";
+import { timeEntries, timeBuckets, entryTags, LONG_ENTRY_SECONDS } from "~~/shared/db/schema";
 import type { IEntryRepository, EntryWithBucket, EntrySearchFilters } from "./interfaces/IEntryRepository";
 import type { Entry } from "~~/shared/types/repository/Entry";
 import type { bucketTotalType } from "~~/shared/types/bucketTotal.interface";
@@ -10,7 +10,29 @@ import type { bucketTotalType } from "~~/shared/types/bucketTotal.interface";
  * `app/utils/server/services/entryOwnership.ts` is the one place that applies
  * it. The reads below hand it candidates: every entry overlapping a range is a
  * superset of what any mode files under that range.
+ *
+ * Every range read is bounded on `(user_id, end_time)` at both ends, so a
+ * report on an old date reads that date's rows rather than all newer history.
+ * An entry no longer than LONG_ENTRY_SECONDS that overlaps `[start, end)`
+ * ends before `end + LONG_ENTRY_SECONDS`; the long ones, which can end
+ * anywhere later, come from their own small partial index.
  */
+
+/** Matches the partial index's predicate exactly, so the planner can use it. */
+const isLongEntry = sql`${timeEntries.end_time} - ${timeEntries.start_time} > ${sql.raw(String(LONG_ENTRY_SECONDS))}`;
+
+/** Entries with an end in `(after, before)` and a start before `startsBefore`, long ones included. */
+function endingBetween(after: number, before: number, startsBefore: number): SQL {
+    return or(
+        and(gt(timeEntries.end_time, after), lt(timeEntries.end_time, before), lt(timeEntries.start_time, startsBefore)),
+        and(isLongEntry, gt(timeEntries.end_time, after), lt(timeEntries.start_time, startsBefore)),
+    )!;
+}
+
+/** `end_time > rangeStart AND start_time < rangeEnd`, written so both indexes bound it. */
+function overlapping(rangeStart: number, rangeEnd: number): SQL {
+    return endingBetween(rangeStart, rangeEnd + LONG_ENTRY_SECONDS, rangeEnd);
+}
 const entryWithBucketColumns = {
     id: timeEntries.id,
     start_time: timeEntries.start_time,
@@ -59,8 +81,7 @@ export class EntryRepository implements IEntryRepository {
             .where(
                 and(
                     eq(timeEntries.user_id, userId),
-                    gt(timeEntries.end_time, startTime),
-                    lt(timeEntries.start_time, endTime),
+                    overlapping(startTime, endTime),
                 ),
             )
             .orderBy(asc(timeEntries.start_time));
@@ -133,8 +154,11 @@ export class EntryRepository implements IEntryRepository {
             .where(
                 and(
                     eq(timeEntries.user_id, userId),
-                    gte(timeEntries.start_time, rangeStart),
+                    // Implied by the start bound, since every entry ends after
+                    // it starts; stated so the end_time index bounds the scan.
+                    gt(timeEntries.end_time, rangeStart),
                     lte(timeEntries.end_time, rangeEnd),
+                    gte(timeEntries.start_time, rangeStart),
                 ),
             )
             .groupBy(timeEntries.time_bucket_id, timeBuckets.name, timeBuckets.code, timeBuckets.color)
@@ -159,9 +183,12 @@ export class EntryRepository implements IEntryRepository {
             .where(
                 and(
                     eq(timeEntries.user_id, userId),
-                    gt(timeEntries.end_time, rangeStart),
-                    lt(timeEntries.start_time, rangeEnd),
-                    or(lt(timeEntries.start_time, rangeStart), gt(timeEntries.end_time, rangeEnd)),
+                    or(
+                        // Crossing the start: began before it and ends after it.
+                        endingBetween(rangeStart, rangeStart + LONG_ENTRY_SECONDS, rangeStart),
+                        // Crossing the end: began before it and ends after it.
+                        endingBetween(rangeEnd, rangeEnd + LONG_ENTRY_SECONDS, rangeEnd),
+                    ),
                 ),
             )
             .orderBy(asc(timeEntries.start_time));
@@ -223,15 +250,25 @@ export class EntryRepository implements IEntryRepository {
     }
 
     async getFirstEntryTimes(userId: number): Promise<{ start: number; end: number } | null> {
-        const result = await getDb()
-            .select({ start: min(timeEntries.start_time), end: min(timeEntries.end_time) })
+        // The earliest end is the first row of the end_time index.
+        const firstEnd = await getDb()
+            .select({ value: min(timeEntries.end_time) })
             .from(timeEntries)
             .where(eq(timeEntries.user_id, userId));
 
-        const first = result[0];
-
         // MIN() of a bigint comes back from the driver as a string.
-        return first?.start == null || first.end == null ? null : { start: Number(first.start), end: Number(first.end) };
+        const end = firstEnd[0]?.value == null ? null : Number(firstEnd[0].value);
+        if (end == null) return null;
+
+        // The entry that starts first ends no later than its start plus its
+        // length, so unless it is long it ends before `end + LONG_ENTRY_SECONDS`
+        // (it starts no later than the first-ending entry, which ends at `end`).
+        const firstStart = await getDb()
+            .select({ value: min(timeEntries.start_time) })
+            .from(timeEntries)
+            .where(and(eq(timeEntries.user_id, userId), or(lt(timeEntries.end_time, end + LONG_ENTRY_SECONDS), isLongEntry)));
+
+        return { start: Number(firstStart[0]!.value), end };
     }
 
     async countEntriesByBucketId(bucketId: number, userId: number): Promise<number> {

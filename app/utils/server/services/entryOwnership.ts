@@ -65,14 +65,23 @@ export function ownedPart<T extends Timed>(entry: T, range: OwnershipRange, fill
     }
 }
 
-/** `ownedPart` over a list, dropping what the range does not own. Keeps the order. */
-export function ownedEntries<T extends Timed>(entries: readonly T[], range: OwnershipRange, fillType: EntryFillType): T[] {
-    const owned: T[] = [];
+/**
+ * `ownedPart` over a list, keeping each owned entry alongside its part and
+ * dropping what the range does not own. Keeps the order. For a list a client
+ * may edit from, which has to show the stored times next to the counted ones.
+ */
+export function ownedParts<T extends Timed>(entries: readonly T[], range: OwnershipRange, fillType: EntryFillType): { entry: T; part: T }[] {
+    const owned: { entry: T; part: T }[] = [];
     for (const entry of entries) {
         const part = ownedPart(entry, range, fillType);
-        if (part != null) owned.push(part);
+        if (part != null) owned.push({ entry, part });
     }
     return owned;
+}
+
+/** The owned parts alone, for totals and scores. */
+export function ownedEntries<T extends Timed>(entries: readonly T[], range: OwnershipRange, fillType: EntryFillType): T[] {
+    return ownedParts(entries, range, fillType).map(({ part }) => part);
 }
 
 /** Seconds of `entry` that `range` owns. */

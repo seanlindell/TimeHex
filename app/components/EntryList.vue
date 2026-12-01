@@ -15,17 +15,17 @@
 
 			<div v-for="entry in entries" :key="entry.Id">
 				<EntryBlock
-					v-if="isNaN(minimumMiniutes) || entry.EndTime - entry.StartTime >= minimumMiniutes * 60"
+					v-if="isNaN(minimumMiniutes) || entry.OwnedEndTime - entry.OwnedStartTime >= minimumMiniutes * 60"
 					:entry-block="{
 						id: entry.Id,
 						code: entry.TimeBucketCode ?? '',
 						color: entry.TimeBucketColor ?? '#000000',
 						description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
-						duration: formatDuration(entry.EndTime - entry.StartTime) ?? '',
-						start: fromSeconds(entry.StartTime)
+						duration: formatDuration(entry.OwnedEndTime - entry.OwnedStartTime) ?? '',
+						start: fromSeconds(entry.OwnedStartTime)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
-						end: fromSeconds(entry.EndTime)
+						end: fromSeconds(entry.OwnedEndTime)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
 						tags: entry.Tags.map((tag) => ({ id: tag.Id, code: tag.Code, color: tag.Color })),
@@ -44,7 +44,9 @@ import type { EntryView } from "~~/shared/types/view/EntryView";
 const { date = undefined } = defineProps<{ date?: string }>();
 
 // Entry times are rendered in the account's timezone, matching the day the
-// server grouped them into — see useAccountTimezone.
+// server grouped them into — see useAccountTimezone. They are the Owned*
+// times: the part of each entry this day counts under the account's Entry
+// Day Ownership setting (the stored times differ only under split_time).
 const { fromSeconds } = useAccountTimezone();
 
 const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";

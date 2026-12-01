@@ -1,4 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { db } from "~~/shared/db";
+import { timeEntries } from "~~/shared/db/schema";
 import { DateTime } from "luxon";
 import { resolve } from "../helpers/container";
 import { createBucket, createEntry, createGoal, createUser } from "../helpers/factories";
@@ -117,7 +120,8 @@ describe("entry day ownership for the account's first entry (COR-1)", () => {
 			const composite = await resolve("compositeService").getDayComposite(user.id, date);
 			expect.soft(totals.find((total) => total.TimeBucketId === bucketId)?.TotalDuration ?? 0).toBe(duration);
 			expect.soft(record.goalStatuses.find((goal) => goal.goalId === goalId)?.duration).toBe(duration);
-			expect.soft(composite.entries.reduce((sum, entry) => sum + entry.end_time - entry.start_time, 0)).toBe(duration);
+			// The day's share is in the owned_* times; start_time/end_time stay the stored ones.
+			expect.soft(composite.entries.reduce((sum, entry) => sum + entry.owned_end_time - entry.owned_start_time, 0)).toBe(duration);
 		}
 	});
 });
@@ -163,5 +167,36 @@ describe("DAT-1: entry_fill_type is ignored by reports and percentages", () => {
 		expect(records[1]!.goalStatuses[0]!.duration).toBe(3600);
 		expect(day1Totals[0]?.TotalDuration).toBe(3600);
 		expect(day2Totals[0]?.TotalDuration).toBe(3600);
+	});
+});
+
+/**
+ * Review pass 1, finding 2: the bucket totals sum the entries inside the
+ * range in one statement and add the ones crossing its edges in another. An
+ * edit committing between the two must not count the entry twice.
+ */
+describe("bucket totals read one snapshot", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it("does not count an entry twice when an edit moves it across the range's edge between the two reads", async () => {
+		const user = await createUser({ timezone: ZONE, entryFillType: "split_time" });
+		const bucketId = await createBucket(user.id);
+		const at = (iso: string) => DateTime.fromISO(iso, { zone: ZONE }).toSeconds();
+		// 10:00-11:00 on the 14th, which the edit stretches to 01:00 on the 15th.
+		const entryId = await createEntry(user.id, { bucketId, startTime: at("2023-11-14T10:00"), endTime: at("2023-11-14T11:00") });
+
+		const repository = resolve("entryRepository");
+		const sumInside = repository.getBucketTotalsWithinRange.bind(repository);
+		vi.spyOn(repository, "getBucketTotalsWithinRange").mockImplementationOnce(async (...args) => {
+			const totals = await sumInside(...args);
+			// Another request's edit, on its own connection, committed now.
+			await db.update(timeEntries).set({ end_time: at("2023-11-15T01:00") }).where(eq(timeEntries.id, entryId));
+			return totals;
+		});
+
+		const totals = await resolve("reportService").getBucketTotals(user.id, "2023-11-14", "2023-11-14");
+
+		// The state before the edit: one hour, not that hour plus the edited 14.
+		expect(totals.find((total) => total.TimeBucketId === bucketId)?.TotalDuration).toBe(HOUR);
 	});
 });
