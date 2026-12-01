@@ -1,4 +1,5 @@
-import type { Ref } from "vue";
+import { ref, watch, type Ref } from "vue";
+import { useApi } from "~/composables/useApi";
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 
@@ -21,16 +22,18 @@ export type ReportRefusal = (shown: ShownTimer, title: string, serverMessage: st
  * showing, so the usual reason is that the timer changed in another tab or on
  * another device since the header last read it (FE-3).
  *
- * `flow` is the header's own timer data. The timer is read once, and that one
- * answer both decides what to tell the user and becomes what the header shows,
- * so the message and the screen agree. The header closes a dialog whose timer
- * that answer replaced. When the read fails, the header keeps what it had and
- * the server's own message is shown.
+ * `timer` is the header's timer (`useTimerReads`). The timer is read once,
+ * and that answer both decides what to tell the user and, unless a newer read
+ * has landed meanwhile, becomes what the header shows, so the message and the
+ * screen agree. The header closes a dialog whose timer a successful answer
+ * replaced. When the read fails, the header keeps what it had and the
+ * server's own message is shown.
  */
-export function useTimerRefusal(flow: Ref<CurrentFlowView | null | undefined>): ReportRefusal {
+export function useTimerRefusal(timer: TimerReads): ReportRefusal {
 	const { notifyError } = useApi();
 
 	return async (shown, title, serverMessage, guard = "start") => {
+		const read = timer.begin();
 		let current: CurrentFlowView;
 		try {
 			current = await $fetch<CurrentFlowView>("/api/flow/current");
@@ -41,7 +44,7 @@ export function useTimerRefusal(flow: Ref<CurrentFlowView | null | undefined>): 
 
 		const running: ShownTimer = current.Id != null ? { Id: current.Id, StartTime: current.StartTime } : null;
 		const changed = running?.Id !== shown?.Id || (guard === "start" && running?.StartTime !== shown?.StartTime);
-		flow.value = current;
+		timer.adopt(current, read);
 
 		notifyError(
 			changed
@@ -50,31 +53,73 @@ export function useTimerRefusal(flow: Ref<CurrentFlowView | null | undefined>): 
 			title,
 		);
 
-		// The rest of the page (today's entries, goal progress, the catalog).
+		// The rest of the page (today's entries, goal progress, the catalog). The
+		// header's own read in it is sequenced too: a failure leaves the header
+		// as it is, and a success is a newer answer than the one above.
 		await refreshNuxtData();
 	};
 }
 
-/**
- * Drops from `selection` the tags that a successful catalog read shows were
- * deleted since the previous one (in another tab, on another device), and
- * says so. Otherwise a refused request would leave a selection the user can no
- * longer see, and every retry would send it again. A catalog that failed to
- * load (`null`/`undefined`) proves nothing, so it removes nothing.
- */
-export function useDroppedTags(tags: () => Tag[] | null | undefined, selection: Ref<number[]>) {
-	const { notifyError } = useApi();
+/** The header's timer, taken from successful reads only, newest read first. */
+export interface TimerReads {
+	/** The timer the header shows; `null` until one has been read. */
+	shown: Ref<CurrentFlowView | null>;
+	/** Numbers a read as it starts; pass the number to `adopt` with its answer. */
+	begin(): number;
+	/** Shows `view`, unless a read started later has already been shown. */
+	adopt(view: CurrentFlowView, read: number): void;
+}
 
-	watch(tags, (next, previous) => {
-		if (next == null || previous == null) return;
+/**
+ * Orders the header's timer reads (its `useFetch`, the 30-second refresh, a
+ * page refresh, and a refusal's own read) by when they started. An answer
+ * that arrives after a newer one is dropped, so a slow read can't put back a
+ * timer that has since been replaced, or close a dialog opened for the new
+ * one. A failed read changes nothing, where Nuxt's data would reset to empty
+ * and make a running timer look stopped.
+ */
+export function useTimerReads(): TimerReads {
+	const shown = ref<CurrentFlowView | null>(null);
+	let started = 0;
+	let adopted = -1;
+
+	return {
+		shown,
+		begin: () => ++started,
+		adopt(view, read) {
+			if (read < adopted) return;
+			adopted = read;
+			shown.value = view;
+		},
+	};
+}
+
+/**
+ * Keeps `selection` (and `baseline`, the selection a dialog opened with) to
+ * tags that exist. Every successful catalog read is checked, so a tag deleted
+ * in another tab or on another device leaves the selection, with a notice,
+ * even when the read before it failed. Otherwise a refused request would leave
+ * a selection the user can no longer see, and every retry would send it
+ * again. A catalog that failed to load (`null`/`undefined`) proves nothing, so
+ * it removes nothing. Tags are deleted outright (`TagService.deleteTag`), so a
+ * tag missing from a successful catalog is gone.
+ */
+export function useDroppedTags(tags: () => Tag[] | null | undefined, selection: Ref<number[]>, baseline?: Ref<number[]>) {
+	const { notifyError } = useApi();
+	// The last names seen, to say which tags went.
+	const names = new Map<number, string>();
+
+	watch(tags, (next) => {
+		if (next == null) return;
 
 		const present = new Set(next.map((tag) => tag.Id));
-		const deleted = previous.filter((tag) => !present.has(tag.Id));
-		const dropped = deleted.filter((tag) => selection.value.includes(tag.Id));
+		const dropped = selection.value.filter((id) => !present.has(id));
+		if (baseline != null) baseline.value = baseline.value.filter((id) => present.has(id));
+		const droppedNames = dropped.map((id) => names.get(id) ?? "a deleted tag");
+		for (const tag of next) names.set(tag.Id, tag.Name);
 		if (dropped.length === 0) return;
 
-		const droppedIds = new Set(dropped.map((tag) => tag.Id));
-		selection.value = selection.value.filter((id) => !droppedIds.has(id));
-		notifyError(`Removed from your selection, because it no longer exists: ${dropped.map((tag) => tag.Name).join(", ")}.`, "Tags changed");
-	});
+		selection.value = selection.value.filter((id) => present.has(id));
+		notifyError(`Removed from your selection, because it no longer exists: ${droppedNames.join(", ")}.`, "Tags changed");
+	}, { immediate: true });
 }

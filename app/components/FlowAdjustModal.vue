@@ -64,6 +64,8 @@ const pending = ref(false);
 // switched or split, rather than written onto the timer running now. The
 // header closes the dialog once it shows another segment.
 const opened = ref<ShownTimer>(null);
+// The tags the dialog opened with, to tell whether the user changed them.
+const openedTags = ref<number[]>([]);
 // Which opening of the dialog is showing, so an answer that arrives after it
 // was closed and opened again leaves the new one alone.
 let opening = 0;
@@ -78,6 +80,7 @@ watch(open, (isOpen) => {
 	bucketId.value = props.flow.TimeBucketId ?? undefined;
 	description.value = props.flow.Description ?? "";
 	tagIds.value = [...props.flow.Tags];
+	openedTags.value = [...props.flow.Tags];
 	startTime.value = props.flow.StartTime ?? Math.floor(Date.now() / 1000);
 });
 
@@ -89,8 +92,10 @@ const now = useNowSeconds(open);
 const startInFuture = computed(() => startTime.value > now.value);
 // The server bounds a new start (`isFlowStartAllowed`); the stored one, sent
 // back unchanged, is accepted however long the timer has run.
+// Against the start the dialog opened with, the same one `save` compares to:
+// an untouched start is left out of the request, so it needs no check.
 const startTooEarly = computed(() =>
-	startTime.value !== props.flow.StartTime && !isFlowStartAllowed(startTime.value, now.value));
+	startTime.value !== opened.value?.StartTime && !isFlowStartAllowed(startTime.value, now.value));
 const startError = computed(() => {
 	if (startInFuture.value) return "The start time cannot be in the future.";
 	if (startTooEarly.value) return "The start time cannot be more than 31 days ago.";
@@ -98,12 +103,13 @@ const startError = computed(() => {
 });
 const canSave = computed(() => bucketId.value != null && !startInFuture.value && !startTooEarly.value);
 
-useDroppedTags(() => props.tags, tagIds);
+useDroppedTags(() => props.tags, tagIds, openedTags);
 
-// True only when the selection differs from the flow's tags as a set, so a
-// reorder or an unchanged selection sends no `newTags` and the server leaves
-// the tags untouched.
-const tagsChanged = computed(() => !sameIdSet(props.flow.Tags, tagIds.value));
+// True only when the selection differs, as a set, from the tags the dialog
+// opened with, so a reorder or an untouched selection sends no `newTags` and
+// the server leaves the tags alone. Not the refreshed timer's tags: a tag
+// added on another device meanwhile must not be removed by a retry.
+const tagsChanged = computed(() => !sameIdSet(openedTags.value, tagIds.value));
 
 async function save() {
 	if (!canSave.value || pending.value) return;

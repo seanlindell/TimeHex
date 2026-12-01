@@ -1,0 +1,101 @@
+import { describe, expect, it, vi } from "vitest";
+import { effectScope, nextTick, ref } from "vue";
+import type { Tag } from "~~/shared/types/service/Tag";
+import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
+
+// Review pass 2 of flow-clients: the header's timer reads are ordered by when
+// they started, and a deleted tag leaves a selection whenever a catalog read
+// succeeds, even after a failed one.
+
+const notifyError = vi.fn();
+vi.mock("~/composables/useApi", () => ({ useApi: () => ({ notifyError }) }));
+vi.stubGlobal("refreshNuxtData", vi.fn(async () => {}));
+
+const { useDroppedTags, useTimerReads, useTimerRefusal } = await import("~/composables/useTimerRefusal");
+
+function flow(id: number | null, start: number | null): CurrentFlowView {
+	return {
+		Id: id, StartTime: start, Duration: 0, Description: null, TimeBucketId: id, TimeBucketName: null,
+		TimeBucketCode: null, TimeBucketColor: null, Code: null, TextVersion: null, IsRunning: id != null, Tags: [],
+	};
+}
+
+function tag(id: number, name: string): Tag {
+	return { Id: id, Name: name } as Tag;
+}
+
+describe("useTimerReads", () => {
+	it("drops an answer that arrives after a newer one has been shown", () => {
+		const timer = useTimerReads();
+		const older = timer.begin();
+		const newer = timer.begin();
+
+		timer.adopt(flow(2, 200), newer);
+		timer.adopt(flow(1, 100), older);
+
+		expect(timer.shown.value?.Id).toBe(2);
+	});
+});
+
+describe("useTimerRefusal", () => {
+	it("leaves a newer timer on screen when its own read arrives late", async () => {
+		let answer!: (view: CurrentFlowView) => void;
+		vi.stubGlobal("$fetch", vi.fn(() => new Promise<CurrentFlowView>((resolve) => { answer = resolve; })));
+		const timer = useTimerReads();
+		timer.adopt(flow(1, 100), timer.begin());
+		const report = useTimerRefusal(timer);
+
+		const reported = report({ Id: 1, StartTime: 100 }, "Couldn't split timer", "Could not split flow");
+		// Meanwhile the user switched, and the header read the new timer.
+		timer.adopt(flow(2, 200), timer.begin());
+		answer(flow(1, 100));
+		await reported;
+
+		expect(timer.shown.value?.Id).toBe(2);
+	});
+
+	it("keeps the header's timer when its read fails", async () => {
+		vi.stubGlobal("$fetch", vi.fn(async () => { throw new Error("offline"); }));
+		const timer = useTimerReads();
+		timer.adopt(flow(1, 100), timer.begin());
+
+		await useTimerRefusal(timer)({ Id: 1, StartTime: 100 }, "Couldn't split timer", "Could not split flow");
+
+		expect(timer.shown.value?.Id).toBe(1);
+		expect(notifyError).toHaveBeenLastCalledWith("Could not split flow", "Couldn't split timer");
+	});
+});
+
+describe("useDroppedTags", () => {
+	it("drops a deleted tag when a catalog read succeeds after a failed one", async () => {
+		const catalog = ref<Tag[] | null | undefined>([tag(7, "Deep")]);
+		const selection = ref([7]);
+		const baseline = ref([7]);
+		const scope = effectScope();
+		scope.run(() => useDroppedTags(() => catalog.value, selection, baseline));
+
+		catalog.value = undefined; // the refresh failed: proves nothing
+		await nextTick();
+		expect(selection.value).toEqual([7]);
+
+		catalog.value = []; // the retry succeeded, without the tag
+		await nextTick();
+		expect(selection.value).toEqual([]);
+		expect(baseline.value).toEqual([]);
+		expect(notifyError).toHaveBeenLastCalledWith(expect.stringContaining("Deep"), "Tags changed");
+		scope.stop();
+	});
+
+	it("keeps tags that still exist", async () => {
+		const catalog = ref<Tag[] | null | undefined>([tag(7, "Deep"), tag(8, "Calls")]);
+		const selection = ref([7, 8]);
+		const scope = effectScope();
+		scope.run(() => useDroppedTags(() => catalog.value, selection));
+
+		catalog.value = [tag(8, "Calls")];
+		await nextTick();
+
+		expect(selection.value).toEqual([8]);
+		scope.stop();
+	});
+});

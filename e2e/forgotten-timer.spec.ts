@@ -33,11 +33,17 @@ test("a fast device clock does not flag a timer that starts while the page is op
     const response = await request.post("/api/flow/new", { data: { timeBucketId: bucket.Id } });
     expect((await response.json()).Success).toBe(true);
     try {
+        const started = await (await request.get("/api/flow/current")).json() as CurrentFlowView;
         // Started on another device: the page learns of it from a refresh.
-        const read = page.waitForResponse((answer) => answer.url().endsWith("/api/flow/current") && answer.ok());
         await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-        await read;
-        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        // Wait until the guard has taken the new timer in. It records input
+        // against a timer only once it knows that timer and is showing no
+        // reminder for it, keyed `<user>:<flow id>:<start>`, so this also
+        // fails if the reminder is up.
+        await expect.poll(async () => {
+            await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerdown")));
+            return page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("timehex-timer-reminders") ?? "{}")));
+        }).toContainEqual(expect.stringContaining(`:${started.Id}:`));
         expect(await page.evaluate(() => (window as unknown as { bannerSeen: boolean }).bannerSeen)).toBe(false);
     } finally {
         expect((await (await request.post("/api/flow/stop")).json()).Success).toBe(true);

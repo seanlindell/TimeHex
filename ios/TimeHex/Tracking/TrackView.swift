@@ -113,27 +113,25 @@ struct TrackView: View {
     }
 
     private var flowCard: some View {
-        CurrentFlowCard(
-            flow: store.flow,
+        // One value for both what the card draws and what its actions send,
+        // so a tap goes with the timer on screen even when a refresh has
+        // already published another one the card hasn't redrawn for.
+        let shown = store.flow
+        return CurrentFlowCard(
+            flow: shown,
             tags: store.flowTags,
             timeZone: timeZone,
             quickStartBuckets: Array(store.orderedBuckets.prefix(4)),
             canEdit: canEdit,
-            // The flow is read here, at the tap, so each action goes with the
-            // timer the card was drawing, not one a later refresh brings in.
-            onStart: { sheet = .startFlow(store.flow) },
+            onStart: { sheet = .startFlow(shown) },
             onQuickStart: { bucketId in
-                let shown = FlowExpectation(store.flow)
-                Task { await store.startFlow(bucketId: bucketId, expecting: shown) }
+                Task { await store.startFlow(bucketId: bucketId, expecting: FlowExpectation(shown)) }
             },
-            onSwitch: { sheet = .switchFlow(store.flow) },
-            onAdjust: { sheet = .adjustFlow(store.flow) },
-            onSplit: { sheet = .splitFlow(store.flow) },
-            onStop: {
-                let shown = store.flow
-                Task { await store.stopFlow(observed: shown) }
-            },
-            onEditTags: { sheet = .flowTags(store.flow) }
+            onSwitch: { sheet = .switchFlow(shown) },
+            onAdjust: { sheet = .adjustFlow(shown) },
+            onSplit: { sheet = .splitFlow(shown) },
+            onStop: { Task { await store.stopFlow(observed: shown) } },
+            onEditTags: { sheet = .flowTags(shown) }
         )
     }
 

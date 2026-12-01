@@ -96,9 +96,18 @@ watchFetchError(bucketsError, "Couldn't load buckets");
 const { data: availableTags, error: tagsError } = useFetch<Tag[]>("/api/tag/all");
 watchFetchError(tagsError, "Couldn't load tags");
 
-const { data, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current");
+// Every read of the timer goes through `timer`, which shows only successful
+// answers and never one older than what is on screen (`useTimerReads`).
+const timer = useTimerReads();
+let fetchRead = 0;
+const { data: fetched, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current", {
+	// Nuxt cancels a superseded refresh, so an answer is for the latest request.
+	onRequest: () => { fetchRead = timer.begin(); },
+});
 watchFetchError(flowError, "Couldn't load current timer");
-const reportRefusal = useTimerRefusal(data);
+watch(fetched, (view) => { if (view != null) timer.adopt(view, fetchRead); }, { immediate: true });
+const data = timer.shown;
+const reportRefusal = useTimerRefusal(timer);
 
 // The readout only shows whole seconds, so tick once a second rather than on
 // every animation frame (VueUse's default scheduler, useRafFn).
@@ -111,8 +120,8 @@ const pending = ref(false);
 
 const anyModalOpen = computed(() => startOpen.value || adjustOpen.value || splitOpen.value);
 
-// Adjust and Split are drafts for one timer: once the header shows another
-// (or none), close them rather than send that draft for the new one. This also
+// Adjust and Split are drafts for one timer: once a successful read shows
+// another (or none), close them rather than send that draft for the new one. This also
 // clears the flag when the timer stops and the dialogs unmount with the card,
 // which would otherwise hold the 30-second refresh below. Adjust is guarded by
 // the segment id, so an in-place start edit elsewhere keeps it open; Split is
