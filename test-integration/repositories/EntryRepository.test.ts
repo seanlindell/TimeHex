@@ -35,6 +35,22 @@ describe("EntryRepository", () => {
 		otherBucketId = await createBucket(otherUser.id);
 	});
 
+	it("matches exact times within one account and bucket in ascending ID order", async () => {
+		const owner = await createUser();
+		const bucket = await createBucket(owner.id);
+		const secondBucket = await createBucket(owner.id);
+		const interval = { bucketId: bucket, startTime: DAY_START, endTime: DAY_END };
+		const first = await createEntry(owner.id, interval);
+		await createEntry(owner.id, { ...interval, bucketId: secondBucket });
+		await createEntry(owner.id, { ...interval, startTime: DAY_START + 1 });
+		await createEntry(owner.id, { ...interval, endTime: DAY_END - 1 });
+		const second = await createEntry(owner.id, interval);
+
+		const match = { user_id: owner.id, time_bucket_id: bucket, start_time: DAY_START, end_time: DAY_END };
+		expect((await repository.getEntriesWithSameTimes(match)).map(({ id }) => id)).toEqual([first, second]);
+		expect(await repository.getEntriesWithSameTimes({ ...match, user_id: otherUser.id })).toEqual([]);
+	});
+
 	describe("getEntriesWithBucketOverlappingRange", () => {
 		it("returns what overlaps the range, and nothing that only touches one of its ends", async () => {
 			// `end_time > rangeStart` and `start_time < rangeEnd`. Every

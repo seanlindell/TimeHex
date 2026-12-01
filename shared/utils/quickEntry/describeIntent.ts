@@ -1,14 +1,14 @@
 import { DateTime } from "luxon";
 import type { QuickIntent } from "./types";
 
-export function describeIntent(intent: QuickIntent, zone: string): string {
+export function describeIntent(intent: QuickIntent, zone: string, now: number): string {
 	if (intent.Kind === "navigate") return `Go to ${intent.Label}`;
 	if (intent.Kind === "stop") {
 		const started = DateTime.fromSeconds(intent.ExpectedStartTime, {
 			zone,
 			locale: "en",
 		});
-		const today = DateTime.now().setZone(zone).hasSame(started, "day");
+		const today = DateTime.fromSeconds(now, { zone }).hasSame(started, "day");
 		return `Stop the timer started ${started.toFormat(today ? "HH:mm" : "ccc d LLL HH:mm")} and save it as an entry.`;
 	}
 	const bucket = `${intent.BucketCode} (${intent.BucketName})`;

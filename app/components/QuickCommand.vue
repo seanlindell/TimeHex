@@ -143,12 +143,11 @@ async function loadContext() {
 	loading.value = true;
 	loadError.value = "";
 	const loaded = await run(async () => {
-		const [bucketList, tagList, currentFlow, clock] = await Promise.all([
+		const [bucketList, tagList, current] = await Promise.all([
 			$fetch<Bucket[]>("/api/bucket/all"),
 			$fetch<Tag[]>("/api/tag/all"),
-			$fetch<CurrentFlowView>("/api/flow/current"),
-			$fetch<{ Now: number }>("/api/utilities/now").then(({ Now }) => ({
-				seconds: Now,
+			$fetch<CurrentFlowView & { ServerTime: number }>("/api/flow/current").then((flow) => ({
+				flow,
 				receivedAt: performance.now(),
 			})),
 			refreshTimezone(),
@@ -156,10 +155,10 @@ async function loadContext() {
 		if (load !== contextLoad) return true;
 		buckets.value = bucketList.filter((bucket) => !bucket.Deleted);
 		tags.value = tagList;
-		flow.value = currentFlow;
+		flow.value = current.flow;
 		// Anchor elapsed time at receipt so network latency cannot advance
 		// the preview beyond the server's clock.
-		serverClock = clock;
+		serverClock = { seconds: current.flow.ServerTime, receivedAt: current.receivedAt };
 		now.value = readServerSeconds();
 		return true;
 	});
@@ -204,7 +203,7 @@ const result = computed(() =>
 	}),
 );
 const preview = computed(() =>
-	result.value.Ok ? describeIntent(result.value.Intent, timezone.value!) : "",
+	result.value.Ok ? describeIntent(result.value.Intent, timezone.value!, now.value) : "",
 );
 
 const suggestions = computed(() => {
@@ -324,14 +323,14 @@ async function submit() {
 		let message =
 			answer.Message ||
 			"The action was refused. Reopen Quick entry to reload the timer and try again.";
-		if (stillOpen() && intent.Kind !== "log") {
+		// Refresh the clock after a refused log and the timer after a refused transition.
+		if (stillOpen()) await loadContext();
+		if (stillOpen() && !loadError.value && intent.Kind !== "log") {
 			// The server refuses a start, switch or stop when the timer is not
-			// the one the preview was built from. Reload it, so the preview says
-			// what pressing Enter again would do.
+			// the one the preview was built from.
 			const expected = intent.Kind === "start" ? null : intent.ExpectedStartTime;
-			await loadContext();
 			const running = flow.value?.IsRunning ? flow.value.StartTime : null;
-			if (stillOpen() && !loadError.value && running !== expected) {
+			if (running !== expected) {
 				message =
 					"Your timer changed in another tab or on another device. Check the preview, then press Enter again.";
 				// The header timer read the same stale state.

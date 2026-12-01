@@ -24,6 +24,11 @@ describe("DASH-1: a range with the meridiem on its end only", () => {
 		["WRK yesterday 3 pm-5 pm", "2026-11-15T15:00:00", "2026-11-15T17:00:00"],
 		["WRK yesterday 3 pm - 5 pm", "2026-11-15T15:00:00", "2026-11-15T17:00:00"],
 		["WRK yesterday 11am-1pm", "2026-11-15T11:00:00", "2026-11-15T13:00:00"],
+		["WRK yesterday 1pm-2", "2026-11-15T13:00:00", "2026-11-15T14:00:00"],
+		["WRK yesterday 3 pm - 5", "2026-11-15T15:00:00", "2026-11-15T17:00:00"],
+		["WRK yesterday noon-2", "2026-11-15T12:00:00", "2026-11-15T14:00:00"],
+		["WRK yesterday 12am-12:30", "2026-11-15T00:00:00", "2026-11-15T00:30:00"],
+		["WRK 2026-11-01 12:30-11:30am", "2026-11-01T00:30:00", "2026-11-01T11:30:00"],
 	])("%s resolves to the expected clock times", (text, start, end) => {
 		expect(parseQuickEntry(text, context)).toMatchObject({
 			Ok: true,
@@ -31,7 +36,16 @@ describe("DASH-1: a range with the meridiem on its end only", () => {
 		});
 	});
 
-	it.each(["WRK yesterday 9-5", "WRK 11-1pm", "WRK 1-1pm", "WRK 13-2pm"])(
+	it.each([
+		"WRK yesterday 9-5",
+		"WRK yesterday 9:30-5:30",
+		"WRK yesterday 9am-5",
+		"WRK yesterday 11pm-1",
+		"WRK 11-1pm",
+		"WRK 1-1pm",
+		"WRK 13-2pm",
+		"WRK 1pm-14",
+	])(
 		"%s asks for explicit clock times",
 		(text) => {
 			expect(parseQuickEntry(text, context)).toMatchObject({
@@ -46,10 +60,23 @@ describe("DASH-2: a clock time written with a space before am/pm", () => {
 	it.each([
 		["WRK 1h 3 pm", "2026-11-16T15:00:00", ""],
 		["WRK 1h yesterday 3 PM review", "2026-11-15T15:00:00", "review"],
-	])("%s starts at 15:00 and consumes the meridiem", (text, start, description) => {
+		["WRK 1h 3 pm-review", "2026-11-16T03:00:00", "pm-review"],
+	])("%s separates the time and description", (text, start, description) => {
 		expect(parseQuickEntry(text, context)).toMatchObject({
 			Ok: true,
 			Intent: { Kind: "log", StartTime: seconds(start), Description: description },
+		});
+	});
+
+	it.each([
+		["WRK 30m I am working on docs", "I am working on docs"],
+		["WRK 30m sync with PM", "sync with PM"],
+		["WRK 30m step-1 pm", "step-1 pm"],
+		["start WRK I am debugging", "I am debugging"],
+	])("preserves ordinary descriptions in %s", (text, description) => {
+		expect(parseQuickEntry(text, context)).toMatchObject({
+			Ok: true,
+			Intent: { Description: description },
 		});
 	});
 });
@@ -60,7 +87,15 @@ describe("DASH-12: the switch preview names a sub-minute offset", () => {
 		(duration, label) => {
 			const result = parseQuickEntry(`WRK ${duration} ago`, { ...context, runningFlow: { StartTime: context.now - 3600 } });
 			if (!result.Ok) throw new Error(result.Errors.join(" "));
-			expect(describeIntent(result.Intent, zone)).toContain(`· ${label} ago.`);
+			expect(describeIntent(result.Intent, zone, context.now)).toContain(`· ${label} ago.`);
 		},
 	);
+});
+
+it("describes a stop relative to the supplied clock across midnight", () => {
+	const stop = { Kind: "stop", ExpectedStartTime: seconds("2026-11-16T23:45:00") } as const;
+	expect(describeIntent(stop, zone, seconds("2026-11-16T23:55:00")))
+		.toContain("started 23:45");
+	expect(describeIntent(stop, zone, seconds("2026-11-17T00:05:00")))
+		.toContain("started Mon 16 Nov 23:45");
 });

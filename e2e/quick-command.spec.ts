@@ -187,6 +187,7 @@ test("reopened command reloads timer context after a late success @mobile", asyn
 			json: {
 				IsRunning: running,
 				StartTime: running ? Math.floor(Date.now() / 1000) - 60 : null,
+				ServerTime: Math.floor(Date.now() / 1000),
 			},
 		}),
 	);

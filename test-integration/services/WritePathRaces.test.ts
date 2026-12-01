@@ -64,6 +64,28 @@ async function queueBehind<T>(first: () => Promise<T>, second: () => Promise<T>)
 afterEach(() => vi.restoreAllMocks());
 
 describe("write path races", () => {
+	it("USE2-11: two identical Quick Entry writes share one entry and its tag", async () => {
+		const user = await createUser();
+		const bucket = await createBucket(user.id);
+		const tag = await createTag(user.id);
+		const input = {
+			timeBucketId: bucket,
+			startTime: 1_700_000_000,
+			endTime: 1_700_001_800,
+			description: "Standup sync",
+			newTags: [tag],
+			quickEntry: true,
+		};
+
+		const create = () => resolve("entryService").createEntry(user.id, input);
+		const [firstId, secondId] = await queueBehind(create, create);
+		expect(firstId).toEqual(expect.any(Number));
+		expect(secondId).toBe(firstId);
+		expect(await query(sql`SELECT id FROM time_entries WHERE user_id = ${user.id}`)).toEqual([{ id: firstId }]);
+		expect(await query(sql`SELECT entry_id, tag_id FROM entry_tags WHERE tag_id = ${tag}`))
+			.toEqual([{ entry_id: firstId, tag_id: tag }]);
+	});
+
 	it("D1: two splits of one entry split it once, keeping its duration and tags", async () => {
 		const user = await createUser();
 		const bucket = await createBucket(user.id);

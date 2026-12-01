@@ -6,7 +6,7 @@ defineRouteMeta({
 			"Flow",
 		],
 		summary: "Get the current running flow",
-		description: "Returns `IsRunning: false` and an empty tag list when no flow is active.",
+		description: "Returns the current flow and the server clock. When no flow is active, `IsRunning` is false and `Tags` is empty.",
 		responses: {
 			200: {
 				description: "OK",
@@ -15,6 +15,10 @@ defineRouteMeta({
 						schema: {
 							type: "object",
 							properties: {
+								ServerTime: {
+									type: "integer",
+									description: "Server Unix timestamp in whole seconds, sampled after reading the current flow.",
+								},
 								Id: {
 									type: [
 										"integer",
@@ -103,5 +107,7 @@ export default defineEventHandler(async (event) => {
 
 	const flowService = resolve(event, "flowService");
 
-	return await flowService.getCurrentFlow(user.id);
+	const flow = await flowService.getCurrentFlow(user.id);
+	setResponseHeader(event, "Cache-Control", "no-store");
+	return { ...flow, ServerTime: Math.floor(Date.now() / 1000) };
 });

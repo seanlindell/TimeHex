@@ -60,8 +60,8 @@ export const QUICK_MAX_DESCRIPTION_LENGTH = 255;
 /** Clock components are parsed after resolving the bucket name. */
 const clockRangePattern = /^(\d{1,2}(?::\d{2})?(?:am|pm)?|noon)\s*-\s*(\d{1,2}(?::\d{2})?(?:am|pm)?|noon)(?=\s|$)/i;
 const shortClock = /^(?:0?[1-9]|1[0-2])(?::\d{2})?$/;
-const bareHour = /^\d{1,2}$/;
-const meridiem = /(?:am|pm)$/i;
+const clockBeforeMeridiem = /^(?:(?:\d{1,2}(?::\d{2})?(?:am|pm)?|noon)?-)?\d{1,2}(?::\d{2})?$/i;
+const spacedMeridiem = /^(?:am|pm)(?:-(?:\d{1,2}(?::\d{2})?(?:am|pm)?|noon)?)?$/i;
 const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 function isDay(value: string): boolean {
 	return /^(today|yesterday|mon(day)?|tue(sday)?|wed(nesday)?|thu(rsday)?|fri(day)?|sat(urday)?|sun(day)?|\d{4}-\d{2}-\d{2})$/i.test(
@@ -108,8 +108,8 @@ function joinMeridiems(tokens: readonly Token[]): Token[] {
 		const previous = joined.at(-1);
 		if (
 			previous && !previous.quoted && !token.quoted &&
-			/(?:^|-)\d{1,2}(?::\d{2})?$/.test(previous.value) &&
-			/^(?:am|pm)(?:-|$)/i.test(token.value)
+			clockBeforeMeridiem.test(previous.value) &&
+			spacedMeridiem.test(token.value)
 		) {
 			joined[joined.length - 1] = {
 				...previous,
@@ -130,6 +130,33 @@ function clockRange(tokens: readonly Token[]) {
 	}
 	const match = clockRangePattern.exec(parts.join(" "));
 	return match ? { from: match[1]!, to: match[2]!, count: match[0].split(" ").length } : null;
+}
+
+function clockMeridiem(value: string): string | undefined {
+	return lower(value) === "noon" ? "pm" : /(?:am|pm)$/i.exec(value)?.[0];
+}
+
+function resolveClockRange(day: CalendarDate, zone: string, from: string, to: string) {
+	const fromMeridiem = clockMeridiem(from);
+	const toMeridiem = clockMeridiem(to);
+	const inferred = (fromMeridiem == null) !== (toMeridiem == null);
+	const ambiguous = "This range is ambiguous. Add am or pm to both times, or use 24-hour times such as 09:00-17:00.";
+	if (inferred) {
+		if (fromMeridiem == null && shortClock.test(from)) from += toMeridiem;
+		else if (toMeridiem == null && shortClock.test(to)) to += fromMeridiem;
+		else fail(ambiguous);
+	}
+	const startClock = clock(from);
+	const endClock = clock(to);
+	const clockMinutes = (endClock.hour - startClock.hour) * 60 + endClock.minute - startClock.minute;
+	// Inference is based on the wall clock. DST can change the elapsed duration.
+	if (inferred && (clockMinutes <= 0 || clockMinutes >= 12 * 60)) fail(ambiguous);
+	if (clockMinutes < 0 && shortClock.test(from) && shortClock.test(to)) fail(ambiguous);
+
+	return {
+		start: localTime(day, zone, from),
+		end: localTime(clockMinutes < 0 ? addDays(day, 1) : day, zone, to),
+	};
 }
 type CalendarDate = { year: number; month: number; day: number };
 const isoDate = ({ year, month, day }: CalendarDate) =>
@@ -478,23 +505,7 @@ export function parseQuickEntry(
 				const range = clockRange(rest);
 				if (range) {
 					rest.splice(0, range.count);
-					const { from, to } = range;
-					const suffix = meridiem.exec(to)?.[0];
-					const inferMeridiem = suffix != null && !meridiem.test(from) && lower(from) !== "noon";
-					const ambiguous = "This range is ambiguous. Add am or pm to both times, or use 24-hour times such as 09:00-17:00.";
-					if (inferMeridiem && !shortClock.test(from)) fail(ambiguous);
-					const startTime = inferMeridiem ? from + suffix : from;
-					const startClock = clock(startTime);
-					const endClock = clock(to);
-					const clockMinutes = (endClock.hour - startClock.hour) * 60 + endClock.minute - startClock.minute;
-					if (inferMeridiem && (clockMinutes <= 0 || clockMinutes >= 12 * 60))
-						fail(ambiguous);
-					if (clockMinutes < 0 && shortClock.test(from) && shortClock.test(to) && (bareHour.test(from) || bareHour.test(to)))
-						fail(ambiguous);
-					start = localTime(day, context.zone, startTime);
-					end = localTime(clockMinutes < 0 ? addDays(day, 1) : day, context.zone, to);
-					if (inferMeridiem && end.toSeconds() - start.toSeconds() >= 12 * 3600)
-						fail(ambiguous);
+					({ start, end } = resolveClockRange(day, context.zone, range.from, range.to));
 				} else if (mode === "log" || hasDay)
 					fail(
 						"Specify a duration or time range, e.g. “WRK 30m” or “WRK yesterday 9am-10am”.",
@@ -532,7 +543,7 @@ export function parseQuickEntry(
 				);
 			if (
 				isDay(token.value) ||
-				/^(at|from|ago|tomorrow|am|pm)$/i.test(token.value) ||
+				/^(at|from|ago|tomorrow)$/i.test(token.value) ||
 				/^([+-]?\.?\d|noon$)/i.test(token.value)
 			)
 				fail(

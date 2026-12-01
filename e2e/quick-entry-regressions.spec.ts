@@ -34,6 +34,26 @@ test("DASH-13: the shortcut that opened Quick entry closes it again @mobile", as
 	await expect(dialog).toBeHidden();
 });
 
+test("a future-end refusal recalibrates the server clock without closing Quick Entry", async ({ page, nav, api }) => {
+	const bucket = await api.createBucket();
+	await nav.open("/dashboard");
+	// The first clock sample comes from a server whose clock is ahead of the
+	// server that handles the write. Subsequent reads get the correct sample.
+	await page.route("**/api/flow/current", async (route) => {
+		const response = await route.fetch();
+		const current = await response.json() as { ServerTime: number };
+		await route.fulfill({ response, json: { ...current, ServerTime: current.ServerTime + 7200 } });
+	}, { times: 1 });
+	await page.getByRole("button", { name: "Quick entry", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Quick entry" });
+	const command = dialog.getByRole("combobox", { name: "Command" });
+	await command.fill(`${bucket.Code} 30m`);
+	await command.press("Enter");
+	await expect(dialog.getByRole("alert")).toContainText("The entry ends in the future");
+	await command.press("Enter");
+	await expect(dialog).toBeHidden();
+});
+
 test("USE2-11: simultaneous identical Quick Entry submissions from Desktop and Phone must not create duplicate entries", async ({
 	browser,
 	baseURL,
