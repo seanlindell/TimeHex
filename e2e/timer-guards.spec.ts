@@ -34,6 +34,67 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 		await api.discardFlow(second.Id);
 	});
 
+	test("FE-2: a stale split whose point fits the new timer too leaves the new timer alone", async ({ page, nav, api }) => {
+		const first = await api.createBucket();
+		const second = await api.createBucket();
+		const now = Math.floor(Date.now() / 1000);
+		await api.startFlow({ bucketId: first.Id, startTime: now - 2 * 3600 });
+
+		await nav.open("/dashboard");
+		await page.getByRole("button", { name: "More timer actions" }).click();
+		await page.getByRole("menuitem", { name: "Split timer…" }).click();
+		const dialog = page.getByRole("dialog", { name: "Split timer" });
+		await expect(dialog).toBeVisible();
+
+		// Switched elsewhere half an hour ago: "15m ago" is inside this timer too,
+		// so only the start the dialog sends tells the server it is the wrong one.
+		await api.startFlow({ bucketId: second.Id, startTime: now - 1800 });
+
+		await dialog.getByRole("button", { name: "15m ago" }).click();
+		const answer = page.waitForResponse((response) => response.url().endsWith("/api/flow/split"));
+		await dialog.getByRole("button", { name: "Split" }).click();
+		expect(((await (await answer).json()) as { Success: boolean }).Success, "the server refused the split").toBe(false);
+
+		const current = (await (await page.request.get("/api/flow/current")).json()) as CurrentFlowView;
+		expect(current.TimeBucketId).toBe(second.Id);
+		expect(current.StartTime, "the new timer was not split").toBe(now - 1800);
+		await expect(page.getByText("Couldn't split timer", { exact: true })).toBeVisible();
+		// Its choices were for the old timer, so the dialog goes with it.
+		await expect(dialog).toBeHidden();
+		await api.discardFlow(second.Id);
+	});
+
+	test("FE-2: a split refused for the timer shown keeps the dialog and its input", async ({ page, nav, api, request }) => {
+		const first = await api.createBucket();
+		const target = await api.createBucket();
+		const now = Math.floor(Date.now() / 1000);
+		await api.startFlow({ bucketId: first.Id, startTime: now - 2 * 3600 });
+
+		await nav.open("/dashboard");
+		await page.getByRole("button", { name: "More timer actions" }).click();
+		await page.getByRole("menuitem", { name: "Split timer…" }).click();
+		const dialog = page.getByRole("dialog", { name: "Split timer" });
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole("combobox").click();
+		await page.getByRole("option", { name: target.Name }).click();
+		await dialog.getByPlaceholder("What are you working on now?").fill("Keep this draft");
+		await dialog.getByRole("button", { name: "15m ago" }).click();
+
+		// The bucket to keep tracking in is archived on another device meanwhile.
+		const archived = await request.post("/api/bucket/delete", { data: { id: target.Id } });
+		expect(((await archived.json()) as { Success: boolean }).Success).toBe(true);
+
+		const answer = page.waitForResponse((response) => response.url().endsWith("/api/flow/split"));
+		await dialog.getByRole("button", { name: "Split" }).click();
+		expect(((await (await answer).json()) as { Success: boolean }).Success, "the server refused the split").toBe(false);
+
+		await expect(page.getByText("Couldn't split timer", { exact: true })).toBeVisible();
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByPlaceholder("What are you working on now?")).toHaveValue("Keep this draft");
+		await page.keyboard.press("Escape");
+		await api.discardFlow(first.Id);
+	});
+
 	test("FE-3: Stop in a tab showing an older timer does not stop the timer started elsewhere", async ({ page, nav, api }) => {
 		const first = await api.createBucket();
 		const second = await api.createBucket();

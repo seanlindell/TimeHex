@@ -11,14 +11,18 @@ import SwiftUI
 /// only one sheet can be up at a time, and separate flags let two of them be
 /// "true" at once, which silently drops the second.
 enum TrackSheet: Identifiable {
+    // The flow-bound cases carry the flow as it was drawn when the user tapped,
+    // so what they choose is sent for that timer, never for one a refresh has
+    // brought in meanwhile.
+
     /// Pick a bucket and start tracking in it.
-    case startFlow
+    case startFlow(CurrentFlow)
     /// Pick a bucket to move to — banks the running flow as an entry first.
-    case switchFlow
+    case switchFlow(CurrentFlow)
     /// Rewrite the running flow in place, keeping its elapsed time.
-    case adjustFlow
-    case splitFlow
-    case flowTags
+    case adjustFlow(CurrentFlow)
+    case splitFlow(CurrentFlow)
+    case flowTags(CurrentFlow)
     case newEntry
     case editEntry(Entry)
     case splitEntry(Entry)
@@ -41,22 +45,22 @@ extension TrackView {
     @ViewBuilder
     func sheetContent(for sheet: TrackSheet) -> some View {
         switch sheet {
-        case .startFlow:
+        case let .startFlow(shown):
             // Both go through `flow/new`: with nothing running it starts a
             // flow, and with one running the server banks it as an entry first.
-            bucketPicker(title: "Start tracking")
+            bucketPicker(title: "Start tracking", shown: shown)
 
-        case .switchFlow:
-            bucketPicker(title: "Switch bucket")
+        case let .switchFlow(shown):
+            bucketPicker(title: "Switch bucket", shown: shown)
 
-        case .adjustFlow:
-            adjustFlowSheet
+        case let .adjustFlow(shown):
+            adjustFlowSheet(shown)
 
-        case .splitFlow:
-            splitFlowSheet
+        case let .splitFlow(shown):
+            splitFlowSheet(shown)
 
-        case .flowTags:
-            flowTagsSheet
+        case let .flowTags(shown):
+            flowTagsSheet(shown)
 
         case .newEntry:
             entryEditor(mode: .create, draft: .newEntry(previousEnd: store.lastEntryEnd), entry: nil)
@@ -71,21 +75,21 @@ extension TrackView {
         }
     }
 
-    private func bucketPicker(title: String) -> some View {
+    private func bucketPicker(title: String, shown: CurrentFlow) -> some View {
         BucketPickerSheet(
             title: title,
             buckets: store.orderedBuckets,
-            selectedId: store.flow.timeBucketId,
+            selectedId: shown.timeBucketId,
             manageStore: bucketStore,
             onSelect: { bucketId in
-                Task { await store.startFlow(bucketId: bucketId) }
+                Task { await store.startFlow(bucketId: bucketId, expecting: FlowExpectation(shown)) }
             }
         )
     }
 
-    private var adjustFlowSheet: some View {
+    private func adjustFlowSheet(_ shown: CurrentFlow) -> some View {
         AdjustFlowSheet(
-            flow: store.flow,
+            flow: shown,
             buckets: store.orderedBuckets,
             tags: store.tags,
             bucketStore: bucketStore,
@@ -98,9 +102,9 @@ extension TrackView {
         )
     }
 
-    private var splitFlowSheet: some View {
+    private func splitFlowSheet(_ shown: CurrentFlow) -> some View {
         SplitFlowSheet(
-            flow: store.flow,
+            flow: shown,
             buckets: store.orderedBuckets,
             timeZone: timeZoneStore.timeZone,
             bucketStore: bucketStore,
@@ -112,13 +116,13 @@ extension TrackView {
         )
     }
 
-    private var flowTagsSheet: some View {
+    private func flowTagsSheet(_ shown: CurrentFlow) -> some View {
         TagPickerSheet(
             tags: store.tags,
-            initialSelection: store.flow.tags,
+            initialSelection: shown.tags,
             manageStore: tagStore,
             onSave: { tagIds in
-                Task { await store.setFlowTags(tagIds) }
+                Task { await store.setFlowTags(tagIds, observed: shown) }
             }
         )
     }

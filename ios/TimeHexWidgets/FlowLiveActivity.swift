@@ -50,7 +50,7 @@ struct FlowLiveActivity: Widget {
                             StaleNotice()
                         }
                         HStack(spacing: 10) {
-                            StopFlowButton(colorHex: context.state.bucketColorHex)
+                            StopFlowButton(colorHex: context.state.bucketColorHex, startedAt: context.state.startedAt)
                             RefreshFlowButton(colorHex: context.state.bucketColorHex)
                         }
                     }
@@ -102,7 +102,7 @@ private struct LockScreenFlowView: View {
             Spacer(minLength: 0)
 
             RefreshFlowButton(colorHex: context.state.bucketColorHex)
-            StopFlowButton(colorHex: context.state.bucketColorHex)
+            StopFlowButton(colorHex: context.state.bucketColorHex, startedAt: context.state.startedAt)
         }
         .padding()
         .activityBackgroundTint(Color.bucket(context.state.bucketColorHex).opacity(0.12))
@@ -117,9 +117,11 @@ private struct LockScreenFlowView: View {
 /// both call `flow/stop` and take this activity down.
 private struct StopFlowButton: View {
     let colorHex: String?
+    /// The start of the timer the activity shows, so the tap stops that one.
+    let startedAt: Date
 
     var body: some View {
-        Button(intent: StopFlowIntent()) {
+        Button(intent: StopFlowIntent(expectedStartTime: Epoch.seconds(from: startedAt))) {
             Label("Stop", systemImage: "stop.fill")
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)

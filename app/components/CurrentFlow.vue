@@ -56,15 +56,15 @@
 				</div>
 			</div>
 
-			<FlowAdjustModal v-model:open="adjustOpen" :flow="data" :buckets="buckets ?? []" :tags="availableTags ?? []" @saved="refreshAll" />
-			<FlowSplitModal v-model:open="splitOpen" :flow="data" :buckets="buckets ?? []" @saved="refreshAll" />
+			<FlowAdjustModal v-model:open="adjustOpen" :flow="data" :buckets="buckets ?? []" :tags="availableTags" :report-refusal="reportRefusal" @saved="refreshAll" />
+			<FlowSplitModal v-model:open="splitOpen" :flow="data" :buckets="buckets ?? []" :report-refusal="reportRefusal" @saved="refreshAll" />
 		</div>
 		<div v-else class="flex gap-3 items-center">
 			<span class="text-muted">Nothing running</span>
 			<UButton icon="i-lucide-play" class="cursor-pointer" @click="() => { startOpen = true }">Start</UButton>
 		</div>
 
-		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags ?? []" :shown="shownTimer" @saved="refreshAll" />
+		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags" :shown="shownTimer" :report-refusal="reportRefusal" @saved="refreshAll" />
 	</ClientOnly>
 </template>
 
@@ -90,7 +90,6 @@ const props = defineProps<{
 // - Split (`flow/split`) banks time up to a chosen moment and carries on.
 
 const { run, watchFetchError } = useApi();
-const reportRefusal = useTimerRefusal();
 
 const { data: buckets, error: bucketsError } = useFetch<Bucket[]>("/api/bucket/all");
 watchFetchError(bucketsError, "Couldn't load buckets");
@@ -99,6 +98,7 @@ watchFetchError(tagsError, "Couldn't load tags");
 
 const { data, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current");
 watchFetchError(flowError, "Couldn't load current timer");
+const reportRefusal = useTimerRefusal(data);
 
 // The readout only shows whole seconds, so tick once a second rather than on
 // every animation frame (VueUse's default scheduler, useRafFn).
@@ -110,6 +110,18 @@ const splitOpen = ref(false);
 const pending = ref(false);
 
 const anyModalOpen = computed(() => startOpen.value || adjustOpen.value || splitOpen.value);
+
+// Adjust and Split are drafts for one timer: once the header shows another
+// (or none), close them rather than send that draft for the new one. This also
+// clears the flag when the timer stops and the dialogs unmount with the card,
+// which would otherwise hold the 30-second refresh below. Adjust is guarded by
+// the segment id, so an in-place start edit elsewhere keeps it open; Split is
+// guarded by the start.
+watch(() => data.value?.Id, () => {
+	adjustOpen.value = false;
+	splitOpen.value = false;
+});
+watch(() => data.value?.StartTime, () => { splitOpen.value = false; });
 
 defineShortcuts({
 	meta_s: () => startOpen.value = true,
@@ -175,19 +187,25 @@ async function stopFlow() {
 	// The timer on screen goes with the stop: one started in another tab or on
 	// another device since the last refresh is refused, not stopped unseen.
 	const shown = shownTimer.value;
-	const result = await run(() => $fetch<IActionResult<null>>("/api/flow/stop", {
-		method: "POST",
-		body: { expectedStartTime: shown?.StartTime ?? null },
-	}), { pending, errorTitle: "Couldn't stop timer" });
+	// Held through the refusal check too, so Stop can't be sent again meanwhile.
+	pending.value = true;
+	try {
+		const result = await run(() => $fetch<IActionResult<null>>("/api/flow/stop", {
+			method: "POST",
+			body: { expectedStartTime: shown?.StartTime ?? null },
+		}), { errorTitle: "Couldn't stop timer" });
 
-	if (result == null) return;
+		if (result == null) return;
 
-	if (!result.Success) {
-		await reportRefusal(shown, "Couldn't stop timer", result.Message);
-		return;
+		if (!result.Success) {
+			await reportRefusal(shown, "Couldn't stop timer", result.Message);
+			return;
+		}
+
+		await refreshAll();
+	} finally {
+		pending.value = false;
 	}
-
-	await refreshAll();
 }
 
 const borderStyle = computed(() => ({

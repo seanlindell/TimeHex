@@ -36,12 +36,17 @@ extension APIClient {
     /// first**, moves its tags onto that entry, and restarts the same row in the
     /// new bucket — so this is both "start" and "switch to another bucket".
     /// Contrast `replaceFlow`, which discards the elapsed time.
+    ///
+    /// `expecting` is the timer the user saw (`FlowExpectation`): a switch then
+    /// banks only that one, and a start is refused once one runs elsewhere.
+    /// Nil keeps the old meaning, whatever is running.
     @discardableResult
     func startFlow(
         bucketId: Int,
         description: String? = nil,
         tagIds: [Int] = [],
-        startTime: Date? = nil
+        startTime: Date? = nil,
+        expecting: FlowExpectation? = nil
     ) async throws -> ActionResult<NoResponseObject> {
         try await post(
             "flow/new",
@@ -49,7 +54,8 @@ extension APIClient {
                 timeBucketId: bucketId,
                 description: description,
                 startTime: startTime.map(Epoch.seconds(from:)),
-                newTags: tagIds
+                newTags: tagIds,
+                expectedStartTime: expecting
             )
         )
     }
@@ -305,8 +311,34 @@ private struct FlowRequest: Encodable {
     let description: String?
     let startTime: Int?
     let newTags: [Int]
+    /// `flow/new` only; nil (omitted) for `flow/replace`.
+    var expectedStartTime: FlowExpectation?
     /// `flow/replace` only; nil (omitted) for `flow/new`.
     var expectedFlowId: Int?
+}
+
+/// The timer a `flow/new` is meant for, sent as `expectedStartTime`: the start
+/// of the one the user saw, or `null` when they saw nothing running. The
+/// server refuses the request once that is no longer true.
+nonisolated enum FlowExpectation: Encodable, Equatable, Sendable {
+    case nothingRunning
+    case startedAt(Int)
+
+    init(_ flow: CurrentFlow) {
+        if flow.isRunning, let start = flow.startSeconds {
+            self = .startedAt(start)
+        } else {
+            self = .nothingRunning
+        }
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .nothingRunning: try container.encodeNil()
+        case let .startedAt(start): try container.encode(start)
+        }
+    }
 }
 
 private struct StopFlowRequest: Encodable {

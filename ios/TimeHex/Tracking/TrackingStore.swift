@@ -164,17 +164,16 @@ final class TrackingStore {
 
     // MARK: - Flow actions
 
-    /// Starts tracking in `bucketId`.
-    ///
-    /// When a flow is already running the server closes it into an entry first,
-    /// so this doubles as "switch to another bucket" — the elapsed time is kept,
-    /// not discarded.
-    func startFlow(bucketId: Int, description: String = "", tagIds: [Int] = []) async {
+    /// Starts tracking in `bucketId`. A running flow is closed into an entry
+    /// first, so this doubles as "switch". `expecting` is the timer the user
+    /// saw when they chose (see `FlowExpectation`).
+    func startFlow(bucketId: Int, description: String = "", tagIds: [Int] = [], expecting: FlowExpectation? = nil) async {
         let started = await run(fallback: "Couldn't start the timer.") {
             try await self.client.startFlow(
                 bucketId: bucketId,
                 description: description,
-                tagIds: tagIds
+                tagIds: tagIds,
+                expecting: expecting
             ).outcome
         }
 
@@ -183,20 +182,18 @@ final class TrackingStore {
         }
     }
 
-    /// Closes the flow on screen into an entry. Its start goes along, so a
-    /// timer started elsewhere since the last refresh is refused, not stopped.
-    func stopFlow() async {
-        let expectedStartTime = flow.startSeconds
+    /// Closes the flow Stop was tapped on (`observed`; the one on screen when
+    /// nil). A timer started elsewhere since is refused, not stopped.
+    func stopFlow(observed: CurrentFlow? = nil) async {
+        let expectedStartTime = (observed ?? flow).startSeconds
         await run(fallback: "Couldn't stop the timer.") {
             try await self.client.stopFlow(expectedStartTime: expectedStartTime).outcome
         }
     }
 
-    /// Rewrites the running flow in place — for a flow started in the wrong
-    /// bucket, or whose description or tags need fixing. Nothing is saved as an
-    /// entry and the elapsed time carries over.
-    /// `observed` (the sheet's flow; the one on screen when nil) guards it: the
-    /// server refuses once that timer has stopped, switched or split.
+    /// Rewrites the running flow in place (wrong bucket, description or tags);
+    /// nothing is banked. `observed` (the sheet's flow; the one on screen when
+    /// nil) guards it: refused once that timer has stopped, switched or split.
     func adjustFlow(bucketId: Int, description: String, tagIds: [Int], observed: CurrentFlow? = nil) async {
         let expectedFlowId = (observed ?? flow).id
         let updated = await run(fallback: "Couldn't update the timer.") {
@@ -239,14 +236,17 @@ final class TrackingStore {
         }
     }
 
-    /// Applies a whole tag selection to the running flow.
-    ///
-    /// Which endpoint does it depends on the delta, because none of them can do
+    /// Applies a whole tag selection to the running flow. Which endpoint does it depends on the delta, because none of them can do
     /// every case: `flow/add-tag` can only add, `flow/clear-tags` can only
     /// remove everything, and `flow/replace` can set an arbitrary non-empty set
     /// but rewrites the flow's bucket and description on the way through.
-    func setFlowTags(_ tagIds: [Int]) async {
+    /// `observed`: the flow the selection was made for; another one is refused.
+    func setFlowTags(_ tagIds: [Int], observed: CurrentFlow? = nil) async {
         guard flow.isRunning else { return }
+        if let observed, observed.id != flow.id {
+            actionError = "The timer changed on another device, so its tags weren't changed."
+            return
+        }
 
         let current = Set(flow.tags)
         let desired = Set(tagIds)

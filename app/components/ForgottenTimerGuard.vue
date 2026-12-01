@@ -36,7 +36,7 @@ import { useEventListener, useIntervalFn, useLocalStorage, useThrottleFn } from 
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
-import { shouldRemind, nextReminder, suggestedStop } from "~~/shared/utils/forgottenTimer";
+import { shouldRemind, nextReminder, suggestedStop, laterReading, serverSecondsAt, type ServerClockReading } from "~~/shared/utils/forgottenTimer";
 
 const { loggedIn, user } = useUserSession();
 const { timezone, timezoneView, fromSeconds, refresh: refreshTimezone } = useAccountTimezone();
@@ -47,23 +47,28 @@ const { data: settings, refresh: refreshSettings } = await useFetch<SettingsView
 // `Duration` it reported then. `performance.now()` rather than the device
 // clock, which can be corrected in between.
 let flowReadAt = performance.now();
-// The server's time when the timer was read (`StartTime + Duration`). Every
+// The server's clock, read from the timer (`StartTime + Duration`). Every
 // "now" below is the server's, estimated from it, because the timer's start is
 // a server instant: a device clock running a day fast would otherwise flag a
 // timer started a minute ago as forgotten (REC-2), and one running slow would
-// hold the reminder back. Re-anchored on every read: the poll, and a tab
+// hold the reminder back. Taken again on every read: the poll, and a tab
 // becoming visible again, which also covers a sleep `performance.now()` may
-// not have counted.
-let serverAnchor: number | null = null;
-watch(flow, (view) => {
-    flowReadAt = performance.now();
-    serverAnchor = view?.StartTime != null && view.Duration != null ? view.StartTime + view.Duration : null;
-}, { immediate: true });
-/** The server's time now, in whole seconds; the device's while no timer has been read. */
+// not have counted. Kept when the timer stops: the clock is the same.
+let serverClock: ServerClockReading | null = null;
+/** The server's time now, in whole seconds; the device's until a running timer has been read. */
 function clockNow(): number {
-    return Math.floor(serverAnchor == null ? Date.now() / 1000 : serverAnchor + (performance.now() - flowReadAt) / 1000);
+    return Math.floor(serverClock == null ? Date.now() / 1000 : serverSecondsAt(serverClock, performance.now()));
 }
 const now = ref(clockNow());
+watch(flow, (view) => {
+    flowReadAt = performance.now();
+    if (view?.StartTime != null && view.Duration != null) {
+        serverClock = laterReading(serverClock, { serverSeconds: view.StartTime + view.Duration, readAt: flowReadAt });
+    }
+    // At once, not at the next tick: the reminder for a timer that has just
+    // appeared must not be judged on the device's clock in between.
+    now.value = clockNow();
+}, { immediate: true });
 const open = ref(false);
 const pending = ref(false);
 const error = ref("");

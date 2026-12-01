@@ -140,4 +140,53 @@ struct FlowExpectationTests {
         // Omitted, not null: the server treats a missing id as a legacy client.
         #expect(api.requests.last?.jsonBody?.keys.contains("expectedFlowId") == false)
     }
+
+    @Test("review 1: stop sends the flow tapped, even after a refresh brought in another")
+    func stopSendsTappedFlow() async throws {
+        let harness = TrackingHarness(flowJSON: Self.otherFlow)
+        defer { harness.finish() }
+
+        await harness.store.load()
+        let tapped = try JSONDecoder().decode(CurrentFlow.self, from: Fixtures.data(Fixtures.currentFlowRunning))
+        await harness.store.stopFlow(observed: tapped)
+
+        let body = try #require(harness.requests(to: "/api/flow/stop").first?.jsonBody)
+        #expect(body["expectedStartTime"] as? Int == 1_770_010_000)
+    }
+
+    @Test("review 1: a tag selection made for another segment is refused, not applied")
+    func tagsForAnotherSegmentAreRefused() async throws {
+        let harness = TrackingHarness(flowJSON: Self.otherFlow)
+        defer { harness.finish() }
+
+        await harness.store.load()
+        let opened = try JSONDecoder().decode(CurrentFlow.self, from: Fixtures.data(Fixtures.currentFlowRunning))
+        await harness.store.setFlowTags([3], observed: opened)
+
+        #expect(harness.store.actionError != nil)
+        #expect(!harness.requestPaths.contains { $0.hasPrefix("/api/flow/") && $0 != "/api/flow/current" })
+    }
+
+    @Test("review 2: Switch sends the shown start, and Start sends null")
+    func switchAndStartSendExpectation() async {
+        let harness = TrackingHarness(flowJSON: Fixtures.currentFlowRunning)
+        defer { harness.finish() }
+
+        await harness.store.startFlow(bucketId: 2, expecting: .startedAt(1_770_010_000))
+        await harness.store.startFlow(bucketId: 2, expecting: .nothingRunning)
+        await harness.store.startFlow(bucketId: 2)
+
+        let bodies = harness.requests(to: "/api/flow/new").compactMap(\.jsonBody)
+        #expect(bodies.count == 3)
+        #expect(bodies[0]["expectedStartTime"] as? Int == 1_770_010_000)
+        #expect(bodies[1]["expectedStartTime"] is NSNull)
+        // No expectation: the key is left out, which the server reads as "whatever is running".
+        #expect(bodies[2].keys.contains("expectedStartTime") == false)
+    }
+
+    @Test("review 3: the widget Stop carries the start it showed")
+    func stopIntentCarriesShownStart() {
+        #expect(StopFlowIntent(expectedStartTime: 1_770_010_000).expectedStartTime == 1_770_010_000)
+        #expect(StopFlowIntent().expectedStartTime == nil)
+    }
 }

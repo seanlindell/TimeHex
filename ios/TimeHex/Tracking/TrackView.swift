@@ -119,13 +119,21 @@ struct TrackView: View {
             timeZone: timeZone,
             quickStartBuckets: Array(store.orderedBuckets.prefix(4)),
             canEdit: canEdit,
-            onStart: { sheet = .startFlow },
-            onQuickStart: { bucketId in Task { await store.startFlow(bucketId: bucketId) } },
-            onSwitch: { sheet = .switchFlow },
-            onAdjust: { sheet = .adjustFlow },
-            onSplit: { sheet = .splitFlow },
-            onStop: { Task { await store.stopFlow() } },
-            onEditTags: { sheet = .flowTags }
+            // The flow is read here, at the tap, so each action goes with the
+            // timer the card was drawing, not one a later refresh brings in.
+            onStart: { sheet = .startFlow(store.flow) },
+            onQuickStart: { bucketId in
+                let shown = FlowExpectation(store.flow)
+                Task { await store.startFlow(bucketId: bucketId, expecting: shown) }
+            },
+            onSwitch: { sheet = .switchFlow(store.flow) },
+            onAdjust: { sheet = .adjustFlow(store.flow) },
+            onSplit: { sheet = .splitFlow(store.flow) },
+            onStop: {
+                let shown = store.flow
+                Task { await store.stopFlow(observed: shown) }
+            },
+            onEditTags: { sheet = .flowTags(store.flow) }
         )
     }
 

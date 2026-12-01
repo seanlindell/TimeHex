@@ -17,6 +17,33 @@ test("a fast device clock does not flag a newly started timer as forgotten", asy
     }
 });
 
+test("a fast device clock does not flag a timer that starts while the page is open", async ({ page, nav, api, request }) => {
+    const bucket = await api.createBucket();
+    await page.clock.setFixedTime(new Date(Date.now() + 26 * 3600 * 1000));
+    await nav.open("/dashboard");
+    await expect(page.getByText("Nothing running").first()).toBeVisible();
+    // Record whether the banner shows at all, even for a moment: until a
+    // timer is read, the page only has the device's clock to go on.
+    await page.evaluate(() => {
+        const seen = () => document.querySelector('section[aria-label="Timer reminder"]') != null;
+        (window as unknown as { bannerSeen: boolean }).bannerSeen = seen();
+        new MutationObserver(() => { if (seen()) (window as unknown as { bannerSeen: boolean }).bannerSeen = true; })
+            .observe(document.body, { childList: true, subtree: true });
+    });
+    const response = await request.post("/api/flow/new", { data: { timeBucketId: bucket.Id } });
+    expect((await response.json()).Success).toBe(true);
+    try {
+        // Started on another device: the page learns of it from a refresh.
+        const read = page.waitForResponse((answer) => answer.url().endsWith("/api/flow/current") && answer.ok());
+        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+        await read;
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        expect(await page.evaluate(() => (window as unknown as { bannerSeen: boolean }).bannerSeen)).toBe(false);
+    } finally {
+        expect((await (await request.post("/api/flow/stop")).json()).Success).toBe(true);
+    }
+});
+
 test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @mobile", async ({ page, nav, api, request, account }) => {
     const bucket = await api.createBucket();
     const tag = await api.createTag();

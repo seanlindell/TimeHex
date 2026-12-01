@@ -70,6 +70,18 @@ nonisolated struct StopFlowIntent: LiveActivityIntent {
 
     static let openAppWhenRun = false
 
+    /// The start (epoch seconds) of the timer a widget or Live Activity was
+    /// showing when its Stop was tapped. Nil from Siri and Shortcuts, which
+    /// mean whatever is running.
+    @Parameter(title: "Expected Start")
+    var expectedStartTime: Int?
+
+    init() {}
+
+    init(expectedStartTime: Int) {
+        self.expectedStartTime = expectedStartTime
+    }
+
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let client = try FlowIntentSupport.client()
 
@@ -80,10 +92,18 @@ nonisolated struct StopFlowIntent: LiveActivityIntent {
             await TrackingSync.refresh(client: client)
             return .result(dialog: "Nothing is running.")
         }
+        if let expectedStartTime, flow.startSeconds != expectedStartTime {
+            await TrackingSync.refresh(client: client)
+            return .result(dialog: "That timer was already stopped or switched, so nothing was stopped.")
+        }
 
-        // The start just read goes with the stop, so a timer switched in the
-        // moment between the read and the stop is refused, not stopped unseen.
-        let result = try await client.stopFlow(expectedStartTime: flow.startSeconds)
+        // The start goes with the stop, so a timer switched in the moment
+        // between the read and the stop is refused, not stopped unseen.
+        let result = try await client.stopFlow(expectedStartTime: expectedStartTime ?? flow.startSeconds)
+        if !result.success {
+            // Bring the widgets and the activity up to date before saying so.
+            await TrackingSync.refresh(client: client)
+        }
         try FlowIntentSupport.check(result)
         await TrackingSync.refresh(client: client)
 
