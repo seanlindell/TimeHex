@@ -23,6 +23,8 @@ describe("DASH-1: a range with the meridiem on its end only", () => {
 		["WRK yesterday 1 - 3pm", "2026-11-15T13:00:00", "2026-11-15T15:00:00"],
 		["WRK yesterday 3 pm-5 pm", "2026-11-15T15:00:00", "2026-11-15T17:00:00"],
 		["WRK yesterday 3 pm - 5 pm", "2026-11-15T15:00:00", "2026-11-15T17:00:00"],
+		["WRK 1:30 pm - 2:30 pm", "2026-11-16T13:30:00", "2026-11-16T14:30:00"],
+		["WRK 1:30 pm-2:30 pm", "2026-11-16T13:30:00", "2026-11-16T14:30:00"],
 		["WRK yesterday 11am-1pm", "2026-11-15T11:00:00", "2026-11-15T13:00:00"],
 		["WRK yesterday 1pm-2", "2026-11-15T13:00:00", "2026-11-15T14:00:00"],
 		["WRK yesterday 3 pm - 5", "2026-11-15T15:00:00", "2026-11-15T17:00:00"],
@@ -67,12 +69,26 @@ describe("DASH-1: a range with the meridiem on its end only", () => {
 describe("DASH-2: a clock time written with a space before am/pm", () => {
 	it.each([
 		["WRK 1h 3 pm", "2026-11-16T15:00:00", ""],
+		["WRK 1:30 3 pm review", "2026-11-16T15:00:00", "review"],
+		["WRK yesterday 09:00-10:00 PM review", "2026-11-15T21:00:00", "review"],
 		["WRK 1h yesterday 3 PM review", "2026-11-15T15:00:00", "review"],
 		["WRK 1h 3 pm-review", "2026-11-16T03:00:00", "pm-review"],
 	])("%s separates the time and description", (text, start, description) => {
 		expect(parseQuickEntry(text, context)).toMatchObject({
 			Ok: true,
 			Intent: { Kind: "log", StartTime: seconds(start), Description: description },
+		});
+	});
+
+	it.each([
+		["WRK 1:30 PM sync", 90, "PM sync"],
+		["WRK 10:00 am sync", 600, "am sync"],
+		["WRK 1:30 pm", 90, "pm"],
+		["WRK #FOC 1:30 pm - review", 90, "pm - review"],
+	])("preserves the note after a leading duration in %s", (text, minutes, description) => {
+		expect(parseQuickEntry(text, context)).toMatchObject({
+			Ok: true,
+			Intent: { Kind: "log", StartTime: context.now - minutes * 60, EndTime: context.now, Description: description },
 		});
 	});
 

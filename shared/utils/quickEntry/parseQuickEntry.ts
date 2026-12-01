@@ -62,6 +62,7 @@ const clockRangePattern = /^(\d{1,2}(?::\d{2})?(?:am|pm)?|noon)\s*-\s*(\d{1,2}(?
 const shortClock = /^(?:0?[1-9]|1[0-2])(?::\d{2})?$/;
 const clockBeforeMeridiem = /^(?:(?:\d{1,2}(?::\d{2})?(?:am|pm)?|noon)?-)?(?:0?[1-9]|1[0-2])(?::\d{2})?$/i;
 const spacedMeridiem = /^(?:am|pm)(?:-(?:\d{1,2}(?::\d{2})?(?:am|pm)?|noon)?)?$/i;
+const colonDuration = /^\d+:\d{2}$/;
 const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 function isDay(value: string): boolean {
 	return /^(today|yesterday|mon(day)?|tue(sday)?|wed(nesday)?|thu(rsday)?|fri(day)?|sat(urday)?|sun(day)?|\d{4}-\d{2}-\d{2})$/i.test(
@@ -70,7 +71,7 @@ function isDay(value: string): boolean {
 }
 function duration(value: string): number | null {
 	let seconds: number;
-	if (/^\d+:\d{2}$/.test(value)) {
+	if (colonDuration.test(value)) {
 		const [h, m] = value.split(":").map(Number) as [number, number];
 		if (m > 59) fail("Duration minutes must be between 00 and 59.");
 		seconds = h * 3600 + m * 60;
@@ -103,20 +104,29 @@ function clock(value: string): { hour: number; minute: number } {
 }
 /** Join “3 pm” and the clock pieces in “3 pm-5 pm”. Keep source offsets for notes. */
 function joinMeridiems(tokens: readonly Token[]): Token[] {
+	const isContent = (token: Token) => token.quoted || !token.value.startsWith("#");
+	const firstContent = tokens.find(isContent);
 	const joined: Token[] = [];
-	for (const token of tokens) {
+	for (const [index, token] of tokens.entries()) {
 		const previous = joined.at(-1);
 		if (
 			previous && !previous.quoted && !token.quoted &&
 			clockBeforeMeridiem.test(previous.value) &&
 			spacedMeridiem.test(token.value)
 		) {
-			joined[joined.length - 1] = {
+			const combined = {
 				...previous,
 				value: previous.value + token.value,
 				end: token.end,
 			};
-		} else joined.push(token);
+			// A leading h:mm is a duration unless these tokens form a range.
+			const couldBeDuration = previous === firstContent && colonDuration.test(previous.value);
+			if (!couldBeDuration || clockRange([combined, ...tokens.slice(index + 1).filter(isContent)])) {
+				joined[joined.length - 1] = combined;
+				continue;
+			}
+		}
+		joined.push(token);
 	}
 	return joined;
 }
