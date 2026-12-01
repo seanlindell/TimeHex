@@ -94,6 +94,12 @@ export function useTimerReads(): TimerReads {
 	};
 }
 
+/** A successful tag catalog read, with the `performance.now()` its request started at. */
+export interface TagCatalogRead {
+	tags: Tag[];
+	requestedAt: number;
+}
+
 /**
  * Keeps `selection` (and `baseline`, the selection a dialog opened with) to
  * tags that exist. Every successful catalog read is checked, so a tag deleted
@@ -105,17 +111,25 @@ export function useTimerReads(): TimerReads {
  * tag missing from a successful catalog is gone. Only while the dialog is
  * `open`: a closed one keeps its last selection until it reopens and seeds a
  * new one, and deleting a tag elsewhere in the app must not say anything about
- * it. Names are still recorded while closed. Opening checks nothing: the
- * catalog may be older than a timer tag added elsewhere, which isn't deleted.
+ * it. Names are still recorded while closed.
+ *
+ * Only a list requested after the dialog opened can prune: the selection was
+ * seeded then, from a timer read that may be newer than an older list still
+ * on its way, which would lack a tag created and attached elsewhere meanwhile.
+ * A refused request refreshes the list, which is how a deleted tag is found.
  */
-export function useDroppedTags(tags: () => Tag[] | null | undefined, open: Ref<boolean>, selection: Ref<number[]>, baseline?: Ref<number[]>) {
+export function useDroppedTags(catalog: () => TagCatalogRead | null | undefined, open: Ref<boolean>, selection: Ref<number[]>, baseline?: Ref<number[]>) {
 	const { notifyError } = useApi();
 	// The last names seen, to say which tags went.
 	const names = new Map<number, string>();
+	// `performance.now()` when the dialog last opened.
+	let openedAt = Number.POSITIVE_INFINITY;
+	watch(open, (isOpen) => { if (isOpen) openedAt = performance.now(); }, { immediate: true });
 
-	watch(tags, (next) => {
-		if (next == null) return;
-		if (!open.value) {
+	watch(catalog, (read) => {
+		if (read == null) return;
+		const next = read.tags;
+		if (!open.value || read.requestedAt <= openedAt) {
 			for (const tag of next) names.set(tag.Id, tag.Name);
 			return;
 		}

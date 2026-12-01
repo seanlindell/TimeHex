@@ -82,19 +82,35 @@ nonisolated struct StopFlowIntent: LiveActivityIntent {
         self.expectedStartTime = expectedStartTime
     }
 
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let client = try FlowIntentSupport.client()
+    /// The Stop a widget or Live Activity shows for the timer it is drawing,
+    /// started at `startedAt`. Both controls build their intent here, so a
+    /// tap stops that timer and never one that has replaced it.
+    init(displaying startedAt: Date) {
+        self.init(expectedStartTime: Epoch.seconds(from: startedAt))
+    }
 
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let dialog = try await Self.stop(client: FlowIntentSupport.client(), expectedStartTime: expectedStartTime)
+        return .result(dialog: IntentDialog(dialog))
+    }
+
+    /// The body of `perform`, with its collaborators passed in so it can be
+    /// tested. Returns what Siri or the control says.
+    static func stop(
+        client: APIClient,
+        expectedStartTime: Int?,
+        snapshots: TrackingSnapshotStore = TrackingSnapshotStore()
+    ) async throws -> String {
         // Checked first so "stop" on an already-stopped flow reports the truth
         // instead of `flow/stop`'s developer-facing failure message.
         let flow = try await client.currentFlow()
         guard flow.isRunning else {
-            await TrackingSync.refresh(client: client)
-            return .result(dialog: "Nothing is running.")
+            await TrackingSync.refresh(client: client, store: snapshots)
+            return "Nothing is running."
         }
         if let expectedStartTime, flow.startSeconds != expectedStartTime {
-            await TrackingSync.refresh(client: client)
-            return .result(dialog: "That timer was already stopped or switched, so nothing was stopped.")
+            await TrackingSync.refresh(client: client, store: snapshots)
+            return "That timer was already stopped or switched, so nothing was stopped."
         }
 
         // The start goes with the stop, so a timer switched in the moment
@@ -102,14 +118,14 @@ nonisolated struct StopFlowIntent: LiveActivityIntent {
         let result = try await client.stopFlow(expectedStartTime: expectedStartTime ?? flow.startSeconds)
         if !result.success {
             // Bring the widgets and the activity up to date before saying so.
-            await TrackingSync.refresh(client: client)
+            await TrackingSync.refresh(client: client, store: snapshots)
         }
         try FlowIntentSupport.check(result)
-        await TrackingSync.refresh(client: client)
+        await TrackingSync.refresh(client: client, store: snapshots)
 
         let elapsed = flow.elapsed().map { DurationFormatter.compact(seconds: $0) }
         let bucket = flow.timeBucketName ?? "your flow"
-        return .result(dialog: elapsed.map { "Stopped \(bucket) after \($0)." } ?? "Stopped \(bucket).")
+        return elapsed.map { "Stopped \(bucket) after \($0)." } ?? "Stopped \(bucket)."
     }
 }
 

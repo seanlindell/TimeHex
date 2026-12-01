@@ -32,7 +32,7 @@ import { isFlowStartAllowed } from "~~/shared/utils/entryBounds";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
-import type { ReportRefusal, ShownTimer } from "~/composables/useTimerRefusal";
+import type { ReportRefusal, ShownTimer, TagCatalogRead } from "~/composables/useTimerRefusal";
 import { sameIdSet } from "~~/shared/utils/sameIdSet";
 
 /**
@@ -45,6 +45,8 @@ const props = defineProps<{
 	buckets: Bucket[];
 	/** The tag catalog; `null`/`undefined` while it isn't loaded. */
 	tags: Tag[] | null | undefined;
+	/** The last successful tag list and when it was requested, for `useDroppedTags`. */
+	tagRead: TagCatalogRead | null;
 	reportRefusal: ReportRefusal;
 }>();
 
@@ -103,7 +105,7 @@ const startError = computed(() => {
 });
 const canSave = computed(() => bucketId.value != null && !startInFuture.value && !startTooEarly.value);
 
-useDroppedTags(() => props.tags, open, tagIds, openedTags);
+useDroppedTags(() => props.tagRead, open, tagIds, openedTags);
 
 // True only when the selection differs, as a set, from the tags the dialog
 // opened with, so a reorder or an untouched selection sends no `newTags` and

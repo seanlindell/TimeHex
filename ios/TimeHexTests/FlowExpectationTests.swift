@@ -196,9 +196,42 @@ struct FlowExpectationTests {
         #expect(bodies[2].keys.contains("expectedStartTime") == false)
     }
 
-    @Test("review 3: the widget Stop carries the start it showed")
-    func stopIntentCarriesShownStart() {
-        #expect(StopFlowIntent(expectedStartTime: 1_770_010_000).expectedStartTime == 1_770_010_000)
-        #expect(StopFlowIntent().expectedStartTime == nil)
+    @Test("review 4: a widget or Live Activity Stop for a replaced timer sends no stop")
+    func staleDisplayedStopSendsNothing() async throws {
+        // The control still draws the fixtures' timer (start 1770010000); the
+        // server has since switched to another one.
+        let shown = try JSONDecoder().decode(CurrentFlow.self, from: Fixtures.data(Fixtures.currentFlowRunning))
+        let shownStart = try #require(shown.startDate)
+        let intent = StopFlowIntent(displaying: shownStart)
+        #expect(intent.expectedStartTime == 1_770_010_000)
+
+        let api = StubbedAPI { request, _ in TrackingStub.read(request, flowJSON: Self.otherFlow) }
+        defer { api.finish() }
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+
+        let dialog = try await StopFlowIntent.stop(
+            client: api.client,
+            expectedStartTime: intent.expectedStartTime,
+            snapshots: TrackingSnapshotStore(defaults: defaults.suite)
+        )
+
+        #expect(!api.requests.contains { $0.stubPath == "/api/flow/stop" })
+        #expect(dialog.contains("nothing was stopped"))
+    }
+
+    @Test("review 4: both displayed Stop controls build the guarded intent")
+    func displayedStopControlsUseTheGuard() throws {
+        // A source check: SwiftUI can't show which intent a button holds, and
+        // the widget extension isn't importable here. The parameterless
+        // intent means "whatever is running", which only Siri may use.
+        let widgets = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("TimeHexWidgets")
+        for file in ["CurrentFlowWidget.swift", "FlowLiveActivity.swift"] {
+            let source = try String(contentsOf: widgets.appendingPathComponent(file), encoding: .utf8)
+            #expect(source.contains("StopFlowIntent(displaying:"), "\(file) builds its Stop from the start it draws")
+            #expect(!source.contains("StopFlowIntent()"), "\(file) uses the unguarded intent")
+        }
     }
 }

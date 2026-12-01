@@ -56,7 +56,7 @@
 				</div>
 			</div>
 
-			<FlowAdjustModal v-model:open="adjustOpen" :flow="data" :buckets="buckets ?? []" :tags="availableTags" :report-refusal="reportRefusal" @saved="refreshAll" />
+			<FlowAdjustModal v-model:open="adjustOpen" :flow="data" :buckets="buckets ?? []" :tags="availableTags" :tag-read="tagRead" :report-refusal="reportRefusal" @saved="refreshAll" />
 			<FlowSplitModal v-model:open="splitOpen" :flow="data" :buckets="buckets ?? []" :report-refusal="reportRefusal" @saved="refreshAll" />
 		</div>
 		<div v-else class="flex gap-3 items-center">
@@ -64,7 +64,7 @@
 			<UButton icon="i-lucide-play" class="cursor-pointer" @click="() => { startOpen = true }">Start</UButton>
 		</div>
 
-		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags" :shown="shownTimer" :report-refusal="reportRefusal" @saved="refreshAll" />
+		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags" :tag-read="tagRead" :shown="shownTimer" :report-refusal="reportRefusal" @saved="refreshAll" />
 	</ClientOnly>
 </template>
 
@@ -75,7 +75,7 @@ import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
-import type { ShownTimer } from "~/composables/useTimerRefusal";
+import type { ShownTimer, TagCatalogRead } from "~/composables/useTimerRefusal";
 
 const props = defineProps<{
 	/** Show at most this many tag chips and count the rest; every tag when unset. */
@@ -93,8 +93,18 @@ const { run, watchFetchError } = useApi();
 
 const { data: buckets, error: bucketsError } = useFetch<Bucket[]>("/api/bucket/all");
 watchFetchError(bucketsError, "Couldn't load buckets");
-const { data: availableTags, error: tagsError } = useFetch<Tag[]>("/api/tag/all");
+let tagsRequestedAt = 0;
+const { data: availableTags, error: tagsError } = useFetch<Tag[]>("/api/tag/all", {
+	onRequest: () => { tagsRequestedAt = performance.now(); },
+});
 watchFetchError(tagsError, "Couldn't load tags");
+// Each successful tag list with when it was asked for, so a dialog only
+// prunes its selection against a list requested after it opened
+// (`useDroppedTags`): an older one can predate a tag added elsewhere.
+const tagRead = shallowRef<TagCatalogRead | null>(null);
+watch(availableTags, (tags) => {
+	if (tags != null) tagRead.value = { tags, requestedAt: tagsRequestedAt };
+});
 
 // Every read of the timer goes through `timer`, which shows only successful
 // answers and never one older than what is on screen (`useTimerReads`).

@@ -121,7 +121,7 @@ private struct StopFlowButton: View {
     let startedAt: Date
 
     var body: some View {
-        Button(intent: StopFlowIntent(expectedStartTime: Epoch.seconds(from: startedAt))) {
+        Button(intent: StopFlowIntent(displaying: startedAt)) {
             Label("Stop", systemImage: "stop.fill")
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)

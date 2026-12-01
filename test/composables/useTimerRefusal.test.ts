@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
+import type { TagCatalogRead } from "~/composables/useTimerRefusal";
 
 // Review pass 2 of flow-clients: the header's timer reads are ordered by when
 // they started, and a deleted tag leaves a selection whenever a catalog read
@@ -67,8 +68,13 @@ describe("useTimerRefusal", () => {
 });
 
 describe("useDroppedTags", () => {
+	/** A tag list requested now, after the dialog opened. */
+	function fresh(tags: Tag[]): TagCatalogRead {
+		return { tags, requestedAt: performance.now() + 1 };
+	}
+
 	it("drops a deleted tag when a catalog read succeeds after a failed one", async () => {
-		const catalog = ref<Tag[] | null | undefined>([tag(7, "Deep")]);
+		const catalog = ref<TagCatalogRead | null | undefined>(fresh([tag(7, "Deep")]));
 		const selection = ref([7]);
 		const baseline = ref([7]);
 		const scope = effectScope();
@@ -78,7 +84,7 @@ describe("useDroppedTags", () => {
 		await nextTick();
 		expect(selection.value).toEqual([7]);
 
-		catalog.value = []; // the retry succeeded, without the tag
+		catalog.value = fresh([]); // the retry succeeded, without the tag
 		await nextTick();
 		expect(selection.value).toEqual([]);
 		expect(baseline.value).toEqual([]);
@@ -86,14 +92,38 @@ describe("useDroppedTags", () => {
 		scope.stop();
 	});
 
+	it("ignores a list requested before the dialog opened", async () => {
+		notifyError.mockClear();
+		const catalog = ref<TagCatalogRead | null | undefined>(null);
+		const selection = ref<number[]>([]);
+		const baseline = ref<number[]>([]);
+		const open = ref(false);
+		const scope = effectScope();
+		scope.run(() => useDroppedTags(() => catalog.value, open, selection, baseline));
+
+		// Asked for before tag 9 was created and put on the timer elsewhere.
+		const requestedAt = performance.now();
+		open.value = true;
+		await nextTick();
+		selection.value = [9];
+		baseline.value = [9];
+		catalog.value = { tags: [tag(7, "Deep")], requestedAt };
+		await nextTick();
+
+		expect(selection.value).toEqual([9]);
+		expect(baseline.value).toEqual([9]);
+		expect(notifyError).not.toHaveBeenCalled();
+		scope.stop();
+	});
+
 	it("says nothing while the dialog is closed", async () => {
 		notifyError.mockClear();
-		const catalog = ref<Tag[] | null | undefined>([tag(7, "Deep")]);
+		const catalog = ref<TagCatalogRead | null | undefined>(fresh([tag(7, "Deep")]));
 		const selection = ref([7]);
 		const scope = effectScope();
 		scope.run(() => useDroppedTags(() => catalog.value, ref(false), selection));
 
-		catalog.value = []; // deleted on the tags page, with no timer dialog open
+		catalog.value = fresh([]); // deleted on the tags page, with no timer dialog open
 		await nextTick();
 
 		expect(notifyError).not.toHaveBeenCalled();
@@ -101,12 +131,12 @@ describe("useDroppedTags", () => {
 	});
 
 	it("keeps tags that still exist", async () => {
-		const catalog = ref<Tag[] | null | undefined>([tag(7, "Deep"), tag(8, "Calls")]);
+		const catalog = ref<TagCatalogRead | null | undefined>(fresh([tag(7, "Deep"), tag(8, "Calls")]));
 		const selection = ref([7, 8]);
 		const scope = effectScope();
 		scope.run(() => useDroppedTags(() => catalog.value, ref(true), selection));
 
-		catalog.value = [tag(8, "Calls")];
+		catalog.value = fresh([tag(8, "Calls")]);
 		await nextTick();
 
 		expect(selection.value).toEqual([8]);

@@ -14,7 +14,7 @@
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
-import type { ReportRefusal, ShownTimer } from "~/composables/useTimerRefusal";
+import type { ReportRefusal, ShownTimer, TagCatalogRead } from "~/composables/useTimerRefusal";
 
 /**
  * Starts a timer in a chosen bucket (`flow/new`). Picking the bucket is the
@@ -28,6 +28,8 @@ const props = defineProps<{
 	tags: Tag[] | null | undefined;
 	/** The timer on screen, which a switch banks; `null` to start one. */
 	shown: ShownTimer;
+	/** The last successful tag list and when it was requested, for `useDroppedTags`. */
+	tagRead: TagCatalogRead | null;
 	reportRefusal: ReportRefusal;
 }>();
 
@@ -52,7 +54,7 @@ watch(open, (isOpen) => {
 	}
 });
 
-useDroppedTags(() => props.tags, open, tagIds);
+useDroppedTags(() => props.tagRead, open, tagIds);
 
 const switching = computed(() => props.shown != null);
 const title = computed(() => switching.value ? "Switch bucket" : "Start tracking");

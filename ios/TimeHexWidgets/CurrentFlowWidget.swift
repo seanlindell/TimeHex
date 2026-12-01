@@ -64,7 +64,7 @@ struct CurrentFlowWidgetView: View {
             Spacer(minLength: 0)
 
             HStack(spacing: 8) {
-                Button(intent: StopFlowIntent(expectedStartTime: Epoch.seconds(from: flow.startedAt))) {
+                Button(intent: StopFlowIntent(displaying: flow.startedAt)) {
                     Label("Stop", systemImage: "stop.fill")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
