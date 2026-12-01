@@ -1,5 +1,5 @@
 <template>
-	<div v-show="!loading">
+	<div v-if="loadState === 'ready'">
 		<div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 				<h1 class="text-2xl">{{ formState.id ? "Edit Bucket" : "Create Bucket" }}</h1>
@@ -20,12 +20,17 @@
 				<div class="flex justify-between">
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 					<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this bucket? (Existing entries for this bucket will remain, but you will not be able to start new timers with this bucket)'" @confirm="async () => await deleteBucket()">
-						<UButton v-if="isExistingBucket" size="xl" class="cursor-pointer" color="error">Delete</UButton>
+						<UButton v-if="formState.id" :disabled="submitting" size="xl" class="cursor-pointer" color="error">Delete</UButton>
 					</ConfirmationPopup>
 				</div>
 			</UForm>
 		</div>
 	</div>
+	<div v-else-if="loadState === 'missing' || loadState === 'error'" class="m-4 space-y-4">
+		<h1 class="text-2xl">{{ loadState === 'missing' ? 'Bucket not found' : "Couldn't load bucket" }}</h1>
+		<UButton to="/buckets" variant="subtle" color="neutral">Back to buckets</UButton>
+	</div>
+	<h1 v-else class="sr-only">Loading Bucket</h1>
 </template>
 
 <script lang="ts" setup>
@@ -37,13 +42,13 @@ import { isHexColor, normalizeHexColor, randomHexColor } from '~~/shared/utils/c
 import { catalogIdentityErrors } from '~~/shared/utils/catalogValidation'
 import type { CatalogIdentity } from '~~/shared/utils/catalogValidation'
 
-const loading = ref(true);
+const loadState = ref<"loading" | "ready" | "missing" | "error">("loading");
 const submitting = ref(false);
 
 const { run, notifyError } = useApi();
 
 const route = useRoute();
-const router = useRouter();
+const returnFromForm = useFormReturn();
 
 const isExistingBucket = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
 
@@ -77,6 +82,7 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	if (submitting.value) return;
 	const response = await run(async () => {
 		if (!event.data.id) {
 			return await $fetch<IActionResult<null>>("/api/bucket/create", {
@@ -100,8 +106,9 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	}, { pending: submitting, errorTitle: "Couldn't save bucket" });
 
 	if (response?.Success) {
+		submitting.value = true;
 		await refreshNuxtData();
-		router.back();
+		await returnFromForm("/buckets");
 	} else if (response != null) {
 		// A rejected save is an HTTP 200, so surface the reason here — this is
 		// how a client learns which field the server refused.
@@ -114,6 +121,7 @@ function setRandomColor() {
 }
 
 async function deleteBucket() {
+	if (submitting.value) return;
 	const response = await run(
 		() => $fetch<IActionResult<null>>("/api/bucket/delete", {
 			method: "POST",
@@ -121,25 +129,29 @@ async function deleteBucket() {
 				id: formState.id,
 			},
 		}),
-		{ errorTitle: "Couldn't delete bucket" }
+		{ pending: submitting, errorTitle: "Couldn't delete bucket" }
 	);
 
-	if (!response) return;
-
-	await refreshNuxtData();
-
-	if (response.Success) {
-		router.back();
+	if (response?.Success) {
+		submitting.value = true;
+		await refreshNuxtData();
+		await returnFromForm("/buckets");
 	}
 }
 
 onMounted(async () => {
 	if (!isExistingBucket.value) {
-		loading.value = false;
+		loadState.value = "ready";
 		return;
 	}
-	await run(async () => {
-		const rawData = await $fetch<Bucket>(`/api/bucket/${route.params.id}`);
+	loadState.value = await run(async () => {
+		const rawData = await $fetch<Bucket | null>(`/api/bucket/${route.params.id}`);
+		if (rawData == null) return "missing";
+		if (rawData.Deleted) {
+			await returnFromForm("/buckets");
+			return "loading";
+		}
+
 		formState.id = rawData.Id;
 		formState.name = rawData.Name;
 		formState.code = rawData.Code;
@@ -151,10 +163,8 @@ onMounted(async () => {
 		// rename doesn't quietly repaint the bucket.
 		formState.color = normalizeHexColor(rawData.Color) ?? (isHexColor(rawData.Color) ? rawData.Color : randomHexColor());
 
-		if (rawData.Deleted) {
-			router.back();
-		}
-	}, { pending: loading, errorTitle: "Couldn't load bucket" });
+		return "ready";
+	}, { errorTitle: "Couldn't load bucket" }) ?? "error";
 });
 
 </script>

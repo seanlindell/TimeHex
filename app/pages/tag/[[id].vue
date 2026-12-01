@@ -1,5 +1,5 @@
 <template>
-	<div v-if="!loading">
+	<div v-if="loadState === 'ready'">
         <div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 				<h1 class="text-2xl">{{ formState.id ? "Edit Tag" : "Create Tag" }}</h1>
@@ -20,12 +20,17 @@
 				<div class="flex justify-between">
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 					<ConfirmationPopup :title="'Delete Tag'" :body="'Are you sure you want to delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
-						<UButton v-if="isExistingTag" size="xl" class="cursor-pointer" color="error">Delete</UButton>
+						<UButton v-if="formState.id" :disabled="submitting" size="xl" class="cursor-pointer" color="error">Delete</UButton>
 					</ConfirmationPopup>
 				</div>
 			</UForm>
 		</div>
     </div>
+	<div v-else-if="loadState === 'missing' || loadState === 'error'" class="m-4 space-y-4">
+		<h1 class="text-2xl">{{ loadState === 'missing' ? 'Tag not found' : "Couldn't load tag" }}</h1>
+		<UButton to="/tags" variant="subtle" color="neutral">Back to tags</UButton>
+	</div>
+	<h1 v-else class="sr-only">Loading Tag</h1>
 </template>
 
 <script lang="ts" setup>
@@ -37,13 +42,13 @@ import { isHexColor, normalizeHexColor, randomHexColor } from '~~/shared/utils/c
 import { catalogIdentityErrors } from '~~/shared/utils/catalogValidation'
 import type { CatalogIdentity } from '~~/shared/utils/catalogValidation'
 
-const loading = ref(false);
+const loadState = ref<"loading" | "ready" | "missing" | "error">("loading");
 const submitting = ref(false);
 
 const { run, notifyError } = useApi();
 
 const route = useRoute();
-const router = useRouter();
+const returnFromForm = useFormReturn();
 
 const isExistingTag = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
 
@@ -77,6 +82,7 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	if (submitting.value) return;
 	const response = await run(async () => {
 		if (!event.data.id) {
 			return await $fetch<IActionResult<null>>("/api/tag/create", {
@@ -100,8 +106,9 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	}, { pending: submitting, errorTitle: "Couldn't save tag" });
 
 	if (response?.Success) {
+		submitting.value = true;
 		await refreshNuxtData();
-		router.back();
+		await returnFromForm("/tags");
 	} else if (response != null) {
 		// A rejected save is an HTTP 200, so surface the reason here — this is
 		// how a client learns which field the server refused.
@@ -114,6 +121,7 @@ function setRandomColor() {
 }
 
 async function deleteTag() {
+	if (submitting.value) return;
 	const response = await run(
 		() => $fetch<IActionResult<null>>("/api/tag/delete", {
 			method: "POST",
@@ -121,25 +129,24 @@ async function deleteTag() {
 				id: formState.id,
 			},
 		}),
-		{ errorTitle: "Couldn't delete tag" }
+		{ pending: submitting, errorTitle: "Couldn't delete tag" }
 	);
 
-	if (!response) return;
-
-	await refreshNuxtData();
-
-	if (response.Success) {
-		router.back();
+	if (response?.Success) {
+		submitting.value = true;
+		await refreshNuxtData();
+		await returnFromForm("/tags");
 	}
 }
 
 onMounted(async () => {
 	if (!isExistingTag.value) {
-		loading.value = false;
+		loadState.value = "ready";
 		return;
 	}
-	await run(async () => {
-		const rawData = await $fetch<Tag>(`/api/tag/${route.params.id}`);
+	loadState.value = await run(async () => {
+		const rawData = await $fetch<Tag | null>(`/api/tag/${route.params.id}`);
+		if (rawData == null) return "missing";
 		formState.id = rawData.Id;
 		formState.name = rawData.Name;
 		formState.code = rawData.Code;
@@ -150,7 +157,8 @@ onMounted(async () => {
 		// includes a legacy alpha color, posted back unchanged, so saving a
 		// rename doesn't quietly repaint the bucket.
 		formState.color = normalizeHexColor(rawData.Color) ?? (isHexColor(rawData.Color) ? rawData.Color : randomHexColor());
-	}, { pending: loading, errorTitle: "Couldn't load tag" });
+		return "ready";
+	}, { errorTitle: "Couldn't load tag" }) ?? "error";
 });
 
 </script>

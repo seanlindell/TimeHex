@@ -9,13 +9,14 @@
 	<ClientOnly>
 		<div>
 			<div class="flex justify-center">
-				<UInputNumber v-model="minimumMiniutes" style="font-size: 16px;" class="mt-2" placeholder="Minimum Minutes" />
+				<UFormField label="Minimum Duration to Show" class="mt-2">
+					<UInputNumber v-model="minimumMinutes" style="font-size: 16px;" placeholder="Minimum Minutes" />
+				</UFormField>
 			</div>
-			<div class="text-sm text-center">Minimum Duration to Show</div>
 
 			<div v-for="entry in entries" :key="entry.Id">
 				<EntryBlock
-					v-if="isNaN(minimumMiniutes) || entry.OwnedEndTime - entry.OwnedStartTime >= minimumMiniutes * 60"
+					v-if="entry.OwnedEndTime - entry.OwnedStartTime >= minimumSeconds"
 					:entry-block="{
 						id: entry.Id,
 						code: entry.TimeBucketCode ?? '',
@@ -54,10 +55,12 @@ const { watchFetchError } = useApi();
 const { data: entries, error: entriesError } = useFetch<EntryView[]>(apiUrl);
 watchFetchError(entriesError, "Couldn't load entries");
 
-const minimumMiniutes = ref(localStorage.getItem("minimumMiniutes") != null ? Number(localStorage.getItem("minimumMiniutes")) : 5);
+const storedMinimum = localStorage.getItem("minimumMiniutes");
+const minimumMinutes = ref(storedMinimum === null ? 5 : storedMinimum === "" ? undefined : Number(storedMinimum));
+const minimumSeconds = computed(() => (minimumMinutes.value || 0) * 60);
 
-watch(minimumMiniutes, (newValue: number) => {
-	localStorage.setItem("minimumMiniutes", newValue.toString());
+watch(minimumMinutes, (value) => {
+	localStorage.setItem("minimumMiniutes", value?.toString() ?? "");
 });
 
 </script>

@@ -21,8 +21,6 @@ test.describe("web forms", () => {
 		await page.getByRole("button", { name: "Random Color" }).click();
 		await page.getByRole("button", { name: "Save" }).click();
 
-		// It went back out of the app (to about:blank here; in a real new tab,
-		// nowhere, so Save seems to do nothing and invites a second click).
 		await expect(page).toHaveURL(/\/buckets$/);
 	});
 
@@ -63,14 +61,12 @@ test.describe("web forms", () => {
 		const id = await api.createEntry({ bucketId: bucket.Id, startTime: now - 7200, endTime: now - 3600 });
 		// Deleted on another device, or a stale link in the browser history.
 		const deleted = await page.request.post("/api/entry/delete", { data: { id } });
-		expect(((await deleted.json()) as { Success: boolean }).Success).toBe(true);
+		expect(((await deleted.json()) as IActionResult<null>).Success).toBe(true);
 
 		await nav.open(`/entry/${id}`);
-		await expect(page.getByText(/couldn't load entry/i).first()).toBeVisible();
-
-		// Today: a "Create Entry" form at 12/31/1969 7:00 PM, with Save and Delete.
+		await expect(page.getByRole("heading", { level: 1, name: "Entry not found" })).toBeVisible();
 		await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
-		await expect(page.getByText("1969")).toHaveCount(0);
+		await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
 	});
 
 	test("FE-9: clearing the day list's minimum duration throws no error", async ({ page, nav }) => {
@@ -85,17 +81,21 @@ test.describe("web forms", () => {
 		await expect(minimum).toBeVisible();
 		await minimum.fill("");
 		await minimum.blur();
-		await page.waitForTimeout(500);
+		await expect.poll(() => page.evaluate(() => localStorage.getItem("minimumMiniutes"))).toBe("");
+
+		await page.reload();
+		await expect(minimum).toHaveValue("");
 
 		expect(errors).toEqual([]);
 	});
 
-	test("USE-11: visiting a non-existent entry ID does not render a broken Create Entry form with epoch 1969 timestamps and a Delete button", async ({ page, nav }) => {
-		await nav.open("/entry/999999");
-		await page.waitForTimeout(500);
-		// Bug: /api/entry/999999 returns 204 (undefined), throwing a TypeError and leaving Create Entry + 1969 + Delete visible.
-		await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
-	});
+	for (const entity of ["Entry", "Bucket", "Tag", "Goal"]) {
+		test(`USE-11: a missing ${entity.toLowerCase()} displays a not-found page`, async ({ page, nav }) => {
+			await nav.open(`/${entity.toLowerCase()}/999999`);
+			await expect(page.getByRole("heading", { level: 1, name: `${entity} not found` })).toBeVisible();
+			await expect(page.getByRole("button", { name: /^(Save|Delete)$/ })).toHaveCount(0);
+		});
+	}
 
 	test("USE-12: Day Summary does not emit width:NaN% when goals exist and 0 time is tracked", async ({ page, nav, api }) => {
 		const bucket = await api.createBucket({ name: `ZeroDay ${uniqueSuffix()}` });
@@ -108,7 +108,6 @@ test.describe("web forms", () => {
 		const hasNaNStyle = await page.evaluate(() =>
 			Array.from(document.querySelectorAll("[style]")).some((el) => (el.getAttribute("style") ?? "").includes("NaN")),
 		);
-		// Bug: day/[date].vue divides goal.duration by totalDuration (0), emitting width:NaN%.
 		expect(hasNaNStyle).toBe(false);
 	});
 
@@ -147,9 +146,6 @@ test.describe("web forms", () => {
 		const body = (await request).postDataJSON() as { goalRanges: { TimeType: string; Minimum: number | null }[] };
 		const saved = Object.fromEntries(body.goalRanges.map((range) => [range.TimeType, range.Minimum]));
 
-		// The base commit shows "Weekday Goal Min 01:00:00" but saves 0: the
-		// new ranges all carry Id 0, the v-for is keyed by Id, so Vue reuses the
-		// old InputDuration, whose local time value never follows its model.
 		expect(saved).toEqual(shown);
 		await expect(page).toHaveURL(/\/goals$/);
 	});

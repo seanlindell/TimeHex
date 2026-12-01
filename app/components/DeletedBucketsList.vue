@@ -40,15 +40,21 @@ watchFetchError(deletedBucketsError, "Couldn't load deleted buckets");
 // The permanent-delete warning must state how many entries go with the bucket,
 // so the counts are fetched up front and the delete button stays disabled for
 // a bucket until its count is known.
-watch(deletedBuckets, async (buckets) => {
+watch(deletedBuckets, async (buckets, _, onCleanup) => {
+	entryCounts.value = {};
 	if (!buckets?.length) return;
-	await run(async () => {
-		const counts = await Promise.all(buckets.map(async (bucket) => {
-			const impact = await $fetch<BucketDeleteImpactView>(`/api/bucket/deleteimpact/${bucket.Id}`);
-			return [bucket.Id, impact.EntryCount] as const;
-		}));
-		entryCounts.value = Object.fromEntries(counts);
-	}, { errorTitle: "Couldn't load deleted bucket details" });
+
+	let current = true;
+	onCleanup(() => { current = false; });
+
+	await Promise.all(buckets.map(async (bucket) => {
+		const impact = await run(
+			() => $fetch<BucketDeleteImpactView | null>(`/api/bucket/deleteimpact/${bucket.Id}`),
+			{ errorTitle: "Couldn't load deleted bucket details" },
+		);
+		// A concurrent restore can make the impact disappear before this fetch.
+		if (current && impact != null) entryCounts.value[bucket.Id] = impact.EntryCount;
+	}));
 }, { immediate: true });
 
 function permanentDeleteBody(bucketId: number) {
