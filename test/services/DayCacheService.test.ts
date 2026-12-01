@@ -26,7 +26,7 @@ describe("affectedCacheDates", () => {
     });
 });
 describe("DayCacheService", () => {
-    it("locks, invalidates and writes inside one transaction without eager recomputation", async () => {
+    it("locks, writes and invalidates inside one transaction without eager recomputation", async () => {
         const repository = mockDayRecordRepository();
         const order: string[] = [];
         const transactionManager = mockTransactionManager();
@@ -35,6 +35,6 @@ describe("DayCacheService", () => {
         vi.mocked(repository.invalidateCache).mockImplementation(async () => { order.push("invalidate"); });
         const cache = new DayCacheService({ transactionManager, dayRecordRepository: repository, timezoneService: mockTimezoneService() });
         await cache.mutate(1, async () => { order.push("write"); });
-        expect(order).toEqual(["begin", "lock", "invalidate", "write", "commit"]);
+        expect(order).toEqual(["begin", "lock", "write", "invalidate", "commit"]);
     });
 });

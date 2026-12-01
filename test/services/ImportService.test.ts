@@ -30,7 +30,7 @@ function setup() {
 let context: ReturnType<typeof setup>;
 beforeEach(() => { context = setup(); });
 describe('ImportService', () => {
-    it('previews without writes, then commits under the cache lock, clearing the days the rows touch first', async () => {
+    it('previews without writes, then commits under the cache lock, clearing the days the rows touch before commit', async () => {
         const { d, service } = context;
         const preview = await service.preview(1, input);
         expect(preview).toMatchObject({ CanCommit: true, Ready: 1, Timezone: 'America/New_York' });
@@ -45,7 +45,7 @@ describe('ImportService', () => {
         expect(await service.commit(1, { ...input, PreviewDigest: preview.Digest })).toEqual({ Imported: 1, Skipped: 0 });
         expect(d.importRepository.insertTags).toHaveBeenCalledWith([{ entry_id: 100, tag_id: 8 }]);
         // The commit's prepare reads receipts once before the lock; the recheck comes after it.
-        expect(order.slice(order.indexOf('lock'))).toEqual(['lock', 'existing', 'invalidate', 'insert']);
+        expect(order.slice(order.indexOf('lock'))).toEqual(['lock', 'existing', 'insert', 'invalidate']);
         expect(d.dayRecordRepository.invalidateCache).toHaveBeenCalledWith(1, ['2024-01-01', '2024-01-02']);
     });
     it('rejects unreviewed or changed input and foreign mappings before writes', async () => {
@@ -63,7 +63,7 @@ describe('ImportService', () => {
         expect(await service.commit(1, { ...input, PreviewDigest: preview.Digest })).toMatchObject({ Imported: 0, Skipped: 1 });
         expect(d.dayRecordRepository.lockUserCache).toHaveBeenCalledWith(1);
         // No row left to write, so no cached day is cleared.
-        expect(d.dayRecordRepository.invalidateCache).toHaveBeenCalledWith(1, []);
+        expect(d.dayRecordRepository.invalidateCache).not.toHaveBeenCalled();
         expect(d.importRepository.createCatalog).not.toHaveBeenCalled();
         expect(d.importRepository.addReceipts).not.toHaveBeenCalled();
     });

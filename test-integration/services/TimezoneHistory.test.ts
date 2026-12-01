@@ -90,7 +90,7 @@ describe("timezone-history reports", () => {
             await attempted;
             resume();
             await Promise.all([report, change]);
-            expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${user.id}`)).toEqual([]);
+            expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${user.id}`)).toHaveLength(1);
         } finally { resume(); spy.mockRestore(); readSpy?.mockRestore(); }
     });
 

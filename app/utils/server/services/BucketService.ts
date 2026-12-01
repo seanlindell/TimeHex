@@ -127,7 +127,7 @@ export class BucketService implements IBucketService {
     }
 
     async deleteBucket(bucketId: number, userId: number): Promise<boolean> {
-        return await this.dayCacheService.mutate(userId, async () => this.deleteBucketLocked(bucketId, userId));
+        return await this.dayCacheService.read(userId, async () => this.deleteBucketLocked(bucketId, userId));
     }
 
     private async deleteBucketLocked(bucketId: number, userId: number): Promise<boolean> {
@@ -138,7 +138,7 @@ export class BucketService implements IBucketService {
     }
 
     async restoreBucket(bucketId: number, userId: number): Promise<boolean> {
-        return await this.dayCacheService.mutate(userId, async () => this.restoreBucketLocked(bucketId, userId));
+        return await this.dayCacheService.read(userId, async () => this.restoreBucketLocked(bucketId, userId));
     }
 
     private async restoreBucketLocked(bucketId: number, userId: number): Promise<boolean> {

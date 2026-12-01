@@ -224,6 +224,7 @@ export function mockTimezoneRepository(): ITimezoneRepository {
 	return {
 		getAllTimezones: vi.fn(),
 		getTimezoneByName: vi.fn(),
+		getTimezoneById: vi.fn(),
 		getTimezoneHistory: vi.fn().mockResolvedValue([]),
 		createTimezoneHistory: vi.fn(),
 		deleteTimezoneHistoryByUserId: vi.fn(),

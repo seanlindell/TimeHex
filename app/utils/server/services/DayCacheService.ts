@@ -4,6 +4,14 @@ import type { ITimezoneService } from "./interfaces/ITimezoneService";
 import { affectedCacheDates, type CacheInterval } from "./affectedCacheDates";
 import { MAX_ENTRY_DURATION_SECONDS } from "~~/shared/utils/entryBounds";
 
+// Mutation callers report ordinary refusals as false, null, or a failed result.
+function wasRefused(result: unknown): boolean {
+    if (result === false || result === null) return true;
+    if (typeof result !== "object" || result == null) return false;
+    return ("Success" in result && result.Success === false)
+        || ("success" in result && result.success === false);
+}
+
 /** Serializes scoring writes and reads for an account, including lazy publication. */
 interface Dependencies {
         transactionManager: ITransactionManager;
@@ -26,9 +34,11 @@ export class DayCacheService {
 
     async mutate<T>(userId: number, work: () => Promise<T>, scope?: () => Promise<CacheInterval[]>): Promise<T> {
         return await this.read(userId, async () => {
-            // Invalidate before dependent deletes as cached instances may reference goals.
-            await this.invalidate(userId, scope ? await scope() : undefined);
-            return await work();
+            // Snapshot intervals before a source row can move or disappear.
+            const intervals = await scope?.();
+            const result = await work();
+            if (!wasRefused(result)) await this.invalidate(userId, intervals);
+            return result;
         });
     }
 
@@ -37,6 +47,7 @@ export class DayCacheService {
             await this.dependencies.dayRecordRepository.invalidateCache(userId);
             return;
         }
+        if (intervals.length === 0) return;
         const timeline = await this.dependencies.timezoneService.getTimeline(userId);
         // An interval longer than an entry may last (a legacy entry, a timer
         // left running) can span years: its dates are one run, cleared by
@@ -46,6 +57,8 @@ export class DayCacheService {
             await this.dependencies.dayRecordRepository.deleteDayRecordsBetween(userId, timeline.dateAt(start, true), timeline.dateAt(end));
         }
         const short = intervals.filter((interval) => !long.includes(interval));
-        await this.dependencies.dayRecordRepository.invalidateCache(userId, affectedCacheDates(timeline, short));
+        if (short.length > 0) {
+            await this.dependencies.dayRecordRepository.invalidateCache(userId, affectedCacheDates(timeline, short));
+        }
     }
 }

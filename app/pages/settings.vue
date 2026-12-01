@@ -247,6 +247,7 @@ const emailVerified = ref(false);
 const emailVerificationSent = ref(false);
 const saveError = ref<string | null>(null);
 const originalEmail = ref("");
+const originalSettings = shallowRef<SettingsView>();
 const passwordResetSent = ref(false);
 const passwordResetMessage = ref("");
 
@@ -348,18 +349,21 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	const initial = originalSettings.value;
+	if (!initial) return;
+	const { username, email, timezoneId, entryOwnership, dayCompletionStyle, forgottenTimerHours, currentPassword } = event.data;
 	const response = await run(
 		() => $fetch<IActionResult<null>>(`/api/user/settings`, {
 			method: "POST",
 			body: {
-				username: event.data.username,
-				email: event.data.email,
-				timeZoneId: event.data.timezoneId,
-				entryFillType: event.data.entryOwnership,
-				dayCompletionStyle: event.data.dayCompletionStyle,
-				// Only an email change needs it; not sent otherwise.
-				currentPassword: emailChanged.value ? event.data.currentPassword : undefined,
-				forgottenTimerHours: event.data.forgottenTimerHours,
+				partial: true,
+				username: username !== initial.Username ? username : undefined,
+				email: emailChanged.value ? email : undefined,
+				timeZoneId: timezoneId !== initial.TimezoneId ? timezoneId : undefined,
+				entryFillType: entryOwnership !== initial.EntryFillType ? entryOwnership : undefined,
+				dayCompletionStyle: dayCompletionStyle !== initial.DayCompletionStyle ? dayCompletionStyle : undefined,
+				forgottenTimerHours: forgottenTimerHours !== initial.ForgottenTimerHours ? forgottenTimerHours : undefined,
+				currentPassword: emailChanged.value ? currentPassword : undefined,
 			},
 		}),
 		{ pending: submitting, errorTitle: "Couldn't save settings" }
@@ -410,6 +414,7 @@ onMounted(() => run(async () => {
 	formState.username = currentUserSettings.Username;
 	formState.email = currentUserSettings.Email;
 	originalEmail.value = currentUserSettings.Email;
+	originalSettings.value = currentUserSettings;
 
 	formState.timezoneId = currentUserSettings.TimezoneId;
 	formState.entryOwnership = currentUserSettings.EntryFillType;

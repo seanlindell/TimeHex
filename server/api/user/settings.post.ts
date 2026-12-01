@@ -4,8 +4,8 @@ import { ActionResult } from "~~/shared/types/view/ActionResult";
 export default defineEventHandler(async (event) => {
 	const { user, via, signedInAt, sessionMaxAge } = await authorizeRequestDetailed(event);
 
-	const { username, email, currentPassword, timeZoneId, entryFillType, percentage_calculation_type, dayCompletionStyle, forgottenTimerHours } =
-		await readBody(event);
+	const { partial, username, email, currentPassword, timeZoneId, entryFillType, percentage_calculation_type, dayCompletionStyle, forgottenTimerHours } =
+		(await readBody(event)) ?? {};
 
 	// Checking a password is crypto, which stays in the endpoint; whether this
 	// save needs one (only an email change does) is the service's decision.
@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
 
 	const result = await settingsService.updateUserSettings(
 		{ id: user.id, username: user.username, email: user.email, emailVerified: user.emailVerified },
-		{ username, email, timeZoneId, entryFillType, percentageCalculationType: percentage_calculation_type, dayCompletionStyle, forgottenTimerHours },
+		{ partial, username, email, timeZoneId, entryFillType, percentageCalculationType: percentage_calculation_type, dayCompletionStyle, forgottenTimerHours },
 		{ VerifiedPasswordHash: verifiedPasswordHash, BrowserSignedInAt: via === "session" ? signedInAt : null },
 	);
 
@@ -50,8 +50,8 @@ export default defineEventHandler(async (event) => {
 				user: {
 					id: user.id,
 					// What the save left stored, not what was posted.
-					username: result.Username ?? username,
-					email: result.Email ?? String(email).trim(),
+					username: result.Username ?? user.username,
+					email: result.Email ?? user.email,
 					emailVerified: result.MarkEmailVerified,
 				},
 			},

@@ -6,6 +6,8 @@ export interface ITimezoneRepository {
 
     getAllTimezones(): Promise<Timezone[]>;
 
+    getTimezoneById(id: number): Promise<Timezone | null>;
+
     getTimezoneByName(name: string): Promise<Timezone | null>;
 
     /** Chronological history; id breaks ties between changes in the same second. */

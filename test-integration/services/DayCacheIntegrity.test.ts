@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { sql } from "drizzle-orm";
-import { query } from "../helpers/database";
+import { countRows, query } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import {
 	createBucket,
@@ -32,6 +32,77 @@ async function cachedPercentage(userId: number, isoDate: string): Promise<string
 describe("day-record cache invalidation", () => {
 	const dayRecordService = resolve("dayRecordService");
 	const entryService = resolve("entryService");
+
+	it("keeps historical cache rows when a settings save is refused", async () => {
+		const user = await createUser({ timezone: NY });
+		const bucketId = await createBucket(user.id);
+		await createGoal(user.id, { bucketIds: [bucketId], ranges: [{ minimum: HOUR, maximum: null }] });
+		await createEntry(user.id, { bucketId, startTime: at("2024-03-05", "09:00"), endTime: at("2024-03-05", "10:00") });
+		await dayRecordService.getDayRecordsForRange(user.id, "2024-03-05", "2024-03-05");
+		expect(await cachedPercentage(user.id, "2024-03-05")).toBe("100.00");
+
+		const refused = await resolve("settingsService").updateUserSettings(
+			{ id: user.id, username: user.username, email: user.email, emailVerified: true },
+			{ email: "", timeZoneId: user.timezoneId, entryFillType: "end_time", percentageCalculationType: "weight_per_goal" },
+			{ VerifiedPasswordHash: null, BrowserSignedInAt: null },
+		);
+
+		expect(refused).toMatchObject({ Success: false, Message: "Email is required" });
+		expect(await cachedPercentage(user.id, "2024-03-05")).toBe("100.00");
+	});
+
+	it("PERF-5: rejected or non-scoring writes do not wipe historical day_records cache", async () => {
+		const user = await createUser({ timezone: NY });
+		const settingsService = resolve("settingsService");
+		const goalService = resolve("goalService");
+		const bucketService = resolve("bucketService");
+		const bucketId = await createBucket(user.id);
+		await createEntry(user.id, { bucketId, startTime: at("2025-10-15", "09:00"), endTime: at("2025-10-15", "10:00") });
+		await dayRecordService.getDayRecord(user.id, DateTime.fromISO("2025-10-15", { zone: NY }));
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${user.id}`)).toBe(1);
+
+		// Rejected settings update (invalid forgottenTimerHours) must leave cache intact
+		const badSettings = await settingsService.updateUserSettings(
+			{ ...user, emailVerified: true },
+			{
+				username: user.username,
+				email: user.email,
+				timeZoneId: user.timezoneId,
+				entryFillType: "end_time",
+				percentageCalculationType: "weight_per_goal",
+				forgottenTimerHours: 999,
+			},
+			{ VerifiedPasswordHash: null, BrowserSignedInAt: null },
+		);
+		expect(badSettings.Success).toBe(false);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${user.id}`)).toBe(1);
+
+		const renamed = await settingsService.updateUserSettings(
+			{ ...user, emailVerified: true },
+			{ username: "Renamed", email: user.email, timeZoneId: user.timezoneId, entryFillType: "end_time", percentageCalculationType: "weight_per_goal" },
+			{ VerifiedPasswordHash: null, BrowserSignedInAt: null },
+		);
+		expect(renamed.Success).toBe(true);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${user.id}`)).toBe(1);
+
+		// Rejected goal creation must leave cache intact
+		const badGoal = await goalService.createGoal(user.id, {
+			name: "",
+			code: "",
+			color: "invalid",
+			weight: 0,
+			favorite: false,
+			buckets: [],
+			goalRanges: [],
+		});
+		expect(badGoal.success).toBe(false);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${user.id}`)).toBe(1);
+
+		// Soft-deleting an unused bucket must leave historical day cache intact
+		const unusedBucket = await createBucket(user.id, { name: "Unused", code: "UNU" });
+		expect(await bucketService.deleteBucket(unusedBucket, user.id)).toBe(true);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${user.id}`)).toBe(1);
+	});
 
 	it("C1: moving an entry to another past day refreshes the day it moved TO", async () => {
 		const user = await createUser({ timezone: NY });
@@ -302,14 +373,14 @@ describe("transactional cache lifecycle", () => {
         return { user, bucket, goal, entry };
     }
 
-    it.each(["entry create", "entry edit", "entry split", "entry delete", "flow stop", "flow switch", "flow adjust", "flow split", "bucket delete", "bucket restore", "bucket permanent delete", "goal create", "goal edit", "goal delete", "override create", "override edit", "override delete", "timezone", "split setting"])("invalidates and lazily recomputes after %s", async kind => {
+    it.each(["entry create", "entry edit", "entry split", "entry delete", "flow stop", "flow switch", "flow adjust", "flow split", "bucket delete", "bucket restore", "bucket permanent delete", "goal create", "goal edit", "goal delete", "override create", "override edit", "override delete", "timezone", "split setting"])("maintains a coherent cache after %s", async kind => {
         const { user, bucket, goal, entry } = await fixture();
         const entries = resolve("entryService");
         const flows = resolve("flowService");
         const buckets = resolve("bucketService");
         const goals = resolve("goalService");
         const overrides = resolve("goalOverrideService");
-        const goalInput = { name: "Cache goal", code: "CG", color: "#336699", weight: 1, favorite: false, buckets: [bucket], goalRanges: [{ Minimum: HOUR, Maximum: null, TimeType: "all_days" }] };
+        const goalInput = { name: "Cache goal", code: "CGL", color: "#336699", weight: 1, favorite: false, buckets: [bucket], goalRanges: [{ Minimum: HOUR, Maximum: null, TimeType: "all_days" }] };
         const overrideInput = { timeGoalId: goal, date: "2024-03-05", minimum: 7200, maximum: null, reason: "test" };
         if (kind.startsWith("flow")) await createFlow(user.id, { bucketId: bucket, startTime: at("2024-03-05", "11:00") });
         if (kind === "bucket restore" || kind === "bucket permanent delete") await query(sql`UPDATE time_buckets SET deleted=true WHERE id=${bucket}`);
@@ -325,21 +396,22 @@ describe("transactional cache lifecycle", () => {
             case "entry delete": await entries.deleteEntryById(entry, user.id); break;
             case "flow stop": await flows.stopFlow(user.id); break;
             case "flow switch": await flows.newFlow(user.id, { timeBucketId: bucket }); break;
-            case "flow adjust": await flows.replaceFlow(user.id, { timeBucketId: bucket, startTime: at("2024-03-05", "12:00") }); break;
+            case "flow adjust": expect(await flows.replaceFlow(user.id, { timeBucketId: bucket, description: "Edited" })).toBe(true); break;
             case "flow split": await flows.splitFlow(user.id, { splitTimestamp: at("2024-03-05", "12:00") }); break;
             case "bucket delete": await buckets.deleteBucket(bucket, user.id); break;
             case "bucket restore": await buckets.restoreBucket(bucket, user.id); break;
             case "bucket permanent delete": await buckets.permanentlyDeleteBucket(bucket, user.id); break;
-            case "goal create": await goals.createGoal(user.id, goalInput); break;
-            case "goal edit": await goals.updateGoal(user.id, goal, goalInput); break;
+            case "goal create": expect((await goals.createGoal(user.id, goalInput)).success).toBe(true); break;
+            case "goal edit": expect((await goals.updateGoal(user.id, goal, goalInput)).success).toBe(true); break;
             case "goal delete": await goals.deleteGoal(goal, user.id); break;
             case "override create": await overrides.createOverride(user.id, overrideInput); break;
             case "override edit": await overrides.updateOverride(user.id, overrideId, overrideInput); break;
             case "override delete": await overrides.deleteOverride(overrideId, user.id); break;
             case "timezone": await resolve("settingsService").updateTimezoneByName(user.id, user.username, "Asia/Tokyo"); break;
-            case "split setting": await resolve("settingsService").updateUserSettings({ ...user, emailVerified: true }, { username: user.username, email: user.email, timeZoneId: user.timezoneId, entryFillType: "split_time" }, { VerifiedPasswordHash: null, BrowserSignedInAt: null }); break;
+            case "split setting": await resolve("settingsService").updateUserSettings({ ...user, emailVerified: true }, { username: user.username, email: user.email, timeZoneId: user.timezoneId, entryFillType: "split_time", percentageCalculationType: "weight_per_goal" }, { VerifiedPasswordHash: null, BrowserSignedInAt: null }); break;
         }
-        expect(await cachedPercentage(user.id, "2024-03-05")).toBeNull();
+        const retainsHistory = kind === "bucket delete" || kind === "bucket restore" || kind === "timezone";
+        expect(await cachedPercentage(user.id, "2024-03-05")).toBe(retainsHistory ? "100.00" : null);
         const records = resolve("dayRecordService");
         const day = DateTime.fromISO("2024-03-05", { zone: "utc" });
         expect((await records.getDayRecord(user.id, day)).totalPercentage).toBe((await records.getDayRecord(user.id, day, true)).totalPercentage);

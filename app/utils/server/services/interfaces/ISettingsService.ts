@@ -4,10 +4,12 @@ import type { UserTimezoneView } from "~~/shared/types/view/UserTimezoneView";
 
 /** The values a user can change on the settings page. */
 export type UpdateSettingsInput = {
-  username: string;
-  email: string;
-  timeZoneId: number;
-  entryFillType: Settings["EntryFillType"];
+  /** A partial save leaves omitted fields unchanged. */
+  partial?: boolean;
+  username?: string;
+  email?: string;
+  timeZoneId?: number | string;
+  entryFillType?: Settings["EntryFillType"];
   percentageCalculationType?: Settings["GoalPercentageCalculationType"];
   /** Omitted leaves the stored style unchanged; anything not in the list is rejected. */
   dayCompletionStyle?: unknown;

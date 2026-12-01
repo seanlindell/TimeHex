@@ -14,6 +14,11 @@ export class TimezoneRepository implements ITimezoneRepository {
             .from(timeZones);
     }
 
+    async getTimezoneById(id: number): Promise<Timezone | null> {
+        const [timezone] = await getDb().select().from(timeZones).where(eq(timeZones.id, id));
+        return timezone ?? null;
+    }
+
     async getTimezoneByName(name: string): Promise<Timezone | null> {
         const result = await getDb()
             .select()
