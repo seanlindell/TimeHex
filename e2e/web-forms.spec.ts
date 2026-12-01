@@ -36,6 +36,27 @@ test.describe("web forms", () => {
 		await expect(page).toHaveURL(/\/tags$/);
 	});
 
+	test("FE-1: a goal form opened directly returns to Goals after Save", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600 });
+
+		await nav.open(`/goal/${goal.Id}`);
+		await page.getByRole("button", { name: "Save" }).click();
+		await expect(page).toHaveURL(/\/goals$/);
+	});
+
+	test("FE-1: an override opened directly returns to its day after Save", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600 });
+		const date = accountToday();
+
+		await nav.open(`/goaloverride?goalId=${goal.Id}&date=${date}`);
+		await page.getByLabel("Reason").fill("Shorter day");
+		await page.getByRole("button", { name: "Set a minimum" }).click();
+		await page.getByRole("button", { name: "Save" }).click();
+		await expect(page).toHaveURL(new RegExp(`/day/${date}$`));
+	});
+
 	test("FE-7: an entry that no longer exists does not open as a form dated 1969", async ({ page, nav, api }) => {
 		const bucket = await api.createBucket();
 		const now = Math.floor(Date.now() / 1000);
@@ -130,6 +151,7 @@ test.describe("web forms", () => {
 		// new ranges all carry Id 0, the v-for is keyed by Id, so Vue reuses the
 		// old InputDuration, whose local time value never follows its model.
 		expect(saved).toEqual(shown);
+		await expect(page).toHaveURL(/\/goals$/);
 	});
 
 	test("USE2-12: restoring one bucket while the list loads keeps Permanent Delete enabled for the other bucket", async ({ page, nav, api }) => {
