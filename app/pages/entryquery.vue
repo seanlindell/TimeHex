@@ -61,7 +61,10 @@
 					<USelect v-model="formState.matchRule" :items="matchRuleOptions" class="w-75" />
 				</UFormField>
 			</div>
-			<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="i-lucide-search">Query</UButton>
+			<div class="flex flex-wrap gap-3">
+				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="i-lucide-search">Query</UButton>
+				<UButton size="xl" variant="outline" color="neutral" class="cursor-pointer" type="button" icon="i-lucide-rotate-ccw" @click="resetFilters">Reset</UButton>
+			</div>
 		</UForm>
 
 		<div v-if="queryResults != null">
@@ -154,9 +157,14 @@ import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
 import {
+	CUSTOM_QUERY_STORAGE_VERSION,
 	DEFAULT_ENTRY_QUERY_MAX_DURATION,
 	DEFAULT_ENTRY_QUERY_MIN_DURATION,
+	LEGACY_MAX_DURATION_SECONDS,
 	defaultEntryQueryRange,
+	migrateStoredCustomQuery,
+	type EntryQueryRange,
+	type StoredCustomQuery,
 } from "~/utils/entryQueryDefaults";
 
 const includeDeletedBuckets = ref(false);
@@ -279,13 +287,14 @@ const matchRuleOptions = [
 ];
 
 // The range fields are edited in the account's timezone (see InputTimestamp), so
-// the default month has to be the account's month too — otherwise "this month"
-// opens showing the browser month's boundary shifted by the offset between them.
-function defaultRange() {
-	return defaultEntryQueryRange(accountNow());
-}
+// the default month has to be the account's month too — resolved on the server
+// through TimezoneTimeline (matching ReportService.getBucketTotals) once mounted,
+// with a single-zone TimezoneTimeline fallback before mount.
+const resolvedDefaultRange = ref<EntryQueryRange | null>(null);
 
-const MAX_DURATION_PICKER_SECONDS = 23 * 60 * 60 + 59 * 60 + 59;
+function defaultRange(): EntryQueryRange {
+	return resolvedDefaultRange.value ?? defaultEntryQueryRange(accountNow());
+}
 
 const formState = reactive<{
 	startTime: number;
@@ -307,7 +316,19 @@ const formState = reactive<{
 })
 
 function enableMaxDuration() {
-	formState.maxDuration = Math.min(Math.max(formState.minDuration, 3600), MAX_DURATION_PICKER_SECONDS);
+	formState.maxDuration = Math.min(Math.max(formState.minDuration, 3600), LEGACY_MAX_DURATION_SECONDS);
+}
+
+function resetFilters() {
+	const range = defaultRange();
+	formState.startTime = range.startTime;
+	formState.endTime = range.endTime;
+	formState.description = undefined;
+	formState.timeBucketIds = undefined;
+	formState.minDuration = DEFAULT_ENTRY_QUERY_MIN_DURATION;
+	formState.maxDuration = DEFAULT_ENTRY_QUERY_MAX_DURATION;
+	formState.tagIds = [];
+	formState.matchRule = "bucket_or_all_tags";
 }
 
 type Schema = typeof formState
@@ -581,14 +602,27 @@ const chartCategories = computed<ChartCategory[]>(() =>
 const hideChartLegend = computed(() => chartAggregates.value.length > 30);
 
 watch(formState, (newValue: Schema) => {
-	sessionStorage.setItem("customQuery", JSON.stringify(newValue));
+	sessionStorage.setItem("customQuery", JSON.stringify({
+		version: CUSTOM_QUERY_STORAGE_VERSION,
+		...newValue,
+	}));
 });
 
 onMounted(() => run(async () => {
-	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
-	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
-
-	activeTags.value = await $fetch<Tag[]>("/api/tag/all");
+	const [fetchedActiveBuckets, fetchedDeletedBuckets, fetchedTags, serverDefaultRange] = await Promise.all([
+		$fetch<Bucket[]>("/api/bucket/all"),
+		$fetch<Bucket[]>("/api/bucket/alldeleted"),
+		$fetch<Tag[]>("/api/tag/all"),
+		$fetch<{ StartTime: number; EndTime: number }>("/api/query/default-range"),
+		whenTimezoneLoaded(),
+	]);
+	activeBuckets.value = fetchedActiveBuckets;
+	deletedBuckets.value = fetchedDeletedBuckets;
+	activeTags.value = fetchedTags;
+	resolvedDefaultRange.value = {
+		startTime: serverDefaultRange.StartTime,
+		endTime: serverDefaultRange.EndTime,
+	};
 
 	if (sessionStorage.getItem("includeDeletedBucketsInCustomQuery") != null) {
 		includeDeletedBuckets.value = sessionStorage.getItem("includeDeletedBucketsInCustomQuery") == "true";
@@ -621,32 +655,23 @@ onMounted(() => run(async () => {
 
 	const storedQuery = sessionStorage.getItem("customQuery");
 	if (storedQuery == null) {
-		// Re-seeded here rather than trusted from setup, where the zone may still
-		// have been in flight. Awaited rather than assumed to have landed by now:
-		// the watcher on `formState` persists this range to sessionStorage, so a
-		// browser-zone month seeded early would outlive the zone arriving.
-		await whenTimezoneLoaded();
-		Object.assign(formState, defaultRange());
+		Object.assign(formState, resolvedDefaultRange.value);
 	}
 	else {
-		const parsedFormstate = JSON.parse(storedQuery) as Partial<Schema>;
-		if (typeof parsedFormstate.startTime === "number" && Number.isFinite(parsedFormstate.startTime)
-			&& typeof parsedFormstate.endTime === "number" && Number.isFinite(parsedFormstate.endTime)) {
-			formState.startTime = Math.floor(parsedFormstate.startTime);
-			formState.endTime = Math.floor(parsedFormstate.endTime);
-		}
-		else {
-			await whenTimezoneLoaded();
-			Object.assign(formState, defaultRange());
-		}
-		formState.timeBucketIds = Array.isArray(parsedFormstate.timeBucketIds) ? parsedFormstate.timeBucketIds : undefined;
-		formState.description = parsedFormstate.description;
-		formState.minDuration = typeof parsedFormstate.minDuration === "number" && Number.isFinite(parsedFormstate.minDuration)
-			? Math.max(0, Math.floor(parsedFormstate.minDuration))
-			: DEFAULT_ENTRY_QUERY_MIN_DURATION;
-		formState.maxDuration = typeof parsedFormstate.maxDuration === "number" && Number.isFinite(parsedFormstate.maxDuration)
-			? Math.max(0, Math.floor(parsedFormstate.maxDuration))
-			: DEFAULT_ENTRY_QUERY_MAX_DURATION;
+		const now = accountNow();
+		const parsedFormstate = JSON.parse(storedQuery) as StoredCustomQuery;
+		const restored = migrateStoredCustomQuery(
+			parsedFormstate,
+			resolvedDefaultRange.value,
+			now.zoneName ?? "UTC",
+			now,
+		);
+		formState.startTime = restored.startTime;
+		formState.endTime = restored.endTime;
+		formState.timeBucketIds = restored.timeBucketIds;
+		formState.description = restored.description;
+		formState.minDuration = restored.minDuration;
+		formState.maxDuration = restored.maxDuration;
 
 		// Keep deleted buckets visible when a restored query filters by one.
 		if (formState.timeBucketIds != null) {
@@ -656,11 +681,10 @@ onMounted(() => run(async () => {
 			}
 		}
 
-		const storedTagIds = Array.isArray(parsedFormstate.tagIds) ? parsedFormstate.tagIds : [];
-		formState.tagIds = storedTagIds.filter((tag) => activeTags.value.some((activeTag) => activeTag.Id === tag));
+		formState.tagIds = restored.tagIds.filter((tag) => activeTags.value.some((activeTag) => activeTag.Id === tag));
 
-		formState.matchRule = matchRuleOptions.some((option) => option.value === parsedFormstate.matchRule)
-			? parsedFormstate.matchRule!
+		formState.matchRule = matchRuleOptions.some((option) => option.value === restored.matchRule)
+			? restored.matchRule!
 			: "bucket_or_all_tags";
 	}
 }, { pending: loading, errorTitle: "Couldn't load custom query" }));

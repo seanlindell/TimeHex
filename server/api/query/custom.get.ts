@@ -14,18 +14,22 @@ defineRouteMeta({
 				name: "start",
 				in: "query",
 				required: true,
-				description: "Unix timestamp (seconds), exclusive lower bound on entry end time",
+				description: "Unix timestamp (seconds), exclusive lower bound on entry end time (fractional values are floored)",
 				schema: {
-					type: "integer",
+					type: "number",
+					minimum: 0,
+					maximum: 9007199254740991,
 				},
 			},
 			{
 				name: "end",
 				in: "query",
 				required: true,
-				description: "Unix timestamp (seconds), inclusive upper bound on entry end time",
+				description: "Unix timestamp (seconds), inclusive upper bound on entry end time (fractional values are floored)",
 				schema: {
-					type: "integer",
+					type: "number",
+					minimum: 0,
+					maximum: 9007199254740991,
 				},
 			},
 			{
@@ -35,6 +39,7 @@ defineRouteMeta({
 				schema: {
 					type: "integer",
 					minimum: 0,
+					maximum: 9007199254740991,
 				},
 			},
 			{
@@ -44,6 +49,7 @@ defineRouteMeta({
 				schema: {
 					type: "integer",
 					minimum: 0,
+					maximum: 9007199254740991,
 				},
 			},
 			{
@@ -57,6 +63,7 @@ defineRouteMeta({
 					items: {
 						type: "integer",
 						minimum: 1,
+						maximum: 2147483647,
 					},
 				},
 			},
@@ -71,6 +78,7 @@ defineRouteMeta({
 					items: {
 						type: "integer",
 						minimum: 1,
+						maximum: 2147483647,
 					},
 				},
 			},
@@ -147,6 +155,26 @@ function parseSafeInteger(value: unknown): number | null {
 	return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
+/**
+ * Parses a non-negative Unix timestamp in seconds, accepting finite decimal
+ * strings/numbers (such as Luxon's `.endOf("month").toSeconds()` sent by an
+ * already-open pre-upgrade tab) and flooring them to a safe integer.
+ */
+function parseFlooredNonNegativeTimestamp(value: unknown): number | null {
+	if (typeof value === "number") {
+		if (!Number.isFinite(value) || value < 0) return null;
+		const floored = Math.floor(value);
+		return Number.isSafeInteger(floored) ? floored : null;
+	}
+	if (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value)) {
+		return null;
+	}
+	const parsed = Number(value);
+	if (!Number.isFinite(parsed) || parsed < 0) return null;
+	const floored = Math.floor(parsed);
+	return Number.isSafeInteger(floored) ? floored : null;
+}
+
 function parsePositiveInt32List(raw: unknown, paramName: string): number[] {
 	if (raw === undefined) return [];
 	const values = Array.isArray(raw) ? raw : [raw];
@@ -165,14 +193,14 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 	const query = getQuery(event);
 
-	const startTime = parseSafeInteger(query.start);
+	const startTime = parseFlooredNonNegativeTimestamp(query.start);
 	if (startTime == null) {
-		throw createError({ statusCode: 400, statusMessage: "start must be an integer Unix timestamp" });
+		throw createError({ statusCode: 400, statusMessage: "start must be a non-negative Unix timestamp" });
 	}
 
-	const endTime = parseSafeInteger(query.end);
+	const endTime = parseFlooredNonNegativeTimestamp(query.end);
 	if (endTime == null) {
-		throw createError({ statusCode: 400, statusMessage: "end must be an integer Unix timestamp" });
+		throw createError({ statusCode: 400, statusMessage: "end must be a non-negative Unix timestamp" });
 	}
 
 	let minDuration = 0;

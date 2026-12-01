@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DateTime } from "luxon";
 import type { EntrySearchInput } from "~~/app/utils/server/services/interfaces/IEntryService";
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
+import { extractRouteMeta, routeFiles } from "../openapi/extractRouteMeta";
 
 // Regression tests for GET /api/query/custom (API-9, GOAL-4, TST-3).
 
@@ -24,6 +27,7 @@ vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string
 
 type Handler = (event: unknown) => Promise<unknown>;
 const queryCustomHandler = (await import("~~/server/api/query/custom.get")).default as unknown as Handler;
+const queryDefaultRangeHandler = (await import("~~/server/api/query/default-range.get")).default as unknown as Handler;
 
 describe("GET /api/query/custom", () => {
 	const searchEntries = vi.fn();
@@ -59,7 +63,11 @@ describe("GET /api/query/custom", () => {
 
 	it.each([
 		["non-numeric start", { start: "abc", end: "1700003600" }],
-		["fractional start", { start: "1700000000.5", end: "1700003600" }],
+		["negative start", { start: "-1", end: "1700003600" }],
+		["malformed decimal start", { start: "1700.0.1", end: "1700003600" }],
+		["scientific notation start", { start: "1e9", end: "1700003600" }],
+		["unsafe-integer start", { start: "9007199254740992", end: "1700003600" }],
+		["unsafe-integer decimal end", { start: "1700000000", end: "9007199254740991.9" }],
 		["repeated start", { start: ["1700000000", "1700000100"], end: "1700003600" }],
 		["empty end", { start: "1700000000", end: "" }],
 		["non-numeric minDuration", { start: "1700000000", end: "1700003600", minDuration: "abc" }],
@@ -82,6 +90,24 @@ describe("GET /api/query/custom", () => {
 
 		await expect(queryCustomHandler(makeEvent())).rejects.toMatchObject({ statusCode: 400 });
 		expect(searchEntries).not.toHaveBeenCalled();
+	});
+
+	it("floors finite decimal start/end timestamps from an already-open pre-upgrade tab", async () => {
+		getQuery.mockReturnValue({
+			start: "1793505600.25",
+			end: "1796097599.999",
+			minDuration: "0",
+			maxDuration: "86399",
+		});
+
+		await queryCustomHandler(makeEvent());
+
+		expect(searchEntries).toHaveBeenCalledWith(7, expect.objectContaining({
+			startTime: 1793505600,
+			endTime: 1796097599,
+			minDuration: 0,
+			maxDuration: 86399,
+		}));
 	});
 
 	it("defaults omitted minDuration to 0 and omitted maxDuration to null (no maximum)", async () => {
@@ -147,5 +173,60 @@ describe("GET /api/query/custom", () => {
 		expect(searchEntries).toHaveBeenCalledWith(7, expect.objectContaining({
 			description: null,
 		}));
+	});
+
+	it("publishes the enforced numeric bounds in OpenAPI parameter schemas", () => {
+		const route = routeFiles().find((file) => file.file === "server/api/query/custom.get.ts");
+		expect(route).toBeDefined();
+		const meta = extractRouteMeta(route!);
+		const params = meta?.openAPI?.parameters ?? [];
+		const byName = new Map(params.map((param) => [param.name, param.schema as Record<string, unknown>]));
+
+		expect(byName.get("start")).toMatchObject({ type: "number", minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+		expect(byName.get("end")).toMatchObject({ type: "number", minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+		expect(byName.get("minDuration")).toMatchObject({ type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+		expect(byName.get("maxDuration")).toMatchObject({ type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+		expect(byName.get("bucketIds")).toMatchObject({
+			type: "array",
+			items: { type: "integer", minimum: 1, maximum: 2_147_483_647 },
+		});
+		expect(byName.get("tagIds")).toMatchObject({
+			type: "array",
+			items: { type: "integer", minimum: 1, maximum: 2_147_483_647 },
+		});
+	});
+});
+
+describe("GET /api/query/default-range", () => {
+	const getTimeline = vi.fn();
+
+	const makeEvent = () => ({
+		method: "GET",
+		context: {
+			container: {
+				resolve: (name: string) => (name === "timezoneService" ? { getTimeline } : undefined),
+			},
+		},
+	});
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		authorizeRequest.mockResolvedValue({ id: 7 });
+	});
+
+	it("resolves the current month through TimezoneTimeline (first midnight in Havana)", async () => {
+		vi.spyOn(Date, "now").mockReturnValue(DateTime.fromISO("2026-11-15T12:00:00", { zone: "America/Havana" }).toMillis());
+		getTimeline.mockResolvedValue(new TimezoneTimeline([], "America/Havana"));
+
+		try {
+			const result = await queryDefaultRangeHandler(makeEvent());
+			expect(result).toEqual({
+				StartTime: DateTime.fromISO("2026-11-01T04:00:00Z").toSeconds(),
+				EndTime: DateTime.fromISO("2026-12-01T05:00:00Z").toSeconds(),
+			});
+		}
+		finally {
+			vi.restoreAllMocks();
+		}
 	});
 });
