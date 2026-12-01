@@ -33,3 +33,17 @@ it("logs the class and SQLSTATE without a query parameter, row value or driver m
 		expect(output).not.toContain(privateValue);
 	}
 });
+
+it.each(["ERR_JWS_SIGNATURE_VERIFICATION_FAILED", "CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT"])(
+	"preserves the symbolic error code %s",
+	(code) => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		logServerError("Client operation failed", Object.assign(new Error("private detail"), { code }));
+		expect(log).toHaveBeenCalledWith({
+			name: "Error",
+			message: "Client operation failed",
+			code,
+			requestId: null,
+		});
+	},
+);

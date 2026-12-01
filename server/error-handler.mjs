@@ -6,7 +6,13 @@ import { logServerError } from "../shared/server/errorLog";
 export default async function errorHandler(error, event, { defaultHandler }) {
 	if (event.handled) return;
 	if (error.unhandled || error.fatal || error.statusCode >= 500) {
-		logServerError("HTTP request failed", error, event);
+		// H3 supplies the registered route template, with no request values.
+		const route = event.context.matchedRoute?.path ?? "(unmatched route)";
+		const method = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|CONNECT|TRACE)$/.test(event.method)
+			? event.method
+			: "OTHER";
+		logServerError(`HTTP request failed (${method} ${route})`, error, event);
+		setResponseHeader(event, "x-request-id", event.context.timehexRequestId);
 	}
 
 	// Nuxt still renders the response (including its HTML error page). Turn
@@ -29,6 +35,7 @@ export default async function errorHandler(error, event, { defaultHandler }) {
 
 	// A failed renderer must not fall through to Nitro's raw logging handler.
 	if (!event.handled) {
+		setResponseHeader(event, "x-request-id", event.context.timehexRequestId);
 		setResponseStatus(event, 500, "Server Error");
 		setResponseHeader(event, "cache-control", "no-store");
 		await send(event, JSON.stringify({

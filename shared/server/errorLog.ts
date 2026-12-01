@@ -9,10 +9,18 @@ declare module "h3" {
 	}
 }
 
+function readStatusCode(error: unknown): number | null {
+	if (typeof error !== "object" || error === null || !("statusCode" in error)) return null;
+	const { statusCode } = error;
+	return typeof statusCode === "number" && Number.isInteger(statusCode) && statusCode >= 100 && statusCode <= 599
+		? statusCode
+		: null;
+}
+
 /** Logs only metadata. The caller supplies a fixed diagnostic message because
  * even Error.message can embed SQL parameters, row values or a request URL. */
 export function logServerError(message: string, error: unknown, event?: RequestContext): void {
-	let code: string | number | null = null;
+	let code: string | number | null = readStatusCode(error);
 	const seen = new Set<Error>();
 	let source = error;
 	// H3 normally wraps an unhandled exception in an H3Error. Use the
@@ -26,14 +34,12 @@ export function logServerError(message: string, error: unknown, event?: RequestC
 	let cause = source;
 	while (cause instanceof Error && !seen.has(cause)) {
 		seen.add(cause);
-		const { code: candidate, statusCode } = cause as Error & { code?: unknown; statusCode?: unknown };
-		if (typeof candidate === "string" && /^(?:[0-9A-Z]{5}|E[A-Z][A-Z0-9_]{2,31})$/.test(candidate)) {
+		const { code: candidate } = cause as Error & { code?: unknown };
+		if (typeof candidate === "string" && /^(?:[0-9A-Z]{5}|[A-Z][A-Z0-9_]{3,63})$/.test(candidate)) {
 			code = candidate;
 			break;
 		}
-		if (typeof statusCode === "number" && Number.isInteger(statusCode) && statusCode >= 100 && statusCode <= 599) {
-			code ??= statusCode;
-		}
+		code ??= readStatusCode(cause);
 		cause = cause.cause;
 	}
 	// Generate IDs locally so callers cannot inject a token into the log

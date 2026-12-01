@@ -80,7 +80,7 @@ export class EmailService implements IEmailService {
         });
 
         if (response.error) {
-            console.log(response.error);
+            logServerError("Could not send verification email", response.error);
             return false;
         }
 
@@ -173,7 +173,7 @@ export class EmailService implements IEmailService {
         });
 
         if (response.error) {
-            console.log(response.error);
+            logServerError("Could not send account deletion email", response.error);
             return false;
         }
 
