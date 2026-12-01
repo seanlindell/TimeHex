@@ -61,37 +61,52 @@ describe("timezone-history reports", () => {
         } finally { vi.useRealTimers(); }
     });
 
-    it("serializes a zone write with an in-flight parent/child cache publication", async () => {
-        const user = await createUser({ timezone: "America/Chicago" });
+    it("serializes a zone write with an in-flight publication for the date it will evict", async () => {
+        const user = await createUser({ timezone: "America/Los_Angeles" });
         const bucketId = await createBucket(user.id);
         await createGoal(user.id, { bucketIds: [bucketId] });
-        await createEntry(user.id, { bucketId, startTime: seconds("2023-11-14T12:00Z"), endTime: seconds("2023-11-14T13:00Z") });
-        let parentReady!: () => void;
+        const midnight = seconds("2023-11-15T08:00Z");
+        const date = "2023-11-14";
+        await createEntry(user.id, { bucketId, startTime: midnight - 600, endTime: midnight });
+
+        let parentReady!: (date: string) => void;
         let resume!: () => void;
-        let writeAttempted!: () => void;
-        const parent = new Promise<void>((r) => { parentReady = r; });
-        const gate = new Promise<void>((r) => { resume = r; });
-        const attempted = new Promise<void>((r) => { writeAttempted = r; });
+        const parent = new Promise<string>((resolve) => { parentReady = resolve; });
+        const gate = new Promise<void>((resolve) => { resume = resolve; });
         const repo = resolve("dayRecordRepository");
         const insert = repo.createDayRecord.bind(repo);
         const spy = vi.spyOn(repo, "createDayRecord").mockImplementationOnce(async (row) => {
             const id = await insert(row);
-            parentReady();
+            parentReady(row.date);
             await gate;
             return id;
         });
-        const read = repo.lockUserCache.bind(repo);
-        let readSpy: ReturnType<typeof vi.spyOn> | undefined;
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date(midnight * 1000 + 400));
+        const report = resolve("dayRecordService").getDayRecordsForRange(user.id, date, date);
+        const settingsService = resolve("settingsService");
+        let change: ReturnType<typeof settingsService.updateTimezoneByName> | undefined;
         try {
-            const report = resolve("dayRecordService").getDayRecordsForRange(user.id, "2023-11-14", "2023-11-14");
-            await parent;
-            readSpy = vi.spyOn(repo, "lockUserCache").mockImplementation(async (...args) => { writeAttempted(); return await read(...args); });
-            const change = resolve("settingsService").updateTimezoneByName(user.id, user.username, "America/Los_Angeles");
-            await attempted;
+            // The old zone has closed this date and inserted the cache parent.
+            expect(await Promise.race([parent, report])).toBe(date);
+
+            // The rounded change takes effect at the prior zone's midnight
+            // and reopens that same date in Honolulu.
+            vi.setSystemTime(new Date(midnight * 1000 + 600));
+            change = settingsService.updateTimezoneByName(user.id, user.username, "Pacific/Honolulu");
+            await waitForBlockedStatement("pg_advisory_xact_lock");
             resume();
-            await Promise.all([report, change]);
-            expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${user.id}`)).toHaveLength(1);
-        } finally { resume(); spy.mockRestore(); readSpy?.mockRestore(); }
+
+            const [, result] = await Promise.all([report, change]);
+            expect(result.Success).toBe(true);
+            expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${user.id} AND date = ${date}`)).toEqual([]);
+        } finally {
+            resume();
+            await Promise.allSettled([report, change]);
+            spy.mockRestore();
+            vi.useRealTimers();
+        }
     });
 
     it("lets an account delete wait for a zone change instead of deadlocking over the day cache", async () => {

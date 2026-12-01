@@ -55,7 +55,6 @@ test.describe("account settings", () => {
 					email: settings.Email,
 					timeZoneId: settings.TimezoneId,
 					entryFillType: settings.EntryFillType,
-					percentage_calculation_type: settings.GoalPercentageCalculationType,
 					dayCompletionStyle: settings.DayCompletionStyle,
 				},
 			});
@@ -96,7 +95,6 @@ test.describe("account settings", () => {
 					email: settings.Email,
 					timeZoneId: settings.TimezoneId,
 					entryFillType: settings.EntryFillType,
-					percentage_calculation_type: settings.GoalPercentageCalculationType,
 					dayCompletionStyle: settings.DayCompletionStyle,
 				},
 			});

@@ -43,7 +43,7 @@ async function changeEmail(user: TestUser, email: string) {
 	const { password } = await storedUser(user.id);
 	return resolve("settingsService").updateUserSettings(
 		{ id: user.id, username: user.username, email: user.email, emailVerified: false },
-		{ username: user.username, email, timeZoneId: user.timezoneId, entryFillType: "end_time", percentageCalculationType: "weight_per_goal" },
+		{ username: user.username, email, timeZoneId: user.timezoneId, entryFillType: "end_time" },
 		{ VerifiedPasswordHash: password, BrowserSignedInAt: null },
 	);
 }
@@ -280,7 +280,7 @@ describe("a settings save does not write over what it did not see", () => {
 
 		const result = await resolve("settingsService").updateUserSettings(
 			{ id: user.id, username: user.username, email: user.email, emailVerified: true },
-			{ username: undefined as unknown as string, email: user.email, timeZoneId: user.timezoneId, entryFillType: "start_time", percentageCalculationType: "weight_per_goal" },
+			{ username: undefined as unknown as string, email: user.email, timeZoneId: user.timezoneId, entryFillType: "start_time" },
 			{ VerifiedPasswordHash: null, BrowserSignedInAt: null },
 		);
 
@@ -293,7 +293,7 @@ describe("a settings save does not write over what it did not see", () => {
 
 		const result = await resolve("settingsService").updateUserSettings(
 			{ id: user.id, username: user.username, email: user.email, emailVerified: true },
-			{ username: user.username, email: user.email, timeZoneId: user.timezoneId, entryFillType: "end_time", percentageCalculationType: "weight_per_goal" },
+			{ username: user.username, email: user.email, timeZoneId: user.timezoneId, entryFillType: "end_time" },
 			{ VerifiedPasswordHash: null, BrowserSignedInAt: null },
 		);
 
@@ -324,7 +324,7 @@ describe("a settings save does not write over what it did not see", () => {
 		const saveZone = (timeZoneId: number) =>
 			resolve("settingsService").updateUserSettings(
 				{ id: user.id, username: user.username, email: user.email, emailVerified: true },
-				{ username: user.username, email: user.email, timeZoneId, entryFillType: "end_time", percentageCalculationType: "weight_per_goal" },
+				{ username: user.username, email: user.email, timeZoneId, entryFillType: "end_time" },
 				{ VerifiedPasswordHash: null, BrowserSignedInAt: null },
 			);
 		const before = await countRows(sql`SELECT COUNT(*) AS count FROM user_timezone_history WHERE user_id = ${user.id}`);
@@ -400,7 +400,7 @@ describe("a settings save does not write over what it did not see", () => {
 
 		const saving = resolve("settingsService").updateUserSettings(
 			{ id: user.id, username: user.username, email: user.email, emailVerified: false },
-			{ username: user.username, email: `moved_${user.email}`, timeZoneId: user.timezoneId, entryFillType: "split_time", percentageCalculationType: "weight_per_goal" },
+			{ username: user.username, email: `moved_${user.email}`, timeZoneId: user.timezoneId, entryFillType: "split_time" },
 			{ VerifiedPasswordHash: "hash-before-reset", BrowserSignedInAt: null },
 		);
 		try {

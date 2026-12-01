@@ -130,7 +130,7 @@ export class SettingsService implements ISettingsService {
         if ((!partial || entryFillType !== undefined) && entryFillType !== "end_time" && entryFillType !== "start_time" && entryFillType !== "split_time") {
             return refused("Unknown entry day ownership");
         }
-        if ((!partial || percentageCalculationType !== undefined) && percentageCalculationType !== "weight_per_goal" && percentageCalculationType !== "weight_per_minute") {
+        if (percentageCalculationType !== undefined && percentageCalculationType !== "weight_per_goal" && percentageCalculationType !== "weight_per_minute") {
             return refused("Unknown percentage calculation type");
         }
 

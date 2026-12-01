@@ -229,10 +229,24 @@ describe("SettingsService", () => {
 			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
 		});
 
-		it.each(["timeZoneId", "entryFillType", "percentageCalculationType"] as const)("refuses a full save missing %s", async field => {
+		it.each(["timeZoneId", "entryFillType"] as const)("refuses a full save missing %s", async field => {
 			const result = await service.updateUserSettings(currentUser, { ...input, [field]: undefined }, noProof);
 			expect(result.Success).toBe(false);
 			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
+		});
+
+		it("leaves goal weighting unchanged when an older client omits it from a full save", async () => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({
+				goal_percentage_calculation_type: "weight_per_minute",
+			}));
+			const result = await service.updateUserSettings(currentUser, {
+				...input,
+				entryFillType: "split_time",
+				percentageCalculationType: undefined,
+			}, noProof);
+
+			expect(result.Success).toBe(true);
+			expect(settingsRepository.updateSettings).toHaveBeenCalledExactlyOnceWith(7, { entry_fill_type: "split_time" });
 		});
 
 		it("rejects a day completion style that is not in the list", async () => {
