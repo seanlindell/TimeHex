@@ -1,11 +1,19 @@
 import { migrateDatabase } from "#shared/db/migrator";
+import { runBootMigrations } from "ls-layerbase/server/utils/bootMigrations";
+import { logServerError } from "~~/shared/server/errorLog";
 
-/**
- * Applies pending migrations when the server starts, through LS Layerbase's
- * boot plugin. On success it marks the schema ready (`isMigrated()`, which the
- * health route reads); on failure it logs the error and stops the process with
- * exit code 1, because every request would fail at its first query against a
- * schema that is half applied. The folder is the layer's
- * `layerbase.migrationsFolder` runtime config, `./drizzle` by default.
- */
-export default defineMigrationPlugin(() => ({ migrate: migrateDatabase }));
+// The layer still owns readiness and exits on failure. Give it a logger that
+// cannot print raw database errors while starting the production server.
+export default defineNitroPlugin(() => {
+	const config = useRuntimeConfig().layerbase;
+
+	void runBootMigrations({
+		migrate: migrateDatabase,
+		enabled: config.migrateOnBoot !== false,
+		folder: config.migrationsFolder,
+		log: {
+			info: console.info,
+			error: (_message: string, error: unknown) => logServerError("Database migrations failed", error),
+		},
+	});
+});

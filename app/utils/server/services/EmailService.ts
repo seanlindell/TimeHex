@@ -1,3 +1,4 @@
+import { logServerError } from "~~/shared/server/errorLog";
 import { Resend } from "resend";
 import type { IEmailService, EmailResult } from "./interfaces/IEmailService";
 import type { IEmailVerificationTokenRepository } from "../repositories/interfaces/IEmailVerificationTokenRepository";
@@ -136,7 +137,7 @@ export class EmailService implements IEmailService {
         try {
             await this.emailVerificationTokenRepository.deleteExpiredOrById(tokenRecord.id, now);
         } catch (error) {
-            console.error("EmailService: expired verification link cleanup failed", error);
+            logServerError("EmailService: expired verification link cleanup failed", error);
         }
 
         return { Success: true, Message: "Email verified" };

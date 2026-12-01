@@ -1,3 +1,4 @@
+import { logServerError } from "~~/shared/server/errorLog";
 import { createHash } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
 import type { JWTVerifyGetKey } from "jose";
@@ -65,7 +66,7 @@ export class AppleAuthService implements IAppleAuthService {
                 IsPrivateEmail: payload.is_private_email === true || payload.is_private_email === "true",
             };
         } catch (error) {
-            console.error("AppleAuthService: identity token verification failed", error);
+            logServerError("AppleAuthService: identity token verification failed", error);
             return null;
         }
     }

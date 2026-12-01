@@ -1,3 +1,4 @@
+import { logServerError } from "~~/shared/server/errorLog";
 // Web Sign in with Apple. No method suffix on this file because the same URL
 // serves two requests: the initial same-site GET (redirects to Apple) and
 // Apple's cross-site form_post callback (a POST with the authorization code).
@@ -123,7 +124,7 @@ export default defineOAuthAppleEventHandler({
 	},
 
 	async onError(event, error) {
-		console.error("Apple OAuth error:", error);
+		logServerError("Apple OAuth failed", error, event);
 		return sendRedirect(event, "/login?error=apple_oauth_failed");
 	},
 });

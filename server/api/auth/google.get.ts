@@ -1,3 +1,4 @@
+import { logServerError } from "~~/shared/server/errorLog";
 import authorizeRequest from "~/utils/authorizeRequest";
 
 const LINK_CONFLICT_MESSAGE = "This sign-in method cannot be linked";
@@ -113,7 +114,7 @@ export default defineOAuthGoogleEventHandler({
     deleteCookie(event, "google_link_state", { path: "/" });
     deleteCookie(event, "google_link_user", { path: "/" });
     deleteCookie(event, "google_signin_state", { path: "/" });
-    console.error("Google OAuth error:", error);
+    logServerError("Google OAuth failed", error, event);
     return sendRedirect(event, "/login?error=google_oauth_failed");
   },
 });
