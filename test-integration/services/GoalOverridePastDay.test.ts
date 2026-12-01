@@ -22,7 +22,9 @@ describe("COR2-4: an override for a past day applies after the goal was edited",
 		const user = await createUser({ timezone: ZONE });
 		const bucketId = await createBucket(user.id);
 		// Active since before the day: a one-hour minimum, 30 minutes logged.
-		const firstVersion = await createGoal(user.id, { bucketIds: [bucketId], ranges: [{ minimum: 3600, maximum: null }] });
+		// Same code as the edit below: a colour change keeps the code, and the
+		// code is part of what links one version to the next (goalVersionAt).
+		const firstVersion = await createGoal(user.id, { bucketIds: [bucketId], code: "READ", ranges: [{ minimum: 3600, maximum: null }] });
 		await createEntry(user.id, { bucketId, startTime: ENTRY_END - 1800, endTime: ENTRY_END });
 
 		// Any later edit (a colour change) versions the goal.

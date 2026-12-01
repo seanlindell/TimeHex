@@ -138,7 +138,8 @@ describe("goal link uniqueness", () => {
 			expect(overrides).toEqual([{ id: laterOverride!.id, reason: "Concurrent save" }]);
 
 			// What was dropped is in the log by id, never by the user's own text.
-			expect(warnings).toContain("Dropping 1 repeated goal bucket link(s)");
+			// The factory linked the bucket once and two more copies were added.
+			expect(warnings).toContain("Dropping 2 repeated goal bucket link(s)");
 			expect(warnings).toContain(`Dropping goal ranges that repeat a day type, ids: ${laterRange!.id}`);
 			expect(warnings).toContain(`Dropping goal overrides that repeat a day, ids: ${firstOverride}`);
 			expect(warnings.join("\n")).not.toContain("First save");
