@@ -29,7 +29,7 @@ test.describe("entry query regressions (GOAL-4, TST-3, USE-7, USE-9, FE-8, COR-9
 		await nav.open("/entryquery");
 		await expect(page.getByRole("button", { name: "No maximum" })).toBeVisible();
 		await page.getByLabel("Description").fill(description);
-		await page.getByRole("button", { name: "Query" }).click();
+		await page.getByRole("button", { name: "Query", exact: true }).click();
 
 		await expect(page.getByText("Total Entries:")).toContainText("1");
 		await expect(page.getByText("Total Duration:")).toContainText("26:00:00");
@@ -37,12 +37,12 @@ test.describe("entry query regressions (GOAL-4, TST-3, USE-7, USE-9, FE-8, COR-9
 		// Enabling a 1-hour maximum excludes the 26-hour entry; removing it finds it again.
 		await page.getByRole("button", { name: "No maximum" }).click();
 		await expect(page.getByRole("button", { name: "Remove max duration" })).toBeVisible();
-		await page.getByRole("button", { name: "Query" }).click();
+		await page.getByRole("button", { name: "Query", exact: true }).click();
 		await expect(page.getByText("Total Entries:")).toContainText("0");
 
 		await page.getByRole("button", { name: "Remove max duration" }).click();
 		await expect(page.getByRole("button", { name: "No maximum" })).toBeVisible();
-		await page.getByRole("button", { name: "Query" }).click();
+		await page.getByRole("button", { name: "Query", exact: true }).click();
 		await expect(page.getByText("Total Entries:")).toContainText("1");
 	});
 
