@@ -1,11 +1,30 @@
 import "dotenv/config";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { drizzle } from "drizzle-orm/node-postgres";
+import pg from "pg";
+import { logServerError } from "../server/errorLog";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import * as schema from "./schema";
+import { connectionTimeoutMillis, idleInTransactionTimeoutMillis } from "./timeouts";
 
-export const db = drizzle(process.env.DATABASE_URL!, { schema });
+const pool = new pg.Pool({
+	connectionString: process.env.DATABASE_URL!,
+	connectionTimeoutMillis: connectionTimeoutMillis(),
+	idle_in_transaction_session_timeout: idleInTransactionTimeoutMillis(),
+});
+// pg discards the idle client before emitting this event. Handling it lets
+// the pool open a replacement on demand and keeps client credentials out of logs.
+pool.on("error", (error) => logServerError("Idle database connection failed", error));
+
+// pg-pool listens on a client only while it is idle in the pool. A checked-out
+// client can also lose its connection, including while PostgreSQL is timing out
+// an idle transaction. pg rejects pending queries and discards it on release.
+const logCheckedOutError = (error: Error) => logServerError("Checked-out database connection failed", error);
+pool.on("acquire", (client) => client.on("error", logCheckedOutError));
+pool.on("release", (_error, client) => client.off("error", logCheckedOutError));
+
+export const db = drizzle({ client: pool, schema });
 
 /**
  * Either the connection-pool database or an open transaction. Repositories run
