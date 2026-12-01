@@ -3,7 +3,7 @@ import type { IPercentageService, WatchDayPercentage, CalculatedDayPercentage } 
 import type { GoalCompletionPointView } from "~~/shared/types/view/GoalCompletionPointView";
 import type { IGoalService } from "./interfaces/IGoalService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
-import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
+import type { IEntryRepository, EntryWithBucket } from "../repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
 import type { GoalOverride } from "~~/shared/types/repository/GoalOverride";
@@ -11,6 +11,8 @@ import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interfac
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
+import { entryFillTypeOf, ownedEntries } from "./entryOwnership";
+import type { Settings } from "~~/shared/types/repository/Settings";
 
 interface PercentageServiceDependencies {
   goalService: IGoalService;
@@ -42,6 +44,23 @@ export class PercentageService implements IPercentageService {
         return new Map(overrides.map((override) => [override.time_goal_id, override]));
     }
 
+    /**
+     * The entries a day owns under the account's "Entry Day Ownership"
+     * setting, each cut to the day under split_time (`entryOwnership.ts`).
+     */
+    private async getOwnedEntries(
+        userId: number,
+        settings: Settings | null,
+        dayStart: number,
+        nextDayStart: number,
+    ): Promise<EntryWithBucket[]> {
+        return ownedEntries(
+            await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
+            { start: dayStart, end: nextDayStart },
+            entryFillTypeOf(settings),
+        );
+    }
+
     async calculateDayPercentage(userId: number, date: DateTime): Promise<number> {
         const userTimezone = await this.settingsRepository.getUserTimezone(userId);
         const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
@@ -62,7 +81,8 @@ export class PercentageService implements IPercentageService {
         nextDayStart: number,
         markIncompleteAsFail: boolean,
     ): Promise<CalculatedDayPercentage> {
-        const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, nextDayStart, 0);
+        const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
+        const entries = await this.getOwnedEntries(userId, userSettings, dayStart, nextDayStart);
 
         const dayOfWeek = date.weekday;
 
@@ -125,7 +145,6 @@ export class PercentageService implements IPercentageService {
             });
         }
 
-        const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
         const calculationType = userSettings?.goal_percentage_calculation_type;
 
         if (calculationType === "weight_per_goal" || (calculationType === "weight_per_minute" && !goalStatuses.some(goal => (goal.min ?? 0) * goal.weight > 0))) {
@@ -218,9 +237,9 @@ export class PercentageService implements IPercentageService {
         const nowSec = Math.floor(date.toSeconds());
         const endSec = Math.min(nowSec, nextDayStart);
 
-        const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, nextDayStart, 0);
-        const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
         const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
+        const entries = await this.getOwnedEntries(userId, userSettings, dayStart, nextDayStart);
+        const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
         const calculationType = userSettings?.goal_percentage_calculation_type ?? null;
 
         // Count the currently running flow as a still-growing entry that ends "now",

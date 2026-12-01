@@ -180,6 +180,18 @@ export const timeBuckets = pgTable("time_buckets", {
 	index("time_buckets_user_id_idx").on(table.user_id),
 ]);
 
+/**
+ * Entries longer than this many seconds are "long": a timer left running and
+ * banked whole, or a deliberate multi-day entry. They are rare, and a partial
+ * index holds just them, so a read of the entries overlapping a range can
+ * bound every other entry's `end_time` to `(rangeStart, rangeEnd + this)` on
+ * `time_entries_user_id_end_time_idx` (an entry this short that overlaps the
+ * range ends before `rangeEnd + this`) and find the long ones in the small
+ * index. Spelled as a literal in the index predicate and in the queries,
+ * because PostgreSQL proves a partial index usable only against a constant.
+ */
+export const LONG_ENTRY_SECONDS = 86_400;
+
 export const timeEntries = pgTable("time_entries", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	time_bucket_id: integer()
@@ -198,6 +210,11 @@ export const timeEntries = pgTable("time_entries", {
 	// foreign keys on its own, so without this each of those is a sequential
 	// scan of every user's entries.
 	index("time_entries_user_id_end_time_idx").on(table.user_id, table.end_time),
+	// The long entries alone (see LONG_ENTRY_SECONDS), so reads of a range
+	// stay bounded on the index above and still find an entry spanning it.
+	index("time_entries_user_id_long_end_time_idx")
+		.on(table.user_id, table.end_time)
+		.where(sql`${table.end_time} - ${table.start_time} > 86400`),
 	// A finished entry always occupies time. Services check this on every write
 	// path, but the check is the backstop: a duration is `end_time -
 	// start_time`, so a reversed row silently subtracts from bucket totals,

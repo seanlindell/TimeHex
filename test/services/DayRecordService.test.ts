@@ -13,15 +13,20 @@ import type { IPercentageService, CalculatedDayPercentage } from "~~/app/utils/s
 import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
 import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { DayRecord } from "~~/shared/types/repository/DayRecord";
 
 const ZONE = "America/New_York";
+
+/** The account's first entry times, for an entry ending at `end` (or none at all). */
+const firstEnding = (end: number | null) => (end == null ? null : { start: end - 60, end });
 
 describe("DayRecordService", () => {
 	let percentageService: IPercentageService;
 	let timezoneService: ITimezoneService;
 	let dayRecordRepository: IDayRecordRepository;
 	let entryRepository: IEntryRepository;
+	let settingsRepository: ISettingsRepository;
 	let service: DayRecordService;
 
 	const day = (iso: string) => DateTime.fromISO(iso, { zone: ZONE });
@@ -33,12 +38,13 @@ describe("DayRecordService", () => {
 		timezoneService = mockTimezoneService();
 		dayRecordRepository = mockDayRecordRepository();
 		entryRepository = mockEntryRepository();
-		service = new DayRecordService({ dayCacheService: mockDayCacheService(), settingsRepository: mockSettingsRepository(), percentageService, timezoneService, dayRecordRepository, entryRepository });
+		settingsRepository = mockSettingsRepository();
+		service = new DayRecordService({ dayCacheService: mockDayCacheService(), settingsRepository, percentageService, timezoneService, dayRecordRepository, entryRepository });
 
 		vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], ZONE));
 		// Long before every day these tests ask about, so the first-entry cutoff
 		// stays out of the way unless a test moves it.
-		vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(day("2026-01-01").toSeconds());
+		vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(day("2026-01-01").toSeconds()));
 	});
 
 	afterEach(() => {
@@ -182,7 +188,7 @@ describe("DayRecordService", () => {
 
 	describe("days before the first entry", () => {
 		it("clears any record and returns an empty result, exactly like a future day", async () => {
-			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(day("2026-06-10").plus({ hours: 9 }).toSeconds());
+			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(day("2026-06-10").plus({ hours: 9 }).toSeconds()));
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
 
 			const result = await service.getDayRecord(7, day("2026-06-09"));
@@ -193,7 +199,7 @@ describe("DayRecordService", () => {
 		});
 
 		it("deletes a stale cached record left over from before the cutoff moved", async () => {
-			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(day("2026-06-10").plus({ hours: 9 }).toSeconds());
+			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(day("2026-06-10").plus({ hours: 9 }).toSeconds()));
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord({ id: 77, date: "2026-06-09" }));
 
 			await service.getDayRecord(7, day("2026-06-09"));
@@ -203,7 +209,7 @@ describe("DayRecordService", () => {
 		});
 
 		it("still reports the day the first entry landed on", async () => {
-			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(day("2026-06-10").plus({ hours: 9 }).toSeconds());
+			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(day("2026-06-10").plus({ hours: 9 }).toSeconds()));
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
 			vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
 			vi.mocked(dayRecordRepository.createDayRecord).mockResolvedValue(600);
@@ -217,7 +223,7 @@ describe("DayRecordService", () => {
 		// finished in the day that just closed, and the entry queries count it
 		// there, so the cutoff has to name that day and not the one opening.
 		it("reports the day that closed when the first entry ends exactly at midnight", async () => {
-			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(day("2026-06-10").toSeconds());
+			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(day("2026-06-10").toSeconds()));
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
 			vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
 			vi.mocked(dayRecordRepository.createDayRecord).mockResolvedValue(600);
@@ -230,13 +236,30 @@ describe("DayRecordService", () => {
 
 		it("keeps the day an overnight entry started on blank, since it is scored against the day it ended", async () => {
 			// Ends 00:30 on the 10th, so the 9th holds none of it.
-			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(day("2026-06-10").plus({ minutes: 30 }).toSeconds());
+			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(day("2026-06-10").plus({ minutes: 30 }).toSeconds()));
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
 
 			const result = await service.getDayRecord(7, day("2026-06-09"));
 
 			expect(result).toEqual({ totalPercentage: null, goalStatuses: [] });
 			expect(percentageService.calculateDayPercentageFromRange).not.toHaveBeenCalled();
+		});
+
+		// Under the other Entry Day Ownership settings the day the entry
+		// started owns all of it (start_time) or its first part (split_time).
+		it.each(["start_time", "split_time"] as const)("reports the day an overnight first entry started on under %s", async (entry_fill_type) => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue({ id: 1, user_id: 7, timezone_id: 1, entry_fill_type, goal_percentage_calculation_type: "weight_per_goal" });
+			// 23:00 on the 9th to 00:30 on the 10th.
+			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue({
+				start: day("2026-06-09").plus({ hours: 23 }).toSeconds(),
+				end: day("2026-06-10").plus({ minutes: 30 }).toSeconds(),
+			});
+			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
+			vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
+			vi.mocked(dayRecordRepository.createDayRecord).mockResolvedValue(600);
+
+			expect(await service.getDayRecord(7, day("2026-06-09"))).toEqual(calcResult);
+			expect((await service.getDayRecord(7, day("2026-06-08"))).totalPercentage).toBeNull();
 		});
 
 		it("places the cutoff with the zone in effect when the first entry ended, not today's", async () => {
@@ -247,9 +270,7 @@ describe("DayRecordService", () => {
                 { ChangedAt: 0, Zone: "America/Los_Angeles" },
                 { ChangedAt: day("2026-06-12").toSeconds(), Zone: "Asia/Tokyo" },
             ], "Asia/Tokyo"));
-			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(
-				DateTime.fromISO("2026-06-10T01:00:00.000Z", { zone: "utc" }).toSeconds(),
-			);
+			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(DateTime.fromISO("2026-06-10T01:00:00.000Z", { zone: "utc" }).toSeconds()));
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
 			vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
 			vi.mocked(dayRecordRepository.createDayRecord).mockResolvedValue(700);
@@ -261,7 +282,7 @@ describe("DayRecordService", () => {
 		});
 
 		it("blanks the whole past for an account with no entries at all", async () => {
-			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(null);
+			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(null));
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
 
 			const result = await service.getDayRecord(7, day("2026-06-10"));
@@ -271,7 +292,7 @@ describe("DayRecordService", () => {
 		});
 
 		it("leaves today alone for an account with no entries yet, so its first day still ticks along", async () => {
-			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(null);
+			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(null));
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
 			vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
 
@@ -292,7 +313,7 @@ describe("DayRecordService", () => {
 		});
 
 		it("blanks the days before the first entry and reports the rest", async () => {
-			vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(day("2026-06-10").plus({ hours: 9 }).toSeconds());
+			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(day("2026-06-10").plus({ hours: 9 }).toSeconds()));
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
 			vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([]);
 
@@ -325,7 +346,7 @@ describe("DayRecordService", () => {
 
 			await service.getDayRecordsForRange(7, "2026-06-08", "2026-06-12");
 
-			expect(entryRepository.getFirstEntryEndTime).toHaveBeenCalledTimes(1);
+			expect(entryRepository.getFirstEntryTimes).toHaveBeenCalledTimes(1);
 			expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
 		});
 
@@ -437,7 +458,7 @@ describe("DayRecordService historical range decisions", () => {
             { ChangedAt: 0, Zone: "America/New_York" },
             { ChangedAt: Date.parse("2026-11-10T02:00Z") / 1000, Zone: "America/Los_Angeles" },
         ], "America/Los_Angeles"));
-        vi.mocked(entryRepository.getFirstEntryEndTime).mockResolvedValue(Date.parse("2026-11-08T12:00Z") / 1000);
+        vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(Date.parse("2026-11-08T12:00Z") / 1000));
         vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
         vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue({ totalPercentage: 50, goalStatuses: [] });
         const service = new DayRecordService({ dayCacheService: mockDayCacheService(), settingsRepository: mockSettingsRepository(), timezoneService, entryRepository, dayRecordRepository, percentageService });

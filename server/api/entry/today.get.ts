@@ -6,7 +6,7 @@ defineRouteMeta({
 			"Entries",
 		],
 		summary: "Get today's completed entries",
-		description: "Bounded to the current day in your timezone setting — entries dated in the future are not included. Which end of an entry decides the day comes from your entry-split setting: `end_time` and `start_time` match on that end, while `split_time` returns anything overlapping today with its `StartTime`/`EndTime` clamped to the day. Does not include the running flow.",
+		description: "Bounded to the current day in your timezone setting — entries dated in the future are not included. Which entries belong to today comes from your Entry Day Ownership setting: `end_time` and `start_time` match on that end, while `split_time` returns anything overlapping today. `StartTime`/`EndTime` are always the stored times; `OwnedStartTime`/`OwnedEndTime` are the part today counts, clamped to the day under `split_time`. Does not include the running flow.",
 		responses: {
 			200: {
 				description: "OK",
@@ -38,6 +38,14 @@ defineRouteMeta({
 							EndTime: {
 								type: "integer",
 								description: "Unix timestamp (seconds)",
+							},
+							OwnedStartTime: {
+								type: "integer",
+								description: "Unix timestamp (seconds). The start of the part of the entry the requested day or range counts under your Entry Day Ownership setting, for display and totals. Equals `StartTime` unless the setting is `split_time` and the entry began before the range; send `StartTime`, never this, when editing.",
+							},
+							OwnedEndTime: {
+								type: "integer",
+								description: "Unix timestamp (seconds). The end of the part of the entry the requested day or range counts, as for `OwnedStartTime`. Equals `EndTime` unless the setting is `split_time` and the entry runs past the range.",
 							},
 							Description: {
 								type: [
