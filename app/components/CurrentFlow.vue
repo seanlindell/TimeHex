@@ -93,8 +93,15 @@ const { run, watchFetchError } = useApi();
 
 const { data: buckets, error: bucketsError } = useFetch<Bucket[]>("/api/bucket/all");
 watchFetchError(bucketsError, "Couldn't load buckets");
+// Names this instance (the header, or the dashboard's timer widget) in the
+// keys of the fetches whose `onRequest` it relies on.
+const instanceId = useId();
 let tagsRequestedAt = 0;
 const { data: availableTags, error: tagsError } = useFetch<Tag[]>("/api/tag/all", {
+	// Its own key per instance, like the timer's below: with a shared key only
+	// the first instance's `onRequest` runs, and the other's lists would never
+	// be stamped as fresh enough to prune with.
+	key: `current-flow-tags-${instanceId}`,
 	onRequest: () => { tagsRequestedAt = performance.now(); },
 });
 watchFetchError(tagsError, "Couldn't load tags");
@@ -114,7 +121,7 @@ const { data: fetched, refresh, error: flowError } = await useFetch<CurrentFlowV
 	// A key per instance (the header, and the dashboard's timer widget): with
 	// the shared default key, only the first instance's `onRequest` would run,
 	// and the other's reads could never be ordered against its own.
-	key: `current-flow-${useId()}`,
+	key: `current-flow-${instanceId}`,
 	// Nuxt cancels a superseded refresh, so an answer is for the latest request.
 	onRequest: () => { fetchRead = timer.begin(); },
 });

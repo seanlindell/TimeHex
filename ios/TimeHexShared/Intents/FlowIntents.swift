@@ -89,6 +89,17 @@ nonisolated struct StopFlowIntent: LiveActivityIntent {
         self.init(expectedStartTime: Epoch.seconds(from: startedAt))
     }
 
+    /// The Stop for a Home Screen widget drawing `flow`.
+    init(displaying flow: TrackingSnapshot.Flow) {
+        self.init(displaying: flow.startedAt)
+    }
+
+    /// The Stop for a Live Activity drawing `state`. The timer's start, never
+    /// the activity's own `requestedAt`: one activity outlives many timers.
+    init(displaying state: FlowActivityAttributes.ContentState) {
+        self.init(displaying: state.startedAt)
+    }
+
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let dialog = try await Self.stop(client: FlowIntentSupport.client(), expectedStartTime: expectedStartTime)
         return .result(dialog: IntentDialog(stringLiteral: dialog))

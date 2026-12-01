@@ -220,18 +220,43 @@ struct FlowExpectationTests {
         #expect(dialog.contains("nothing was stopped"))
     }
 
-    @Test("review 4: both displayed Stop controls build the guarded intent")
+    @Test("review 5: the Stop for a displayed timer guards on that timer's start")
+    func displayedStopGuardsOnTheTimersStart() throws {
+        let flow = try #require(TrackingSnapshot.preview.flow)
+        #expect(StopFlowIntent(displaying: flow).expectedStartTime == Epoch.seconds(from: flow.startedAt))
+
+        // A Live Activity outlives the timers it shows, so its request date
+        // is never the start to guard on.
+        let state = FlowActivityAttributes.ContentState(flow)
+        #expect(StopFlowIntent(displaying: state).expectedStartTime == Epoch.seconds(from: flow.startedAt))
+    }
+
+    /// The widget sources, when this run can see them (a simulator on the
+    /// build machine); a device or another machine skips the check below.
+    private nonisolated static let widgetSources = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("TimeHexWidgets")
+
+    @Test(
+        "review 5: every displayed Stop control is built from what it draws",
+        .enabled(if: FileManager.default.fileExists(atPath: widgetSources.path))
+    )
     func displayedStopControlsUseTheGuard() throws {
         // A source check: SwiftUI can't show which intent a button holds, and
-        // the widget extension isn't importable here. The parameterless
-        // intent means "whatever is running", which only Siri may use.
-        let widgets = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("TimeHexWidgets")
-        for file in ["CurrentFlowWidget.swift", "FlowLiveActivity.swift"] {
-            let source = try String(contentsOf: widgets.appendingPathComponent(file), encoding: .utf8)
-            #expect(source.contains("StopFlowIntent(displaying:"), "\(file) builds its Stop from the start it draws")
-            #expect(!source.contains("StopFlowIntent()"), "\(file) uses the unguarded intent")
+        // the widget extension isn't importable here. Every Stop in a widget
+        // must be built from the value it draws, through the initializers
+        // tested above; any other form (the parameterless intent, or a date
+        // picked by hand) fails.
+        let allowed = [
+            "CurrentFlowWidget.swift": "StopFlowIntent(displaying: flow)",
+            "FlowLiveActivity.swift": "StopFlowIntent(displaying: state)",
+        ]
+        for (file, form) in allowed {
+            let source = try String(contentsOf: Self.widgetSources.appendingPathComponent(file), encoding: .utf8)
+            let all = source.components(separatedBy: "StopFlowIntent(").count - 1
+            let guarded = source.components(separatedBy: form).count - 1
+            #expect(guarded >= 1, "\(file) has a Stop built from what it draws")
+            #expect(all == guarded, "\(file) builds a Stop some other way")
         }
     }
 }

@@ -175,4 +175,44 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 		await expect(page.getByText("Couldn't update timer", { exact: true })).toBeVisible();
 		await api.discardFlow(second.Id);
 	});
+
+	test("the dashboard timer widget drops a tag deleted elsewhere and its retry starts the timer", async ({ page, nav, api, request }) => {
+		const bucket = await api.createBucket();
+		const tag = await api.createTag();
+		// The header and the widget are two instances of the same card, each
+		// with its own dialogs.
+		const widgets = await api.getWidgets();
+		await api.setWidgets([...widgets, { widgetType: "current-flow", config: null }]);
+		try {
+			await nav.open("/dashboard");
+			await page.locator("main").getByRole("button", { name: "Start", exact: true }).click();
+			const dialog = page.getByRole("dialog", { name: "Start tracking" });
+			await expect(dialog).toBeVisible();
+			await dialog.getByPlaceholder("Description").fill("Kept through the retry");
+			await dialog.getByRole("combobox").click();
+			await page.getByRole("option", { name: tag.Name }).click();
+			await dialog.getByPlaceholder("Description").click();
+
+			// Deleted on another device before the user picks the bucket.
+			const deleted = await request.post("/api/tag/delete", { data: { id: tag.Id } });
+			expect(((await deleted.json()) as { Success: boolean }).Success).toBe(true);
+
+			const refused = page.waitForResponse((response) => response.url().endsWith("/api/flow/new"));
+			await dialog.getByPlaceholder("Search Buckets").fill(bucket.Code);
+			await page.keyboard.press("Enter");
+			expect(((await (await refused).json()) as { Success: boolean }).Success, "the deleted tag is refused").toBe(false);
+			await expect(page.getByText("Tags changed", { exact: true })).toBeVisible();
+
+			const retried = page.waitForResponse((response) => response.url().endsWith("/api/flow/new"));
+			await dialog.getByPlaceholder("Search Buckets").fill(bucket.Code);
+			await page.keyboard.press("Enter");
+			const retry = await retried;
+			expect(retry.request().postDataJSON()).toMatchObject({ newTags: [], description: "Kept through the retry" });
+			expect(((await retry.json()) as { Success: boolean }).Success, "the retry starts the timer").toBe(true);
+		} finally {
+			await api.setWidgets(widgets);
+			const current = (await (await request.get("/api/flow/current")).json()) as CurrentFlowView;
+			if (current.IsRunning) await api.discardFlow(bucket.Id);
+		}
+	});
 });
