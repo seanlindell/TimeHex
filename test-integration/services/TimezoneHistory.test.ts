@@ -5,13 +5,49 @@ import { DateTime } from "luxon";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { settings, userTimezoneHistory, users } from "~~/shared/db/schema";
-import { createUser, createBucket, createEntry, createGoal, timezoneIdFor } from "../helpers/factories";
+import { createUser, createBucket, createDayRecord, createEntry, createGoal, timezoneIdFor } from "../helpers/factories";
 import { resolve } from "../helpers/container";
 import { countRows, query, waitForBlockedStatement } from "../helpers/database";
 
 const seconds = (iso: string) => DateTime.fromISO(iso, { zone: "utc" }).toSeconds();
 
 describe("timezone-history reports", () => {
+    it.each([
+        ["Asia/Kolkata", "Asia/Calcutta"],
+        ["Asia/Kolkata", "  asia/kolkata  "],
+        ["Europe/Kyiv", "Europe/Kiev"],
+        ["Africa/Asmara", "Africa/Asmera"],
+        ["America/Atikokan", "America/Coral_Harbour"],
+        ["Pacific/Chuuk", "Pacific/Truk"],
+        ["Pacific/Pohnpei", "Pacific/Ponape"],
+        ["UTC", "GMT"],
+        ["UTC", "Etc/UTC"],
+        ["America/New_York", "US/Eastern"],
+    ])("resolves %s and %s to one canonical catalog row", async (canonical, requested) => {
+        const id = await timezoneIdFor(canonical);
+        expect(await resolve("timezoneRepository").getTimezoneByName(canonical)).toEqual({ id, name: canonical });
+        expect(await resolve("timezoneRepository").getTimezoneByName(requested)).toEqual({ id, name: canonical });
+    });
+
+    it.each(["", "Mars/Olympus", "+05:30"])("does not resolve %j to a catalog row", async (requested) => {
+        expect(await resolve("timezoneRepository").getTimezoneByName(requested)).toBeNull();
+    });
+
+    it("keeps a legacy zone ID, history and cache when updating to its alias", async () => {
+        const user = await createUser({ timezone: "Asia/Calcutta" });
+        const timezones = resolve("timezoneRepository");
+        await timezones.createTimezoneHistory({
+            user_id: user.id, timezone_id: user.timezoneId, changed_at: 0, changed_by: "signup",
+        });
+        const cachedId = await createDayRecord(user.id, { date: "2025-03-01" });
+        const settings = resolve("settingsService");
+
+        expect(await settings.updateTimezoneByName(user.id, user.username, "Asia/Kolkata")).toMatchObject({ Success: true });
+        expect(await settings.getUserTimezone(user.id)).toEqual({ TimezoneId: user.timezoneId, TimezoneName: "Asia/Calcutta" });
+        expect(await timezones.getTimezoneHistory(user.id)).toEqual([{ changed_at: 0, zone: "Asia/Calcutta" }]);
+        expect(await query(sql`SELECT id FROM day_records WHERE user_id = ${user.id}`)).toEqual([{ id: cachedId }]);
+    });
+
     it("signup records its chosen zone with settings, and rolls it back if a later write fails", async () => {
         const input = { username: "signup", email: `${randomUUID()}@integration.test`, password: "already-hashed", emailVerified: true, timezone: "America/Chicago" };
         const userId = await resolve("userService").createUser(input, true);

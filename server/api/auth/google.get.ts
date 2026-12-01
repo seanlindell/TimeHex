@@ -80,10 +80,6 @@ export default defineOAuthGoogleEventHandler({
       return sendRedirect(event, "/login?error=google_oauth_failed");
     }
 
-    if (loginOutcome.Status === "unknown_timezone") {
-      return sendRedirect(event, `/login?error=${encodeURIComponent(loginOutcome.Message)}`);
-    }
-
     if (loginOutcome.Status === "unverified_account") {
       return sendRedirect(event, `/login?error=${encodeURIComponent(unverifiedAccountMessage("Google", true))}`);
     }

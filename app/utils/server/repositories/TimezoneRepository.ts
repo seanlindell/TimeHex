@@ -5,14 +5,15 @@ import { timeZones, userTimezoneHistory } from "~~/shared/db/schema";
 import type { ITimezoneRepository } from "./interfaces/ITimezoneRepository";
 import type { Timezone } from "~~/shared/types/repository/Timezone";
 import type { UserTimezoneHistory } from "~~/shared/types/repository/UserTimezoneHistory";
-import { canonicalTimezoneName } from "~~/shared/utils/timezoneNames";
+import { canonicalTimezoneName, resolveIANATimezone } from "~~/shared/utils/timezoneNames";
 
 export class TimezoneRepository implements ITimezoneRepository {
 
     async getAllTimezones(): Promise<Timezone[]> {
         return await getDb()
             .select()
-            .from(timeZones);
+            .from(timeZones)
+            .orderBy(asc(timeZones.name));
     }
 
     async getTimezoneById(id: number): Promise<Timezone | null> {
@@ -22,16 +23,12 @@ export class TimezoneRepository implements ITimezoneRepository {
 
     async getTimezoneByName(name: string): Promise<Timezone | null> {
         const requested = name.trim();
-        let recognized: string;
-        try {
-            recognized = new Intl.DateTimeFormat("en", { timeZone: requested }).resolvedOptions().timeZone;
-        } catch {
-            return null;
-        }
+        const recognized = resolveIANATimezone(requested);
+        if (recognized == null) return null;
 
-        // Prefer the exact catalog row when present. Intl also resolves some
-        // alternate spellings, e.g. US/Eastern on older ICU versions.
-        const candidates = [...new Set([requested, recognized, canonicalTimezoneName(recognized)])];
+        // Check the requested name first so ICU's preferred spelling cannot
+        // substitute a different zone for a catalog name.
+        const candidates = [...new Set([canonicalTimezoneName(requested), canonicalTimezoneName(recognized)])];
         const result = await getDb()
             .select()
             .from(timeZones)

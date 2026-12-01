@@ -93,10 +93,6 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Apple sign-in failed", null);
 	}
 
-	if (loginOutcome.Status === "unknown_timezone") {
-		return new ActionResult<null>(false, loginOutcome.Message, null);
-	}
-
 	if (loginOutcome.Status === "unverified_account") {
 		// Native sign-in: web Settings offers Apple linking only when web
 		// Apple sign-in is configured on this instance.

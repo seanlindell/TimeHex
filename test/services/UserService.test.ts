@@ -286,13 +286,14 @@ describe("UserService", () => {
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 		});
 
-		it("uses the default timezone when the client omits it", async () => {
+		it.each([undefined, null, "", "  ", "Mars/Olympus", "+05:30"])("uses the default timezone when the client sends %j", async (timezone) => {
 			vi.mocked(userRepository.createUser).mockResolvedValue(99);
 
 			await service.createUser({
 				username: "sean",
 				email: "sean@example.com",
 				emailVerified: true,
+				timezone,
 			}, true);
 
 			expect(timezoneRepository.getTimezoneByName).toHaveBeenCalledWith(DEFAULT_TIMEZONE_NAME);
@@ -301,17 +302,6 @@ describe("UserService", () => {
 				timezone_id: 155,
 				entry_fill_type: "end_time",
 			});
-		});
-
-		it("refuses an explicitly unknown timezone before writing anything", async () => {
-			await expect(service.createUser({
-				username: "sean",
-				email: "sean@example.com",
-				emailVerified: true,
-				timezone: "Mars/Olympus",
-			}, true)).rejects.toThrow(/Unrecognized timezone/);
-
-			expect(transactionManager.run).not.toHaveBeenCalled();
 		});
 
 		it("throws instead of writing a dangling timezone id when the timezone table is empty", async () => {

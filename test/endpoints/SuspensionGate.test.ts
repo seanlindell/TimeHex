@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const requireUserSession = vi.fn();
 const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const setCookie = vi.fn();
+const deleteCookie = vi.fn();
 const readBody = vi.fn();
 const isGoogleOAuthConfigured = vi.fn(() => true);
 const isAppleWebOAuthConfigured = vi.fn(() => true);
@@ -41,7 +42,7 @@ vi.stubGlobal("isAppleWebOAuthConfigured", isAppleWebOAuthConfigured);
 vi.stubGlobal("signupsEnabledByConfig", () => true);
 vi.stubGlobal("getQuery", () => ({}));
 vi.stubGlobal("getCookie", () => undefined);
-vi.stubGlobal("deleteCookie", vi.fn());
+vi.stubGlobal("deleteCookie", deleteCookie);
 vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string; data: unknown }) => new MockHttpError(input));
 
 const appleLinkHandler = (await import("~~/server/api/auth/applelink.get")).default as unknown as (
@@ -87,6 +88,9 @@ describe("the suspension gate on session-only endpoints", () => {
 		const event = { context: { container: { resolve: () => ({ findOrCreateAppleUser }) } } };
 
 		expect(await appleStartHandler(event)).toBe("/api/auth/appleweb");
+		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link", {
+			path: "/api/auth/appleweb", secure: true, sameSite: "none",
+		});
 		expect(setCookie).toHaveBeenCalledWith(event, "oauth_signup_timezone", "Europe/Kyiv", {
 			path: "/api/auth/appleweb", secure: true, sameSite: "none", httpOnly: true, maxAge: 600,
 		});

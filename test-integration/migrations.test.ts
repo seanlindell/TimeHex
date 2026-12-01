@@ -103,6 +103,7 @@ describe("migrations", () => {
 		expect(names).toEqual(expect.arrayContaining([
 			...Intl.supportedValuesOf("timeZone"),
 			"Asia/Kolkata", "Europe/Kyiv", "Asia/Ho_Chi_Minh", "Asia/Kathmandu", "UTC",
+			"Africa/Asmara", "America/Atikokan", "Pacific/Chuuk", "Pacific/Pohnpei", "GMT",
 		]));
 		expect(new Set(names).size).toBe(names.length);
 

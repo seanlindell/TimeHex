@@ -84,6 +84,37 @@ struct AccountTimeZoneStoreTests {
         #expect(store.isPromptingForMismatch == false)
     }
 
+    @Test("aliases for the device timezone never prompt", arguments: [
+        ("Asia/Calcutta", "Asia/Kolkata"),
+        ("Europe/Kiev", "Europe/Kyiv"),
+        ("Africa/Asmera", "Africa/Asmara"),
+        ("America/Coral_Harbour", "America/Atikokan"),
+        ("Pacific/Truk", "Pacific/Chuuk"),
+        ("Pacific/Ponape", "Pacific/Pohnpei"),
+        ("UTC", "GMT"),
+        ("Etc/GMT", "GMT"),
+    ])
+    func equivalentZonesDoNotPrompt(saved: String, device: String) async {
+        let store = makeStore(defaults: makeDefaults(), device: device)
+        let response = #"{"TimezoneId": 1, "TimezoneName": "\#(saved)"}"#
+        await store.refresh(using: Self.client(returning: response))
+
+        #expect(!store.hasMismatch)
+        #expect(!store.isPromptingForMismatch)
+    }
+
+    @Test("a previously dismissed alias stays dismissed")
+    func dismissAliasIsRemembered() async {
+        let defaults = makeDefaults()
+        defaults.set("Asia/Calcutta", forKey: "timehex.dismissedTimezone")
+        let store = makeStore(defaults: defaults, device: "Asia/Kolkata")
+
+        await store.refresh(using: Self.client(returning: Fixtures.userTimezone))
+
+        #expect(store.hasMismatch)
+        #expect(!store.isPromptingForMismatch)
+    }
+
     @Test("declining silences the prompt for that device zone only")
     func dismissIsRemembered() async {
         let defaults = makeDefaults()

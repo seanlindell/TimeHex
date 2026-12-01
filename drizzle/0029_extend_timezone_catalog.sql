@@ -52,7 +52,12 @@ FROM (
         ('MST7MDT', 45),
         ('PST8PDT', 46),
         ('Pacific/Kanton', 47),
-        ('UTC', 48)
+        ('UTC', 48),
+        ('Africa/Asmara', 49),
+        ('America/Atikokan', 50),
+        ('Pacific/Chuuk', 51),
+        ('Pacific/Pohnpei', 52),
+        ('GMT', 53)
 ) AS seed(name, ordinal)
 WHERE NOT EXISTS (SELECT 1 FROM "time_zones" AS existing WHERE existing.name = seed.name)
 ORDER BY seed.ordinal

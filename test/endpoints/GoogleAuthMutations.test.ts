@@ -6,6 +6,7 @@ const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const setCookie = vi.fn();
 const deleteCookie = vi.fn();
 const isGoogleOAuthConfigured = vi.fn();
+let timezone: unknown;
 
 // `googlelink` gained the named suspension gate; these tests are about the
 // OAuth state cookies, so it is stubbed to a pass-through here and covered
@@ -19,7 +20,7 @@ vi.stubGlobal("requireUserSession", requireUserSession);
 vi.stubGlobal("sendRedirect", sendRedirect);
 vi.stubGlobal("setCookie", setCookie);
 vi.stubGlobal("deleteCookie", deleteCookie);
-vi.stubGlobal("getQuery", () => ({ timezone: "Asia/Kolkata" }));
+vi.stubGlobal("getQuery", () => ({ timezone }));
 vi.stubGlobal("isGoogleOAuthConfigured", isGoogleOAuthConfigured);
 
 const googleLinkHandler = (await import("~~/server/api/auth/googlelink.get")).default as unknown as (
@@ -35,7 +36,20 @@ const googleUnlinkHandler = (await import("~~/server/api/auth/googleunlink.post"
 describe("Google auth state-changing endpoints", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		timezone = "Asia/Kolkata";
 	});
+
+	it.each([undefined, "", " ", ["Asia/Kolkata", "Europe/Kyiv"], "Mars/Olympus", "+05:30", "A".repeat(101)].map((value) => ({ value })))(
+		"clears the old signup preference when timezone is $value",
+		async ({ value }) => {
+			timezone = value;
+			isGoogleOAuthConfigured.mockReturnValue(true);
+			const event = {};
+			expect(await googleStartHandler(event)).toBe("/api/auth/google");
+			expect(setCookie).not.toHaveBeenCalledWith(event, "oauth_signup_timezone", expect.anything(), expect.anything());
+			expect(deleteCookie).toHaveBeenCalledWith(event, "oauth_signup_timezone", expect.objectContaining({ path: "/api/auth/google" }));
+		},
+	);
 
 	it("starts linking with a short-lived HttpOnly OAuth state cookie", async () => {
 		requireUserSession.mockResolvedValue({ user: { id: 7 } });

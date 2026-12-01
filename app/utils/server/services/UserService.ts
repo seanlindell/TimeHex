@@ -12,7 +12,7 @@ import type {
 import type { AppleIdentity } from "./interfaces/IAppleAuthService";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import { UserIdentityConflictError } from "../repositories/interfaces/IUserRepository";
-import { SignupsClosedError, AccountStillSubscribedError, UnknownSignupTimezoneError } from "./interfaces/IUserService";
+import { SignupsClosedError, AccountStillSubscribedError } from "./interfaces/IUserService";
 import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "../repositories/interfaces/IDashboardWidgetRepository";
@@ -171,16 +171,14 @@ export class UserService implements IUserService {
     }
 
     async createUser(input: RegisterUserInput, signupsEnabledByConfig: boolean): Promise<number> {
-        // Look up the timezone before opening the transaction (a read, no need to
-        // hold a transaction for it). Preserve the default for clients that
-        // omit a zone, and report an explicit value we cannot save.
-        const timezoneName = input.timezone === undefined ? DEFAULT_TIMEZONE_NAME : input.timezone;
-        const timezone = typeof timezoneName === "string"
-            ? await this.timezoneRepository.getTimezoneByName(timezoneName)
-            : null;
+        // Clients detect the device zone automatically. A newer device zone
+        // may be unknown to the server, so keep signup open and let users
+        // adjust the saved zone after signing in.
+        const requestedTimezone = typeof input.timezone === "string" ? input.timezone.trim() : "";
+        const matchedTimezone = requestedTimezone ? await this.timezoneRepository.getTimezoneByName(requestedTimezone) : null;
+        const timezone = matchedTimezone ?? await this.timezoneRepository.getTimezoneByName(DEFAULT_TIMEZONE_NAME);
 
         if (timezone == null) {
-            if (input.timezone !== undefined) throw new UnknownSignupTimezoneError();
             throw new Error(
                 `Cannot create an account: the time_zones table has no "${DEFAULT_TIMEZONE_NAME}" row. The database is not seeded.`,
             );
@@ -383,9 +381,6 @@ export class UserService implements IUserService {
                 timezone,
             }, signupsEnabledByConfig);
         } catch (error) {
-            if (error instanceof UnknownSignupTimezoneError) {
-                return { Status: "unknown_timezone", Message: error.message };
-            }
             if (!(error instanceof UserIdentityConflictError) && !(error instanceof SignupsClosedError)) {
                 throw error;
             }
@@ -488,9 +483,6 @@ export class UserService implements IUserService {
                 timezone: timezone,
             }, signupsEnabledByConfig);
         } catch (error) {
-            if (error instanceof UnknownSignupTimezoneError) {
-                return { Status: "unknown_timezone", Message: error.message };
-            }
             if (!(error instanceof UserIdentityConflictError) && !(error instanceof SignupsClosedError)) {
                 throw error;
             }

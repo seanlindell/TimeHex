@@ -1,4 +1,5 @@
 import type { H3Event } from "h3";
+import { resolveIANATimezone } from "~~/shared/utils/timezoneNames";
 
 const COOKIE = "oauth_signup_timezone";
 const OPTIONS = {
@@ -9,17 +10,15 @@ type Provider = keyof typeof OPTIONS;
 
 // This carries a signup preference only. nuxt-auth-utils owns OAuth state.
 export function stashOAuthSignupTimezone(event: H3Event, provider: Provider) {
-    const timezone = getQuery(event).timezone;
+    const value = getQuery(event).timezone;
+    const timezone = typeof value === "string" ? value.trim() : "";
     const options = OPTIONS[provider];
-    if (timezone === undefined) {
+    if (timezone.length > 100 || resolveIANATimezone(timezone) == null) {
         deleteCookie(event, COOKIE, options);
         return;
     }
 
-    // Bound the cookie value. The account service validates it against the
-    // catalog if the callback actually needs to create an account.
-    const value = typeof timezone === "string" && timezone.length <= 100 ? timezone : "?";
-    setCookie(event, COOKIE, value, { ...options, httpOnly: true, maxAge: 600 });
+    setCookie(event, COOKIE, timezone, { ...options, httpOnly: true, maxAge: 600 });
 }
 
 export function takeOAuthSignupTimezone(event: H3Event, provider: Provider): string | undefined {
