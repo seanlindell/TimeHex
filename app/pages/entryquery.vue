@@ -18,7 +18,28 @@
 					<InputDuration v-model="formState.minDuration" />
 				</UFormField>
 				<UFormField label="Max Duration" name="maxDuration" size="xl">
-					<InputDuration v-model="formState.maxDuration" />
+					<div class="flex gap-1 items-center">
+						<template v-if="formState.maxDuration !== null">
+							<InputDuration v-model="formState.maxDuration" />
+							<UButton
+								class="p-3 cursor-pointer"
+								color="error"
+								icon="i-lucide-x"
+								size="xl"
+								aria-label="Remove max duration"
+								@click="formState.maxDuration = null"
+							/>
+						</template>
+						<UButton
+							v-else
+							variant="outline"
+							color="neutral"
+							size="xl"
+							class="cursor-pointer"
+							icon="i-lucide-plus"
+							@click="enableMaxDuration"
+						>No maximum</UButton>
+					</div>
 				</UFormField>
 				<UFormField label="Description" name="description" size="xl">
 					<UInput v-model="formState.description" class="w-75"/>
@@ -132,12 +153,19 @@ import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
+import {
+	DEFAULT_ENTRY_QUERY_MAX_DURATION,
+	DEFAULT_ENTRY_QUERY_MIN_DURATION,
+	defaultEntryQueryRange,
+} from "~/utils/entryQueryDefaults";
 
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
-	if (newValue == true || loading.value || formState.timeBucketIds == undefined) return;
+	if (loading.value) return;
 	sessionStorage.setItem("includeDeletedBucketsInCustomQuery", newValue.toString());
-	formState.timeBucketIds = formState.timeBucketIds.filter((bucket) => activeBuckets.value.find((activeBucket) => activeBucket.Id === bucket));
+	if (!newValue && formState.timeBucketIds != null) {
+		formState.timeBucketIds = formState.timeBucketIds.filter((bucket) => activeBuckets.value.some((activeBucket) => activeBucket.Id === bucket));
+	}
 });
 
 const buckets = computed(() => {
@@ -254,11 +282,10 @@ const matchRuleOptions = [
 // the default month has to be the account's month too — otherwise "this month"
 // opens showing the browser month's boundary shifted by the offset between them.
 function defaultRange() {
-	return {
-		startTime: accountNow().startOf("month").toSeconds(),
-		endTime: accountNow().endOf("month").toSeconds(),
-	};
+	return defaultEntryQueryRange(accountNow());
 }
+
+const MAX_DURATION_PICKER_SECONDS = 23 * 60 * 60 + 59 * 60 + 59;
 
 const formState = reactive<{
 	startTime: number;
@@ -266,23 +293,34 @@ const formState = reactive<{
 	description: string | undefined;
 	timeBucketIds: number[] | undefined;
 	minDuration: number;
-	maxDuration: number;
+	maxDuration: number | null;
 	tagIds: number[];
 	matchRule: string;
 }>({
 	...defaultRange(),
 	description: undefined,
 	timeBucketIds: undefined,
-	minDuration: 0,
-	maxDuration: 23 * 60 * 60 + 59 * 60 + 59,
+	minDuration: DEFAULT_ENTRY_QUERY_MIN_DURATION,
+	maxDuration: DEFAULT_ENTRY_QUERY_MAX_DURATION,
 	tagIds: [],
 	matchRule: "bucket_or_all_tags"
 })
 
+function enableMaxDuration() {
+	formState.maxDuration = Math.min(Math.max(formState.minDuration, 3600), MAX_DURATION_PICKER_SECONDS);
+}
+
 type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
-	return validateTimeRange(state);
+	const errors = validateTimeRange(state);
+	if (state.maxDuration != null && state.minDuration != null && state.minDuration > state.maxDuration) {
+		errors.push(
+			{ name: "minDuration", message: "Min duration cannot exceed max duration" },
+			{ name: "maxDuration", message: "Max duration cannot be less than min duration" },
+		);
+	}
+	return errors;
 }
 
 // The filters of the query on screen. A write made over the page (the header
@@ -322,12 +360,12 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	entriesPanelOpen.value = false;
 
 	await runQuery({
-		start: event.data.startTime,
-		end: event.data.endTime,
+		start: Math.floor(event.data.startTime),
+		end: Math.floor(event.data.endTime),
 		bucketIds: event.data.timeBucketIds,
-		description: event.data.description,
+		description: event.data.description || undefined,
 		minDuration: event.data.minDuration,
-		maxDuration: event.data.maxDuration,
+		maxDuration: event.data.maxDuration ?? undefined,
 		tagIds: event.data.tagIds,
 		matchRule: event.data.matchRule
 	});
@@ -591,20 +629,38 @@ onMounted(() => run(async () => {
 		Object.assign(formState, defaultRange());
 	}
 	else {
-		const parsedFormstate = JSON.parse(storedQuery) as Schema;
-		formState.startTime = parsedFormstate.startTime;
-		formState.endTime = parsedFormstate.endTime;
-		formState.timeBucketIds = parsedFormstate.timeBucketIds;
+		const parsedFormstate = JSON.parse(storedQuery) as Partial<Schema>;
+		if (typeof parsedFormstate.startTime === "number" && Number.isFinite(parsedFormstate.startTime)
+			&& typeof parsedFormstate.endTime === "number" && Number.isFinite(parsedFormstate.endTime)) {
+			formState.startTime = Math.floor(parsedFormstate.startTime);
+			formState.endTime = Math.floor(parsedFormstate.endTime);
+		}
+		else {
+			await whenTimezoneLoaded();
+			Object.assign(formState, defaultRange());
+		}
+		formState.timeBucketIds = Array.isArray(parsedFormstate.timeBucketIds) ? parsedFormstate.timeBucketIds : undefined;
 		formState.description = parsedFormstate.description;
-		formState.minDuration = parsedFormstate.minDuration;
-		formState.maxDuration = parsedFormstate.maxDuration;
+		formState.minDuration = typeof parsedFormstate.minDuration === "number" && Number.isFinite(parsedFormstate.minDuration)
+			? Math.max(0, Math.floor(parsedFormstate.minDuration))
+			: DEFAULT_ENTRY_QUERY_MIN_DURATION;
+		formState.maxDuration = typeof parsedFormstate.maxDuration === "number" && Number.isFinite(parsedFormstate.maxDuration)
+			? Math.max(0, Math.floor(parsedFormstate.maxDuration))
+			: DEFAULT_ENTRY_QUERY_MAX_DURATION;
 
+		// Keep deleted buckets visible when a restored query filters by one.
+		if (formState.timeBucketIds != null) {
+			const deletedIds = new Set(deletedBuckets.value.map((bucket) => bucket.Id));
+			if (formState.timeBucketIds.some((id) => deletedIds.has(id))) {
+				includeDeletedBuckets.value = true;
+			}
+		}
 
-		formState.tagIds = parsedFormstate.tagIds;
-		formState.tagIds = formState.tagIds.filter((tag) => activeTags.value.find((activeTag) => activeTag.Id === tag));
+		const storedTagIds = Array.isArray(parsedFormstate.tagIds) ? parsedFormstate.tagIds : [];
+		formState.tagIds = storedTagIds.filter((tag) => activeTags.value.some((activeTag) => activeTag.Id === tag));
 
 		formState.matchRule = matchRuleOptions.some((option) => option.value === parsedFormstate.matchRule)
-			? parsedFormstate.matchRule
+			? parsedFormstate.matchRule!
 			: "bucket_or_all_tags";
 	}
 }, { pending: loading, errorTitle: "Couldn't load custom query" }));

@@ -19,7 +19,8 @@ export type EntrySearchFilters = {
     startTime: number;
     endTime: number;
     minDuration: number;
-    maxDuration: number;
+    /** Inclusive upper duration limit in seconds, or null for no maximum. */
+    maxDuration: number | null;
     bucketIds: number[];
     description: string | null;
     tagIds: number[];
