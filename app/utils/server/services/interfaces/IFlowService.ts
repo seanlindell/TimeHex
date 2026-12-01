@@ -19,6 +19,11 @@ export type ExpectedFlow = {
   expectedStartTime?: number | null;
 };
 
+/** An adjustment can pin the segment ID returned by GET /flow/current. */
+export type ReplaceFlowInput = FlowInput & {
+  expectedFlowId?: number;
+};
+
 /**
  * Body for the flow stop endpoint. `endTime` (whole epoch seconds) banks the
  * timer up to that instant instead of now, for a timer left running: it must
@@ -50,7 +55,7 @@ export interface IFlowService {
 
   newFlow(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean>;
 
-  replaceFlow(userId: number, input: FlowInput): Promise<boolean>;
+  replaceFlow(userId: number, input: ReplaceFlowInput): Promise<boolean>;
 
   splitFlow(userId: number, input: SplitFlowInput): Promise<boolean>;
 

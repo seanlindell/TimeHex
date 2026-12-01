@@ -30,6 +30,12 @@ defineRouteMeta({
 								type: "integer",
 								description: "Unix timestamp (seconds); must not be in the future, nor more than 31 days ago. The timer's current start, sent back unchanged, is accepted however long ago it was",
 							},
+							expectedFlowId: {
+								type: "integer",
+								minimum: 1,
+								maximum: 2147483647,
+								description: "ID of the running segment observed when the adjustment was made, from GET /api/flow/current. If the timer has stopped, switched or split, Success is false. Omit only for legacy clients.",
+							},
 							newTags: {
 								type: "array",
 								items: {
@@ -59,11 +65,11 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { timeBucketId, description, startTime, code, newTags } = await readBody(event);
+	const { timeBucketId, description, startTime, code, newTags, expectedFlowId } = await readBody(event);
 
 	const flowService = resolve(event, "flowService");
 
-	const success = await flowService.replaceFlow(user.id, { timeBucketId, description, startTime, code, newTags });
+	const success = await flowService.replaceFlow(user.id, { timeBucketId, description, startTime, code, newTags, expectedFlowId });
 
 	return new ActionResult<null>(
 		success,

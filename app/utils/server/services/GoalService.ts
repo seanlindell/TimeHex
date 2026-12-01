@@ -149,15 +149,15 @@ export class GoalService implements IGoalService {
         // after the start of today, so an entry logged against a future date
         // was counted towards today's progress and stayed there until the day
         // caught up with it.
-        // The entries today owns under the account's "Entry Day Ownership"
-        // setting, as every report files them (`entryOwnership.ts`).
-        const userTimeEntries: { start_time: number; end_time: number; time_bucket_id: number | null }[] = ownedEntries(
-            await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
-            { start: dayStart, end: nextDayStart },
-            entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId)),
-        );
-
-        const timeFlow = await this.flowRepository.getCurrentFlow(userId);
+        const [userTimeEntries, timeFlow] = await this.transactionManager.runReadOnlySnapshot(async () => {
+            const entries: { start_time: number; end_time: number; time_bucket_id: number | null }[] = ownedEntries(
+                await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
+                { start: dayStart, end: nextDayStart },
+                entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId)),
+            );
+            const flow = await this.flowRepository.getCurrentFlow(userId);
+            return [entries, flow] as const;
+        });
 
         if (timeFlow != null) {
             // Only the part of the running flow that falls inside today counts:

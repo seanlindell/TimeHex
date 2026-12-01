@@ -18,16 +18,40 @@ it("preserves the newly started timer when an older timer's adjustment arrives l
 		timeBucketId: newBucket, startTime: newStart, expectedStartTime: oldStart, description: "New work",
 	})).toBe(true);
 
+	const successor = await service.getCurrentFlow(user.id);
+	expect(successor.Id).not.toBe(opened.Id);
+
 	// The adjustment needs a precondition distinct from the new start value.
 	const adjustment = {
-		expectedStartTime: opened.StartTime,
+		expectedFlowId: opened.Id!,
 		timeBucketId: opened.TimeBucketId,
 		startTime: oldStart - 300,
 		description: "Edited previous timer",
 		newTags: [oldTag],
 	};
-	await service.replaceFlow(user.id, adjustment);
+	expect(await service.replaceFlow(user.id, adjustment)).toBe(false);
 	expect(await service.getCurrentFlow(user.id)).toMatchObject({
-		TimeBucketId: newBucket, StartTime: newStart, Description: "New work",
+		TimeBucketId: newBucket, StartTime: newStart, Description: "New work", Tags: [],
 	});
+});
+
+it.each(["same-second switch", "split"] as const)("gives a %s a new adjustment target", async (operation) => {
+	const user = await createUser();
+	const bucket = await createBucket(user.id);
+	const tag = await createTag(user.id);
+	const start = Math.floor(Date.now() / 1000) - 60;
+	const flows = resolve("flowService");
+	expect(await flows.newFlow(user.id, { timeBucketId: bucket, startTime: start, newTags: [tag] })).toBe(true);
+	const before = await flows.getCurrentFlow(user.id);
+	if (operation === "split") {
+		expect(await flows.splitFlow(user.id, { splitTimestamp: start + 30 })).toBe(true);
+	} else {
+		expect(await flows.newFlow(user.id, { timeBucketId: bucket, startTime: start, newTags: [tag] })).toBe(true);
+	}
+	const after = await flows.getCurrentFlow(user.id);
+	expect(after.Id).not.toBe(before.Id);
+	expect(after.Tags).toEqual([tag]);
+	expect(await flows.replaceFlow(user.id, { timeBucketId: bucket, expectedFlowId: before.Id!, newTags: [] })).toBe(false);
+	expect(await flows.replaceFlow(user.id, { timeBucketId: bucket, expectedFlowId: after.Id!, newTags: [] })).toBe(true);
+	expect(await flows.getCurrentFlow(user.id)).toMatchObject({ Id: after.Id, Tags: [] });
 });
