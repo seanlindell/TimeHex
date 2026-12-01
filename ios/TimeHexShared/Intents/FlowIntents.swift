@@ -91,7 +91,7 @@ nonisolated struct StopFlowIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let dialog = try await Self.stop(client: FlowIntentSupport.client(), expectedStartTime: expectedStartTime)
-        return .result(dialog: IntentDialog(dialog))
+        return .result(dialog: IntentDialog(stringLiteral: dialog))
     }
 
     /// The body of `perform`, with its collaborators passed in so it can be
