@@ -64,6 +64,7 @@ vi.stubGlobal("sendRedirect", sendRedirect);
 vi.stubGlobal("setCookie", setCookie);
 vi.stubGlobal("getCookie", getCookie);
 vi.stubGlobal("deleteCookie", deleteCookie);
+vi.stubGlobal("getQuery", () => ({}));
 vi.stubGlobal("getRequestHeader", (event: { headers?: Headers }, name: string) => event.headers?.get(name) ?? undefined);
 vi.stubGlobal("getRequestURL", () => new URL("https://timehex.net/api/auth/appleweb"));
 vi.stubGlobal("useRuntimeConfig", () => runtimeConfig);

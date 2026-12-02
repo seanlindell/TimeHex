@@ -84,18 +84,35 @@ describe("the suspension gate on session-only endpoints", () => {
 	it("passes the browser timezone through Apple's cross-site callback", async () => {
 		vi.stubGlobal("getQuery", () => ({ timezone: "Europe/Kyiv" }));
 		const findOrCreateAppleUser = vi.fn().mockResolvedValue({ Status: "signups_disabled" });
-		const event = { context: { container: { resolve: () => ({ findOrCreateAppleUser }) } } };
+		const signinAppleAuthService = {
+			createSigninToken: vi.fn().mockResolvedValue("signed-signin"),
+			verifySigninToken: vi.fn().mockResolvedValue(true),
+		};
+		const event = {
+			context: {
+				container: {
+					resolve: (name: string) => name === "appleAuthService"
+						? signinAppleAuthService
+						: { findOrCreateAppleUser },
+				},
+			},
+		};
 
 		expect(await appleStartHandler(event)).toBe("/api/auth/appleweb");
-		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link", {
+		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link", expect.objectContaining({
 			path: "/api/auth/appleweb", secure: true, sameSite: "none",
-		});
+		}));
 		expect(setCookie).toHaveBeenCalledWith(event, "oauth_signup_timezone", "Europe/Kyiv", {
 			path: "/api/auth/appleweb", secure: true, sameSite: "none", httpOnly: true, maxAge: 600,
 		});
 
-		vi.stubGlobal("getCookie", (_event: unknown, name: string) => name === "oauth_signup_timezone" ? "Europe/Kyiv" : undefined);
-		await appleWebHandler.onSuccess(event, {
+		readBody.mockResolvedValue({ state: "oauth-state-1" });
+		vi.stubGlobal("getCookie", (_event: unknown, name: string) => {
+			if (name === "oauth_signup_timezone") return "Europe/Kyiv";
+			if (name === "apple_signin") return "signed-signin";
+			return undefined;
+		});
+		await appleWebHandler.onSuccess(event as never, {
 			user: undefined,
 			payload: { sub: "apple-kyiv", email: "kyiv@example.com", email_verified: true },
 		});
