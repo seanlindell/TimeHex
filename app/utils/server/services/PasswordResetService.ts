@@ -116,7 +116,7 @@ export class PasswordResetService implements IPasswordResetService {
         try {
             return await this.passwordResetTokenRepository.activateByToken(token);
         } catch (error) {
-            console.error("PasswordResetService: activating reset link failed", error);
+            logServerError("PasswordResetService: activating reset link failed", error);
             return false;
         }
     }

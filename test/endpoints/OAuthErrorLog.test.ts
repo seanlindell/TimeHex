@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
 vi.stubGlobal("defineOAuthAppleEventHandler", (handlers: unknown) => handlers);
 vi.stubGlobal("defineOAuthGoogleEventHandler", (handlers: unknown) => handlers);
 vi.stubGlobal("getCookie", () => "Europe/Kyiv");
@@ -8,7 +9,7 @@ vi.stubGlobal("deleteCookie", deleteCookie);
 vi.stubGlobal("sendRedirect", vi.fn());
 
 type OAuthHandlers = { onError: (event: unknown, error: unknown) => Promise<unknown> };
-const appleWebHandler = (await import("~~/server/api/auth/appleweb")).default as unknown as OAuthHandlers;
+const appleWebHandler = (await import("~~/server/api/auth/appleweb")).appleOAuthHandlers as unknown as OAuthHandlers;
 const googleHandler = (await import("~~/server/api/auth/google.get")).default as unknown as OAuthHandlers;
 
 afterEach(() => vi.restoreAllMocks());

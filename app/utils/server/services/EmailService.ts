@@ -134,7 +134,7 @@ export class EmailService implements IEmailService {
         try {
             return await this.emailVerificationTokenRepository.activateByToken(token);
         } catch (error) {
-            console.error("EmailService: activating verification link failed", error);
+            logServerError("EmailService: activating verification link failed", error);
             return false;
         }
     }
@@ -242,7 +242,7 @@ export class EmailService implements IEmailService {
         try {
             return await this.accountDeletionTokenRepository.activateByToken(token);
         } catch (error) {
-            console.error("EmailService: activating deletion code failed", error);
+            logServerError("EmailService: activating deletion code failed", error);
             return false;
         }
     }
