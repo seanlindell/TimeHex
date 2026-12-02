@@ -26,6 +26,7 @@ import { takeOAuthSignupTimezone } from "~~/server/utils/oauthSignupTimezone";
 import { randomBytes } from "node:crypto";
 import type { H3Event } from "h3";
 import {
+	APPLE_ATTEMPT_COOKIE_OPTIONS,
 	APPLE_LINK_COOKIE,
 	APPLE_LINK_COOKIE_OPTIONS,
 	APPLE_LINK_FINISH_PATH,
@@ -37,19 +38,58 @@ import {
 	APPLE_SIGNIN_COOKIE_OPTIONS,
 	APPLE_SIGNIN_MAX_AGE_SECONDS,
 	NUXT_AUTH_STATE_COOKIE,
-	NUXT_AUTH_STATE_COOKIE_OPTIONS,
 	NUXT_AUTH_STATE_MAX_AGE_SECONDS,
+	appleAttemptCookieNames,
 	getAppleSigningSecret,
 } from "~~/server/utils/appleLinkCookies";
 
 const APPLE_AUTHORIZATION_URL = "https://appleid.apple.com/auth/authorize";
+const RESERVED_AUTHORIZATION_PARAMS = new Set([
+	"response_type",
+	"response_mode",
+	"client_id",
+	"redirect_uri",
+	"scope",
+	"state",
+]);
 
-function clearAppleFlowCookies(event: H3Event) {
+function clearPreStartAppleCookies(event: H3Event) {
 	takeOAuthSignupTimezone(event, "apple");
 	deleteCookie(event, APPLE_LINK_COOKIE, APPLE_LINK_COOKIE_OPTIONS);
 	deleteCookie(event, APPLE_SIGNIN_COOKIE, APPLE_SIGNIN_COOKIE_OPTIONS);
 	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, APPLE_LINK_PENDING_COOKIE_OPTIONS);
-	deleteCookie(event, NUXT_AUTH_STATE_COOKIE, NUXT_AUTH_STATE_COOKIE_OPTIONS);
+}
+
+function clearAttemptAppleCookies(event: H3Event, state: string) {
+	const names = appleAttemptCookieNames(state);
+	deleteCookie(event, names.state, APPLE_ATTEMPT_COOKIE_OPTIONS);
+	deleteCookie(event, names.link, APPLE_ATTEMPT_COOKIE_OPTIONS);
+	deleteCookie(event, names.signin, APPLE_ATTEMPT_COOKIE_OPTIONS);
+	deleteCookie(event, names.timezone, APPLE_ATTEMPT_COOKIE_OPTIONS);
+}
+
+function withSyntheticNuxtAuthState(cookieHeader: string | undefined, state: string): string {
+	const parts = (cookieHeader ?? "")
+		.split(";")
+		.map((part) => part.trim())
+		.filter((part) => part.length > 0 && !part.startsWith(`${NUXT_AUTH_STATE_COOKIE}=`));
+	parts.push(`${NUXT_AUTH_STATE_COOKIE}=${state}`);
+	return parts.join("; ");
+}
+
+function stripNuxtAuthStateCookieHeader(event: H3Event) {
+	const res = event.node?.res;
+	if (!res || typeof res.getHeader !== "function") return;
+	const existing = res.getHeader("set-cookie");
+	if (existing == null) return;
+	const list = Array.isArray(existing) ? existing.map(String) : [String(existing)];
+	const filtered = list.filter((header) => !header.startsWith(`${NUXT_AUTH_STATE_COOKIE}=`));
+	if (filtered.length === list.length) return;
+	if (filtered.length === 0) {
+		res.removeHeader("set-cookie");
+	} else {
+		res.setHeader("set-cookie", filtered.length === 1 ? filtered[0]! : filtered);
+	}
 }
 
 function asFormObject(raw: unknown): Record<string, unknown> | null {
@@ -71,17 +111,29 @@ export const appleOAuthHandlers = {
 			};
 		},
 	) {
-		const timezone = takeOAuthSignupTimezone(event, "apple");
-		// Read and immediately clear both intent cookies before anything can
-		// return early, so an abandoned attempt cannot fire on a later ceremony
-		// in this browser (SEC2-1).
-		const linkToken = getCookie(event, APPLE_LINK_COOKIE);
-		const signinToken = getCookie(event, APPLE_SIGNIN_COOKIE);
-		deleteCookie(event, APPLE_LINK_COOKIE, APPLE_LINK_COOKIE_OPTIONS);
-		deleteCookie(event, APPLE_SIGNIN_COOKIE, APPLE_SIGNIN_COOKIE_OPTIONS);
+		// Prevent nuxt-auth-utils' shared `nuxt-auth-state` deletion header
+		// from reaching the browser and wiping another tab's active ceremony.
+		stripNuxtAuthStateCookieHeader(event);
 
 		const body = asFormObject(await readBody(event).catch(() => null));
-		const callbackState = typeof body?.state === "string" ? body.state : "";
+		const contextState = typeof event.context?._appleAttemptState === "string"
+			? event.context._appleAttemptState
+			: "";
+		const callbackState = typeof body?.state === "string" && body.state.length > 0
+			? body.state
+			: contextState;
+		if (callbackState.length === 0) {
+			return sendRedirect(event, "/login?error=apple_oauth_failed");
+		}
+
+		// Read and immediately clear ONLY this attempt's scoped cookies before
+		// anything can return early, so neither an abandoned attempt nor a late
+		// provider response can affect another attempt in this browser (SEC2-1).
+		const attemptCookies = appleAttemptCookieNames(callbackState);
+		const linkToken = getCookie(event, attemptCookies.link);
+		const signinToken = getCookie(event, attemptCookies.signin);
+		const timezone = getCookie(event, attemptCookies.timezone);
+		clearAttemptAppleCookies(event, callbackState);
 		// payload holds the verified id_token claims; `user` is Apple's
 		// first-authorization-only form field with the chosen name.
 		if (typeof payload.sub !== "string" || payload.sub.length === 0) {
@@ -224,8 +276,18 @@ export const appleOAuthHandlers = {
 	},
 
 	async onError(event: H3Event, error: unknown) {
-		// A failed or cancelled ceremony ends the active attempt too.
-		clearAppleFlowCookies(event);
+		// Prevent nuxt-auth-utils' shared `nuxt-auth-state` deletion header
+		// from wiping a newer attempt's cookies, and scope cleanup to the
+		// attempt that owns this response when bound to a POST attempt.
+		stripNuxtAuthStateCookieHeader(event);
+		const attemptState = typeof event.context?._appleAttemptState === "string"
+			? event.context._appleAttemptState
+			: "";
+		if (attemptState.length > 0) {
+			clearAttemptAppleCookies(event, attemptState);
+		} else {
+			clearPreStartAppleCookies(event);
+		}
 		logServerError("Apple OAuth failed", error, event);
 		return sendRedirect(event, "/login?error=apple_oauth_failed");
 	},
@@ -235,8 +297,6 @@ const oauthAppleHandler = defineOAuthAppleEventHandler(appleOAuthHandlers);
 
 export default defineEventHandler(async (event) => {
 	const method = (event.method ?? "GET").toUpperCase();
-	const linkToken = getCookie(event, APPLE_LINK_COOKIE);
-	const signinToken = getCookie(event, APPLE_SIGNIN_COOKIE);
 
 	if (method === "POST") {
 		// Reject unsupported content types before inspecting the body (H3's
@@ -249,70 +309,102 @@ export default defineEventHandler(async (event) => {
 
 		const body = asFormObject(await readBody(event).catch(() => null));
 		const submittedState = typeof body?.state === "string" ? body.state : "";
-		const storedState = getCookie(event, NUXT_AUTH_STATE_COOKIE);
+		if (submittedState.length === 0) {
+			return sendRedirect(event, "/login?error=apple_oauth_failed");
+		}
+
+		const attemptCookies = appleAttemptCookieNames(submittedState);
+		const storedState = getCookie(event, attemptCookies.state);
 		const matchesActiveState = typeof storedState === "string"
 			&& storedState.length > 0
 			&& submittedState === storedState;
 
-		// A stale or foreign callback (from an earlier tab/attempt) must not
-		// clear the newer active attempt's cookies or reach the adapter (which
-		// deletes `nuxt-auth-state` before validating `state`).
+		// A stale or foreign callback (whose per-attempt state cookie is absent
+		// or mismatched) must not clear any cookies or reach the adapter.
 		if (!matchesActiveState) {
 			return sendRedirect(event, "/login?error=apple_oauth_failed");
 		}
 
-		// Require exactly one intent cookie before deciding whether this
-		// callback owns the current attempt. If neither cookie is present
-		// (e.g. a 5-minute `apple_link` expired while the 10-minute
-		// `nuxt-auth-state` lived on), there is no newer intent to protect.
+		const linkToken = getCookie(event, attemptCookies.link);
+		const signinToken = getCookie(event, attemptCookies.signin);
+
+		// Require exactly one intent cookie for this attempt. If neither is
+		// present (e.g. a 5-minute link cookie expired while the 10-minute
+		// state cookie lived on), clear only this attempt's cookies.
 		if (!linkToken && !signinToken) {
-			clearAppleFlowCookies(event);
+			clearAttemptAppleCookies(event, submittedState);
 			return sendRedirect(event, "/login?error=apple_oauth_failed");
 		}
 		if (linkToken && signinToken) {
-			clearAppleFlowCookies(event);
+			clearAttemptAppleCookies(event, submittedState);
 			return sendRedirect(event, "/settings?autherror=Apple link attempt expired, please try again");
 		}
 
-		// Verify that the signed intent belongs to `submittedState` BEFORE
-		// clearing any attempt cookies (even on cancellation/error), so a
-		// stale callback arriving while a fresh unbound intent is in flight
-		// before its redirect GET can never erase the new attempt.
+		// Verify that the signed intent belongs to `submittedState` before
+		// handling cancellations or exchanging the authorization code.
 		const appleAuthService = resolve(event, "appleAuthService");
 		const signingSecret = getAppleSigningSecret(event);
 		if (linkToken) {
 			const linkUserId = await appleAuthService.verifyLinkToken(linkToken, submittedState, signingSecret);
 			if (linkUserId == null) {
+				clearAttemptAppleCookies(event, submittedState);
 				return sendRedirect(event, "/login?error=apple_oauth_failed");
 			}
 		} else {
 			const validSignin = await appleAuthService.verifySigninToken(signinToken!, submittedState, signingSecret);
 			if (!validSignin) {
+				clearAttemptAppleCookies(event, submittedState);
 				return sendRedirect(event, "/login?error=apple_oauth_failed");
 			}
 		}
 
 		// Handle cancellations / provider errors / missing authorization code
-		// for this active attempt before nuxt-auth-utils' Apple adapter, which
-		// treats any POST without `code` as a fresh OAuth start.
+		// for this attempt before nuxt-auth-utils' Apple adapter, which treats
+		// any POST without `code` as a fresh OAuth start.
 		const hasCode = typeof body?.code === "string" && body.code.length > 0;
 		const hasError = body != null && Object.prototype.hasOwnProperty.call(body, "error") && Boolean(body.error);
 		if (hasError || !hasCode) {
-			clearAppleFlowCookies(event);
+			clearAttemptAppleCookies(event, submittedState);
 			return sendRedirect(
 				event,
 				linkToken ? "/settings?autherror=Apple link attempt cancelled" : "/login?error=apple_oauth_failed",
 			);
 		}
 
-		return await oauthAppleHandler(event);
+		// Supply the validated state only in memory so nuxt-auth-utils'
+		// internal `handleState` check succeeds without touching the browser's
+		// shared `nuxt-auth-state` cookie, and strip its deletion header before
+		// the response leaves the server.
+		event.context._appleAttemptState = submittedState;
+		const reqHeaders = event.node?.req?.headers;
+		const hasReqHeaders = reqHeaders != null;
+		const originalCookieHeader = reqHeaders?.cookie;
+		if (hasReqHeaders) {
+			reqHeaders.cookie = withSyntheticNuxtAuthState(originalCookieHeader, submittedState);
+		}
+		try {
+			return await oauthAppleHandler(event);
+		} finally {
+			stripNuxtAuthStateCookieHeader(event);
+			if (hasReqHeaders) {
+				if (originalCookieHeader === undefined) {
+					delete reqHeaders.cookie;
+				} else {
+					reqHeaders.cookie = originalCookieHeader;
+				}
+			}
+		}
 	}
 
 	// GET /api/auth/appleweb: verify the caller came from /api/auth/applelink
-	// or /api/auth/applestart, generate the OAuth `state`, bind the intent
-	// cookie cryptographically to that `state`, and redirect to Apple.
+	// or /api/auth/applestart, generate the OAuth `state`, move intent and
+	// signup timezone into cookies scoped to this attempt's `state`, and
+	// redirect to Apple.
+	const linkToken = getCookie(event, APPLE_LINK_COOKIE);
+	const signinToken = getCookie(event, APPLE_SIGNIN_COOKIE);
+
 	if (!isAppleWebOAuthConfigured()) {
-		clearAppleFlowCookies(event);
+		clearPreStartAppleCookies(event);
 		return sendRedirect(
 			event,
 			linkToken ? "/settings?autherror=Apple sign-in is not configured" : "/login?error=apple_oauth_failed",
@@ -320,7 +412,7 @@ export default defineEventHandler(async (event) => {
 	}
 
 	if ((!linkToken && !signinToken) || (linkToken && signinToken)) {
-		clearAppleFlowCookies(event);
+		clearPreStartAppleCookies(event);
 		return sendRedirect(
 			event,
 			linkToken ? "/settings?autherror=Apple link attempt expired, please try again" : "/login?error=apple_oauth_failed",
@@ -335,11 +427,12 @@ export default defineEventHandler(async (event) => {
 			clientId?: string;
 			redirectURL?: string;
 			authorizationURL?: string;
+			authorizationParams?: Record<string, unknown>;
 			scope?: string | string[];
 		}
 		| undefined;
 	if (!appleConfig?.teamId || !appleConfig.keyId || !appleConfig.privateKey || !appleConfig.clientId) {
-		clearAppleFlowCookies(event);
+		clearPreStartAppleCookies(event);
 		return sendRedirect(
 			event,
 			linkToken ? "/settings?autherror=Apple sign-in is not configured" : "/login?error=apple_oauth_failed",
@@ -349,11 +442,12 @@ export default defineEventHandler(async (event) => {
 	const appleAuthService = resolve(event, "appleAuthService");
 	const signingSecret = getAppleSigningSecret(event);
 	const state = randomBytes(32).toString("base64url");
+	const attemptCookies = appleAttemptCookieNames(state);
 
 	if (linkToken) {
 		const linkUserId = await appleAuthService.verifyLinkToken(linkToken, undefined, signingSecret);
 		if (linkUserId == null) {
-			clearAppleFlowCookies(event);
+			clearPreStartAppleCookies(event);
 			return sendRedirect(event, "/settings?autherror=Apple link attempt expired, please try again");
 		}
 
@@ -364,19 +458,22 @@ export default defineEventHandler(async (event) => {
 			signingSecret,
 		);
 		if (boundLinkToken == null) {
-			clearAppleFlowCookies(event);
+			clearPreStartAppleCookies(event);
 			return sendRedirect(event, "/settings?autherror=Apple sign-in is not configured");
 		}
 
+		// Consume shared pre-start cookies and bind this attempt to its own cookies.
+		takeOAuthSignupTimezone(event, "apple");
+		deleteCookie(event, APPLE_LINK_COOKIE, APPLE_LINK_COOKIE_OPTIONS);
 		deleteCookie(event, APPLE_SIGNIN_COOKIE, APPLE_SIGNIN_COOKIE_OPTIONS);
-		setCookie(event, APPLE_LINK_COOKIE, boundLinkToken, {
-			...APPLE_LINK_COOKIE_OPTIONS,
+		setCookie(event, attemptCookies.link, boundLinkToken, {
+			...APPLE_ATTEMPT_COOKIE_OPTIONS,
 			maxAge: APPLE_LINK_MAX_AGE_SECONDS,
 		});
 	} else {
 		const validSignin = await appleAuthService.verifySigninToken(signinToken!, undefined, signingSecret);
 		if (!validSignin) {
-			clearAppleFlowCookies(event);
+			clearPreStartAppleCookies(event);
 			return sendRedirect(event, "/login?error=apple_oauth_failed");
 		}
 
@@ -386,19 +483,29 @@ export default defineEventHandler(async (event) => {
 			signingSecret,
 		);
 		if (boundSigninToken == null) {
-			clearAppleFlowCookies(event);
+			clearPreStartAppleCookies(event);
 			return sendRedirect(event, "/login?error=apple_oauth_failed");
 		}
 
+		// Consume shared pre-start cookies (including signup timezone) and move
+		// them into attempt-scoped cookies so concurrent tabs cannot collide.
+		const signupTimezone = takeOAuthSignupTimezone(event, "apple");
 		deleteCookie(event, APPLE_LINK_COOKIE, APPLE_LINK_COOKIE_OPTIONS);
-		setCookie(event, APPLE_SIGNIN_COOKIE, boundSigninToken, {
-			...APPLE_SIGNIN_COOKIE_OPTIONS,
+		deleteCookie(event, APPLE_SIGNIN_COOKIE, APPLE_SIGNIN_COOKIE_OPTIONS);
+		setCookie(event, attemptCookies.signin, boundSigninToken, {
+			...APPLE_ATTEMPT_COOKIE_OPTIONS,
 			maxAge: APPLE_SIGNIN_MAX_AGE_SECONDS,
 		});
+		if (signupTimezone) {
+			setCookie(event, attemptCookies.timezone, signupTimezone, {
+				...APPLE_ATTEMPT_COOKIE_OPTIONS,
+				maxAge: APPLE_SIGNIN_MAX_AGE_SECONDS,
+			});
+		}
 	}
 
-	setCookie(event, NUXT_AUTH_STATE_COOKIE, state, {
-		...NUXT_AUTH_STATE_COOKIE_OPTIONS,
+	setCookie(event, attemptCookies.state, state, {
+		...APPLE_ATTEMPT_COOKIE_OPTIONS,
 		maxAge: NUXT_AUTH_STATE_MAX_AGE_SECONDS,
 	});
 
@@ -409,6 +516,14 @@ export default defineEventHandler(async (event) => {
 		: appleConfig.scope || "name email";
 
 	const authorizationURL = new URL(appleConfig.authorizationURL || APPLE_AUTHORIZATION_URL);
+	if (appleConfig.authorizationParams && typeof appleConfig.authorizationParams === "object") {
+		for (const [key, value] of Object.entries(appleConfig.authorizationParams)) {
+			if (RESERVED_AUTHORIZATION_PARAMS.has(key) || value == null) continue;
+			if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+				authorizationURL.searchParams.set(key, String(value));
+			}
+		}
+	}
 	authorizationURL.searchParams.set("response_type", "code");
 	authorizationURL.searchParams.set("response_mode", "form_post");
 	authorizationURL.searchParams.set("client_id", appleConfig.clientId);

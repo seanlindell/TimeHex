@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { appleAttemptCookieNames } from "~~/server/utils/appleLinkCookies";
 
 // The three endpoints that authenticate with `requireUserSession` directly
 // rather than through `authorizeRequest` — session-only by design, so the
@@ -107,9 +108,10 @@ describe("the suspension gate on session-only endpoints", () => {
 		});
 
 		readBody.mockResolvedValue({ state: "oauth-state-1" });
+		const attemptCookies = appleAttemptCookieNames("oauth-state-1");
 		vi.stubGlobal("getCookie", (_event: unknown, name: string) => {
-			if (name === "oauth_signup_timezone") return "Europe/Kyiv";
-			if (name === "apple_signin") return "signed-signin";
+			if (name === attemptCookies.timezone) return "Europe/Kyiv";
+			if (name === attemptCookies.signin) return "signed-signin";
 			return undefined;
 		});
 		await appleWebHandler.onSuccess(event as never, {
@@ -186,7 +188,8 @@ describe("the suspension gate on session-only endpoints", () => {
 		}
 
 		it("refuses to complete a link for an account suspended since it began", async () => {
-			vi.stubGlobal("getCookie", (_e: unknown, name: string) => name === "apple_link" ? "link-token-for-7" : undefined);
+			const attemptCookies = appleAttemptCookieNames("oauth-state-1");
+			vi.stubGlobal("getCookie", (_e: unknown, name: string) => name === attemptCookies.link ? "link-token-for-7" : undefined);
 			readBody.mockResolvedValue({ state: "oauth-state-1" });
 			const { event, userService } = callbackEventFor(Date.now() + 60_000);
 
@@ -199,7 +202,8 @@ describe("the suspension gate on session-only endpoints", () => {
 		// The link itself is made by /api/auth/applelinkfinish, which checks the
 		// suspension again (test/endpoints/AuthTokens.test.ts).
 		it("hands an unsuspended account on to the finish step", async () => {
-			vi.stubGlobal("getCookie", (_e: unknown, name: string) => name === "apple_link" ? "link-token-for-7" : undefined);
+			const attemptCookies = appleAttemptCookieNames("oauth-state-1");
+			vi.stubGlobal("getCookie", (_e: unknown, name: string) => name === attemptCookies.link ? "link-token-for-7" : undefined);
 			readBody.mockResolvedValue({ state: "oauth-state-1" });
 			const { event, userService } = callbackEventFor(null);
 

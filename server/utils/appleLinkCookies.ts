@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { H3Event } from "h3";
 import { resolveEffectiveSessionSecret } from "./sessionSecret";
 
@@ -61,6 +62,31 @@ export const NUXT_AUTH_STATE_COOKIE_OPTIONS = {
 	sameSite: "none",
 	path: "/",
 } as const;
+
+// Per-attempt cookies minted on GET /api/auth/appleweb and keyed by a hash of
+// that attempt's OAuth `state`. Scoping each in-flight attempt to its own
+// cookie names ensures a delayed callback or error response from an earlier
+// tab can never delete a newer attempt's state, intent, or timezone cookies.
+export const APPLE_ATTEMPT_COOKIE_OPTIONS = {
+	httpOnly: true,
+	secure: true,
+	sameSite: "none",
+	path: "/api/auth/appleweb",
+} as const;
+
+export function appleAttemptTag(state: string): string {
+	return createHash("sha256").update(state).digest("base64url").slice(0, 16);
+}
+
+export function appleAttemptCookieNames(state: string) {
+	const tag = appleAttemptTag(state);
+	return {
+		state: `apple_attempt_state_${tag}`,
+		link: `apple_attempt_link_${tag}`,
+		signin: `apple_attempt_signin_${tag}`,
+		timezone: `apple_attempt_tz_${tag}`,
+	};
+}
 
 /**
  * Reads the effective session signing secret (env var matching Nitro's prefix

@@ -7,8 +7,6 @@ import {
 	APPLE_LINK_PENDING_COOKIE_OPTIONS,
 	APPLE_SIGNIN_COOKIE,
 	APPLE_SIGNIN_COOKIE_OPTIONS,
-	NUXT_AUTH_STATE_COOKIE,
-	NUXT_AUTH_STATE_COOKIE_OPTIONS,
 	getAppleSigningSecret,
 } from "~~/server/utils/appleLinkCookies";
 
@@ -45,7 +43,6 @@ export default defineEventHandler(async (event) => {
 
 	deleteCookie(event, APPLE_SIGNIN_COOKIE, APPLE_SIGNIN_COOKIE_OPTIONS);
 	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, APPLE_LINK_PENDING_COOKIE_OPTIONS);
-	deleteCookie(event, NUXT_AUTH_STATE_COOKIE, NUXT_AUTH_STATE_COOKIE_OPTIONS);
 	setCookie(event, APPLE_LINK_COOKIE, linkToken, {
 		...APPLE_LINK_COOKIE_OPTIONS,
 		maxAge: APPLE_LINK_MAX_AGE_SECONDS,

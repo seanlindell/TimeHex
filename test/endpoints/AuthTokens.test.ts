@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InvalidAccountDeletionTokenError } from "~~/app/utils/server/services/interfaces/IUserService";
 import { AppleAuthService } from "~~/app/utils/server/services/AppleAuthService";
+import { appleAttemptCookieNames } from "~~/server/utils/appleLinkCookies";
 
 // Password reset start, native Apple linking and the web Apple link flow
 // (hackathon 2026-11-30: DAT-3/ACC-2, SEC-3, SEC2-1). Cases carried over from
@@ -17,10 +18,23 @@ const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const setCookie = vi.fn();
 const getCookie = vi.fn();
 const deleteCookie = vi.fn();
+const getQuery = vi.fn<() => Record<string, unknown>>(() => ({}));
 const isAppleWebOAuthConfigured = vi.fn(() => true);
-const oauthAdapterMock = vi.fn(async () => "/oauth-adapter-invoked");
+const oauthAdapterMock = vi.fn<(...args: unknown[]) => Promise<string>>(async () => "/oauth-adapter-invoked");
 const RUNTIME_SESSION_SECRET = "runtime-config-session-secret-32!!";
-const runtimeConfig = {
+const runtimeConfig: {
+	session: { password: string };
+	oauth: {
+		apple: {
+			teamId: string;
+			keyId: string;
+			privateKey: string;
+			clientId: string;
+			redirectURL: string;
+			authorizationParams?: Record<string, unknown>;
+		};
+	};
+} = {
 	session: {
 		password: RUNTIME_SESSION_SECRET,
 	},
@@ -64,7 +78,7 @@ vi.stubGlobal("sendRedirect", sendRedirect);
 vi.stubGlobal("setCookie", setCookie);
 vi.stubGlobal("getCookie", getCookie);
 vi.stubGlobal("deleteCookie", deleteCookie);
-vi.stubGlobal("getQuery", () => ({}));
+vi.stubGlobal("getQuery", getQuery);
 vi.stubGlobal("getRequestHeader", (event: { headers?: Headers }, name: string) => event.headers?.get(name) ?? undefined);
 vi.stubGlobal("getRequestURL", () => new URL("https://timehex.net/api/auth/appleweb"));
 vi.stubGlobal("useRuntimeConfig", () => runtimeConfig);
@@ -107,7 +121,12 @@ beforeEach(() => {
 	// Isolate from any NUXT_SESSION_PASSWORD exported in the host shell so
 	// runtimeConfig.session.password fixture assertions are deterministic.
 	vi.stubEnv("NUXT_SESSION_PASSWORD", undefined);
-	getCookie.mockReturnValue(undefined);
+	getCookie.mockReset().mockReturnValue(undefined);
+	setCookie.mockReset();
+	deleteCookie.mockReset();
+	getQuery.mockReset().mockReturnValue({});
+	oauthAdapterMock.mockReset().mockImplementation(async () => "/oauth-adapter-invoked");
+	delete runtimeConfig.oauth.apple.authorizationParams;
 	isAppleWebOAuthConfigured.mockReturnValue(true);
 });
 
@@ -279,14 +298,15 @@ describe("the web Apple link flow (SEC2-1)", () => {
 		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_signin", expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
 	});
 
-	it("clears the apple_link cookie even when Apple returns a payload without sub", async () => {
-		cookies({ apple_link: "link-token-for-7" });
+	it("clears the attempt's link cookie even when Apple returns a payload without sub", async () => {
+		const attemptCookies = appleAttemptCookieNames("oauth-state-1");
+		cookies({ [attemptCookies.link]: "link-token-for-7" });
 		readBody.mockResolvedValue({ state: "oauth-state-1" });
 		const { event } = linkServices();
 
 		await appleWebHandler.onSuccess(event as never, { payload: {} });
 
-		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link", expect.objectContaining({ path: "/api/auth/appleweb" }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, attemptCookies.link, expect.objectContaining({ path: "/api/auth/appleweb" }));
 	});
 
 	it("refuses to set the SameSite=None apple_link cookie when Apple web OAuth is not configured", async () => {
@@ -301,21 +321,21 @@ describe("the web Apple link flow (SEC2-1)", () => {
 		expect(location).toContain("autherror");
 	});
 
-	it("sets a five-minute apple_link cookie and clears apple_signin and nuxt-auth-state when the link starts", async () => {
+	it("sets a five-minute apple_link cookie and clears apple_signin when the link starts", async () => {
 		requireUserSession.mockResolvedValue({ user: { id: 7 } });
 		const { event } = linkServices();
 
 		await appleLinkHandler(event);
 
 		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_signin", expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
-		expect(deleteCookie).toHaveBeenCalledWith(event, "nuxt-auth-state", expect.objectContaining({ path: "/", sameSite: "none", secure: true }));
 		expect(setCookie).toHaveBeenCalledWith(event, "apple_link", "link-token-for-7", expect.objectContaining({
 			sameSite: "none", secure: true, httpOnly: true, path: "/api/auth/appleweb", maxAge: 300,
 		}));
 	});
 
 	it("does not link on Apple's cross-site callback, and hands the identity to the same-site finish step", async () => {
-		cookies({ apple_link: "link-token-for-7" });
+		const attemptCookies = appleAttemptCookieNames("oauth-state-1");
+		cookies({ [attemptCookies.link]: "link-token-for-7" });
 		readBody.mockResolvedValue({ state: "oauth-state-1" });
 		const { event, userService, appleAuthService } = linkServices();
 
@@ -345,7 +365,8 @@ describe("the web Apple link flow (SEC2-1)", () => {
 	});
 
 	it("refuses to sign in when apple_signin does not match the verified OAuth state", async () => {
-		cookies({ apple_signin: "signin-token" });
+		const attemptCookies = appleAttemptCookieNames("oauth-state-1");
+		cookies({ [attemptCookies.signin]: "signin-token" });
 		readBody.mockResolvedValue({ state: "oauth-state-1" });
 		const { event, userService, appleAuthService } = linkServices();
 		appleAuthService.verifySigninToken.mockResolvedValue(false);
@@ -359,7 +380,8 @@ describe("the web Apple link flow (SEC2-1)", () => {
 	});
 
 	it("signs in only when positive state-bound apple_signin intent is verified", async () => {
-		cookies({ apple_signin: "signin-token" });
+		const attemptCookies = appleAttemptCookieNames("oauth-state-1");
+		cookies({ [attemptCookies.signin]: "signin-token" });
 		readBody.mockResolvedValue({ state: "oauth-state-1" });
 		const { event, userService, appleAuthService } = linkServices();
 
@@ -388,11 +410,14 @@ describe("the web Apple link flow (SEC2-1)", () => {
 		expect(startRedirect).toBe("/api/auth/appleweb");
 		expect(cookieJar.get("apple_signin")).toBeTruthy();
 
-		// 2. GET /api/auth/appleweb binds apple_signin to the generated OAuth state.
+		// 2. GET /api/auth/appleweb binds apple_signin to attempt-scoped cookies keyed by the generated OAuth state.
 		const authRedirect = await appleWebEntryHandler(eventWith({ userService, appleAuthService: realAppleAuthService }, {}, "GET"));
 		const state = new URL(authRedirect).searchParams.get("state")!;
 		expect(state).toBeTruthy();
-		expect(cookieJar.get("nuxt-auth-state")).toBe(state);
+		const attemptCookies = appleAttemptCookieNames(state);
+		expect(cookieJar.get(attemptCookies.state)).toBe(state);
+		expect(cookieJar.get(attemptCookies.signin)).toBeTruthy();
+		expect(cookieJar.has("apple_signin")).toBe(false);
 
 		// 3. POST /api/auth/appleweb validates state + bound intent and hands off to the adapter,
 		//    then onSuccess signs the user in.
@@ -424,8 +449,9 @@ describe("the web Apple link flow (SEC2-1)", () => {
 		expect(appleAuthService.createSigninToken).toHaveBeenCalledWith(undefined, 600, envSecret);
 	});
 
-	it("handles Apple cancellation POSTs for the active attempt before the OAuth adapter, clearing cookies instead of restarting OAuth", async () => {
-		cookies({ apple_link: "link-token-for-7", "nuxt-auth-state": "oauth-state-1" });
+	it("handles Apple cancellation POSTs for the active attempt before the OAuth adapter, clearing only that attempt's cookies", async () => {
+		const attemptCookies = appleAttemptCookieNames("oauth-state-1");
+		cookies({ [attemptCookies.link]: "link-token-for-7", [attemptCookies.state]: "oauth-state-1" });
 		readBody.mockResolvedValue({ error: "user_cancelled_authorize", state: "oauth-state-1" });
 		const { userService, appleAuthService } = linkServices();
 		const event = eventWith(
@@ -437,15 +463,16 @@ describe("the web Apple link flow (SEC2-1)", () => {
 		const location = await appleWebEntryHandler(event);
 
 		expect(oauthAdapterMock).not.toHaveBeenCalled();
-		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link", expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
-		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_signin", expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
-		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link_pending", expect.objectContaining({ path: "/api/auth/applelinkfinish" }));
-		expect(deleteCookie).toHaveBeenCalledWith(event, "nuxt-auth-state", expect.objectContaining({ path: "/" }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, attemptCookies.state, expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, attemptCookies.link, expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, attemptCookies.signin, expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, attemptCookies.timezone, expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
 		expect(location).toContain("/settings?autherror=");
 	});
 
 	it("preserves the newer active attempt's cookies when an older attempt returns a cancellation or stale callback", async () => {
-		cookies({ apple_link: "link-token-for-newer", "nuxt-auth-state": "newer-state" });
+		const newerCookies = appleAttemptCookieNames("newer-state");
+		cookies({ [newerCookies.link]: "link-token-for-newer", [newerCookies.state]: "newer-state" });
 		const { userService, appleAuthService } = linkServices();
 
 		// Older attempt cancellation
@@ -487,7 +514,7 @@ describe("the web Apple link flow (SEC2-1)", () => {
 			cookieJar.delete(name);
 		});
 
-		// Attempt 1 starts and reaches GET /api/auth/appleweb (sets state1 + bound apple_signin).
+		// Attempt 1 starts and reaches GET /api/auth/appleweb (sets attempt1 cookies).
 		await appleStartHandler(eventWith({ userService, appleAuthService: realAppleAuthService }, {}, "GET"));
 		const firstAuthRedirect = await appleWebEntryHandler(eventWith({ userService, appleAuthService: realAppleAuthService }, {}, "GET"));
 		const firstState = new URL(firstAuthRedirect).searchParams.get("state")!;
@@ -499,7 +526,6 @@ describe("the web Apple link flow (SEC2-1)", () => {
 		expect(secondStart).toBe("/api/auth/appleweb");
 		const freshSigninToken = cookieJar.get("apple_signin");
 		expect(freshSigninToken).toBeTruthy();
-		expect(cookieJar.has("nuxt-auth-state")).toBe(false);
 
 		// Attempt 1's cancellation arrives before Attempt 2's redirect GET.
 		readBody.mockResolvedValue({ error: "user_cancelled_authorize", state: firstState });
@@ -521,7 +547,199 @@ describe("the web Apple link flow (SEC2-1)", () => {
 		expect(secondAuthUrl.searchParams.get("state")).not.toBe(firstState);
 	});
 
-	it("does not clear an unbound fresh intent on POST cancellation even if an old nuxt-auth-state cookie is still present", async () => {
+	it("does not erase a newer attempt's cookies (or shared nuxt-auth-state) when an earlier callback response finishes late", async () => {
+		const realAppleAuthService = new AppleAuthService();
+		const { userService } = linkServices();
+		// Pre-existing Google OAuth state cookie in the browser.
+		const cookieJar = new Map<string, string>([["nuxt-auth-state", "google-oauth-state"]]);
+
+		type CookieOp = { type: "set"; name: string; value: string } | { type: "delete"; name: string };
+		type BufferedEvent = ReturnType<typeof eventWith> & {
+			_ops: CookieOp[];
+			node: {
+				req: { headers: Record<string, string | undefined> };
+				res: {
+					_headers: Map<string, string | string[]>;
+					getHeader: (name: string) => string | string[] | undefined;
+					setHeader: (name: string, val: string | string[]) => void;
+					removeHeader: (name: string) => void;
+				};
+			};
+		};
+
+		function serializeJar() {
+			return [...cookieJar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+		}
+
+		function makeBufferedEvent(
+			headers: Record<string, string> = {},
+			method: string = "GET",
+		): BufferedEvent {
+			const resHeaders = new Map<string, string | string[]>();
+			const base = eventWith({ userService, appleAuthService: realAppleAuthService }, headers, method);
+			return Object.assign(base, {
+				_ops: [] as CookieOp[],
+				node: {
+					req: { headers: { cookie: serializeJar() } },
+					res: {
+						_headers: resHeaders,
+						getHeader: (name: string) => resHeaders.get(name.toLowerCase()),
+						setHeader: (name: string, val: string | string[]) => { resHeaders.set(name.toLowerCase(), val); },
+						removeHeader: (name: string) => { resHeaders.delete(name.toLowerCase()); },
+					},
+				},
+			});
+		}
+
+		function applyResponseCookies(ev: BufferedEvent) {
+			for (const op of ev._ops) {
+				if (op.type === "set") cookieJar.set(op.name, op.value);
+				else cookieJar.delete(op.name);
+			}
+			const rawSetCookie = ev.node.res.getHeader("set-cookie");
+			const list = rawSetCookie == null ? [] : (Array.isArray(rawSetCookie) ? rawSetCookie : [rawSetCookie]);
+			for (const header of list) {
+				const match = /^([^=]+)=([^;]*)/.exec(header);
+				if (!match) continue;
+				if (/Max-Age=0/i.test(header)) cookieJar.delete(match[1]!);
+				else cookieJar.set(match[1]!, match[2]!);
+			}
+		}
+
+		// Snapshot cookies at request start from each event's req.headers.cookie, and buffer
+		// setCookie/deleteCookie onto each response so we can apply Attempt 1's response AFTER Attempt 2 starts.
+		getCookie.mockImplementation((ev: BufferedEvent, name: string) => {
+			const raw = ev.node?.req?.headers?.cookie ?? "";
+			for (const pair of raw.split(";")) {
+				const trimmed = pair.trim();
+				const eq = trimmed.indexOf("=");
+				if (eq !== -1 && trimmed.slice(0, eq) === name) return trimmed.slice(eq + 1);
+			}
+			return undefined;
+		});
+		setCookie.mockImplementation((ev: BufferedEvent, name: string, value: string) => {
+			ev._ops.push({ type: "set", name, value });
+		});
+		deleteCookie.mockImplementation((ev: BufferedEvent, name: string) => {
+			ev._ops.push({ type: "delete", name });
+		});
+
+		// 1. Tab 1 starts Attempt 1 with America/New_York.
+		getQuery.mockReturnValue({ timezone: "America/New_York" });
+		const start1 = makeBufferedEvent({}, "GET");
+		await appleStartHandler(start1);
+		applyResponseCookies(start1);
+		const get1 = makeBufferedEvent({}, "GET");
+		const authUrl1 = await appleWebEntryHandler(get1);
+		applyResponseCookies(get1);
+		const state1 = new URL(authUrl1).searchParams.get("state")!;
+
+		// 2. Tab 1 receives POST /api/auth/appleweb while state1 is current.
+		//    Simulate nuxt-auth-utils' adapter queueing `nuxt-auth-state=; Max-Age=0` and
+		//    then waiting on Apple's token/JWKS network round-trip.
+		let releaseFirstProvider!: () => void;
+		const firstProviderPaused = new Promise<void>((resolve) => { releaseFirstProvider = resolve; });
+		let adapterEntered!: () => void;
+		const adapterEnteredPromise = new Promise<void>((resolve) => { adapterEntered = resolve; });
+		let syntheticStateSeenByAdapter = "";
+
+		oauthAdapterMock.mockImplementationOnce(async (ev: unknown) => {
+			const buffered = ev as BufferedEvent;
+			syntheticStateSeenByAdapter = getCookie(buffered, "nuxt-auth-state") ?? "";
+			// Mirror nuxt-auth-utils' `handleState` deleting the shared `nuxt-auth-state` cookie.
+			buffered.node.res.setHeader("set-cookie", "nuxt-auth-state=; Max-Age=0; Path=/");
+			adapterEntered();
+			await firstProviderPaused;
+			return await appleWebHandler.onSuccess(buffered as never, { payload: claims });
+		});
+
+		readBody.mockResolvedValue({ code: "code-1", state: state1 });
+		const post1 = makeBufferedEvent({ "content-type": "application/x-www-form-urlencoded" }, "POST");
+		const post1Promise = appleWebEntryHandler(post1);
+		await adapterEnteredPromise;
+		expect(syntheticStateSeenByAdapter).toBe(state1);
+
+		// 3. While Tab 1 is awaiting Apple, Tab 2 starts Attempt 2 with Europe/Kyiv.
+		getQuery.mockReturnValue({ timezone: "Europe/Kyiv" });
+		const start2 = makeBufferedEvent({}, "GET");
+		await appleStartHandler(start2);
+		applyResponseCookies(start2);
+		const get2 = makeBufferedEvent({}, "GET");
+		const authUrl2 = await appleWebEntryHandler(get2);
+		applyResponseCookies(get2);
+		const state2 = new URL(authUrl2).searchParams.get("state")!;
+		expect(state2).not.toBe(state1);
+
+		// 4. Tab 1's delayed provider response finally finishes and its cookie headers are applied.
+		releaseFirstProvider();
+		expect(await post1Promise).toBe("/dashboard");
+		applyResponseCookies(post1);
+
+		// Neither Tab 2's attempt cookies nor the unrelated Google `nuxt-auth-state` were erased.
+		const attempt2Cookies = appleAttemptCookieNames(state2);
+		expect(post1.node.res.getHeader("set-cookie")).toBeUndefined();
+		expect(cookieJar.get("nuxt-auth-state")).toBe("google-oauth-state");
+		expect(cookieJar.get(attempt2Cookies.state)).toBe(state2);
+		expect(cookieJar.get(attempt2Cookies.signin)).toBeTruthy();
+		expect(cookieJar.get(attempt2Cookies.timezone)).toBe("Europe/Kyiv");
+
+		// 5. Tab 2's callback succeeds with its own Europe/Kyiv timezone.
+		userService.findOrCreateAppleUser.mockClear();
+		oauthAdapterMock.mockImplementationOnce(async (ev: unknown) => {
+			return await appleWebHandler.onSuccess(ev as never, { payload: claims });
+		});
+		readBody.mockResolvedValue({ code: "code-2", state: state2 });
+		const post2 = makeBufferedEvent({ "content-type": "application/x-www-form-urlencoded" }, "POST");
+		expect(await appleWebEntryHandler(post2)).toBe("/dashboard");
+		expect(userService.findOrCreateAppleUser).toHaveBeenCalledWith(expect.anything(), undefined, "Europe/Kyiv", true);
+
+		// 6. Same isolation holds when a delayed earlier callback ends in onError
+		//    while a newer attempt is already in flight.
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		getQuery.mockReturnValue({ timezone: "America/Chicago" });
+		const start3 = makeBufferedEvent({}, "GET");
+		await appleStartHandler(start3);
+		applyResponseCookies(start3);
+		const get3 = makeBufferedEvent({}, "GET");
+		const authUrl3 = await appleWebEntryHandler(get3);
+		applyResponseCookies(get3);
+		const state3 = new URL(authUrl3).searchParams.get("state")!;
+
+		let releaseErrorProvider!: () => void;
+		const errorProviderPaused = new Promise<void>((resolve) => { releaseErrorProvider = resolve; });
+		let errorAdapterEntered!: () => void;
+		const errorAdapterEnteredPromise = new Promise<void>((resolve) => { errorAdapterEntered = resolve; });
+
+		oauthAdapterMock.mockImplementationOnce(async (ev: unknown) => {
+			const buffered = ev as BufferedEvent;
+			buffered.node.res.setHeader("set-cookie", "nuxt-auth-state=; Max-Age=0; Path=/");
+			errorAdapterEntered();
+			await errorProviderPaused;
+			return await appleWebHandler.onError(buffered as never, new Error("upstream 502"));
+		});
+
+		readBody.mockResolvedValue({ code: "code-3", state: state3 });
+		const post3 = makeBufferedEvent({ "content-type": "application/x-www-form-urlencoded" }, "POST");
+		const post3Promise = appleWebEntryHandler(post3);
+		await errorAdapterEnteredPromise;
+
+		getQuery.mockReturnValue({ timezone: "Asia/Tokyo" });
+		const start4 = makeBufferedEvent({}, "GET");
+		await appleStartHandler(start4);
+		applyResponseCookies(start4);
+
+		releaseErrorProvider();
+		expect(await post3Promise).toBe("/login?error=apple_oauth_failed");
+		applyResponseCookies(post3);
+
+		// Attempt 4's pre-start cookies (before its GET) and Google's nuxt-auth-state survive intact.
+		expect(post3.node.res.getHeader("set-cookie")).toBeUndefined();
+		expect(cookieJar.get("nuxt-auth-state")).toBe("google-oauth-state");
+		expect(cookieJar.get("apple_signin")).toBeTruthy();
+		expect(cookieJar.get("oauth_signup_timezone")).toBe("Asia/Tokyo");
+	});
+
+	it("does not clear an unbound fresh intent on POST cancellation even if an old state cookie is present", async () => {
 		const realAppleAuthService = new AppleAuthService();
 		const { userService } = linkServices();
 		const unboundLinkToken = await realAppleAuthService.createLinkToken(7, 300, undefined, RUNTIME_SESSION_SECRET);
@@ -542,7 +760,8 @@ describe("the web Apple link flow (SEC2-1)", () => {
 	});
 
 	it("rejects non-form POSTs (including text/plain string bodies) cleanly without throwing or clearing active cookies", async () => {
-		cookies({ apple_signin: "active-signin", "nuxt-auth-state": "active-state" });
+		const attemptCookies = appleAttemptCookieNames("active-state");
+		cookies({ [attemptCookies.signin]: "active-signin", [attemptCookies.state]: "active-state" });
 		readBody.mockResolvedValue("plain text body");
 		const { userService, appleAuthService } = linkServices();
 		const event = eventWith(
@@ -560,7 +779,8 @@ describe("the web Apple link flow (SEC2-1)", () => {
 	});
 
 	it("refuses a POST callback with no intent cookie at the handler boundary without invoking the adapter", async () => {
-		cookies({ "nuxt-auth-state": "oauth-state-1" });
+		const attemptCookies = appleAttemptCookieNames("oauth-state-1");
+		cookies({ [attemptCookies.state]: "oauth-state-1" });
 		readBody.mockResolvedValue({ code: "auth-code", state: "oauth-state-1" });
 		const { userService, appleAuthService } = linkServices();
 		const event = eventWith(
@@ -572,43 +792,68 @@ describe("the web Apple link flow (SEC2-1)", () => {
 		const location = await appleWebEntryHandler(event);
 
 		expect(oauthAdapterMock).not.toHaveBeenCalled();
-		expect(deleteCookie).toHaveBeenCalledWith(event, "nuxt-auth-state", expect.objectContaining({ path: "/" }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, attemptCookies.state, expect.objectContaining({ path: "/api/auth/appleweb" }));
 		expect(location).toBe("/login?error=apple_oauth_failed");
 	});
 
-	it("binds apple_link to the freshly generated OAuth state on GET /api/auth/appleweb", async () => {
+	it("binds apple_link to attempt-scoped cookies on GET /api/auth/appleweb and forwards custom authorizationParams while protecting reserved params", async () => {
 		cookies({ apple_link: "pre-start-link-token" });
+		runtimeConfig.oauth.apple.authorizationParams = {
+			locale: "ja_JP",
+			prompt: "consent",
+			// Reserved params must never be overridden by authorizationParams.
+			state: "attacker-state",
+			response_mode: "query",
+			response_type: "token",
+			client_id: "wrong.client",
+			redirect_uri: "https://evil.example/cb",
+			scope: "openid",
+		};
 		const { userService, appleAuthService } = linkServices();
 		appleAuthService.createLinkToken.mockResolvedValue("state-bound-link-token");
 		const event = eventWith({ userService, appleAuthService }, {}, "GET");
 
 		const location = await appleWebEntryHandler(event);
 		const url = new URL(location);
-		const generatedState = url.searchParams.get("state");
+		const generatedState = url.searchParams.get("state")!;
+		const attemptCookies = appleAttemptCookieNames(generatedState);
 
 		expect(url.origin + url.pathname).toBe("https://appleid.apple.com/auth/authorize");
 		expect(generatedState).toBeTruthy();
+		expect(generatedState).not.toBe("attacker-state");
+		expect(url.searchParams.get("locale")).toBe("ja_JP");
+		expect(url.searchParams.get("prompt")).toBe("consent");
+		expect(url.searchParams.get("response_mode")).toBe("form_post");
+		expect(url.searchParams.get("response_type")).toBe("code");
+		expect(url.searchParams.get("client_id")).toBe("net.timehex.web");
+		expect(url.searchParams.get("redirect_uri")).toBe("https://timehex.net/api/auth/appleweb");
+		expect(url.searchParams.get("scope")).toBe("name email");
 		expect(appleAuthService.verifyLinkToken).toHaveBeenCalledWith("pre-start-link-token", undefined, RUNTIME_SESSION_SECRET);
 		expect(appleAuthService.createLinkToken).toHaveBeenCalledWith(7, 300, generatedState, RUNTIME_SESSION_SECRET);
-		expect(setCookie).toHaveBeenCalledWith(event, "apple_link", "state-bound-link-token", expect.objectContaining({ maxAge: 300 }));
-		expect(setCookie).toHaveBeenCalledWith(event, "nuxt-auth-state", generatedState, expect.objectContaining({ maxAge: 600, path: "/" }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link", expect.objectContaining({ path: "/api/auth/appleweb" }));
+		expect(setCookie).toHaveBeenCalledWith(event, attemptCookies.link, "state-bound-link-token", expect.objectContaining({ maxAge: 300 }));
+		expect(setCookie).toHaveBeenCalledWith(event, attemptCookies.state, generatedState, expect.objectContaining({ maxAge: 600, path: "/api/auth/appleweb" }));
 	});
 
-	it("binds apple_signin to the freshly generated OAuth state on GET /api/auth/appleweb", async () => {
-		cookies({ apple_signin: "pre-start-signin-token" });
+	it("binds apple_signin and signup timezone to attempt-scoped cookies on GET /api/auth/appleweb", async () => {
+		cookies({ apple_signin: "pre-start-signin-token", oauth_signup_timezone: "Asia/Tokyo" });
 		const { userService, appleAuthService } = linkServices();
 		appleAuthService.createSigninToken.mockResolvedValue("state-bound-signin-token");
 		const event = eventWith({ userService, appleAuthService }, {}, "GET");
 
 		const location = await appleWebEntryHandler(event);
 		const url = new URL(location);
-		const generatedState = url.searchParams.get("state");
+		const generatedState = url.searchParams.get("state")!;
+		const attemptCookies = appleAttemptCookieNames(generatedState);
 
 		expect(url.origin + url.pathname).toBe("https://appleid.apple.com/auth/authorize");
 		expect(generatedState).toBeTruthy();
 		expect(appleAuthService.verifySigninToken).toHaveBeenCalledWith("pre-start-signin-token", undefined, RUNTIME_SESSION_SECRET);
 		expect(appleAuthService.createSigninToken).toHaveBeenCalledWith(generatedState, 600, RUNTIME_SESSION_SECRET);
-		expect(setCookie).toHaveBeenCalledWith(event, "apple_signin", "state-bound-signin-token", expect.objectContaining({ maxAge: 600 }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_signin", expect.objectContaining({ path: "/api/auth/appleweb" }));
+		expect(setCookie).toHaveBeenCalledWith(event, attemptCookies.signin, "state-bound-signin-token", expect.objectContaining({ maxAge: 600 }));
+		expect(setCookie).toHaveBeenCalledWith(event, attemptCookies.timezone, "Asia/Tokyo", expect.objectContaining({ maxAge: 600 }));
+		expect(setCookie).toHaveBeenCalledWith(event, attemptCookies.state, generatedState, expect.objectContaining({ maxAge: 600 }));
 	});
 
 	it("finishes the link for the account that started it, still signed in", async () => {
@@ -664,7 +909,6 @@ describe("the web Apple link flow (SEC2-1)", () => {
 
 		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link", expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
 		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link_pending", expect.objectContaining({ path: "/api/auth/applelinkfinish", sameSite: "lax", secure: true }));
-		expect(deleteCookie).toHaveBeenCalledWith(event, "nuxt-auth-state", expect.objectContaining({ path: "/", sameSite: "none", secure: true }));
 		expect(appleAuthService.createSigninToken).toHaveBeenCalledWith(undefined, 600, RUNTIME_SESSION_SECRET);
 		expect(setCookie).toHaveBeenCalledWith(event, "apple_signin", "signin-token", expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true, maxAge: 600 }));
 		expect(location).toBe("/api/auth/appleweb");
@@ -678,7 +922,6 @@ describe("the web Apple link flow (SEC2-1)", () => {
 
 		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link", expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
 		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link_pending", expect.objectContaining({ path: "/api/auth/applelinkfinish", sameSite: "lax", secure: true }));
-		expect(deleteCookie).toHaveBeenCalledWith(event, "nuxt-auth-state", expect.objectContaining({ path: "/", sameSite: "none", secure: true }));
 		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_signin", expect.objectContaining({ path: "/api/auth/appleweb", sameSite: "none", secure: true }));
 		expect(location).toBe("/login?error=apple_oauth_failed");
 	});
