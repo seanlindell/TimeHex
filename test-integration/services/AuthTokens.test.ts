@@ -388,6 +388,22 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 		expect((await resolve("emailService").verifyAccountDeletionToken(user.id, validToken)).Success).toBe(true);
 	});
 
+	it("deletes an OAuth-only account when a valid active deletion token is supplied", async () => {
+		const user = await createUser({ emailVerified: true });
+		await getDb().update(users).set({ password: null }).where(eq(users.id, user.id));
+		const validToken = `del-valid-${user.id}-${Math.random().toString(16).slice(2)}`;
+		await getDb().insert(accountDeletionTokens).values({
+			user_id: user.id,
+			token: validToken,
+			expires_at: Math.floor(Date.now() / 1000) + 3600,
+			active: true,
+		});
+
+		expect(await resolve("userService").deleteAccount(user.id, { deletionToken: validToken })).toBe(true);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM users WHERE id = ${user.id}`)).toBe(0);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM account_deletion_tokens WHERE user_id = ${user.id}`)).toBe(0);
+	});
+
 	it("sweeps unlocked expired reset tokens via SKIP LOCKED without blocking on a locked row", async () => {
 		const user = await createUser({ emailVerified: true });
 		const expiredAt = Math.floor(Date.now() / 1000) - 60;
@@ -496,29 +512,53 @@ describe("review pass 2 hardening against PostgreSQL", () => {
 		const resetPromise = resolve("passwordResetService").completePasswordReset(firstToken, "chosen-new-hash");
 		await consumedInTx.promise;
 
-		// While completePasswordReset holds `lockUserAuthTokens`, start issuing a new link.
-		// Track whether issuance managed to insert a row BEFORE completePasswordReset released the lock.
-		const resetRepo = resolve("passwordResetTokenRepository");
-		const originalCreate = resetRepo.createToken.bind(resetRepo);
-		let insertedWhileResetOpen = false;
-		let resetCommitted = false;
-		vi.spyOn(resetRepo, "createToken").mockImplementationOnce(async (row) => {
-			if (!resetCommitted) insertedWhileResetOpen = true;
-			return await originalCreate(row);
-		});
+		let issuePromise: Promise<boolean> | undefined;
+		try {
+			// While completePasswordReset holds `lockUserAuthTokens`, start issuing a new link.
+			// Track whether issuance manages to insert a row BEFORE completePasswordReset is released.
+			const resetRepo = resolve("passwordResetTokenRepository");
+			const originalCreate = resetRepo.createToken.bind(resetRepo);
+			let insertedWhileResetPaused = false;
+			let resetPaused = true;
+			vi.spyOn(resetRepo, "createToken").mockImplementationOnce(async (row) => {
+				if (resetPaused) insertedWhileResetPaused = true;
+				return await originalCreate(row);
+			});
 
-		const issuePromise = resolve("passwordResetService").sendPasswordResetEmail(user.email);
-		// Give issuance time to reach the advisory lock wait.
-		await new Promise((r) => setTimeout(r, 150));
-		expect(insertedWhileResetOpen).toBe(false);
+			issuePromise = resolve("passwordResetService").sendPasswordResetEmail(user.email);
 
-		resetCommitted = true;
-		allowCommit.release();
+			// Observe PostgreSQL's `pg_locks` to prove issuance is actually blocked
+			// waiting on this user's advisory lock (classid = 1145133395, objid = user.id).
+			const deadline = Date.now() + 5000;
+			let waitingOnAdvisoryLock = 0;
+			while (waitingOnAdvisoryLock === 0 && Date.now() < deadline) {
+				waitingOnAdvisoryLock = await countRows(sql`
+					SELECT COUNT(*) AS count
+					FROM pg_locks
+					WHERE locktype = 'advisory'
+					  AND classid = 1145133395
+					  AND objid = ${user.id}
+					  AND granted = false
+				`);
+				if (waitingOnAdvisoryLock === 0) {
+					await new Promise((r) => setTimeout(r, 20));
+				}
+			}
 
-		expect((await resetPromise).Success).toBe(true);
-		expect(await issuePromise).toBe(true);
-		expect(insertedWhileResetOpen).toBe(false);
-		expect(await storedPassword(user.id)).toBe("chosen-new-hash");
+			expect(waitingOnAdvisoryLock).toBeGreaterThanOrEqual(1);
+			expect(insertedWhileResetPaused).toBe(false);
+
+			resetPaused = false;
+			allowCommit.release();
+
+			expect((await resetPromise).Success).toBe(true);
+			expect(await issuePromise).toBe(true);
+			expect(insertedWhileResetPaused).toBe(false);
+			expect(await storedPassword(user.id)).toBe("chosen-new-hash");
+		} finally {
+			allowCommit.release();
+			await Promise.allSettled([resetPromise, issuePromise]);
+		}
 	});
 
 	it("voids an in-flight reset link when completePasswordReset commits while delivery is in flight", async () => {
