@@ -216,6 +216,7 @@
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 import type { Timezone } from "~~/shared/types/service/Timezone";
+import { canonicalTimezoneName } from "~~/shared/utils/timezoneNames";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { ApiKeyView } from "~~/shared/types/view/ApiKeyView";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
@@ -404,7 +405,15 @@ const entryBelongingOptions =
 
 onMounted(() => run(async () => {
 	const currentUserSettings = await $fetch<SettingsView>(`/api/user/settings`);
-	timeZoneOptions.value = await $fetch<Timezone[]>(`/api/utilities/timezones`);
+	const zones = await $fetch<Timezone[]>(`/api/utilities/timezones`);
+	const currentZone = zones.find((zone) => zone.Id === currentUserSettings.TimezoneId);
+	const canonicalCurrent = currentZone && canonicalTimezoneName(currentZone.Name);
+	const zoneNames = new Set(zones.map((zone) => zone.Name));
+	timeZoneOptions.value = zones.filter((zone) => {
+		if (zone.Id === currentUserSettings.TimezoneId) return true;
+		const canonical = canonicalTimezoneName(zone.Name);
+		return canonical !== canonicalCurrent && (canonical === zone.Name || !zoneNames.has(canonical));
+	});
 	const loginMethodsResponse = await $fetch<LoginMethodsView>(`/api/auth/methods`);
 
 	loginMethods.google = loginMethodsResponse.Google;

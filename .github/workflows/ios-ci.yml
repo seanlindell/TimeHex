@@ -1,17 +1,18 @@
 name: iOS CI
 
-# Path-filtered counterpart to ci.yml: this runs only when iOS code (or this
-# workflow) changes, and ci.yml ignores ios/** — so an iOS-only PR runs just
-# this job and a web-only PR runs just lint/typecheck/test.
+# Path-filtered counterpart to ci.yml. The shared timezone catalog also
+# triggers this workflow because a copy ships in the iOS app bundle.
 on:
   push:
     branches: [main]
     paths:
       - "ios/**"
+      - "shared/utils/timezoneAliases.json"
       - ".github/workflows/ios-ci.yml"
   pull_request:
     paths:
       - "ios/**"
+      - "shared/utils/timezoneAliases.json"
       - ".github/workflows/ios-ci.yml"
 
 # Cancel superseded runs on the same branch/PR.
@@ -34,6 +35,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Check the bundled timezone alias table
+        run: cmp ../shared/utils/timezoneAliases.json TimeHex/Timezone/TimezoneAliases.json
 
       - name: Show Xcode version
         run: xcodebuild -version

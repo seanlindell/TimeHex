@@ -17,6 +17,7 @@ import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 import { isDayCompletionStyle } from "~~/shared/utils/dayCompletionStyle";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 import { isForgottenTimerHours } from "~~/shared/utils/forgottenTimer";
+import { sameTimezone } from "~~/shared/utils/timezoneNames";
 
 /**
  * How recently a browser session must have signed in to change the email of
@@ -320,6 +321,11 @@ export class SettingsService implements ISettingsService {
         return await this.dayCacheService.read(userId, async () => {
             const previousSettings = await this.settingsRepository.getSettingsByUserIdForUpdate(userId);
             if (previousSettings?.timezone_id === timezone.id) return { Success: true, Message: "Timezone updated" };
+            // A spelling change leaves the saved ID and reporting history intact.
+            const previousZone = previousSettings && await this.settingsRepository.getUserTimezone(userId);
+            if (previousZone?.timezoneName && sameTimezone(previousZone.timezoneName, timezone.name)) {
+                return { Success: true, Message: "Timezone updated" };
+            }
 
             if (previousSettings == null) {
                 if (await this.userRepository.getUserById(userId) == null) {

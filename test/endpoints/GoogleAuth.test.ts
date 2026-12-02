@@ -12,6 +12,7 @@ let queryState: string | undefined;
 let expectedLinkState: string | undefined;
 let linkUserToken: string | undefined;
 let expectedSigninState: string | undefined;
+let signupTimezone: string | undefined;
 
 vi.mock("~/utils/authorizeRequest", () => ({ default: authorizeRequest }));
 vi.stubGlobal("defineOAuthGoogleEventHandler", (handlers: unknown) => handlers);
@@ -22,6 +23,7 @@ vi.stubGlobal("getQuery", () => ({ state: queryState }));
 vi.stubGlobal("getCookie", (_event: unknown, name: string) => {
 	if (name === "google_link_state") return expectedLinkState;
 	if (name === "google_link_user") return linkUserToken;
+	if (name === "oauth_signup_timezone") return signupTimezone;
 	return expectedSigninState;
 });
 vi.stubGlobal("deleteCookie", deleteCookie);
@@ -33,6 +35,7 @@ const googleHandler = (await import("~~/server/api/auth/google.get")).default as
 		event: { context: { container: { resolve: () => unknown } } },
 		payload: { user: Record<string, unknown> },
 	) => Promise<string>;
+	onError: (event: unknown, error: Error) => Promise<string>;
 };
 
 describe("Google OAuth endpoint", () => {
@@ -56,6 +59,7 @@ describe("Google OAuth endpoint", () => {
 		expectedLinkState = "valid-link-state";
 		linkUserToken = "signed-link-user";
 		expectedSigninState = undefined;
+		signupTimezone = "Asia/Kolkata";
 		userService = {
 			tryLinkGoogleAccount: vi.fn(),
 			findOrCreateGoogleUser: vi.fn(),
@@ -149,6 +153,7 @@ describe("Google OAuth endpoint", () => {
 		expectedLinkState = undefined;
 		linkUserToken = undefined;
 		expectedSigninState = "valid-signin-state";
+		signupTimezone = undefined;
 		userService.findOrCreateGoogleUser.mockResolvedValue({
 			Status: "ok",
 			UserId: 8,
@@ -159,6 +164,7 @@ describe("Google OAuth endpoint", () => {
 
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
+		expect(userService.findOrCreateGoogleUser).toHaveBeenCalledWith(expect.anything(), undefined, false);
 		expect(replaceUserSession).toHaveBeenCalledWith(
 			event,
 			expect.objectContaining({
@@ -168,6 +174,16 @@ describe("Google OAuth endpoint", () => {
 			{ maxAge: 60 * 60 * 24 * 100 },
 		);
 		expect(redirect).toBe("/dashboard");
+	});
+
+	it("clears the signup timezone when the provider reports an error", async () => {
+		const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			expect(await googleHandler.onError(event, new Error("Provider error"))).toBe("/login?error=google_oauth_failed");
+			expect(deleteCookie).toHaveBeenCalledWith(event, "oauth_signup_timezone", expect.objectContaining({ path: "/api/auth/google" }));
+		} finally {
+			errorLog.mockRestore();
+		}
 	});
 
 	it("hands the signup switch to the service, which owns the decision to create an account", async () => {
@@ -181,7 +197,7 @@ describe("Google OAuth endpoint", () => {
 
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
-		expect(userService.findOrCreateGoogleUser).toHaveBeenCalledWith(expect.anything(), expect.any(String), true);
+		expect(userService.findOrCreateGoogleUser).toHaveBeenCalledWith(expect.anything(), "Asia/Kolkata", true);
 		expect(replaceUserSession).not.toHaveBeenCalled();
 		expect(redirect).toBe("/login?error=Not accepting signups right now.");
 	});

@@ -171,12 +171,12 @@ export class UserService implements IUserService {
     }
 
     async createUser(input: RegisterUserInput, signupsEnabledByConfig: boolean): Promise<number> {
-        // Look up the timezone before opening the transaction (a read, no need to
-        // hold a transaction for it). Resolving the default by name rather than by
-        // a hard-coded id keeps this working on any correctly seeded database.
-        const timezone =
-            (await this.timezoneRepository.getTimezoneByName(input.timezone))
-            ?? (await this.timezoneRepository.getTimezoneByName(DEFAULT_TIMEZONE_NAME));
+        // Clients detect the device zone automatically. A newer device zone
+        // may be unknown to the server, so keep signup open and let users
+        // adjust the saved zone after signing in.
+        const requestedTimezone = typeof input.timezone === "string" ? input.timezone.trim() : "";
+        const matchedTimezone = requestedTimezone ? await this.timezoneRepository.getTimezoneByName(requestedTimezone) : null;
+        const timezone = matchedTimezone ?? await this.timezoneRepository.getTimezoneByName(DEFAULT_TIMEZONE_NAME);
 
         if (timezone == null) {
             throw new Error(
@@ -321,7 +321,7 @@ export class UserService implements IUserService {
 
     async findOrCreateGoogleUser(
         identity: GoogleIdentity,
-        timezone: string,
+        timezone: string | undefined,
         signupsEnabledByConfig: boolean,
     ): Promise<GoogleLoginOutcome> {
         const existingUsers = await this.userRepository.getUsersByEmailOrGoogleId(
@@ -416,7 +416,7 @@ export class UserService implements IUserService {
     async findOrCreateAppleUser(
         identity: AppleIdentity,
         fullName: string | undefined,
-        timezone: string,
+        timezone: unknown,
         signupsEnabledByConfig: boolean,
     ): Promise<AppleLoginOutcome> {
         // Match by Apple user id first, then by the Apple-verified email — the

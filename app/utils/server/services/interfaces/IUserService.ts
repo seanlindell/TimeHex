@@ -10,7 +10,7 @@ export type RegisterUserInput = {
   googleId?: string | null;
   appleId?: string | null;
   emailVerified: boolean;
-  timezone: string;
+  timezone?: unknown;
 };
 
 export type GoogleIdentity = {
@@ -128,7 +128,7 @@ export interface IUserService {
    */
   findOrCreateGoogleUser(
     identity: GoogleIdentity,
-    timezone: string,
+    timezone: string | undefined,
     signupsEnabledByConfig: boolean,
   ): Promise<GoogleLoginOutcome>;
 
@@ -142,7 +142,7 @@ export interface IUserService {
   findOrCreateAppleUser(
     identity: AppleIdentity,
     fullName: string | undefined,
-    timezone: string,
+    timezone: unknown,
     signupsEnabledByConfig: boolean,
   ): Promise<AppleLoginOutcome>;
 

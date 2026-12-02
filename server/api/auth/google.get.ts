@@ -1,10 +1,12 @@
 import { logServerError } from "~~/shared/server/errorLog";
 import authorizeRequest from "~/utils/authorizeRequest";
+import { takeOAuthSignupTimezone } from "~~/server/utils/oauthSignupTimezone";
 
 const LINK_CONFLICT_MESSAGE = "This sign-in method cannot be linked";
 
 export default defineOAuthGoogleEventHandler({
   async onSuccess(event, { user }) {
+    const timezone = takeOAuthSignupTimezone(event, "google");
     // `sub` is Google's stable identity. Email is used only as a verified
     // fallback for an existing, not-yet-linked account.
     if (typeof user.sub !== "string" || typeof user.email !== "string") {
@@ -66,7 +68,7 @@ export default defineOAuthGoogleEventHandler({
 
     const loginOutcome = await userService.findOrCreateGoogleUser(
       identity,
-      Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timezone,
       signupsEnabledByConfig(),
     );
 
@@ -111,6 +113,7 @@ export default defineOAuthGoogleEventHandler({
   },
 
   async onError(event, error) {
+    takeOAuthSignupTimezone(event, "google");
     deleteCookie(event, "google_link_state", { path: "/" });
     deleteCookie(event, "google_link_user", { path: "/" });
     deleteCookie(event, "google_signin_state", { path: "/" });
