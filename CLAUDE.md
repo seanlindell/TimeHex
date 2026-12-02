@@ -556,11 +556,14 @@ The skills this repository relies on are **machine-level**, not checked in: they
 
 Only `DATABASE_URL` and `NUXT_SESSION_PASSWORD` are required. Every integration
 below is optional and degrades when unset rather than erroring — see *Optional
-integrations* after the table.
+integrations* after the table. Database timeouts accept positive integers up to
+2147483647 and use their defaults for missing or invalid values.
 
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string (required) |
+| `TIMEHEX_DB_CONNECT_TIMEOUT_MS` | Time to acquire a pooled PostgreSQL connection or establish a migration connection in milliseconds. Defaults to 5000 |
+| `TIMEHEX_DB_IDLE_TRANSACTION_TIMEOUT_MS` | Time PostgreSQL lets a pooled session sit idle inside an open transaction in milliseconds. Defaults to 60000 |
 | `NUXT_SESSION_PASSWORD` | Session encryption key (required). A production server refuses to boot when it is missing, under 32 characters, the `.env.example` placeholder, has fewer than 8 distinct characters or is one short sequence repeated (`server/utils/sessionSecret.ts`). It checks the value nuxt-auth-utils will use: `NUXT_SESSION_PASSWORD` whenever it is set, even empty, and the runtime config only when it is unset; `nuxt dev` only warns |
 | `RESEND_API_KEY` | Transactional email |
 | `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them. An instance with no account accepts the first signup regardless (`areSignupsOpen`, `server/utils/signups.ts`), so a fresh database never needs it |

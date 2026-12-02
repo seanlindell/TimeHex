@@ -90,11 +90,21 @@ describe("PasswordResetService", () => {
 			expect(sendMock).toHaveBeenCalledTimes(1);
 		});
 
-		it("returns false when the email provider reports an error", async () => {
+		it("returns false and keeps recipient details out of provider error logs", async () => {
 			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
-			sendMock.mockResolvedValue({ error: { message: "nope" } });
+			const log = vi.spyOn(console, "error").mockImplementation(() => {});
+			sendMock.mockResolvedValue({
+				error: { name: "validation_error", statusCode: 422, message: "Delivery to sean@example.com failed" },
+			});
 
 			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(false);
+			expect(console.log).not.toHaveBeenCalled();
+			expect(log.mock.calls).toEqual([[{
+				name: "Error",
+				message: "Could not send password reset email",
+				code: 422,
+				requestId: null,
+			}]]);
 		});
 
 		it("reports failure without writing a token when no API key is configured", async () => {

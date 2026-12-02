@@ -1,3 +1,4 @@
+import { logServerError } from "~~/shared/server/errorLog";
 import { Resend } from "resend";
 import type { IPasswordResetService, PasswordResetResult } from "./interfaces/IPasswordResetService";
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
@@ -71,7 +72,7 @@ export class PasswordResetService implements IPasswordResetService {
         });
 
         if (response.error) {
-            console.log(response.error);
+            logServerError("Could not send password reset email", response.error);
             return false;
         }
 

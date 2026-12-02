@@ -349,6 +349,14 @@ test("an older heatmap answer arriving after a write does not replace the new on
 	api,
 }) => {
 	const bucket = await api.createBucket({ name: `Heat ${uniqueSuffix()}` });
+	// Use a past month so recent entries from other tests sharing this
+	// account cannot win the heatmap cells. It also avoids midnight and DST.
+	const date = "2020-02-15";
+	await page.addInitScript((date) => {
+		const [year, month] = date.split("-");
+		sessionStorage.setItem("monthlyReportCurrentYear", year!);
+		sessionStorage.setItem("monthlyReportCurrentMonth", month!);
+	}, date);
 	// Hold the first heatmap answer, read before the write, until the
 	// refreshed one has landed.
 	let release!: () => void;
@@ -382,7 +390,7 @@ test("an older heatmap answer arriving after a write does not replace the new on
 	const dialog = page.getByRole("dialog", { name: "Quick entry" });
 	const command = dialog.getByRole("combobox", { name: "Command" });
 	await expect(command).toBeEnabled();
-	await command.fill(`${bucket.Code} 20h`);
+	await command.fill(`${bucket.Code} 1h ${date} noon`);
 	await command.press("Enter");
 	await expect(dialog).toBeHidden();
 	const cells = page.getByRole("button", { name: new RegExp(`: ${bucket.Name}$`) });

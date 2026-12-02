@@ -1,3 +1,4 @@
+import { logServerError } from "~~/shared/server/errorLog";
 import { RateLimiterPostgres } from "rate-limiter-flexible";
 import { db } from "~~/shared/db";
 import type {
@@ -106,12 +107,12 @@ export class RateLimitService implements IRateLimitService {
             if (rejected instanceof Error) {
                 // A guard on a password guess refuses while it cannot count.
                 if (LIMITS[action].failClosed) {
-                    console.error(`RateLimitService: '${action}' limiter error, refusing request`, rejected);
+                    logServerError(`RateLimitService: '${action}' limiter error, refusing request`, rejected);
                     return { Allowed: false, RetryAfterSeconds: 60 };
                 }
                 // Otherwise fail open: a limiter/storage outage must never
                 // block a legitimate password-reset or verification email.
-                console.error(`RateLimitService: '${action}' limiter error, allowing request`, rejected);
+                logServerError(`RateLimitService: '${action}' limiter error, allowing request`, rejected);
                 return { Allowed: true, RetryAfterSeconds: 0 };
             }
 
@@ -153,10 +154,10 @@ export class RateLimitService implements IRateLimitService {
             });
 
             void Promise.resolve(promise).catch((error) => {
-                console.error(`RateLimitService: failed to log a '${action}' violation`, error);
+                logServerError(`RateLimitService: failed to log a '${action}' violation`, error);
             });
         } catch (error) {
-            console.error(`RateLimitService: failed to log a '${action}' violation`, error);
+            logServerError(`RateLimitService: failed to log a '${action}' violation`, error);
         }
     }
 }

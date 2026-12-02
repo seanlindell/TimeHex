@@ -11,6 +11,7 @@
 // of this should ever reach the browser.
 
 import type { H3Event } from "h3";
+import { logServerError } from "~~/shared/server/errorLog";
 
 /** True when a Resend API key is present, so transactional email can be sent. */
 export function isEmailDeliveryConfigured(): boolean {
@@ -95,7 +96,13 @@ export async function verifyTurnstileIfConfigured(token: unknown, event?: H3Even
 		return false;
 	}
 
-	const response = await verifyTurnstileToken(token);
+	try {
+		const response = await verifyTurnstileToken(token);
 
-	return response.success !== false;
+		return response.success !== false;
+	} catch (error) {
+		logServerError("Turnstile verification failed", error, event);
+
+		return false;
+	}
 }

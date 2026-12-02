@@ -3,6 +3,7 @@ import pg from "pg";
 // Imported by path, not auto-imported: `pnpm db:migrate` and the integration
 // suite run this file outside Nitro.
 import { postgresMigrator } from "ls-layerbase/server/utils/postgresMigrator";
+import { connectionTimeoutMillis } from "./timeouts";
 
 /**
  * Advisory lock id for the migration run. The layer has its own default; this
@@ -26,7 +27,10 @@ export const MIGRATIONS_FOLDER = "./drizzle";
  * gives it the configured folder.
  */
 export const migrateDatabase = postgresMigrator({
-	createClient: () => new pg.Client(process.env.DATABASE_URL!),
+	createClient: () => new pg.Client({
+		connectionString: process.env.DATABASE_URL!,
+		connectionTimeoutMillis: connectionTimeoutMillis(),
+	}),
 	lockId: MIGRATION_LOCK_ID,
 });
 
