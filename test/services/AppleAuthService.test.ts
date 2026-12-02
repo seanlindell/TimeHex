@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { exportPKCS8, generateKeyPair, jwtVerify, SignJWT } from "jose";
 import type { JWTVerifyGetKey } from "jose";
 import { AppleAuthService } from "~~/app/utils/server/services/AppleAuthService";
+import type { AppleWebOAuthConfig } from "~~/app/utils/server/services/interfaces/IAppleAuthService";
 
 // Verifies against a locally generated keypair instead of Apple's remote JWKS
 // so the claim validation (issuer, audience, expiry, nonce) is exercised on
@@ -318,27 +319,31 @@ describe("AppleAuthService", () => {
 	});
 
 	describe("exchangeWebAuthorizationCode", () => {
+		let config: AppleWebOAuthConfig;
+		let clientSecretVerificationKey: CryptoKey;
+
+		beforeEach(async () => {
+			const { publicKey, privateKey } = await generateKeyPair("ES256", { extractable: true });
+			clientSecretVerificationKey = publicKey;
+			config = {
+				teamId: "TEAM123",
+				keyId: "KEY123",
+				privateKey: await exportPKCS8(privateKey),
+				clientId: "net.timehex.web",
+				redirectURL: "https://timehex.net/api/auth/appleweb",
+			};
+		});
+
 		it("signs an ES256 client_secret, exchanges the code, and verifies the returned id_token", async () => {
-			const ecKeys = await generateKeyPair("ES256", { extractable: true });
-			const privateKeyPem = await exportPKCS8(ecKeys.privateKey);
-			const idToken = await signToken({}, { audience: "net.timehex.web" });
+			const idToken = await signToken({}, { audience: config.clientId });
 
 			let capturedBody = "";
 			vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_url, init) => {
 				capturedBody = String(init?.body ?? "");
-				return new Response(JSON.stringify({ id_token: idToken }), {
-					status: 200,
-					headers: { "Content-Type": "application/json" },
-				});
+				return Response.json({ id_token: idToken });
 			});
 
-			const payload = await service.exchangeWebAuthorizationCode("auth-code-123", {
-				teamId: "TEAM123",
-				keyId: "KEY123",
-				privateKey: privateKeyPem,
-				clientId: "net.timehex.web",
-				redirectURL: "https://timehex.net/api/auth/appleweb",
-			});
+			const payload = await service.exchangeWebAuthorizationCode("auth-code-123", config);
 
 			expect(payload.sub).toBe("001234.abcdef.5678");
 			const params = new URLSearchParams(capturedBody);
@@ -348,7 +353,7 @@ describe("AppleAuthService", () => {
 			expect(params.get("grant_type")).toBe("authorization_code");
 
 			const clientSecret = params.get("client_secret")!;
-			const verifiedSecret = await jwtVerify(clientSecret, ecKeys.publicKey, {
+			const verifiedSecret = await jwtVerify(clientSecret, clientSecretVerificationKey, {
 				issuer: "TEAM123",
 				audience: "https://appleid.apple.com",
 				subject: "net.timehex.web",
@@ -357,23 +362,61 @@ describe("AppleAuthService", () => {
 		});
 
 		it("throws a sanitized error without leaking client_secret or code when Apple rejects the exchange", async () => {
-			const ecKeys = await generateKeyPair("ES256", { extractable: true });
-			const privateKeyPem = await exportPKCS8(ecKeys.privateKey);
 			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-				new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 }),
+				Response.json({ error: "invalid_grant" }, { status: 400 }),
 			);
 
-			const error = await service.exchangeWebAuthorizationCode("secret-auth-code-xyz", {
-				teamId: "TEAM123",
-				keyId: "KEY123",
-				privateKey: privateKeyPem,
-				clientId: "net.timehex.web",
-				redirectURL: "https://timehex.net/api/auth/appleweb",
-			}).catch((err: unknown) => err);
+			const error = await service.exchangeWebAuthorizationCode("secret-auth-code-xyz", config)
+				.catch((err: unknown) => err);
 
 			expect(error).toBeInstanceOf(Error);
 			expect((error as Error).message).toContain("invalid_grant");
 			expect((error as Error).message).not.toContain("secret-auth-code-xyz");
+		});
+
+		it.each([
+			{
+				scenario: "a token for a different audience",
+				responseBody: async () => ({ id_token: await signToken({}, { audience: "com.other.app" }) }),
+				expectedError: { code: "ERR_JWT_CLAIM_VALIDATION_FAILED", claim: "aud" },
+			},
+			{
+				scenario: "a token from a different issuer",
+				responseBody: async () => ({
+					id_token: await signToken({}, { audience: config.clientId, issuer: "https://other.example.com" }),
+				}),
+				expectedError: { code: "ERR_JWT_CLAIM_VALIDATION_FAILED", claim: "iss" },
+			},
+			{
+				scenario: "an expired token",
+				responseBody: async () => ({
+					id_token: await signToken({}, { audience: config.clientId, expiresIn: "-10m" }),
+				}),
+				expectedError: { code: "ERR_JWT_EXPIRED" },
+			},
+			{
+				scenario: "a token signed with an unpublished key",
+				responseBody: async () => {
+					const { privateKey: otherKey } = await generateKeyPair("RS256");
+					return { id_token: await signToken({}, { audience: config.clientId }, otherKey) };
+				},
+				expectedError: { code: "ERR_JWS_SIGNATURE_VERIFICATION_FAILED" },
+			},
+			{
+				scenario: "a malformed token",
+				responseBody: () => ({ id_token: "not-a-jwt" }),
+				expectedError: { code: "ERR_JWS_INVALID" },
+			},
+			{
+				scenario: "no id_token",
+				responseBody: () => ({}),
+				expectedError: { message: expect.stringContaining("Apple token exchange failed") },
+			},
+		])("rejects an HTTP 200 response with $scenario", async ({ responseBody, expectedError }) => {
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(await responseBody()));
+
+			await expect(service.exchangeWebAuthorizationCode("auth-code-123", config))
+				.rejects.toMatchObject(expectedError);
 		});
 	});
 });
