@@ -211,6 +211,13 @@
       "when": 1796154550166,
       "tag": "0032_goal_link_uniqueness",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796170212259,
+      "tag": "0033_extend_timezone_catalog",
+      "breakpoints": true
     }
   ]
 }
