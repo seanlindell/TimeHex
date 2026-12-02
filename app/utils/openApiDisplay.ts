@@ -85,6 +85,25 @@ function typeName(type: string): string {
 	return type === "integer" ? "number" : type;
 }
 
+function isUnionSchema(
+	spec: OpenApiDocument,
+	schema: OpenApiSchema | undefined,
+	seen: string[],
+): boolean {
+	if (schema == null || seen.length > MAX_DEPTH) return false;
+	if (schema.$ref != null) {
+		const { name, value } = resolveRef<OpenApiSchema>(spec, schema.$ref);
+		if (value == null || seen.includes(name)) return false;
+		return isUnionSchema(spec, value, [...seen, name]);
+	}
+	const union = schema.oneOf ?? schema.anyOf;
+	if (union != null) {
+		return union.length > 1 || (union.length === 1 && isUnionSchema(spec, union[0], seen));
+	}
+	if (schema.enum != null) return schema.enum.length > 1;
+	return Array.isArray(schema.type) && schema.type.length > 1;
+}
+
 /** One schema as a type expression; objects span several lines indented by `indent`. */
 function typeText(
 	spec: OpenApiDocument,
@@ -139,8 +158,8 @@ function typeText(
 			}
 			if (type === "array") {
 				const item = typeText(spec, schema.items, indent, seen, input);
-				// `number | null` needs brackets to become an array; `(number | null)[]` already is one.
-				return / \| /.test(item) && !item.includes("\n") && !item.endsWith("[]")
+				// Any union item (single-line or multi-line) needs brackets before `[]` so `[]` binds to the whole union.
+				return isUnionSchema(spec, schema.items, seen)
 					? `(${item})[]`
 					: `${item}[]`;
 			}

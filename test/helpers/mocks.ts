@@ -283,6 +283,7 @@ export function mockBillingService(): IBillingService {
 
 export function mockDashboardWidgetRepository(): IDashboardWidgetRepository {
 	return {
+		lockUserDashboard: vi.fn(),
 		getWidgetsByUserId: vi.fn(),
 		deleteWidgetsByUserId: vi.fn(),
 		insertWidgets: vi.fn(),
