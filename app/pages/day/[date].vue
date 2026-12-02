@@ -236,7 +236,7 @@ const goalCategories = computed(() => {
 
 	return data.value.goalStatuses.toSorted((a, b) => b.duration - a.duration).map((goal) => ({
 		label: goal.name,
-		percentage: Math.round((goal.duration / totalDuration) * 100),
+		percentage: totalDuration === 0 ? 0 : Math.round((goal.duration / totalDuration) * 100),
 		color: goal.color,
 		value: formatDuration(goal.duration) ?? "0",
 	}));

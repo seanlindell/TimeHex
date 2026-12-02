@@ -50,12 +50,13 @@
 				<div class="flex justify-between">
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 					<ConfirmationPopup v-if="formState.id" :title="'Delete Goal Override'" :body="'Are you sure you want to delete this goal override?'" @confirm="async () => await deleteOverride()">
-						<UButton size="xl" class="cursor-pointer" color="error">Delete</UButton>
+						<UButton :disabled="submitting" size="xl" class="cursor-pointer" color="error">Delete</UButton>
 					</ConfirmationPopup>
 				</div>
 			</UForm>
 		</div>
 	</div>
+	<h1 v-else class="sr-only">Loading Goal Override</h1>
 </template>
 
 <script setup lang="ts">
@@ -74,7 +75,7 @@ const submitting = ref(false);
 const { run, notifyError } = useApi();
 
 const route = useRoute();
-const router = useRouter();
+const returnFromForm = useFormReturn();
 
 const goalOptions = ref<{ Id: number; Name: string }[]>([]);
 
@@ -129,6 +130,7 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	if (submitting.value) return;
 	const response = await run(async () => {
 		if (!event.data.id) {
 			return await $fetch<IActionResult<string | null>>("/api/goaloverride/create", {
@@ -156,13 +158,15 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	}, { pending: submitting, errorTitle: "Couldn't save goal override" });
 
 	if (response?.Success) {
-		router.back();
+		submitting.value = true;
+		await returnFromForm(`/day/${event.data.date}`);
 	} else if (response != null) {
 		notifyError(response.ResponseObject ?? "Please try again.", "Couldn't save goal override");
 	}
 }
 
 async function deleteOverride() {
+	if (submitting.value) return;
 	const response = await run(
 		() => $fetch<IActionResult<string | null>>("/api/goaloverride/delete", {
 			method: "POST",
@@ -170,11 +174,12 @@ async function deleteOverride() {
 				id: formState.id,
 			},
 		}),
-		{ errorTitle: "Couldn't delete goal override" }
+		{ pending: submitting, errorTitle: "Couldn't delete goal override" }
 	);
 
 	if (response?.Success) {
-		router.back();
+		submitting.value = true;
+		await returnFromForm(`/day/${formState.date}`);
 	} else if (response != null) {
 		notifyError(response.ResponseObject ?? "Please try again.", "Couldn't delete goal override");
 	}
