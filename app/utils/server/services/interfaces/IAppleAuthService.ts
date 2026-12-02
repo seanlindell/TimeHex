@@ -32,14 +32,23 @@ export interface IAppleAuthService {
    * When `oauthState` is supplied, the token is bound to that exact OAuth
    * `state` value. Null when the session password isn't configured.
    */
-  createLinkToken(userId: number, ttlSeconds?: number, oauthState?: string): Promise<string | null>;
+  createLinkToken(
+    userId: number,
+    ttlSeconds?: number,
+    oauthState?: string,
+    signingSecret?: string | null,
+  ): Promise<string | null>;
 
   /**
    * Verify a link token and return its user id, or null when invalid/expired.
    * When `expectedState` is provided, the token must carry a matching `state`
    * claim; when omitted, the token must be unbound (`state` absent).
    */
-  verifyLinkToken(linkToken: string, expectedState?: string): Promise<number | null>;
+  verifyLinkToken(
+    linkToken: string,
+    expectedState?: string,
+    signingSecret?: string | null,
+  ): Promise<number | null>;
 
   /**
    * Mint a short-lived signed token recording positive Apple web sign-in
@@ -47,13 +56,21 @@ export interface IAppleAuthService {
    * `/api/auth/appleweb` issues the OAuth redirect. Null when the session
    * password isn't configured.
    */
-  createSigninToken(oauthState?: string, ttlSeconds?: number): Promise<string | null>;
+  createSigninToken(
+    oauthState?: string,
+    ttlSeconds?: number,
+    signingSecret?: string | null,
+  ): Promise<string | null>;
 
   /**
    * Verify a sign-in intent token. When `expectedState` is provided, the token
    * must carry a matching `state` claim; when omitted, `state` must be absent.
    */
-  verifySigninToken(token: string, expectedState?: string): Promise<boolean>;
+  verifySigninToken(
+    token: string,
+    expectedState?: string,
+    signingSecret?: string | null,
+  ): Promise<boolean>;
 
   /**
    * Mint a two-minute signed token carrying the account a web Apple link was
@@ -63,8 +80,15 @@ export interface IAppleAuthService {
    * and must still be that account (`/api/auth/applelinkfinish`). Null when
    * the session password isn't configured.
    */
-  createPendingLinkToken(userId: number, identity: AppleIdentity): Promise<string | null>;
+  createPendingLinkToken(
+    userId: number,
+    identity: AppleIdentity,
+    signingSecret?: string | null,
+  ): Promise<string | null>;
 
   /** Verify a pending-link token, or null when invalid/expired. */
-  verifyPendingLinkToken(token: string): Promise<{ UserId: number; Identity: AppleIdentity } | null>;
+  verifyPendingLinkToken(
+    token: string,
+    signingSecret?: string | null,
+  ): Promise<{ UserId: number; Identity: AppleIdentity } | null>;
 }

@@ -6,6 +6,7 @@ import {
 	APPLE_SIGNIN_COOKIE,
 	APPLE_SIGNIN_COOKIE_OPTIONS,
 	APPLE_SIGNIN_MAX_AGE_SECONDS,
+	getAppleSigningSecret,
 } from "~~/server/utils/appleLinkCookies";
 import { stashOAuthSignupTimezone } from "~~/server/utils/oauthSignupTimezone";
 
@@ -24,7 +25,11 @@ export default defineEventHandler(async (event) => {
 	}
 
 	const appleAuthService = resolve(event, "appleAuthService");
-	const signinToken = await appleAuthService.createSigninToken(undefined, APPLE_SIGNIN_MAX_AGE_SECONDS);
+	const signinToken = await appleAuthService.createSigninToken(
+		undefined,
+		APPLE_SIGNIN_MAX_AGE_SECONDS,
+		getAppleSigningSecret(event),
+	);
 	if (signinToken == null) {
 		deleteCookie(event, APPLE_SIGNIN_COOKIE, APPLE_SIGNIN_COOKIE_OPTIONS);
 		return sendRedirect(event, "/login?error=apple_oauth_failed");

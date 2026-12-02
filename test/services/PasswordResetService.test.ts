@@ -193,8 +193,10 @@ describe("PasswordResetService", () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
 			vi.mocked(tokenRepository.consumeTokenForUser).mockResolvedValue(true);
 			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
+				expect(userRepository.lockUserAuthTokens).not.toHaveBeenCalled();
 				expect(tokenRepository.consumeTokenForUser).not.toHaveBeenCalled();
 				const value = await work();
+				expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(7);
 				expect(tokenRepository.consumeTokenForUser).toHaveBeenCalledWith(7, 1);
 				expect(userRepository.updatePassword).toHaveBeenCalledWith(7, "newhash");
 				return value;

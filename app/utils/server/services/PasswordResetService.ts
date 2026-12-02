@@ -135,15 +135,19 @@ export class PasswordResetService implements IPasswordResetService {
         }
 
         // One transaction, so a reset either happens completely or not at all:
+        // - acquire the per-account auth-token advisory lock first so a
+        //   concurrent `sendPasswordResetEmail` cannot insert and activate a
+        //   new link after our token DELETE and before `updatePassword` commits;
         // - all reset tokens for the account are locked in id order, then
         //   expiry is checked against the current time after the lock wait,
         //   and all of the account's reset tokens are deleted together;
         // - every other reset link the account was sent dies with it: the
         //   owner has just chosen a password, and a second link sitting in a
         //   mailbox (or with whoever read it) must not replace it.
-        // Tokens before the user row, the order an email change, verification
-        // and account deletion take them in.
+        // Auth-token lock → tokens → user row matches the lock order used by
+        // email changes, issuance, verification, and account deletion.
         const reset = await this.transactionManager.run(async () => {
+            await this.userRepository.lockUserAuthTokens(tokenRecord.user_id);
             const consumed = await this.passwordResetTokenRepository.consumeTokenForUser(
                 tokenRecord.user_id,
                 tokenRecord.id,

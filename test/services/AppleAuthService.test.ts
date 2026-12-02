@@ -262,5 +262,22 @@ describe("AppleAuthService", () => {
 				vi.useRealTimers();
 			}
 		});
+		it("uses an explicit signing secret (runtimeConfig fallback) even when NUXT_SESSION_PASSWORD is unset", async () => {
+			vi.stubEnv("NUXT_SESSION_PASSWORD", "");
+			const runtimeSecret = "runtime-config-session-secret-32!!";
+
+			const signin = await service.createSigninToken("state-rc", 600, runtimeSecret);
+			const link = await service.createLinkToken(7, 300, "state-rc", runtimeSecret);
+			const pending = await service.createPendingLinkToken(
+				7,
+				{ AppleUserId: "sub-1", Email: "a@example.com", EmailVerified: true, IsPrivateEmail: false },
+				runtimeSecret,
+			);
+
+			expect(await service.verifySigninToken(signin!, "state-rc", runtimeSecret)).toBe(true);
+			expect(await service.verifyLinkToken(link!, "state-rc", runtimeSecret)).toBe(7);
+			expect(await service.verifyPendingLinkToken(pending!, runtimeSecret)).toMatchObject({ UserId: 7 });
+			expect(await service.verifySigninToken(signin!, "state-rc", null)).toBe(false);
+		});
 	});
 });

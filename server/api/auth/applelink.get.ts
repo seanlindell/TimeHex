@@ -7,6 +7,7 @@ import {
 	APPLE_LINK_PENDING_COOKIE_OPTIONS,
 	APPLE_SIGNIN_COOKIE,
 	APPLE_SIGNIN_COOKIE_OPTIONS,
+	getAppleSigningSecret,
 } from "~~/server/utils/appleLinkCookies";
 
 // Starts linking Sign in with Apple to the logged-in account from the web
@@ -29,7 +30,12 @@ export default defineEventHandler(async (event) => {
 	}
 
 	const appleAuthService = resolve(event, "appleAuthService");
-	const linkToken = await appleAuthService.createLinkToken(user.id, APPLE_LINK_MAX_AGE_SECONDS);
+	const linkToken = await appleAuthService.createLinkToken(
+		user.id,
+		APPLE_LINK_MAX_AGE_SECONDS,
+		undefined,
+		getAppleSigningSecret(event),
+	);
 
 	if (linkToken == null) {
 		return sendRedirect(event, "/settings?autherror=Apple sign-in is not configured");

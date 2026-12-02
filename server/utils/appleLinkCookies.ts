@@ -1,3 +1,6 @@
+import type { H3Event } from "h3";
+import { resolveEffectiveSessionSecret } from "./sessionSecret";
+
 // The cookies of the web Sign in with Apple flows, in one place so every set
 // and delete uses the same attributes (a delete whose path or SameSite differs
 // from the set does not clear the cookie in every browser).
@@ -58,3 +61,17 @@ export const NUXT_AUTH_STATE_COOKIE_OPTIONS = {
 	sameSite: "none",
 	path: "/",
 } as const;
+
+/**
+ * Reads the effective session signing secret (env var matching Nitro's prefix
+ * when set, else `runtimeConfig.session.password`), matching `nuxt-auth-utils`
+ * and `server/plugins/00.0.sessionSecret.ts`.
+ */
+export function getAppleSigningSecret(event: H3Event): string | null {
+	const runtimeConfig = useRuntimeConfig(event);
+	return resolveEffectiveSessionSecret(
+		process.env,
+		runtimeConfig.nitro?.envPrefix,
+		runtimeConfig.session?.password,
+	);
+}

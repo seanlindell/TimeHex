@@ -43,6 +43,7 @@ vi.stubGlobal("signupsEnabledByConfig", () => true);
 vi.stubGlobal("getQuery", () => ({}));
 vi.stubGlobal("getCookie", () => undefined);
 vi.stubGlobal("deleteCookie", deleteCookie);
+vi.stubGlobal("useRuntimeConfig", () => ({ session: { password: "runtime-config-secret-32-chars-!!" } }));
 vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string; data: unknown }) => new MockHttpError(input));
 
 const appleLinkHandler = (await import("~~/server/api/auth/applelink.get")).default as unknown as (
@@ -135,7 +136,7 @@ describe("the suspension gate on session-only endpoints", () => {
 		expect(apiKeyService.createApiKey).toHaveBeenCalledWith(7, "laptop", "edit");
 
 		await appleLinkHandler(eventFor(null));
-		expect(appleAuthService.createLinkToken).toHaveBeenCalledWith(7, 300);
+		expect(appleAuthService.createLinkToken).toHaveBeenCalledWith(7, 300, undefined, expect.any(String));
 
 		await googleLinkHandler(eventFor(null));
 		expect(appleAuthService.createLinkToken).toHaveBeenCalledTimes(2);

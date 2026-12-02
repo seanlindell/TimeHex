@@ -88,24 +88,34 @@ export class EmailService implements IEmailService {
 
         const token = crypto.randomUUID();
 
-        // Serialize insertion with email-change invalidation and keep the token
+        // Serialize insertion with email-change invalidation, confirm the
+        // account still holds `email` (trimmed-equal, matching SettingsService
+        // and `verifyEmailIfCurrent`) so a stale caller never mails the old
+        // address after an overlapping email change, and keep the token
         // inactive until the mail provider accepts delivery.
-        await this.transactionManager.run(async () => {
+        const recipientEmail = await this.transactionManager.run(async () => {
             await this.userRepository.lockUserAuthTokens(userId);
+            const user = await this.userRepository.getUserById(userId);
+            if (user == null || user.email.trim() !== email.trim()) {
+                return null;
+            }
             await this.emailVerificationTokenRepository.createToken({
                 user_id: userId,
-                sent_to: email,
+                sent_to: user.email,
                 token: token,
                 expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 6,
                 active: false,
             });
+            return user.email;
         });
+
+        if (recipientEmail == null) return false;
 
         const appDomain = this.getAppDomain();
 
         const delivered = await this.deliver(resend, {
             from: "TimeHex <timehex@notifications.timehex.net>",
-            to: [email],
+            to: [recipientEmail],
             subject: "TimeHex.net Email Verification",
             html:
                 "<p>Please verify your email by clicking the link below:</p>" +

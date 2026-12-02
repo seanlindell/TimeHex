@@ -75,6 +75,8 @@ describe("EmailService", () => {
 
 	describe("sendVerificationEmail", () => {
 		it("creates an inactive 6-hour token, sends the email, activates it, and returns true", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+
 			const result = await service.sendVerificationEmail(7, "sean@example.com");
 
 			expect(result).toBe(true);
@@ -91,7 +93,17 @@ describe("EmailService", () => {
 			expect(tokenRepository.activateByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
+		it("refuses without inserting or mailing when the account email changed before locking", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email: "moved@example.com" }));
+
+			expect(await service.sendVerificationEmail(7, "sean@example.com")).toBe(false);
+			expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(7);
+			expect(tokenRepository.createToken).not.toHaveBeenCalled();
+			expect(sendMock).not.toHaveBeenCalled();
+		});
+
 		it("returns false and keeps recipient details out of provider error logs", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 			const log = vi.spyOn(console, "error").mockImplementation(() => {});
 			sendMock.mockResolvedValue({
 				error: { name: "validation_error", statusCode: 422, message: "Delivery to sean@example.com failed" },
@@ -112,6 +124,7 @@ describe("EmailService", () => {
 
 		it("removes the token and reports failure when the send request throws", async () => {
 			vi.spyOn(console, "error").mockImplementation(() => {});
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 			sendMock.mockRejectedValue(new Error("network down"));
 
 			expect(await service.sendVerificationEmail(7, "sean@example.com")).toBe(false);

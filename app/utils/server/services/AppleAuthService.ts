@@ -76,11 +76,21 @@ export class AppleAuthService implements IAppleAuthService {
         }
     }
 
-    async createLinkToken(userId: number, ttlSeconds: number = 60 * 10, oauthState?: string): Promise<string | null> {
-        const secret = process.env.NUXT_SESSION_PASSWORD;
+    private resolveSigningSecret(signingSecret?: string | null): string | null {
+        const value = signingSecret !== undefined ? signingSecret : process.env.NUXT_SESSION_PASSWORD;
+        return typeof value === "string" && value.length > 0 ? value : null;
+    }
+
+    async createLinkToken(
+        userId: number,
+        ttlSeconds: number = 60 * 10,
+        oauthState?: string,
+        signingSecret?: string | null,
+    ): Promise<string | null> {
+        const secret = this.resolveSigningSecret(signingSecret);
 
         if (!secret) {
-            console.error("AppleAuthService: NUXT_SESSION_PASSWORD is not configured, cannot mint link token");
+            console.error("AppleAuthService: session secret is not configured, cannot mint link token");
             return null;
         }
 
@@ -93,8 +103,12 @@ export class AppleAuthService implements IAppleAuthService {
             .sign(new TextEncoder().encode(secret));
     }
 
-    async verifyLinkToken(linkToken: string, expectedState?: string): Promise<number | null> {
-        const secret = process.env.NUXT_SESSION_PASSWORD;
+    async verifyLinkToken(
+        linkToken: string,
+        expectedState?: string,
+        signingSecret?: string | null,
+    ): Promise<number | null> {
+        const secret = this.resolveSigningSecret(signingSecret);
 
         if (!secret) {
             return null;
@@ -120,11 +134,15 @@ export class AppleAuthService implements IAppleAuthService {
         }
     }
 
-    async createSigninToken(oauthState?: string, ttlSeconds: number = 60 * 10): Promise<string | null> {
-        const secret = process.env.NUXT_SESSION_PASSWORD;
+    async createSigninToken(
+        oauthState?: string,
+        ttlSeconds: number = 60 * 10,
+        signingSecret?: string | null,
+    ): Promise<string | null> {
+        const secret = this.resolveSigningSecret(signingSecret);
 
         if (!secret) {
-            console.error("AppleAuthService: NUXT_SESSION_PASSWORD is not configured, cannot mint sign-in token");
+            console.error("AppleAuthService: session secret is not configured, cannot mint sign-in token");
             return null;
         }
 
@@ -136,8 +154,12 @@ export class AppleAuthService implements IAppleAuthService {
             .sign(new TextEncoder().encode(secret));
     }
 
-    async verifySigninToken(token: string, expectedState?: string): Promise<boolean> {
-        const secret = process.env.NUXT_SESSION_PASSWORD;
+    async verifySigninToken(
+        token: string,
+        expectedState?: string,
+        signingSecret?: string | null,
+    ): Promise<boolean> {
+        const secret = this.resolveSigningSecret(signingSecret);
 
         if (!secret) {
             return false;
@@ -157,11 +179,15 @@ export class AppleAuthService implements IAppleAuthService {
         }
     }
 
-    async createPendingLinkToken(userId: number, identity: AppleIdentity): Promise<string | null> {
-        const secret = process.env.NUXT_SESSION_PASSWORD;
+    async createPendingLinkToken(
+        userId: number,
+        identity: AppleIdentity,
+        signingSecret?: string | null,
+    ): Promise<string | null> {
+        const secret = this.resolveSigningSecret(signingSecret);
 
         if (!secret) {
-            console.error("AppleAuthService: NUXT_SESSION_PASSWORD is not configured, cannot mint pending link token");
+            console.error("AppleAuthService: session secret is not configured, cannot mint pending link token");
             return null;
         }
 
@@ -179,8 +205,11 @@ export class AppleAuthService implements IAppleAuthService {
             .sign(new TextEncoder().encode(secret));
     }
 
-    async verifyPendingLinkToken(token: string): Promise<{ UserId: number; Identity: AppleIdentity } | null> {
-        const secret = process.env.NUXT_SESSION_PASSWORD;
+    async verifyPendingLinkToken(
+        token: string,
+        signingSecret?: string | null,
+    ): Promise<{ UserId: number; Identity: AppleIdentity } | null> {
+        const secret = this.resolveSigningSecret(signingSecret);
 
         if (!secret) {
             return null;

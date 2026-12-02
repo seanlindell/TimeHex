@@ -1,6 +1,7 @@
 import {
 	APPLE_LINK_PENDING_COOKIE,
 	APPLE_LINK_PENDING_COOKIE_OPTIONS,
+	getAppleSigningSecret,
 } from "~~/server/utils/appleLinkCookies";
 
 const EXPIRED = "Apple link attempt expired, please try again";
@@ -25,7 +26,9 @@ export default defineEventHandler(async (event) => {
 	}
 
 	const appleAuthService = resolve(event, "appleAuthService");
-	const pending = pendingToken ? await appleAuthService.verifyPendingLinkToken(pendingToken) : null;
+	const pending = pendingToken
+		? await appleAuthService.verifyPendingLinkToken(pendingToken, getAppleSigningSecret(event))
+		: null;
 	if (pending == null || pending.UserId !== session.user.id) {
 		return sendRedirect(event, `/settings?autherror=${encodeURIComponent(EXPIRED)}`);
 	}

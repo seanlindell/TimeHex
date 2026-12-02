@@ -474,3 +474,88 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 		expect(await storedPassword(user.id)).toBe("original-hash");
 	});
 });
+
+describe("review pass 2 hardening against PostgreSQL", () => {
+	it("serializes reset completion with concurrent reset issuance so no live link sneaks in mid-reset", async () => {
+		vi.stubEnv("RESEND_API_KEY", "re_test_key");
+		const user = await createUser({ emailVerified: true, password: "original-hash" });
+		const firstToken = await issueResetToken(user);
+
+		// Pause completePasswordReset right after consuming tokens (still inside
+		// its transaction holding `lockUserAuthTokens`, before `updatePassword` commits).
+		const userRepo = resolve("userRepository");
+		const originalUpdatePassword = userRepo.updatePassword.bind(userRepo);
+		const consumedInTx = deferred();
+		const allowCommit = deferred();
+		vi.spyOn(userRepo, "updatePassword").mockImplementationOnce(async (uid, pw) => {
+			consumedInTx.release();
+			await allowCommit.promise;
+			return await originalUpdatePassword(uid, pw);
+		});
+
+		const resetPromise = resolve("passwordResetService").completePasswordReset(firstToken, "chosen-new-hash");
+		await consumedInTx.promise;
+
+		// While completePasswordReset holds `lockUserAuthTokens`, start issuing a new link.
+		// Track whether issuance managed to insert a row BEFORE completePasswordReset released the lock.
+		const resetRepo = resolve("passwordResetTokenRepository");
+		const originalCreate = resetRepo.createToken.bind(resetRepo);
+		let insertedWhileResetOpen = false;
+		let resetCommitted = false;
+		vi.spyOn(resetRepo, "createToken").mockImplementationOnce(async (row) => {
+			if (!resetCommitted) insertedWhileResetOpen = true;
+			return await originalCreate(row);
+		});
+
+		const issuePromise = resolve("passwordResetService").sendPasswordResetEmail(user.email);
+		// Give issuance time to reach the advisory lock wait.
+		await new Promise((r) => setTimeout(r, 150));
+		expect(insertedWhileResetOpen).toBe(false);
+
+		resetCommitted = true;
+		allowCommit.release();
+
+		expect((await resetPromise).Success).toBe(true);
+		expect(await issuePromise).toBe(true);
+		expect(insertedWhileResetOpen).toBe(false);
+		expect(await storedPassword(user.id)).toBe("chosen-new-hash");
+	});
+
+	it("voids an in-flight reset link when completePasswordReset commits while delivery is in flight", async () => {
+		vi.stubEnv("RESEND_API_KEY", "re_test_key");
+		const user = await createUser({ emailVerified: true, password: "original-hash" });
+		const existingToken = await issueResetToken(user);
+
+		const inDelivery = deferred();
+		const resetDone = deferred();
+		sendMock.mockImplementationOnce(async () => {
+			inDelivery.release();
+			await resetDone.promise;
+			return { error: null };
+		});
+
+		const issuePromise = resolve("passwordResetService").sendPasswordResetEmail(user.email);
+		await inDelivery.promise;
+
+		expect((await resolve("passwordResetService").completePasswordReset(existingToken, "chosen-new-hash")).Success).toBe(true);
+		resetDone.release();
+
+		// Activation returns false because completePasswordReset deleted the inactive row too.
+		expect(await issuePromise).toBe(false);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE user_id = ${user.id}`)).toBe(0);
+	});
+
+	it("refuses sendVerificationEmail without inserting or mailing when an email change committed after initial lookup", async () => {
+		vi.stubEnv("RESEND_API_KEY", "re_test_key");
+		const user = await createUser({ emailVerified: false });
+		const oldEmail = user.email;
+
+		// Simulate startVerification reading `oldEmail`, then settings moving the
+		// account to `newEmail` before sendVerificationEmail acquires the lock.
+		expect((await saveSettings(user, `moved-${oldEmail}`)).Success).toBe(true);
+
+		expect(await resolve("emailService").sendVerificationEmail(user.id, oldEmail)).toBe(false);
+		expect(sendMock).not.toHaveBeenCalled();
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM email_verification_tokens WHERE user_id = ${user.id}`)).toBe(0);
+	});
+});
