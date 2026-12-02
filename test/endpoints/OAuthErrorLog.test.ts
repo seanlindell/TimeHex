@@ -28,7 +28,7 @@ describe("SEC2-2: OAuth error logging does not dump upstream secrets", () => {
 		const event = { context: {} };
 		await appleWebHandler.onError(event, upstreamError);
 
-		expect(deleteCookie).toHaveBeenCalledWith(event, "oauth_signup_timezone", expect.objectContaining({ path: "/api/auth/appleweb" }));
+		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_oauth_flow", expect.objectContaining({ path: "/api/auth/appleweb" }));
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({ requestId: expect.any(String) }));
 		const serialized = errorSpy.mock.calls.map((args) => JSON.stringify(args)).join("\n");
 		expect(serialized).not.toContain("SENSITIVE_APPLE_JWT_SECRET");
