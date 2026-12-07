@@ -6,7 +6,7 @@ import { parseQuickEntry } from "../../shared/utils/quickEntry/parseQuickEntry";
 const NOW = 1_770_000_000;
 
 it.each([
-	["WRK 30m #FOC", "/api/entry/create", { startTime: NOW - 1800, endTime: NOW }],
+	["WRK 30m #FOC", "/api/entry/create", { startTime: NOW - 1800, endTime: NOW, quickEntry: true }],
 	["start WRK #FOC", "/api/flow/new", { expectedStartTime: null }],
 	["switch WRK #FOC", "/api/flow/split", { splitTimeAgo: 0, expectedStartTime: 1 }],
 	["WRK 10m ago #FOC", "/api/flow/split", { splitTimeAgo: 600, expectedStartTime: 1 }],

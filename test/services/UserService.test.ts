@@ -23,7 +23,11 @@ import {
 } from "../helpers/mocks";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import { UserIdentityConflictError } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
-import { SignupsClosedError, AccountStillSubscribedError } from "~~/app/utils/server/services/interfaces/IUserService";
+import {
+	SignupsClosedError,
+	AccountStillSubscribedError,
+	InvalidAccountDeletionTokenError,
+} from "~~/app/utils/server/services/interfaces/IUserService";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IDashboardWidgetRepository } from "~~/app/utils/server/repositories/interfaces/IDashboardWidgetRepository";
@@ -67,11 +71,11 @@ describe("UserService", () => {
 		vi.setSystemTime(new Date("2026-06-13T12:00:00.000Z"));
 		userRepository = mockUserRepository();
 		timezoneRepository = mockTimezoneRepository();
-		// A seeded database always knows the default zone; individual tests
-		// override this when they care about the requested one.
-		vi.mocked(timezoneRepository.getTimezoneByName).mockImplementation(async (name) =>
-			name === DEFAULT_TIMEZONE_NAME ? { id: 155, name } : null,
-		);
+		vi.mocked(timezoneRepository.getTimezoneByName).mockImplementation(async (name) => {
+			if (name === DEFAULT_TIMEZONE_NAME) return { id: 155, name };
+			if (name === "Europe/London") return { id: 42, name };
+			return null;
+		});
 		settingsRepository = mockSettingsRepository();
 		dashboardWidgetRepository = mockDashboardWidgetRepository();
 		tagRepository = mockTagRepository();
@@ -286,14 +290,14 @@ describe("UserService", () => {
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 		});
 
-		it("falls back to the default timezone when the timezone name is unknown", async () => {
+		it.each([undefined, null, "", "  ", "Mars/Olympus", "+05:30"])("uses the default timezone when the client sends %j", async (timezone) => {
 			vi.mocked(userRepository.createUser).mockResolvedValue(99);
 
 			await service.createUser({
 				username: "sean",
 				email: "sean@example.com",
 				emailVerified: true,
-				timezone: "Mars/Olympus",
+				timezone,
 			}, true);
 
 			expect(timezoneRepository.getTimezoneByName).toHaveBeenCalledWith(DEFAULT_TIMEZONE_NAME);
@@ -312,7 +316,6 @@ describe("UserService", () => {
 					username: "sean",
 					email: "sean@example.com",
 					emailVerified: true,
-					timezone: "Europe/London",
 				}, true),
 			).rejects.toThrow(/not seeded/);
 
@@ -424,17 +427,76 @@ describe("UserService", () => {
 			expect(order).toEqual(["entryTags", "entries", "goals", "buckets", "user"]);
 		});
 
-		it("locks the cache, the settings row and the running flow before deleting tag rows", async () => {
+		it("locks the cache, the settings row, the running flow and auth tokens before deleting tag rows", async () => {
 			const order: string[] = [];
 			vi.mocked(dayRecordRepository.lockUserCache).mockImplementation(async () => { order.push("cache"); });
 			vi.mocked(settingsRepository.getSettingsByUserIdForUpdate).mockImplementation(async () => { order.push("settings"); return null; });
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockImplementation(async () => { order.push("flow"); return null; });
+			vi.mocked(userRepository.lockUserAuthTokens).mockImplementation(async () => { order.push("authTokens"); });
 			vi.mocked(tagRepository.deleteEntryTagsByUserId).mockImplementation(async () => { order.push("entryTags"); return true; });
 			vi.mocked(tagRepository.deleteFlowTagsByUserId).mockImplementation(async () => { order.push("flowTags"); return true; });
 
 			await service.deleteAccount(7);
 
-			expect(order).toEqual(["cache", "settings", "flow", "entryTags", "flowTags"]);
+			expect(order).toEqual(["cache", "settings", "flow", "authTokens", "entryTags", "flowTags"]);
+		});
+
+		it("deletes the account when a valid active deletionToken is provided and verified after locking", async () => {
+			const now = Math.floor(Date.now() / 1000);
+			const order: string[] = [];
+			vi.mocked(userRepository.lockUserAuthTokens).mockImplementation(async () => { order.push("authTokens"); });
+			vi.mocked(accountDeletionTokenRepository.getTokenByToken).mockImplementation(async (token) => {
+				order.push(`check:${token}`);
+				return {
+					id: 1,
+					user_id: 7,
+					token,
+					expires_at: now + 300,
+					created_at: now - 10,
+					active: true,
+				};
+			});
+			vi.mocked(tagRepository.deleteEntryTagsByUserId).mockImplementation(async () => { order.push("delete"); return true; });
+
+			const result = await service.deleteAccount(7, { deletionToken: "  valid-code-123  " });
+
+			expect(result).toBe(true);
+			expect(order).toEqual(["authTokens", "check:valid-code-123", "delete"]);
+			expect(accountDeletionTokenRepository.getTokenByToken).toHaveBeenCalledWith("valid-code-123");
+			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);
+		});
+
+		it("refuses deletion without deleting rows when deletionToken is missing, expired, or belongs to another user", async () => {
+			const now = Math.floor(Date.now() / 1000);
+
+			vi.mocked(accountDeletionTokenRepository.getTokenByToken).mockResolvedValueOnce(null);
+			await expect(service.deleteAccount(7, { deletionToken: "missing-code" }))
+				.rejects.toBeInstanceOf(InvalidAccountDeletionTokenError);
+
+			vi.mocked(accountDeletionTokenRepository.getTokenByToken).mockResolvedValueOnce({
+				id: 2,
+				user_id: 8,
+				token: "other-users-code",
+				expires_at: now + 300,
+				created_at: now - 10,
+				active: true,
+			});
+			await expect(service.deleteAccount(7, { deletionToken: "other-users-code" }))
+				.rejects.toBeInstanceOf(InvalidAccountDeletionTokenError);
+
+			vi.mocked(accountDeletionTokenRepository.getTokenByToken).mockResolvedValueOnce({
+				id: 3,
+				user_id: 7,
+				token: "expired-code",
+				expires_at: now,
+				created_at: now - 600,
+				active: true,
+			});
+			await expect(service.deleteAccount(7, { deletionToken: "expired-code" }))
+				.rejects.toBeInstanceOf(InvalidAccountDeletionTokenError);
+
+			expect(tagRepository.deleteEntryTagsByUserId).not.toHaveBeenCalled();
+			expect(userRepository.deleteUserById).not.toHaveBeenCalled();
 		});
 	});
 

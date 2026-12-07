@@ -1,5 +1,5 @@
 <template>
-	<div v-if="!loading">
+	<div v-if="loadState === 'ready'">
 		<div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 				<h1 class="text-2xl">{{ formState.id ? "Edit Goal" : "Create Goal" }}</h1>
@@ -38,7 +38,7 @@
 				</div>
 				<UFormField label="Goal Duration Limits" name="goalDurationLimits" class="my-8" size="xl">
 					<div class="my-4 flex gap-4 flex-wrap">
-						<div v-for="range in formState.timeGoalRanges" :key="range.Id">
+						<div v-for="range in formState.timeGoalRanges" :key="`${range.TimeType}-${range.Id}`">
 							<div class="flex flex-col gap-2">
 								<div class="text-xl font-bold text-center">{{ goalTypeLabels[range.TimeType] }}</div>
 								<div class="flex gap-1 items-center">
@@ -79,12 +79,17 @@
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 					<!-- Only a goal that has loaded can be deleted; the create form has nothing to delete. -->
 					<ConfirmationPopup v-if="formState.id" :title="'Delete Goal'" :body="'Are you sure you want to delete this goal?'" @confirm="async () => await deleteGoal()">
-						<UButton size="xl" class="cursor-pointer" color="error">Delete</UButton>
+						<UButton :disabled="submitting" size="xl" class="cursor-pointer" color="error">Delete</UButton>
 					</ConfirmationPopup>
 				</div>
 			</UForm>
 		</div>
 	</div>
+	<div v-else-if="loadState === 'missing' || loadState === 'error'" class="m-4 space-y-4">
+		<h1 class="text-2xl">{{ loadState === 'missing' ? 'Goal not found' : "Couldn't load goal" }}</h1>
+		<UButton to="/goals" variant="subtle" color="neutral">Back to goals</UButton>
+	</div>
+	<h1 v-else class="sr-only">Loading Goal</h1>
 </template>
 
 <script setup lang="ts">
@@ -97,17 +102,17 @@ import { isHexColor, normalizeHexColor, randomHexColor } from "~~/shared/utils/c
 import { catalogIdentityErrors, goalWeightError, validateGoalRanges } from "~~/shared/utils/catalogValidation";
 import type { CatalogIdentity } from "~~/shared/utils/catalogValidation";
 
-const loading = ref(true);
+const loadState = ref<"loading" | "ready" | "missing" | "error">("loading");
 const submitting = ref(false);
 
 const { run, notifyError } = useApi();
 
 const route = useRoute();
-const router = useRouter();
+const returnFromForm = useFormReturn();
 
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
-	if (newValue == true || loading.value) return;
+	if (newValue == true || loadState.value !== "ready") return;
 
 	formState.buckets = formState.buckets.filter((bucket) => activeBuckets.value.find((activeBucket) => activeBucket.Id === bucket));
 });
@@ -208,6 +213,7 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	if (submitting.value) return;
 	const response = await run(async () => {
 		if (!event.data.id) {
 			return await $fetch<IActionResult<null>>("/api/goal/create", {
@@ -239,7 +245,8 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	}, { pending: submitting, errorTitle: "Couldn't save goal" });
 
 	if (response?.Success) {
-		router.back();
+		submitting.value = true;
+		await returnFromForm("/goals");
 	} else if (response != null) {
 		// A rejected save is an HTTP 200, so surface the reason here — this is
 		// how a form holding a superseded goal id learns to reload.
@@ -299,6 +306,7 @@ function setRandomColor() {
 }
 
 async function deleteGoal() {
+	if (submitting.value) return;
 	const response = await run(
 		() => $fetch<IActionResult<null>>("/api/goal/delete", {
 			method: "POST",
@@ -306,15 +314,20 @@ async function deleteGoal() {
 				id: formState.id,
 			},
 		}),
-		{ errorTitle: "Couldn't delete goal" }
+		{ pending: submitting, errorTitle: "Couldn't delete goal" }
 	);
 
 	if (response?.Success) {
-		router.back();
+		submitting.value = true;
+		await returnFromForm("/goals");
 	}
 }
 
-onMounted(() => run(async () => {
+onMounted(async () => {
+	loadState.value = await run(loadForm, { errorTitle: "Couldn't load goal" }) ?? "error";
+});
+
+async function loadForm(): Promise<"ready" | "missing"> {
 	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
 	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
 
@@ -329,10 +342,11 @@ onMounted(() => run(async () => {
 			TimeType: "all_days",
 		});
 
-		return;
+		return "ready";
 	}
 
-	const currentGoal = await $fetch<EditGoalView>(`/api/goal/${route.params.id}`);
+	const currentGoal = await $fetch<EditGoalView | null>(`/api/goal/${route.params.id}`);
+	if (currentGoal == null) return "missing";
 
 	formState.id = currentGoal.Id;
 	formState.name = currentGoal.Name;
@@ -380,7 +394,8 @@ onMounted(() => run(async () => {
 	if (includesDeletedBucket) {
 		includeDeletedBuckets.value = true;
 	}
-}, { pending: loading, errorTitle: "Couldn't load goal" }));
+	return "ready";
+}
 
 function getBucketValue(bucketId: number | undefined) {
 	if (bucketId == null) return null;

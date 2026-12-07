@@ -127,7 +127,13 @@ const pending = ref(false);
 const active = ref(-1);
 const input = useTemplateRef("input");
 const listId = useId();
-const now = useNowSeconds(open);
+let serverClock: { seconds: number; receivedAt: number } | null = null;
+function readServerSeconds() {
+	return serverClock == null
+		? Number.NaN
+		: serverClock.seconds + Math.floor((performance.now() - serverClock.receivedAt) / 1000);
+}
+const now = useNowSeconds(open, readServerSeconds);
 let opener: HTMLElement | null = null;
 let session = 0;
 let contextLoad = 0;
@@ -137,22 +143,28 @@ async function loadContext() {
 	loading.value = true;
 	loadError.value = "";
 	const loaded = await run(async () => {
-		const [bucketList, tagList, currentFlow] = await Promise.all([
+		const [bucketList, tagList, current] = await Promise.all([
 			$fetch<Bucket[]>("/api/bucket/all"),
 			$fetch<Tag[]>("/api/tag/all"),
-			$fetch<CurrentFlowView>("/api/flow/current"),
+			$fetch<CurrentFlowView & { ServerTime: number }>("/api/flow/current").then((flow) => ({
+				flow,
+				receivedAt: performance.now(),
+			})),
 			refreshTimezone(),
 		]);
 		if (load !== contextLoad) return true;
 		buckets.value = bucketList.filter((bucket) => !bucket.Deleted);
 		tags.value = tagList;
-		flow.value = currentFlow;
+		flow.value = current.flow;
+		// Anchor elapsed time at receipt so network latency cannot advance
+		// the preview beyond the server's clock.
+		serverClock = { seconds: current.flow.ServerTime, receivedAt: current.receivedAt };
+		now.value = readServerSeconds();
 		return true;
 	});
 	if (load !== contextLoad) return;
 	if (!loaded || !timezone.value)
-		loadError.value =
-			"Couldn't load command context. Your saved timezone is required.";
+		loadError.value = "Couldn't load command context. Reopen Quick entry to try again.";
 	loading.value = false;
 	await nextTick();
 	if (open.value) input.value?.inputRef?.focus();
@@ -191,7 +203,7 @@ const result = computed(() =>
 	}),
 );
 const preview = computed(() =>
-	result.value.Ok ? describeIntent(result.value.Intent, timezone.value!) : "",
+	result.value.Ok ? describeIntent(result.value.Intent, timezone.value!, now.value) : "",
 );
 
 const suggestions = computed(() => {
@@ -311,14 +323,14 @@ async function submit() {
 		let message =
 			answer.Message ||
 			"The action was refused. Reopen Quick entry to reload the timer and try again.";
-		if (stillOpen() && intent.Kind !== "log") {
+		// Refresh the clock after a refused log and the timer after a refused transition.
+		if (stillOpen()) await loadContext();
+		if (stillOpen() && !loadError.value && intent.Kind !== "log") {
 			// The server refuses a start, switch or stop when the timer is not
-			// the one the preview was built from. Reload it, so the preview says
-			// what pressing Enter again would do.
+			// the one the preview was built from.
 			const expected = intent.Kind === "start" ? null : intent.ExpectedStartTime;
-			await loadContext();
 			const running = flow.value?.IsRunning ? flow.value.StartTime : null;
-			if (stillOpen() && !loadError.value && running !== expected) {
+			if (running !== expected) {
 				message =
 					"Your timer changed in another tab or on another device. Check the preview, then press Enter again.";
 				// The header timer read the same stale state.
@@ -331,7 +343,7 @@ async function submit() {
 	}
 	notifySuccess(
 		intent.Kind === "log"
-			? "Entry created"
+			? "Entry saved"
 			: intent.Kind === "stop"
 				? "Timer stopped"
 				: "Timer saved",

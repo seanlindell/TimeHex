@@ -105,7 +105,7 @@ describe("quick entry grammar", () => {
 				StartTime: seconds("2026-11-15T23:00:00"),
 				EndTime: seconds("2026-11-16T01:00:00"),
 			});
-			expect(describeIntent(result, zone)).toContain("crosses midnight");
+			expect(describeIntent(result, zone, context.now)).toContain("crosses midnight");
 		},
 	);
 	it("accepts a spaced range beginning with a colon time", () => {
@@ -184,7 +184,7 @@ describe("quick entry grammar", () => {
 		const stop = intent("stop", {
 			runningFlow: { StartTime: seconds("2026-11-16T09:05:00") },
 		});
-		expect(describeIntent(stop, zone)).toMatch(/^Stop the timer started (Mon 16 Nov )?09:05 /);
+		expect(describeIntent(stop, zone, context.now)).toMatch(/^Stop the timer started 09:05 /);
 	});
 	it.each([
 		["go month", "/monthreport"],
@@ -302,7 +302,7 @@ describe("quick entry grammar", () => {
 	it("rejects a missing current instant", () =>
 		error("WRK", "current time", { now: NaN }));
 	it("shows sub-minute seconds in the preview", () =>
-		expect(describeIntent(intent("WRK 0.01h"), zone)).toContain("0h 00m 36s"));
+		expect(describeIntent(intent("WRK 0.01h"), zone, context.now)).toContain("0h 00m 36s"));
 
 	it("never silently falls back to the browser timezone", () =>
 		error("WRK 1h", "timezone", { zone: "invalid/zone" }));
@@ -352,7 +352,7 @@ describe("quick entry grammar", () => {
 			TagIds: [20, 21, 10],
 			TagCodes: ["DUP (Alpha)", "DUP (Beta)", "FOC"],
 		});
-		expect(describeIntent(both, zone)).toContain("#DUP (Alpha) #DUP (Beta) #FOC");
+		expect(describeIntent(both, zone, context.now)).toContain("#DUP (Alpha) #DUP (Beta) #FOC");
 		expect(intent("WRK 30m #alpha #Alpha", { tags })).toMatchObject({
 			TagIds: [20],
 			TagCodes: ["DUP (Alpha)"],

@@ -36,11 +36,11 @@ defineRouteMeta({
 							timeBucketId: {
 								type: "integer",
 								description:
-									"New bucket for continuing flow; defaults to current",
+									"New bucket for continuing flow. An archived bucket is allowed only if already assigned to the running timer.",
 							},
 							code: {
 								type: "string",
-								description: "Alternative to timeBucketId",
+								description: "Alternative to timeBucketId. Prefers an active bucket when a code was reused. An unknown code keeps the current bucket.",
 							},
 							description: {
 								type: "string",

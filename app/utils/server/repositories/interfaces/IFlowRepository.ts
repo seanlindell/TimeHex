@@ -42,14 +42,16 @@ export interface IFlowRepository {
     /** @throws {FlowAlreadyRunningError} when the account already has a flow. */
     createFlow(flow: Omit<Flow, "id">): Promise<number>;
 
-    updateFlow(
+    /** Assigns a new ID to the next segment. The old segment's tag links must already be removed. */
+    restartFlow(
         flowId: number,
-        fields: Partial<Pick<Flow, "description" | "start_time" | "time_bucket_id">>,
-    ): Promise<boolean>;
+        fields: Pick<Flow, "description" | "start_time" | "time_bucket_id">,
+    ): Promise<number>;
 
     updateCurrentFlow(
         userId: number,
         fields: { description: string | null; start_time?: number; time_bucket_id: number },
+        expectedFlowId?: number,
     ): Promise<number | null>;
 
     deleteCurrentFlow(userId: number): Promise<boolean>;

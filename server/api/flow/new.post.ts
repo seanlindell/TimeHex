@@ -17,11 +17,11 @@ defineRouteMeta({
 						properties: {
 							timeBucketId: {
 								type: "integer",
-								description: "Required if code is omitted",
+								description: "Active bucket ID; required if code is omitted",
 							},
 							code: {
 								type: "string",
-								description: "Bucket code; required if timeBucketId is omitted",
+								description: "Active bucket code; required if timeBucketId is omitted",
 							},
 							description: {
 								type: "string",
@@ -29,7 +29,7 @@ defineRouteMeta({
 							},
 							startTime: {
 								type: "integer",
-								description: "Unix timestamp (seconds); defaults to now. Must not be in the future, nor more than 31 days ago",
+								description: "Unix timestamp (seconds); defaults to now. Must not be in the future, nor more than 31 days ago. If a timer is already running, its entry ends here and an explicitly supplied timestamp must be after its start",
 							},
 							newTags: {
 								type: "array",

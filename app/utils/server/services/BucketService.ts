@@ -8,10 +8,12 @@ import type { IEntryRepository } from "../repositories/interfaces/IEntryReposito
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
+import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { IBucketService } from "./interfaces/IBucketService";
 import type { WriteResult } from "./interfaces/WriteResult";
 import { validateCatalogIdentity } from "~~/shared/utils/catalogValidation";
+import { entryFillTypeOf, ownedSeconds } from "./entryOwnership";
 
 interface BucketServiceDependencies {
   dayCacheService: DayCacheService;
@@ -20,6 +22,7 @@ interface BucketServiceDependencies {
   flowRepository: IFlowRepository;
   goalRepository: IGoalRepository;
   tagRepository: ITagRepository;
+  settingsRepository: ISettingsRepository;
 
   transactionManager: ITransactionManager;
 }
@@ -31,18 +34,20 @@ export class BucketService implements IBucketService {
     private flowRepository: IFlowRepository;
     private goalRepository: IGoalRepository;
     private tagRepository: ITagRepository;
+    private settingsRepository: ISettingsRepository;
 
     private transactionManager: ITransactionManager;
 
     private dayCacheService: DayCacheService;
 
-    constructor({ dayCacheService, bucketRepository, entryRepository, flowRepository, goalRepository, tagRepository, transactionManager }: BucketServiceDependencies) {
+    constructor({ dayCacheService, bucketRepository, entryRepository, flowRepository, goalRepository, tagRepository, settingsRepository, transactionManager }: BucketServiceDependencies) {
         this.dayCacheService = dayCacheService;
         this.bucketRepository = bucketRepository;
         this.entryRepository = entryRepository;
         this.flowRepository = flowRepository;
         this.goalRepository = goalRepository;
         this.tagRepository = tagRepository;
+        this.settingsRepository = settingsRepository;
         this.transactionManager = transactionManager;
     }
 
@@ -58,7 +63,49 @@ export class BucketService implements IBucketService {
     }
 
     async getBucketTotals(userId: number, startTimestamp: number, endTimestamp: number): Promise<BucketTotalView[]> {
-        const totals = await this.entryRepository.getBucketTotalsByEndTimeRange(userId, startTimestamp, endTimestamp);
+        // An entry lying wholly inside the range is the range's in every
+        // ownership mode, so those are summed in SQL. Only an entry crossing
+        // one of the range's edges depends on the account's "Entry Day
+        // Ownership" setting, and the shared rule decides its share. The
+        // reads share one snapshot (joining the caller's, when it has one), so
+        // an edit moving an entry between the two cannot count it twice or
+        // drop it.
+        const { totals, crossing, fillType } = await this.transactionManager.runReadOnlySnapshot(async () => {
+            const totals = await this.entryRepository.getBucketTotalsWithinRange(userId, startTimestamp, endTimestamp);
+            const crossing = await this.entryRepository.getEntriesWithBucketCrossingRange(userId, startTimestamp, endTimestamp);
+            const fillType = crossing.length > 0
+                ? entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId))
+                : "end_time";
+            return { totals, crossing, fillType };
+        });
+
+        if (crossing.length > 0) {
+            const range = { start: startTimestamp, end: endTimestamp };
+            const byBucket = new Map(totals.map((total) => [total.time_bucket_id, total]));
+            const summedInSql = totals.length;
+            for (const entry of crossing) {
+                const seconds = ownedSeconds(entry, range, fillType);
+                if (seconds <= 0 || entry.time_bucket_id == null) continue;
+                const total = byBucket.get(entry.time_bucket_id);
+                if (total != null) {
+                    total.totalDuration += seconds;
+                }
+                else {
+                    const added = {
+                        time_bucket_id: entry.time_bucket_id,
+                        name: entry.time_bucket_name,
+                        code: entry.time_bucket_code,
+                        color: entry.time_bucket_color,
+                        totalDuration: seconds,
+                    };
+                    byBucket.set(entry.time_bucket_id, added);
+                    totals.push(added);
+                }
+            }
+            // The SQL orders by code; place a bucket only an edge entry
+            // brought in the same way.
+            if (totals.length > summedInSql) totals.sort((a, b) => compareCodes(a.code, b.code));
+        }
 
         return totals.map((total) => ({
             TimeBucketId: total.time_bucket_id,
@@ -127,7 +174,7 @@ export class BucketService implements IBucketService {
     }
 
     async deleteBucket(bucketId: number, userId: number): Promise<boolean> {
-        return await this.dayCacheService.mutate(userId, async () => this.deleteBucketLocked(bucketId, userId));
+        return await this.dayCacheService.read(userId, async () => this.deleteBucketLocked(bucketId, userId));
     }
 
     private async deleteBucketLocked(bucketId: number, userId: number): Promise<boolean> {
@@ -138,7 +185,7 @@ export class BucketService implements IBucketService {
     }
 
     async restoreBucket(bucketId: number, userId: number): Promise<boolean> {
-        return await this.dayCacheService.mutate(userId, async () => this.restoreBucketLocked(bucketId, userId));
+        return await this.dayCacheService.read(userId, async () => this.restoreBucketLocked(bucketId, userId));
     }
 
     private async restoreBucketLocked(bucketId: number, userId: number): Promise<boolean> {
@@ -195,4 +242,12 @@ export class BucketService implements IBucketService {
 
         return true;
     }
+}
+
+/** Ascending by code with nulls last, as PostgreSQL orders the column. */
+function compareCodes(a: string | null, b: string | null): number {
+    if (a === b) return 0;
+    if (a == null) return 1;
+    if (b == null) return -1;
+    return a.localeCompare(b);
 }

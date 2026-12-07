@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { generateKeyPair, SignJWT } from "jose";
+import { exportPKCS8, generateKeyPair, jwtVerify, SignJWT } from "jose";
 import type { JWTVerifyGetKey } from "jose";
 import { AppleAuthService } from "~~/app/utils/server/services/AppleAuthService";
+import type { AppleWebOAuthConfig } from "~~/app/utils/server/services/interfaces/IAppleAuthService";
 
 // Verifies against a locally generated keypair instead of Apple's remote JWKS
 // so the claim validation (issuer, audience, expiry, nonce) is exercised on
@@ -153,12 +154,269 @@ describe("AppleAuthService", () => {
 			expect(await service.verifyLinkToken(await signToken())).toBeNull();
 		});
 
+		it("honors a shorter custom TTL", async () => {
+			vi.useFakeTimers();
+			try {
+				const token = await service.createLinkToken(7, 300);
+				expect(await service.verifyLinkToken(token!)).toBe(7);
+
+				vi.advanceTimersByTime(301_000);
+				expect(await service.verifyLinkToken(token!)).toBeNull();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it("binds link tokens to an OAuth state and rejects unbound or mismatched state", async () => {
+			const unbound = await service.createLinkToken(7, 300);
+			const bound = await service.createLinkToken(7, 300, "oauth-state-abc");
+
+			expect(await service.verifyLinkToken(unbound!)).toBe(7);
+			expect(await service.verifyLinkToken(unbound!, "oauth-state-abc")).toBeNull();
+			expect(await service.verifyLinkToken(bound!, "oauth-state-abc")).toBe(7);
+			expect(await service.verifyLinkToken(bound!, "oauth-state-other")).toBeNull();
+			expect(await service.verifyLinkToken(bound!)).toBeNull();
+		});
+
 		it("refuses to mint or verify without a session password", async () => {
 			const token = await service.createLinkToken(7);
 			vi.stubEnv("NUXT_SESSION_PASSWORD", "");
 
 			expect(await service.createLinkToken(7)).toBeNull();
 			expect(await service.verifyLinkToken(token!)).toBeNull();
+		});
+	});
+
+	describe("pending link tokens (SEC2-1)", () => {
+		const identity = { AppleUserId: "apple-sub-1", Email: "s@example.com", EmailVerified: true, IsPrivateEmail: false };
+
+		beforeEach(() => {
+			vi.stubEnv("NUXT_SESSION_PASSWORD", "a-test-session-password-32-chars!!");
+		});
+
+		it("round-trips the account, attempt state, session key, and Apple identity", async () => {
+			const token = await service.createPendingLinkToken(7, identity, "oauth-state-1", "id:sess-1|at:1000");
+
+			expect(await service.verifyPendingLinkToken(token!)).toEqual({
+				UserId: 7,
+				State: "oauth-state-1",
+				SessionKey: "id:sess-1|at:1000",
+				Identity: identity,
+			});
+		});
+
+		it("is not interchangeable with a link or flow token", async () => {
+			const linkToken = await service.createLinkToken(7);
+			const flowToken = await service.createFlowToken({ Intent: "link", State: "s1", UserId: 7, SessionKey: null });
+			const pendingToken = await service.createPendingLinkToken(7, identity, "s1");
+
+			expect(await service.verifyPendingLinkToken(linkToken!)).toBeNull();
+			expect(await service.verifyPendingLinkToken(flowToken!)).toBeNull();
+			expect(await service.verifyLinkToken(pendingToken!)).toBeNull();
+			expect(await service.verifyFlowToken(pendingToken!, "s1")).toBeNull();
+		});
+
+		it("expires after two minutes", async () => {
+			vi.useFakeTimers();
+			try {
+				const token = await service.createPendingLinkToken(7, identity, "oauth-state-1");
+				vi.advanceTimersByTime(121_000);
+
+				expect(await service.verifyPendingLinkToken(token!)).toBeNull();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it("refuses to mint without a session password", async () => {
+			vi.stubEnv("NUXT_SESSION_PASSWORD", "");
+
+			expect(await service.createPendingLinkToken(7, identity, "oauth-state-1")).toBeNull();
+		});
+	});
+
+	describe("unified Apple web flow tokens (SEC2-1)", () => {
+		beforeEach(() => {
+			vi.stubEnv("NUXT_SESSION_PASSWORD", "a-test-session-password-32-chars!!");
+		});
+
+		it("round-trips signin and link flows and rejects state mismatches", async () => {
+			const signinToken = await service.createFlowToken({
+				Intent: "signin",
+				State: "state-signin",
+				Timezone: "Europe/Kyiv",
+			}, 600);
+			const linkToken = await service.createFlowToken({
+				Intent: "link",
+				State: "state-link",
+				UserId: 7,
+				SessionKey: "id:sess-1|at:1234",
+			}, 300);
+
+			expect(await service.verifyFlowToken(signinToken!, "state-signin")).toEqual({
+				Intent: "signin",
+				State: "state-signin",
+				Timezone: "Europe/Kyiv",
+			});
+			expect(await service.verifyFlowToken(signinToken!, "wrong-state")).toBeNull();
+			expect(await service.verifyFlowToken(linkToken!, "state-link")).toEqual({
+				Intent: "link",
+				State: "state-link",
+				UserId: 7,
+				SessionKey: "id:sess-1|at:1234",
+			});
+			expect(await service.verifyFlowToken(linkToken!, "wrong-state")).toBeNull();
+		});
+
+		it("is not interchangeable with link or pending link tokens", async () => {
+			const linkToken = await service.createLinkToken(7, 300, "state-1");
+			const flowToken = await service.createFlowToken({ Intent: "signin", State: "state-1", Timezone: null });
+
+			expect(await service.verifyFlowToken(linkToken!, "state-1")).toBeNull();
+			expect(await service.verifyLinkToken(flowToken!, "state-1")).toBeNull();
+		});
+
+		it("honors the requested TTL", async () => {
+			vi.useFakeTimers();
+			try {
+				const token = await service.createFlowToken({ Intent: "signin", State: "state-1", Timezone: null }, 600);
+				expect(await service.verifyFlowToken(token!, "state-1")).not.toBeNull();
+
+				vi.advanceTimersByTime(601_000);
+				expect(await service.verifyFlowToken(token!, "state-1")).toBeNull();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it("uses an explicit signing secret (runtimeConfig fallback) even when NUXT_SESSION_PASSWORD is unset", async () => {
+			vi.stubEnv("NUXT_SESSION_PASSWORD", "");
+			const runtimeSecret = "runtime-config-session-secret-32!!";
+
+			const flow = await service.createFlowToken({ Intent: "signin", State: "state-rc", Timezone: "Asia/Tokyo" }, 600, runtimeSecret);
+			const link = await service.createLinkToken(7, 300, "state-rc", runtimeSecret);
+			const pending = await service.createPendingLinkToken(
+				7,
+				{ AppleUserId: "sub-1", Email: "a@example.com", EmailVerified: true, IsPrivateEmail: false },
+				"state-rc",
+				"id:s1",
+				runtimeSecret,
+			);
+
+			expect(await service.verifyFlowToken(flow!, "state-rc", runtimeSecret)).toEqual({
+				Intent: "signin",
+				State: "state-rc",
+				Timezone: "Asia/Tokyo",
+			});
+			expect(await service.verifyLinkToken(link!, "state-rc", runtimeSecret)).toBe(7);
+			expect(await service.verifyPendingLinkToken(pending!, runtimeSecret)).toMatchObject({
+				UserId: 7,
+				State: "state-rc",
+				SessionKey: "id:s1",
+			});
+			expect(await service.verifyFlowToken(flow!, "state-rc", null)).toBeNull();
+		});
+	});
+
+	describe("exchangeWebAuthorizationCode", () => {
+		let config: AppleWebOAuthConfig;
+		let clientSecretVerificationKey: CryptoKey;
+
+		beforeEach(async () => {
+			const { publicKey, privateKey } = await generateKeyPair("ES256", { extractable: true });
+			clientSecretVerificationKey = publicKey;
+			config = {
+				teamId: "TEAM123",
+				keyId: "KEY123",
+				privateKey: await exportPKCS8(privateKey),
+				clientId: "net.timehex.web",
+				redirectURL: "https://timehex.net/api/auth/appleweb",
+			};
+		});
+
+		it("signs an ES256 client_secret, exchanges the code, and verifies the returned id_token", async () => {
+			const idToken = await signToken({}, { audience: config.clientId });
+
+			let capturedBody = "";
+			vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_url, init) => {
+				capturedBody = String(init?.body ?? "");
+				return Response.json({ id_token: idToken });
+			});
+
+			const payload = await service.exchangeWebAuthorizationCode("auth-code-123", config);
+
+			expect(payload.sub).toBe("001234.abcdef.5678");
+			const params = new URLSearchParams(capturedBody);
+			expect(params.get("code")).toBe("auth-code-123");
+			expect(params.get("client_id")).toBe("net.timehex.web");
+			expect(params.get("redirect_uri")).toBe("https://timehex.net/api/auth/appleweb");
+			expect(params.get("grant_type")).toBe("authorization_code");
+
+			const clientSecret = params.get("client_secret")!;
+			const verifiedSecret = await jwtVerify(clientSecret, clientSecretVerificationKey, {
+				issuer: "TEAM123",
+				audience: "https://appleid.apple.com",
+				subject: "net.timehex.web",
+			});
+			expect(verifiedSecret.protectedHeader.kid).toBe("KEY123");
+		});
+
+		it("throws a sanitized error without leaking client_secret or code when Apple rejects the exchange", async () => {
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+				Response.json({ error: "invalid_grant" }, { status: 400 }),
+			);
+
+			const error = await service.exchangeWebAuthorizationCode("secret-auth-code-xyz", config)
+				.catch((err: unknown) => err);
+
+			expect(error).toBeInstanceOf(Error);
+			expect((error as Error).message).toContain("invalid_grant");
+			expect((error as Error).message).not.toContain("secret-auth-code-xyz");
+		});
+
+		it.each([
+			{
+				scenario: "a token for a different audience",
+				responseBody: async () => ({ id_token: await signToken({}, { audience: "com.other.app" }) }),
+				expectedError: { code: "ERR_JWT_CLAIM_VALIDATION_FAILED", claim: "aud" },
+			},
+			{
+				scenario: "a token from a different issuer",
+				responseBody: async () => ({
+					id_token: await signToken({}, { audience: config.clientId, issuer: "https://other.example.com" }),
+				}),
+				expectedError: { code: "ERR_JWT_CLAIM_VALIDATION_FAILED", claim: "iss" },
+			},
+			{
+				scenario: "an expired token",
+				responseBody: async () => ({
+					id_token: await signToken({}, { audience: config.clientId, expiresIn: "-10m" }),
+				}),
+				expectedError: { code: "ERR_JWT_EXPIRED" },
+			},
+			{
+				scenario: "a token signed with an unpublished key",
+				responseBody: async () => {
+					const { privateKey: otherKey } = await generateKeyPair("RS256");
+					return { id_token: await signToken({}, { audience: config.clientId }, otherKey) };
+				},
+				expectedError: { code: "ERR_JWS_SIGNATURE_VERIFICATION_FAILED" },
+			},
+			{
+				scenario: "a malformed token",
+				responseBody: () => ({ id_token: "not-a-jwt" }),
+				expectedError: { code: "ERR_JWS_INVALID" },
+			},
+			{
+				scenario: "no id_token",
+				responseBody: () => ({}),
+				expectedError: { message: expect.stringContaining("Apple token exchange failed") },
+			},
+		])("rejects an HTTP 200 response with $scenario", async ({ responseBody, expectedError }) => {
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(await responseBody()));
+
+			await expect(service.exchangeWebAuthorizationCode("auth-code-123", config))
+				.rejects.toMatchObject(expectedError);
 		});
 	});
 });

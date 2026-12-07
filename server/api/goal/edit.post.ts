@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Goals",
 		],
 		summary: "Edit a goal",
-		description: "Replaces the goal's buckets and ranges with the submitted values. Editing ends the current version and creates a new goal with a new ID, so refetch the goal list afterwards. Only the current version can be edited: submitting the ID of a version that has already been replaced is rejected with `Success: false`.\n\nEvery field is required: the edit versions the goal from the body it is given, so an omitted `favorite` would clear the flag rather than keep it, and is refused instead.",
+		description: "Replaces the goal's buckets and ranges with the submitted values. Editing ends the current version and creates a new goal with a new ID, so refetch the goal list afterwards. Only the current version can be edited: submitting the ID of a version that has already been replaced is rejected with `Success: false`.\n\nEvery field is required: the edit versions the goal from the body it is given, so an omitted `favorite` would clear the flag rather than keep it, and is refused instead.\n\nAt most one range per `TimeType`. Overrides dated on or after the day of the edit (in the account's time zone) move to the new version, since it is the one that scores those days; earlier overrides stay with the version they were made for.",
 		requestBody: {
 			required: true,
 			content: {
@@ -52,7 +52,7 @@ defineRouteMeta({
 								items: {
 									type: "integer",
 								},
-								description: "Bucket IDs you own",
+								description: "Bucket IDs you own, each at most 2147483647. A bucket listed more than once is stored once.",
 							},
 							goalRanges: {
 								type: "array",

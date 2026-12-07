@@ -87,10 +87,15 @@ const catalogEntries = WIDGET_TYPES.map((key) => ({ key, ...WIDGET_CATALOG[key] 
 let edits = 0; // layout changes made here
 let savedEdits = 0; // how many of them the last successful save covered
 let readIsClean = true;
+let readWasSettled = true;
 let editsAtRead = 0;
 // The signature the last applied server layout produced, until the watcher
 // below has seen it once: that one change is not an edit.
 let serverSignature: string | null = null;
+// Debounced by hand so that leaving the page can send a waiting save at once:
+// a timer left to fire later would queue it only after a dashboard opened in
+// the meantime had read, and then saved over, the layout it replaces.
+let persistTimer: ReturnType<typeof setTimeout> | undefined;
 
 // Saves still queued from a dashboard the user has left land first: reading
 // before them would show, and then save over, the layout they replace.
@@ -98,7 +103,8 @@ if (import.meta.client) await dashboardSaves.drained();
 
 const { data, error } = await useFetch<DashboardWidgetView[]>("/api/dashboard/widgets", {
 	onRequest() {
-		readIsClean = dashboardSaves.pending === 0 && savedEdits === edits;
+		readWasSettled = dashboardSaves.pending === 0 && persistTimer === undefined;
+		readIsClean = readWasSettled && savedEdits === edits;
 		editsAtRead = edits;
 	},
 });
@@ -132,21 +138,30 @@ watch(layoutSignature, (signature) => {
 	persistDebounced();
 });
 
+function matchesCurrentLayout(layout: DashboardWidgetView[]): boolean {
+	return (
+		layout.length === items.value.length &&
+		layout.every(
+			(widget, i) =>
+				widget.WidgetType === items.value[i]!.widgetType &&
+				stableJson(widget.Config) === stableJson(items.value[i]!.config),
+		)
+	);
+}
+
 watch(
 	data,
 	(layout) => {
-		if (!layout || !readIsClean || edits !== editsAtRead) return;
+		if (!layout || edits !== editsAtRead) return;
 		// The same layout again (most refreshes) keeps the widgets mounted, with
 		// their collapsed state and view toggles; only a change replaces them.
-		if (
-			layout.length === items.value.length &&
-			layout.every(
-				(widget, i) =>
-					widget.WidgetType === items.value[i]!.widgetType &&
-					stableJson(widget.Config) === stableJson(items.value[i]!.config),
-			)
-		)
+		// If an earlier save committed on the server but its response was lost,
+		// a settled read that already matches our layout confirms those edits.
+		if (matchesCurrentLayout(layout)) {
+			if (readWasSettled) savedEdits = Math.max(savedEdits, editsAtRead);
 			return;
+		}
+		if (!readIsClean) return;
 		const before = layoutSignature();
 		items.value = layout.map((widget) => ({
 			uid: nextUid(),
@@ -181,10 +196,6 @@ function persist() {
 	const account = user.value?.id;
 	dashboardSaves.enqueue(save, () => account != null && user.value?.id === account);
 }
-// Debounced by hand so that leaving the page can send a waiting save at once:
-// a timer left to fire later would queue it only after a dashboard opened in
-// the meantime had read, and then saved over, the layout it replaces.
-let persistTimer: ReturnType<typeof setTimeout> | undefined;
 function persistNow() {
 	clearTimeout(persistTimer);
 	persistTimer = undefined;

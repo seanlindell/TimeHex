@@ -192,7 +192,7 @@ const timeTracked = computed(() => {
 	if (data.value == null) return 0;
 	let timeTracked = 0;
 	for (const entry of data.value.entries) {
-		timeTracked += entry.end_time - entry.start_time;
+		timeTracked += entry.owned_end_time - entry.owned_start_time;
 	}
 	return timeTracked;
 });
@@ -208,7 +208,7 @@ const chartCategories = computed<ChartCategory[]>(() => {
 			value: 0,
 			color: entry.time_bucket_color ?? "#FFFFFF",
 		};
-		currentValue.value += entry.end_time - entry.start_time;
+		currentValue.value += entry.owned_end_time - entry.owned_start_time;
 		aggregatedMap.set(entry.time_bucket_code ?? "", currentValue);
 	}
 
@@ -236,7 +236,7 @@ const goalCategories = computed(() => {
 
 	return data.value.goalStatuses.toSorted((a, b) => b.duration - a.duration).map((goal) => ({
 		label: goal.name,
-		percentage: Math.round((goal.duration / totalDuration) * 100),
+		percentage: totalDuration === 0 ? 0 : Math.round((goal.duration / totalDuration) * 100),
 		color: goal.color,
 		value: formatDuration(goal.duration) ?? "0",
 	}));

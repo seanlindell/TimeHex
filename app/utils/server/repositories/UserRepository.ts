@@ -25,6 +25,12 @@ function stillVerifiedAs(email: string | undefined) {
  * connection and never contends with this one.
  */
 const FIRST_ACCOUNT_LOCK_ID = 827364502;
+/**
+ * Namespace key for per-account auth-token serialization (paired with `userId`
+ * in two-key `pg_advisory_xact_lock`). Distinct from `DayRecordRepository`'s
+ * cache lock namespace (`1145133394`).
+ */
+const AUTH_TOKENS_LOCK_NAMESPACE = 1145133395;
 
 export class UserRepository implements IUserRepository {
 
@@ -56,6 +62,10 @@ export class UserRepository implements IUserRepository {
 
     async lockFirstAccountGate(): Promise<void> {
         await getDb().execute(sql`SELECT pg_advisory_xact_lock(${FIRST_ACCOUNT_LOCK_ID})`);
+    }
+
+    async lockUserAuthTokens(userId: number): Promise<void> {
+        await getDb().execute(sql`SELECT pg_advisory_xact_lock(${AUTH_TOKENS_LOCK_NAMESPACE}, ${userId})`);
     }
 
     async getUserByIdForUpdate(userId: number): Promise<User | null> {
@@ -229,7 +239,10 @@ export class UserRepository implements IUserRepository {
         const updated = await getDb()
             .update(users)
             .set({ email_verified: true })
-            .where(and(eq(users.id, userId), eq(users.email, email)))
+            // Trimmed on both sides, as a settings save compares them: a save
+            // that only trims a legacy padded address keeps the same address,
+            // so a link sent to the padded spelling still verifies it (REC-5).
+            .where(and(eq(users.id, userId), sql`btrim(${users.email}, E' \\t\\r\\n') = btrim(${email}, E' \\t\\r\\n')`))
             .returning({ id: users.id });
 
         return updated.length > 0;

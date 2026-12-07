@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
 	// LS Layerbase: shared plumbing (migrations on boot, the health probe, the DI
@@ -45,6 +47,14 @@ export default defineNuxtConfig({
 		// @nuxt/icon reads it as "no layer". Size an icon with `size` or a
 		// `text-*` class, never `size-*`. e2e/icons.spec.ts holds this in place.
 		cssLayer: "",
+	},
+	hooks: {
+		"nitro:config"(config) {
+			if (config.dev || typeof config.errorHandler !== "string") return;
+			config.alias ??= {};
+			config.alias["#timehex-nuxt-error-handler"] = config.errorHandler;
+			config.errorHandler = fileURLToPath(new URL("./server/error-handler.mjs", import.meta.url));
+		},
 	},
 	nitro: {
 		// Turns on Nitro's build-time extraction of `defineRouteMeta({ openAPI })`.

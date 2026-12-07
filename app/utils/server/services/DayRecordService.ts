@@ -8,6 +8,7 @@ import type { IDayRecordRepository } from "../repositories/interfaces/IDayRecord
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { dayRecordType } from "~~/shared/types/dayRecord.interface";
 import type { DayBounds, TimezoneTimeline } from "./timezoneTimeline";
+import { entryFillTypeOf, firstOwnedDate } from "./entryOwnership";
 
 interface DayRecordServiceDependencies {
   dayCacheService: DayCacheService;
@@ -130,10 +131,15 @@ export class DayRecordService implements IDayRecordService {
         }
     }
 
-    /** Entry ends at the closing boundary belong to the day that just closed. */
+    /**
+     * The first date that owns any of the account's time under its "Entry Day
+     * Ownership" setting, or today's date when it has no entries.
+     */
     private async getFirstReportableDay(userId: number, timeline: TimezoneTimeline, now: number): Promise<string> {
-        const firstEntryEnd = await this.entryRepository.getFirstEntryEndTime(userId);
-        return timeline.dateAt(firstEntryEnd ?? now, firstEntryEnd != null);
+        const first = await this.entryRepository.getFirstEntryTimes(userId);
+        if (first == null) return timeline.dateAt(now);
+        const fillType = entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId));
+        return firstOwnedDate(timeline, first, fillType);
     }
 
     /**

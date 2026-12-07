@@ -1,12 +1,17 @@
-import authorizeRequest from "~/utils/authorizeRequest";
+import { authorizeRequestDetailed, type AuthorizedRequest } from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 
 // Sign in with Apple for native clients (iOS). The client performs the Apple
 // authorization ceremony (ASAuthorizationController) and posts the resulting
 // identity token here; the server verifies it against Apple's JWKS and then
-// mirrors the Google OAuth flow: link when a user is already authenticated,
+// mirrors the Google OAuth flow: link when a browser session is signed in,
 // log in or sign up otherwise. The web app uses /api/auth/appleweb instead.
+//
+// An API key never links (SEC-3): a linked Apple ID is a sign-in of its own
+// that outlives revoking the key, so a leaked `edit` key must not be able to
+// add one. The iOS app calls this route only to sign in, before it holds a
+// key (`APIClient+Auth.swift`), so it is unaffected.
 //
 // Apple only provides the user's name on the very first authorization, so the
 // client passes it along as `fullName` when it has one. The email in the token
@@ -49,11 +54,42 @@ export default defineEventHandler(async (event) => {
 	}
 
 	const userService = resolve(event, "userService");
-	const currentLoggedInUser = await authorizeRequest(event).catch(() => null);
+	let authorized: AuthorizedRequest | null = null;
+	try {
+		authorized = await authorizeRequestDetailed(event);
+	} catch (error) {
+		// 401 means the caller is not signed in (the normal native sign-in
+		// path). 403s from `authorizeRequestDetailed` — a read-only API key
+		// or a suspended account — must not fall through into sign-in.
+		const statusCode = typeof error === "object" && error !== null && "statusCode" in error
+			? (error as { statusCode?: unknown }).statusCode
+			: undefined;
+		if (statusCode !== 401) {
+			const code = typeof error === "object" && error !== null && "data" in error
+				? (error as { data?: { code?: unknown } }).data?.code
+				: undefined;
+			if (code === "read_only_key") {
+				return new ActionResult<null>(
+					false,
+					"Linking a sign-in method needs a signed-in browser session, not an API key",
+					null,
+				);
+			}
+			throw error;
+		}
+	}
 
-	if (currentLoggedInUser) {
-		// Link the Apple account to the already-authenticated user.
-		const linkOutcome = await userService.tryLinkAppleAccount(currentLoggedInUser.id, identity);
+	if (authorized?.via === "apiKey") {
+		return new ActionResult<null>(
+			false,
+			"Linking a sign-in method needs a signed-in browser session, not an API key",
+			null,
+		);
+	}
+
+	if (authorized) {
+		// Link the Apple account to the user signed in in this browser.
+		const linkOutcome = await userService.tryLinkAppleAccount(authorized.user.id, identity);
 
 		if (linkOutcome === "conflict") {
 			return new ActionResult<null>(
@@ -66,21 +102,10 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(true, "Apple account linked", null);
 	}
 
-	let signupTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-	if (typeof timezone === "string" && timezone.trim().length > 0) {
-		try {
-			// Validate the IANA identifier before handing it to account creation.
-			new Intl.DateTimeFormat("en-US", { timeZone: timezone.trim() }).format();
-			signupTimezone = timezone.trim();
-		} catch {
-			// Fall back to the server timezone for malformed non-native requests.
-		}
-	}
-
 	const loginOutcome = await userService.findOrCreateAppleUser(
 		identity,
 		typeof fullName === "string" ? fullName : undefined,
-		signupTimezone,
+		timezone,
 		signupsEnabledByConfig(),
 	);
 

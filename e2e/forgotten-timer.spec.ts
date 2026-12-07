@@ -23,7 +23,7 @@ test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @
     await expect(banner).toBeHidden();
     // Whether the timer is overdue can't be told meanwhile, so input now
     // mustn't become the "last activity" the stop dialog later suggests.
-    await page.locator("main").click({ position: { x: 5, y: 5 } });
+    await page.getByRole("heading", { name: "Dashboard", exact: true }).click();
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const duringFailure = await page.evaluate(() => JSON.parse(localStorage.getItem("timehex-timer-reminders") ?? "{}") as Record<string, { lastSeen?: number }>);
     expect(Object.values(duringFailure).some((entry) => entry.lastSeen != null)).toBe(false);

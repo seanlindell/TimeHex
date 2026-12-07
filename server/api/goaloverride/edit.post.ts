@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Goal Overrides",
 		],
 		summary: "Edit a goal override",
-		description: "Replaces the override's values. The affected day's cached record is refreshed (both days when the date changes). On failure, `ResponseObject` holds a user-facing reason.",
+		description: "Replaces the override's values. The affected day's cached record is refreshed (both days when the date changes). On failure, `ResponseObject` holds a user-facing reason.\n\nEditing a goal creates a new version with a new ID, and a day is scored by the version active at the end of that day (in the account's time zone history). `timeGoalId` must be that version: one of the goals `GET /api/goaloverride/goals?date=` lists for that date (for today and later days, the current goals). Any other version is rejected with `Success: false`, as is a date the account's time zone change skipped.",
 		requestBody: {
 			required: true,
 			content: {
@@ -28,10 +28,11 @@ defineRouteMeta({
 							},
 							timeGoalId: {
 								type: "integer",
+								description: "The goal version that scores `date`; see the description",
 							},
 							date: {
 								type: "string",
-								description: "ISO date yyyy-MM-dd",
+								description: "A calendar date, exactly yyyy-MM-dd; a timestamp is rejected",
 							},
 							minimum: {
 								type: [

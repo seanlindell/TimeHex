@@ -180,6 +180,18 @@ export const timeBuckets = pgTable("time_buckets", {
 	index("time_buckets_user_id_idx").on(table.user_id),
 ]);
 
+/**
+ * Entries longer than this many seconds are "long": a timer left running and
+ * banked whole, or a deliberate multi-day entry. They are rare, and a partial
+ * index holds just them, so a read of the entries overlapping a range can
+ * bound every other entry's `end_time` to `(rangeStart, rangeEnd + this)` on
+ * `time_entries_user_id_end_time_idx` (an entry this short that overlaps the
+ * range ends before `rangeEnd + this`) and find the long ones in the small
+ * index. Spelled as a literal in the index predicate and in the queries,
+ * because PostgreSQL proves a partial index usable only against a constant.
+ */
+export const LONG_ENTRY_SECONDS = 86_400;
+
 export const timeEntries = pgTable("time_entries", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
 	time_bucket_id: integer()
@@ -198,6 +210,11 @@ export const timeEntries = pgTable("time_entries", {
 	// foreign keys on its own, so without this each of those is a sequential
 	// scan of every user's entries.
 	index("time_entries_user_id_end_time_idx").on(table.user_id, table.end_time),
+	// The long entries alone (see LONG_ENTRY_SECONDS), so reads of a range
+	// stay bounded on the index above and still find an entry spanning it.
+	index("time_entries_user_id_long_end_time_idx")
+		.on(table.user_id, table.end_time)
+		.where(sql`${table.end_time} - ${table.start_time} > 86400`),
 	// A finished entry always occupies time. Services check this on every write
 	// path, but the check is the backstop: a duration is `end_time -
 	// start_time`, so a reversed row silently subtracts from bucket totals,
@@ -234,8 +251,10 @@ export const timeGoalBuckets = pgTable("time_goal_buckets", {
 		.notNull(),
 }, (table) => [
 	// Loaded per goal by getGoalsWithRelationsByIds on every uncached day, and
-	// joined onto the goal list.
-	index("time_goal_buckets_time_goal_id_idx").on(table.time_goal_id),
+	// joined onto the goal list. Unique: a bucket counts towards a goal once,
+	// and a repeated link summed every entry in that bucket once per link
+	// (migration 0032 removed the old repeats).
+	uniqueIndex("time_goal_buckets_time_goal_id_time_bucket_id_idx").on(table.time_goal_id, table.time_bucket_id),
 ]);
 
 export const timeGoalRanges = pgTable("time_goal_ranges", {
@@ -247,8 +266,10 @@ export const timeGoalRanges = pgTable("time_goal_ranges", {
 	maximum: bigint({ mode: "number" }),
 	time_type: goalTimeTypeEnum().notNull(),
 }, (table) => [
-	// Read by goal on every uncached day and on the goal form.
-	index("time_goal_ranges_time_goal_id_idx").on(table.time_goal_id),
+	// Read by goal on every uncached day and on the goal form. Unique: one
+	// range per day type, since `resolveGoalRange` takes the first match and a
+	// second one made the day's target depend on row order.
+	uniqueIndex("time_goal_ranges_time_goal_id_time_type_idx").on(table.time_goal_id, table.time_type),
 ]);
 
 export const timeGoalPeriods = pgTable("time_goal_periods", {
@@ -282,8 +303,10 @@ export const timeGoalOverrides = pgTable("time_goal_overrides", {
 	reason: varchar({ length: 255 }).notNull(),
 }, (table) => [
 	// Every percentage calculation asks "overrides for these goals on this
-	// date", and the cached-day read joins on the same pair.
-	index("time_goal_overrides_time_goal_id_date_idx").on(table.time_goal_id, table.date),
+	// date", and the cached-day read joins on the same pair. Unique: a second
+	// override for the same day made the cached read return the goal twice
+	// (migration 0032 removed the old repeats).
+	uniqueIndex("time_goal_overrides_time_goal_id_date_idx").on(table.time_goal_id, table.date),
 ]);
 
 // The IANA zone reference table, seeded by migration. Names are unique: they are
@@ -367,6 +390,10 @@ export const emailVerificationTokens = pgTable("email_verification_tokens", {
 	sent_to: varchar({ length: 255 }).notNull(),
 	token: varchar({ length: 255 }).notNull(),
 	expires_at: bigint({ mode: "number" }).notNull(),
+	// Tokens are inserted inactive before calling the mail provider and
+	// activated only after delivery is accepted, so a failed send whose
+	// cleanup delete also fails never leaves a redeemable token behind.
+	active: boolean().notNull().default(true),
 });
 
 export const passwordResetTokens = pgTable("password_reset_tokens", {
@@ -376,6 +403,7 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
 		.notNull(),
 	token: varchar({ length: 255 }).notNull(),
 	expires_at: bigint({ mode: "number" }).notNull(),
+	active: boolean().notNull().default(true),
 });
 
 // Emailed confirmation codes that let OAuth-only accounts (no password to
@@ -387,6 +415,7 @@ export const accountDeletionTokens = pgTable("account_deletion_tokens", {
 		.notNull(),
 	token: varchar({ length: 255 }).notNull(),
 	expires_at: bigint({ mode: "number" }).notNull(),
+	active: boolean().notNull().default(true),
 });
 
 // Storage table for rate-limiter-flexible (RateLimiterPostgres). The library

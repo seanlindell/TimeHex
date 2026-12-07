@@ -84,7 +84,7 @@ struct EntryRow: View {
 
             Spacer(minLength: 8)
 
-            Text(DurationFormatter.compact(seconds: entry.duration))
+            Text(DurationFormatter.compact(seconds: entry.ownedDuration))
                 .font(Theme.Typography.duration)
                 .foregroundStyle(Theme.Colors.secondaryLabel)
         }
@@ -112,14 +112,14 @@ struct EntryRow: View {
         // `.shortened` keeps the user's 12h/24h locale preference.
         var style = Date.FormatStyle(date: .omitted, time: .shortened)
         style.timeZone = timeZone
-        return "\(entry.startDate.formatted(style)) – \(entry.endDate.formatted(style))"
+        return "\(entry.ownedStartDate.formatted(style)) – \(entry.ownedEndDate.formatted(style))"
     }
 
     /// Calendar days between the two ends, in the **account** timezone — an
     /// entry crosses midnight where the *user's* day boundary is, not where the
     /// device's is.
     private var dayOffset: Int {
-        DayBoundary(timeZone: timeZone).dayOffset(from: entry.startDate, to: entry.endDate)
+        DayBoundary(timeZone: timeZone).dayOffset(from: entry.ownedStartDate, to: entry.ownedEndDate)
     }
 }
 

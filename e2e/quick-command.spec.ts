@@ -24,7 +24,7 @@ test("quick entry logs a tagged entry with a preview and Enter @mobile", async (
 	await command.press("Enter");
 	await expect(dialog).toBeHidden();
 	await expect(
-		page.getByText("Entry created", { exact: true }).first(),
+		page.getByText("Entry saved", { exact: true }).first(),
 	).toBeVisible();
 	await nav.open(`/day/${accountNow().minus({ days: 1 }).toISODate()}`);
 	await expect(page.getByText(note, { exact: true })).toBeVisible();
@@ -159,7 +159,7 @@ test("late command responses survive closing and reopening @mobile", async ({
 		release();
 		if (success) {
 			await expect(
-				page.getByText("Entry created", { exact: true }).first(),
+				page.getByText("Entry saved", { exact: true }).first(),
 			).toBeVisible();
 			await expect(dialog).toBeVisible();
 			await expect(command).toBeEnabled();
@@ -187,6 +187,7 @@ test("reopened command reloads timer context after a late success @mobile", asyn
 			json: {
 				IsRunning: running,
 				StartTime: running ? Math.floor(Date.now() / 1000) - 60 : null,
+				ServerTime: Math.floor(Date.now() / 1000),
 			},
 		}),
 	);
@@ -349,6 +350,14 @@ test("an older heatmap answer arriving after a write does not replace the new on
 	api,
 }) => {
 	const bucket = await api.createBucket({ name: `Heat ${uniqueSuffix()}` });
+	// Use a past month so recent entries from other tests sharing this
+	// account cannot win the heatmap cells. It also avoids midnight and DST.
+	const date = "2020-02-15";
+	await page.addInitScript((date) => {
+		const [year, month] = date.split("-");
+		sessionStorage.setItem("monthlyReportCurrentYear", year!);
+		sessionStorage.setItem("monthlyReportCurrentMonth", month!);
+	}, date);
 	// Hold the first heatmap answer, read before the write, until the
 	// refreshed one has landed.
 	let release!: () => void;
@@ -382,7 +391,7 @@ test("an older heatmap answer arriving after a write does not replace the new on
 	const dialog = page.getByRole("dialog", { name: "Quick entry" });
 	const command = dialog.getByRole("combobox", { name: "Command" });
 	await expect(command).toBeEnabled();
-	await command.fill(`${bucket.Code} 20h`);
+	await command.fill(`${bucket.Code} 1h ${date} noon`);
 	await command.press("Enter");
 	await expect(dialog).toBeHidden();
 	const cells = page.getByRole("button", { name: new RegExp(`: ${bucket.Name}$`) });
@@ -631,6 +640,49 @@ test("a refresh brings in a layout saved in another tab when nothing here is uns
 		await expect(bucketTotals).toHaveCount(before + 1);
 	} finally {
 		await api.setWidgets(widgets);
+	}
+});
+
+test("a dashboard refresh recovers when a saved layout's response was lost", async ({ page, nav, api }) => {
+	const bucket = await api.createBucket();
+	const before = await api.getWidgets();
+	const widgetUrl = "**/api/dashboard/widgets";
+	try {
+		await api.setWidgets([]);
+		await nav.open("/dashboard");
+		await page.route(widgetUrl, async (route) => {
+			if (route.request().method() !== "POST") return route.continue();
+			const saved = await route.fetch();
+			expect(await saved.json()).toMatchObject({ Success: true });
+			await route.fulfill({ status: 503, body: "Response lost" });
+		});
+		await page.getByRole("button", { name: "Customize" }).click();
+		await page.getByRole("button", { name: "Add widget" }).click();
+		await page.getByRole("dialog", { name: "Add a widget" }).getByRole("button", { name: "Goal Progress" }).click();
+		await expect(page.getByText("Couldn't save your dashboard", { exact: true })).toBeVisible();
+		await expect.poll(() => api.getWidgets()).toMatchObject([{ widgetType: "day-goal-progress" }]);
+		await page.getByRole("button", { name: "Done" }).click();
+
+		const refreshWithEntry = async () => {
+			const read = page.waitForResponse((response) => response.url().endsWith("/api/dashboard/widgets") && response.request().method() === "GET" && response.ok());
+			await page.keyboard.press("ControlOrMeta+k");
+			const dialog = page.getByRole("dialog", { name: "Quick entry" });
+			const command = dialog.getByRole("combobox", { name: "Command" });
+			await expect(command).toBeEnabled();
+			await command.fill(`${bucket.Code} 30m`);
+			await command.press("Enter");
+			await expect(dialog).toBeHidden();
+			await read;
+		};
+
+		// A successful read confirms the lost response covered the local edit.
+		await refreshWithEntry();
+		await api.setWidgets([{ widgetType: "bucket-totals", config: null }]);
+		await refreshWithEntry();
+		await expect(page.getByRole("heading", { name: "Bucket Totals", level: 2 })).toBeVisible();
+	} finally {
+		await page.unroute(widgetUrl);
+		await api.setWidgets(before);
 	}
 });
 

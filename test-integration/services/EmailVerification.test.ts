@@ -75,6 +75,19 @@ describe("email verification is bound to the address it was sent to", () => {
 		expect(await countRows(sql`SELECT COUNT(*) AS count FROM email_verification_tokens WHERE token = ${token}`)).toBe(0);
 	});
 
+	it("honors a verification link after a settings save trims the same email address", async () => {
+		const user = await createUser({ emailVerified: false });
+		const legacyEmail = ` ${user.email} `;
+		await getDb().update(users).set({ email: legacyEmail }).where(eq(users.id, user.id));
+		const token = await issueToken(user, legacyEmail);
+
+		expect((await changeEmail(user, user.email)).Success).toBe(true);
+		expect((await storedUser(user.id)).email).toBe(user.email);
+
+		expect(await resolve("emailService").completeVerification(token)).toMatchObject({ Success: true });
+		expect((await storedUser(user.id)).email_verified).toBe(true);
+	});
+
 	// The token still exists here, so only the conditional UPDATE's email
 	// predicate stands between it and verifying an address nobody proved.
 	it("refuses a link that is still valid but was sent to an address the account no longer has", async () => {

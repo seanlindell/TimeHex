@@ -69,6 +69,17 @@ export interface IUserRepository {
      */
     lockFirstAccountGate(): Promise<void>;
 
+    /**
+     * Per-account transaction-scoped advisory lock that serializes auth-token
+     * issuance, email-change token invalidation, and account-deletion proof
+     * verification. Must be called inside an open transaction; released on
+     * commit or rollback.
+     *
+     * Lock order relative to other per-account locks:
+     * `day_cache` → `settings` → `flows` → `user_auth_tokens` → token tables → `users`.
+     */
+    lockUserAuthTokens(userId: number): Promise<void>;
+
     getUserById(userId: number): Promise<User | null>;
 
     getUserByEmail(email: string): Promise<User | null>;
@@ -127,7 +138,8 @@ export interface IUserRepository {
      * Mark the account's email verified, but only while it is still `email`
      * (the address a verification link was sent to). One conditional UPDATE,
      * so an email change committed in between makes it match no row. True
-     * when a row was updated.
+     * when a row was updated. Surrounding whitespace is ignored on both sides,
+     * as a settings save ignores it when deciding whether the address changed.
      */
     verifyEmailIfCurrent(userId: number, email: string): Promise<boolean>;
 

@@ -7,11 +7,12 @@ import { createBucket, createEntry, createUser, type TestUser } from "../helpers
  *
  * Two things here are invisible to a mocked repository test. The first is where
  * a range actually stops: only PostgreSQL can settle which rows a given pair of
- * bounds returns, and the whole point of the convention in `EntryRepository` is
- * that consecutive days tile — an entry landing exactly on a boundary is owned
- * by one day, never by both and never by neither. The second is what the driver
- * hands back: `bigint` columns arrive as strings, so an aggregate over one is a
- * string too unless something converts it.
+ * bounds returns. Which day owns an entry is decided by
+ * `services/entryOwnership.ts` from the candidates these reads return, so what
+ * matters here is that the candidates are a superset of every ownership mode
+ * and that the bucket-total reads split them without overlap or gap. The
+ * second is what the driver hands back: `bigint` columns arrive as strings, so
+ * an aggregate over one is a string too unless something converts it.
  */
 
 // One hour, somewhere in the middle of an arbitrary day, as epoch seconds.
@@ -34,61 +35,43 @@ describe("EntryRepository", () => {
 		otherBucketId = await createBucket(otherUser.id);
 	});
 
-	describe("getEntriesWithBucketByEndTimeRange", () => {
-		it("owns an entry ending exactly on the upper bound, and leaves the lower one to the day before", async () => {
-			// `(rangeStart, rangeEnd]`: an entry is owned by the day it finished
-			// in, so one ending at the stroke of midnight belongs to the day that
-			// just closed and not to the one opening. That is what makes two
-			// adjacent days tile the timeline instead of dropping the entry
-			// between them, as `>`/`<` on both sides used to.
-			const onStart = await createEntry(user.id, { bucketId, startTime: DAY_START - HOUR, endTime: DAY_START });
-			const onEnd = await createEntry(user.id, { bucketId, startTime: DAY_END - HOUR, endTime: DAY_END });
-			const inside = await createEntry(user.id, { bucketId, startTime: DAY_START + HOUR, endTime: DAY_START + 2 * HOUR });
+	it("matches exact times within one account and bucket in ascending ID order", async () => {
+		const owner = await createUser();
+		const bucket = await createBucket(owner.id);
+		const secondBucket = await createBucket(owner.id);
+		const interval = { bucketId: bucket, startTime: DAY_START, endTime: DAY_END };
+		const first = await createEntry(owner.id, interval);
+		await createEntry(owner.id, { ...interval, bucketId: secondBucket });
+		await createEntry(owner.id, { ...interval, startTime: DAY_START + 1 });
+		await createEntry(owner.id, { ...interval, endTime: DAY_END - 1 });
+		const second = await createEntry(owner.id, interval);
 
-			const found = await repository.getEntriesWithBucketByEndTimeRange(user.id, DAY_START, DAY_END, 0);
-			const ids = found.map((entry) => entry.id);
+		const match = { user_id: owner.id, time_bucket_id: bucket, start_time: DAY_START, end_time: DAY_END };
+		expect((await repository.getEntriesWithSameTimes(match)).map(({ id }) => id)).toEqual([first, second]);
+		expect(await repository.getEntriesWithSameTimes({ ...match, user_id: otherUser.id })).toEqual([]);
+	});
 
-			expect(ids).toContain(inside);
-			expect(ids).toContain(onEnd);
-			expect(ids).not.toContain(onStart);
+	describe("getEntriesWithBucketOverlappingRange", () => {
+		it("returns what overlaps the range, and nothing that only touches one of its ends", async () => {
+			// `end_time > rangeStart` and `start_time < rangeEnd`. Every
+			// ownership mode files under a range only entries that overlap it:
+			// one ending exactly at its start finished the day before, and one
+			// starting exactly at its end starts the day after.
+			const touchesStart = await createEntry(user.id, { bucketId, startTime: DAY_START - HOUR, endTime: DAY_START });
+			const touchesEnd = await createEntry(user.id, { bucketId, startTime: DAY_END, endTime: DAY_END + HOUR });
+			const crossesStart = await createEntry(user.id, { bucketId, startTime: DAY_START - HOUR, endTime: DAY_START + 1 });
+			const crossesEnd = await createEntry(user.id, { bucketId, startTime: DAY_END - 1, endTime: DAY_END + HOUR });
+			// This is what `split_time` accounting needs: an entry running from
+			// yesterday evening into tomorrow morning still has time inside
+			// today, even though neither of its ends is in range.
+			const spanning = await createEntry(user.id, { bucketId, startTime: DAY_START - 5 * HOUR, endTime: DAY_END + 5 * HOUR });
+			const lastSecond = await createEntry(user.id, { bucketId, startTime: DAY_END - HOUR, endTime: DAY_END - 1 });
 
-			// ...and the following day does not claim it a second time.
-			const nextDay = await repository.getEntriesWithBucketByEndTimeRange(user.id, DAY_END, DAY_END + 24 * HOUR, 0);
-			expect(nextDay.map((entry) => entry.id)).not.toContain(onEnd);
-		});
+			const ids = (await repository.getEntriesWithBucketOverlappingRange(user.id, DAY_START, DAY_END)).map((entry) => entry.id);
 
-		// The reported defect: the upper bound used to be the floored
-		// `endOf("day")`, 23:59:59, compared with a strict `<` — so an entry
-		// ending at exactly 23:59:59 was missing from its own day's summary.
-		it("keeps an entry ending at the last second before midnight", async () => {
-			const lastSecond = await createEntry(user.id, {
-				bucketId,
-				startTime: DAY_END - HOUR,
-				endTime: DAY_END - 1,
-			});
-
-			const found = await repository.getEntriesWithBucketByEndTimeRange(user.id, DAY_START, DAY_END, 0);
-
-			expect(found.map((entry) => entry.id)).toContain(lastSecond);
-		});
-
-		it("filters on duration strictly, so an entry exactly as long as the minimum is dropped", async () => {
-			const exactly = await createEntry(user.id, {
-				bucketId,
-				startTime: DAY_START + 3 * HOUR,
-				endTime: DAY_START + 4 * HOUR,
-			});
-			const longer = await createEntry(user.id, {
-				bucketId,
-				startTime: DAY_START + 5 * HOUR,
-				endTime: DAY_START + 6 * HOUR + 1,
-			});
-
-			const found = await repository.getEntriesWithBucketByEndTimeRange(user.id, DAY_START, DAY_END, HOUR);
-			const ids = found.map((entry) => entry.id);
-
-			expect(ids).not.toContain(exactly);
-			expect(ids).toContain(longer);
+			expect(ids).toEqual(expect.arrayContaining([crossesStart, crossesEnd, spanning, lastSecond]));
+			expect(ids).not.toContain(touchesStart);
+			expect(ids).not.toContain(touchesEnd);
 		});
 
 		it("returns entries in start order, with their bucket joined on", async () => {
@@ -103,7 +86,7 @@ describe("EntryRepository", () => {
 				endTime: DAY_START + 11 * HOUR,
 			});
 
-			const found = await repository.getEntriesWithBucketByEndTimeRange(user.id, DAY_START, DAY_END, 0);
+			const found = await repository.getEntriesWithBucketOverlappingRange(user.id, DAY_START, DAY_END);
 			const positions = [found.findIndex((entry) => entry.id === earlier), found.findIndex((entry) => entry.id === later)];
 
 			expect(positions[0]).toBeGreaterThanOrEqual(0);
@@ -118,71 +101,64 @@ describe("EntryRepository", () => {
 				endTime: DAY_START + 2 * HOUR,
 			});
 
-			const found = await repository.getEntriesWithBucketByEndTimeRange(user.id, DAY_START, DAY_END, 0);
+			const found = await repository.getEntriesWithBucketOverlappingRange(user.id, DAY_START, DAY_END);
 
 			expect(found.map((entry) => entry.id)).not.toContain(theirs);
 		});
 	});
 
-	describe("getEntriesWithBucketStartingBetween", () => {
-		// `[rangeStart, rangeEnd)`: midnight opens a day, so an entry starting on
-		// the stroke of it is that day's. The lower bound used to be a strict `>`,
-		// which left it out of both days.
-		it("owns an entry starting exactly on the lower bound, and leaves the upper one to the next day", async () => {
-			const onStart = await createEntry(user.id, { bucketId, startTime: DAY_START, endTime: DAY_START + HOUR });
-			const onEnd = await createEntry(user.id, { bucketId, startTime: DAY_END, endTime: DAY_END + HOUR });
+	// Review pass 2, finding 4. These rows end more than LONG_ENTRY_SECONDS
+	// after the range (and after the first-ending entry), so only the long-
+	// entry branch of each query, through the partial index, can return them.
+	describe("entries longer than a day", () => {
+		const DAY = 24 * HOUR;
 
-			const found = await repository.getEntriesWithBucketStartingBetween(user.id, DAY_START, DAY_END);
-			const ids = found.map((entry) => entry.id);
+		it("finds an entry spanning the range from far either side, once, in the overlap and crossing reads", async () => {
+			const spanner = await createUser();
+			const spannerBucket = await createBucket(spanner.id);
+			const spanning = await createEntry(spanner.id, { bucketId: spannerBucket, startTime: DAY_START - 3 * DAY, endTime: DAY_END + 3 * DAY });
+			const inside = await createEntry(spanner.id, { bucketId: spannerBucket, startTime: DAY_START + HOUR, endTime: DAY_START + 2 * HOUR });
 
-			expect(ids).toContain(onStart);
-			expect(ids).not.toContain(onEnd);
+			const overlapping = (await repository.getEntriesWithBucketOverlappingRange(spanner.id, DAY_START, DAY_END)).map((entry) => entry.id);
+			const crossing = (await repository.getEntriesWithBucketCrossingRange(spanner.id, DAY_START, DAY_END)).map((entry) => entry.id);
+			const within = await repository.getBucketTotalsWithinRange(spanner.id, DAY_START, DAY_END);
 
-			const nextDay = await repository.getEntriesWithBucketStartingBetween(user.id, DAY_END, DAY_END + 24 * HOUR);
-			expect(nextDay.map((entry) => entry.id)).toContain(onEnd);
+			expect(overlapping).toEqual([spanning, inside]);
+			expect(crossing).toEqual([spanning]);
+			expect(within[0]!.totalDuration).toBe(HOUR);
 		});
-	});
 
-	describe("getEntriesWithBucketOverlappingRange", () => {
-		it("includes an entry that starts before the range and ends after it", async () => {
-			// This is what `split_time` accounting needs: an entry running from
-			// yesterday evening into tomorrow morning still has time inside
-			// today, so today has to see it even though neither of its ends is
-			// in range.
-			const spanning = await createEntry(user.id, {
-				bucketId,
-				startTime: DAY_START - 5 * HOUR,
-				endTime: DAY_END + 5 * HOUR,
-			});
+		it("takes the earliest start from a long entry ending well after the first-ending one", async () => {
+			const early = await createUser();
+			const earlyBucket = await createBucket(early.id);
+			await createEntry(early.id, { bucketId: earlyBucket, startTime: DAY_START, endTime: DAY_START + HOUR });
+			await createEntry(early.id, { bucketId: earlyBucket, startTime: DAY_START - 10 * DAY, endTime: DAY_START + 5 * DAY });
 
-			const overlapping = await repository.getEntriesWithBucketOverlappingRange(user.id, DAY_START, DAY_END);
-			const endingInside = await repository.getEntriesWithBucketEndingBetween(user.id, DAY_START, DAY_END);
-
-			expect(overlapping.map((entry) => entry.id)).toContain(spanning);
-			expect(endingInside.map((entry) => entry.id)).not.toContain(spanning);
+			expect(await repository.getFirstEntryTimes(early.id)).toEqual({ start: DAY_START - 10 * DAY, end: DAY_START + HOUR });
 		});
 	});
 
 	describe("bigint columns", () => {
-		it("returns the earliest end time as a number, not the string the driver produces", async () => {
+		it("returns the earliest start and end times as numbers, not the strings the driver produces", async () => {
 			const scoped = await createUser();
 			const scopedBucket = await createBucket(scoped.id);
-			await createEntry(scoped.id, { bucketId: scopedBucket, startTime: DAY_START, endTime: DAY_START + HOUR });
+			// The earliest start and the earliest end belong to different entries.
+			await createEntry(scoped.id, { bucketId: scopedBucket, startTime: DAY_START, endTime: DAY_START + 3 * HOUR });
 			await createEntry(scoped.id, { bucketId: scopedBucket, startTime: DAY_START + HOUR, endTime: DAY_START + 2 * HOUR });
 
-			const first = await repository.getFirstEntryEndTime(scoped.id);
+			const first = await repository.getFirstEntryTimes(scoped.id);
 
 			// `MIN()` over a bigint arrives as "1700003600". Callers compare it
 			// to an epoch number and bucket it into a day, so the coercion in the
 			// repository is load-bearing.
-			expect(typeof first).toBe("number");
-			expect(first).toBe(DAY_START + HOUR);
+			expect(first).toEqual({ start: DAY_START, end: DAY_START + 2 * HOUR });
+			expect(typeof first!.start).toBe("number");
 		});
 
-		it("has no earliest end time for an account with no entries", async () => {
+		it("has no earliest times for an account with no entries", async () => {
 			const empty = await createUser();
 
-			expect(await repository.getFirstEntryEndTime(empty.id)).toBeNull();
+			expect(await repository.getFirstEntryTimes(empty.id)).toBeNull();
 		});
 
 		it("counts a bucket's entries as a number", async () => {
@@ -200,24 +176,31 @@ describe("EntryRepository", () => {
 		});
 	});
 
-	describe("getBucketTotalsByEndTimeRange", () => {
-		it("sums each bucket's time inside the window", async () => {
+	describe("getBucketTotalsWithinRange and getEntriesWithBucketCrossingRange", () => {
+		it("sums each bucket's entries lying wholly inside the window, and hands back the ones crossing its edges", async () => {
 			const summed = await createUser();
 			const first = await createBucket(summed.id, { code: "AAA" });
 			const second = await createBucket(summed.id, { code: "BBB" });
 
-			await createEntry(summed.id, { bucketId: first, startTime: DAY_START + HOUR, endTime: DAY_START + 3 * HOUR });
+			await createEntry(summed.id, { bucketId: first, startTime: DAY_START, endTime: DAY_START + 2 * HOUR });
 			await createEntry(summed.id, { bucketId: first, startTime: DAY_START + 4 * HOUR, endTime: DAY_START + 5 * HOUR });
-			await createEntry(summed.id, { bucketId: second, startTime: DAY_START + 6 * HOUR, endTime: DAY_START + 7 * HOUR });
-			// Outside the window on the end-time rule, so it must not be counted.
+			await createEntry(summed.id, { bucketId: second, startTime: DAY_END - HOUR, endTime: DAY_END });
+			// Crossing an edge: its share depends on the ownership mode.
+			const crossesStart = await createEntry(summed.id, { bucketId: second, startTime: DAY_START - HOUR, endTime: DAY_START + HOUR });
+			const crossesEnd = await createEntry(summed.id, { bucketId: first, startTime: DAY_END - HOUR, endTime: DAY_END + HOUR });
+			// Touching the window only, so neither read returns them.
+			await createEntry(summed.id, { bucketId: second, startTime: DAY_START - HOUR, endTime: DAY_START });
 			await createEntry(summed.id, { bucketId: second, startTime: DAY_END, endTime: DAY_END + 8 * HOUR });
 
-			const totals = await repository.getBucketTotalsByEndTimeRange(summed.id, DAY_START, DAY_END);
+			const totals = await repository.getBucketTotalsWithinRange(summed.id, DAY_START, DAY_END);
 			const byCode = new Map(totals.map((total) => [total.code, total]));
+			const crossing = await repository.getEntriesWithBucketCrossingRange(summed.id, DAY_START, DAY_END);
 
 			expect(totals).toHaveLength(2);
 			expect(byCode.get("AAA")!.totalDuration).toBe(3 * HOUR);
 			expect(byCode.get("BBB")!.totalDuration).toBe(HOUR);
+			expect(crossing.map((entry) => entry.id)).toEqual([crossesStart, crossesEnd]);
+			expect(crossing[1]!.time_bucket_code).toBe("AAA");
 		});
 
 		it("sums to a number, not the string SUM() over a bigint produces", async () => {
@@ -230,7 +213,7 @@ describe("EntryRepository", () => {
 			const bucket = await createBucket(summed.id, { code: "SUM" });
 			await createEntry(summed.id, { bucketId: bucket, startTime: DAY_START + HOUR, endTime: DAY_START + 2 * HOUR });
 
-			const totals = await repository.getBucketTotalsByEndTimeRange(summed.id, DAY_START, DAY_END);
+			const totals = await repository.getBucketTotalsWithinRange(summed.id, DAY_START, DAY_END);
 
 			expect(typeof totals[0]!.totalDuration).toBe("number");
 		});

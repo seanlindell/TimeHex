@@ -90,6 +90,11 @@ nonisolated struct DayEntry: Decodable, Identifiable, Hashable, Sendable {
     /// timestamps with Luxon and they arrive fractional.
     let startTime: Double
     let endTime: Double
+    /// The part of the entry the day counts under the account's Entry Day
+    /// Ownership setting (clamped to the day under `split_time`). Older
+    /// servers don't send it; it then falls back to the stored time.
+    let ownedStartTime: Double
+    let ownedEndTime: Double
     let description: String?
     let timeBucketId: Int?
     let timeBucketName: String?
@@ -100,6 +105,8 @@ nonisolated struct DayEntry: Decodable, Identifiable, Hashable, Sendable {
         case id
         case startTime = "start_time"
         case endTime = "end_time"
+        case ownedStartTime = "owned_start_time"
+        case ownedEndTime = "owned_end_time"
         case description
         case timeBucketId = "time_bucket_id"
         case timeBucketName = "time_bucket_name"
@@ -107,8 +114,24 @@ nonisolated struct DayEntry: Decodable, Identifiable, Hashable, Sendable {
         case timeBucketColor = "time_bucket_color"
     }
 
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        startTime = try container.decode(Double.self, forKey: .startTime)
+        endTime = try container.decode(Double.self, forKey: .endTime)
+        ownedStartTime = try container.decodeIfPresent(Double.self, forKey: .ownedStartTime) ?? startTime
+        ownedEndTime = try container.decodeIfPresent(Double.self, forKey: .ownedEndTime) ?? endTime
+        description = try container.decodeIfPresent(String.self, forKey: .description)
+        timeBucketId = try container.decodeIfPresent(Int.self, forKey: .timeBucketId)
+        timeBucketName = try container.decodeIfPresent(String.self, forKey: .timeBucketName)
+        timeBucketCode = try container.decodeIfPresent(String.self, forKey: .timeBucketCode)
+        timeBucketColor = try container.decodeIfPresent(String.self, forKey: .timeBucketColor)
+    }
+
+    /// Seconds the day counts: the owned part, so an entry split across two
+    /// days is not totalled in full on both.
     var duration: TimeInterval {
-        endTime - startTime
+        ownedEndTime - ownedStartTime
     }
 }
 

@@ -10,8 +10,11 @@ import { ref, watch, onScopeDispose, type Ref } from "vue";
  * rejecting times that have since passed. Gating the tick on `active` keeps an
  * idle page free of timers, which is the complaint behind #142.
  */
-export function useNowSeconds(active: Ref<boolean>): Ref<number> {
-	const nowSeconds = ref(Math.floor(Date.now() / 1000));
+export function useNowSeconds(
+	active: Ref<boolean>,
+	readSeconds = () => Math.floor(Date.now() / 1000),
+): Ref<number> {
+	const nowSeconds = ref(readSeconds());
 	let timer: ReturnType<typeof setInterval> | null = null;
 
 	function stop() {
@@ -25,12 +28,12 @@ export function useNowSeconds(active: Ref<boolean>): Ref<number> {
 		// Read once up front, so a caller seeding state from this in the same
 		// tick as the dialog opening gets the current instant, not the one from
 		// whenever the tick last ran.
-		nowSeconds.value = Math.floor(Date.now() / 1000);
+		nowSeconds.value = readSeconds();
 
 		if (timer != null) return;
 
 		timer = setInterval(() => {
-			nowSeconds.value = Math.floor(Date.now() / 1000);
+			nowSeconds.value = readSeconds();
 		}, 1000);
 	}
 

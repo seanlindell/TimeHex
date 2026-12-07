@@ -8,7 +8,7 @@ import {
 	RECENT_SIGN_IN_MS,
 	SIGN_IN_CLOCK_SKEW_MS,
 } from "~~/app/utils/server/services/SettingsService";
-import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager, mockEmailVerificationTokenRepository } from "../helpers/mocks";
+import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager, mockEmailVerificationTokenRepository, mockPasswordResetTokenRepository, mockAccountDeletionTokenRepository } from "../helpers/mocks";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
@@ -16,6 +16,8 @@ import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransa
 import type { Settings } from "~~/shared/types/repository/Settings";
 import type { SettingsCredentials, SettingsUser } from "~~/app/utils/server/services/interfaces/ISettingsService";
 import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
+import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
+import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 
 
@@ -24,7 +26,10 @@ describe("SettingsService", () => {
 	let userRepository: IUserRepository;
 	let timezoneRepository: ITimezoneRepository;
 	let transactionManager: ITransactionManager;
+	let dayCacheService: ReturnType<typeof mockDayCacheService>;
 	let emailVerificationTokenRepository: IEmailVerificationTokenRepository;
+	let passwordResetTokenRepository: IPasswordResetTokenRepository;
+	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
 	let service: SettingsService;
 
 	beforeEach(() => {
@@ -35,16 +40,23 @@ describe("SettingsService", () => {
 		timezoneRepository = mockTimezoneRepository();
 		transactionManager = mockTransactionManager();
 		emailVerificationTokenRepository = mockEmailVerificationTokenRepository();
+		dayCacheService = mockDayCacheService(transactionManager);
+		passwordResetTokenRepository = mockPasswordResetTokenRepository();
+		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
 		service = new SettingsService({
-			dayCacheService: mockDayCacheService(),
+			dayCacheService,
 			settingsRepository,
 			userRepository,
 			timezoneRepository,
 			emailVerificationTokenRepository,
-			transactionManager,
+			passwordResetTokenRepository,
+			accountDeletionTokenRepository,
 		});
 		// The stored account: verified, with a password, at the email `input` keeps.
 		vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser());
+		vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ forgotten_timer_hours: 3 }));
+		vi.mocked(timezoneRepository.getTimezoneById).mockImplementation(async id => ({ id, name: "America/Chicago" }));
+		vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
 		// Locked inside the transaction, the settings row is the one stored.
 		vi.mocked(settingsRepository.getSettingsByUserIdForUpdate).mockImplementation((id) => settingsRepository.getSettingsByUserId(id));
 		// Locked inside the transaction, the account is as it was read.
@@ -155,14 +167,14 @@ describe("SettingsService", () => {
 				{ id: 8, username: "x", email: "sean@example.com", email_verified: true, password: null, google_id: null },
 			]);
 
-			const result = await service.updateUserSettings(currentUser, input, noProof);
+			const result = await service.updateUserSettings(currentUser, { ...input, email: "other@example.com" }, noProof);
 
 			expect(result).toEqual({ Success: false, Message: "Email already in use", MarkEmailVerified: false });
 			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
 			expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
 		});
 
-		it("updates settings and profile, keeping email verified when the email is unchanged", async () => {
+		it("writes only the changed username and keeps email verified", async () => {
 			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ timezone_id: 100 }));
 
@@ -175,17 +187,76 @@ describe("SettingsService", () => {
 				Username: "sean2",
 				Email: "sean@example.com",
 			});
-			expect(settingsRepository.updateSettings).toHaveBeenCalledWith(7, {
-				timezone_id: 100,
-				entry_fill_type: "end_time",
-				goal_percentage_calculation_type: "weight_per_goal",
-				day_completion_style: "dot",
-			});
+			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
 			// The address and its verification are left as stored; the flag
 			// for the session is the stored one.
 			expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, { username: "sean2" });
 			// Timezone unchanged → no history row written.
 			expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
+		});
+
+		it("refuses a blank username", async () => {
+			const result = await service.updateUserSettings(currentUser, { ...input, username: "   " }, noProof);
+
+			expect(result.Success).toBe(false);
+			expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+		});
+
+		it("refuses a username longer than the column holds, with a message", async () => {
+			const result = await service.updateUserSettings(currentUser, { ...input, username: "N".repeat(256) }, noProof);
+
+			expect(result.Success).toBe(false);
+			expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+		});
+		it("API-7: rejects invalid settings enums before DB writes", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+			const badFill = await service.updateUserSettings(
+				currentUser,
+				{
+					username: "alice",
+					email: "sean@example.com",
+					timeZoneId: 1,
+					entryFillType: "bogus" as "end_time",
+					percentageCalculationType: "weight_per_goal",
+				},
+				noProof,
+			);
+			expect(badFill.Success).toBe(false);
+
+			const badCalc = await service.updateUserSettings(
+				currentUser,
+				{
+					username: "alice",
+					email: "sean@example.com",
+					timeZoneId: 1,
+					entryFillType: "end_time",
+					percentageCalculationType: "bogus" as "weight_per_goal",
+				},
+				noProof,
+			);
+			expect(badCalc.Success).toBe(false);
+
+			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
+		});
+
+		it.each(["timeZoneId", "entryFillType"] as const)("refuses a full save missing %s", async field => {
+			const result = await service.updateUserSettings(currentUser, { ...input, [field]: undefined }, noProof);
+			expect(result.Success).toBe(false);
+			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
+		});
+
+		it("leaves goal weighting unchanged when an older client omits it from a full save", async () => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({
+				goal_percentage_calculation_type: "weight_per_minute",
+			}));
+			const result = await service.updateUserSettings(currentUser, {
+				...input,
+				entryFillType: "split_time",
+				percentageCalculationType: undefined,
+			}, noProof);
+
+			expect(result.Success).toBe(true);
+			expect(settingsRepository.updateSettings).toHaveBeenCalledExactlyOnceWith(7, { entry_fill_type: "split_time" });
 		});
 
 		it("rejects a day completion style that is not in the list", async () => {
@@ -205,7 +276,7 @@ describe("SettingsService", () => {
 			const result = await service.updateUserSettings(currentUser, { ...input, dayCompletionStyle: undefined }, noProof);
 
 			expect(result.Success).toBe(true);
-			expect(settingsRepository.updateSettings).toHaveBeenCalledWith(7, expect.objectContaining({ day_completion_style: undefined }));
+			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
 		});
 
 		it("marks email unverified when the email changes", async () => {
@@ -226,8 +297,13 @@ describe("SettingsService", () => {
 			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
 			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
 				expect(emailVerificationTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+				expect(passwordResetTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+				expect(accountDeletionTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
 				const value = await work();
 				expect(emailVerificationTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+				// SEC-9 / DAT-2: reset links and deletion codes went to the old address too.
+				expect(passwordResetTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+				expect(accountDeletionTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
 				return value;
 			});
 
@@ -242,6 +318,8 @@ describe("SettingsService", () => {
 			await service.updateUserSettings(currentUser, input, noProof);
 
 			expect(emailVerificationTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+			expect(passwordResetTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+			expect(accountDeletionTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
 		});
 
 		// Hackathon security review S1: an `edit` API key (or a session left
@@ -509,13 +587,14 @@ describe("SettingsService", () => {
 		});
 
 		it("updates the saved timezone and writes a history row when it changes", async () => {
+			const read = vi.spyOn(dayCacheService, "read");
 			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue({ id: 200, name: "America/Chicago" });
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ timezone_id: 100 }));
 
 			const result = await service.updateTimezoneByName(7, "sean", "America/Chicago");
 
 			expect(result).toEqual({ Success: true, Message: "Timezone updated" });
-			expect(transactionManager.run).toHaveBeenCalledTimes(1);
+			expect(read).toHaveBeenCalledWith(7, expect.any(Function));
 			expect(settingsRepository.updateSettings).toHaveBeenCalledWith(7, { timezone_id: 200 });
 			expect(timezoneRepository.createTimezoneHistory).toHaveBeenCalledWith({
 				user_id: 7,
@@ -525,15 +604,17 @@ describe("SettingsService", () => {
 			});
 		});
 
-		it("updates settings without a history row when the timezone is unchanged", async () => {
+		it("keeps settings and cache intact when the timezone is unchanged", async () => {
+			const invalidate = vi.spyOn(dayCacheService, "invalidate");
 			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue({ id: 100, name: "America/New_York" });
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ timezone_id: 100 }));
 
 			const result = await service.updateTimezoneByName(7, "sean", "America/New_York");
 
 			expect(result).toEqual({ Success: true, Message: "Timezone updated" });
-			expect(settingsRepository.updateSettings).toHaveBeenCalledWith(7, { timezone_id: 100 });
+			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
 			expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
+			expect(invalidate).not.toHaveBeenCalled();
 		});
 	});
 });

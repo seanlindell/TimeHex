@@ -26,7 +26,8 @@ export type EntrySearchInput = {
   startTime: number;
   endTime: number;
   minDuration: number;
-  maxDuration: number;
+  /** Inclusive upper duration limit in seconds, or null for no maximum. */
+  maxDuration: number | null;
   bucketIds: number[];
   description: string | null;
   tagIds: number[];
@@ -41,6 +42,8 @@ export type CreateEntryInput = {
   endTime: number;
   description?: string | null;
   newTags: number[];
+  /** Completed time only. Reuses the ID of an exact match. */
+  quickEntry?: boolean;
 };
 
 /** Body for editing an entry. */

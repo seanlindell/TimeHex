@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import isIsoDate from "../utils/isIsoDate";
 
 /**
  * A reusable date-range configuration shared by dashboard widgets.
@@ -74,7 +75,9 @@ function startOfSundayWeek(now: DateTime): DateTime {
 /** Resolves a single bound to a concrete date, relative to `now`. */
 export function resolveDateBound(bound: DateBound, now: DateTime): DateTime {
 	if (bound.kind === "fixed") {
-		return DateTime.fromISO(bound.date);
+		// Fixed bounds are calendar dates, not instants in the device's zone;
+		// parsing in UTC avoids DST/date-line shifts from the host timezone.
+		return DateTime.fromISO(bound.date, { zone: "utc" });
 	}
 	switch (bound.preset) {
 		case "today":
@@ -109,6 +112,45 @@ export function formatDateRange(start: DateTime, end: DateTime): string {
 	return `${startLabel} – ${end.toFormat("LLL d, yyyy")}`;
 }
 
+export type ParseDateRangeOptions = {
+	/**
+	 * When true (for reading already-stored rows), canonicalize legacy
+	 * date-bearing ISO-8601 forms without a timezone/offset (signed six-digit
+	 * years, basic `YYYYMMDD`, partial `YYYY`/`YYYY-MM`/`YYYY-Www`, week dates,
+	 * ordinal dates, and local date-times like `2026-01-01T12:00:00`) into
+	 * `YYYY-MM-DD` when Luxon resolves them to a valid 4-digit calendar date.
+	 * New writes leave this false and require `YYYY-MM-DD`.
+	 */
+	canonicalizeLegacyDates?: boolean;
+};
+
+/**
+ * Date-bearing ISO-8601 forms without a timezone/offset (YMD with optional
+ * month/day, week date with optional weekday, ordinal date, plus an optional
+ * local time component). Every valid match resolves to the same calendar date
+ * in every timezone; time-only strings and zoned timestamps are excluded.
+ */
+const LEGACY_ISO_DATE =
+	/^(?:(?:[+-]\d{6}|\d{4})(?:-?\d{2}(?:-?\d{2})?)?|\d{4}-?W\d{2}(?:-?[1-7])?|\d{4}-?\d{3})(?:[Tt]\d{2}(?::?\d{2}(?::?\d{2}(?:[.,]\d+)?)?)?)?$/;
+
+function describeValue(value: unknown): string {
+	if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value == null) {
+		return String(value);
+	}
+	return Array.isArray(value) ? "array" : typeof value;
+}
+
+function parseFixedDate(value: unknown, canonicalizeLegacy: boolean): string | null {
+	if (isIsoDate(value)) return value;
+	if (!canonicalizeLegacy || typeof value !== "string" || !LEGACY_ISO_DATE.test(value)) {
+		return null;
+	}
+	const parsed = DateTime.fromISO(value, { zone: "utc" });
+	if (!parsed.isValid) return null;
+	const canonical = parsed.toISODate();
+	return isIsoDate(canonical) ? canonical : null;
+}
+
 /**
  * Validates and normalises an unknown value into a `DateRangeConfig`.
  *
@@ -118,33 +160,38 @@ export function formatDateRange(start: DateTime, end: DateTime): string {
  * `WidgetConfigError`, keeping this module free of any dependency on the widget
  * config layer; the caller wraps the error as it sees fit.
  */
-export function parseDateRangeConfig(value: unknown): DateRangeConfig {
-	if (typeof value !== "object" || value === null) {
+export function parseDateRangeConfig(value: unknown, options?: ParseDateRangeOptions): DateRangeConfig {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		throw new Error("Invalid date range: expected an object with start and end bounds");
 	}
+	const canonicalizeLegacy = options?.canonicalizeLegacyDates === true;
 	const { start, end } = value as { start?: unknown; end?: unknown };
-	return { start: parseDateBound(start, "start"), end: parseDateBound(end, "end") };
+	return {
+		start: parseDateBound(start, "start", canonicalizeLegacy),
+		end: parseDateBound(end, "end", canonicalizeLegacy),
+	};
 }
 
-function parseDateBound(value: unknown, which: "start" | "end"): DateBound {
-	if (typeof value !== "object" || value === null) {
+function parseDateBound(value: unknown, which: "start" | "end", canonicalizeLegacy: boolean): DateBound {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		throw new Error(`Invalid date range ${which}: expected a bound object`);
 	}
 	const bound = value as { kind?: unknown; preset?: unknown; date?: unknown };
 
 	if (bound.kind === "preset") {
 		if (!isPreset(bound.preset)) {
-			throw new Error(`Invalid date range ${which}: unknown preset "${String(bound.preset)}"`);
+			throw new Error(`Invalid date range ${which}: unknown preset "${describeValue(bound.preset)}"`);
 		}
 		return { kind: "preset", preset: bound.preset };
 	}
 
 	if (bound.kind === "fixed") {
-		if (typeof bound.date !== "string" || !DateTime.fromISO(bound.date).isValid) {
-			throw new Error(`Invalid date range ${which}: "${String(bound.date)}" is not an ISO date`);
+		const date = parseFixedDate(bound.date, canonicalizeLegacy);
+		if (date === null) {
+			throw new Error(`Invalid date range ${which}: "${describeValue(bound.date)}" is not an ISO date`);
 		}
-		return { kind: "fixed", date: bound.date };
+		return { kind: "fixed", date };
 	}
 
-	throw new Error(`Invalid date range ${which}: unknown kind "${String(bound.kind)}"`);
+	throw new Error(`Invalid date range ${which}: unknown kind "${describeValue(bound.kind)}"`);
 }

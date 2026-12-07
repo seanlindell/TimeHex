@@ -309,9 +309,12 @@ describe("EntryService", () => {
 			const entries = await entryService.getTodayEntries(splitUser.id);
 			const byId = new Map(entries.map((entry) => [entry.Id, entry]));
 
-			// Both are reported as the part of them that falls inside today.
-			expect(byId.get(acrossStartId)?.StartTime).toBe(dayStart);
-			expect(byId.get(acrossEndId)?.EndTime).toBe(nextDayStart);
+			// Both are reported as the part of them that falls inside today,
+			// beside the stored times an edit sends back.
+			expect(byId.get(acrossStartId)?.OwnedStartTime).toBe(dayStart);
+			expect(byId.get(acrossStartId)?.StartTime).toBe(epochAt(yesterday, zone, 23));
+			expect(byId.get(acrossEndId)?.OwnedEndTime).toBe(nextDayStart);
+			expect(byId.get(acrossEndId)?.EndTime).toBe(epochAt(tomorrow, zone, 1));
 		});
 	});
 
@@ -584,7 +587,7 @@ describe("EntryService", () => {
 			expect(await entryRepository.getEntryByIdUnscoped(originalId)).toBeNull();
 			expect(await countRows(sql`SELECT COUNT(*) AS count FROM entry_tags WHERE entry_id = ${originalId}`)).toBe(0);
 
-			const halves = await entryRepository.getEntriesWithBucketByEndTimeRange(user.id, 1_699_000_000, 1_701_000_000, 0);
+			const halves = await entryRepository.getEntriesWithBucketOverlappingRange(user.id, 1_699_000_000, 1_701_000_000);
 
 			expect(halves).toHaveLength(2);
 			expect(halves[0]!.start_time).toBe(1_700_000_000);

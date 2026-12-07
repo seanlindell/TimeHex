@@ -1,9 +1,12 @@
-import authorizeRequest from "~/utils/authorizeRequest";
+import { logServerError } from "~~/shared/server/errorLog";
+import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
+import { takeOAuthSignupTimezone } from "~~/server/utils/oauthSignupTimezone";
 
 const LINK_CONFLICT_MESSAGE = "This sign-in method cannot be linked";
 
 export default defineOAuthGoogleEventHandler({
   async onSuccess(event, { user }) {
+    const timezone = takeOAuthSignupTimezone(event, "google");
     // `sub` is Google's stable identity. Email is used only as a verified
     // fallback for an existing, not-yet-linked account.
     if (typeof user.sub !== "string" || typeof user.email !== "string") {
@@ -20,7 +23,9 @@ export default defineOAuthGoogleEventHandler({
     };
 
     const userService = resolve(event, "userService");
-    const currentLoggedInUser = await authorizeRequest(event).catch(() => null);
+    // Linking requires a browser session, never an API key (SEC-3).
+    const authorized = await authorizeRequestDetailed(event).catch(() => null);
+    const currentLoggedInUser = authorized?.via === "session" ? authorized.user : null;
     // nuxt-auth-utils validates its own OAuth state before invoking onSuccess.
     // Our cookies identify intent, not the provider's independently generated
     // state. Any link artifact must stay on the link path, never sign in.
@@ -65,7 +70,7 @@ export default defineOAuthGoogleEventHandler({
 
     const loginOutcome = await userService.findOrCreateGoogleUser(
       identity,
-      Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timezone,
       signupsEnabledByConfig(),
     );
 
@@ -110,10 +115,11 @@ export default defineOAuthGoogleEventHandler({
   },
 
   async onError(event, error) {
+    takeOAuthSignupTimezone(event, "google");
     deleteCookie(event, "google_link_state", { path: "/" });
     deleteCookie(event, "google_link_user", { path: "/" });
     deleteCookie(event, "google_signin_state", { path: "/" });
-    console.error("Google OAuth error:", error);
+    logServerError("Google OAuth failed", error, event);
     return sendRedirect(event, "/login?error=google_oauth_failed");
   },
 });

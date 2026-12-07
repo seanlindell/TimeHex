@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { BucketService } from "~~/app/utils/server/services/BucketService";
-import { mockBucketRepository, mockEntryRepository, mockFlowRepository, mockGoalRepository, mockTagRepository, mockDayRecordRepository, mockTransactionManager, mockTimezoneService } from "../helpers/mocks";
+import { mockBucketRepository, mockEntryRepository, mockFlowRepository, mockGoalRepository, mockTagRepository, mockDayRecordRepository, mockTransactionManager, mockTimezoneService, mockSettingsRepository } from "../helpers/mocks";
+import { buildEntryWithBucket } from "../helpers/fixtures";
+import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import { DayCacheService } from "~~/app/utils/server/services/DayCacheService";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
@@ -18,6 +20,7 @@ describe("BucketService", () => {
 	let goalRepository: IGoalRepository;
 	let tagRepository: ITagRepository;
 	let dayRecordRepository: IDayRecordRepository;
+	let settingsRepository: ISettingsRepository;
 	let service: BucketService;
 
 	beforeEach(() => {
@@ -27,14 +30,18 @@ describe("BucketService", () => {
 		goalRepository = mockGoalRepository();
 		tagRepository = mockTagRepository();
 		dayRecordRepository = mockDayRecordRepository();
+		settingsRepository = mockSettingsRepository();
 		service = new BucketService({ dayCacheService: new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService: mockTimezoneService() }),
 			bucketRepository,
 			entryRepository,
 			flowRepository,
 			goalRepository,
 			tagRepository,
+			settingsRepository,
 			transactionManager: mockTransactionManager(),
 		});
+		vi.mocked(entryRepository.getBucketTotalsWithinRange).mockResolvedValue([]);
+		vi.mocked(entryRepository.getEntriesWithBucketCrossingRange).mockResolvedValue([]);
 	});
 
 	const repoBucket = (id: number, userId = 7): RepositoryBucket => ({
@@ -48,7 +55,7 @@ describe("BucketService", () => {
 
 	describe("getBucketTotals", () => {
 		it("maps entry-repository totals to view models", async () => {
-			vi.mocked(entryRepository.getBucketTotalsByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getBucketTotalsWithinRange).mockResolvedValue([
 				{ time_bucket_id: 1, name: "Work", code: "W", color: "#f00", totalDuration: 3600 },
 			]);
 
@@ -57,8 +64,35 @@ describe("BucketService", () => {
 			expect(result).toEqual([
 				{ TimeBucketId: 1, Name: "Work", Code: "W", Color: "#f00", TotalDuration: 3600 },
 			]);
-			expect(entryRepository.getBucketTotalsByEndTimeRange).toHaveBeenCalledTimes(1);
-			expect(entryRepository.getBucketTotalsByEndTimeRange).toHaveBeenCalledWith(7, 100, 200);
+			expect(entryRepository.getBucketTotalsWithinRange).toHaveBeenCalledWith(7, 100, 200);
+			expect(entryRepository.getEntriesWithBucketCrossingRange).toHaveBeenCalledWith(7, 100, 200);
+			// Nothing crosses the range's edges, so the setting is not needed.
+			expect(settingsRepository.getSettingsByUserId).not.toHaveBeenCalled();
+		});
+
+		// An entry crossing an edge of the range counts by the account's Entry
+		// Day Ownership setting: 150-250 is 50 seconds inside [100, 200), and
+		// 50-120 is 20 seconds inside it.
+		it.each([
+			["end_time", 3600 + 70, 0],
+			["start_time", 3600, 100],
+			["split_time", 3600 + 20, 50],
+		] as const)("adds the share of entries crossing the range's edges under %s", async (entry_fill_type, work, play) => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue({ id: 1, user_id: 7, timezone_id: 1, entry_fill_type, goal_percentage_calculation_type: "weight_per_goal" });
+			vi.mocked(entryRepository.getBucketTotalsWithinRange).mockResolvedValue([
+				{ time_bucket_id: 1, name: "Work", code: "W", color: "#f00", totalDuration: 3600 },
+			]);
+			vi.mocked(entryRepository.getEntriesWithBucketCrossingRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, start_time: 50, end_time: 120, time_bucket_id: 1, time_bucket_code: "W" }),
+				buildEntryWithBucket({ id: 2, start_time: 150, end_time: 250, time_bucket_id: 2, time_bucket_name: "Play", time_bucket_code: "A", time_bucket_color: "#0f0" }),
+			]);
+
+			const result = await service.getBucketTotals(7, 100, 200);
+
+			expect(result.find((total) => total.TimeBucketId === 1)?.TotalDuration).toBe(work);
+			expect(result.find((total) => total.TimeBucketId === 2)?.TotalDuration ?? 0).toBe(play);
+			// Ordered by code, as the SQL orders the rest.
+			if (play > 0) expect(result.map((total) => total.Code)).toEqual(["A", "W"]);
 		});
 	});
 

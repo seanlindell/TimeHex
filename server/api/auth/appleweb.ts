@@ -1,20 +1,57 @@
-// Web Sign in with Apple. No method suffix on this file because the same URL
-// serves two requests: the initial same-site GET (redirects to Apple) and
-// Apple's cross-site form_post callback (a POST with the authorization code).
-// nuxt-auth-utils exchanges the code, verifies the id_token against Apple's
-// JWKS (audience = the Services ID in NUXT_OAUTH_APPLE_CLIENT_ID), and calls
-// onSuccess. Requires NUXT_OAUTH_APPLE_TEAM_ID / KEY_ID / PRIVATE_KEY /
-// CLIENT_ID / REDIRECT_URL.
-export default defineOAuthAppleEventHandler({
-	async onSuccess(event, { user, payload }) {
+import type { H3Event } from "h3";
+import type {
+	AppleWebFlow,
+	AppleWebTokenPayload,
+} from "~~/app/utils/server/services/interfaces/IAppleAuthService";
+import { logServerError } from "~~/shared/server/errorLog";
+import {
+	APPLE_FLOW_COOKIE,
+	APPLE_FLOW_COOKIE_OPTIONS,
+	APPLE_LINK_FINISH_PATH,
+	APPLE_LINK_PENDING_COOKIE,
+	APPLE_LINK_PENDING_COOKIE_OPTIONS,
+	APPLE_LINK_PENDING_MAX_AGE_SECONDS,
+	getAppleSigningSecret,
+	resolveAppleWebConfig,
+} from "~~/server/utils/appleLinkCookies";
+
+// Web Sign in with Apple callback (`POST /api/auth/appleweb`).
+// Both start routes (`/api/auth/applestart` and `/api/auth/applelink`) mint a
+// single short-lived signed `apple_oauth_flow` cookie holding the random OAuth
+// `state`, intent (`signin` + optional timezone, or `link` + userId + session
+// binding key) and redirect directly to Apple.
+//
+// Only the newest attempt in a browser can finish: a new start replaces
+// `apple_oauth_flow`, and an older callback whose `state` does not match fails
+// cleanly without clearing the newer cookie. On a matching `state`, the handler
+// clears `apple_oauth_flow`, intercepts cancellations/errors cleanly, exchanges
+// `code` directly with Apple, verifies `id_token` against Apple's JWKS, and
+// either signs the user in (for `signin` intent) or hands off via a two-minute
+// SameSite=Lax `apple_link_pending` cookie to `/api/auth/applelinkfinish?state=...`
+// (for `link` intent).
+
+function asFormObject(raw: unknown): Record<string, unknown> | null {
+	return typeof raw === "object" && raw !== null && !Array.isArray(raw)
+		? (raw as Record<string, unknown>)
+		: null;
+}
+
+export const appleOAuthHandlers = {
+	async onSuccess(
+		event: H3Event,
+		{ flow, user, payload }: {
+			flow: AppleWebFlow;
+			user?: unknown;
+			payload: AppleWebTokenPayload;
+		},
+	) {
 		// payload holds the verified id_token claims; `user` is Apple's
 		// first-authorization-only form field with the chosen name.
 		if (typeof payload.sub !== "string" || payload.sub.length === 0) {
 			return sendRedirect(event, "/login?error=apple_oauth_failed");
 		}
 
-		// nuxt-auth-utils types these claims as booleans, but Apple sends
-		// booleans or the strings "true"/"false" depending on the flow.
+		// nuxt-auth-utils / Apple may encode these claims as booleans or "true"/"false".
 		const truthyClaim = (value: unknown) => value === true || value === "true";
 		const identity = {
 			AppleUserId: payload.sub,
@@ -25,42 +62,36 @@ export default defineOAuthAppleEventHandler({
 
 		const userService = resolve(event, "userService");
 		const appleAuthService = resolve(event, "appleAuthService");
+		const signingSecret = getAppleSigningSecret(event);
 
-		// Link flow: /api/auth/applelink stashed a short-lived SameSite=None
-		// cookie carrying the user id, because the Lax session cookie is not
-		// sent on Apple's cross-site form_post.
-		const linkToken = getCookie(event, "apple_link");
-		if (linkToken) {
-			// Must match the path the cookie was set with or it won't clear.
-			deleteCookie(event, "apple_link", { path: "/api/auth/appleweb" });
-
-			const linkUserId = await appleAuthService.verifyLinkToken(linkToken);
-			if (linkUserId == null) {
-				return sendRedirect(event, "/settings?autherror=Apple link attempt expired, please try again");
-			}
-
-			// /api/auth/applelink gated this when the flow began, but the link
-			// token is good for ten minutes and a suspension can land inside
-			// that window. Unlike Google's callback there is no
-			// `authorizeRequest` here to catch it — Apple's form_post is
-			// cross-site, so the session cookie isn't sent — so recheck by id.
-			// A redirect rather than the usual 403: the browser is arriving
-			// from Apple, and every other failure on this path answers the
-			// same way.
-			if (await userService.getActiveSuspension(linkUserId) !== null) {
+		// Link flow: never links directly on Apple's cross-site form_post (where
+		// the SameSite=Lax session cookie is absent). Rechecks suspension by id
+		// and hands the verified identity + attempt state + initiating session
+		// binding to the same-site finish route.
+		if (flow.Intent === "link") {
+			if (await userService.getActiveSuspension(flow.UserId) !== null) {
 				return sendRedirect(event, "/settings?autherror=This account is suspended");
 			}
 
-			const linkOutcome = await userService.tryLinkAppleAccount(linkUserId, identity);
-			if (linkOutcome === "conflict") {
-				return sendRedirect(event, "/settings?autherror=This sign-in method cannot be linked");
+			const pendingToken = await appleAuthService.createPendingLinkToken(
+				flow.UserId,
+				identity,
+				flow.State,
+				flow.SessionKey,
+				signingSecret,
+			);
+			if (pendingToken == null) {
+				return sendRedirect(event, "/settings?autherror=Apple link attempt expired, please try again");
 			}
+			setCookie(event, APPLE_LINK_PENDING_COOKIE, pendingToken, {
+				...APPLE_LINK_PENDING_COOKIE_OPTIONS,
+				maxAge: APPLE_LINK_PENDING_MAX_AGE_SECONDS,
+			});
 
-			return sendRedirect(event, "/settings");
+			return sendRedirect(event, `${APPLE_LINK_FINISH_PATH}?state=${encodeURIComponent(flow.State)}`);
 		}
 
-		// Login or signup. Apple sends the name only on first authorization, as
-		// a JSON string in the `user` form field.
+		// Sign-in / sign-up: reached only with verified `signin` intent.
 		let fullName: string | undefined;
 		try {
 			const parsedUser = typeof user === "string" ? JSON.parse(user) : user;
@@ -74,7 +105,7 @@ export default defineOAuthAppleEventHandler({
 		const loginOutcome = await userService.findOrCreateAppleUser(
 			identity,
 			fullName,
-			Intl.DateTimeFormat().resolvedOptions().timeZone,
+			flow.Timezone ?? undefined,
 			signupsEnabledByConfig(),
 		);
 
@@ -122,8 +153,70 @@ export default defineOAuthAppleEventHandler({
 		return sendRedirect(event, "/dashboard");
 	},
 
-	async onError(event, error) {
-		console.error("Apple OAuth error:", error);
+	async onError(event: H3Event, error: unknown) {
+		deleteCookie(event, APPLE_FLOW_COOKIE, APPLE_FLOW_COOKIE_OPTIONS);
+		logServerError("Apple OAuth failed", error, event);
 		return sendRedirect(event, "/login?error=apple_oauth_failed");
 	},
+};
+
+export default defineEventHandler(async (event) => {
+	const method = (event.method ?? "GET").toUpperCase();
+	if (method !== "POST") {
+		return sendRedirect(event, "/login?error=apple_oauth_failed");
+	}
+
+	// Reject unsupported content types before inspecting the body (H3's
+	// readBody returns a string for text/plain) and without clearing the
+	// active attempt's cookie.
+	const contentType = getRequestHeader(event, "content-type") ?? "";
+	if (contentType !== "application/x-www-form-urlencoded") {
+		return sendRedirect(event, "/login?error=apple_oauth_failed");
+	}
+
+	const body = asFormObject(await readBody(event).catch(() => null));
+	const submittedState = typeof body?.state === "string" ? body.state : "";
+	const flowToken = getCookie(event, APPLE_FLOW_COOKIE);
+
+	if (!flowToken || submittedState.length === 0) {
+		return sendRedirect(event, "/login?error=apple_oauth_failed");
+	}
+
+	const appleAuthService = resolve(event, "appleAuthService");
+	const signingSecret = getAppleSigningSecret(event);
+	const flow = await appleAuthService.verifyFlowToken(flowToken, submittedState, signingSecret);
+
+	// Stale or foreign callback (from an older attempt replaced by a newer
+	// start, or an expired/tampered cookie): refuse without deleting the
+	// current cookie so a newer attempt stays intact.
+	if (flow == null) {
+		return sendRedirect(event, "/login?error=apple_oauth_failed");
+	}
+
+	// Consume the flow cookie now that this callback owns the matching state.
+	deleteCookie(event, APPLE_FLOW_COOKIE, APPLE_FLOW_COOKIE_OPTIONS);
+
+	const hasCode = typeof body?.code === "string" && body.code.length > 0;
+	const hasError = body != null && Object.prototype.hasOwnProperty.call(body, "error") && Boolean(body.error);
+	if (hasError || !hasCode) {
+		return sendRedirect(
+			event,
+			flow.Intent === "link" ? "/settings?autherror=Apple link attempt cancelled" : "/login?error=apple_oauth_failed",
+		);
+	}
+
+	const appleConfig = isAppleWebOAuthConfigured() ? resolveAppleWebConfig(event) : null;
+	if (appleConfig == null) {
+		return sendRedirect(
+			event,
+			flow.Intent === "link" ? "/settings?autherror=Apple sign-in is not configured" : "/login?error=apple_oauth_failed",
+		);
+	}
+
+	try {
+		const payload = await appleAuthService.exchangeWebAuthorizationCode(body!.code as string, appleConfig);
+		return await appleOAuthHandlers.onSuccess(event, { flow, user: body?.user, payload });
+	} catch (error) {
+		return await appleOAuthHandlers.onError(event, error);
+	}
 });

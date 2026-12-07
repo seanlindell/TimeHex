@@ -1,14 +1,14 @@
 import { DateTime } from "luxon";
 import type { QuickIntent } from "./types";
 
-export function describeIntent(intent: QuickIntent, zone: string): string {
+export function describeIntent(intent: QuickIntent, zone: string, now: number): string {
 	if (intent.Kind === "navigate") return `Go to ${intent.Label}`;
 	if (intent.Kind === "stop") {
 		const started = DateTime.fromSeconds(intent.ExpectedStartTime, {
 			zone,
 			locale: "en",
 		});
-		const today = DateTime.now().setZone(zone).hasSame(started, "day");
+		const today = DateTime.fromSeconds(now, { zone }).hasSame(started, "day");
 		return `Stop the timer started ${started.toFormat(today ? "HH:mm" : "ccc d LLL HH:mm")} and save it as an entry.`;
 	}
 	const bucket = `${intent.BucketCode} (${intent.BucketName})`;
@@ -31,7 +31,10 @@ export function describeIntent(intent: QuickIntent, zone: string): string {
 		const crossesDay = start.toISODate() !== end.toISODate();
 		preview = `Log ${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m${seconds} to ${bucket} · ${start.toFormat("ccc d LLL yyyy HH:mm ZZ")}–${end.toFormat(crossesDay ? "ccc d LLL yyyy HH:mm ZZ" : "HH:mm ZZ")} ${zone}${crossesDay ? " (crosses midnight)" : ""}`;
 	} else if (intent.Kind === "switch") {
-		preview = `Switch to ${bucket}${intent.SplitTimeAgo ? ` · ${intent.SplitTimeAgo / 60}m ago` : " · now"}. Save the previous timer; replace its tags for the continuing timer.`;
+		const minutes = Math.floor(intent.SplitTimeAgo / 60);
+		const seconds = intent.SplitTimeAgo % 60;
+		const elapsed = [minutes ? `${minutes}m` : "", seconds ? `${seconds}s` : ""].filter(Boolean).join(" ");
+		preview = `Switch to ${bucket} · ${elapsed ? `${elapsed} ago` : "now"}. Save the previous timer; replace its tags for the continuing timer.`;
 	} else preview = `Start tracking ${bucket} · now`;
 	return suffix ? `${preview} · ${suffix}` : preview;
 }

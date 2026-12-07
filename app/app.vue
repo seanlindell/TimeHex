@@ -29,6 +29,7 @@ useEventListener("keydown", (event: KeyboardEvent) => {
 		return;
 	const target = event.target;
 	if (
+		!open.value &&
 		target instanceof HTMLElement &&
 		(target.isContentEditable || target.closest("input, textarea, select"))
 	)

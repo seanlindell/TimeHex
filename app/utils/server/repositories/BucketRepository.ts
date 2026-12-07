@@ -106,6 +106,16 @@ export class BucketRepository implements IBucketRepository {
         return buckets.length > 0 ? buckets[0]! : null;
     }
 
+    async getActiveBucketByCode(userId: number, code: string): Promise<Bucket | null> {
+        const [bucket] = await getDb()
+            .select()
+            .from(timeBuckets)
+            .where(and(eq(timeBuckets.user_id, userId), eq(timeBuckets.code, code), eq(timeBuckets.deleted, false)))
+            .limit(1);
+
+        return bucket ?? null;
+    }
+
     async updateBucket(bucketId: number, fields: Pick<Bucket, "name" | "code" | "color">): Promise<boolean> {
         await getDb()
             .update(timeBuckets)

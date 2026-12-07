@@ -1,5 +1,5 @@
 import type { WidgetType } from "./catalog";
-import { parseDateRangeConfig, type DateRangeConfig } from "./dateRange";
+import { parseDateRangeConfig, type DateRangeConfig, type ParseDateRangeOptions } from "./dateRange";
 
 /**
  * Per-instance widget configuration. Stored in the `dashboard_widgets.config`
@@ -39,11 +39,26 @@ const CONFIG_WIDGET_TYPES = new Set<WidgetType>([
 	"goal-completion-today",
 ]);
 
+/** Upper bound for `bucket-totals` `monthsAgo` (100 years), keeping month math in valid calendar years. */
+export const MAX_MONTHS_AGO = 1200;
+
 /** Thrown when a config-bearing widget is given a malformed config. */
 export class WidgetConfigError extends Error {}
 
-function isNonNegativeInteger(value: unknown): value is number {
-	return typeof value === "number" && Number.isInteger(value) && value >= 0;
+function describeValue(value: unknown): string {
+	if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value == null) {
+		return String(value);
+	}
+	return Array.isArray(value) ? "array" : typeof value;
+}
+
+function isValidMonthsAgo(value: unknown): value is number {
+	return (
+		typeof value === "number" &&
+		Number.isSafeInteger(value) &&
+		value >= 0 &&
+		value <= MAX_MONTHS_AGO
+	);
 }
 
 /**
@@ -61,10 +76,11 @@ function isNonNegativeInteger(value: unknown): value is number {
 export function normalizeWidgetConfig(
 	widgetType: WidgetType,
 	config: unknown,
+	options?: ParseDateRangeOptions,
 ): DashboardWidgetConfig | null {
 	if (!CONFIG_WIDGET_TYPES.has(widgetType) || config == null) return null;
 
-	if (typeof config !== "object") {
+	if (typeof config !== "object" || Array.isArray(config)) {
 		throw new WidgetConfigError(
 			`Invalid config for widget "${widgetType}": expected an object`,
 		);
@@ -76,7 +92,7 @@ export function normalizeWidgetConfig(
 		try {
 			return {
 				type: "hourly-heatmap",
-				dateRange: parseDateRangeConfig(rawRange),
+				dateRange: parseDateRangeConfig(rawRange, options),
 			};
 		} catch (error) {
 			throw new WidgetConfigError(
@@ -89,7 +105,7 @@ export function normalizeWidgetConfig(
 		const span = (config as { xAxisSpan?: unknown }).xAxisSpan;
 		if (span !== "full-day" && span !== "day-so-far") {
 			throw new WidgetConfigError(
-				`Invalid xAxisSpan for widget "${widgetType}": ${String(span)}`,
+				`Invalid xAxisSpan for widget "${widgetType}": ${describeValue(span)}`,
 			);
 		}
 		return { type: "goal-completion-today", xAxisSpan: span };
@@ -97,9 +113,9 @@ export function normalizeWidgetConfig(
 
 	// bucket-totals
 	const monthsAgo = (config as { monthsAgo?: unknown }).monthsAgo;
-	if (!isNonNegativeInteger(monthsAgo)) {
+	if (!isValidMonthsAgo(monthsAgo)) {
 		throw new WidgetConfigError(
-			`Invalid monthsAgo for widget "${widgetType}": ${String(monthsAgo)}`,
+			`Invalid monthsAgo for widget "${widgetType}": ${describeValue(monthsAgo)} (expected an integer from 0 to ${MAX_MONTHS_AGO})`,
 		);
 	}
 

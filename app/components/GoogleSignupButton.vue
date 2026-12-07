@@ -1,10 +1,10 @@
 <template>
     <div>
         <div v-if="isDark">
-            <DarkGoogleSignupButton :button-text="buttonText" :link-url="linkUrl" @click="emit('click')" />
+            <DarkGoogleSignupButton :button-text="buttonText" :link-url="linkUrl === undefined ? signupUrl : linkUrl" @click="emit('click')" />
         </div>
         <div v-else>
-            <LightGoogleSignupButton :button-text="buttonText" :link-url="linkUrl" @click="emit('click')" />
+            <LightGoogleSignupButton :button-text="buttonText" :link-url="linkUrl === undefined ? signupUrl : linkUrl" @click="emit('click')" />
         </div>
     </div>
 </template>
@@ -19,6 +19,7 @@ withDefaults(defineProps<{
 });
 
 const emit = defineEmits<{ click: [] }>();
+const signupUrl = useSignupTimezoneUrl("/api/auth/googlestart");
 
 const colorMode = useColorMode()
 

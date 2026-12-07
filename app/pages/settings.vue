@@ -216,6 +216,7 @@
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 import type { Timezone } from "~~/shared/types/service/Timezone";
+import { canonicalTimezoneName } from "~~/shared/utils/timezoneNames";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { ApiKeyView } from "~~/shared/types/view/ApiKeyView";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
@@ -247,6 +248,7 @@ const emailVerified = ref(false);
 const emailVerificationSent = ref(false);
 const saveError = ref<string | null>(null);
 const originalEmail = ref("");
+const originalSettings = shallowRef<SettingsView>();
 const passwordResetSent = ref(false);
 const passwordResetMessage = ref("");
 
@@ -348,18 +350,21 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	const initial = originalSettings.value;
+	if (!initial) return;
+	const { username, email, timezoneId, entryOwnership, dayCompletionStyle, forgottenTimerHours, currentPassword } = event.data;
 	const response = await run(
 		() => $fetch<IActionResult<null>>(`/api/user/settings`, {
 			method: "POST",
 			body: {
-				username: event.data.username,
-				email: event.data.email,
-				timeZoneId: event.data.timezoneId,
-				entryFillType: event.data.entryOwnership,
-				dayCompletionStyle: event.data.dayCompletionStyle,
-				// Only an email change needs it; not sent otherwise.
-				currentPassword: emailChanged.value ? event.data.currentPassword : undefined,
-				forgottenTimerHours: event.data.forgottenTimerHours,
+				partial: true,
+				username: username !== initial.Username ? username : undefined,
+				email: emailChanged.value ? email : undefined,
+				timeZoneId: timezoneId !== initial.TimezoneId ? timezoneId : undefined,
+				entryFillType: entryOwnership !== initial.EntryFillType ? entryOwnership : undefined,
+				dayCompletionStyle: dayCompletionStyle !== initial.DayCompletionStyle ? dayCompletionStyle : undefined,
+				forgottenTimerHours: forgottenTimerHours !== initial.ForgottenTimerHours ? forgottenTimerHours : undefined,
+				currentPassword: emailChanged.value ? currentPassword : undefined,
 			},
 		}),
 		{ pending: submitting, errorTitle: "Couldn't save settings" }
@@ -400,7 +405,15 @@ const entryBelongingOptions =
 
 onMounted(() => run(async () => {
 	const currentUserSettings = await $fetch<SettingsView>(`/api/user/settings`);
-	timeZoneOptions.value = await $fetch<Timezone[]>(`/api/utilities/timezones`);
+	const zones = await $fetch<Timezone[]>(`/api/utilities/timezones`);
+	const currentZone = zones.find((zone) => zone.Id === currentUserSettings.TimezoneId);
+	const canonicalCurrent = currentZone && canonicalTimezoneName(currentZone.Name);
+	const zoneNames = new Set(zones.map((zone) => zone.Name));
+	timeZoneOptions.value = zones.filter((zone) => {
+		if (zone.Id === currentUserSettings.TimezoneId) return true;
+		const canonical = canonicalTimezoneName(zone.Name);
+		return canonical !== canonicalCurrent && (canonical === zone.Name || !zoneNames.has(canonical));
+	});
 	const loginMethodsResponse = await $fetch<LoginMethodsView>(`/api/auth/methods`);
 
 	loginMethods.google = loginMethodsResponse.Google;
@@ -410,6 +423,7 @@ onMounted(() => run(async () => {
 	formState.username = currentUserSettings.Username;
 	formState.email = currentUserSettings.Email;
 	originalEmail.value = currentUserSettings.Email;
+	originalSettings.value = currentUserSettings;
 
 	formState.timezoneId = currentUserSettings.TimezoneId;
 	formState.entryOwnership = currentUserSettings.EntryFillType;

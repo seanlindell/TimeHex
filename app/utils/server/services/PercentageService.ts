@@ -1,9 +1,10 @@
+import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { DateTime } from "luxon";
 import type { IPercentageService, WatchDayPercentage, CalculatedDayPercentage } from "./interfaces/IPercentageService";
 import type { GoalCompletionPointView } from "~~/shared/types/view/GoalCompletionPointView";
 import type { IGoalService } from "./interfaces/IGoalService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
-import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
+import type { IEntryRepository, EntryWithBucket } from "../repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
 import type { GoalOverride } from "~~/shared/types/repository/GoalOverride";
@@ -11,6 +12,8 @@ import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interfac
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
+import { entryFillTypeOf, ownedEntries } from "./entryOwnership";
+import type { Settings } from "~~/shared/types/repository/Settings";
 
 interface PercentageServiceDependencies {
   goalService: IGoalService;
@@ -18,6 +21,7 @@ interface PercentageServiceDependencies {
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
   goalOverrideRepository: IGoalOverrideRepository;
+  transactionManager: ITransactionManager;
 }
 
 export class PercentageService implements IPercentageService {
@@ -27,19 +31,38 @@ export class PercentageService implements IPercentageService {
     private entryRepository: IEntryRepository;
     private flowRepository: IFlowRepository;
     private goalOverrideRepository: IGoalOverrideRepository;
+    private transactionManager: ITransactionManager;
 
-    constructor({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository }: PercentageServiceDependencies) {
+    constructor({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository, transactionManager }: PercentageServiceDependencies) {
         this.goalService = goalService;
         this.settingsRepository = settingsRepository;
         this.entryRepository = entryRepository;
         this.flowRepository = flowRepository;
         this.goalOverrideRepository = goalOverrideRepository;
+        this.transactionManager = transactionManager;
     }
 
     /** One-off overrides for the given goals on the given day, keyed by goal id. */
     private async getOverridesByGoalId(goalIds: number[], date: DateTime): Promise<Map<number, GoalOverride>> {
         const overrides = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate(goalIds, date.toISODate() ?? "");
         return new Map(overrides.map((override) => [override.time_goal_id, override]));
+    }
+
+    /**
+     * The entries a day owns under the account's "Entry Day Ownership"
+     * setting, each cut to the day under split_time (`entryOwnership.ts`).
+     */
+    private async getOwnedEntries(
+        userId: number,
+        settings: Settings | null,
+        dayStart: number,
+        nextDayStart: number,
+    ): Promise<EntryWithBucket[]> {
+        return ownedEntries(
+            await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
+            { start: dayStart, end: nextDayStart },
+            entryFillTypeOf(settings),
+        );
     }
 
     async calculateDayPercentage(userId: number, date: DateTime): Promise<number> {
@@ -62,7 +85,8 @@ export class PercentageService implements IPercentageService {
         nextDayStart: number,
         markIncompleteAsFail: boolean,
     ): Promise<CalculatedDayPercentage> {
-        const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, nextDayStart, 0);
+        const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
+        const entries = await this.getOwnedEntries(userId, userSettings, dayStart, nextDayStart);
 
         const dayOfWeek = date.weekday;
 
@@ -125,7 +149,6 @@ export class PercentageService implements IPercentageService {
             });
         }
 
-        const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
         const calculationType = userSettings?.goal_percentage_calculation_type;
 
         if (calculationType === "weight_per_goal" || (calculationType === "weight_per_minute" && !goalStatuses.some(goal => (goal.min ?? 0) * goal.weight > 0))) {
@@ -204,11 +227,20 @@ export class PercentageService implements IPercentageService {
     }
 
     async getTodayGoalCompletionSeries(userId: number): Promise<GoalCompletionPointView[]> {
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-        const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
-        const date = DateTime.now().setZone(finalTimeZone);
+        const { finalTimeZone, date, dayStart, nextDayStart, entries, timeGoalData, userSettings, currentFlow, overridesByGoalId } =
+            await this.transactionManager.runReadOnlySnapshot(async () => {
+                const userTimezone = await this.settingsRepository.getUserTimezone(userId);
+                const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
+                const date = DateTime.now().setZone(finalTimeZone);
+                const { dayStart, nextDayStart } = singleDayTimeStamps(date, finalTimeZone);
+                const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
+                const entries = await this.getOwnedEntries(userId, userSettings, dayStart, nextDayStart);
+                const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
+                const currentFlow = await this.flowRepository.getCurrentFlow(userId);
+                const overridesByGoalId = await this.getOverridesByGoalId(timeGoalData.map((goal) => goal.id), date);
 
-        const { dayStart, nextDayStart } = singleDayTimeStamps(date, finalTimeZone);
+                return { finalTimeZone, date, dayStart, nextDayStart, entries, timeGoalData, userSettings, currentFlow, overridesByGoalId };
+            });
 
         // Sample once per minute from the start of the day up to "now". Because the
         // per-minute spacing is uniform, the chart's index-based x-axis reads as a
@@ -218,16 +250,12 @@ export class PercentageService implements IPercentageService {
         const nowSec = Math.floor(date.toSeconds());
         const endSec = Math.min(nowSec, nextDayStart);
 
-        const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, nextDayStart, 0);
-        const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
-        const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
         const calculationType = userSettings?.goal_percentage_calculation_type ?? null;
 
         // Count the currently running flow as a still-growing entry that ends "now",
         // so the line keeps climbing through the active session (matching the Goal
         // Progress widget, which also folds the live flow into today's totals).
         const sourceEntries: { time_bucket_id: number | null; start_time: number; end_time: number }[] = [...entries];
-        const currentFlow = await this.flowRepository.getCurrentFlow(userId);
         if (currentFlow != null) {
             sourceEntries.push({
                 time_bucket_id: currentFlow.time_bucket_id,
@@ -237,7 +265,6 @@ export class PercentageService implements IPercentageService {
         }
 
         const dayOfWeek = date.weekday;
-        const overridesByGoalId = await this.getOverridesByGoalId(timeGoalData.map((goal) => goal.id), date);
 
         // Resolve each goal once: today's min/max range (or its one-off override),
         // its weight, and the entries whose bucket feeds it. The accumulated

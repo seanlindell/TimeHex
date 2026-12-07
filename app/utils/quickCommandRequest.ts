@@ -22,7 +22,7 @@ export function quickCommandRequest(
 	if (intent.Kind === "log")
 		return {
 			path: "/api/entry/create",
-			body: { ...body, startTime: intent.StartTime, endTime: intent.EndTime },
+			body: { ...body, startTime: intent.StartTime, endTime: intent.EndTime, quickEntry: true },
 		};
 	if (intent.Kind === "switch")
 		return {

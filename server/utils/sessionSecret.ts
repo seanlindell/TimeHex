@@ -90,6 +90,22 @@ export function sessionSecretsToCheck(
   return secrets;
 }
 
+/**
+ * Resolves the effective session signing secret that nuxt-auth-utils uses:
+ * `env[${envPrefix || "NUXT_"}SESSION_PASSWORD]` whenever set (even empty),
+ * falling back to `runtimeSessionPassword` only when unset. Returns null when
+ * empty or not a string.
+ */
+export function resolveEffectiveSessionSecret(
+  env: Record<string, string | undefined>,
+  envPrefix: string | undefined,
+  runtimeSessionPassword: unknown,
+): string | null {
+  const sessionKey = `${envPrefix || "NUXT_"}SESSION_PASSWORD`;
+  const value = env[sessionKey] !== undefined ? env[sessionKey] : runtimeSessionPassword;
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
 /** The whole message an operator sees, naming the variable and the fix. */
 export function sessionSecretMessage(problem: string, name = "NUXT_SESSION_PASSWORD"): string {
   return `${name} ${problem}. It seals every session cookie, so anyone who can guess it `

@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppleAuthService } from "~~/app/utils/server/services/AppleAuthService";
 
 // The three endpoints that authenticate with `requireUserSession` directly
 // rather than through `authorizeRequest` — session-only by design, so the
@@ -15,8 +16,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const requireUserSession = vi.fn();
 const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const setCookie = vi.fn();
+const deleteCookie = vi.fn();
 const readBody = vi.fn();
 const isGoogleOAuthConfigured = vi.fn(() => true);
+const isAppleWebOAuthConfigured = vi.fn(() => true);
 
 class MockHttpError extends Error {
 	statusCode: number;
@@ -30,18 +33,35 @@ class MockHttpError extends Error {
 }
 
 vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
-vi.stubGlobal("defineOAuthAppleEventHandler", (handlers: unknown) => handlers);
 vi.stubGlobal("requireUserSession", requireUserSession);
 vi.stubGlobal("sendRedirect", sendRedirect);
 vi.stubGlobal("setCookie", setCookie);
 vi.stubGlobal("readBody", readBody);
 vi.stubGlobal("isGoogleOAuthConfigured", isGoogleOAuthConfigured);
+vi.stubGlobal("isAppleWebOAuthConfigured", isAppleWebOAuthConfigured);
+vi.stubGlobal("signupsEnabledByConfig", () => true);
 vi.stubGlobal("getQuery", () => ({}));
 vi.stubGlobal("getCookie", () => undefined);
-vi.stubGlobal("deleteCookie", vi.fn());
+vi.stubGlobal("deleteCookie", deleteCookie);
+vi.stubGlobal("getRequestURL", () => new URL("https://timehex.net/api/auth/applestart"));
+vi.stubGlobal("useRuntimeConfig", () => ({
+	session: { password: "runtime-config-secret-32-chars-!!" },
+	oauth: {
+		apple: {
+			teamId: "TEAM123",
+			keyId: "KEY123",
+			privateKey: "PRIVATE_KEY",
+			clientId: "net.timehex.web",
+			redirectURL: "https://timehex.net/api/auth/appleweb",
+		},
+	},
+}));
 vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string; data: unknown }) => new MockHttpError(input));
 
 const appleLinkHandler = (await import("~~/server/api/auth/applelink.get")).default as unknown as (
+	event: unknown,
+) => Promise<string>;
+const appleStartHandler = (await import("~~/server/api/auth/applestart.get")).default as unknown as (
 	event: unknown,
 ) => Promise<string>;
 const newApiKeyHandler = (await import("~~/server/api/user/newApiKey.post")).default as unknown as (
@@ -50,11 +70,9 @@ const newApiKeyHandler = (await import("~~/server/api/user/newApiKey.post")).def
 const googleLinkHandler = (await import("~~/server/api/auth/googlelink.get")).default as unknown as (
 	event: unknown,
 ) => Promise<string>;
-const appleWebHandler = (await import("~~/server/api/auth/appleweb")).default as unknown as {
-	onSuccess: (event: unknown, payload: { user: unknown; payload: Record<string, unknown> }) => Promise<string>;
-};
+const appleWebHandler = (await import("~~/server/api/auth/appleweb")).appleOAuthHandlers;
 
-const appleAuthService = { createLinkToken: vi.fn() };
+const appleAuthService = { createLinkToken: vi.fn(), createFlowToken: vi.fn() };
 const apiKeyService = { createApiKey: vi.fn() };
 
 function eventFor(suspendedUntil: number | null) {
@@ -67,10 +85,52 @@ function eventFor(suspendedUntil: number | null) {
 describe("the suspension gate on session-only endpoints", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		vi.stubEnv("NUXT_SESSION_PASSWORD", undefined);
+		vi.stubGlobal("getQuery", () => ({}));
+		vi.stubGlobal("getCookie", () => undefined);
 		requireUserSession.mockResolvedValue({ user: { id: 7 } });
 		readBody.mockResolvedValue({ name: "laptop", permission: "edit" });
 		appleAuthService.createLinkToken.mockResolvedValue("signed-user-7");
+		appleAuthService.createFlowToken.mockResolvedValue("signed-flow-7");
 		apiKeyService.createApiKey.mockResolvedValue({ Id: 1, Key: "k" });
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it("passes the browser timezone through Apple's cross-site callback", async () => {
+		vi.stubGlobal("getQuery", () => ({ timezone: "Europe/Kyiv" }));
+		const realAppleAuthService = new AppleAuthService();
+		const findOrCreateAppleUser = vi.fn().mockResolvedValue({ Status: "signups_disabled" });
+		const event = {
+			context: {
+				container: {
+					resolve: (name: string) => name === "appleAuthService"
+						? realAppleAuthService
+						: { findOrCreateAppleUser },
+				},
+			},
+		};
+
+		const redirectUrl = await appleStartHandler(event);
+		const parsedUrl = new URL(redirectUrl);
+		const state = parsedUrl.searchParams.get("state")!;
+		expect(parsedUrl.origin + parsedUrl.pathname).toBe("https://appleid.apple.com/auth/authorize");
+		expect(setCookie).toHaveBeenCalledWith(event, "apple_oauth_flow", expect.any(String), expect.objectContaining({
+			path: "/api/auth/appleweb", secure: true, sameSite: "none", httpOnly: true, maxAge: 600,
+		}));
+
+		const mintedFlowCookie = setCookie.mock.calls.find((call) => call[1] === "apple_oauth_flow")?.[2] as string;
+		const verifiedFlow = await realAppleAuthService.verifyFlowToken(mintedFlowCookie, state, "runtime-config-secret-32-chars-!!");
+		expect(verifiedFlow).toEqual({ Intent: "signin", State: state, Timezone: "Europe/Kyiv" });
+
+		await appleWebHandler.onSuccess(event as never, {
+			flow: verifiedFlow!,
+			user: undefined,
+			payload: { sub: "apple-kyiv", email: "kyiv@example.com", email_verified: true },
+		});
+		expect(findOrCreateAppleUser).toHaveBeenCalledWith(expect.anything(), undefined, "Europe/Kyiv", true);
 	});
 
 	// Minting a key while suspended is the worst of the two: the key is dead on
@@ -98,7 +158,7 @@ describe("the suspension gate on session-only endpoints", () => {
 
 		expect(error).toBeInstanceOf(MockHttpError);
 		expect((error as MockHttpError).statusCode).toBe(403);
-		expect(appleAuthService.createLinkToken).not.toHaveBeenCalled();
+		expect(appleAuthService.createFlowToken).not.toHaveBeenCalled();
 		expect(setCookie).not.toHaveBeenCalled();
 	});
 
@@ -106,19 +166,25 @@ describe("the suspension gate on session-only endpoints", () => {
 		expect(await newApiKeyHandler(eventFor(null))).toMatchObject({ Success: true });
 		expect(apiKeyService.createApiKey).toHaveBeenCalledWith(7, "laptop", "edit");
 
-		await appleLinkHandler(eventFor(null));
-		expect(appleAuthService.createLinkToken).toHaveBeenCalledWith(7);
+		const appleRedirect = await appleLinkHandler(eventFor(null));
+		expect(appleRedirect).toContain("https://appleid.apple.com/auth/authorize");
+		expect(appleAuthService.createFlowToken).toHaveBeenCalledWith(
+			expect.objectContaining({ Intent: "link", UserId: 7 }),
+			300,
+			expect.any(String),
+		);
 
 		await googleLinkHandler(eventFor(null));
-		expect(appleAuthService.createLinkToken).toHaveBeenCalledTimes(2);
+		expect(appleAuthService.createLinkToken).toHaveBeenCalledTimes(1);
 	});
 
-	// The link token is good for ten minutes, so a suspension can land after the
+	// The link token is good for five minutes, so a suspension can land after the
 	// flow started. Apple's callback is a cross-site form_post with no session
 	// cookie, so unlike Google's callback there is no authorizeRequest here to
 	// catch it -- the completion has to recheck by user id.
 	describe("the Apple link callback, where the gate can go stale mid-flow", () => {
 		const claims = { sub: "apple-sub-1", email: "s@example.com", email_verified: true };
+		const linkFlow = { Intent: "link" as const, State: "oauth-state-1", UserId: 7, SessionKey: null };
 
 		function callbackEventFor(suspendedUntil: number | null) {
 			const userService = {
@@ -127,7 +193,9 @@ describe("the suspension gate on session-only endpoints", () => {
 			};
 			const services: Record<string, unknown> = {
 				userService,
-				appleAuthService: { verifyLinkToken: vi.fn().mockResolvedValue(7) },
+				appleAuthService: {
+					createPendingLinkToken: vi.fn().mockResolvedValue("pending-for-7"),
+				},
 			};
 
 			return {
@@ -137,23 +205,23 @@ describe("the suspension gate on session-only endpoints", () => {
 		}
 
 		it("refuses to complete a link for an account suspended since it began", async () => {
-			vi.stubGlobal("getCookie", () => "link-token-for-7");
 			const { event, userService } = callbackEventFor(Date.now() + 60_000);
 
-			const redirect = await appleWebHandler.onSuccess(event, { user: undefined, payload: claims });
+			const redirect = await appleWebHandler.onSuccess(event as never, { flow: linkFlow, user: undefined, payload: claims });
 
 			expect(userService.tryLinkAppleAccount).not.toHaveBeenCalled();
 			expect(redirect).toContain("autherror");
 		});
 
-		it("completes the link when the account is not suspended", async () => {
-			vi.stubGlobal("getCookie", () => "link-token-for-7");
+		// The link itself is made by /api/auth/applelinkfinish, which checks the
+		// suspension again (test/endpoints/AuthTokens.test.ts).
+		it("hands an unsuspended account on to the finish step", async () => {
 			const { event, userService } = callbackEventFor(null);
 
-			const redirect = await appleWebHandler.onSuccess(event, { user: undefined, payload: claims });
+			const redirect = await appleWebHandler.onSuccess(event as never, { flow: linkFlow, user: undefined, payload: claims });
 
-			expect(userService.tryLinkAppleAccount).toHaveBeenCalledWith(7, expect.objectContaining({ AppleUserId: "apple-sub-1" }));
-			expect(redirect).toBe("/settings");
+			expect(userService.tryLinkAppleAccount).not.toHaveBeenCalled();
+			expect(redirect).toBe("/api/auth/applelinkfinish?state=oauth-state-1");
 		});
 	});
 });

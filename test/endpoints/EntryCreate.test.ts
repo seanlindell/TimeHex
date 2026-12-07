@@ -50,4 +50,14 @@ describe("POST /api/entry/create", () => {
 		const result = await createHandler(event());
 		expect(result).toMatchObject({ Success: false, Message: "Could not create entry" });
 	});
+
+	it("refuses a Quick Entry in the future and accepts the same times for manual entry", async () => {
+		const future = { timeBucketId: 3, startTime: now, endTime: now + 120 };
+		readBody.mockResolvedValue({ ...future, quickEntry: true });
+		expect(await createHandler(event())).toMatchObject({ Success: false, Message: expect.stringContaining("future") });
+		expect(createEntry).not.toHaveBeenCalled();
+
+		readBody.mockResolvedValue(future);
+		expect(await createHandler(event())).toMatchObject({ Success: true, ResponseObject: 42 });
+	});
 });

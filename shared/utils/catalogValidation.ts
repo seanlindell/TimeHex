@@ -317,6 +317,13 @@ export function validateGoalRanges(value: unknown): GoalRangesResult {
 		if (minimum.bound != null && maximum.bound != null && minimum.bound > maximum.bound)
 			return { ranges: null, error: "Minimum must not exceed maximum." };
 
+		// One range per day type: `resolveGoalRange` takes the first match, and
+		// the rows come back in no particular order, so a second range for the
+		// same type would make the day's target depend on the query plan. The
+		// database refuses the pair as well (migration 0032).
+		if (ranges.some((other) => other.TimeType === range.TimeType))
+			return { ranges: null, error: `Only one goal range per day type: ${range.TimeType} appears twice.` };
+
 		ranges.push({ Minimum: minimum.bound, Maximum: maximum.bound, TimeType: range.TimeType });
 	}
 
@@ -327,16 +334,27 @@ export type GoalBucketsResult =
 	| { buckets: number[]; error: null }
 	| { buckets: null; error: string };
 
-/** The goal's bucket ids; ownership is the service's business, shape is this one's. */
+/** The largest id a PostgreSQL `integer` column holds. */
+const MAX_ROW_ID = 2_147_483_647;
+
+/**
+ * The goal's bucket ids, each once; ownership is the service's business,
+ * shape is this one's.
+ *
+ * The selection is a set: listing a bucket twice means the same as listing it
+ * once, so a repeat is dropped rather than refused. Stored twice, it counted
+ * every entry in that bucket twice towards the goal (COR-2); the database now
+ * refuses the pair as well (migration 0032).
+ */
 export function validateGoalBuckets(value: unknown): GoalBucketsResult {
 	if (!Array.isArray(value)) return { buckets: null, error: "Buckets must be a list of bucket ids." };
 
 	for (const bucketId of value) {
-		if (typeof bucketId !== "number" || !Number.isInteger(bucketId) || bucketId <= 0)
+		if (typeof bucketId !== "number" || !Number.isInteger(bucketId) || bucketId <= 0 || bucketId > MAX_ROW_ID)
 			return { buckets: null, error: "Buckets must be a list of bucket ids." };
 	}
 
-	return { buckets: value as number[], error: null };
+	return { buckets: [...new Set(value as number[])], error: null };
 }
 
 export type GoalFavoriteResult =

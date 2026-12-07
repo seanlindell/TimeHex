@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Buckets",
 		],
 		summary: "Get total logged duration per bucket over a date range",
-		description: "Both query parameters are required; the range follows your timezone history (start of `startDate` through end of `endDate`). Returns an empty list if either parameter is missing or invalid.",
+		description: "Both query parameters are required; the range follows your timezone history (start of `startDate` through end of `endDate`). An entry crossing either end of the range counts by your Entry Day Ownership setting: wholly where it ends (`end_time`) or starts (`start_time`), or only the part inside the range (`split_time`). Returns an empty list if either parameter is missing or invalid.",
 		parameters: [
 			{
 				$ref: "#/components/parameters/StartDate",

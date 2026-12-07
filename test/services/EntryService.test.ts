@@ -176,60 +176,40 @@ describe("EntryService", () => {
 		// Exclusive: the first instant of tomorrow, so an entry ending at 23:59:59 is still today's.
 		const nextDayStart = Math.floor(DateTime.fromMillis(NOW_MS).setZone(ZONE).startOf("day").plus({ days: 1 }).toSeconds());
 
-		it("queries by end time when the fill type is end_time", async () => {
-			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("end_time"));
-			vi.mocked(entryRepository.getEntriesWithBucketEndingBetween).mockResolvedValue([]);
-
-			await service.getTodayEntries(7);
-
-			expect(entryRepository.getEntriesWithBucketEndingBetween).toHaveBeenCalledTimes(1);
-			expect(entryRepository.getEntriesWithBucketStartingBetween).not.toHaveBeenCalled();
-		});
-
-		it("queries by start time when the fill type is start_time", async () => {
-			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("start_time"));
-			vi.mocked(entryRepository.getEntriesWithBucketStartingBetween).mockResolvedValue([]);
-
-			await service.getTodayEntries(7);
-
-			expect(entryRepository.getEntriesWithBucketStartingBetween).toHaveBeenCalledTimes(1);
-			expect(entryRepository.getEntriesWithBucketEndingBetween).not.toHaveBeenCalled();
-		});
-
 		// The bug: these queries were bounded below only, so "today" meant
 		// everything from this morning onwards and a future-dated entry stayed
 		// in the list permanently.
-		it("bounds the query at both ends of the day, so future entries can't appear", async () => {
-			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("end_time"));
-			vi.mocked(entryRepository.getEntriesWithBucketEndingBetween).mockResolvedValue([]);
+		it.each(["end_time", "start_time", "split_time"] as const)(
+			"asks for what overlaps today, bounded at both ends of the day, under %s",
+			async (fillType) => {
+				vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings(fillType));
+				vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 
-			await service.getTodayEntries(7);
+				await service.getTodayEntries(7);
 
-			expect(entryRepository.getEntriesWithBucketEndingBetween).toHaveBeenCalledWith(7, dayStart, nextDayStart);
+				expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, dayStart, nextDayStart);
+			},
+		);
+
+		// The Entry Day Ownership setting, through the rule every report shares.
+		it.each([
+			["end_time", [1, 2]],
+			["start_time", [2, 3]],
+			["split_time", [1, 2, 3]],
+		] as const)("keeps the entries today owns under %s", async (fillType, expected) => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings(fillType));
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, start_time: dayStart - 100, end_time: dayStart + 100, time_bucket_id: 5 }),
+				buildEntryWithBucket({ id: 2, start_time: dayStart + 200, end_time: dayStart + 300, time_bucket_id: 5 }),
+				buildEntryWithBucket({ id: 3, start_time: nextDayStart - 100, end_time: nextDayStart + 100, time_bucket_id: 5 }),
+			]);
+
+			const result = await service.getTodayEntries(7);
+
+			expect(result.map((entry) => entry.Id)).toEqual(expected);
 		});
 
-		it("bounds the start_time query at both ends too", async () => {
-			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("start_time"));
-			vi.mocked(entryRepository.getEntriesWithBucketStartingBetween).mockResolvedValue([]);
-
-			await service.getTodayEntries(7);
-
-			expect(entryRepository.getEntriesWithBucketStartingBetween).toHaveBeenCalledWith(7, dayStart, nextDayStart);
-		});
-
-		// split_time attributes an entry to every day it touches, so bounding it
-		// by end time would drop the part of tonight's entry that belongs today.
-		it("asks for everything overlapping the day when the fill type is split_time", async () => {
-			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("split_time"));
-			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
-
-			await service.getTodayEntries(7);
-
-			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, dayStart, nextDayStart);
-			expect(entryRepository.getEntriesWithBucketEndingBetween).not.toHaveBeenCalled();
-		});
-
-		it("clamps an entry that began yesterday to the day start when the fill type is split_time", async () => {
+		it("keeps the stored start and reports today's part from the day start when the fill type is split_time", async () => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("split_time"));
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, start_time: 0, end_time: dayStart + 500, time_bucket_id: 5 }),
@@ -237,10 +217,12 @@ describe("EntryService", () => {
 
 			const result = await service.getTodayEntries(7);
 
-			expect(result[0]!.StartTime).toBe(dayStart);
+			// The stored start stays, for an edit to send back; the owned part is today's.
+			expect(result[0]!.StartTime).toBe(0);
+			expect(result[0]!.OwnedStartTime).toBe(dayStart);
 		});
 
-		it("clamps an entry running past midnight to the day end when the fill type is split_time", async () => {
+		it("keeps the stored end and reports today's part up to the day end when the fill type is split_time", async () => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings("split_time"));
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, start_time: nextDayStart - 500, end_time: nextDayStart + 5000, time_bucket_id: 5 }),
@@ -250,14 +232,15 @@ describe("EntryService", () => {
 
 			// Previously only the leading edge was clamped, so tonight's entry
 			// was reported with tomorrow's end time.
-			expect(result[0]!.EndTime).toBe(nextDayStart);
-			expect(result[0]!.StartTime).toBe(nextDayStart - 500);
+			expect(result[0]!.OwnedEndTime).toBe(nextDayStart);
+			expect(result[0]!.EndTime).toBe(nextDayStart + 5000);
+			expect(result[0]!.OwnedStartTime).toBe(nextDayStart - 500);
 		});
 	});
 
 	describe("getSummaryEntries", () => {
 		it("returns mapped entries with an explicit range and no running flow", async () => {
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, start_time: 10, end_time: 70, time_bucket_id: 5 }),
 			]);
 
@@ -268,14 +251,34 @@ describe("EntryService", () => {
 				date: "2026-06-10",
 			});
 
-			expect(result).toHaveLength(1);
-			expect(entryRepository.getEntriesWithBucketByEndTimeRange).toHaveBeenCalledWith(7, 0, 1000, 30);
+			expect(result.map((entry) => entry.Id)).toEqual([1]);
+			// The "longer than" rule runs in SQL, on the whole entry.
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 0, 1000, 30);
+		});
+
+		// Without `overlapping`, the range lists what it owns under the
+		// account's Entry Day Ownership setting, as the day views do.
+		it.each([
+			["end_time", [[1, 10, 70]]],
+			["start_time", [[1, 10, 70], [3, 900, 1500]]],
+			["split_time", [[1, 10, 70], [3, 900, 1000]]],
+		] as const)("lists the entries the range owns under %s", async (fillType, expected) => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settings(fillType));
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, start_time: 10, end_time: 70, time_bucket_id: 5 }),
+				buildEntryWithBucket({ id: 3, start_time: 900, end_time: 1500, time_bucket_id: 5 }),
+			]);
+
+			const result = await service.getSummaryEntries(7, { startTime: 0, endTime: 1000, minimumDuration: 0, date: undefined as never });
+
+			expect(result.map((entry) => [entry.Id, entry.OwnedStartTime, entry.OwnedEndTime])).toEqual(expected);
+			// The stored times are always kept.
+			expect(result.every((entry) => entry.Id !== 3 || (entry.StartTime === 900 && entry.EndTime === 1500))).toBe(true);
 		});
 
 		it("reads every entry overlapping the range when asked to, with the same minimum duration", async () => {
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, start_time: 10, end_time: 70, time_bucket_id: 5 }),
-				buildEntryWithBucket({ id: 2, start_time: 100, end_time: 120, time_bucket_id: 5 }),
 				buildEntryWithBucket({ id: 3, start_time: 900, end_time: 1500, time_bucket_id: 5 }),
 			]);
 
@@ -287,10 +290,10 @@ describe("EntryService", () => {
 				overlapping: true,
 			});
 
-			// 20 seconds is not longer than 30; one running on past the range is kept.
+			// One running on past the range is kept, unclipped.
 			expect(result.map((entry) => entry.Id)).toEqual([1, 3]);
-			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 0, 1000);
-			expect(entryRepository.getEntriesWithBucketByEndTimeRange).not.toHaveBeenCalled();
+			expect(result[1]!.OwnedEndTime).toBe(1500);
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 0, 1000, 30);
 		});
 
 		it("finds no overlap in an empty or reversed range, as the query string gives it", async () => {
@@ -309,12 +312,12 @@ describe("EntryService", () => {
 			// "999" < "1000" is false as text: the bounds are compared as numbers.
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 			await service.getSummaryEntries(7, { startTime: "999" as never, endTime: "1000" as never, minimumDuration: 0, date: undefined as never, overlapping: true });
-			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, "999", "1000");
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 999, 1000, 0);
 		});
 
 		it("returns an empty list for today when no entries have been logged", async () => {
 			const today = DateTime.fromMillis(NOW_MS).setZone(ZONE).toFormat("yyyy-MM-dd");
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 
 			const result = await service.getSummaryEntries(7, { date: today } as never);
 
@@ -327,8 +330,9 @@ describe("EntryService", () => {
 		// real entry. The service no longer reads flow data at all — clients use flow/current.
 		it("returns only real entries for today, never the running flow", async () => {
 			const today = DateTime.fromMillis(NOW_MS).setZone(ZONE).toFormat("yyyy-MM-dd");
-			vi.mocked(entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([
-				buildEntryWithBucket({ id: 1, start_time: 10, end_time: 70, time_bucket_id: 5 }),
+			const nowS = Math.floor(NOW_MS / 1000);
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+				buildEntryWithBucket({ id: 1, start_time: nowS - 70, end_time: nowS - 10, time_bucket_id: 5 }),
 			]);
 
 			const result = await service.getSummaryEntries(7, { date: today } as never);
@@ -477,6 +481,34 @@ describe("EntryService", () => {
 			});
 			expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
 		});
+
+		it("reuses an exact Quick Entry match, including its tags", async () => {
+			vi.mocked(entryRepository.getEntriesWithSameTimes).mockResolvedValue([
+				repoEntry({ id: 20, description: baseInput.description }),
+				repoEntry({ id: 21, description: baseInput.description }),
+			]);
+			vi.mocked(tagRepository.getTagDetailsForEntryIds).mockResolvedValue([
+				{ entry_id: 20, tag_id: 10, name: "other", code: "O", color: "#000" },
+				{ entry_id: 21, tag_id: 9, name: "t", code: "T", color: "#000" },
+			]);
+
+			expect(await service.createEntry(7, { ...baseInput, quickEntry: true })).toBe(21);
+			expect(entryRepository.getEntriesWithSameTimes).toHaveBeenCalledWith(expect.objectContaining({
+				user_id: 7, time_bucket_id: 5, start_time: baseInput.startTime, end_time: baseInput.endTime,
+			}));
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
+		it("preserves entries that differ by description or tag set", async () => {
+			vi.mocked(entryRepository.getEntriesWithSameTimes).mockResolvedValue([
+				repoEntry({ id: 20, description: "different" }),
+				repoEntry({ id: 21, description: baseInput.description }),
+			]);
+			vi.mocked(tagRepository.getTagDetailsForEntryIds).mockResolvedValue([]);
+
+			expect(await service.createEntry(7, { ...baseInput, quickEntry: true })).toBe(42);
+			expect(tagRepository.getTagDetailsForEntryIds).toHaveBeenCalledWith([21]);
+		});
 	});
 
 	describe("editEntry", () => {
@@ -537,7 +569,7 @@ describe("EntryService", () => {
 		// The cache is cleared inside the write's transaction, under the
 		// account's cache lock, and rebuilt when next read: nothing is
 		// recomputed as part of the edit.
-		it("clears the days of the interval read and of the one requested, before the write", async () => {
+		it("clears the days of the interval read and of the one requested, after the write", async () => {
 			const day = 86400;
 			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
@@ -551,7 +583,7 @@ describe("EntryService", () => {
 
 			const utcDate = (epoch: number) => DateTime.fromSeconds(epoch, { zone: "utc" }).toISODate();
 			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, expect.arrayContaining([utcDate(T0), utcDate(T0 - 5 * day)]));
-			expect(order).toEqual(["clear", "write"]);
+			expect(order).toEqual(["write", "clear"]);
 		});
 
 		// A legacy entry can span years: its days are one run, cleared by
@@ -570,10 +602,10 @@ describe("EntryService", () => {
 			expect(vi.mocked(dayRecordRepository.deleteDayRecordsBetween).mock.calls).toEqual([
 				[7, utcDate(start), utcDate(T0 - 300 * day)],
 			]);
-			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, []);
+			expect(dayRecordRepository.invalidateCache).not.toHaveBeenCalled();
 		});
 
-		it.each([["far future", 1e15], ["beyond a PostgreSQL date", 1e12], ["the epoch", 0]])("clears only the stored days for a move to %s, which it refuses", async (_label, startTime) => {
+		it.each([["far future", 1e15], ["beyond a PostgreSQL date", 1e12], ["the epoch", 0]])("preserves the cache when it refuses a move to %s", async (_label, startTime) => {
 			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
@@ -581,12 +613,12 @@ describe("EntryService", () => {
 			expect(await service.editEntry(7, { id: 1, startTime, endTime: startTime + 60, newTags: [] })).toBe(false);
 
 			expect(dayRecordRepository.deleteDayRecordsBetween).not.toHaveBeenCalled();
-			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, [DateTime.fromSeconds(T0, { zone: "utc" }).toISODate()]);
+			expect(dayRecordRepository.invalidateCache).not.toHaveBeenCalled();
 		});
 
 		it("names no days to clear for a create the bounds refuse", async () => {
 			expect(await service.createEntry(7, { timeBucketId: 5, startTime: 0, endTime: 4_000_000_000, newTags: [] })).toBeNull();
-			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, []);
+			expect(dayRecordRepository.invalidateCache).not.toHaveBeenCalled();
 			expect(dayRecordRepository.deleteDayRecordsBetween).not.toHaveBeenCalled();
 		});
 

@@ -1,3 +1,4 @@
+import { logServerError } from "~~/shared/server/errorLog";
 import { SignupsClosedError } from "~/utils/server/services/interfaces/IUserService";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
@@ -90,7 +91,7 @@ export default defineEventHandler(async (event) => {
 	if (isEmailDeliveryConfigured()) {
 		const emailService = resolve(event, "emailService");
 		const verificationSent = await emailService.sendVerificationEmail(userId, email).catch((error) => {
-			console.error("signup: failed to send verification email", error);
+			logServerError("Could not send signup verification email", error, event);
 			return false;
 		});
 

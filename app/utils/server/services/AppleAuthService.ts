@@ -1,40 +1,47 @@
+import { logServerError } from "~~/shared/server/errorLog";
 import { createHash } from "node:crypto";
-import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
+import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "jose";
 import type { JWTVerifyGetKey } from "jose";
-import type { IAppleAuthService, AppleIdentity } from "./interfaces/IAppleAuthService";
+import type {
+    IAppleAuthService,
+    AppleIdentity,
+    ApplePendingLink,
+    AppleWebFlow,
+    AppleWebOAuthConfig,
+    AppleWebTokenPayload,
+} from "./interfaces/IAppleAuthService";
 
 const APPLE_ISSUER = "https://appleid.apple.com";
-const APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys";
-// Audience of the HS256 link tokens minted for the web link flow, so they can
-// never be confused with any other JWT signed with the session password.
+const APPLE_TOKEN_URL = "https://appleid.apple.com/auth/token";
+const APPLE_JWKS = createRemoteJWKSet(new URL("https://appleid.apple.com/auth/keys"));
 const LINK_TOKEN_AUDIENCE = "timehex:apple-link";
+const FLOW_TOKEN_AUDIENCE = "timehex:apple-flow";
+const PENDING_LINK_TOKEN_AUDIENCE = "timehex:apple-link-pending";
 
 export class AppleAuthService implements IAppleAuthService {
-
-    private jwks: JWTVerifyGetKey | null = null;
-
-    /**
-     * Overridable in tests to verify against a local key instead of Apple's
-     * JWKS. Created lazily so constructing the service never touches the
-     * network; createRemoteJWKSet caches fetched keys across calls.
-     */
     protected getKeyResolver(): JWTVerifyGetKey {
-        if (this.jwks == null) {
-            this.jwks = createRemoteJWKSet(new URL(APPLE_JWKS_URL));
+        return APPLE_JWKS;
+    }
+
+    private getAllowedClientIds(): string[] {
+        return (process.env.APPLE_CLIENT_IDS ?? "")
+            .split(",")
+            .map((id) => id.trim())
+            .filter((id) => id.length > 0);
+    }
+
+    private resolveSigningSecret(signingSecret?: string | null): string | null {
+        if (signingSecret !== undefined) {
+            return typeof signingSecret === "string" && signingSecret.length > 0 ? signingSecret : null;
         }
-        return this.jwks;
+        const envSecret = process.env.NUXT_SESSION_PASSWORD;
+        return typeof envSecret === "string" && envSecret.length > 0 ? envSecret : null;
     }
 
     async verifyIdentityToken(identityToken: string, rawNonce?: string): Promise<AppleIdentity | null> {
-        // The audiences we accept: the iOS app's bundle ID, plus (later) a
-        // Services ID for web sign-in. Comma-separated env var; fail closed
-        // when unconfigured.
-        const audiences = (process.env.APPLE_CLIENT_IDS ?? "")
-            .split(",")
-            .map((clientId) => clientId.trim())
-            .filter((clientId) => clientId.length > 0);
+        const allowedClientIds = this.getAllowedClientIds();
 
-        if (audiences.length === 0) {
+        if (allowedClientIds.length === 0) {
             console.error("AppleAuthService: APPLE_CLIENT_IDS is not configured, rejecting identity token");
             return null;
         }
@@ -42,53 +49,114 @@ export class AppleAuthService implements IAppleAuthService {
         try {
             const { payload } = await jwtVerify(identityToken, this.getKeyResolver(), {
                 issuer: APPLE_ISSUER,
-                audience: audiences,
+                audience: allowedClientIds,
             });
 
             if (typeof payload.sub !== "string" || payload.sub.length === 0) {
                 return null;
             }
 
-            if (rawNonce != null) {
+            if (rawNonce !== undefined) {
                 const expectedNonce = createHash("sha256").update(rawNonce).digest("hex");
                 if (payload.nonce !== expectedNonce) {
                     return null;
                 }
             }
 
-            // Apple sends email_verified / is_private_email as booleans or the
-            // strings "true"/"false" depending on the flow.
             return {
                 AppleUserId: payload.sub,
                 Email: typeof payload.email === "string" ? payload.email : null,
+                // Apple encodes these as booleans in newer tokens and as the strings "true"/"false" in older ones.
                 EmailVerified: payload.email_verified === true || payload.email_verified === "true",
                 IsPrivateEmail: payload.is_private_email === true || payload.is_private_email === "true",
             };
         } catch (error) {
-            console.error("AppleAuthService: identity token verification failed", error);
+            logServerError("AppleAuthService: identity token verification failed", error);
             return null;
         }
     }
 
-    async createLinkToken(userId: number): Promise<string | null> {
-        const secret = process.env.NUXT_SESSION_PASSWORD;
+    async exchangeWebAuthorizationCode(
+        code: string,
+        config: AppleWebOAuthConfig,
+    ): Promise<AppleWebTokenPayload> {
+        const privateKey = await importPKCS8(config.privateKey.replace(/\\n/g, "\n"), "ES256");
+        const clientSecret = await new SignJWT({
+            iss: config.teamId,
+            aud: APPLE_ISSUER,
+            sub: config.clientId,
+        })
+            .setProtectedHeader({ alg: "ES256", kid: config.keyId })
+            .setIssuedAt()
+            .setExpirationTime("5m")
+            .sign(privateKey);
+
+        const body = new URLSearchParams({
+            client_id: config.clientId,
+            client_secret: clientSecret,
+            code,
+            grant_type: "authorization_code",
+            redirect_uri: config.redirectURL,
+        });
+
+        const response = await fetch(config.tokenURL || APPLE_TOKEN_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: body.toString(),
+        });
+
+        const tokenData = await response.json().catch(() => null) as {
+            id_token?: unknown;
+            error?: unknown;
+            error_description?: unknown;
+        } | null;
+
+        if (!response.ok || tokenData == null || tokenData.error || typeof tokenData.id_token !== "string") {
+            const detail = typeof tokenData?.error === "string" ? tokenData.error : `HTTP ${response.status}`;
+            throw new Error(`Apple token exchange failed: ${detail}`);
+        }
+
+        const { payload } = await jwtVerify(tokenData.id_token, this.getKeyResolver(), {
+            issuer: APPLE_ISSUER,
+            audience: config.clientId,
+        });
+
+        return {
+            sub: payload.sub,
+            email: payload.email,
+            email_verified: payload.email_verified,
+            is_private_email: payload.is_private_email,
+        };
+    }
+
+    async createLinkToken(
+        userId: number,
+        ttlSeconds: number = 60 * 10,
+        oauthState?: string,
+        signingSecret?: string | null,
+    ): Promise<string | null> {
+        const secret = this.resolveSigningSecret(signingSecret);
 
         if (!secret) {
-            console.error("AppleAuthService: NUXT_SESSION_PASSWORD is not configured, cannot mint link token");
+            console.error("AppleAuthService: session secret is not configured, cannot mint link token");
             return null;
         }
 
-        return await new SignJWT({})
+        return await new SignJWT(oauthState !== undefined ? { state: oauthState } : {})
             .setProtectedHeader({ alg: "HS256" })
             .setSubject(String(userId))
             .setAudience(LINK_TOKEN_AUDIENCE)
             .setIssuedAt()
-            .setExpirationTime("10m")
+            .setExpirationTime(`${ttlSeconds}s`)
             .sign(new TextEncoder().encode(secret));
     }
 
-    async verifyLinkToken(linkToken: string): Promise<number | null> {
-        const secret = process.env.NUXT_SESSION_PASSWORD;
+    async verifyLinkToken(
+        linkToken: string,
+        expectedState?: string,
+        signingSecret?: string | null,
+    ): Promise<number | null> {
+        const secret = this.resolveSigningSecret(signingSecret);
 
         if (!secret) {
             return null;
@@ -99,8 +167,186 @@ export class AppleAuthService implements IAppleAuthService {
                 audience: LINK_TOKEN_AUDIENCE,
             });
 
+            if (expectedState !== undefined) {
+                if (expectedState.length === 0 || payload.state !== expectedState) {
+                    return null;
+                }
+            } else if (payload.state !== undefined) {
+                return null;
+            }
+
             const userId = Number(payload.sub);
             return Number.isInteger(userId) && userId > 0 ? userId : null;
+        } catch {
+            return null;
+        }
+    }
+
+    async createFlowToken(
+        flow: AppleWebFlow,
+        ttlSeconds: number = 60 * 10,
+        signingSecret?: string | null,
+    ): Promise<string | null> {
+        const secret = this.resolveSigningSecret(signingSecret);
+
+        if (!secret) {
+            console.error("AppleAuthService: session secret is not configured, cannot mint flow token");
+            return null;
+        }
+
+        if (flow.State.length === 0) {
+            return null;
+        }
+
+        if (flow.Intent === "link") {
+            if (!Number.isInteger(flow.UserId) || flow.UserId <= 0) {
+                return null;
+            }
+            return await new SignJWT({
+                intent: "link",
+                state: flow.State,
+                sessionKey: flow.SessionKey,
+            })
+                .setProtectedHeader({ alg: "HS256" })
+                .setSubject(String(flow.UserId))
+                .setAudience(FLOW_TOKEN_AUDIENCE)
+                .setIssuedAt()
+                .setExpirationTime(`${ttlSeconds}s`)
+                .sign(new TextEncoder().encode(secret));
+        }
+
+        return await new SignJWT({
+            intent: "signin",
+            state: flow.State,
+            timezone: flow.Timezone,
+        })
+            .setProtectedHeader({ alg: "HS256" })
+            .setAudience(FLOW_TOKEN_AUDIENCE)
+            .setIssuedAt()
+            .setExpirationTime(`${ttlSeconds}s`)
+            .sign(new TextEncoder().encode(secret));
+    }
+
+    async verifyFlowToken(
+        token: string,
+        expectedState: string,
+        signingSecret?: string | null,
+    ): Promise<AppleWebFlow | null> {
+        const secret = this.resolveSigningSecret(signingSecret);
+
+        if (!secret || expectedState.length === 0) {
+            return null;
+        }
+
+        try {
+            const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), {
+                audience: FLOW_TOKEN_AUDIENCE,
+            });
+
+            if (payload.state !== expectedState) {
+                return null;
+            }
+
+            if (payload.intent === "signin") {
+                const timezone = typeof payload.timezone === "string" && payload.timezone.length > 0
+                    ? payload.timezone
+                    : null;
+                return {
+                    Intent: "signin",
+                    State: expectedState,
+                    Timezone: timezone,
+                };
+            }
+
+            if (payload.intent === "link") {
+                const userId = Number(payload.sub);
+                if (!Number.isInteger(userId) || userId <= 0) return null;
+                const sessionKey = typeof payload.sessionKey === "string" && payload.sessionKey.length > 0
+                    ? payload.sessionKey
+                    : null;
+                return {
+                    Intent: "link",
+                    State: expectedState,
+                    UserId: userId,
+                    SessionKey: sessionKey,
+                };
+            }
+
+            return null;
+        } catch {
+            return null;
+        }
+    }
+
+    async createPendingLinkToken(
+        userId: number,
+        identity: AppleIdentity,
+        state: string,
+        sessionKey: string | null = null,
+        signingSecret?: string | null,
+    ): Promise<string | null> {
+        const secret = this.resolveSigningSecret(signingSecret);
+
+        if (!secret) {
+            console.error("AppleAuthService: session secret is not configured, cannot mint pending link token");
+            return null;
+        }
+
+        if (!Number.isInteger(userId) || userId <= 0 || state.length === 0) {
+            return null;
+        }
+
+        return await new SignJWT({
+            state,
+            sessionKey,
+            appleUserId: identity.AppleUserId,
+            email: identity.Email,
+            emailVerified: identity.EmailVerified,
+            isPrivateEmail: identity.IsPrivateEmail,
+        })
+            .setProtectedHeader({ alg: "HS256" })
+            .setSubject(String(userId))
+            .setAudience(PENDING_LINK_TOKEN_AUDIENCE)
+            .setIssuedAt()
+            .setExpirationTime("2m")
+            .sign(new TextEncoder().encode(secret));
+    }
+
+    async verifyPendingLinkToken(
+        token: string,
+        signingSecret?: string | null,
+    ): Promise<ApplePendingLink | null> {
+        const secret = this.resolveSigningSecret(signingSecret);
+
+        if (!secret) {
+            return null;
+        }
+
+        try {
+            const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), {
+                audience: PENDING_LINK_TOKEN_AUDIENCE,
+            });
+
+            const userId = Number(payload.sub);
+            if (!Number.isInteger(userId) || userId <= 0) return null;
+            if (typeof payload.state !== "string" || payload.state.length === 0) return null;
+            if (typeof payload.appleUserId !== "string" || payload.appleUserId.length === 0) return null;
+
+            const sessionKey = typeof payload.sessionKey === "string" && payload.sessionKey.length > 0
+                ? payload.sessionKey
+                : null;
+
+            return {
+                UserId: userId,
+                State: payload.state,
+                SessionKey: sessionKey,
+                Identity: {
+                    AppleUserId: payload.appleUserId,
+                    Email: typeof payload.email === "string" ? payload.email : null,
+                    EmailVerified: payload.emailVerified === true,
+                    IsPrivateEmail: payload.isPrivateEmail === true,
+                },
+            };
         } catch {
             return null;
         }

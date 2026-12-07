@@ -1,5 +1,5 @@
 <template>
-	<div v-if="!loading && timesReady">
+	<div v-if="loadState === 'ready'">
 		<div class="m-4">
 			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
 				<h1 class="text-2xl">{{ formState.id ? "Edit Entry" : "Create Entry" }}</h1>
@@ -49,13 +49,19 @@
 			</UForm>
 		</div>
 	</div>
-	<div v-else-if="!loading" class="m-4 space-y-4">
-		<h1 class="text-2xl">Create Entry</h1>
+	<div v-else-if="loadState === 'missing'" class="m-4 space-y-4">
+		<h1 class="text-2xl">Entry not found</h1>
+		<UButton to="/entryquery" variant="subtle" color="neutral">Back to entry query</UButton>
+	</div>
+	<div v-else-if="loadState === 'error'" class="m-4 space-y-4">
+		<h1 class="text-2xl">{{ isExistingEntry ? 'Edit Entry' : 'Create Entry' }}</h1>
 		<div role="alert" class="text-error">
-			Couldn't work out the day for this entry: the day's entries, the timer or your account's time zone didn't load.
+			<template v-if="isExistingEntry">Couldn't load entry.</template>
+			<template v-else>Couldn't work out the day for this entry: the day's entries, the timer or your account's time zone didn't load.</template>
 		</div>
 		<UButton size="xl" class="cursor-pointer" @click="load">Retry</UButton>
 	</div>
+	<h1 v-else class="sr-only">Loading Entry</h1>
 </template>
 
 <script lang="ts" setup>
@@ -70,7 +76,7 @@ import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import { MAX_ENTRY_END_AHEAD_SECONDS, editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 
-const loading = ref(true);
+const loadState = ref<"loading" | "ready" | "missing" | "error">("loading");
 const submitting = ref(false);
 // From a Save or Delete until the form has left, or the write has failed. A
 // Cancel in between would leave first, and the write's own leave would then
@@ -81,7 +87,7 @@ const { run, notifyError } = useApi();
 
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
-	if (newValue == true || loading.value) return;
+	if (newValue == true || loadState.value !== "ready") return;
 	const bucket = activeBuckets.value.find((bucket) => bucket.Id === formState.timeBucketId);
 
 	if (bucket == undefined) {
@@ -103,7 +109,7 @@ const deletedBuckets = ref<Bucket[]>([]);
 const availableTags = ref<Tag[]>([]);
 
 const route = useRoute();
-const router = useRouter();
+const returnFromForm = useFormReturn();
 
 const isExistingEntry = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
 
@@ -223,12 +229,9 @@ async function deleteEntry() {
 	writing.value = false;
 }
 
-// A new entry's form waits for its times, which can fail to load: without them
-// it would open on 1 January 1970. An existing entry keeps its old behaviour.
-const timesReady = ref(isExistingEntry.value);
-
 async function load() {
-	await run(async () => {
+	loadState.value = "loading";
+	loadState.value = await run(async () => {
 		activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
 		deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
 		availableTags.value = await $fetch<Tag[]>("/api/tag/all");
@@ -237,11 +240,11 @@ async function load() {
 			const range = await rangeForNewEntry();
 			formState.startTime = range.startTime;
 			formState.endTime = range.endTime;
-			timesReady.value = true;
-			return;
+			return "ready";
 		}
 
-		const existingEntry = await $fetch<EditEntryView>(`/api/entry/${route.params.id}`);
+		const existingEntry = await $fetch<EditEntryView | null>(`/api/entry/${route.params.id}`);
+		if (existingEntry == null) return "missing";
 
 		formState.id = existingEntry.Id;
 		formState.startTime = existingEntry.StartTime;
@@ -256,7 +259,8 @@ async function load() {
 		if (isBucketDeleted) {
 			includeDeletedBuckets.value = true;
 		}
-	}, { pending: loading, errorTitle: "Couldn't load entry" });
+		return "ready";
+	}, { errorTitle: "Couldn't load entry" }) ?? "error";
 }
 onMounted(load);
 
@@ -321,12 +325,7 @@ function leave() {
 	leaving = true;
 	writing.value = true;
 
-	if (import.meta.client && window.history.state?.back != null) {
-		router.back();
-		return;
-	}
-
-	navigateTo(requestedDate.value != null ? `/day/${requestedDate.value.iso}` : "/entryquery", { replace: true });
+	void returnFromForm(requestedDate.value != null ? `/day/${requestedDate.value.iso}` : "/entryquery");
 }
 
 function getTagValue(tagId: number | undefined) {

@@ -56,6 +56,7 @@ export function mockBucketRepository(): IBucketRepository {
 		getBucketById: vi.fn(),
 		getBucketsByIds: vi.fn(),
 		getActiveBucketById: vi.fn(),
+		getActiveBucketByCode: vi.fn(),
 		getBucketByIdUnscoped: vi.fn(),
 		getBucketByCode: vi.fn(),
 		updateBucket: vi.fn(),
@@ -89,6 +90,8 @@ export function mockEmailVerificationTokenRepository(): IEmailVerificationTokenR
 		deleteExpiredOrById: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
 		consumeToken: vi.fn(),
+		activateByToken: vi.fn().mockResolvedValue(true),
+		deleteByToken: vi.fn(),
 	};
 }
 
@@ -98,6 +101,9 @@ export function mockPasswordResetTokenRepository(): IPasswordResetTokenRepositor
 		createToken: vi.fn(),
 		deleteExpiredOrById: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
+		consumeTokenForUser: vi.fn(),
+		activateByToken: vi.fn().mockResolvedValue(true),
+		deleteByToken: vi.fn(),
 	};
 }
 
@@ -106,6 +112,8 @@ export function mockAccountDeletionTokenRepository(): IAccountDeletionTokenRepos
 		getTokenByToken: vi.fn(),
 		createToken: vi.fn(),
 		deleteTokensByUserId: vi.fn(),
+		activateByToken: vi.fn().mockResolvedValue(true),
+		deleteByToken: vi.fn(),
 	};
 }
 
@@ -113,19 +121,17 @@ export function mockEntryRepository(): IEntryRepository {
 	return {
 		getEntryById: vi.fn(),
 		getEntryByIdUnscoped: vi.fn(),
-		getEntriesByEndTimeRange: vi.fn(),
-		getEntriesWithBucketByEndTimeRange: vi.fn(),
-		getEntriesWithBucketEndingBetween: vi.fn(),
-		getEntriesWithBucketStartingBetween: vi.fn(),
+		getEntriesWithSameTimes: vi.fn(),
 		getEntriesWithBucketOverlappingRange: vi.fn(),
 		searchEntriesWithBucket: vi.fn(),
-		getBucketTotalsByEndTimeRange: vi.fn(),
+		getBucketTotalsWithinRange: vi.fn(),
+		getEntriesWithBucketCrossingRange: vi.fn(),
 		createEntry: vi.fn(),
 		updateEntry: vi.fn(),
 		deleteEntryById: vi.fn(),
 		deleteEntryByIdUnscoped: vi.fn(),
 		deleteEntriesByUserId: vi.fn(),
-		getFirstEntryEndTime: vi.fn(),
+		getFirstEntryTimes: vi.fn(),
 		countEntriesByBucketId: vi.fn(),
 		deleteEntriesByBucketId: vi.fn(),
 	};
@@ -137,7 +143,7 @@ export function mockFlowRepository(): IFlowRepository {
 		getCurrentFlowForUpdate: vi.fn(),
 		getCurrentFlowWithBucket: vi.fn(),
 		createFlow: vi.fn(),
-		updateFlow: vi.fn(),
+		restartFlow: vi.fn().mockResolvedValue(2),
 		updateCurrentFlow: vi.fn(),
 		deleteCurrentFlow: vi.fn(),
 	};
@@ -171,6 +177,7 @@ export function mockGoalOverrideRepository(): IGoalOverrideRepository {
 		getOverrideById: vi.fn(),
 		getOverridesByGoalIdsAndDate: vi.fn().mockResolvedValue([]),
 		updateOverride: vi.fn(),
+		moveOverridesFromDate: vi.fn().mockResolvedValue(0),
 		deleteOverride: vi.fn(),
 		deleteOverridesByUserId: vi.fn(),
 	};
@@ -224,6 +231,7 @@ export function mockTimezoneRepository(): ITimezoneRepository {
 	return {
 		getAllTimezones: vi.fn(),
 		getTimezoneByName: vi.fn(),
+		getTimezoneById: vi.fn(),
 		getTimezoneHistory: vi.fn().mockResolvedValue([]),
 		createTimezoneHistory: vi.fn(),
 		deleteTimezoneHistoryByUserId: vi.fn(),
@@ -235,6 +243,7 @@ export function mockUserRepository(): IUserRepository {
 		createUser: vi.fn(),
 		hasAnyUser: vi.fn(),
 		lockFirstAccountGate: vi.fn(),
+		lockUserAuthTokens: vi.fn(),
 		getUserById: vi.fn(),
 		getUserByIdForUpdate: vi.fn(),
 		getUserByEmail: vi.fn(),
@@ -283,6 +292,7 @@ export function mockBillingService(): IBillingService {
 
 export function mockDashboardWidgetRepository(): IDashboardWidgetRepository {
 	return {
+		lockUserDashboard: vi.fn(),
 		getWidgetsByUserId: vi.fn(),
 		deleteWidgetsByUserId: vi.fn(),
 		insertWidgets: vi.fn(),

@@ -9,23 +9,24 @@
 	<ClientOnly>
 		<div>
 			<div class="flex justify-center">
-				<UInputNumber v-model="minimumMiniutes" style="font-size: 16px;" class="mt-2" placeholder="Minimum Minutes" />
+				<UFormField label="Minimum Duration to Show" class="mt-2">
+					<UInputNumber v-model="minimumMinutes" style="font-size: 16px;" placeholder="Minimum Minutes" />
+				</UFormField>
 			</div>
-			<div class="text-sm text-center">Minimum Duration to Show</div>
 
 			<div v-for="entry in entries" :key="entry.Id">
 				<EntryBlock
-					v-if="isNaN(minimumMiniutes) || entry.EndTime - entry.StartTime >= minimumMiniutes * 60"
+					v-if="entry.OwnedEndTime - entry.OwnedStartTime >= minimumSeconds"
 					:entry-block="{
 						id: entry.Id,
 						code: entry.TimeBucketCode ?? '',
 						color: entry.TimeBucketColor ?? '#000000',
 						description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
-						duration: formatDuration(entry.EndTime - entry.StartTime) ?? '',
-						start: fromSeconds(entry.StartTime)
+						duration: formatDuration(entry.OwnedEndTime - entry.OwnedStartTime) ?? '',
+						start: fromSeconds(entry.OwnedStartTime)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
-						end: fromSeconds(entry.EndTime)
+						end: fromSeconds(entry.OwnedEndTime)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
 						tags: entry.Tags.map((tag) => ({ id: tag.Id, code: tag.Code, color: tag.Color })),
@@ -44,7 +45,9 @@ import type { EntryView } from "~~/shared/types/view/EntryView";
 const { date = undefined } = defineProps<{ date?: string }>();
 
 // Entry times are rendered in the account's timezone, matching the day the
-// server grouped them into — see useAccountTimezone.
+// server grouped them into — see useAccountTimezone. They are the Owned*
+// times: the part of each entry this day counts under the account's Entry
+// Day Ownership setting (the stored times differ only under split_time).
 const { fromSeconds } = useAccountTimezone();
 
 const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";
@@ -52,10 +55,12 @@ const { watchFetchError } = useApi();
 const { data: entries, error: entriesError } = useFetch<EntryView[]>(apiUrl);
 watchFetchError(entriesError, "Couldn't load entries");
 
-const minimumMiniutes = ref(localStorage.getItem("minimumMiniutes") != null ? Number(localStorage.getItem("minimumMiniutes")) : 5);
+const storedMinimum = localStorage.getItem("minimumMiniutes");
+const minimumMinutes = ref(storedMinimum === null ? 5 : storedMinimum === "" ? undefined : Number(storedMinimum));
+const minimumSeconds = computed(() => (minimumMinutes.value || 0) * 60);
 
-watch(minimumMiniutes, (newValue: number) => {
-	localStorage.setItem("minimumMiniutes", newValue.toString());
+watch(minimumMinutes, (value) => {
+	localStorage.setItem("minimumMiniutes", value?.toString() ?? "");
 });
 
 </script>

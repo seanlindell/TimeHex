@@ -79,12 +79,15 @@ export class TimezoneTimeline {
         for (let i = first; i <= this.changes.length; i++) {
             const change = this.changes[i];
             const end = change?.ChangedAt ?? Infinity;
-            // Luxon resolves a DST midnight gap to the first valid instant.
-            // Explicitly choose the earlier offset when midnight is repeated.
+            // A repeated midnight can fall on either side of a zone change.
+            // If this period starts before the date on its own clock, only
+            // an in-period midnight counts.
             const midnight = DateTime.fromISO(date, { zone }).startOf("day");
             if (!midnight.isValid) throw new Error(`Invalid reporting date or timezone: ${date}, ${zone}`);
-            const firstMidnight = Math.min(...midnight.getPossibleOffsets().map((time) => time.toSeconds()));
-            const candidate = Math.max(start, firstMidnight);
+            const midnights = midnight.getPossibleOffsets().map((time) => time.toSeconds());
+            const startsOnOrAfterDate = Math.min(...midnights) < start
+                && DateTime.fromSeconds(start, { zone }).toISODate()! >= date;
+            const candidate = startsOnOrAfterDate ? start : Math.min(...midnights.filter((time) => time >= start));
             if (candidate < end) {
                 this.boundaries.set(date, candidate);
                 return candidate;

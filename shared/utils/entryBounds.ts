@@ -56,6 +56,15 @@ export function editableDuration(storedStart: number, storedEnd: number): number
 	return Math.max(MAX_ENTRY_DURATION_SECONDS, storedEnd - storedStart);
 }
 
+/** Quick entry records completed time against the server clock. */
+export function quickEntryIntervalProblem(start: number, end: number, nowSeconds: number): string | null {
+	if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+		return "Start and end must be whole Unix seconds";
+	}
+	if (end > nowSeconds) return "The entry ends in the future. Choose an earlier day or time.";
+	return entryIntervalProblem(start, end, nowSeconds);
+}
+
 /**
  * Whether a running flow may start at `start`: no earlier than an entry may
  * start, and no longer ago than an entry may last, since stopping the flow

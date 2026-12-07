@@ -21,6 +21,22 @@ final class AccountTimeZoneStore {
         static let dismissed = "timehex.dismissedTimezone"
     }
 
+    private static let aliases: [String: String] = {
+        guard let url = Bundle.main.url(forResource: "TimezoneAliases", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let aliases = try? JSONDecoder().decode([String: String].self, from: data)
+        else {
+            assertionFailure("TimezoneAliases.json must be bundled with TimeHex")
+            return [:]
+        }
+        return Dictionary(uniqueKeysWithValues: aliases.map { ($0.key.lowercased(), $0.value.lowercased()) })
+    }()
+
+    private static func canonicalName(_ name: String) -> String {
+        let key = name.lowercased()
+        return aliases[key] ?? key
+    }
+
     /// IANA name from the server, e.g. `America/Chicago`. Nil until first fetch
     /// on a device that has never synced.
     private(set) var accountTimeZoneName: String?
@@ -57,7 +73,7 @@ final class AccountTimeZoneStore {
     /// True when the device has moved away from the account's saved zone.
     var hasMismatch: Bool {
         guard let accountTimeZoneName else { return false }
-        return accountTimeZoneName != deviceTimeZoneName
+        return Self.canonicalName(accountTimeZoneName) != Self.canonicalName(deviceTimeZoneName)
     }
 
     // MARK: - Syncing
@@ -88,16 +104,15 @@ final class AccountTimeZoneStore {
     /// user hasn't already declined *this specific* zone. Mirrors the web's
     /// behavior: declining is remembered until the device zone changes again.
     func evaluateMismatch() {
-        let device = deviceTimeZoneName
-
-        guard let accountTimeZoneName, accountTimeZoneName != device else {
+        guard hasMismatch else {
             // Back in sync — clear any stale dismissal so a future move prompts.
             defaults.removeObject(forKey: Keys.dismissed)
             isPromptingForMismatch = false
             return
         }
 
-        isPromptingForMismatch = defaults.string(forKey: Keys.dismissed) != device
+        let dismissed = defaults.string(forKey: Keys.dismissed).map { Self.canonicalName($0) }
+        isPromptingForMismatch = dismissed != Self.canonicalName(deviceTimeZoneName)
     }
 
     /// Accepts the prompt: points the account at the device's zone.
