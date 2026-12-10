@@ -244,8 +244,13 @@ are still ignored from any peer not on this list.
 
 `TRUSTED_PROXY_HEADER` defaults to `x-forwarded-for`; set it to a single-value
 provider header (`cf-connecting-ip`, `x-real-ip`, …) when your proxy uses one. It
-is honoured only once the peer is a trusted proxy. Leave both unset for a
-directly-exposed instance.
+is honoured only once the peer is a trusted proxy. When that header holds more
+than one address (a proxy that appends to it), TimeHex takes the right-most one,
+the address the trusted proxy wrote. Leave both unset for a directly-exposed
+instance.
+
+Rate limits count an IPv6 client per /64, the block one subscriber or host is
+usually given, rather than per address.
 
 ### Accessing the remote database
 

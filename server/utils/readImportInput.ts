@@ -14,7 +14,31 @@ export async function readImportInput(event: H3Event, userId: number): Promise<I
         throw createError({ statusCode: 429, statusMessage: "Too many import requests; try again later" });
     }
     if (!/^application\/json\s*(;|$)/i.test(getHeader(event, "content-type") ?? "")) throw createError({ statusCode: 415, statusMessage: "Send application/json" });
-    const body = await readRawBody(event, "utf8");
+    const body = await readBodyUnlessDisconnected(event);
     try { return JSON.parse(body ?? "") as ImportInput; }
     catch { throw createError({ statusCode: 400, statusMessage: "Invalid JSON import request" }); }
+}
+
+/**
+ * The raw body, or a 400 once the connection closes before it has all
+ * arrived. The import slot is held until the request's work settles
+ * (`withImportSlot`), so a read that could wait on a gone client forever must
+ * not be part of that work.
+ */
+async function readBodyUnlessDisconnected(event: H3Event): Promise<string | undefined> {
+    const req = event.node.req;
+    const interrupted = () => createError({ statusCode: 400, statusMessage: "The import upload was interrupted" });
+    if (req.destroyed && !req.complete) throw interrupted();
+    let onClose: (() => void) | undefined;
+    const closed = new Promise<never>((_resolve, reject) => {
+        onClose = () => {
+            if (!req.complete) reject(interrupted());
+        };
+        req.once("close", onClose);
+    });
+    try {
+        return await Promise.race([readRawBody(event, "utf8"), closed]);
+    } finally {
+        req.off("close", onClose!);
+    }
 }

@@ -97,9 +97,11 @@ export async function verifyTurnstileIfConfigured(token: unknown, event?: H3Even
 	}
 
 	try {
-		const response = await verifyTurnstileToken(token);
+		const response: { success?: unknown } | null | undefined = await verifyTurnstileToken(token, event);
 
-		return response.success !== false;
+		// Only an explicit success passes: a reply without one (a proxy's
+		// error page, a changed API) must not read as a pass (#286, SEC2-4).
+		return response?.success === true;
 	} catch (error) {
 		logServerError("Turnstile verification failed", error, event);
 

@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import type { H3Event } from "h3";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readImportInput } from "~~/server/utils/readImportInput";
@@ -7,7 +8,8 @@ vi.mock("h3", async (original) => ({ ...await original<typeof import("h3")>(), r
 
 const consume = vi.fn();
 function event(headers: Record<string, string> = { "content-type": "application/json" }): H3Event {
-    return { headers: new Headers(headers), node: { req: { headers }, res: { setHeader: vi.fn() } }, context: { container: { resolve: () => ({ consume }) } } } as unknown as H3Event;
+    const req = Object.assign(new EventEmitter(), { headers, complete: false, destroyed: false });
+    return { headers: new Headers(headers), node: { req, res: { setHeader: vi.fn() } }, context: { container: { resolve: () => ({ consume }) } } } as unknown as H3Event;
 }
 beforeEach(() => {
     consume.mockReset().mockResolvedValue({ Allowed: true });
@@ -37,6 +39,23 @@ describe("import request boundaries", () => {
     it("rejects exhausted import budgets before reading the body", async () => {
         consume.mockResolvedValue({ Allowed: false, RetryAfterSeconds: 60 });
         await expect(readImportInput(event(), 1)).rejects.toMatchObject({ statusCode: 429 });
+        expect(readRawBody).not.toHaveBeenCalled();
+    });
+    // #286 (SEC-16): the import slot is held until the work settles, so a
+    // body read must not outlive the connection it is reading from.
+    it("fails the body read when the connection closes before the body arrives", async () => {
+        readRawBody.mockReturnValue(new Promise(() => {}));
+        const e = event();
+        const reading = readImportInput(e, 1);
+        await vi.waitFor(() => expect(readRawBody).toHaveBeenCalled());
+        e.node.req.emit("close");
+        await expect(reading).rejects.toMatchObject({ statusCode: 400 });
+        expect(e.node.req.listenerCount("close")).toBe(0);
+    });
+    it("refuses a request whose connection is already gone", async () => {
+        const e = event();
+        Object.assign(e.node.req, { destroyed: true });
+        await expect(readImportInput(e, 1)).rejects.toMatchObject({ statusCode: 400 });
         expect(readRawBody).not.toHaveBeenCalled();
     });
 });

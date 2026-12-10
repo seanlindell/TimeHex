@@ -3,6 +3,13 @@ import { ActionResult } from "~~/shared/types/view/ActionResult";
 export default defineEventHandler(async (event) => {
     const { token } = getQuery(event);
 
+    // Every request is an unauthenticated token lookup; a person clicks their
+    // link once or twice (#286, SEC2-4).
+    const limit = await resolve(event, "rateLimitService").consume("completeVerificationIp", getClientIp(event));
+    if (!limit.Allowed) {
+        return new ActionResult<null>(false, "Rate limit exceeded (completeVerificationIp). Please wait a while and try again.", null);
+    }
+
     const emailService = resolve(event, "emailService");
 
     const result = await emailService.completeVerification(typeof token === "string" ? token : null);

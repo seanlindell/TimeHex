@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { hashOneTimeToken } from "~~/app/utils/server/repositories/oneTimeToken";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
@@ -28,7 +29,7 @@ async function issueToken(user: TestUser, sentTo = user.email): Promise<string> 
 	const token = `verify-${user.id}-${Math.random().toString(16).slice(2)}`;
 	await query(sql`
 		INSERT INTO email_verification_tokens (user_id, sent_to, token, expires_at)
-		VALUES (${user.id}, ${sentTo}, ${token}, ${Math.floor(Date.now() / 1000) + 3600})
+		VALUES (${user.id}, ${sentTo}, ${hashOneTimeToken(token)}, ${Math.floor(Date.now() / 1000) + 3600})
 	`);
 	return token;
 }
@@ -72,7 +73,7 @@ describe("email verification is bound to the address it was sent to", () => {
 		expect(await resolve("emailService").completeVerification(token)).toEqual({ Success: true, Message: "Email verified" });
 
 		expect((await storedUser(user.id)).email_verified).toBe(true);
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM email_verification_tokens WHERE token = ${token}`)).toBe(0);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM email_verification_tokens WHERE token = ${hashOneTimeToken(token)}`)).toBe(0);
 	});
 
 	it("honors a verification link after a settings save trims the same email address", async () => {

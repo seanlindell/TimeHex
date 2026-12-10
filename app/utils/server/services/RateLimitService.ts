@@ -8,6 +8,7 @@ import type {
 } from "./interfaces/IRateLimitService";
 import type { IRateLimitViolationRepository } from "../repositories/interfaces/IRateLimitViolationRepository";
 import type { RateLimitKeyType } from "~~/shared/types/repository/RateLimitViolation";
+import { rateLimitIpKey, sha256Hex } from "../rateLimitKeys";
 
 interface RateLimitServiceDependencies {
     rateLimitViolationRepository: IRateLimitViolationRepository;
@@ -29,15 +30,29 @@ const LIMITS: Record<
         duration: number;
         /** Refuse, rather than allow, while the limiter's store is failing. */
         failClosed?: true;
+        /**
+         * Count the key per source address (its IPv4 address or IPv6 /64), so
+         * one client spending the budget leaves everyone else's intact.
+         */
+        perSourceIp?: true;
     }
 > = {
     forgotPasswordIp: { keyPrefix: "fp_ip", keyType: "ip", points: 10, duration: 60 * 60 },
-    forgotPasswordEmail: { keyPrefix: "fp_email", keyType: "email", points: 3, duration: 60 * 60 },
+    // Inbox spam is what the per-email limits stop. Per address and email the
+    // limit is the old one; the email-only backstop is higher, so a stranger
+    // spending it from one address no longer stops the owner's own reset
+    // email (#286, SEC-13), while ten an hour from many addresses is still
+    // all an inbox can receive.
+    forgotPasswordEmailIp: { keyPrefix: "fp_eip", keyType: "email", points: 3, duration: 60 * 60, perSourceIp: true },
+    forgotPasswordEmail: { keyPrefix: "fp_email", keyType: "email", points: 10, duration: 60 * 60 },
     verificationEmail: { keyPrefix: "verify", keyType: "user", points: 5, duration: 60 * 60 },
     passwordResetEmail: { keyPrefix: "reset", keyType: "user", points: 5, duration: 60 * 60 },
     accountDeletionEmail: { keyPrefix: "delete", keyType: "user", points: 5, duration: 60 * 60 },
-    deviceTokenIp: { keyPrefix: "dt_ip", keyType: "ip", points: 10, duration: 60 * 60 },
-    deviceTokenEmail: { keyPrefix: "dt_email", keyType: "email", points: 5, duration: 60 * 60 },
+    // Password sign-in, native and web, fails closed: a guess the store cannot
+    // count is the thing to prevent, and signing in needs the database anyway.
+    deviceTokenIp: { keyPrefix: "dt_ip", keyType: "ip", points: 10, duration: 60 * 60, failClosed: true },
+    deviceTokenEmailIp: { keyPrefix: "dt_eip", keyType: "email", points: 5, duration: 60 * 60, failClosed: true, perSourceIp: true },
+    deviceTokenEmail: { keyPrefix: "dt_email", keyType: "email", points: 50, duration: 60 * 60, failClosed: true },
     appleAuthIp: { keyPrefix: "ap_ip", keyType: "ip", points: 20, duration: 60 * 60 },
     // Signup is the only unauthenticated account-creating endpoint, and the
     // native path deliberately carries no CAPTCHA, so this limit — not
@@ -45,10 +60,19 @@ const LIMITS: Record<
     // low: a household behind one NAT will never make five accounts an hour.
     signupIp: { keyPrefix: "su_ip", keyType: "ip", points: 5, duration: 60 * 60 },
     // Web session login, mirroring the device-token limits: per IP for
-    // credential stuffing, per email for targeted guessing.
-    loginIp: { keyPrefix: "li_ip", keyType: "ip", points: 20, duration: 60 * 60 },
-    loginEmail: { keyPrefix: "li_email", keyType: "email", points: 10, duration: 60 * 60 },
+    // credential stuffing, per email and address for targeted guessing, and a
+    // per-email backstop ten times looser for guessing spread over many
+    // addresses. The tight limit is per address so that a stranger who knows
+    // the email cannot lock the owner out of password sign-in by spending it
+    // (#286, SEC-13); locking them out now takes the backstop, a hundred
+    // attempts an hour, at most ten from any one address.
+    loginIp: { keyPrefix: "li_ip", keyType: "ip", points: 20, duration: 60 * 60, failClosed: true },
+    loginEmailIp: { keyPrefix: "li_eip", keyType: "email", points: 10, duration: 60 * 60, failClosed: true, perSourceIp: true },
+    loginEmail: { keyPrefix: "li_email", keyType: "email", points: 100, duration: 60 * 60, failClosed: true },
     completeResetPasswordIp: { keyPrefix: "crp_ip", keyType: "ip", points: 10, duration: 60 * 60 },
+    // Each lookup is a database read on an unauthenticated GET; a person
+    // clicks their link once or twice.
+    completeVerificationIp: { keyPrefix: "cv_ip", keyType: "ip", points: 20, duration: 60 * 60 },
     // A full-history export reads every row the account owns and, for CSV,
     // compresses it, so it is the most expensive read there is. Generous for
     // a person or a nightly backup job, both formats counted together; a
@@ -67,6 +91,23 @@ const LIMITS: Record<
 
 const TABLE_NAME = "rate_limits";
 
+/**
+ * What the limiter stores for `key` (#286). IP keys count per address, an
+ * IPv6 client per /64 (SEC-12). Email keys, and any key long enough to matter,
+ * are stored as a SHA-256 digest: `rate_limits.key` is `varchar(255)` and the
+ * limiter prepends its prefix, so a long enough email used to overflow the
+ * column, make the store error and the limit fail open (SEC2-3). A digest is a
+ * fixed 64 characters, and keeps addresses out of the table besides.
+ */
+function storeKey(action: RateLimitAction, key: string, sourceIp: string | undefined): string {
+    const limit = LIMITS[action];
+    let value = limit.keyType === "ip" ? rateLimitIpKey(key) : key;
+    if (limit.perSourceIp) {
+        value = `${value}\n${rateLimitIpKey(sourceIp ?? "unknown")}`;
+    }
+    return limit.keyType === "email" || value.length > 64 ? sha256Hex(value) : value;
+}
+
 export class RateLimitService implements IRateLimitService {
 
     private readonly limiters: Record<RateLimitAction, RateLimiterPostgres>;
@@ -81,10 +122,16 @@ export class RateLimitService implements IRateLimitService {
         // limiter must not try to create it itself at runtime.
         const storeClient = db.$client;
 
+        //
+        // Every limiter shares that table, and rate-limiter-flexible starts a
+        // five-minute sweep of rows expired an hour ago on each limiter unless
+        // told otherwise. One sweep empties the whole table, so exactly one
+        // limiter runs it (#286, SEC2-3).
         this.limiters = Object.fromEntries(
-            (Object.keys(LIMITS) as RateLimitAction[]).map((action) => [
+            (Object.keys(LIMITS) as RateLimitAction[]).map((action, index) => [
                 action,
                 new RateLimiterPostgres({
+                    clearExpiredByTimeout: index === 0,
                     storeClient,
                     storeType: "pool",
                     tableName: TABLE_NAME,
@@ -99,7 +146,7 @@ export class RateLimitService implements IRateLimitService {
 
     async consume(action: RateLimitAction, key: string, sourceIp?: string): Promise<RateLimitOutcome> {
         try {
-            await this.limiters[action].consume(key, 1);
+            await this.limiters[action].consume(storeKey(action, key, sourceIp), 1);
             return { Allowed: true, RetryAfterSeconds: 0 };
         } catch (rejected) {
             // rate-limiter-flexible rejects with a RateLimiterRes when the limit
