@@ -58,11 +58,17 @@ test.describe("email signup, login and logout", () => {
 		playwright,
 		baseURL,
 		extraHTTPHeaders,
-	}) => {
+	}, testInfo) => {
 		const suffix = uniqueSuffix();
 		const canonical = `norm-${suffix}@e2e.test`;
 		const mixed = `  Norm-${suffix}@E2E.Test  `;
 		const password = `norm-password-${suffix}`;
+
+		// Isolate this test's signup attempts from the worker's shared IP budget
+		// (5/hour per IP), so single-worker runs do not starve later specs.
+		const browserIp = `198.51.100.${20 + (testInfo.retry * 2)}`;
+		const apiIp = `198.51.100.${21 + (testInfo.retry * 2)}`;
+		await page.setExtraHTTPHeaders({ ...extraHTTPHeaders, "x-forwarded-for": browserIp });
 
 		// Malformed email is rejected on the signup form.
 		await nav.open("/signup");
@@ -90,7 +96,7 @@ test.describe("email signup, login and logout", () => {
 		// Duplicate signup in another case and concurrent duplicate signups return controlled refusals, never 500.
 		const ctx = await playwright.request.newContext({
 			baseURL,
-			extraHTTPHeaders: { ...extraHTTPHeaders, "x-forwarded-for": `198.51.100.${(Date.now() % 200) + 10}` },
+			extraHTTPHeaders: { ...extraHTTPHeaders, "x-forwarded-for": apiIp },
 		});
 		try {
 			const dup = await ctx.post("/api/auth/signup", {
