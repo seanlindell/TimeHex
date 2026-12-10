@@ -142,6 +142,38 @@ describe("email normalization, legacy collisions, and signup races (#284)", () =
 			expect((await userService.getUserByEmail(canonical))?.Id).toBe(older.id);
 			expect((await userService.getUserByEmail(mixed))?.Id).toBe(older.id);
 			expect((await userService.getUserByEmail(canonical.toUpperCase()))?.Id).toBe(older.id);
+
+			// Administrative callers can list every colliding account to disambiguate explicitly.
+			const all = await userService.getUsersByEmail(canonical.toUpperCase());
+			expect(all.map((u) => u.Id)).toEqual([older.id, newer.id]);
+		});
+
+		it("binds authenticated password reset to the signed-in user id even when legacy rows collide by case", async () => {
+			const canonical = uniqueDomainEmail("collide_reset");
+			const mixed = `${canonical[0]!.toUpperCase()}${canonical.slice(1)}`;
+			const older = await insertLegacyUser(mixed, { emailVerified: true });
+			const newer = await insertLegacyUser(canonical, { emailVerified: true });
+
+			const passwordResetService = resolve("passwordResetService");
+			const prevKey = process.env.RESEND_API_KEY;
+			process.env.RESEND_API_KEY = "re_test_key";
+			const originalFetch = globalThis.fetch;
+			globalThis.fetch = (async () =>
+				new Response(JSON.stringify({ id: "email-id" }), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				})) as typeof fetch;
+			try {
+				const sent = await passwordResetService.sendPasswordResetEmailForUser(newer.id);
+				expect(sent).toBe(true);
+			} finally {
+				globalThis.fetch = originalFetch;
+				if (prevKey === undefined) delete process.env.RESEND_API_KEY;
+				else process.env.RESEND_API_KEY = prevKey;
+			}
+
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE user_id = ${newer.id} AND active = true`)).toBe(1);
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE user_id = ${older.id}`)).toBe(0);
 		});
 
 		it("matches a single legacy mixed-case verified account during OAuth sign-in, and refuses to guess when two legacy rows collide", async () => {

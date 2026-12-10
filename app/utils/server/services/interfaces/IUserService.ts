@@ -88,6 +88,9 @@ export type AppleLoginOutcome =
 export interface IUserService {
   getUserByEmail(email: string): Promise<User | null>;
 
+  /** All accounts matching canonicalized email, for callers that must disambiguate legacy collisions. */
+  getUsersByEmail(email: string): Promise<User[]>;
+
   getUserById(userId: number): Promise<User | null>;
 
   /**

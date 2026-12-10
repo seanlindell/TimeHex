@@ -186,6 +186,23 @@ describe("UserService", () => {
 		});
 	});
 
+	describe("getUsersByEmail", () => {
+		it("normalizes the address and returns all matching accounts, or empty for blank input", async () => {
+			vi.mocked(userRepository.getUsersByEmail).mockResolvedValue([
+				repoUser({ id: 7, email: "Sean@example.com" }),
+				repoUser({ id: 8, email: "sean@example.com" }),
+			]);
+
+			const result = await service.getUsersByEmail("  SEAN@EXAMPLE.COM ");
+			expect(userRepository.getUsersByEmail).toHaveBeenCalledWith("sean@example.com");
+			expect(result.map((u) => u.Id)).toEqual([7, 8]);
+
+			vi.mocked(userRepository.getUsersByEmail).mockClear();
+			expect(await service.getUsersByEmail("   ")).toEqual([]);
+			expect(userRepository.getUsersByEmail).not.toHaveBeenCalled();
+		});
+	});
+
 	describe("getUserById", () => {
 		it("returns null when the user does not exist", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(null);

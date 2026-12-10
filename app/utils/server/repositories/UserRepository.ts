@@ -110,6 +110,14 @@ export class UserRepository implements IUserRepository {
         return result[0] ?? null;
     }
 
+    async getUsersByEmail(email: string): Promise<User[]> {
+        return await getDb()
+            .select()
+            .from(users)
+            .where(normalizedEmailMatch(email))
+            .orderBy(desc(users.email_verified), asc(users.id));
+    }
+
     async getUsersByEmailOrGoogleId(email: string, googleId: string): Promise<User[]> {
         return await getDb()
             .select()

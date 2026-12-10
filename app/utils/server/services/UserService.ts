@@ -147,6 +147,13 @@ export class UserService implements IUserService {
         return user == null ? null : this.toServiceModel(user);
     }
 
+    async getUsersByEmail(email: string): Promise<User[]> {
+        const normalized = normalizeEmail(email);
+        if (normalized.length === 0) return [];
+        const matched = await this.userRepository.getUsersByEmail(normalized);
+        return matched.map((user) => this.toServiceModel(user));
+    }
+
     async getUserById(userId: number): Promise<User | null> {
         const user = await this.userRepository.getUserById(userId);
         return user == null ? null : this.toServiceModel(user);

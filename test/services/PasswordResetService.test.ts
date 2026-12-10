@@ -181,6 +181,27 @@ describe("PasswordResetService", () => {
 		});
 	});
 
+	describe("sendPasswordResetEmailForUser", () => {
+		it("targets the user by id without performing an email lookup", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ id: 9, email: " Sean@Example.com " }));
+
+			expect(await service.sendPasswordResetEmailForUser(9)).toBe(true);
+			expect(userRepository.getUserByEmail).not.toHaveBeenCalled();
+			expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(9);
+			expect(tokenRepository.createToken).toHaveBeenCalledWith(expect.objectContaining({ user_id: 9 }));
+			expect(sendMock).toHaveBeenCalledWith(expect.objectContaining({ to: ["sean@example.com"] }));
+		});
+
+		it("returns false when the account does not exist or is not verified", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
+			expect(await service.sendPasswordResetEmailForUser(9)).toBe(false);
+
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ id: 9, email_verified: false }));
+			expect(await service.sendPasswordResetEmailForUser(9)).toBe(false);
+			expect(tokenRepository.createToken).not.toHaveBeenCalled();
+		});
+	});
+
 	describe("completePasswordReset", () => {
 		it("fails when the token is not found", async () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(null);

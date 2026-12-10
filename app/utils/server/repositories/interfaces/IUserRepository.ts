@@ -91,6 +91,14 @@ export interface IUserRepository {
      */
     getUserByEmail(email: string): Promise<User | null>;
 
+    /**
+     * Returns every account matching canonicalized email (trimmed and
+     * case-folded), ordered by `email_verified DESC, id ASC`. Used by
+     * administrative tooling that must refuse or explicitly disambiguate
+     * legacy case collisions rather than silently acting on one row.
+     */
+    getUsersByEmail(email: string): Promise<User[]>;
+
     /** Matches by canonicalized email or exact Google id, ordered by `id ASC`. */
     getUsersByEmailOrGoogleId(email: string, googleId: string): Promise<User[]>;
 
