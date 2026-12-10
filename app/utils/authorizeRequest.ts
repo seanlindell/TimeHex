@@ -24,15 +24,33 @@ function assertNotSuspended(suspendedUntil: number | null): void {
 }
 
 /**
- * The suspension gate for the handful of endpoints that authenticate with
- * `requireUserSession` directly instead of going through `authorizeRequest`
- * (they are session-only by design, so they can't just call it). Without this
- * a suspended user could still reach them — minting an API key or starting an
- * account link — which would contradict "suspension stops every request".
+ * The gate a session request passes before anything else: the account the
+ * cookie names must still exist and must not be suspended. Used by
+ * `authorizeRequest` and by the handful of endpoints that authenticate with
+ * `requireUserSession` directly (they are session-only by design, so they
+ * can't just call it). Without this a suspended user could still reach them —
+ * minting an API key or starting an account link — which would contradict
+ * "suspension stops every request".
+ *
+ * A session cookie is sealed, not stored, so deleting an account cannot reach
+ * the cookies its other browsers hold. This is where they stop: the account is
+ * gone, so the request answers 401 (the credentials are dead, which is what
+ * a 401 tells a client to act on) and the cookie is cleared, so the browser
+ * shows the sign-in page on its next navigation. API keys need no such check:
+ * they are rows, and the deletion removes them.
  */
-export async function assertAccountNotSuspended(event: H3Event, userId: number): Promise<void> {
+export async function assertAccountActive(event: H3Event, userId: number): Promise<void> {
 	const userService = resolve(event, "userService");
-	assertNotSuspended(await userService.getActiveSuspension(userId));
+	const access = await userService.getAccountAccess(userId);
+	if (!access.Exists) {
+		await clearUserSession(event);
+		throw createError({
+			statusCode: 401,
+			statusMessage: "This account no longer exists",
+			data: { code: "account_deleted" },
+		});
+	}
+	assertNotSuspended(access.SuspendedUntil);
 }
 
 /**
@@ -99,11 +117,11 @@ export async function authorizeRequestDetailed(event: H3Event): Promise<Authoriz
 	const session = await requireUserSession(event);
 	const user = session.user;
 
-	// The session cookie carries the identity but not the suspension, so unlike
-	// the API-key branch above this needs a lookup. It is a primary-key read on
-	// one column, and it is the price of being able to stop an account that is
-	// already signed in.
-	await assertAccountNotSuspended(event, user.id);
+	// The session cookie carries the identity but neither the suspension nor
+	// whether the account still exists, so unlike the API-key branch above this
+	// needs a lookup. It is a primary-key read on one column, and it is the
+	// price of being able to stop an account that is already signed in.
+	await assertAccountActive(event, user.id);
 
 	// `signedInAt`, written only by the sign-in handlers. Not `loggedInAt`:
 	// earlier releases rewrote that on every settings save, so on a session

@@ -1,4 +1,4 @@
-import type { RateLimitViolation } from "~~/shared/types/repository/RateLimitViolation";
+import type { RateLimitKeyType, RateLimitViolation } from "~~/shared/types/repository/RateLimitViolation";
 
 /**
  * The identity of one aggregated violation row, plus the details of the
@@ -16,4 +16,10 @@ export interface IRateLimitViolationRepository {
      * best-effort — the log exists to reveal patterns, never to gate a request.
      */
     recordViolation(violation: RecordViolationInput): Promise<boolean>;
+
+    /**
+     * Delete every row, in any action and window, whose key is one of these
+     * (key type, key) pairs. Returns how many rows went.
+     */
+    deleteViolationsByKeys(keys: { keyType: RateLimitKeyType; key: string }[]): Promise<number>;
 }

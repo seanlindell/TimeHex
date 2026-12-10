@@ -1,10 +1,11 @@
-import { sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { rateLimitViolations } from "~~/shared/db/schema";
 import type {
     IRateLimitViolationRepository,
     RecordViolationInput,
 } from "./interfaces/IRateLimitViolationRepository";
+import type { RateLimitKeyType } from "~~/shared/types/repository/RateLimitViolation";
 
 export class RateLimitViolationRepository implements IRateLimitViolationRepository {
 
@@ -30,5 +31,19 @@ export class RateLimitViolationRepository implements IRateLimitViolationReposito
             });
 
         return true;
+    }
+
+    async deleteViolationsByKeys(keys: { keyType: RateLimitKeyType; key: string }[]): Promise<number> {
+        if (keys.length === 0) return 0;
+
+        const deleted = await getDb()
+            .delete(rateLimitViolations)
+            .where(or(...keys.map(({ keyType, key }) => and(
+                eq(rateLimitViolations.key_type, keyType),
+                eq(rateLimitViolations.key, key),
+            ))))
+            .returning({ id: rateLimitViolations.id });
+
+        return deleted.length;
     }
 }

@@ -433,7 +433,10 @@ export const rateLimits = pgTable("rate_limits", {
 // The violation log, written from the rejection branch of
 // RateLimitService.consume. Deliberately not linked to `users`: most keys are
 // an IP or an email that may belong to no account, and the log has to outlive
-// an account it helped get suspended.
+// an account it helped get suspended (a suspended account cannot delete
+// itself; authorizeRequest refuses it). Because nothing cascades, account
+// deletion removes the rows keyed on the account's id or email itself
+// (UserService.deleteAccount), as the privacy policy says.
 //
 // One row per (action, key, window) rather than per rejected request. Once a
 // key is over its limit *every* further request is rejected, so a row per

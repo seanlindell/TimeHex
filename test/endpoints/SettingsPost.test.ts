@@ -68,7 +68,7 @@ describe("POST /api/user/settings", () => {
 				}),
 			},
 			userService: {
-				getActiveSuspension: vi.fn().mockResolvedValue(null),
+				getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null }),
 				getUserById: vi.fn().mockResolvedValue({ Id: 7, Password: "stored-hash" }),
 			},
 			rateLimitService: { consume },

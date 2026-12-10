@@ -13,7 +13,7 @@ import {
 // lives in the ResponseObject; Message stays developer/debug focused.
 export default defineEventHandler(async (event) => {
 	const sessionUser = await authorizeRequest(event);
-	const { password, token } = await readBody(event);
+	const { password, token } = (await readBody(event)) ?? {};
 
 	const userService = resolve(event, "userService");
 
@@ -22,18 +22,43 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<string>(false, "User not found", "Your account could not be found.");
 	}
 
-	let deletionToken: string | null | undefined;
-	if (user.Password != null) {
-		if (!password) {
-			return new ActionResult<string>(false, "Password is required", "Please enter your password to confirm.");
-		}
+	// The proof has to be a string; anything else is refused before it costs
+	// an attempt or reaches the password check, which would throw on it.
+	const passwordInput = typeof password === "string" && password.length > 0 ? password : null;
+	const tokenInput = typeof token === "string" && token.trim().length > 0 ? token : null;
 
-		const validPassword = await verifyPassword(user.Password, password);
+	if (user.Password != null && passwordInput == null) {
+		return new ActionResult<string>(false, "Password is required", "Please enter your password to confirm.");
+	}
+	if (user.Password == null && tokenInput == null) {
+		return new ActionResult<string>(
+			false,
+			"Token not provided",
+			"The confirmation code is missing, invalid, or expired. Please request a new one.",
+		);
+	}
+
+	// Checking the proof is where a caller who holds a session or an API key
+	// but not the password could guess it, so each check spends an attempt,
+	// per account, as an email change does. Fails closed.
+	const rateLimitService = resolve(event, "rateLimitService");
+	const limit = await rateLimitService.consume("accountDeletionProof", String(user.Id), getClientIp(event));
+	if (!limit.Allowed) {
+		return new ActionResult<string>(
+			false,
+			"Too many attempts",
+			"Too many attempts. Please wait a while before trying again.",
+		);
+	}
+
+	let deletionToken: string | undefined;
+	if (user.Password != null) {
+		const validPassword = await verifyPassword(user.Password, passwordInput!);
 		if (!validPassword) {
 			return new ActionResult<string>(false, "Invalid password", "The password you entered is incorrect.");
 		}
 	} else {
-		deletionToken = typeof token === "string" ? token : null;
+		deletionToken = tokenInput!;
 		const emailService = resolve(event, "emailService");
 		const tokenResult = await emailService.verifyAccountDeletionToken(user.Id, deletionToken);
 		if (!tokenResult.Success) {

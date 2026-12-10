@@ -1,4 +1,4 @@
-import { assertAccountNotSuspended } from "~/utils/authorizeRequest";
+import { assertAccountActive } from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 
@@ -7,7 +7,7 @@ import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 // has to be applied by hand.
 export default defineEventHandler(async (event) => {
 	const { user } = await requireUserSession(event);
-	await assertAccountNotSuspended(event, user.id);
+	await assertAccountActive(event, user.id);
 
 	const { name, permission } = await readBody(event);
 
