@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { normalizeEmail } from "../utils/email";
+import { JS_TRIM_CHARS, normalizeEmail } from "../utils/email";
 
 /**
  * Populates a scratch database with sample data for the one account it holds.
@@ -71,8 +71,8 @@ async function resolveUser(
 	if (email != null) {
 		const normalized = normalizeEmail(email);
 		const { rows } = await client.query<{ id: number; email: string }>(
-			"SELECT id, email FROM users WHERE lower(btrim(email, E' \\t\\r\\n')) = lower($1) ORDER BY email_verified DESC, id ASC",
-			[normalized],
+			"SELECT id, email FROM users WHERE lower(btrim(email, $2)) = lower($1) ORDER BY email_verified DESC, id ASC",
+			[normalized, JS_TRIM_CHARS],
 		);
 
 		if (rows.length === 0) {

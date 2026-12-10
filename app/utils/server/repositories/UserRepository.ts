@@ -9,18 +9,18 @@ import {
     type ComplimentaryGrant,
 } from "./interfaces/IUserRepository";
 import type { User } from "~~/shared/types/repository/User";
-import { normalizeEmail } from "~~/shared/utils/email";
+import { JS_TRIM_CHARS, normalizeEmail } from "~~/shared/utils/email";
 import { isUniqueViolation } from "./isUniqueViolation";
 
 /**
- * Canonicalized email predicate matching `normalizeEmail()` in JS for ASCII
- * whitespace and case-folding, so legacy rows stored with mixed case or
- * surrounding whitespace still match before the follow-up case-insensitive
- * unique index migration.
+ * Canonicalized email predicate matching `normalizeEmail()` in JS for the full
+ * ECMAScript `.trim()` whitespace set and case-folding, so legacy rows stored
+ * with mixed case or surrounding ASCII/Unicode whitespace still match before
+ * the follow-up case-insensitive unique index migration.
  */
 function normalizedEmailMatch(email: string) {
     const normalized = normalizeEmail(email);
-    return sql`lower(btrim(${users.email}, E' \\t\\r\\n')) = lower(${normalized})`;
+    return sql`lower(btrim(${users.email}, ${JS_TRIM_CHARS})) = lower(${normalized})`;
 }
 
 /**

@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { EMAIL_MAX_LENGTH, emailError, isValidEmail, normalizeEmail, sameEmail } from "~~/shared/utils/email";
+import { EMAIL_MAX_LENGTH, JS_TRIM_CHARS, emailError, isValidEmail, normalizeEmail, sameEmail } from "~~/shared/utils/email";
 
 describe("email utilities", () => {
+	describe("JS_TRIM_CHARS", () => {
+		it("matches JavaScript String.prototype.trim() across all BMP code points", () => {
+			let expected = "";
+			for (let code = 0; code <= 0xffff; code++) {
+				const ch = String.fromCharCode(code);
+				if (ch.trim() === "") expected += ch;
+			}
+			expect(JS_TRIM_CHARS).toBe(expected);
+		});
+	});
 	describe("normalizeEmail", () => {
 		it("trims surrounding whitespace and folds letter case", () => {
 			expect(normalizeEmail("  Alice@Example.COM \t\n")).toBe("alice@example.com");

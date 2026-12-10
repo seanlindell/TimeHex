@@ -78,6 +78,24 @@ describe("email normalization, legacy collisions, and signup races (#284)", () =
 			).rejects.toBeInstanceOf(UserIdentityConflictError);
 		});
 
+		it("resolves and deduplicates legacy rows padded with Unicode whitespace such as NBSP and BOM", async () => {
+			const userService = resolve("userService");
+			const canonical = uniqueDomainEmail("unicode_pad");
+			const padded = `\uFEFF\u00A0${canonical[0]!.toUpperCase()}${canonical.slice(1)}\u00A0\u3000`;
+			const legacy = await insertLegacyUser(padded, { emailVerified: true });
+
+			expect((await userService.getUserByEmail(canonical))?.Id).toBe(legacy.id);
+			expect((await userService.getUserByEmail(padded))?.Id).toBe(legacy.id);
+			await expect(
+				userService.createUser({
+					username: "UnicodeDup",
+					email: canonical,
+					password: "hash",
+					emailVerified: false,
+				}, true),
+			).rejects.toBeInstanceOf(UserIdentityConflictError);
+		});
+
 		it("turns two simultaneous signups for the same address in different cases into one success and one UserIdentityConflictError (DAT-11)", async () => {
 			const userService = resolve("userService");
 			const canonical = uniqueDomainEmail("race");

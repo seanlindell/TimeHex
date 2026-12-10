@@ -20,6 +20,14 @@ export const EMAIL_MAX_LENGTH = 254;
 const EMAIL_LOCAL_MAX_LENGTH = 64;
 const EMAIL_LABEL_MAX_LENGTH = 63;
 
+/**
+ * Complete ECMAScript `String.prototype.trim()` character set (WhiteSpace +
+ * LineTerminator), shared so PostgreSQL `btrim()` and JS `.trim()` strip the
+ * exact same leading/trailing characters (including NBSP and BOM).
+ */
+export const JS_TRIM_CHARS =
+	"\u0009\u000A\u000B\u000C\u000D\u0020\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF";
+
 // Linear-time (non-backtracking) character checks for normalized local/domain parts.
 // Local part allows RFC 5322 atext plus dots and Unicode letters/digits (RFC 6531);
 // dot placement (no leading, trailing, or consecutive dots) is checked separately.
