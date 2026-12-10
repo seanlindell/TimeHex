@@ -61,7 +61,7 @@ const email = ref("");
 const password = ref("");
 const rememberMe = ref(false);
 
-const signInError = ref<string | null>(query.error as string || null);
+const signInError = ref<string | null>(resolveLoginError(query.error));
 
 const { run } = useApi();
 const { fetch: refreshSession } = useUserSession();

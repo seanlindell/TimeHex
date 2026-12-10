@@ -11,13 +11,13 @@ export default defineEventHandler(async (event) => {
     await assertAccountNotSuspended(event, user.id);
 
     if (!isGoogleOAuthConfigured()) {
-        return sendRedirect(event, "/settings?autherror=Google sign-in is not configured");
+        return sendRedirect(event, "/settings?autherror=google_not_configured");
     }
 
     const appleAuthService = resolve(event, "appleAuthService");
     const linkUserToken = await appleAuthService.createLinkToken(user.id);
     if (linkUserToken == null) {
-        return sendRedirect(event, "/settings?autherror=Google link could not be started");
+        return sendRedirect(event, "/settings?autherror=google_link_failed");
     }
 
     deleteCookie(event, "google_signin_state", { path: "/" });

@@ -5,7 +5,7 @@ import {
 	getSessionBindingKey,
 } from "~~/server/utils/appleLinkCookies";
 
-const EXPIRED = "Apple link attempt expired, please try again";
+const EXPIRED_ERROR_CODE = "apple_link_expired";
 
 // Finishes linking Sign in with Apple from the web settings page (SEC2-1).
 // Apple's callback (/api/auth/appleweb) is a cross-site form_post with no
@@ -31,14 +31,14 @@ export default defineEventHandler(async (event) => {
 	// If another attempt owns the pending cookie, refuse without deleting it so
 	// that attempt can still finish cleanly with its own identity.
 	if (pending != null && queryState !== pending.State) {
-		return sendRedirect(event, `/settings?autherror=${encodeURIComponent(EXPIRED)}`);
+		return sendRedirect(event, `/settings?autherror=${EXPIRED_ERROR_CODE}`);
 	}
 
 	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, APPLE_LINK_PENDING_COOKIE_OPTIONS);
 
 	const session = await requireUserSession(event).catch(() => null);
 	if (session == null) {
-		return sendRedirect(event, `/login?error=${encodeURIComponent(EXPIRED)}`);
+		return sendRedirect(event, `/login?error=${EXPIRED_ERROR_CODE}`);
 	}
 
 	if (
@@ -46,17 +46,17 @@ export default defineEventHandler(async (event) => {
 		|| pending.UserId !== session.user.id
 		|| pending.SessionKey !== getSessionBindingKey(session)
 	) {
-		return sendRedirect(event, `/settings?autherror=${encodeURIComponent(EXPIRED)}`);
+		return sendRedirect(event, `/settings?autherror=${EXPIRED_ERROR_CODE}`);
 	}
 
 	const userService = resolve(event, "userService");
 	if (await userService.getActiveSuspension(pending.UserId) !== null) {
-		return sendRedirect(event, "/settings?autherror=This account is suspended");
+		return sendRedirect(event, "/settings?autherror=account_suspended");
 	}
 
 	const linkOutcome = await userService.tryLinkAppleAccount(pending.UserId, pending.Identity);
 	if (linkOutcome === "conflict") {
-		return sendRedirect(event, "/settings?autherror=This sign-in method cannot be linked");
+		return sendRedirect(event, "/settings?autherror=link_conflict");
 	}
 
 	return sendRedirect(event, "/settings");

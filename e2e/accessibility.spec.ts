@@ -106,6 +106,17 @@ test.describe("signed out", () => {
 		await nav.open("/privacy");
 		await expectNoViolations(page, "/privacy in dark mode");
 	});
+
+	test("the 404 error page has a main landmark and scans clean in light and dark mode @mobile", async ({ page }) => {
+		const response = await page.goto("/no-such-page-accessibility");
+		expect(response?.status()).toBe(404);
+		await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+		await expectNoViolations(page, "the 404 page");
+
+		await page.emulateMedia({ colorScheme: "dark" });
+		await expect(page.locator("html")).toHaveClass(/dark/);
+		await expectNoViolations(page, "the 404 page in dark mode");
+	});
 });
 
 test.describe("signed in", () => {

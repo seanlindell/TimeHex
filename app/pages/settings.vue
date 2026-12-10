@@ -257,7 +257,7 @@ const route = useRoute();
 // app.baseURL always ends in a slash ("/" unless the app is served under a prefix).
 const exportUrl = (format: "json" | "csv") => `${useRuntimeConfig().app.baseURL}api/export/${format}`;
 const query = route.query;
-const authError = ref<string | null>(query.autherror as string || null);
+const authError = ref<string | null>(resolveSettingsAuthError(query.autherror));
 
 const timerReminderOptions = [{ label: "Off", value: 0 }, ...Array.from({ length: 24 }, (_, i) => ({ label: `${i + 1} hours`, value: i + 1 }))];
 
