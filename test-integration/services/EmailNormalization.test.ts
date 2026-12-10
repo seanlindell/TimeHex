@@ -96,6 +96,24 @@ describe("email normalization, legacy collisions, and signup races (#284)", () =
 			).rejects.toBeInstanceOf(UserIdentityConflictError);
 		});
 
+		it("agrees between JS and PostgreSQL on non-ASCII addresses with SpecialCasing characters like Greek sigma", async () => {
+			const userService = resolve("userService");
+			const suffix = randomBytes(4).toString("hex");
+			const stored = `ΟΣ_${suffix}@example.test`;
+			const legacy = await insertLegacyUser(stored, { emailVerified: true });
+
+			expect((await userService.getUserByEmail(stored))?.Id).toBe(legacy.id);
+			expect((await userService.getUserByEmail(`  ΟΣ_${suffix}@EXAMPLE.TEST  `))?.Id).toBe(legacy.id);
+			await expect(
+				userService.createUser({
+					username: "SigmaDup",
+					email: `ΟΣ_${suffix}@EXAMPLE.TEST`,
+					password: "hash",
+					emailVerified: false,
+				}, true),
+			).rejects.toBeInstanceOf(UserIdentityConflictError);
+		});
+
 		it("turns two simultaneous signups for the same address in different cases into one success and one UserIdentityConflictError (DAT-11)", async () => {
 			const userService = resolve("userService");
 			const canonical = uniqueDomainEmail("race");

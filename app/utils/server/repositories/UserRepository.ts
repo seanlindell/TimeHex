@@ -14,13 +14,14 @@ import { isUniqueViolation } from "./isUniqueViolation";
 
 /**
  * Canonicalized email predicate matching `normalizeEmail()` in JS for the full
- * ECMAScript `.trim()` whitespace set and case-folding, so legacy rows stored
- * with mixed case or surrounding ASCII/Unicode whitespace still match before
- * the follow-up case-insensitive unique index migration.
+ * ECMAScript `.trim()` whitespace set and ASCII case-folding (`COLLATE "C"`),
+ * so legacy rows stored with mixed case, non-ASCII characters, or surrounding
+ * ASCII/Unicode whitespace always agree between JS and PostgreSQL before the
+ * follow-up case-insensitive unique index migration.
  */
 function normalizedEmailMatch(email: string) {
     const normalized = normalizeEmail(email);
-    return sql`lower(btrim(${users.email}, ${JS_TRIM_CHARS})) = lower(${normalized})`;
+    return sql`lower(btrim(${users.email}, ${JS_TRIM_CHARS}) COLLATE "C") = ${normalized}`;
 }
 
 /**

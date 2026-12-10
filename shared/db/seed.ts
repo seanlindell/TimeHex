@@ -71,7 +71,7 @@ async function resolveUser(
 	if (email != null) {
 		const normalized = normalizeEmail(email);
 		const { rows } = await client.query<{ id: number; email: string }>(
-			"SELECT id, email FROM users WHERE lower(btrim(email, $2)) = lower($1) ORDER BY email_verified DESC, id ASC",
+			"SELECT id, email FROM users WHERE lower(btrim(email, $2) COLLATE \"C\") = $1 ORDER BY email_verified DESC, id ASC",
 			[normalized, JS_TRIM_CHARS],
 		);
 

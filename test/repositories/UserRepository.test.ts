@@ -84,12 +84,12 @@ describe("UserRepository provider claims", () => {
 	it("requires the address to still be there and verified for a claim made by email match", async () => {
 		await repository.tryClaimGoogleId(7, "g-1", "Sean@Example.com");
 		const google = capturedSql();
-		expect(google).toContain(`lower(btrim("users"."email", $2)) = lower($3)`);
+		expect(google).toContain(`lower(btrim("users"."email", $2) COLLATE "C") = $3`);
 		expect(google).toContain(`"email_verified" = `);
 
 		await repository.tryClaimAppleId(7, "a-1", "Sean@Example.com");
 		const apple = capturedSql();
-		expect(apple).toContain(`lower(btrim("users"."email", $2)) = lower($3)`);
+		expect(apple).toContain(`lower(btrim("users"."email", $2) COLLATE "C") = $3`);
 		expect(apple).toContain(`"email_verified" = `);
 	});
 

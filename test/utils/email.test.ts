@@ -13,8 +13,9 @@ describe("email utilities", () => {
 		});
 	});
 	describe("normalizeEmail", () => {
-		it("trims surrounding whitespace and folds letter case", () => {
+		it("trims surrounding whitespace and ASCII case-folds consistently with PostgreSQL COLLATE \"C\"", () => {
 			expect(normalizeEmail("  Alice@Example.COM \t\n")).toBe("alice@example.com");
+			expect(normalizeEmail("  ΟΣ@Example.COM  ")).toBe("ΟΣ@example.com");
 		});
 
 		it("returns empty string for non-string inputs", () => {

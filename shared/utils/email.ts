@@ -33,6 +33,7 @@ export const JS_TRIM_CHARS =
 // dot placement (no leading, trailing, or consecutive dots) is checked separately.
 const LOCAL_PART_PATTERN = /^(?:[a-z0-9.!#$%&'*+/=?^_`{|}~-]|[\p{L}\p{N}])+$/u;
 const DOMAIN_LABEL_PATTERN = /^[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?$/u;
+const ASCII_UPPER_PATTERN = /[A-Z]/g;
 const WHITESPACE_PATTERN = /\s/;
 const DIGITS_ONLY_PATTERN = /^\d+$/;
 
@@ -45,11 +46,19 @@ function hasControlChar(value: string): boolean {
 }
 
 /**
- * Canonical form of an email address for storage and lookup: trimmed and
- * lower-cased, or `""` for anything that isn't a string.
+ * Canonical form of an email address for storage and lookup: trimmed of all
+ * ECMAScript whitespace and ASCII case-folded (`A-Z` → `a-z`), or `""` for
+ * anything that isn't a string.
+ *
+ * ASCII-only folding matches PostgreSQL's `lower(... COLLATE "C")` identically
+ * across every OS/libc locale (including Alpine musl in Docker), avoiding
+ * Unicode SpecialCasing divergences (such as Greek final sigma `ΟΣ` → `ος` in
+ * JS vs `οσ` in PostgreSQL) and length-changing case mappings.
  */
 export function normalizeEmail(value: unknown): string {
-	return typeof value === "string" ? value.trim().toLowerCase() : "";
+	return typeof value === "string"
+		? value.trim().replace(ASCII_UPPER_PATTERN, (ch) => ch.toLowerCase())
+		: "";
 }
 
 /**
