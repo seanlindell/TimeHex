@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { normalizeEmail } from "../utils/email";
 
 /**
  * Populates a scratch database with sample data for the one account it holds.
@@ -68,14 +69,22 @@ async function resolveUser(
 	email: string | null,
 ): Promise<{ id: number; email: string }> {
 	if (email != null) {
+		const normalized = normalizeEmail(email);
 		const { rows } = await client.query<{ id: number; email: string }>(
-			"SELECT id, email FROM users WHERE email = $1",
-			[email],
+			"SELECT id, email FROM users WHERE lower(btrim(email, E' \\t\\r\\n')) = lower($1) ORDER BY email_verified DESC, id ASC",
+			[normalized],
 		);
 
 		if (rows.length === 0) {
 			throw new Error(
 				`No account with the email "${email}" exists in this database.`,
+			);
+		}
+
+		if (rows.length > 1) {
+			const addresses = rows.map((row) => row.email).join(", ");
+			throw new Error(
+				`More than one account matches "${email}" (${addresses}). Resolve the duplicate addresses before seeding.`,
 			);
 		}
 

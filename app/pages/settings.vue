@@ -64,7 +64,7 @@
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 					<UButton
 						v-if="!emailVerified && providers.Email"
-						:disabled="emailVerificationSent || (originalEmail != formState.email)"
+						:disabled="emailVerificationSent || emailChanged"
 						class="cursor-pointer" 
 						color="secondary" 
 						@click="startEmailVerification"
@@ -216,6 +216,7 @@
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 import type { Timezone } from "~~/shared/types/service/Timezone";
+import { emailError, sameEmail } from "~~/shared/utils/email";
 import { canonicalTimezoneName } from "~~/shared/utils/timezoneNames";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { ApiKeyView } from "~~/shared/types/view/ApiKeyView";
@@ -279,7 +280,7 @@ const formState = reactive<{
 	forgottenTimerHours: 4,
 });
 
-const emailChanged = computed(() => (formState.email ?? "").trim() !== originalEmail.value.trim());
+const emailChanged = computed(() => !sameEmail(formState.email ?? "", originalEmail.value));
 
 // Undoing the email edit forgets the password typed for it, so a later edit
 // in the same tab asks for it again rather than sending it along unseen.
@@ -341,6 +342,10 @@ type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
   const errors = []
+  if (emailChanged.value) {
+    const err = emailError(state.email)
+    if (err) errors.push({ name: 'email', message: err })
+  }
   if (!state.timezoneId) errors.push({ name: 'timezone', message: 'Required' })
   if (!state.entryOwnership) errors.push({ name: 'entryOwnership', message: 'Required' })
   if (emailChanged.value && loginMethods.password && !state.currentPassword) {
@@ -359,7 +364,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 			body: {
 				partial: true,
 				username: username !== initial.Username ? username : undefined,
-				email: emailChanged.value ? email : undefined,
+				email: email !== initial.Email ? email : undefined,
 				timeZoneId: timezoneId !== initial.TimezoneId ? timezoneId : undefined,
 				entryFillType: entryOwnership !== initial.EntryFillType ? entryOwnership : undefined,
 				dayCompletionStyle: dayCompletionStyle !== initial.DayCompletionStyle ? dayCompletionStyle : undefined,

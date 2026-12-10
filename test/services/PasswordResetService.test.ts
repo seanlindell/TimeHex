@@ -97,6 +97,17 @@ describe("PasswordResetService", () => {
 			expect(tokenRepository.activateByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
+		it("normalizes the lookup and recipient email and tolerates legacy case canonicalization", async () => {
+			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser({ email: " Sean@Example.com " }));
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email: "sean@example.com" }));
+
+			const result = await service.sendPasswordResetEmail("  SEAN@EXAMPLE.COM ");
+
+			expect(result).toBe(true);
+			expect(userRepository.getUserByEmail).toHaveBeenCalledWith("sean@example.com");
+			expect(sendMock).toHaveBeenCalledWith(expect.objectContaining({ to: ["sean@example.com"] }));
+		});
+
 		it("aborts without inserting or sending when the account email changed before the lock was acquired", async () => {
 			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser({ email: "old@example.com" }));
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email: "new@example.com", email_verified: false }));

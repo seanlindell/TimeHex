@@ -102,6 +102,18 @@ describe("EmailService", () => {
 			expect(sendMock).not.toHaveBeenCalled();
 		});
 
+		it("matches case-insensitively and sends to the normalized address", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email: " Sean@Example.com " }));
+
+			expect(await service.sendVerificationEmail(7, "sean@example.com")).toBe(true);
+			expect(tokenRepository.createToken).toHaveBeenCalledWith(expect.objectContaining({
+				sent_to: "sean@example.com",
+			}));
+			expect(sendMock).toHaveBeenCalledWith(expect.objectContaining({
+				to: ["sean@example.com"],
+			}));
+		});
+
 		it("returns false and keeps recipient details out of provider error logs", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 			const log = vi.spyOn(console, "error").mockImplementation(() => {});

@@ -132,6 +132,16 @@ test.describe("account settings", () => {
 		// abandoned edit is not kept.
 		await email.fill(`changed-again-${uniqueSuffix()}@example.com`);
 		await expect(page.getByLabel("Current Password")).toHaveValue("");
+
+		// Changing only the letter case does not ask for the current password
+		// and saves cleanly; an invalid address is rejected on the form.
+		await email.fill(original.toUpperCase());
+		await expect(page.getByLabel("Current Password")).toHaveCount(0);
+
+		await email.fill("not-an-email");
+		await page.getByRole("button", { name: "Save" }).click();
+		await expect(page.getByText("Enter a valid email address")).toBeVisible();
+		await expect(page).toHaveURL(/\/settings/);
 	});
 
 	test("an API key is created, shown once, and deleted after confirmation", async ({ page, nav }) => {

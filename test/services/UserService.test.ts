@@ -173,6 +173,17 @@ describe("UserService", () => {
 
 			expect(await service.getUserByEmail("sean@example.com")).toEqual(expectedServiceUser);
 		});
+
+		it("normalizes the address before lookup and skips blank input", async () => {
+			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
+
+			expect(await service.getUserByEmail("  Sean@Example.COM  ")).toEqual(expectedServiceUser);
+			expect(userRepository.getUserByEmail).toHaveBeenCalledWith("sean@example.com");
+
+			vi.mocked(userRepository.getUserByEmail).mockClear();
+			expect(await service.getUserByEmail("   ")).toBeNull();
+			expect(userRepository.getUserByEmail).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("getUserById", () => {
@@ -357,6 +368,20 @@ describe("UserService", () => {
 			expect(userRepository.lockFirstAccountGate).toHaveBeenCalledTimes(1);
 			expect(userRepository.createUser).not.toHaveBeenCalled();
 			expect(settingsRepository.createSettings).not.toHaveBeenCalled();
+		});
+
+		it("normalizes email on createUser and refuses when a case-variant account already exists", async () => {
+			vi.mocked(userRepository.createUser).mockResolvedValue(99);
+
+			await service.createUser({ ...input, email: "  Sean@Example.COM  " }, true);
+			expect(userRepository.createUser).toHaveBeenCalledWith(expect.objectContaining({
+				email: "sean@example.com",
+			}));
+
+			vi.mocked(userRepository.createUser).mockClear();
+			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser({ email: "Sean@Example.com" }));
+			await expect(service.createUser({ ...input, email: "sean@example.com" }, true)).rejects.toBeInstanceOf(UserIdentityConflictError);
+			expect(userRepository.createUser).not.toHaveBeenCalled();
 		});
 	});
 
@@ -969,6 +994,76 @@ describe("UserService", () => {
 			const outcome = await service.findOrCreateAppleUser(identity, "Sean", "Europe/London", true);
 
 			expect(outcome).toMatchObject({ Status: "ok", UserId: 8 });
+		});
+
+		it("matches a verified account case-insensitively and refuses to guess on legacy email collisions", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([
+				repoUser({ id: 7, email: "Sean@Example.com", apple_id: null, email_verified: true }),
+			]);
+			vi.mocked(userRepository.tryClaimAppleId).mockResolvedValue(true);
+
+			const matched = await service.findOrCreateAppleUser(
+				{ ...identity, Email: "  SEAN@EXAMPLE.COM " },
+				undefined,
+				"Europe/London",
+				true,
+			);
+			expect(matched).toMatchObject({ Status: "ok", UserId: 7 });
+			expect(userRepository.getUsersByEmailOrAppleId).toHaveBeenCalledWith("sean@example.com", "a-1");
+
+			vi.mocked(userRepository.tryClaimAppleId).mockClear();
+			vi.mocked(userRepository.getUsersByEmailOrAppleId).mockResolvedValue([
+				repoUser({ id: 7, email: "Sean@Example.com", apple_id: null, email_verified: true }),
+				repoUser({ id: 8, email: "sean@example.com", apple_id: null, email_verified: true }),
+			]);
+
+			const ambiguous = await service.findOrCreateAppleUser(identity, undefined, "Europe/London", true);
+			expect(ambiguous).toEqual({ Status: "identity_conflict" });
+			expect(userRepository.tryClaimAppleId).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("findOrCreateGoogleUser email normalization", () => {
+		const googleIdentity = {
+			GoogleUserId: "g-1",
+			Username: "Sean",
+			Email: "  Sean@Example.COM ",
+			EmailVerified: true,
+		};
+
+		it("matches a verified account differing only in case and normalizes new signups", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([
+				repoUser({ id: 7, email: "sean@example.com", google_id: null, email_verified: true }),
+			]);
+			vi.mocked(userRepository.tryClaimGoogleId).mockResolvedValue(true);
+
+			const matched = await service.findOrCreateGoogleUser(googleIdentity, "Europe/London", true);
+			expect(matched).toMatchObject({ Status: "ok", UserId: 7 });
+			expect(userRepository.getUsersByEmailOrGoogleId).toHaveBeenCalledWith("sean@example.com", "g-1");
+
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([]);
+			vi.mocked(userRepository.createUser).mockResolvedValue(42);
+			const created = await service.findOrCreateGoogleUser(googleIdentity, "Europe/London", true);
+			expect(created).toMatchObject({ Status: "ok", UserId: 42, Email: "sean@example.com" });
+			expect(userRepository.createUser).toHaveBeenCalledWith(expect.objectContaining({ email: "sean@example.com" }));
+		});
+
+		it("refuses implicit email merge when legacy rows collide by case, unless one is already linked by google_id", async () => {
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([
+				repoUser({ id: 7, email: "Sean@Example.com", google_id: null, email_verified: true }),
+				repoUser({ id: 8, email: "sean@example.com", google_id: null, email_verified: true }),
+			]);
+
+			const ambiguous = await service.findOrCreateGoogleUser(googleIdentity, "Europe/London", true);
+			expect(ambiguous).toEqual({ Status: "identity_conflict" });
+			expect(userRepository.tryClaimGoogleId).not.toHaveBeenCalled();
+
+			vi.mocked(userRepository.getUsersByEmailOrGoogleId).mockResolvedValue([
+				repoUser({ id: 7, email: "Sean@Example.com", google_id: null, email_verified: true }),
+				repoUser({ id: 8, email: "sean@example.com", google_id: "g-1", email_verified: true }),
+			]);
+			const linked = await service.findOrCreateGoogleUser(googleIdentity, "Europe/London", true);
+			expect(linked).toMatchObject({ Status: "ok", UserId: 8 });
 		});
 	});
 });

@@ -5,6 +5,7 @@ import type { IEmailVerificationTokenRepository } from "../repositories/interfac
 import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
+import { normalizeEmail, sameEmail } from "~~/shared/utils/email";
 
 interface EmailServiceDependencies {
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
@@ -89,24 +90,25 @@ export class EmailService implements IEmailService {
         const token = crypto.randomUUID();
 
         // Serialize insertion with email-change invalidation, confirm the
-        // account still holds `email` (trimmed-equal, matching SettingsService
+        // account still holds `email` (normalized-equal, matching SettingsService
         // and `verifyEmailIfCurrent`) so a stale caller never mails the old
         // address after an overlapping email change, and keep the token
         // inactive until the mail provider accepts delivery.
         const recipientEmail = await this.transactionManager.run(async () => {
             await this.userRepository.lockUserAuthTokens(userId);
             const user = await this.userRepository.getUserById(userId);
-            if (user == null || user.email.trim() !== email.trim()) {
+            if (user == null || !sameEmail(user.email, email)) {
                 return null;
             }
+            const normalizedRecipient = normalizeEmail(user.email);
             await this.emailVerificationTokenRepository.createToken({
                 user_id: userId,
-                sent_to: user.email,
+                sent_to: normalizedRecipient,
                 token: token,
                 expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 6,
                 active: false,
             });
-            return user.email;
+            return normalizedRecipient;
         });
 
         if (recipientEmail == null) return false;
@@ -215,7 +217,7 @@ export class EmailService implements IEmailService {
                 expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 1,
                 active: false,
             });
-            return user.email;
+            return normalizeEmail(user.email);
         });
 
         if (recipientEmail == null) return false;

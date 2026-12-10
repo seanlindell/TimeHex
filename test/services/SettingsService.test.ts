@@ -133,8 +133,9 @@ describe("SettingsService", () => {
 	});
 
 	describe("isEmailChange", () => {
-		it("compares the trimmed address with the stored one", async () => {
+		it("compares the trimmed and case-folded address with the stored one", async () => {
 			expect(await service.isEmailChange(7, " sean@example.com ")).toBe(false);
+			expect(await service.isEmailChange(7, "Sean@Example.COM")).toBe(false);
 			expect(await service.isEmailChange(7, "new@example.com")).toBe(true);
 			expect(await service.isEmailChange(7, undefined)).toBe(false);
 		});
@@ -363,12 +364,72 @@ describe("SettingsService", () => {
 				expect(result.Message).toBe(EMAIL_CHANGE_NEEDS_PASSWORD);
 			});
 
-			it("treats surrounding whitespace as no change", async () => {
+			it("treats surrounding whitespace and letter-case-only edits as no change (ACC-9)", async () => {
 				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
 
-				const result = await service.updateUserSettings(currentUser, { ...input, email: "  sean@example.com " }, noProof);
+				const padded = await service.updateUserSettings(currentUser, { ...input, email: "  sean@example.com " }, noProof);
+				expect(padded).toMatchObject({ Success: true, MarkEmailVerified: true, Email: "sean@example.com" });
 
-				expect(result).toMatchObject({ Success: true, MarkEmailVerified: true });
+				const recased = await service.updateUserSettings(currentUser, { ...input, email: "Sean@Example.COM" }, noProof);
+				expect(recased).toMatchObject({ Success: true, MarkEmailVerified: true, Email: "sean@example.com" });
+				expect(emailVerificationTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+				expect(passwordResetTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+				expect(accountDeletionTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+			});
+
+			it("normalizes a new email address before lookup and persistence", async () => {
+				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+
+				const result = await service.updateUserSettings(
+					currentUser,
+					{ ...input, email: "  New.Owner@Example.COM  " },
+					withPassword,
+				);
+
+				expect(userRepository.getOtherUserByEmail).toHaveBeenCalledWith("new.owner@example.com", 7);
+				expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, {
+					username: "sean2",
+					email: "new.owner@example.com",
+					email_verified: false,
+				});
+				expect(result).toMatchObject({
+					Success: true,
+					MarkEmailVerified: false,
+					Email: "new.owner@example.com",
+				});
+			});
+
+			it.each([
+				"not-an-email",
+				"user@localhost",
+				"user name@example.com",
+				`${"a".repeat(65)}@example.com`,
+				["new@example.com"] as unknown as string,
+				{ email: "new@example.com" } as unknown as string,
+			])("refuses an invalid new email address %j without touching the database", async (badEmail) => {
+				const result = await service.updateUserSettings(currentUser, { ...input, email: badEmail }, withPassword);
+
+				expect(result.Success).toBe(false);
+				expect(userRepository.getOtherUserByEmail).not.toHaveBeenCalled();
+				expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+				expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
+			});
+
+			it("canonicalizes a legacy mixed-case stored email without un-verifying, unless another legacy row collides", async () => {
+				vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser({ email: "Sean@Example.com", email_verified: true }));
+				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+
+				const canonicalized = await service.updateUserSettings(currentUser, { ...input, email: "sean@example.com" }, noProof);
+				expect(canonicalized).toMatchObject({ Success: true, MarkEmailVerified: true, Email: "sean@example.com" });
+				expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, { username: "sean2", email: "sean@example.com" });
+
+				vi.mocked(userRepository.updateUserProfile).mockClear();
+				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([
+					storedUser({ id: 9, email: "sean@example.com" }),
+				]);
+				const colliding = await service.updateUserSettings(currentUser, { ...input, email: "Sean@Example.com" }, noProof);
+				expect(colliding).toMatchObject({ Success: true, MarkEmailVerified: true, Email: "Sean@Example.com" });
+				expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, { username: "sean2" });
 			});
 
 			it("lets an account without a password change it from a browser session signed in moments ago", async () => {

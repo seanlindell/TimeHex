@@ -1,6 +1,7 @@
 import { logServerError } from "~~/shared/server/errorLog";
 import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
 import { takeOAuthSignupTimezone } from "~~/server/utils/oauthSignupTimezone";
+import { normalizeEmail } from "~~/shared/utils/email";
 
 const LINK_CONFLICT_MESSAGE = "This sign-in method cannot be linked";
 
@@ -9,17 +10,18 @@ export default defineOAuthGoogleEventHandler({
     const timezone = takeOAuthSignupTimezone(event, "google");
     // `sub` is Google's stable identity. Email is used only as a verified
     // fallback for an existing, not-yet-linked account.
-    if (typeof user.sub !== "string" || typeof user.email !== "string") {
+    const normalizedEmail = typeof user.email === "string" ? normalizeEmail(user.email) : "";
+    if (typeof user.sub !== "string" || normalizedEmail.length === 0) {
       return sendRedirect(event, "/login?error=google_oauth_failed");
     }
 
     const identity = {
       GoogleUserId: user.sub,
-      Email: user.email,
+      Email: normalizedEmail,
       EmailVerified: user.email_verified === true,
       Username: typeof user.name === "string" && user.name.trim().length > 0
         ? user.name.trim()
-        : user.email.split("@")[0]!,
+        : normalizedEmail.split("@")[0]!,
     };
 
     const userService = resolve(event, "userService");

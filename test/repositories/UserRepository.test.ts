@@ -4,30 +4,41 @@ import type { SQL } from "drizzle-orm";
 import { UserIdentityConflictError } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 
 let capturedWhere: SQL | undefined;
+let capturedInsertValues: Record<string, unknown> | undefined;
+let capturedUpdateSet: Record<string, unknown> | undefined;
 let updateError: unknown;
 
 vi.mock("~~/shared/db", () => ({
 	getDb: () => ({
 		insert: () => ({
-			values: () => ({
-				returning: async () => {
-					if (updateError != null) throw updateError;
-					return [{ id: 7 }];
-				},
-			}),
+			values: (values: Record<string, unknown>) => {
+				capturedInsertValues = values;
+				return {
+					returning: async () => {
+						if (updateError != null) throw updateError;
+						return [{ id: 7 }];
+					},
+				};
+			},
 		}),
 		update: () => ({
-			set: () => ({
-				where: (condition: SQL) => {
-					capturedWhere = condition;
-					return {
-						returning: async () => {
+			set: (values: Record<string, unknown>) => {
+				capturedUpdateSet = values;
+				return {
+					where: (condition: SQL) => {
+						capturedWhere = condition;
+						const run = async () => {
 							if (updateError != null) throw updateError;
 							return [{ id: 7 }];
-						},
-					};
-				},
-			}),
+						};
+						return {
+							returning: run,
+							then: (onFulfilled: (value: { id: number }[]) => unknown, onRejected?: (reason: unknown) => unknown) =>
+								run().then(onFulfilled, onRejected),
+						};
+					},
+				};
+			},
 		}),
 	}),
 }));
@@ -44,6 +55,8 @@ describe("UserRepository provider claims", () => {
 
 	beforeEach(() => {
 		capturedWhere = undefined;
+		capturedInsertValues = undefined;
+		capturedUpdateSet = undefined;
 		updateError = null;
 		repository = new UserRepository();
 	});
@@ -69,15 +82,27 @@ describe("UserRepository provider claims", () => {
 	});
 
 	it("requires the address to still be there and verified for a claim made by email match", async () => {
-		await repository.tryClaimGoogleId(7, "g-1", "sean@example.com");
+		await repository.tryClaimGoogleId(7, "g-1", "Sean@Example.com");
 		const google = capturedSql();
-		expect(google).toContain(`"email" = `);
+		expect(google).toContain(`lower(btrim("users"."email", E' \\t\\r\\n')) = lower(`);
 		expect(google).toContain(`"email_verified" = `);
 
-		await repository.tryClaimAppleId(7, "a-1", "sean@example.com");
+		await repository.tryClaimAppleId(7, "a-1", "Sean@Example.com");
 		const apple = capturedSql();
-		expect(apple).toContain(`"email" = `);
+		expect(apple).toContain(`lower(btrim("users"."email", E' \\t\\r\\n')) = lower(`);
 		expect(apple).toContain(`"email_verified" = `);
+	});
+
+	it("normalizes email on createUser and updateUserProfile", async () => {
+		await repository.createUser({
+			username: "Sean",
+			email: "  Sean@Example.COM ",
+			email_verified: false,
+		});
+		expect(capturedInsertValues).toMatchObject({ email: "sean@example.com" });
+
+		await repository.updateUserProfile(7, { email: "  New@Example.COM \t" });
+		expect(capturedUpdateSet).toEqual({ email: "new@example.com" });
 	});
 
 	it("reports a uniqueness race as a controlled failed claim", async () => {

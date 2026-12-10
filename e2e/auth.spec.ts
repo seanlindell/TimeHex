@@ -51,4 +51,77 @@ test.describe("email signup, login and logout", () => {
 		await expect(page.getByText("Invalid credentials")).toBeVisible();
 		await expect(page).toHaveURL(/\/login$/);
 	});
+
+	test("emails are normalized across signup and login, malformed addresses are refused, and concurrent duplicate signups refuse cleanly", async ({
+		page,
+		nav,
+		playwright,
+		baseURL,
+		extraHTTPHeaders,
+	}) => {
+		const suffix = uniqueSuffix();
+		const canonical = `norm-${suffix}@e2e.test`;
+		const mixed = `  Norm-${suffix}@E2E.Test  `;
+		const password = `norm-password-${suffix}`;
+
+		// Malformed email is rejected on the signup form.
+		await nav.open("/signup");
+		await page.getByLabel("Name").fill(`Norm ${suffix}`);
+		await page.getByLabel("Email").fill("not-an-email");
+		await page.getByLabel("Password", { exact: true }).fill(password);
+		await page.getByLabel("Retype Password").fill(password);
+		await page.getByRole("button", { name: "Sign Up" }).click();
+		await expect(page.getByText("Enter a valid email address")).toBeVisible();
+
+		// Valid mixed-case/padded signup succeeds and stores the canonical address.
+		await page.getByLabel("Email").fill(mixed);
+		await page.getByRole("button", { name: "Sign Up" }).click();
+		await page.waitForURL("**/dashboard");
+
+		await nav.logout();
+		await expect(page.getByRole("button", { name: "Login" })).toBeVisible();
+
+		// Auto-capitalized / uppercase login succeeds against the same account.
+		await page.getByLabel("Email").fill(`  ${canonical.toUpperCase()} `);
+		await page.getByLabel("Password", { exact: true }).fill(password);
+		await page.getByRole("button", { name: "Login" }).click();
+		await page.waitForURL("**/dashboard");
+
+		// Duplicate signup in another case and concurrent duplicate signups return controlled refusals, never 500.
+		const ctx = await playwright.request.newContext({
+			baseURL,
+			extraHTTPHeaders: { ...extraHTTPHeaders, "x-forwarded-for": `198.51.100.${(Date.now() % 200) + 10}` },
+		});
+		try {
+			const dup = await ctx.post("/api/auth/signup", {
+				data: {
+					username: "Dup",
+					email: canonical.toUpperCase(),
+					password,
+					retypePassword: password,
+				},
+			});
+			expect(dup.status()).toBe(200);
+			expect(await dup.json()).toMatchObject({ Success: false, Message: "Email already in use" });
+
+			const raceEmail = `race-${suffix}@e2e.test`;
+			const [first, second] = await Promise.all([
+				ctx.post("/api/auth/signup", {
+					data: { username: "Race1", email: raceEmail.toUpperCase(), password, retypePassword: password },
+				}),
+				ctx.post("/api/auth/signup", {
+					data: { username: "Race2", email: ` ${raceEmail} `, password, retypePassword: password },
+				}),
+			]);
+			expect(first.status()).toBe(200);
+			expect(second.status()).toBe(200);
+			const bodies = await Promise.all([first.json(), second.json()]);
+			expect(bodies.filter((b) => b.Success)).toHaveLength(1);
+			expect(bodies.filter((b) => !b.Success)).toEqual([
+				expect.objectContaining({ Success: false, Message: "Email already in use" }),
+			]);
+		} finally {
+			await ctx.dispose();
+		}
+	});
 });

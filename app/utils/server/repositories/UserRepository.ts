@@ -1,4 +1,4 @@
-import { eq, and, or, not, isNull, isNotNull, lt, sql } from "drizzle-orm";
+import { eq, and, or, not, isNull, isNotNull, lt, asc, desc, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
 import {
@@ -9,14 +9,26 @@ import {
     type ComplimentaryGrant,
 } from "./interfaces/IUserRepository";
 import type { User } from "~~/shared/types/repository/User";
+import { normalizeEmail } from "~~/shared/utils/email";
 import { isUniqueViolation } from "./isUniqueViolation";
+
+/**
+ * Canonicalized email predicate matching `normalizeEmail()` in JS for ASCII
+ * whitespace and case-folding, so legacy rows stored with mixed case or
+ * surrounding whitespace still match before the follow-up case-insensitive
+ * unique index migration.
+ */
+function normalizedEmailMatch(email: string) {
+    const normalized = normalizeEmail(email);
+    return sql`lower(btrim(${users.email}, E' \\t\\r\\n')) = lower(${normalized})`;
+}
 
 /**
  * Extra conditions for a provider claim made because of an email match: the
  * account must still hold that address, verified, when the row is written.
  */
 function stillVerifiedAs(email: string | undefined) {
-    return email === undefined ? [] : [eq(users.email, email), eq(users.email_verified, true)];
+    return email === undefined ? [] : [normalizedEmailMatch(email), eq(users.email_verified, true)];
 }
 
 /**
@@ -38,7 +50,7 @@ export class UserRepository implements IUserRepository {
         try {
             const inserted = await getDb()
                 .insert(users)
-                .values(user)
+                .values({ ...user, email: normalizeEmail(user.email) })
                 .returning({ id: users.id });
 
             return inserted[0]!.id;
@@ -91,9 +103,11 @@ export class UserRepository implements IUserRepository {
         const result = await getDb()
             .select()
             .from(users)
-            .where(eq(users.email, email));
+            .where(normalizedEmailMatch(email))
+            .orderBy(desc(users.email_verified), asc(users.id))
+            .limit(1);
 
-        return result.length > 0 ? result[0]! : null;
+        return result[0] ?? null;
     }
 
     async getUsersByEmailOrGoogleId(email: string, googleId: string): Promise<User[]> {
@@ -102,10 +116,11 @@ export class UserRepository implements IUserRepository {
             .from(users)
             .where(
                 or(
-                    eq(users.email, email),
+                    normalizedEmailMatch(email),
                     eq(users.google_id, googleId),
                 ),
-            );
+            )
+            .orderBy(asc(users.id));
     }
 
     async getUserByGoogleId(googleId: string): Promise<User | null> {
@@ -123,10 +138,11 @@ export class UserRepository implements IUserRepository {
             .from(users)
             .where(
                 or(
-                    eq(users.email, email),
+                    normalizedEmailMatch(email),
                     eq(users.apple_id, appleId),
                 ),
-            );
+            )
+            .orderBy(asc(users.id));
     }
 
     async getUserByAppleId(appleId: string): Promise<User | null> {
@@ -153,20 +169,24 @@ export class UserRepository implements IUserRepository {
             .from(users)
             .where(
                 and(
-                    eq(users.email, email),
+                    normalizedEmailMatch(email),
                     not(eq(users.id, excludeUserId)),
                 ),
-            );
+            )
+            .orderBy(asc(users.id));
     }
 
     async updateUserProfile(
         userId: number,
         fields: Partial<Pick<User, "username" | "email" | "email_verified">>,
     ): Promise<"updated" | "email_taken"> {
+        const normalizedFields = fields.email !== undefined
+            ? { ...fields, email: normalizeEmail(fields.email) }
+            : fields;
         try {
             await getDb()
                 .update(users)
-                .set(fields)
+                .set(normalizedFields)
                 .where(eq(users.id, userId));
 
             return "updated";
@@ -239,10 +259,11 @@ export class UserRepository implements IUserRepository {
         const updated = await getDb()
             .update(users)
             .set({ email_verified: true })
-            // Trimmed on both sides, as a settings save compares them: a save
-            // that only trims a legacy padded address keeps the same address,
-            // so a link sent to the padded spelling still verifies it (REC-5).
-            .where(and(eq(users.id, userId), sql`btrim(${users.email}, E' \\t\\r\\n') = btrim(${email}, E' \\t\\r\\n')`))
+            // Trimmed and case-folded on both sides, as a settings save compares
+            // them: a save that only trims or changes letter case on a legacy
+            // address keeps the same mailbox, so a link sent to the earlier
+            // spelling still verifies it (REC-5, #284).
+            .where(and(eq(users.id, userId), normalizedEmailMatch(email)))
             .returning({ id: users.id });
 
         return updated.length > 0;

@@ -4,6 +4,7 @@ import type {
 	AppleWebTokenPayload,
 } from "~~/app/utils/server/services/interfaces/IAppleAuthService";
 import { logServerError } from "~~/shared/server/errorLog";
+import { normalizeEmail } from "~~/shared/utils/email";
 import {
 	APPLE_FLOW_COOKIE,
 	APPLE_FLOW_COOKIE_OPTIONS,
@@ -53,9 +54,10 @@ export const appleOAuthHandlers = {
 
 		// nuxt-auth-utils / Apple may encode these claims as booleans or "true"/"false".
 		const truthyClaim = (value: unknown) => value === true || value === "true";
+		const normalizedEmail = typeof payload.email === "string" ? normalizeEmail(payload.email) : "";
 		const identity = {
 			AppleUserId: payload.sub,
-			Email: typeof payload.email === "string" ? payload.email : null,
+			Email: normalizedEmail.length > 0 ? normalizedEmail : null,
 			EmailVerified: truthyClaim(payload.email_verified),
 			IsPrivateEmail: truthyClaim(payload.is_private_email),
 		};
