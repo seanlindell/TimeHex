@@ -646,3 +646,20 @@ security log. It believes `X-Forwarded-For` (or a `TRUSTED_PROXY_HEADER`) only
 when the direct peer is in `TRUSTED_PROXIES`, and otherwise uses the socket peer,
 so a direct client cannot choose its own rate-limit identity. It normalizes
 IPv4/IPv6 (collapsing `::ffff:` forms) and returns `"unknown"` when it can't tell.
+A `TRUSTED_PROXY_HEADER` holding several addresses resolves to its right-most
+one, the one the trusted proxy wrote (#286).
+
+**Rate-limit keys** — pass `RateLimitService.consume` the plain value and let
+it shape the stored key (#286): an IP key counts per address, an IPv6 one per
+/64; email keys, and any key over 64 characters, are stored as a SHA-256
+digest so they never overflow `rate_limits.key`; an `*EmailIp` limit counts the
+email per the `sourceIp` you pass. Password sign-in is limited per email *and*
+address, with a looser per-email backstop, so nobody can lock an owner out by
+spending their budget. Exactly one limiter sweeps expired `rate_limits` rows.
+
+**One-time tokens** (password reset, email verification, account deletion)
+are stored as the SHA-256 digest of the token (`hashOneTimeToken`), never the
+token. The token repositories hash at their boundary, so services pass and
+email the token itself; a test that inserts a token row directly inserts
+`hashOneTimeToken(token)`. Migration 0035 rewrote the rows that existed, so
+links sent before it kept working.

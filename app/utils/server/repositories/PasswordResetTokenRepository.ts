@@ -1,5 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
+import { hashOneTimeToken } from "./oneTimeToken";
 import { passwordResetTokens } from "~~/shared/db/schema";
 import type { IPasswordResetTokenRepository } from "./interfaces/IPasswordResetTokenRepository";
 import type { PasswordResetToken } from "~~/shared/types/repository/PasswordResetToken";
@@ -10,7 +11,7 @@ export class PasswordResetTokenRepository implements IPasswordResetTokenReposito
         const result = await getDb()
             .select()
             .from(passwordResetTokens)
-            .where(and(eq(passwordResetTokens.token, token), eq(passwordResetTokens.active, true)));
+            .where(and(eq(passwordResetTokens.token, hashOneTimeToken(token)), eq(passwordResetTokens.active, true)));
 
         return result.length > 0 ? result[0]! : null;
     }
@@ -18,7 +19,7 @@ export class PasswordResetTokenRepository implements IPasswordResetTokenReposito
     async createToken(token: Omit<PasswordResetToken, "id">): Promise<boolean> {
         await getDb()
             .insert(passwordResetTokens)
-            .values(token);
+            .values({ ...token, token: hashOneTimeToken(token.token) });
 
         return true;
     }
@@ -90,7 +91,7 @@ export class PasswordResetTokenRepository implements IPasswordResetTokenReposito
         const updated = await getDb()
             .update(passwordResetTokens)
             .set({ active: true })
-            .where(and(eq(passwordResetTokens.token, token), eq(passwordResetTokens.active, false)))
+            .where(and(eq(passwordResetTokens.token, hashOneTimeToken(token)), eq(passwordResetTokens.active, false)))
             .returning({ id: passwordResetTokens.id });
 
         return updated.length > 0;
@@ -99,7 +100,7 @@ export class PasswordResetTokenRepository implements IPasswordResetTokenReposito
     async deleteByToken(token: string): Promise<boolean> {
         await getDb()
             .delete(passwordResetTokens)
-            .where(eq(passwordResetTokens.token, token));
+            .where(eq(passwordResetTokens.token, hashOneTimeToken(token)));
 
         return true;
     }

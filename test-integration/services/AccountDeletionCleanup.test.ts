@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { resolve } from "../helpers/container";
 import { query, waitForBlockedStatement } from "../helpers/database";
 import { createUser } from "../helpers/factories";
+import { sha256Hex } from "~~/app/utils/server/rateLimitKeys";
 
 /**
  * What account deletion leaves behind outside the tables that reference
@@ -50,7 +51,8 @@ describe("account deletion and the rate-limit records", () => {
 		await rateLimitService.consume("dataExport", String(other.id));
 
 		const violations = [String(user.id), email, ip, String(other.id)];
-		const counters = [`export:${user.id}`, `li_email:${email}`, `li_ip:${ip}`, `export:${other.id}`];
+		// An email counter is stored under the digest of the address (#286).
+		const counters = [`export:${user.id}`, `li_email:${sha256Hex(email)}`, `li_ip:${ip}`, `export:${other.id}`];
 		expect(await violationKeys(violations)).toEqual([...violations].sort());
 		expect(await counterKeys(counters)).toEqual([...counters].sort());
 

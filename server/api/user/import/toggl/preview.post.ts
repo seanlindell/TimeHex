@@ -5,7 +5,7 @@ import { ImportValidationError } from "~/utils/server/imports/toggl";
 // Internal account migration workflow, deliberately under the undocumented /api/user/ prefix.
 export default defineEventHandler(async (event) => {
     const user = await authorizeRequest(event);
-    return await withImportSlot(event, async () => {
+    return await withImportSlot(event, user.id, async () => {
         const input = await readImportInput(event, user.id);
         // Refusals carry catalog names and row errors too.
         setResponseHeader(event, "Cache-Control", "no-store");
