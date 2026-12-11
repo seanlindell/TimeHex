@@ -29,6 +29,7 @@ vi.stubGlobal("verifyTurnstileIfConfigured", verifyTurnstileIfConfigured);
 vi.stubGlobal("isTurnstileConfigured", isTurnstileConfigured);
 vi.stubGlobal("isEmailDeliveryConfigured", isEmailDeliveryConfigured);
 vi.stubGlobal("signupsEnabledByConfig", signupsEnabledByConfig);
+vi.stubGlobal("verifyAccountPassword", (await import("~~/server/utils/accountPassword")).verifyAccountPassword);
 
 type Result = { Success: boolean; Message: string; ResponseObject: unknown };
 type Handler = (event: unknown) => Promise<Result>;
@@ -153,6 +154,7 @@ describe("email normalization, validation, and signup race endpoints (#284)", ()
 			const result = await loginHandler(makeEvent());
 
 			expect(result.Success).toBe(true);
+			expect(consume).toHaveBeenCalledWith("loginEmailIp", "alice@example.com", "203.0.113.9");
 			expect(consume).toHaveBeenCalledWith("loginEmail", "alice@example.com", "203.0.113.9");
 			expect(getUserByEmail).toHaveBeenCalledWith("alice@example.com");
 		});
@@ -170,6 +172,7 @@ describe("email normalization, validation, and signup race endpoints (#284)", ()
 			const result = await tokenHandler(makeEvent());
 
 			expect(result.Success).toBe(true);
+			expect(consume).toHaveBeenCalledWith("deviceTokenEmailIp", "alice@example.com", "203.0.113.9");
 			expect(consume).toHaveBeenCalledWith("deviceTokenEmail", "alice@example.com", "203.0.113.9");
 			expect(getUserByEmail).toHaveBeenCalledWith("alice@example.com");
 		});
@@ -193,6 +196,7 @@ describe("email normalization, validation, and signup race endpoints (#284)", ()
 			const result = await forgotPasswordHandler(makeEvent());
 
 			expect(result.Success).toBe(true);
+			expect(consume).toHaveBeenCalledWith("forgotPasswordEmailIp", "alice@example.com", "203.0.113.9");
 			expect(consume).toHaveBeenCalledWith("forgotPasswordEmail", "alice@example.com", "203.0.113.9");
 			expect(sendPasswordResetEmail).toHaveBeenCalledWith("alice@example.com");
 		});

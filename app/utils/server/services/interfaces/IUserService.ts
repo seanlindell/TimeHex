@@ -53,6 +53,18 @@ export class InvalidAccountDeletionTokenError extends Error {
   }
 }
 
+/**
+ * Whether a signed-in caller's account may make a request: gone, or there and
+ * possibly suspended. Read on every session request, from one row.
+ */
+export type AccountAccess =
+  | { Exists: false }
+  | {
+    Exists: true;
+    /** Epoch ms the active suspension ends, or null when there is none. */
+    SuspendedUntil: number | null;
+  };
+
 export type DeleteAccountOptions = {
   /**
    * When provided, `deleteAccount` verifies this active, unexpired confirmation
@@ -98,6 +110,13 @@ export interface IUserService {
    * not suspended (including when a past suspension has already lapsed).
    */
   getActiveSuspension(userId: number): Promise<number | null>;
+
+  /**
+   * Whether the account still exists and, if so, its active suspension. A
+   * session cookie outlives the account it names, so this is what tells a
+   * deleted account's other sessions apart from a live one.
+   */
+  getAccountAccess(userId: number): Promise<AccountAccess>;
 
 
   getLoginMethods(userId: number): Promise<LoginMethodsView>;
@@ -176,6 +195,8 @@ export interface IUserService {
    * bills the account (see `IBillingService.getSubscription`), or
    * `InvalidAccountDeletionTokenError` when `options.deletionToken` is passed
    * and no longer valid once the transaction holds the account locks.
+   * Removes the violation-log rows keyed on the account's id or email with
+   * it, and clears the rate limiters' counters for both once it commits.
    */
   deleteAccount(userId: number, options?: DeleteAccountOptions): Promise<boolean>;
 }

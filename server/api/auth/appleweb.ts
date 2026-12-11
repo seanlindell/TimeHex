@@ -72,7 +72,7 @@ export const appleOAuthHandlers = {
 		// binding to the same-site finish route.
 		if (flow.Intent === "link") {
 			if (await userService.getActiveSuspension(flow.UserId) !== null) {
-				return sendRedirect(event, "/settings?autherror=This account is suspended");
+				return sendRedirect(event, "/settings?autherror=account_suspended");
 			}
 
 			const pendingToken = await appleAuthService.createPendingLinkToken(
@@ -83,7 +83,7 @@ export const appleOAuthHandlers = {
 				signingSecret,
 			);
 			if (pendingToken == null) {
-				return sendRedirect(event, "/settings?autherror=Apple link attempt expired, please try again");
+				return sendRedirect(event, "/settings?autherror=apple_link_expired");
 			}
 			setCookie(event, APPLE_LINK_PENDING_COOKIE, pendingToken, {
 				...APPLE_LINK_PENDING_COOKIE_OPTIONS,
@@ -112,11 +112,11 @@ export const appleOAuthHandlers = {
 		);
 
 		if (loginOutcome.Status === "signups_disabled") {
-			return sendRedirect(event, "/login?error=Not accepting signups right now.");
+			return sendRedirect(event, "/login?error=signups_disabled");
 		}
 
 		if (loginOutcome.Status === "email_missing") {
-			return sendRedirect(event, "/login?error=Apple did not provide an email for this account");
+			return sendRedirect(event, "/login?error=apple_email_missing");
 		}
 
 		if (loginOutcome.Status === "identity_conflict") {
@@ -124,7 +124,7 @@ export const appleOAuthHandlers = {
 		}
 
 		if (loginOutcome.Status === "unverified_account") {
-			return sendRedirect(event, `/login?error=${encodeURIComponent(unverifiedAccountMessage("Apple", true))}`);
+			return sendRedirect(event, "/login?error=apple_unverified_account");
 		}
 
 		// Replaced, not merged into a session the browser still has (login.post.ts).
@@ -203,7 +203,7 @@ export default defineEventHandler(async (event) => {
 	if (hasError || !hasCode) {
 		return sendRedirect(
 			event,
-			flow.Intent === "link" ? "/settings?autherror=Apple link attempt cancelled" : "/login?error=apple_oauth_failed",
+			flow.Intent === "link" ? "/settings?autherror=apple_link_cancelled" : "/login?error=apple_oauth_failed",
 		);
 	}
 
@@ -211,7 +211,7 @@ export default defineEventHandler(async (event) => {
 	if (appleConfig == null) {
 		return sendRedirect(
 			event,
-			flow.Intent === "link" ? "/settings?autherror=Apple sign-in is not configured" : "/login?error=apple_oauth_failed",
+			flow.Intent === "link" ? "/settings?autherror=apple_not_configured" : "/login?error=apple_oauth_failed",
 		);
 	}
 

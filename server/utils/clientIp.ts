@@ -133,7 +133,7 @@ export function getClientIp(event: H3Event): string {
 	if (header !== DEFAULT_HEADER) {
 		const peer = normalize(req.socket?.remoteAddress);
 		if (peer !== null && trust(peer, 0)) {
-			return normalize(firstHeaderValue(req.headers[header])) ?? peer;
+			return normalize(lastHeaderValue(req.headers[header])) ?? peer;
 		}
 		return peer ?? UNKNOWN;
 	}
@@ -145,12 +145,17 @@ export function getClientIp(event: H3Event): string {
 	return normalize(proxyaddr(req, trust)) ?? UNKNOWN;
 }
 
-function firstHeaderValue(value: string | string[] | undefined): string | undefined {
-	const single = Array.isArray(value) ? value[0] : value;
+/**
+ * The right-most entry of a provider header. A single-value header should not
+ * be a list, but Node joins repeated headers with ", " and a proxy that appends
+ * rather than overwrites leaves the client's own copy in front of the value it
+ * set (#286, SEC2-5). The trusted proxy is the nearest hop, so its entry is the
+ * last one; everything before it is whatever the client chose to send.
+ */
+function lastHeaderValue(value: string | string[] | undefined): string | undefined {
+	const single = Array.isArray(value) ? value.at(-1) : value;
 	if (typeof single !== "string") {
 		return undefined;
 	}
-	// Defensive: a single-value header should not be a list, but if a proxy sends
-	// one, the client it saw is the first entry.
-	return single.split(",")[0]?.trim();
+	return single.split(",").at(-1)?.trim();
 }

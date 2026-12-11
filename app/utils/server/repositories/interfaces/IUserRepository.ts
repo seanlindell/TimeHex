@@ -112,9 +112,10 @@ export interface IUserRepository {
     /**
      * Just the suspension column, so the check `authorizeRequest` runs on every
      * session-authenticated request doesn't pull the password hash with it.
-     * Null both when the user isn't suspended and when there is no such user.
+     * Null when there is no such user; `suspended_until` null when the user
+     * isn't suspended.
      */
-    getSuspensionByUserId(userId: number): Promise<number | null>;
+    getAccountStateByUserId(userId: number): Promise<{ suspended_until: number | null } | null>;
 
     /** Other accounts matching canonicalized email, ordered by `id ASC`. */
     getOtherUserByEmail(email: string, excludeUserId: number): Promise<User[]>;

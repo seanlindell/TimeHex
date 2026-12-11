@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { settings, users } from "~~/shared/db/schema";
 import { UserIdentityConflictError } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
+import { hashOneTimeToken } from "~~/app/utils/server/repositories/oneTimeToken";
 import { resolve } from "../helpers/container";
 import { countRows, query } from "../helpers/database";
 import { createUser, timezoneIdFor } from "../helpers/factories";
@@ -265,7 +266,7 @@ describe("email normalization, legacy collisions, and signup races (#284)", () =
 			const token = `reset-${user.id}-${randomBytes(4).toString("hex")}`;
 			await query(sql`
 				INSERT INTO password_reset_tokens (user_id, token, expires_at)
-				VALUES (${user.id}, ${token}, ${Math.floor(Date.now() / 1000) + 3600})
+				VALUES (${user.id}, ${hashOneTimeToken(token)}, ${Math.floor(Date.now() / 1000) + 3600})
 			`);
 
 			const result = await settingsService.updateUserSettings(
@@ -283,7 +284,7 @@ describe("email normalization, legacy collisions, and signup races (#284)", () =
 			const after = await storedUser(user.id);
 			expect(after.email).toBe(user.email);
 			expect(after.email_verified).toBe(true);
-			expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE token = ${token}`)).toBe(1);
+			expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE token = ${hashOneTimeToken(token)}`)).toBe(1);
 		});
 
 		it("honors a verification link sent to a legacy mixed-case address after a settings save canonicalizes it", async () => {
@@ -293,7 +294,7 @@ describe("email normalization, legacy collisions, and signup races (#284)", () =
 			const token = `verify-${legacy.id}-${randomBytes(4).toString("hex")}`;
 			await query(sql`
 				INSERT INTO email_verification_tokens (user_id, sent_to, token, expires_at)
-				VALUES (${legacy.id}, ${mixed}, ${token}, ${Math.floor(Date.now() / 1000) + 3600})
+				VALUES (${legacy.id}, ${mixed}, ${hashOneTimeToken(token)}, ${Math.floor(Date.now() / 1000) + 3600})
 			`);
 
 			const saved = await resolve("settingsService").updateUserSettings(

@@ -26,6 +26,14 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Rate limit exceeded (deviceTokenIp)", null);
 	}
 
+	// Per email and address first, so a stranger spending this email's budget
+	// from their own address leaves the owner's intact (#286, SEC-13); the
+	// looser per-email backstop still bounds guessing spread across addresses.
+	const emailIpLimit = await rateLimitService.consume("deviceTokenEmailIp", normalizedEmail, ip);
+	if (!emailIpLimit.Allowed) {
+		return new ActionResult<null>(false, "Rate limit exceeded (deviceTokenEmailIp)", null);
+	}
+
 	const emailLimit = await rateLimitService.consume("deviceTokenEmail", normalizedEmail, ip);
 	if (!emailLimit.Allowed) {
 		return new ActionResult<null>(false, "Rate limit exceeded (deviceTokenEmail)", null);
@@ -34,13 +42,11 @@ export default defineEventHandler(async (event) => {
 	const userService = resolve(event, "userService");
 	const user = await userService.getUserByEmail(normalizedEmail);
 
-	if (user == null || user.Password == null) {
-		return new ActionResult<null>(false, "Invalid credentials", null);
-	}
+	// The same password check runs whether or not the account exists, so the
+	// response time does not tell the two apart (#286, SEC-8).
+	const validPassword = await verifyAccountPassword(user?.Password, password);
 
-	const validPassword = await verifyPassword(user.Password, password);
-
-	if (!validPassword) {
+	if (user == null || !validPassword) {
 		return new ActionResult<null>(false, "Invalid credentials", null);
 	}
 

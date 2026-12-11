@@ -15,16 +15,23 @@ definePageMeta({
 });
 
 const message = ref("");
-const token = ref("");
 const route = useRoute();
 
 const { run } = useApi();
 
 onMounted(async () => {
-	token.value = route.query.token as string;
+	const rawToken = route.query.token;
+	const token = typeof rawToken === "string" ? rawToken.trim() : "";
+
+	if (!token) {
+		message.value = "Invalid verification link. Click here to sign in.";
+		return;
+	}
 
 	const response = await run(
-		() => $fetch<IActionResult<null>>(`/api/email/completeVerification?token=${token.value}`),
+		() => $fetch<IActionResult<null>>("/api/email/completeVerification", {
+			query: { token },
+		}),
 		{ errorTitle: "Couldn't verify email" }
 	);
 

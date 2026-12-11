@@ -2,12 +2,14 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { RateLimitService } from "~~/app/utils/server/services/RateLimitService";
 import { mockRateLimitViolationRepository } from "../helpers/mocks";
 import type { IRateLimitViolationRepository } from "~~/app/utils/server/repositories/interfaces/IRateLimitViolationRepository";
+import { sha256Hex } from "~~/app/utils/server/rateLimitKeys";
 
 // Capture every limiter constructed and share a single consume() mock across
 // them so we can drive the outcome-mapping logic without a real Postgres store.
 // (vi.hoisted + vi.mock are hoisted above the imports by Vitest.)
-const { consumeMock, constructed } = vi.hoisted(() => ({
+const { consumeMock, deleteMock, constructed } = vi.hoisted(() => ({
 	consumeMock: vi.fn(),
+	deleteMock: vi.fn(),
 	constructed: [] as Array<Record<string, unknown>>,
 }));
 
@@ -16,8 +18,10 @@ vi.mock("~~/shared/db", () => ({ db: { $client: { fake: "pool" } } }));
 vi.mock("rate-limiter-flexible", () => ({
 	RateLimiterPostgres: class {
 		consume = consumeMock;
+		delete: (key: string) => Promise<boolean>;
 		constructor(opts: Record<string, unknown>) {
 			constructed.push(opts);
+			this.delete = (key: string) => deleteMock(opts.keyPrefix, key);
 		}
 	},
 }));
@@ -29,6 +33,7 @@ describe("RateLimitService", () => {
 	beforeEach(() => {
 		constructed.length = 0;
 		consumeMock.mockReset();
+		deleteMock.mockReset().mockResolvedValue(true);
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		rateLimitViolationRepository = mockRateLimitViolationRepository();
 		vi.mocked(rateLimitViolationRepository.recordViolation).mockResolvedValue(true);
@@ -51,7 +56,7 @@ describe("RateLimitService", () => {
 	it("blocks and rounds msBeforeNext up to whole seconds when the limit is hit", async () => {
 		consumeMock.mockRejectedValue({ msBeforeNext: 1500 });
 
-		expect(await service.consume("forgotPasswordEmail", "user@example.com")).toEqual({
+		expect(await service.consume("forgotPasswordEmail", "user@example.com", "1.2.3.4")).toEqual({
 			Allowed: false,
 			RetryAfterSeconds: 2,
 		});
@@ -87,7 +92,7 @@ describe("RateLimitService", () => {
 	});
 
 	it("configures one limiter per action, all sharing the rate_limits table", () => {
-		expect(constructed).toHaveLength(15);
+		expect(constructed).toHaveLength(20);
 		for (const opts of constructed) {
 			expect(opts.tableName).toBe("rate_limits");
 			expect(opts.tableCreated).toBe(true);
@@ -97,14 +102,19 @@ describe("RateLimitService", () => {
 		expect(prefixes).toEqual([
 			"ap_ip",
 			"crp_ip",
+			"cv_ip",
+			"dap",
 			"delete",
+			"dt_eip",
 			"dt_email",
 			"dt_ip",
 			"ecp",
 			"export",
+			"fp_eip",
 			"fp_email",
 			"fp_ip",
 			"import",
+			"li_eip",
 			"li_email",
 			"li_ip",
 			"reset",
@@ -128,6 +138,79 @@ describe("RateLimitService", () => {
 			RetryAfterSeconds: 60,
 		});
 		expect(consumeMock).toHaveBeenCalledWith("1.2.3.4", 1);
+	});
+
+	// #286 (SEC2-3): rate-limiter-flexible sweeps expired rows on every
+	// limiter unless told not to; one sweep empties the shared table.
+	it("has exactly one limiter sweep expired rows out of the shared table", () => {
+		expect(constructed.filter((opts) => opts.clearExpiredByTimeout === true)).toHaveLength(1);
+		expect(constructed.filter((opts) => opts.clearExpiredByTimeout === false)).toHaveLength(constructed.length - 1);
+	});
+
+	// #286 (SEC-8/SEC-13 follow-on): password sign-in limits refuse while the
+	// store cannot count, as the email-change password check does.
+	it.each(["loginIp", "loginEmailIp", "loginEmail", "deviceTokenIp", "deviceTokenEmailIp", "deviceTokenEmail"] as const)(
+		"fails closed for %s when the store errors",
+		async (action) => {
+			consumeMock.mockRejectedValue(new Error("db down"));
+			expect(await service.consume(action, "user@example.com", "1.2.3.4")).toEqual({ Allowed: false, RetryAfterSeconds: 60 });
+		},
+	);
+
+	describe("stored keys (#286)", () => {
+		beforeEach(() => {
+			consumeMock.mockResolvedValue({ remainingPoints: 4 });
+		});
+
+		// SEC2-3: a 250-character email plus the limiter's prefix overflowed
+		// varchar(255), the store errored and the limit failed open.
+		it("stores an email key as a fixed-length digest, however long the email", async () => {
+			const longEmail = `${"a".repeat(238)}@example.com`;
+			await service.consume("loginEmail", longEmail, "1.2.3.4");
+			expect(consumeMock).toHaveBeenCalledWith(sha256Hex(longEmail), 1);
+			expect(sha256Hex(longEmail)).toHaveLength(64);
+		});
+
+		it("hashes any other key long enough to overflow the column", async () => {
+			const longKey = "9".repeat(300);
+			await service.consume("verificationEmail", longKey);
+			expect(consumeMock).toHaveBeenCalledWith(sha256Hex(longKey), 1);
+		});
+
+		// SEC-12: one subscriber holds a whole /64.
+		it("counts an IPv6 client per /64", async () => {
+			await service.consume("signupIp", "2001:db8:1:2:aaaa::1");
+			await service.consume("signupIp", "2001:db8:1:2:bbbb::2");
+			expect(consumeMock).toHaveBeenNthCalledWith(1, "2001:db8:1:2::/64", 1);
+			expect(consumeMock).toHaveBeenNthCalledWith(2, "2001:db8:1:2::/64", 1);
+		});
+
+		it("keeps an IPv4 address and an unknown peer as they are", async () => {
+			await service.consume("signupIp", "1.2.3.4");
+			await service.consume("signupIp", "unknown");
+			expect(consumeMock).toHaveBeenNthCalledWith(1, "1.2.3.4", 1);
+			expect(consumeMock).toHaveBeenNthCalledWith(2, "unknown", 1);
+		});
+
+		// SEC-13: the tight per-email limit is per address, so a stranger
+		// spending it does not spend the owner's.
+		it("counts an *EmailIp limit per email and source /64", async () => {
+			await service.consume("loginEmailIp", "user@example.com", "2001:db8:1:2::9");
+			await service.consume("loginEmailIp", "user@example.com", "2001:db8:1:2::10");
+			await service.consume("loginEmailIp", "user@example.com", "5.6.7.8");
+			const keys = consumeMock.mock.calls.map((call) => call[0]);
+			expect(keys[0]).toBe(sha256Hex("user@example.com\n2001:db8:1:2::/64"));
+			expect(keys[1]).toBe(keys[0]);
+			expect(keys[2]).toBe(sha256Hex("user@example.com\n5.6.7.8"));
+		});
+
+		it("logs the email itself, not the digest, on a rejection", async () => {
+			consumeMock.mockRejectedValue({ msBeforeNext: 1000 });
+			await service.consume("loginEmailIp", "user@example.com", "5.6.7.8");
+			expect(rateLimitViolationRepository.recordViolation).toHaveBeenCalledWith(
+				expect.objectContaining({ action: "loginEmailIp", key: "user@example.com", key_type: "email", source_ip: "5.6.7.8" }),
+			);
+		});
 	});
 
 	describe("violation logging", () => {
@@ -261,5 +344,51 @@ describe("RateLimitService", () => {
 
 			settle?.();
 		});
+	});
+
+	// Account deletion (#283: SEC-15, INT-5).
+	describe("forgetting a deleted account", () => {
+		it("deletes the violations keyed on its id and on its normalized email", async () => {
+			vi.mocked(rateLimitViolationRepository.deleteViolationsByKeys).mockResolvedValue(3);
+
+			await service.deleteAccountViolations(7, "  Sean@Example.com ");
+
+			expect(rateLimitViolationRepository.deleteViolationsByKeys).toHaveBeenCalledWith([
+				{ keyType: "user", key: "7" },
+				{ keyType: "email", key: "sean@example.com" },
+			]);
+		});
+
+		it("clears every user- and email-keyed counter under its stored key, and no IP-keyed or per-address one", async () => {
+			await service.clearAccountLimits(7, "Sean@Example.com");
+
+			const cleared = deleteMock.mock.calls.map(([prefix, key]) => `${prefix}:${key}`).sort();
+			expect(cleared).toEqual([
+				"dap:7",
+				"delete:7",
+				`dt_email:${sha256Hex("sean@example.com")}`,
+				"ecp:7",
+				"export:7",
+				`fp_email:${sha256Hex("sean@example.com")}`,
+				"import:7",
+				`li_email:${sha256Hex("sean@example.com")}`,
+				"reset:7",
+				"verify:7",
+			]);
+		});
+
+		it("logs rather than throws when a counter cannot be cleared", async () => {
+			deleteMock.mockRejectedValueOnce(new Error("db down"));
+
+			await expect(service.clearAccountLimits(7, "s@example.com")).resolves.toBeUndefined();
+			expect(console.error).toHaveBeenCalledTimes(1);
+			expect(deleteMock).toHaveBeenCalledTimes(10);
+		});
+	});
+
+	it("fails closed for the account-deletion proof when the store errors", async () => {
+		consumeMock.mockRejectedValue(new Error("db down"));
+
+		expect(await service.consume("accountDeletionProof", "7")).toEqual({ Allowed: false, RetryAfterSeconds: 60 });
 	});
 });

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hashOneTimeToken } from "~~/app/utils/server/repositories/oneTimeToken";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { accountDeletionTokens, emailVerificationTokens, passwordResetTokens, users } from "~~/shared/db/schema";
@@ -28,11 +29,19 @@ function deferred() {
 	return { promise, release };
 }
 
+/** The token in the last email handed to the provider: a link's `token=` or the deletion code. */
+function lastEmailedToken(): string {
+	const html = String((sendMock.mock.calls.at(-1)?.[0] as { html?: string } | undefined)?.html ?? "");
+	const match = /token=([0-9a-f-]{36})|<strong>([0-9a-f-]{36})<\/strong>/.exec(html);
+	if (match == null) throw new Error("no token in the last email");
+	return match[1] ?? match[2]!;
+}
+
 async function issueResetToken(user: TestUser): Promise<string> {
 	const token = `reset-${user.id}-${Math.random().toString(16).slice(2)}`;
 	await query(sql`
 		INSERT INTO password_reset_tokens (user_id, token, expires_at)
-		VALUES (${user.id}, ${token}, ${Math.floor(Date.now() / 1000) + 3600})
+		VALUES (${user.id}, ${hashOneTimeToken(token)}, ${Math.floor(Date.now() / 1000) + 3600})
 	`);
 	return token;
 }
@@ -85,7 +94,7 @@ describe("password reset links (SEC-2, DAT-4)", () => {
 
 		expect((await resolve("passwordResetService").completePasswordReset(mine, "new-hash")).Success).toBe(true);
 
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE token = ${theirs}`)).toBe(1);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE token = ${hashOneTimeToken(theirs)}`)).toBe(1);
 	});
 
 	it("one reset link resets the password only once, when the second submission finishes first", async () => {
@@ -191,7 +200,7 @@ describe("email change and links already in flight (SEC-9, DAT-2)", () => {
 		const deleteToken = `delete-${user.id}-${Math.random().toString(16).slice(2)}`;
 		await getDb().insert(accountDeletionTokens).values({
 			user_id: user.id,
-			token: deleteToken,
+			token: hashOneTimeToken(deleteToken),
 			expires_at: Math.floor(Date.now() / 1000) + 3600,
 		});
 
@@ -206,14 +215,14 @@ describe("email change and links already in flight (SEC-9, DAT-2)", () => {
 		const deleteToken = `delete-${user.id}-${Math.random().toString(16).slice(2)}`;
 		await getDb().insert(accountDeletionTokens).values({
 			user_id: user.id,
-			token: deleteToken,
+			token: hashOneTimeToken(deleteToken),
 			expires_at: Math.floor(Date.now() / 1000) + 3600,
 		});
 
 		// Padded, as a client might send it: the same address once trimmed.
 		expect((await saveSettings(user, ` ${user.email} `)).Success).toBe(true);
 
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${passwordResetTokens} WHERE token = ${resetToken}`)).toBe(1);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${passwordResetTokens} WHERE token = ${hashOneTimeToken(resetToken)}`)).toBe(1);
 		expect((await resolve("emailService").verifyAccountDeletionToken(user.id, deleteToken)).Success).toBe(true);
 	});
 });
@@ -226,28 +235,28 @@ describe("undelivered token cleanup against PostgreSQL (DAT-16)", () => {
 		const verifyKeep = `verify-keep-${user.id}`;
 		const verifyDrop = `verify-drop-${user.id}`;
 		await getDb().insert(emailVerificationTokens).values([
-			{ user_id: user.id, sent_to: user.email, token: verifyKeep, expires_at: expiresAt },
-			{ user_id: user.id, sent_to: user.email, token: verifyDrop, expires_at: expiresAt },
+			{ user_id: user.id, sent_to: user.email, token: hashOneTimeToken(verifyKeep), expires_at: expiresAt },
+			{ user_id: user.id, sent_to: user.email, token: hashOneTimeToken(verifyDrop), expires_at: expiresAt },
 		]);
 		await resolve("emailVerificationTokenRepository").deleteByToken(verifyDrop);
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${emailVerificationTokens} WHERE token = ${verifyDrop}`)).toBe(0);
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${emailVerificationTokens} WHERE token = ${verifyKeep}`)).toBe(1);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${emailVerificationTokens} WHERE token = ${hashOneTimeToken(verifyDrop)}`)).toBe(0);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${emailVerificationTokens} WHERE token = ${hashOneTimeToken(verifyKeep)}`)).toBe(1);
 
 		const resetKeep = await issueResetToken(user);
 		const resetDrop = await issueResetToken(user);
 		await resolve("passwordResetTokenRepository").deleteByToken(resetDrop);
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${passwordResetTokens} WHERE token = ${resetDrop}`)).toBe(0);
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${passwordResetTokens} WHERE token = ${resetKeep}`)).toBe(1);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${passwordResetTokens} WHERE token = ${hashOneTimeToken(resetDrop)}`)).toBe(0);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${passwordResetTokens} WHERE token = ${hashOneTimeToken(resetKeep)}`)).toBe(1);
 
 		const delKeep = `del-keep-${user.id}`;
 		const delDrop = `del-drop-${user.id}`;
 		await getDb().insert(accountDeletionTokens).values([
-			{ user_id: user.id, token: delKeep, expires_at: expiresAt },
-			{ user_id: user.id, token: delDrop, expires_at: expiresAt },
+			{ user_id: user.id, token: hashOneTimeToken(delKeep), expires_at: expiresAt },
+			{ user_id: user.id, token: hashOneTimeToken(delDrop), expires_at: expiresAt },
 		]);
 		await resolve("accountDeletionTokenRepository").deleteByToken(delDrop);
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${accountDeletionTokens} WHERE token = ${delDrop}`)).toBe(0);
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${accountDeletionTokens} WHERE token = ${delKeep}`)).toBe(1);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${accountDeletionTokens} WHERE token = ${hashOneTimeToken(delDrop)}`)).toBe(0);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM ${accountDeletionTokens} WHERE token = ${hashOneTimeToken(delKeep)}`)).toBe(1);
 	});
 
 	it("leaves failed-send tokens inactive and unredeemable even when cleanup delete fails", async () => {
@@ -266,7 +275,8 @@ describe("undelivered token cleanup against PostgreSQL (DAT-16)", () => {
 			sql`SELECT token, active FROM password_reset_tokens WHERE user_id = ${user.id}`,
 		);
 		expect(resetRow?.active).toBe(false);
-		expect((await resolve("passwordResetService").completePasswordReset(resetRow!.token, "stolen-hash")).Success).toBe(false);
+		expect(resetRow!.token).toBe(hashOneTimeToken(lastEmailedToken()));
+		expect((await resolve("passwordResetService").completePasswordReset(lastEmailedToken(), "stolen-hash")).Success).toBe(false);
 		expect(await storedPassword(user.id)).toBe("original-hash");
 
 		const verifyRepo = resolve("emailVerificationTokenRepository");
@@ -276,7 +286,8 @@ describe("undelivered token cleanup against PostgreSQL (DAT-16)", () => {
 			sql`SELECT token, active FROM email_verification_tokens WHERE user_id = ${user.id}`,
 		);
 		expect(verifyRow?.active).toBe(false);
-		expect((await resolve("emailService").completeVerification(verifyRow!.token)).Success).toBe(false);
+		expect(verifyRow!.token).toBe(hashOneTimeToken(lastEmailedToken()));
+		expect((await resolve("emailService").completeVerification(lastEmailedToken())).Success).toBe(false);
 
 		const delRepo = resolve("accountDeletionTokenRepository");
 		vi.spyOn(delRepo, "deleteByToken").mockRejectedValueOnce(new Error("cleanup failed"));
@@ -285,7 +296,8 @@ describe("undelivered token cleanup against PostgreSQL (DAT-16)", () => {
 			sql`SELECT token, active FROM account_deletion_tokens WHERE user_id = ${user.id}`,
 		);
 		expect(delRow?.active).toBe(false);
-		expect((await resolve("emailService").verifyAccountDeletionToken(user.id, delRow!.token)).Success).toBe(false);
+		expect(delRow!.token).toBe(hashOneTimeToken(lastEmailedToken()));
+		expect((await resolve("emailService").verifyAccountDeletionToken(user.id, lastEmailedToken())).Success).toBe(false);
 	});
 });
 
@@ -347,7 +359,7 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 		const deleteToken = `del-race-${user.id}-${Math.random().toString(16).slice(2)}`;
 		await getDb().insert(accountDeletionTokens).values({
 			user_id: user.id,
-			token: deleteToken,
+			token: hashOneTimeToken(deleteToken),
 			expires_at: Math.floor(Date.now() / 1000) + 3600,
 			active: true,
 		});
@@ -376,7 +388,7 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 		const validToken = `del-keep-rb-${user.id}-${Math.random().toString(16).slice(2)}`;
 		await getDb().insert(accountDeletionTokens).values({
 			user_id: user.id,
-			token: validToken,
+			token: hashOneTimeToken(validToken),
 			expires_at: Math.floor(Date.now() / 1000) + 3600,
 			active: true,
 		});
@@ -394,7 +406,7 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 		const validToken = `del-valid-${user.id}-${Math.random().toString(16).slice(2)}`;
 		await getDb().insert(accountDeletionTokens).values({
 			user_id: user.id,
-			token: validToken,
+			token: hashOneTimeToken(validToken),
 			expires_at: Math.floor(Date.now() / 1000) + 3600,
 			active: true,
 		});
@@ -412,13 +424,13 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 
 		const [lockedRow] = await getDb().insert(passwordResetTokens).values({
 			user_id: user.id,
-			token: lockedToken,
+			token: hashOneTimeToken(lockedToken),
 			expires_at: expiredAt,
 			active: true,
 		}).returning({ id: passwordResetTokens.id });
 		await getDb().insert(passwordResetTokens).values({
 			user_id: user.id,
-			token: freeToken,
+			token: hashOneTimeToken(freeToken),
 			expires_at: expiredAt,
 			active: true,
 		});
@@ -435,8 +447,8 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 		// Housekeeping runs concurrently and completes immediately without blocking on lockedRow.
 		await resolve("passwordResetTokenRepository").deleteExpiredOrById(-1, Math.floor(Date.now() / 1000));
 
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE token = ${freeToken}`)).toBe(0);
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE token = ${lockedToken}`)).toBe(1);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE token = ${hashOneTimeToken(freeToken)}`)).toBe(0);
+		expect(await countRows(sql`SELECT COUNT(*) AS count FROM password_reset_tokens WHERE token = ${hashOneTimeToken(lockedToken)}`)).toBe(1);
 
 		releaseLock.release();
 		await holder;
@@ -448,7 +460,7 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 		const token = `expiring-under-lock-${user.id}-${Math.random().toString(16).slice(2)}`;
 		const [inserted] = await getDb().insert(passwordResetTokens).values({
 			user_id: user.id,
-			token,
+			token: hashOneTimeToken(token),
 			expires_at: expiresAt,
 			active: true,
 		}).returning({ id: passwordResetTokens.id });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { unverifiedAccountMessage } from "~~/server/utils/providerSignIn";
+import { unverifiedAccountMessage } from "~~/shared/utils/providerSignIn";
 
 // Shown when a Google or Apple sign-in matches an account whose own email was
 // never verified (hackathon security review S2). Whoever reads it controls the

@@ -216,6 +216,20 @@ describe("getClientIp", () => {
 			expect(getClientIp(event)).toBe("203.0.113.7");
 		});
 
+		// #286 (SEC2-5): a proxy that appends to the header leaves the client's
+		// forged copy in front; only the right-most entry came from the proxy.
+		it("takes the right-most entry of a comma-joined provider header", () => {
+			setTrust("203.0.113.7", "x-real-ip");
+			const event = makeEvent("203.0.113.7", { "x-real-ip": "9.9.9.9, 198.51.100.23" });
+			expect(getClientIp(event)).toBe("198.51.100.23");
+		});
+
+		it("takes the last copy of a repeated provider header", () => {
+			setTrust("203.0.113.7", "x-real-ip");
+			const event = makeEvent("203.0.113.7", { "x-real-ip": ["9.9.9.9", "198.51.100.23"] });
+			expect(getClientIp(event)).toBe("198.51.100.23");
+		});
+
 		it("treats a blank TRUSTED_PROXY_HEADER as the default (the .env.example state)", () => {
 			// `.env.example` ships TRUSTED_PROXY_HEADER="", which is present-but-empty,
 			// not unset. It must still resolve the real client from X-Forwarded-For

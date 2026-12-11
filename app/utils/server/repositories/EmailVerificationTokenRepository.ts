@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
+import { hashOneTimeToken } from "./oneTimeToken";
 import { emailVerificationTokens } from "~~/shared/db/schema";
 import type { IEmailVerificationTokenRepository } from "./interfaces/IEmailVerificationTokenRepository";
 import type { EmailVerificationToken } from "~~/shared/types/repository/EmailVerificationToken";
@@ -10,7 +11,7 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
         const result = await getDb()
             .select()
             .from(emailVerificationTokens)
-            .where(and(eq(emailVerificationTokens.token, token), eq(emailVerificationTokens.active, true)));
+            .where(and(eq(emailVerificationTokens.token, hashOneTimeToken(token)), eq(emailVerificationTokens.active, true)));
 
         return result.length > 0 ? result[0]! : null;
     }
@@ -18,7 +19,7 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
     async createToken(token: Omit<EmailVerificationToken, "id">): Promise<boolean> {
         await getDb()
             .insert(emailVerificationTokens)
-            .values(token);
+            .values({ ...token, token: hashOneTimeToken(token.token) });
 
         return true;
     }
@@ -74,7 +75,7 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
         const updated = await getDb()
             .update(emailVerificationTokens)
             .set({ active: true })
-            .where(and(eq(emailVerificationTokens.token, token), eq(emailVerificationTokens.active, false)))
+            .where(and(eq(emailVerificationTokens.token, hashOneTimeToken(token)), eq(emailVerificationTokens.active, false)))
             .returning({ id: emailVerificationTokens.id });
 
         return updated.length > 0;
@@ -83,7 +84,7 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
     async deleteByToken(token: string): Promise<boolean> {
         await getDb()
             .delete(emailVerificationTokens)
-            .where(eq(emailVerificationTokens.token, token));
+            .where(eq(emailVerificationTokens.token, hashOneTimeToken(token)));
 
         return true;
     }

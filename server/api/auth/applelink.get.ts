@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { assertAccountNotSuspended } from "~/utils/authorizeRequest";
+import { assertAccountActive } from "~/utils/authorizeRequest";
 import {
 	APPLE_FLOW_COOKIE,
 	APPLE_FLOW_COOKIE_OPTIONS,
@@ -23,12 +23,12 @@ import {
 // applies the suspension gate itself.
 export default defineEventHandler(async (event) => {
 	const session = await requireUserSession(event);
-	await assertAccountNotSuspended(event, session.user.id);
+	await assertAccountActive(event, session.user.id);
 
 	// No SameSite=None cookie for a flow this instance cannot complete.
 	const appleConfig = isAppleWebOAuthConfigured() ? resolveAppleWebConfig(event) : null;
 	if (appleConfig == null) {
-		return sendRedirect(event, "/settings?autherror=Apple sign-in is not configured");
+		return sendRedirect(event, "/settings?autherror=apple_not_configured");
 	}
 
 	const state = randomBytes(32).toString("base64url");
@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
 	);
 
 	if (flowToken == null) {
-		return sendRedirect(event, "/settings?autherror=Apple sign-in is not configured");
+		return sendRedirect(event, "/settings?autherror=apple_not_configured");
 	}
 
 	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, APPLE_LINK_PENDING_COOKIE_OPTIONS);

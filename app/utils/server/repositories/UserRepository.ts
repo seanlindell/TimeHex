@@ -163,13 +163,13 @@ export class UserRepository implements IUserRepository {
         return result.length > 0 ? result[0]! : null;
     }
 
-    async getSuspensionByUserId(userId: number): Promise<number | null> {
+    async getAccountStateByUserId(userId: number): Promise<{ suspended_until: number | null } | null> {
         const result = await getDb()
             .select({ suspended_until: users.suspended_until })
             .from(users)
             .where(eq(users.id, userId));
 
-        return result.length > 0 ? result[0]!.suspended_until : null;
+        return result[0] ?? null;
     }
 
     async getOtherUserByEmail(email: string, excludeUserId: number): Promise<User[]> {

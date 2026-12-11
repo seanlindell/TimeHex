@@ -83,7 +83,7 @@ vi.stubGlobal("getClientIp", () => "203.0.113.9");
 vi.stubGlobal("isEmailDeliveryConfigured", () => true);
 vi.stubGlobal("isAppleWebOAuthConfigured", isAppleWebOAuthConfigured);
 vi.stubGlobal("signupsEnabledByConfig", () => true);
-vi.stubGlobal("unverifiedAccountMessage", (await import("~~/server/utils/providerSignIn")).unverifiedAccountMessage);
+vi.stubGlobal("unverifiedAccountMessage", (await import("~~/shared/utils/providerSignIn")).unverifiedAccountMessage);
 vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string; data?: unknown }) => new MockHttpError(input));
 
 type Result = { Success: boolean; Message: string; ResponseObject: unknown };
@@ -139,7 +139,7 @@ describe("POST /api/email/startResetPassword reads the account, not the session 
 		sendPasswordResetEmailForUser = vi.fn().mockResolvedValue(true);
 		getUserById = vi.fn().mockResolvedValue({ Id: 7, Email: "new@example.com", EmailVerified: true });
 		services = {
-			userService: { getActiveSuspension: vi.fn().mockResolvedValue(null), getUserById },
+			userService: { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null }), getUserById },
 			rateLimitService: { consume: vi.fn().mockResolvedValue(allow) },
 			passwordResetService: { sendPasswordResetEmailForUser },
 		};
@@ -194,7 +194,7 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 				}),
 				createApiKey,
 			},
-			userService: { getActiveSuspension: vi.fn().mockResolvedValue(null), tryLinkAppleAccount, findOrCreateAppleUser },
+			userService: { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null }), tryLinkAppleAccount, findOrCreateAppleUser },
 			appleAuthService: {
 				verifyIdentityToken: vi.fn().mockResolvedValue({
 					AppleUserId: "someone-elses-apple-id", Email: "x@privaterelay.appleid.com", EmailVerified: true, IsPrivateEmail: true,
@@ -228,7 +228,7 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 
 	it("propagates suspension 403 for a suspended browser session instead of falling through to sign-in", async () => {
 		requireUserSession.mockResolvedValue({ user: { id: 7, username: "sean", email: "s@example.com", emailVerified: true } });
-		(services.userService as { getActiveSuspension: ReturnType<typeof vi.fn> }).getActiveSuspension.mockResolvedValue(Date.now() + 60_000);
+		(services.userService as { getAccountAccess: ReturnType<typeof vi.fn> }).getAccountAccess.mockResolvedValue({ Exists: true, SuspendedUntil: Date.now() + 60_000 });
 
 		const error = await appleHandler(eventWith(services)).catch((err: unknown) => err);
 
@@ -268,6 +268,7 @@ describe("the web Apple sign-in and link flow (SEC2-1)", () => {
 	} = {}) {
 		const userService = {
 			getActiveSuspension: vi.fn().mockResolvedValue(overrides.suspendedUntil ?? null),
+			getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: overrides.suspendedUntil ?? null }),
 			tryLinkAppleAccount: vi.fn().mockResolvedValue("linked"),
 			findOrCreateAppleUser: vi.fn().mockResolvedValue({
 				Status: "ok", UserId: 9, Username: "apple-user", Email: "a@example.com", EmailVerified: true,
@@ -715,13 +716,14 @@ describe("POST /api/user/deleteAccount re-checks OAuth deletion proof inside the
 		const deleteAccount = vi.fn().mockRejectedValue(new InvalidAccountDeletionTokenError());
 		const services = {
 			userService: {
-				getActiveSuspension: vi.fn().mockResolvedValue(null),
+				getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null }),
 				getUserById: vi.fn().mockResolvedValue({ Id: 7, Password: null }),
 				deleteAccount,
 			},
 			emailService: {
 				verifyAccountDeletionToken: vi.fn().mockResolvedValue({ Success: true, Message: "Token valid" }),
 			},
+			rateLimitService: { consume: vi.fn().mockResolvedValue(allow) },
 		};
 
 		const result = await deleteAccountHandler(eventWith(services));

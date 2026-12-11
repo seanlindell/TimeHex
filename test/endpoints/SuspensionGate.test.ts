@@ -10,10 +10,11 @@ import { AppleAuthService } from "~~/app/utils/server/services/AppleAuthService"
 // Google one was added by a PR that landed while this branch was in review, and
 // it was missed precisely because nothing failed when it wasn't gated.
 //
-// Note the real `assertAccountNotSuspended` is used, not a mock: the thing
+// Note the real `assertAccountActive` is used, not a mock: the thing
 // under test is whether these handlers actually call it.
 
 const requireUserSession = vi.fn();
+const clearUserSession = vi.fn();
 const sendRedirect = vi.fn((_event: unknown, location: string) => location);
 const setCookie = vi.fn();
 const deleteCookie = vi.fn();
@@ -34,6 +35,7 @@ class MockHttpError extends Error {
 
 vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
 vi.stubGlobal("requireUserSession", requireUserSession);
+vi.stubGlobal("clearUserSession", clearUserSession);
 vi.stubGlobal("sendRedirect", sendRedirect);
 vi.stubGlobal("setCookie", setCookie);
 vi.stubGlobal("readBody", readBody);
@@ -76,7 +78,7 @@ const appleAuthService = { createLinkToken: vi.fn(), createFlowToken: vi.fn() };
 const apiKeyService = { createApiKey: vi.fn() };
 
 function eventFor(suspendedUntil: number | null) {
-	const userService = { getActiveSuspension: vi.fn().mockResolvedValue(suspendedUntil) };
+	const userService = { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: suspendedUntil }) };
 	const services: Record<string, unknown> = { userService, appleAuthService, apiKeyService };
 
 	return { context: { container: { resolve: (name: string) => services[name] } } };
@@ -160,6 +162,33 @@ describe("the suspension gate on session-only endpoints", () => {
 		expect((error as MockHttpError).statusCode).toBe(403);
 		expect(appleAuthService.createFlowToken).not.toHaveBeenCalled();
 		expect(setCookie).not.toHaveBeenCalled();
+	});
+
+	// A deleted account's other sessions keep their sealed cookie; the gate is
+	// what stops them minting a key or linking a provider to a missing row.
+	it("stops a deleted account's session on all three, clearing its cookie", async () => {
+		const deleted = () => ({
+			context: {
+				container: {
+					resolve: (name: string) => ({
+						userService: { getAccountAccess: vi.fn().mockResolvedValue({ Exists: false }) },
+						appleAuthService,
+						apiKeyService,
+					} as Record<string, unknown>)[name],
+				},
+			},
+		});
+
+		for (const handler of [newApiKeyHandler, googleLinkHandler, appleLinkHandler] as Array<(event: unknown) => Promise<unknown>>) {
+			const error = await handler(deleted()).catch((e: MockHttpError) => e);
+			expect(error).toBeInstanceOf(MockHttpError);
+			expect((error as MockHttpError).statusCode).toBe(401);
+			expect((error as MockHttpError).data).toMatchObject({ code: "account_deleted" });
+		}
+		expect(clearUserSession).toHaveBeenCalledTimes(3);
+		expect(apiKeyService.createApiKey).not.toHaveBeenCalled();
+		expect(appleAuthService.createLinkToken).not.toHaveBeenCalled();
+		expect(appleAuthService.createFlowToken).not.toHaveBeenCalled();
 	});
 
 	it("lets an unsuspended user through all three", async () => {
