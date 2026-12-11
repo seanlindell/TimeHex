@@ -5,6 +5,7 @@ import type {
     IUserService,
     RegisterUserInput,
     AppleLoginOutcome,
+    AccountAccess,
     DeleteAccountOptions,
     GoogleIdentity,
     GoogleLoginOutcome,
@@ -33,6 +34,7 @@ import type { IEmailVerificationTokenRepository } from "../repositories/interfac
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
 import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
 import type { IBillingService } from "./interfaces/IBillingService";
+import type { IRateLimitService } from "./interfaces/IRateLimitService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
@@ -54,6 +56,7 @@ interface UserServiceDependencies {
   passwordResetTokenRepository: IPasswordResetTokenRepository;
   accountDeletionTokenRepository: IAccountDeletionTokenRepository;
   billingService: IBillingService;
+  rateLimitService: IRateLimitService;
   transactionManager: ITransactionManager;
 }
 
@@ -75,6 +78,7 @@ export class UserService implements IUserService {
     private passwordResetTokenRepository: IPasswordResetTokenRepository;
     private accountDeletionTokenRepository: IAccountDeletionTokenRepository;
     private billingService: IBillingService;
+    private rateLimitService: IRateLimitService;
     private transactionManager: ITransactionManager;
 
     constructor({
@@ -94,6 +98,7 @@ export class UserService implements IUserService {
         passwordResetTokenRepository,
         accountDeletionTokenRepository,
         billingService,
+        rateLimitService,
         transactionManager,
     }: UserServiceDependencies) {
         this.userRepository = userRepository;
@@ -112,6 +117,7 @@ export class UserService implements IUserService {
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.accountDeletionTokenRepository = accountDeletionTokenRepository;
         this.billingService = billingService;
+        this.rateLimitService = rateLimitService;
         this.transactionManager = transactionManager;
     }
 
@@ -150,11 +156,21 @@ export class UserService implements IUserService {
     }
 
     async getActiveSuspension(userId: number): Promise<number | null> {
-        const suspendedUntil = await this.userRepository.getSuspensionByUserId(userId);
+        const access = await this.getAccountAccess(userId);
+        return access.Exists ? access.SuspendedUntil : null;
+    }
+
+    async getAccountAccess(userId: number): Promise<AccountAccess> {
+        const state = await this.userRepository.getAccountStateByUserId(userId);
+        if (state === null) return { Exists: false };
 
         // A lapsed suspension is simply not a suspension: the column is left in
         // place as a record of what happened rather than being cleared.
-        return suspendedUntil !== null && suspendedUntil > Date.now() ? suspendedUntil : null;
+        const suspendedUntil = state.suspended_until;
+        return {
+            Exists: true,
+            SuspendedUntil: suspendedUntil !== null && suspendedUntil > Date.now() ? suspendedUntil : null,
+        };
     }
 
 
@@ -529,7 +545,7 @@ export class UserService implements IUserService {
 
         // Every row the user owns must disappear together — one transaction,
         // deleting children before their parents to satisfy FK constraints.
-        await this.transactionManager.run(async () => {
+        const email = await this.transactionManager.run(async () => {
             // The account's cache lock, then its settings row: the order every
             // scoring write, zone change and day-cache refresh takes them in,
             // so a delete racing one of them waits for it instead of
@@ -542,6 +558,11 @@ export class UserService implements IUserService {
             // Serialize with concurrent email changes and token issuance before
             // checking deletion proof or wiping any rows.
             await this.userRepository.lockUserAuthTokens(userId);
+            // And with a dashboard save, which replaces the layout under this
+            // lock. Without it a save that inserted its widgets while this
+            // transaction ran would hold rows this delete cannot see, and the
+            // user row's delete below would fail on their foreign key.
+            await this.dashboardWidgetRepository.lockUserDashboard(userId);
 
             if (options?.deletionToken !== undefined) {
                 const token = typeof options.deletionToken === "string" ? options.deletionToken.trim() : "";
@@ -574,8 +595,25 @@ export class UserService implements IUserService {
             await this.passwordResetTokenRepository.deleteTokensByUserId(userId);
             await this.accountDeletionTokenRepository.deleteTokensByUserId(userId);
             await this.dashboardWidgetRepository.deleteWidgetsByUserId(userId);
+            // The violation log is not linked to `users`, so nothing cascades
+            // to it: its rows that name this account (by id or by email) go
+            // here, with the account, as the privacy policy says. The email
+            // is read under the auth-token lock taken above, so an email
+            // change cannot move it in between.
+            const user = await this.userRepository.getUserById(userId);
+            if (user != null) {
+                await this.rateLimitService.deleteAccountViolations(userId, user.email);
+            }
             await this.userRepository.deleteUserById(userId);
+            return user?.email ?? null;
         });
+
+        // The limiters' counters live outside the transaction (the limiter
+        // has its own connection), so they are cleared once the account is
+        // really gone. Never throws.
+        if (email !== null) {
+            await this.rateLimitService.clearAccountLimits(userId, email);
+        }
 
         return true;
     }

@@ -20,6 +20,7 @@ import {
 	mockTransactionManager,
 
 	mockBillingService,
+	mockRateLimitService,
 } from "../helpers/mocks";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import { UserIdentityConflictError } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
@@ -43,6 +44,7 @@ import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repo
 import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
 import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
 import type { IBillingService } from "~~/app/utils/server/services/interfaces/IBillingService";
+import type { IRateLimitService } from "~~/app/utils/server/services/interfaces/IRateLimitService";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 
@@ -63,6 +65,7 @@ describe("UserService", () => {
 	let passwordResetTokenRepository: IPasswordResetTokenRepository;
 	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
 	let billingService: IBillingService;
+	let rateLimitService: IRateLimitService;
 	let transactionManager: ITransactionManager;
 	let service: UserService;
 
@@ -90,6 +93,7 @@ describe("UserService", () => {
 		passwordResetTokenRepository = mockPasswordResetTokenRepository();
 		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
 		billingService = mockBillingService();
+		rateLimitService = mockRateLimitService();
 		transactionManager = mockTransactionManager();
 		service = new UserService({
 			userRepository,
@@ -108,6 +112,7 @@ describe("UserService", () => {
 			passwordResetTokenRepository,
 			accountDeletionTokenRepository,
 			billingService,
+			rateLimitService,
 			transactionManager,
 		});
 	});
@@ -191,14 +196,14 @@ describe("UserService", () => {
 
 	describe("getActiveSuspension", () => {
 		it("returns null when the account has never been suspended", async () => {
-			vi.mocked(userRepository.getSuspensionByUserId).mockResolvedValue(null);
+			vi.mocked(userRepository.getAccountStateByUserId).mockResolvedValue({ suspended_until: null });
 
 			expect(await service.getActiveSuspension(7)).toBeNull();
 		});
 
 		it("returns the expiry while the suspension is still running", async () => {
 			const until = Date.now() + 60_000;
-			vi.mocked(userRepository.getSuspensionByUserId).mockResolvedValue(until);
+			vi.mocked(userRepository.getAccountStateByUserId).mockResolvedValue({ suspended_until: until });
 
 			expect(await service.getActiveSuspension(7)).toBe(until);
 		});
@@ -206,9 +211,37 @@ describe("UserService", () => {
 		// The column is left in place as a record of what happened, so a stale
 		// value must not keep locking the account out.
 		it("returns null once the suspension has lapsed", async () => {
-			vi.mocked(userRepository.getSuspensionByUserId).mockResolvedValue(Date.now() - 1);
+			vi.mocked(userRepository.getAccountStateByUserId).mockResolvedValue({ suspended_until: Date.now() - 1 });
 
 			expect(await service.getActiveSuspension(7)).toBeNull();
+		});
+
+		it("returns null when there is no such account", async () => {
+			vi.mocked(userRepository.getAccountStateByUserId).mockResolvedValue(null);
+
+			expect(await service.getActiveSuspension(7)).toBeNull();
+		});
+	});
+
+	describe("getAccountAccess", () => {
+		// What tells a deleted account's leftover session from a live one.
+		it("reports an account that no longer exists", async () => {
+			vi.mocked(userRepository.getAccountStateByUserId).mockResolvedValue(null);
+
+			expect(await service.getAccountAccess(7)).toEqual({ Exists: false });
+		});
+
+		it("reports a live account with its running suspension", async () => {
+			const until = Date.now() + 60_000;
+			vi.mocked(userRepository.getAccountStateByUserId).mockResolvedValue({ suspended_until: until });
+
+			expect(await service.getAccountAccess(7)).toEqual({ Exists: true, SuspendedUntil: until });
+		});
+
+		it("reports a lapsed suspension as none", async () => {
+			vi.mocked(userRepository.getAccountStateByUserId).mockResolvedValue({ suspended_until: Date.now() - 1 });
+
+			expect(await service.getAccountAccess(7)).toEqual({ Exists: true, SuspendedUntil: null });
 		});
 	});
 
@@ -395,6 +428,50 @@ describe("UserService", () => {
 			expect(dashboardWidgetRepository.deleteWidgetsByUserId).toHaveBeenCalledWith(7);
 			// Finally the user row itself.
 			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);
+		});
+
+		// The violation log is not linked to users, so nothing cascades to it
+		// (SEC-15, INT-5): its rows naming the account go with the account, and
+		// the limiters' counters are cleared once the account is gone.
+		it("forgets the account's rate-limit records by id and email", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			const order: string[] = [];
+			vi.mocked(rateLimitService.deleteAccountViolations).mockImplementation(async () => { order.push("violations"); });
+			vi.mocked(userRepository.deleteUserById).mockImplementation(async () => { order.push("user"); return true; });
+			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
+				const result = await work();
+				order.push("commit");
+				return result;
+			});
+			vi.mocked(rateLimitService.clearAccountLimits).mockImplementation(async () => { order.push("counters"); });
+
+			expect(await service.deleteAccount(7)).toBe(true);
+
+			expect(rateLimitService.deleteAccountViolations).toHaveBeenCalledWith(7, "sean@example.com");
+			expect(rateLimitService.clearAccountLimits).toHaveBeenCalledWith(7, "sean@example.com");
+			expect(order).toEqual(["violations", "user", "commit", "counters"]);
+		});
+
+		it("leaves the counters alone when the deletion rolls back", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			vi.mocked(userRepository.deleteUserById).mockRejectedValue(new Error("foreign key"));
+
+			await expect(service.deleteAccount(7)).rejects.toThrow("foreign key");
+			expect(rateLimitService.clearAccountLimits).not.toHaveBeenCalled();
+		});
+
+		// A dashboard save replaces the layout under this lock; deleting
+		// without it could miss widgets the save inserted meanwhile and then
+		// fail on their foreign key to the user row.
+		it("takes the dashboard lock before deleting the widgets", async () => {
+			const order: string[] = [];
+			vi.mocked(dashboardWidgetRepository.lockUserDashboard).mockImplementation(async () => { order.push("lock"); });
+			vi.mocked(dashboardWidgetRepository.deleteWidgetsByUserId).mockImplementation(async () => { order.push("widgets"); return true; });
+
+			await service.deleteAccount(7);
+
+			expect(dashboardWidgetRepository.lockUserDashboard).toHaveBeenCalledWith(7);
+			expect(order).toEqual(["lock", "widgets"]);
 		});
 
 		it("refuses while the billing provider will charge the account again", async () => {

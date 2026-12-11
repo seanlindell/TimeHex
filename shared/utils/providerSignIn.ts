@@ -12,13 +12,13 @@
  * provider sign-in merge into it, which is the takeover this check prevents.
  */
 export function unverifiedAccountMessage(provider: "Google" | "Apple", linkableOnWeb: boolean): string {
-  // The owner may sign in with a password or another provider, so name
-  // neither. Linking is offered only on the web, and only where the provider's
-  // web sign-in is configured; the iOS app has no linking control.
-  const ownerStep = linkableOnWeb
-    ? `If the account is yours, sign in the way you usually do, then link ${provider} from Settings on the web. `
-    : `If the account is yours, sign in the way you usually do. `;
-  return `An account already uses this email address but has not verified it. `
-    + ownerStep
-    + `If you did not create it, do not verify it, and contact the administrator of this site.`;
+	// The owner may sign in with a password or another provider, so name
+	// neither. Linking is offered only on the web, and only where the provider's
+	// web sign-in is configured; the iOS app has no linking control.
+	const ownerStep = linkableOnWeb
+		? `If the account is yours, sign in the way you usually do, then link ${provider} from Settings on the web. `
+		: `If the account is yours, sign in the way you usually do. `;
+	return `An account already uses this email address but has not verified it. `
+		+ ownerStep
+		+ `If you did not create it, do not verify it, and contact the administrator of this site.`;
 }

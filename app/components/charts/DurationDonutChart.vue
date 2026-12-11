@@ -51,7 +51,7 @@ const option = computed<EChartsOption>(() => {
 			formatter: (params: unknown) => {
 				const p = params as { name: string; color: string; value: number };
 				return `<span style="display:flex;align-items:center;gap:0.5rem">
-					<span style="width:0.75rem;height:0.75rem;border-radius:9999px;background:${p.color}"></span>
+					<span style="width:0.75rem;height:0.75rem;border-radius:9999px;background:${escapeHtml(sanitizeCssColor(p.color))}"></span>
 					<span>${escapeHtml(p.name)}: ${formatDuration(p.value)}</span>
 				</span>`;
 			},

@@ -87,7 +87,21 @@ const LIMITS: Record<
     // Fail closed: unlike an email that must still go out, an unlimited
     // password guess is the thing to prevent, and the email can wait.
     emailChangePassword: { keyPrefix: "ecp", keyType: "user", points: 10, duration: 60 * 60, failClosed: true },
+    // The password or emailed code an account deletion re-enters, for the
+    // same reason and with the same limit as the email change above. Its own
+    // budget rather than that one's, so a run of mistyped deletions does not
+    // also lock the owner out of changing their email.
+    accountDeletionProof: { keyPrefix: "dap", keyType: "user", points: 10, duration: 60 * 60, failClosed: true },
 };
+
+/**
+ * The key an email-keyed limit counts under: the endpoints trim and lowercase
+ * the submitted address, so the account's stored one is normalized the same
+ * way before it is looked up.
+ */
+function emailKey(email: string): string {
+    return email.trim().toLowerCase();
+}
 
 const TABLE_NAME = "rate_limits";
 
@@ -168,6 +182,30 @@ export class RateLimitService implements IRateLimitService {
             const msBeforeNext = (rejected as { msBeforeNext?: number }).msBeforeNext ?? 0;
             return { Allowed: false, RetryAfterSeconds: Math.max(1, Math.ceil(msBeforeNext / 1000)) };
         }
+    }
+
+    async deleteAccountViolations(userId: number, email: string): Promise<void> {
+        await this.rateLimitViolationRepository.deleteViolationsByKeys([
+            { keyType: "user", key: String(userId) },
+            { keyType: "email", key: emailKey(email) },
+        ]);
+    }
+
+    async clearAccountLimits(userId: number, email: string): Promise<void> {
+        const keys: Record<RateLimitKeyType, string | null> = { user: String(userId), email: emailKey(email), ip: null };
+
+        await Promise.all((Object.keys(LIMITS) as RateLimitAction[]).map(async (action) => {
+            const key = keys[LIMITS[action].keyType];
+            // A per-email-and-address counter is stored under a digest that
+            // includes the source address, which the account does not
+            // record; it holds only a number and expires within the hour.
+            if (key === null || LIMITS[action].perSourceIp) return;
+            try {
+                await this.limiters[action].delete(storeKey(action, key, undefined));
+            } catch (error) {
+                logServerError(`RateLimitService: failed to clear the '${action}' counter of a deleted account`, error);
+            }
+        }));
     }
 
     /**
