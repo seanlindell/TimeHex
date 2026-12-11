@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveLoginError, resolveSettingsAuthError } from "~~/shared/utils/authErrorMessages";
 
 const authorizeRequestDetailed = vi.fn();
 const sendRedirect = vi.fn((_event: unknown, location: string) => location);
@@ -28,7 +29,6 @@ vi.stubGlobal("getCookie", (_event: unknown, name: string) => {
 });
 vi.stubGlobal("deleteCookie", deleteCookie);
 vi.stubGlobal("signupsEnabledByConfig", signupsEnabledByConfig);
-vi.stubGlobal("unverifiedAccountMessage", (await import("~~/server/utils/providerSignIn")).unverifiedAccountMessage);
 
 const googleHandler = (await import("~~/server/api/auth/google.get")).default as unknown as {
 	onSuccess: (
@@ -97,7 +97,8 @@ describe("Google OAuth endpoint", () => {
 
 		expect(userService.tryLinkGoogleAccount).not.toHaveBeenCalled();
 		expect(replaceUserSession).not.toHaveBeenCalled();
-		expect(redirect).toContain("/login?error=Google link attempt expired");
+		expect(redirect).toBe("/login?error=google_link_expired");
+		expect(resolveLoginError("google_link_expired")).toContain("Google link attempt expired");
 	});
 
 	it("returns a non-enumerating linking error and preserves the session on conflicts", async () => {
@@ -107,7 +108,8 @@ describe("Google OAuth endpoint", () => {
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
 		expect(replaceUserSession).not.toHaveBeenCalled();
-		expect(decodeURIComponent(redirect)).toBe("/settings?autherror=This sign-in method cannot be linked");
+		expect(redirect).toBe("/settings?autherror=link_conflict");
+		expect(resolveSettingsAuthError("link_conflict")).toBe("This sign-in method cannot be linked.");
 	});
 
 	it("rejects an incomplete link intent instead of falling through to sign-in", async () => {
@@ -119,7 +121,7 @@ describe("Google OAuth endpoint", () => {
 
 		expect(userService.tryLinkGoogleAccount).not.toHaveBeenCalled();
 		expect(replaceUserSession).not.toHaveBeenCalled();
-		expect(redirect).toContain("/settings?autherror=Google link attempt expired");
+		expect(redirect).toBe("/settings?autherror=google_link_expired");
 	});
 
 	it("never turns an expired signed link token into a sign-in", async () => {
@@ -129,7 +131,7 @@ describe("Google OAuth endpoint", () => {
 		expect(userService.tryLinkGoogleAccount).not.toHaveBeenCalled();
 		expect(userService.findOrCreateGoogleUser).not.toHaveBeenCalled();
 		expect(replaceUserSession).not.toHaveBeenCalled();
-		expect(redirect).toContain("/settings?autherror=Google link attempt expired");
+		expect(redirect).toBe("/settings?autherror=google_link_expired");
 	});
 
 	it("rejects linking if a different local account is active on callback", async () => {
@@ -139,7 +141,7 @@ describe("Google OAuth endpoint", () => {
 
 		expect(appleAuthService.verifyLinkToken).toHaveBeenCalledWith("signed-link-user");
 		expect(userService.tryLinkGoogleAccount).not.toHaveBeenCalled();
-		expect(redirect).toContain("/settings?autherror=Google link attempt expired");
+		expect(redirect).toBe("/settings?autherror=google_link_expired");
 	});
 
 	it("rejects sign-in callbacks that did not start in this browser", async () => {
@@ -209,7 +211,8 @@ describe("Google OAuth endpoint", () => {
 
 		expect(userService.findOrCreateGoogleUser).toHaveBeenCalledWith(expect.anything(), "Asia/Kolkata", true);
 		expect(replaceUserSession).not.toHaveBeenCalled();
-		expect(redirect).toBe("/login?error=Not accepting signups right now.");
+		expect(redirect).toBe("/login?error=signups_disabled");
+		expect(resolveLoginError("signups_disabled")).toBe("Not accepting signups right now.");
 	});
 
 	it("explains, without signing in, when the email belongs to an unverified account", async () => {
@@ -222,10 +225,12 @@ describe("Google OAuth endpoint", () => {
 		const redirect = await googleHandler.onSuccess(event, { user: identity });
 
 		expect(replaceUserSession).not.toHaveBeenCalled();
-		expect(decodeURIComponent(redirect)).toContain("/login?error=An account already uses this email address but has not verified it.");
-		expect(decodeURIComponent(redirect)).toContain("sign in the way you usually do, then link Google from Settings on the web");
+		expect(redirect).toBe("/login?error=google_unverified_account");
+		const message = resolveLoginError("google_unverified_account");
+		expect(message).toContain("An account already uses this email address but has not verified it.");
+		expect(message).toContain("sign in the way you usually do, then link Google from Settings on the web");
 		// Verifying someone else's account would make the next sign-in merge into it.
-		expect(decodeURIComponent(redirect)).toContain("If you did not create it, do not verify it");
+		expect(message).toContain("If you did not create it, do not verify it");
 	});
 
 	it("uses validated sign-in state even if a session appeared after the flow started", async () => {

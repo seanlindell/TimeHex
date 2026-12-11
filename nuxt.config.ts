@@ -65,6 +65,37 @@ export default defineNuxtConfig({
 		experimental: { openAPI: true },
 	},
 	routeRules: {
+		// Framing, MIME-sniffing and referrer policies on every route (SEC-5).
+		// `frame-ancestors 'none'` only restricts embedding this app in a frame,
+		// so top-level OAuth redirects/form_post and Turnstile/API docs stay intact.
+		"/**": {
+			headers: {
+				"X-Frame-Options": "DENY",
+				"Content-Security-Policy": "frame-ancestors 'none'",
+				"X-Content-Type-Options": "nosniff",
+				"Referrer-Policy": "strict-origin-when-cross-origin",
+			},
+		},
+		// Token pages carry secret tokens in the query string: never leak them
+		// via Referer or allow caching (SEC-5, SEC2-6).
+		"/resetpassword": {
+			headers: {
+				"Referrer-Policy": "no-referrer",
+				"Cache-Control": "no-store",
+			},
+		},
+		"/verifyemail": {
+			headers: {
+				"Referrer-Policy": "no-referrer",
+				"Cache-Control": "no-store",
+			},
+		},
+		// Never cache API responses in browser, proxy or iOS URLCache (SEC2-6).
+		"/api/**": {
+			headers: {
+				"Cache-Control": "no-store",
+			},
+		},
 		// The Custom Query page became Entry Query; keep old bookmarks working.
 		"/customquery": { redirect: "/entryquery" },
 	},

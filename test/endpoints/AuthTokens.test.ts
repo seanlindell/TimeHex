@@ -83,7 +83,7 @@ vi.stubGlobal("getClientIp", () => "203.0.113.9");
 vi.stubGlobal("isEmailDeliveryConfigured", () => true);
 vi.stubGlobal("isAppleWebOAuthConfigured", isAppleWebOAuthConfigured);
 vi.stubGlobal("signupsEnabledByConfig", () => true);
-vi.stubGlobal("unverifiedAccountMessage", (await import("~~/server/utils/providerSignIn")).unverifiedAccountMessage);
+vi.stubGlobal("unverifiedAccountMessage", (await import("~~/shared/utils/providerSignIn")).unverifiedAccountMessage);
 vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string; data?: unknown }) => new MockHttpError(input));
 
 type Result = { Success: boolean; Message: string; ResponseObject: unknown };

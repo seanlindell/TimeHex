@@ -2,8 +2,6 @@ import { logServerError } from "~~/shared/server/errorLog";
 import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
 import { takeOAuthSignupTimezone } from "~~/server/utils/oauthSignupTimezone";
 
-const LINK_CONFLICT_MESSAGE = "This sign-in method cannot be linked";
-
 export default defineOAuthGoogleEventHandler({
   async onSuccess(event, { user }) {
     const timezone = takeOAuthSignupTimezone(event, "google");
@@ -39,7 +37,7 @@ export default defineOAuthGoogleEventHandler({
 
     if (linkAttempt) {
       if (!expectedLinkState || !linkUserToken || expectedSigninState != null) {
-        return sendRedirect(event, "/settings?autherror=Google link attempt expired, please try again");
+        return sendRedirect(event, "/settings?autherror=google_link_expired");
       }
 
       const appleAuthService = resolve(event, "appleAuthService");
@@ -47,10 +45,10 @@ export default defineOAuthGoogleEventHandler({
         ? null
         : await appleAuthService.verifyLinkToken(linkUserToken);
       if (currentLoggedInUser == null) {
-        return sendRedirect(event, "/login?error=Google link attempt expired, please try again");
+        return sendRedirect(event, "/login?error=google_link_expired");
       }
       if (linkUserId !== currentLoggedInUser.id) {
-        return sendRedirect(event, "/settings?autherror=Google link attempt expired, please try again");
+        return sendRedirect(event, "/settings?autherror=google_link_expired");
       }
 
       const outcome = await userService.tryLinkGoogleAccount(linkUserId, identity);
@@ -59,13 +57,13 @@ export default defineOAuthGoogleEventHandler({
       // provider email may belong to a different local account.
       return outcome === "linked"
         ? sendRedirect(event, "/settings")
-        : sendRedirect(event, `/settings?autherror=${encodeURIComponent(LINK_CONFLICT_MESSAGE)}`);
+        : sendRedirect(event, "/settings?autherror=link_conflict");
     }
 
     if (!expectedSigninState) {
       return currentLoggedInUser == null
         ? sendRedirect(event, "/login?error=google_oauth_failed")
-        : sendRedirect(event, "/settings?autherror=Google link attempt expired, please try again");
+        : sendRedirect(event, "/settings?autherror=google_link_expired");
     }
 
     const loginOutcome = await userService.findOrCreateGoogleUser(
@@ -75,7 +73,7 @@ export default defineOAuthGoogleEventHandler({
     );
 
     if (loginOutcome.Status === "signups_disabled") {
-      return sendRedirect(event, "/login?error=Not accepting signups right now.");
+      return sendRedirect(event, "/login?error=signups_disabled");
     }
 
     if (loginOutcome.Status === "identity_conflict") {
@@ -83,7 +81,7 @@ export default defineOAuthGoogleEventHandler({
     }
 
     if (loginOutcome.Status === "unverified_account") {
-      return sendRedirect(event, `/login?error=${encodeURIComponent(unverifiedAccountMessage("Google", true))}`);
+      return sendRedirect(event, "/login?error=google_unverified_account");
     }
 
     // Replaced, not merged into a session the browser still has (login.post.ts).

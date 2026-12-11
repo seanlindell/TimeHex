@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
 	// No SameSite=None cookie for a flow this instance cannot complete.
 	const appleConfig = isAppleWebOAuthConfigured() ? resolveAppleWebConfig(event) : null;
 	if (appleConfig == null) {
-		return sendRedirect(event, "/settings?autherror=Apple sign-in is not configured");
+		return sendRedirect(event, "/settings?autherror=apple_not_configured");
 	}
 
 	const state = randomBytes(32).toString("base64url");
@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
 	);
 
 	if (flowToken == null) {
-		return sendRedirect(event, "/settings?autherror=Apple sign-in is not configured");
+		return sendRedirect(event, "/settings?autherror=apple_not_configured");
 	}
 
 	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, APPLE_LINK_PENDING_COOKIE_OPTIONS);
