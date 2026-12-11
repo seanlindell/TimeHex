@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { assertAccountNotSuspended } from "~/utils/authorizeRequest";
+import { assertAccountActive } from "~/utils/authorizeRequest";
 import {
 	APPLE_FLOW_COOKIE,
 	APPLE_FLOW_COOKIE_OPTIONS,
@@ -23,7 +23,7 @@ import {
 // applies the suspension gate itself.
 export default defineEventHandler(async (event) => {
 	const session = await requireUserSession(event);
-	await assertAccountNotSuspended(event, session.user.id);
+	await assertAccountActive(event, session.user.id);
 
 	// No SameSite=None cookie for a flow this instance cannot complete.
 	const appleConfig = isAppleWebOAuthConfigured() ? resolveAppleWebConfig(event) : null;

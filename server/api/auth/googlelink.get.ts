@@ -1,4 +1,4 @@
-import { assertAccountNotSuspended } from "~/utils/authorizeRequest";
+import { assertAccountActive } from "~/utils/authorizeRequest";
 
 // Starts a Google account-link flow from a same-site, authenticated request.
 // nuxt-auth-utils validates OAuth CSRF state. Our cookies record link intent
@@ -8,7 +8,7 @@ import { assertAccountNotSuspended } from "~/utils/authorizeRequest";
 // `authorizeRequest` and applies the suspension gate itself.
 export default defineEventHandler(async (event) => {
     const { user } = await requireUserSession(event);
-    await assertAccountNotSuspended(event, user.id);
+    await assertAccountActive(event, user.id);
 
     if (!isGoogleOAuthConfigured()) {
         return sendRedirect(event, "/settings?autherror=google_not_configured");

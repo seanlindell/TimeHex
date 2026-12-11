@@ -14,6 +14,7 @@ export type RateLimitAction =
   | "completeResetPasswordIp"
   | "dataExport"
   | "emailChangePassword"
+  | "accountDeletionProof"
   | "dataImport";
 
 /** The outcome of attempting to consume a point against a rate limit. */
@@ -36,4 +37,21 @@ export interface IRateLimitService {
    * the log can tie an email- or user-keyed limit back to where it came from.
    */
   consume(action: RateLimitAction, key: string, sourceIp?: string): Promise<RateLimitOutcome>;
+
+  /**
+   * Remove the violation log's rows that name this account: those keyed on
+   * its user id and those keyed on its email address. IP-keyed rows stay,
+   * because they name an address rather than an account. Runs on whatever
+   * `getDb()` holds, so account deletion calls it inside its transaction and
+   * the log forgets the account exactly when the account goes.
+   */
+  deleteAccountViolations(userId: number, email: string): Promise<void>;
+
+  /**
+   * Drop the limiters' counters keyed on this account's user id and email
+   * address. Best effort and never throws: it runs after the account is
+   * gone, and a counter left behind holds only a number and an expiry, so a
+   * failure is logged rather than surfaced.
+   */
+  clearAccountLimits(userId: number, email: string): Promise<void>;
 }

@@ -13,7 +13,7 @@ let timezone: unknown;
 // for real in SuspensionGate.test.ts.
 vi.mock("~/utils/authorizeRequest", () => ({
 	default: authorizeRequest,
-	assertAccountNotSuspended: vi.fn(),
+	assertAccountActive: vi.fn(),
 }));
 vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
 vi.stubGlobal("requireUserSession", requireUserSession);

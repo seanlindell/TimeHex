@@ -40,8 +40,8 @@
 				</li>
 				<li>
 					<strong>Security records:</strong> to stop abuse, we count sign-in, sign-up and similar attempts per IP
-					address and per email address, and keep a record of the attempts that exceed our limits, including the IP
-					address they came from.
+					address, per email address and per account, and keep a record of the attempts that exceed our limits,
+					including the IP address they came from.
 				</li>
 			</ul>
 		</section>
@@ -128,8 +128,9 @@
 					after which they are overwritten.
 				</li>
 				<li>
-					Security records: kept to protect the service, and not linked to your account, so they are not removed
-					when you delete it.
+					Security records: kept to protect the service. When you delete your account, the counts and records kept
+					under your account or its email address are removed with it; records kept only under an IP address are
+					not.
 				</li>
 				<li>
 					Payment records: Paddle keeps its records of your purchases for as long as tax and accounting law

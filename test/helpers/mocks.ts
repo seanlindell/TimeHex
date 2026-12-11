@@ -23,6 +23,7 @@ import type { IPercentageService } from "~~/app/utils/server/services/interfaces
 import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
 import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/IDayRecordService";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
+import type { IRateLimitService } from "~~/app/utils/server/services/interfaces/IRateLimitService";
 import type { IExportRepository } from "~~/app/utils/server/repositories/interfaces/IExportRepository";
 
 /**
@@ -45,6 +46,7 @@ export function mockApiKeyRepository(): IApiKeyRepository {
 export function mockRateLimitViolationRepository(): IRateLimitViolationRepository {
 	return {
 		recordViolation: vi.fn(),
+		deleteViolationsByKeys: vi.fn(),
 	};
 }
 
@@ -251,7 +253,7 @@ export function mockUserRepository(): IUserRepository {
 		getUserByGoogleId: vi.fn(),
 		getUsersByEmailOrAppleId: vi.fn(),
 		getUserByAppleId: vi.fn(),
-		getSuspensionByUserId: vi.fn(),
+		getAccountStateByUserId: vi.fn(),
 		getOtherUserByEmail: vi.fn(),
 		updateUserProfile: vi.fn(),
 		updateUserGoogleId: vi.fn(),
@@ -266,6 +268,14 @@ export function mockUserRepository(): IUserRepository {
 		setComplimentary: vi.fn(),
 		clearComplimentary: vi.fn(),
 		grantOpenEndedComplimentaryToAll: vi.fn(),
+	};
+}
+
+export function mockRateLimitService(): IRateLimitService {
+	return {
+		consume: vi.fn().mockResolvedValue({ Allowed: true, RetryAfterSeconds: 0 }),
+		deleteAccountViolations: vi.fn().mockResolvedValue(undefined),
+		clearAccountLimits: vi.fn().mockResolvedValue(undefined),
 	};
 }
 

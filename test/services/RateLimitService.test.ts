@@ -6,8 +6,9 @@ import type { IRateLimitViolationRepository } from "~~/app/utils/server/reposito
 // Capture every limiter constructed and share a single consume() mock across
 // them so we can drive the outcome-mapping logic without a real Postgres store.
 // (vi.hoisted + vi.mock are hoisted above the imports by Vitest.)
-const { consumeMock, constructed } = vi.hoisted(() => ({
+const { consumeMock, deleteMock, constructed } = vi.hoisted(() => ({
 	consumeMock: vi.fn(),
+	deleteMock: vi.fn(),
 	constructed: [] as Array<Record<string, unknown>>,
 }));
 
@@ -16,8 +17,10 @@ vi.mock("~~/shared/db", () => ({ db: { $client: { fake: "pool" } } }));
 vi.mock("rate-limiter-flexible", () => ({
 	RateLimiterPostgres: class {
 		consume = consumeMock;
+		delete: (key: string) => Promise<boolean>;
 		constructor(opts: Record<string, unknown>) {
 			constructed.push(opts);
+			this.delete = (key: string) => deleteMock(opts.keyPrefix, key);
 		}
 	},
 }));
@@ -29,6 +32,7 @@ describe("RateLimitService", () => {
 	beforeEach(() => {
 		constructed.length = 0;
 		consumeMock.mockReset();
+		deleteMock.mockReset().mockResolvedValue(true);
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		rateLimitViolationRepository = mockRateLimitViolationRepository();
 		vi.mocked(rateLimitViolationRepository.recordViolation).mockResolvedValue(true);
@@ -87,7 +91,7 @@ describe("RateLimitService", () => {
 	});
 
 	it("configures one limiter per action, all sharing the rate_limits table", () => {
-		expect(constructed).toHaveLength(15);
+		expect(constructed).toHaveLength(16);
 		for (const opts of constructed) {
 			expect(opts.tableName).toBe("rate_limits");
 			expect(opts.tableCreated).toBe(true);
@@ -97,6 +101,7 @@ describe("RateLimitService", () => {
 		expect(prefixes).toEqual([
 			"ap_ip",
 			"crp_ip",
+			"dap",
 			"delete",
 			"dt_email",
 			"dt_ip",
@@ -261,5 +266,51 @@ describe("RateLimitService", () => {
 
 			settle?.();
 		});
+	});
+
+	// Account deletion (#283: SEC-15, INT-5).
+	describe("forgetting a deleted account", () => {
+		it("deletes the violations keyed on its id and on its normalized email", async () => {
+			vi.mocked(rateLimitViolationRepository.deleteViolationsByKeys).mockResolvedValue(3);
+
+			await service.deleteAccountViolations(7, "  Sean@Example.com ");
+
+			expect(rateLimitViolationRepository.deleteViolationsByKeys).toHaveBeenCalledWith([
+				{ keyType: "user", key: "7" },
+				{ keyType: "email", key: "sean@example.com" },
+			]);
+		});
+
+		it("clears every user- and email-keyed counter, and no IP-keyed one", async () => {
+			await service.clearAccountLimits(7, "Sean@Example.com");
+
+			const cleared = deleteMock.mock.calls.map(([prefix, key]) => `${prefix}:${key}`).sort();
+			expect(cleared).toEqual([
+				"dap:7",
+				"delete:7",
+				"dt_email:sean@example.com",
+				"ecp:7",
+				"export:7",
+				"fp_email:sean@example.com",
+				"import:7",
+				"li_email:sean@example.com",
+				"reset:7",
+				"verify:7",
+			]);
+		});
+
+		it("logs rather than throws when a counter cannot be cleared", async () => {
+			deleteMock.mockRejectedValueOnce(new Error("db down"));
+
+			await expect(service.clearAccountLimits(7, "s@example.com")).resolves.toBeUndefined();
+			expect(console.error).toHaveBeenCalledTimes(1);
+			expect(deleteMock).toHaveBeenCalledTimes(10);
+		});
+	});
+
+	it("fails closed for the account-deletion proof when the store errors", async () => {
+		consumeMock.mockRejectedValue(new Error("db down"));
+
+		expect(await service.consume("accountDeletionProof", "7")).toEqual({ Allowed: false, RetryAfterSeconds: 60 });
 	});
 });
