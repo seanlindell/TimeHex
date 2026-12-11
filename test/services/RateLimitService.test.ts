@@ -377,6 +377,25 @@ describe("RateLimitService", () => {
 			]);
 		});
 
+		it("deletes both canonical and historical Unicode-folded keys when an account has uppercase non-ASCII characters", async () => {
+			vi.mocked(rateLimitViolationRepository.deleteViolationsByKeys).mockResolvedValue(2);
+
+			await service.deleteAccountViolations(7, "  JOSÉ@Example.com ");
+
+			expect(rateLimitViolationRepository.deleteViolationsByKeys).toHaveBeenCalledWith([
+				{ keyType: "user", key: "7" },
+				{ keyType: "email", key: "josÉ@example.com" },
+				{ keyType: "email", key: "josé@example.com" },
+			]);
+
+			await service.clearAccountLimits(7, "  JOSÉ@Example.com ");
+			const cleared = deleteMock.mock.calls.map(([prefix, key]) => `${prefix}:${key}`);
+			expect(cleared).toContain(`li_email:${sha256Hex("josÉ@example.com")}`);
+			expect(cleared).toContain(`li_email:${sha256Hex("josé@example.com")}`);
+			expect(cleared).toContain(`fp_email:${sha256Hex("josÉ@example.com")}`);
+			expect(cleared).toContain(`fp_email:${sha256Hex("josé@example.com")}`);
+		});
+
 		it("logs rather than throws when a counter cannot be cleared", async () => {
 			deleteMock.mockRejectedValueOnce(new Error("db down"));
 
