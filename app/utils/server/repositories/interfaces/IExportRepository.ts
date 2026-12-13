@@ -1,4 +1,5 @@
 import type { Bucket } from "~~/shared/types/repository/Bucket";
+import type { DashboardWidget } from "~~/shared/types/repository/DashboardWidget";
 import type { Entry } from "~~/shared/types/repository/Entry";
 import type { EntryTag } from "~~/shared/types/repository/EntryTag";
 import type { Goal } from "~~/shared/types/repository/Goal";
@@ -54,4 +55,6 @@ export interface IExportRepository {
     getSettings(userId: number): Promise<ExportSettingsRow | null>;
     /** Every recorded time zone change, oldest first. */
     getTimezoneHistory(userId: number): Promise<ExportTimezoneHistoryRow[]>;
+    /** Every dashboard widget, by position then id. */
+    getDashboardWidgets(userId: number): Promise<DashboardWidget[]>;
 }

@@ -1,5 +1,6 @@
 import type { DayCompletionStyle } from "../../utils/dayCompletionStyle";
 import type { GoalRange } from "../repository/GoalRange";
+import type { DashboardWidgetConfig } from "../../widgets/config";
 
 /**
  * Everything an account owns, as `GET /api/export/json` hands it back (#138).
@@ -15,10 +16,27 @@ export type DataExportView = {
     /** When the export was taken, Unix seconds. */
     ExportedAt: number;
     Settings: DataExportSettingsView | null;
+    /**
+     * Every recorded time zone change, oldest first. The same list as
+     * `Settings.TimezoneHistory`, kept here too so it survives an account
+     * with no settings row (#289).
+     */
+    TimezoneHistory: DataExportTimezoneChangeView[];
     Buckets: DataExportBucketView[];
     Tags: DataExportTagView[];
     Entries: DataExportEntryView[];
     Goals: DataExportGoalView[];
+    /** The dashboard layout, in display order. */
+    DashboardWidgets: DataExportDashboardWidgetView[];
+};
+
+export type DataExportDashboardWidgetView = {
+    Id: number;
+    /** The widget's kind, e.g. `time-activity-today`. */
+    WidgetType: string;
+    Position: number;
+    /** The widget's own settings, or null for one that has none. */
+    Config: DashboardWidgetConfig | null;
 };
 
 export type DataExportSettingsView = {

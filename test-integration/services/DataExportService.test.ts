@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
-import { entryTags, userTimezoneHistory } from "~~/shared/db/schema";
+import { entryTags, settings, userTimezoneHistory } from "~~/shared/db/schema";
 import { expectDatabaseError, openSeparateConnection, query } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import {
 	createBucket,
+	createDashboardWidget,
 	createEntry,
 	createFlow,
 	createGoal,
@@ -112,6 +113,28 @@ describe("DataExportService", () => {
 		expect(await exportRepository.getGoalPeriods(user.id)).toEqual([]);
 		expect(await exportRepository.getGoalOverrides(user.id)).toEqual([]);
 		expect((await exportRepository.getGoalBuckets(stranger.id)).map((link) => link.time_goal_id)).toEqual([theirs.goalId, theirs.goalId]);
+	});
+
+	// #289 (DAT-14).
+	it("exports the dashboard layout in order, and nobody else's", async () => {
+		const second = await createDashboardWidget(user.id, 1);
+		const first = await createDashboardWidget(user.id, 0);
+		await createDashboardWidget(stranger.id, 0);
+
+		const view = await dataExportService.getExport(user.id);
+
+		expect(view.DashboardWidgets.map((widget) => [widget.Id, widget.Position])).toEqual([[first, 0], [second, 1]]);
+	});
+
+	// #289 (DAT-14): the history used to be nested in Settings only.
+	it("exports the time zone history of an account with no settings row", async () => {
+		await populate(user);
+		await getDb().delete(settings).where(eq(settings.user_id, user.id));
+
+		const view = await dataExportService.getExport(user.id);
+
+		expect(view.Settings).toBeNull();
+		expect(view.TimezoneHistory).toEqual([{ Timezone: "Europe/London", ChangedAt: 1_680_000_000, ChangedBy: user.username }]);
 	});
 
 	it("exports an account with nothing in it", async () => {
