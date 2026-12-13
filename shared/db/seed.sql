@@ -24,14 +24,19 @@
 -- (`UserService.createUser`), so the account this runs against has them.
 
 -- Seeding twice would double every entry and leave two identically-coded goals
--- competing for the same buckets, which is worse than failing.
+-- competing for the same buckets, which is worse than failing. Tags and goals
+-- count as well as buckets: the statements below find the rows they just made
+-- by code, so a tag or goal the account already has under one of those codes
+-- would get duplicate entry tags, or the seeded buckets, ranges and periods
+-- (#289).
 DO $$
 BEGIN
-	IF EXISTS (
-		SELECT 1 FROM time_buckets WHERE user_id = current_setting('timehex.seed_user_id')::int
-	) THEN
+	IF EXISTS (SELECT 1 FROM time_buckets WHERE user_id = current_setting('timehex.seed_user_id')::int)
+		OR EXISTS (SELECT 1 FROM tags WHERE user_id = current_setting('timehex.seed_user_id')::int)
+		OR EXISTS (SELECT 1 FROM time_goals WHERE user_id = current_setting('timehex.seed_user_id')::int)
+	THEN
 		RAISE EXCEPTION
-			'User % already has buckets. Seed a freshly created account instead.',
+			'User % already has buckets, tags or goals. Seed a freshly created account instead.',
 			current_setting('timehex.seed_user_id');
 	END IF;
 

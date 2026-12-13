@@ -77,8 +77,36 @@ export function validateOptions(value: unknown): asserts value is ImportOptions 
         throw new ImportValidationError("Choose a supported date format, client grouping and DST overlap policy.");
 }
 
+/**
+ * The Luxon pattern each date-format option parses with. Single-letter month
+ * and day tokens take one or two digits, so `1/5/2024` (what a spreadsheet
+ * leaves after re-saving the export) reads the same as `01/05/2024`, while
+ * the field order stays the one the person chose.
+ */
+const DATE_PATTERNS: Record<ImportOptions["DateFormat"], string> = {
+    "yyyy-MM-dd": "yyyy-M-d",
+    "MM/dd/yyyy": "M/d/yyyy",
+    "dd/MM/yyyy": "d/M/yyyy",
+    "dd.MM.yyyy": "d.M.yyyy",
+    "yyyy/MM/dd": "yyyy/M/d",
+};
+
+/**
+ * Toggl's Duration cell in seconds, with the most it can be off by its own
+ * rounding: `H:mm:ss` (the Improved and Classic settings) is exact, and
+ * decimal hours (`1.50`, the Decimal setting) are rounded to their last digit.
+ * Null for a format this importer does not read.
+ */
+function parseDuration(text: string): { seconds: number; tolerance: number } | null {
+    const clock = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(text);
+    if (clock) return { seconds: Number(clock[1]) * 3600 + Number(clock[2]) * 60 + Number(clock[3]), tolerance: 0 };
+    const decimal = /^(\d+)(?:\.(\d{1,6}))?$/.exec(text);
+    if (decimal) return { seconds: Number(text) * 3600, tolerance: 1800 / 10 ** (decimal[2]?.length ?? 0) };
+    return null;
+}
+
 function localTime(date: string, time: string, zone: string, options: ImportOptions): { seconds: number; occurrence: string | null } {
-    const datePart = DateTime.fromFormat(date.trim(), options.DateFormat, { zone: "utc", locale: "en-US" });
+    const datePart = DateTime.fromFormat(date.trim(), DATE_PATTERNS[options.DateFormat], { zone: "utc", locale: "en-US" });
     const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i.exec(time.trim());
     if (!datePart.isValid || datePart.year < 1900 || datePart.year > 2100 || !match) throw new ImportValidationError("Invalid date/time for the selected format (years 1900–2100).");
     let hour = Number(match[1]);
@@ -151,11 +179,17 @@ function* normalizeSteps(csv: string, zone: string, options: ImportOptions, nowS
             const start = startLocal.seconds, end = endLocal.seconds;
             // One file-wide earlier/later choice cannot place an entry that runs
             // from one occurrence of a repeated hour into the other (01:15 EDT to
-            // 01:45 EST is 90 minutes, not 30). Toggl's Duration column tells.
-            const duration = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(get("duration"));
-            if ((startLocal.occurrence || endLocal.occurrence) && duration
-                && Math.abs(end - start - (Number(duration[1]) * 3600 + Number(duration[2]) * 60 + Number(duration[3]))) >= 60)
-                throw new ImportValidationError("Its times fall in a repeated clock-change hour and don't match its Duration with the chosen occurrence; correct the times in the CSV.");
+            // 01:45 EST is 90 minutes, not 30). Toggl's Duration column tells, so
+            // a repeated-hour row whose Duration can't be read is refused rather
+            // than imported on a guess (#289, REC-1).
+            const durationText = get("duration");
+            if ((startLocal.occurrence || endLocal.occurrence) && durationText !== "") {
+                const duration = parseDuration(durationText);
+                if (!duration)
+                    throw new ImportValidationError("Its times fall in a repeated clock-change hour and its Duration isn't in a format TimeHex reads (H:mm:ss or decimal hours); export with Toggl's Improved duration format.");
+                if (Math.abs(end - start - duration.seconds) >= Math.max(60, duration.tolerance))
+                    throw new ImportValidationError("Its times fall in a repeated clock-change hour and don't match its Duration with the chosen occurrence; correct the times in the CSV.");
+            }
             // The same limits as an entry saved any other way (2000 onwards, at most 31 days, ending at most 7 days ahead).
             const problem = entryIntervalProblem(start, end, nowSeconds);
             if (problem) throw new ImportValidationError(`${problem}.`);

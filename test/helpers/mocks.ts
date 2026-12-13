@@ -373,5 +373,6 @@ export function mockExportRepository(): IExportRepository {
 		getGoalOverrides: vi.fn(),
 		getSettings: vi.fn(),
 		getTimezoneHistory: vi.fn(),
+		getDashboardWidgets: vi.fn(),
 	};
 }

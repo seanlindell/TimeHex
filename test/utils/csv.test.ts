@@ -31,6 +31,31 @@ describe("csvCell", () => {
 		},
 	);
 
+	// #289 (DAT-10): spreadsheets trim leading whitespace and line breaks before
+	// they look for a formula, so the guard must look past them too.
+	it.each([
+		"\n=1+1",
+		" =HYPERLINK(\"https://example.com\",\"click\")",
+		"  +cmd|' /C calc'!A0",
+		"\n@SUM(1+1)",
+		"\r\n-2+3",
+		"\u0000=1+1",
+		"\u00a0=1+1",
+		"\u200b=1+1",
+		"\t\t@x",
+		"\nplain",
+	])("neutralises a formula behind leading whitespace or control characters in %j", (text) => {
+		const cell = csvCell(text);
+		const unquoted = cell.startsWith("\"") ? cell.slice(1, -1).replaceAll("\"\"", "\"") : cell;
+		expect(unquoted).toBe(`'${text}`);
+	});
+
+	it("leaves text whose first visible character is not a formula prefix alone", () => {
+		expect(csvCell("  Deep work")).toBe("\"  Deep work\"");
+		expect(csvCell("a=b")).toBe("a=b");
+		expect(csvCell("   ")).toBe("\"   \"");
+	});
+
 	it("neutralises and quotes a formula that also needs quoting", () => {
 		expect(csvCell("=HYPERLINK(\"x\",\"y\")")).toBe("\"'=HYPERLINK(\"\"x\"\",\"\"y\"\")\"");
 	});

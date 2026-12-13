@@ -25,6 +25,22 @@ describe("Toggl parser/normalizer", () => {
     it.each([['MM/dd/yyyy', '01/15/2024'], ['dd.MM.yyyy', '15.01.2024'], ['yyyy/MM/dd', '2024/01/15']] as const)("supports %s", (DateFormat, date) => {
         expect(normalizeToggl(csv(date, "09:00", "10:00"), "utc", { ...options, DateFormat }).errorCount).toBe(0);
     });
+    // #289 (DAT-8): a spreadsheet that re-saves the export drops the leading zeros.
+    it.each([
+        ["MM/dd/yyyy", "1/5/2024"],
+        ["dd/MM/yyyy", "5/1/2024"],
+        ["dd.MM.yyyy", "5.1.2024"],
+        ["yyyy/MM/dd", "2024/1/5"],
+        ["yyyy-MM-dd", "2024-1-5"],
+    ] as const)("reads an unpadded %s date (%s) as 5 January 2024", (DateFormat, date) => {
+        const parsed = normalizeToggl(csv(date, "09:00", "10:00"), "utc", { ...options, DateFormat });
+        expect(parsed.errors).toEqual([]);
+        expect(parsed.entries[0]!.StartTime).toBe(Date.UTC(2024, 0, 5, 9) / 1000);
+    });
+    it("still refuses a date in the wrong field order for the chosen format", () => {
+        expect(normalizeToggl(csv("2024-1-5", "09:00", "10:00"), "utc", { ...options, DateFormat: "MM/dd/yyyy" }).errorCount).toBe(1);
+        expect(normalizeToggl(csv("13/5/2024", "09:00", "10:00"), "utc", { ...options, DateFormat: "MM/dd/yyyy" }).errorCount).toBe(1);
+    });
     it("does not guess ambiguous numeric dates", () => {
         const source = csv("01/02/2024", "09:00", "10:00");
         const us = normalizeToggl(source, "utc", { ...options, DateFormat: "MM/dd/yyyy" }).entries[0]!;
@@ -60,8 +76,26 @@ describe("Toggl parser/normalizer", () => {
             expect(crossing.errors[0]).toMatch(/^Record 2: .*Duration/);
             expect(normalizeToggl(source("00:30:00"), "America/New_York", { ...options, Overlap }).errorCount).toBe(0);
         }
+        // Decimal hours, Toggl's Decimal duration format, are read too (#289, REC-1).
+        for (const Overlap of ["earlier", "later"] as const) {
+            expect(normalizeToggl(source("1.50"), "America/New_York", { ...options, Overlap }).errors[0]).toMatch(/^Record 2: .*Duration/);
+            expect(normalizeToggl(source("0.50"), "America/New_York", { ...options, Overlap }).errorCount).toBe(0);
+            expect(normalizeToggl(source("0.5"), "America/New_York", { ...options, Overlap }).errorCount).toBe(0);
+        }
         // Without a Duration column, the file-wide choice stands.
         expect(normalizeToggl(csv("2024-11-03", "01:15", "01:45"), "America/New_York", { ...options, Overlap: "earlier" }).errorCount).toBe(0);
+    });
+    it("refuses a repeated-hour row whose Duration it can't read rather than guess the occurrence (#289, REC-1)", () => {
+        const source = (duration: string) => `Start date,Start time,End date,End time,Duration\n2024-11-03,01:15,2024-11-03,01:45,${duration}`;
+        for (const duration of ["\"1,50\"", "90 min", "30:00", "1:30"]) {
+            const result = normalizeToggl(source(duration), "America/New_York", { ...options, Overlap: "earlier" });
+            expect(result.entries).toEqual([]);
+            expect(result.errors).toEqual([expect.stringMatching(/^Record 2: .*Duration isn't in a format/)]);
+        }
+        // An empty Duration leaves the file-wide choice standing, as before.
+        expect(normalizeToggl(source(""), "America/New_York", { ...options, Overlap: "earlier" }).errorCount).toBe(0);
+        // Outside a repeated hour, Duration is not read at all.
+        expect(normalizeToggl("Start date,Start time,End date,End time,Duration\n2024-01-15,09:00,2024-01-15,10:00,1h", "utc", options).errorCount).toBe(0);
     });
     it("refuses a NUL character, which PostgreSQL can't store, before the commit", () => {
         expect(() => normalizeToggl(csv("2024-01-15", "09:00", "10:00").replace("09:00", "09:00\u0000"), "utc", options)).toThrow("NUL");

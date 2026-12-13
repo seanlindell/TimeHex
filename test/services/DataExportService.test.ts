@@ -10,6 +10,9 @@ import type { DataExportView } from "~~/shared/types/view/DataExportView";
 const NOW_MS = Date.UTC(2026, 10, 14, 15, 0, 0);
 const NOW = NOW_MS / 1000;
 
+/** A CSV file's rows, without its byte-order mark and final line break. */
+const rowsOf = (csv: string): string[] => csv.slice(1, -2).split("\r\n");
+
 describe("DataExportService", () => {
 	let exportRepository: IExportRepository;
 	let transactionManager: ITransactionManager;
@@ -70,6 +73,10 @@ describe("DataExportService", () => {
 		vi.mocked(exportRepository.getGoalOverrides).mockResolvedValue([
 			{ id: 9, time_goal_id: 50, date: "2026-11-11", minimum: 0, maximum: null, reason: "=holiday" },
 		]);
+		vi.mocked(exportRepository.getDashboardWidgets).mockResolvedValue([
+			{ id: 30, user_id: 7, widget_type: "time-activity-today", position: 0, config: null },
+			{ id: 31, user_id: 7, widget_type: "bucket-totals", position: 1, config: { type: "bucket-totals", monthsAgo: 2 } },
+		]);
 	});
 
 	afterEach(() => {
@@ -105,6 +112,10 @@ describe("DataExportService", () => {
 						{ Timezone: "America/New_York", ChangedAt: 1_710_000_000, ChangedBy: "sam" },
 					],
 				},
+				TimezoneHistory: [
+					{ Timezone: "Europe/London", ChangedAt: 1_700_000_000, ChangedBy: "sam" },
+					{ Timezone: "America/New_York", ChangedAt: 1_710_000_000, ChangedBy: "sam" },
+				],
 				Buckets: [
 					{ Id: 1, Name: "Work", Code: "WRK", Color: "#112233", Deleted: false },
 					{ Id: 2, Name: "Old", Code: "OLD", Color: "#445566", Deleted: true },
@@ -151,6 +162,10 @@ describe("DataExportService", () => {
 						Overrides: [],
 					},
 				],
+				DashboardWidgets: [
+					{ Id: 30, WidgetType: "time-activity-today", Position: 0, Config: null },
+					{ Id: 31, WidgetType: "bucket-totals", Position: 1, Config: { type: "bucket-totals", monthsAgo: 2 } },
+				],
 			});
 		});
 
@@ -164,11 +179,32 @@ describe("DataExportService", () => {
 				FormatVersion: 1,
 				ExportedAt: NOW,
 				Settings: null,
+				TimezoneHistory: [],
 				Buckets: [],
 				Tags: [],
 				Entries: [],
 				Goals: [],
+				DashboardWidgets: [],
 			});
+		});
+
+		// #289 (DAT-14): the history used to live only inside Settings, so an
+		// account with no settings row exported none of it.
+		it("keeps the time zone history of an account with no settings row", async () => {
+			vi.mocked(exportRepository.getSettings).mockResolvedValue(null);
+
+			const view = await service.getExport(7);
+
+			expect(view.Settings).toBeNull();
+			expect(view.TimezoneHistory).toEqual([
+				{ Timezone: "Europe/London", ChangedAt: 1_700_000_000, ChangedBy: "sam" },
+				{ Timezone: "America/New_York", ChangedAt: 1_710_000_000, ChangedBy: "sam" },
+			]);
+			expect(rowsOf(buildCsvFiles(view)["timezone_history.csv"]!)).toEqual([
+				"changed_at_unix,changed_at_utc,timezone,changed_by",
+				"1700000000,2023-11-14 22:13:20,Europe/London,sam",
+				"1710000000,2024-03-09 16:00:00,America/New_York,sam",
+			]);
 		});
 	});
 
@@ -220,6 +256,7 @@ describe("DataExportService", () => {
 			expect(Object.keys(archive).filter((name) => !name.endsWith("/")).sort()).toEqual([
 				"README.txt",
 				"buckets.csv",
+				"dashboard_widgets.csv",
 				"entries.csv",
 				"goal_overrides.csv",
 				"goal_periods.csv",
@@ -254,6 +291,7 @@ describe("buildCsvFiles", () => {
 			ForgottenTimerHours: 4,
 			TimezoneHistory: [{ Timezone: "America/New_York", ChangedAt: 1_700_000_000, ChangedBy: "sam" }],
 		},
+		TimezoneHistory: [{ Timezone: "America/New_York", ChangedAt: 1_700_000_000, ChangedBy: "sam" }],
 		Buckets: [
 			{ Id: 1, Name: "Work, mostly", Code: "WRK", Color: "#112233", Deleted: false },
 			{ Id: 2, Name: "Old", Code: "OLD", Color: "#445566", Deleted: true },
@@ -279,6 +317,10 @@ describe("buildCsvFiles", () => {
 				Periods: [{ StartTime: 1_763_128_800, EndTime: null }],
 				Overrides: [{ Id: 9, Date: "2026-11-11", Minimum: 0, Maximum: 60, Reason: "Holiday" }],
 			},
+		],
+		DashboardWidgets: [
+			{ Id: 30, WidgetType: "time-activity-today", Position: 0, Config: null },
+			{ Id: 31, WidgetType: "bucket-totals", Position: 1, Config: { type: "bucket-totals", monthsAgo: 2 } },
 		],
 	};
 
@@ -335,6 +377,11 @@ describe("buildCsvFiles", () => {
 			"id,goal_id,goal_code,date,minimum_seconds,maximum_seconds,reason",
 			"9,50,SHP,2026-11-11,0,60,Holiday",
 		]);
+		expect(rows(files["dashboard_widgets.csv"]!)).toEqual([
+			"id,position,widget_type,config_json",
+			"30,0,time-activity-today,",
+			"31,1,bucket-totals,\"{\"\"type\"\":\"\"bucket-totals\"\",\"\"monthsAgo\"\":2}\"",
+		]);
 	});
 
 	it("writes header-only files for an empty account", () => {
@@ -342,10 +389,12 @@ describe("buildCsvFiles", () => {
 			FormatVersion: 1,
 			ExportedAt: NOW,
 			Settings: null,
+			TimezoneHistory: [],
 			Buckets: [],
 			Tags: [],
 			Entries: [],
 			Goals: [],
+			DashboardWidgets: [],
 		});
 
 		for (const content of Object.values(files)) {

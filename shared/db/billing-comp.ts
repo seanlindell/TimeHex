@@ -3,6 +3,7 @@ import { buildContainer } from "ls-layerbase/server/utils/container";
 import { db } from "~~/shared/db";
 import { registerServices } from "~~/server/container";
 import type { User } from "~~/shared/types/service/User";
+import { parseCompUntil } from "./compUntil";
 
 /**
  * Complimentary plans (issue #135), from the command line.
@@ -13,7 +14,8 @@ import type { User } from "~~/shared/types/service/User";
  *   pnpm billing:comp grandfather [--reason "Existing account at billing launch"]
  *
  * `grant` puts one account on a comp that never ends, or that ends at
- * `--until` (an ISO 8601 date or instant; a bare date is midnight UTC). It
+ * `--until` (a `yyyy-MM-dd` date, which is midnight UTC, or an instant with
+ * its offset; see `parseCompUntil`). It
  * replaces any comp the account already held. `grandfather` is the
  * billing-launch step: every account without an open-ended comp gets one —
  * migration 0022 did the same at deploy time, and this catches the accounts
@@ -41,7 +43,7 @@ type Command =
 
 const USAGE = `Usage:
   pnpm billing:comp show --email <address>
-  pnpm billing:comp grant --email <address> --reason <text> [--until <ISO date or instant>]
+  pnpm billing:comp grant --email <address> --reason <text> [--until <yyyy-MM-dd or instant with offset>]
   pnpm billing:comp revoke --email <address>
   pnpm billing:comp grandfather [--reason <text>]`;
 
@@ -84,11 +86,7 @@ function parseArguments(argv: string[]): Command {
 			const reason = flags.get("--reason");
 			if (reason === undefined) throw new Error(`grant needs --reason.\n${USAGE}`);
 			const untilText = flags.get("--until");
-			let until: number | null = null;
-			if (untilText !== undefined) {
-				until = Date.parse(untilText);
-				if (Number.isNaN(until)) throw new Error(`--until "${untilText}" is not a date.`);
-			}
+			const until = untilText === undefined ? null : parseCompUntil(untilText);
 			return { kind, email: email(), reason, until };
 		}
 		case "grandfather":

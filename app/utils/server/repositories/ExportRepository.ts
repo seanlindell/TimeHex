@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import {
+    dashboardWidgets,
     entryTags,
     settings,
     tags,
@@ -20,6 +21,7 @@ import type {
     IExportRepository,
 } from "./interfaces/IExportRepository";
 import type { Bucket } from "~~/shared/types/repository/Bucket";
+import type { DashboardWidget } from "~~/shared/types/repository/DashboardWidget";
 import type { Entry } from "~~/shared/types/repository/Entry";
 import type { EntryTag } from "~~/shared/types/repository/EntryTag";
 import type { Goal } from "~~/shared/types/repository/Goal";
@@ -164,5 +166,13 @@ export class ExportRepository implements IExportRepository {
             .leftJoin(timeZones, eq(userTimezoneHistory.timezone_id, timeZones.id))
             .where(eq(userTimezoneHistory.user_id, userId))
             .orderBy(asc(userTimezoneHistory.changed_at), asc(userTimezoneHistory.id));
+    }
+
+    async getDashboardWidgets(userId: number): Promise<DashboardWidget[]> {
+        return await getDb()
+            .select()
+            .from(dashboardWidgets)
+            .where(eq(dashboardWidgets.user_id, userId))
+            .orderBy(asc(dashboardWidgets.position), asc(dashboardWidgets.id));
     }
 }

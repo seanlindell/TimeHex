@@ -6,7 +6,7 @@ defineRouteMeta({
 			"Export",
 		],
 		summary: "Export all account data as JSON",
-		description: "The account's full history in one document: settings (with every time zone change), every bucket (deleted ones included), tag, finished entry and goal (with its buckets, ranges, active periods and overrides). Ids are TimeHex's own and link the parts together. Times are Unix seconds; goal minimums and maximums are durations in seconds. Sent as an attachment named `timehex-export-<date>.json`. A read-only key is enough, and the export stays available whatever the account's subscription state.",
+		description: "The account's full history in one document: settings (with every time zone change), every bucket (deleted ones included), tag, finished entry and goal (with its buckets, ranges, active periods and overrides), and the dashboard layout. The time zone history is also given at the top level, so it is there for an account with no settings row. Ids are TimeHex's own and link the parts together. Times are Unix seconds; goal minimums and maximums are durations in seconds. Sent as an attachment named `timehex-export-<date>.json`. A read-only key is enough, and the export stays available whatever the account's subscription state.",
 		responses: {
 			200: {
 				description: "The export, as a JSON attachment",
@@ -79,6 +79,53 @@ defineRouteMeta({
 								type: "array",
 								items: {
 									$ref: "#/components/schemas/DataExportGoal",
+								},
+							},
+							TimezoneHistory: {
+								type: "array",
+								description: "Every time zone change, oldest first: the same list as `Settings.TimezoneHistory`, present even when `Settings` is null",
+								items: {
+									type: "object",
+									properties: {
+										Timezone: {
+											type: [
+												"string",
+												"null",
+											],
+										},
+										ChangedAt: {
+											type: "integer",
+											description: "Unix seconds",
+										},
+										ChangedBy: {
+											type: "string",
+										},
+									},
+								},
+							},
+							DashboardWidgets: {
+								type: "array",
+								description: "The dashboard layout, in display order",
+								items: {
+									type: "object",
+									properties: {
+										Id: {
+											type: "integer",
+										},
+										WidgetType: {
+											type: "string",
+										},
+										Position: {
+											type: "integer",
+										},
+										Config: {
+											type: [
+												"object",
+												"null",
+											],
+											description: "The widget's own settings, or null for one that has none",
+										},
+									},
 								},
 							},
 						},

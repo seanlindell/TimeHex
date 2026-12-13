@@ -33,7 +33,8 @@ Ids
   goal_id in the goal_*.csv files is an id in goals.csv.
 
 Text
-  A text cell that begins with = + - or @ is written with a leading
+  A text cell that begins with = + - @, a tab or a line break, even after
+  leading spaces or other invisible characters, is written with a leading
   apostrophe, so that a spreadsheet shows it as text instead of running it as
   a formula. The JSON export carries the text unchanged.
 
@@ -47,6 +48,8 @@ Files
   goal_ranges.csv       each goal's minimum/maximum per day type
   goal_periods.csv      when each goal was live (empty end = still live)
   goal_overrides.csv    one-day replacements for a goal's minimum/maximum
+  dashboard_widgets.csv the dashboard layout in display order, each widget's
+                        settings as JSON
 `;
 
 export class DataExportService implements IDataExportService {
@@ -77,6 +80,7 @@ export class DataExportService implements IDataExportService {
             goalRanges: await this.exportRepository.getGoalRanges(userId),
             goalPeriods: await this.exportRepository.getGoalPeriods(userId),
             goalOverrides: await this.exportRepository.getGoalOverrides(userId),
+            dashboardWidgets: await this.exportRepository.getDashboardWidgets(userId),
         }));
 
         const tagIdsByEntry = groupBy(rows.entryTags, (link) => link.entry_id, (link) => link.tag_id);
@@ -98,6 +102,12 @@ export class DataExportService implements IDataExportService {
             Reason: override.reason,
         }));
 
+        const timezoneHistory = rows.timezoneHistory.map((change) => ({
+            Timezone: change.timezone_name,
+            ChangedAt: change.changed_at,
+            ChangedBy: change.changed_by,
+        }));
+
         return {
             FormatVersion: 1,
             ExportedAt: Math.floor(Date.now() / 1000),
@@ -107,12 +117,11 @@ export class DataExportService implements IDataExportService {
                 GoalPercentageCalculationType: rows.settings.goal_percentage_calculation_type,
                 DayCompletionStyle: rows.settings.day_completion_style,
                 ForgottenTimerHours: rows.settings.forgotten_timer_hours,
-                TimezoneHistory: rows.timezoneHistory.map((change) => ({
-                    Timezone: change.timezone_name,
-                    ChangedAt: change.changed_at,
-                    ChangedBy: change.changed_by,
-                })),
+                TimezoneHistory: timezoneHistory,
             },
+            // At the top level as well, so an account with no settings row
+            // still exports its history (#289).
+            TimezoneHistory: timezoneHistory,
             Buckets: rows.buckets.map((bucket) => ({
                 Id: bucket.id,
                 Name: bucket.name,
@@ -145,6 +154,12 @@ export class DataExportService implements IDataExportService {
                 Ranges: rangesByGoal.get(goal.id) ?? [],
                 Periods: periodsByGoal.get(goal.id) ?? [],
                 Overrides: overridesByGoal.get(goal.id) ?? [],
+            })),
+            DashboardWidgets: rows.dashboardWidgets.map((widget) => ({
+                Id: widget.id,
+                WidgetType: widget.widget_type,
+                Position: widget.position,
+                Config: widget.config,
             })),
         };
     }
@@ -212,7 +227,7 @@ export function buildCsvFiles(view: DataExportView): Record<string, string> {
         ),
         "timezone_history.csv": toCsv(
             ["changed_at_unix", "changed_at_utc", "timezone", "changed_by"],
-            (settings?.TimezoneHistory ?? []).map((change) => [
+            view.TimezoneHistory.map((change) => [
                 change.ChangedAt,
                 DateTime.fromSeconds(change.ChangedAt, { zone: "utc" }).toFormat(LOCAL_TIME_FORMAT),
                 change.Timezone,
@@ -308,6 +323,15 @@ export function buildCsvFiles(view: DataExportView): Record<string, string> {
                     override.Reason,
                 ]),
             ),
+        ),
+        "dashboard_widgets.csv": toCsv(
+            ["id", "position", "widget_type", "config_json"],
+            view.DashboardWidgets.map((widget) => [
+                widget.Id,
+                widget.Position,
+                widget.WidgetType,
+                widget.Config == null ? null : JSON.stringify(widget.Config),
+            ]),
         ),
     };
 }
