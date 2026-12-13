@@ -22,7 +22,7 @@
                 <USelect v-model="options.Overlap" :items="overlapChoices" :disabled="busy" class="w-full" />
             </UFormField>
             <UCheckbox v-model="options.IncludeClient" label="Group buckets by Client and Project" :disabled="busy" />
-            <p class="text-sm">Supports 24-hour or AM/PM clocks, seconds optional; quoted commas/newlines; a UTF-8 BOM; and tags separated by commas or semicolons. Duration is calculated from start/end times. Billing, amount, task and user columns aren't imported. Descriptions over 255 characters must be shortened first.</p>
+            <p class="text-sm">Supports 24-hour or AM/PM clocks, seconds optional; quoted commas/newlines; a UTF-8 BOM; and tags separated by commas or semicolons. Dates may drop leading zeros. Duration is calculated from start/end times; for entries in a repeated daylight-saving hour it is checked against them, so export with Toggl's Improved duration format. Billing, amount, task and user columns aren't imported. Descriptions over 255 characters must be shortened first.</p>
             <UButton type="submit" :loading="busy" :disabled="!file">Upload and map</UButton>
         </form>
         <form v-else-if="step === 'mapping'" class="space-y-6" @submit.prevent="review">
