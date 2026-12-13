@@ -10,7 +10,8 @@ test.describe("the timer", () => {
 		await expect(page.getByText("Nothing running")).toBeVisible();
 
 		// Hold the ranking response: no clickable buckets may appear in the
-		// temporary repository order while the fresh ranking is loading.
+		// temporary repository order while the fresh ranking is loading, but
+		// the search box is there at once, so typing lands in it.
 		let releaseRanking!: () => void;
 		const rankingReady = new Promise<void>((resolve) => { releaseRanking = resolve; });
 		await page.route("**/api/goal/whatnext", async (route) => {
@@ -25,10 +26,13 @@ test.describe("the timer", () => {
 		await page.keyboard.press("Enter");
 		await expect(page.getByRole("dialog", { name: "Start tracking" })).toBeVisible();
 		await expect(page.getByRole("status").filter({ hasText: "Loading bucket suggestions" })).toBeVisible();
-		await expect(page.getByPlaceholder("Search Buckets")).toBeHidden();
-		releaseRanking();
-		await expect(page.getByPlaceholder("Search Buckets")).toBeFocused();
 		await page.keyboard.type(bucket.Code);
+		releaseRanking();
+		await expect(page.getByRole("dialog").getByRole("button").filter({ hasText: bucket.Name })).toBeVisible();
+		// What was typed while loading went to the search, not the description.
+		await expect(page.getByPlaceholder("Search Buckets")).toHaveValue(bucket.Code);
+		await expect(page.getByPlaceholder("Description")).toHaveValue("");
+		await expect(page.getByPlaceholder("Search Buckets")).toBeFocused();
 		await page.keyboard.press("Enter");
 
 		const stop = page.getByRole("button", { name: "Stop timer" });

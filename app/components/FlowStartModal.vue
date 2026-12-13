@@ -4,8 +4,7 @@
 			<div class="flex flex-col gap-3.5">
 				<UInput v-model="description" size="xl" placeholder="Description" />
 				<USelect v-if="tags != null && tags.length > 0" v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" />
-				<p v-if="loadingSuggestions" role="status" class="text-muted">Loading bucket suggestions…</p>
-				<BucketSelector v-else :buckets="rankedBuckets" :annotations="annotations" @bucket-selected="(bucketId: number | undefined) => start(bucketId)" />
+				<BucketSelector :buckets="rankedBuckets" :annotations="annotations" :loading="loadingSuggestions" @bucket-selected="(bucketId: number | undefined) => start(bucketId)" />
 			</div>
 		</template>
 	</UModal>
