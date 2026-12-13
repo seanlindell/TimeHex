@@ -7,12 +7,13 @@ import { DateTime } from "luxon";
  *
  * Strict where `Date.parse` is lenient (#289): it rolled `2027-02-30` over to
  * 2 March, read a time without an offset in the operator's own zone, and
- * accepted free text such as `foo 1`. A comp's end date is the one thing an
+ * accepted free text such as `foo 1`. The offset is bounded too (at most
+ * ±14:59), because Luxon reads `+02:60` or `+25:00` as a valid shift. A comp's end date is the one thing an
  * operator types here, so a typo must stop the grant rather than move it.
  */
 export function parseCompUntil(text: string): number {
 	const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(text);
-	const instant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(text);
+	const instant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/i.test(text);
 	if (!dateOnly && !instant) {
 		throw new Error(`--until "${text}" is not a date (yyyy-MM-dd) or an instant with an offset (yyyy-MM-ddTHH:mm:ssZ).`);
 	}

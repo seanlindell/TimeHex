@@ -12,6 +12,7 @@ describe("parseCompUntil", () => {
 		expect(parseCompUntil("2027-06-01T12:00:00Z")).toBe(Date.UTC(2027, 5, 1, 12));
 		expect(parseCompUntil("2027-06-01T12:00:00+02:00")).toBe(Date.UTC(2027, 5, 1, 10));
 		expect(parseCompUntil("2027-06-01T12:00Z")).toBe(Date.UTC(2027, 5, 1, 12));
+		expect(parseCompUntil("2027-06-01T12:00:00-14:00")).toBe(Date.UTC(2027, 6 - 1, 2, 2));
 		expect(parseCompUntil("2027-06-01T12:00:00.500Z")).toBe(Date.UTC(2027, 5, 1, 12, 0, 0, 500));
 	});
 
@@ -22,7 +23,7 @@ describe("parseCompUntil", () => {
 		},
 	);
 
-	it.each(["2027-06-01T00:00:00", "foo 1", "June 1, 2027", "2027-6-1", "1780000000000", ""])(
+	it.each(["2027-06-01T00:00:00", "foo 1", "June 1, 2027", "2027-6-1", "1780000000000", "", "2027-06-01T12:00:00+02:60", "2027-06-01T12:00:00+25:00"])(
 		"refuses %j, which is not a date or an instant with an offset",
 		(text) => {
 			expect(() => parseCompUntil(text)).toThrow("is not a date");
