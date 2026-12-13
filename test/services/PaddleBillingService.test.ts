@@ -41,11 +41,11 @@ type EventOverrides = {
 	occurred_at?: string;
 	status?: string;
 	custom_data?: Record<string, unknown> | null;
-	current_billing_period?: { starts_at: string; ends_at: string } | null;
+	current_billing_period?: { starts_at: unknown; ends_at: unknown } | null;
 	id?: string;
 	customer_id?: string;
 	created_at?: string | null;
-	scheduled_change?: { action: string; effective_at: string; resume_at?: string | null } | null;
+	scheduled_change?: { action: string; effective_at: unknown; resume_at?: unknown } | null;
 };
 
 function subscriptionEvent(overrides: EventOverrides = {}): string {
@@ -458,6 +458,27 @@ describe("PaddleBillingService", () => {
 			expect(await service.handleWebhook(garbled, sign(garbled))).toMatchObject({ Status: "rejected", Code: "malformed" });
 		});
 
+		// #289 (DAT-12): an unreadable date used to be stored as no date,
+		// clearing paid_through or a scheduled cancellation.
+		it.each([
+			["an unparseable scheduled_change.effective_at", { scheduled_change: { action: "cancel", effective_at: "not-a-valid-date", resume_at: null } }],
+			["a missing scheduled_change.effective_at", { scheduled_change: { action: "cancel", effective_at: undefined } }],
+			["an unparseable scheduled_change.resume_at", { scheduled_change: { action: "pause", effective_at: PERIOD_END, resume_at: "someday" } }],
+			["an unparseable current_billing_period.ends_at", { current_billing_period: { starts_at: OCCURRED_AT, ends_at: "soon" } }],
+			["a numeric current_billing_period.ends_at", { current_billing_period: { starts_at: OCCURRED_AT, ends_at: 1_800_000_000 } }],
+		] as [string, EventOverrides][])("rejects %s instead of storing it as none", async (_label, overrides) => {
+			const body = subscriptionEvent(overrides);
+
+			expect(await service.handleWebhook(body, sign(body))).toMatchObject({ Status: "rejected", Code: "malformed" });
+			expect(userRepository.applySubscriptionEvent).not.toHaveBeenCalled();
+		});
+
+		it("accepts a null billing period and a pause with no resume date", async () => {
+			const body = subscriptionEvent({ current_billing_period: null, scheduled_change: { action: "pause", effective_at: PERIOD_END, resume_at: null } });
+
+			expect(await service.handleWebhook(body, sign(body))).toMatchObject({ Status: "applied" });
+		});
+
 		it("rejects an unparseable occurred_at", async () => {
 			const body = subscriptionEvent({ occurred_at: "yesterday" });
 
@@ -599,6 +620,25 @@ describe("PaddleBillingService", () => {
 
 			expect(outcome).toMatchObject({ Status: "ignored" });
 			expect(userRepository.getUserById).not.toHaveBeenCalled();
+		});
+
+		// #289 (DAT-12): users.id is a PostgreSQL integer, and looking up a
+		// larger id failed with 22003, a 500 the provider retried for days.
+		it.each([2_147_483_648, "2147483648", Number.MAX_SAFE_INTEGER])("ignores a user_id past PostgreSQL's integer range (%j) without looking it up", async (userId) => {
+			const body = subscriptionEvent({ custom_data: { user_id: userId } });
+
+			const outcome = await service.handleWebhook(body, sign(body));
+
+			expect(outcome).toMatchObject({ Status: "ignored" });
+			expect(userRepository.getUserById).not.toHaveBeenCalled();
+		});
+
+		it("still looks up the largest id an integer column holds", async () => {
+			const body = subscriptionEvent({ custom_data: { user_id: 2_147_483_647 } });
+
+			await service.handleWebhook(body, sign(body));
+
+			expect(userRepository.getUserById).toHaveBeenCalledWith(2_147_483_647);
 		});
 
 		it("ignores a subscription no account claims, so the provider stops redelivering it", async () => {

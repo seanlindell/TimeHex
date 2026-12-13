@@ -205,6 +205,14 @@ export class PaddleBillingService implements IBillingService {
             return { Status: "rejected", Code: "malformed", Reason: "The subscription's created_at is not a date" };
         }
 
+        // A billing period or scheduled change that is there but unreadable
+        // would otherwise be stored as none at all, clearing paid_through or
+        // a scheduled cancellation on a guess (#289).
+        const nestedProblem = nestedDateProblem(event.data);
+        if (nestedProblem !== null) {
+            return { Status: "rejected", Code: "malformed", Reason: nestedProblem };
+        }
+
         const userId = await this.resolveUserId(subscription);
         if (userId === null) {
             return { Status: "ignored", Reason: `No account claims subscription ${subscription.id}` };
@@ -333,7 +341,9 @@ export class PaddleBillingService implements IBillingService {
 
         const stamped = subscription.custom_data?.user_id;
         const stampedId = typeof stamped === "number" ? stamped : typeof stamped === "string" ? Number(stamped) : NaN;
-        if (!Number.isInteger(stampedId) || stampedId <= 0) return null;
+        // Past PostgreSQL's integer range no account can have the id, and the
+        // lookup would fail with an error rather than find nobody (#289).
+        if (!Number.isInteger(stampedId) || stampedId <= 0 || stampedId > MAX_USER_ID) return null;
 
         const user = await this.userRepository.getUserById(stampedId);
         return user?.id ?? null;
@@ -365,6 +375,38 @@ export class PaddleBillingService implements IBillingService {
         const parsed = Date.parse(endsAt);
         return Number.isNaN(parsed) ? null : parsed;
     }
+}
+
+/** The largest id `users.id`, a PostgreSQL `integer`, can hold. */
+const MAX_USER_ID = 2_147_483_647;
+
+/** Whether the value is a string `Date.parse` reads as an instant. */
+function isInstant(value: unknown): value is string {
+    return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
+
+/**
+ * Why the subscription's billing period or scheduled change cannot be read,
+ * or null when each is either absent (null) or well formed. Paddle sends both
+ * as null when there is none, never as a partial object.
+ */
+function nestedDateProblem(data: Record<string, unknown>): string | null {
+    const period = data.current_billing_period;
+    if (period != null && (!isRecord(period) || !isInstant(period.starts_at) || !isInstant(period.ends_at))) {
+        return "current_billing_period does not hold a start and end date";
+    }
+
+    const change = data.scheduled_change;
+    if (change != null) {
+        if (!isRecord(change) || typeof change.action !== "string" || !isInstant(change.effective_at)) {
+            return "scheduled_change.effective_at is not a date";
+        }
+        if (change.resume_at != null && !isInstant(change.resume_at)) {
+            return "scheduled_change.resume_at is not a date";
+        }
+    }
+
+    return null;
 }
 
 /** Whether a complimentary plan covers the account at `now`. */

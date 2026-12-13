@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { createHmac } from "node:crypto";
 import { UserRepository } from "~~/app/utils/server/repositories/UserRepository";
 import { AccountStillSubscribedError } from "~~/app/utils/server/services/interfaces/IUserService";
 import { resolve } from "../helpers/container";
@@ -87,5 +88,45 @@ describe("billing service — complimentary plans", () => {
 
 		expect(outcome).toMatchObject({ Status: "granted", ProviderStillBilling: true });
 		await expect(userService.deleteAccount(user.id)).rejects.toBeInstanceOf(AccountStillSubscribedError);
+	});
+});
+
+/**
+ * #289 (DAT-12): `custom_data.user_id` is whatever the checkout (or a
+ * dashboard test event) stamped. One past `users.id`'s integer range used to
+ * reach PostgreSQL and fail with 22003, a 500 the provider retried for days.
+ */
+describe("billing service — webhook with an out-of-range user_id", () => {
+	const billingService = resolve("billingService");
+	const SECRET = "pdl_ntfset_integration";
+
+	beforeEach(() => {
+		vi.stubEnv("PADDLE_WEBHOOK_SECRET", SECRET);
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it("ignores the event instead of failing the lookup", async () => {
+		const now = new Date().toISOString();
+		const body = JSON.stringify({
+			event_id: "evt_range",
+			event_type: "subscription.activated",
+			occurred_at: now,
+			data: {
+				id: `sub_range_${Date.now()}`,
+				status: "active",
+				customer_id: "ctm_range",
+				created_at: now,
+				custom_data: { user_id: 2_147_483_648 },
+				current_billing_period: null,
+				scheduled_change: null,
+			},
+		});
+		const ts = Math.floor(Date.now() / 1000);
+		const h1 = createHmac("sha256", SECRET).update(`${ts}:${body}`).digest("hex");
+
+		await expect(billingService.handleWebhook(body, `ts=${ts};h1=${h1}`)).resolves.toMatchObject({ Status: "ignored" });
 	});
 });
