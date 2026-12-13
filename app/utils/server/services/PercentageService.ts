@@ -14,6 +14,7 @@ import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
 import { entryFillTypeOf, ownedEntries } from "./entryOwnership";
 import type { Settings } from "~~/shared/types/repository/Settings";
+import { dayPercentageParts, finitePercentage, finiteWeight, goalDayStatus, isPercentageCalculationType, sumGoalDuration } from "../dayPercentageMath";
 
 interface PercentageServiceDependencies {
   goalService: IGoalService;
@@ -96,15 +97,7 @@ export class PercentageService implements IPercentageService {
         const goalStatuses: CalculatedDayPercentage["goalStatuses"] = [];
 
         for (const timeGoal of timeGoalData) {
-            let sum = 0;
-
-            for (const timeGoalBuckets of timeGoal.timeGoalBuckets) {
-                for (const timeEntry of entries) {
-                    if (timeEntry.time_bucket_id === timeGoalBuckets.timeBucket.id) {
-                        sum += timeEntry.end_time - timeEntry.start_time;
-                    }
-                }
-            }
+            const sum = sumGoalDuration(timeGoal.timeGoalBuckets.map((goalBucket) => goalBucket.timeBucket.id), entries);
 
             const override = overridesByGoalId.get(timeGoal.id);
             const { minimum: timeGoalMinRange, maximum: timeGoalMaxRange } = resolveGoalRange(timeGoal, dayOfWeek, override);
@@ -115,21 +108,9 @@ export class PercentageService implements IPercentageService {
                 (period) => period.start_time >= dayStart && period.start_time < nextDayStart,
             );
 
-            let goalStatus = "incomplete";
-            let goalComplete = false;
-            if (
-                (timeGoalMaxRange == null || sum <= timeGoalMaxRange) &&
-                (timeGoalMinRange == null || sum >= timeGoalMinRange)
-            ) {
-                goalComplete = true;
-                goalStatus = "complete";
-            } else if (timeGoalMaxRange != null && sum > timeGoalMaxRange) {
-                goalStatus = "over";
-            }
-
-            if (goalStatus === "incomplete" && markIncompleteAsFail) {
-                goalStatus = "fail";
-            }
+            const dayStatus = goalDayStatus(sum, timeGoalMinRange, timeGoalMaxRange);
+            const goalComplete = dayStatus === "complete";
+            const goalStatus: string = dayStatus === "incomplete" && markIncompleteAsFail ? "fail" : dayStatus;
 
             goalStatuses.push({
                 goalId: timeGoal.id,
@@ -151,42 +132,10 @@ export class PercentageService implements IPercentageService {
 
         const calculationType = userSettings?.goal_percentage_calculation_type;
 
-        if (calculationType === "weight_per_goal" || (calculationType === "weight_per_minute" && !goalStatuses.some(goal => (goal.min ?? 0) * goal.weight > 0))) {
+        if (isPercentageCalculationType(calculationType)) {
             if (goalStatuses.length === 0) return { totalPercentage: 0, goalStatuses: [] };
-            let completedGoals = 0;
-            let goalWeightDenominator = 0;
-            for (const goal of goalStatuses) {
-                goalWeightDenominator += goal.weight;
-                if (goal.complete) {
-                    completedGoals += goal.weight;
-                } else {
-                    if (goal.max != null && goal.duration > goal.max && goal.max > 0) {
-                        completedGoals -= goal.weight * (goal.duration - goal.max) / goal.max;
-                    } else if (goal.min != null && goal.duration < goal.min && goal.min > 0) {
-                        completedGoals += goal.weight * goal.duration / goal.min;
-                    }
-                }
-            }
-            return { totalPercentage: finitePercentage(completedGoals, goalWeightDenominator), goalStatuses };
-        }
-
-        if (calculationType === "weight_per_minute") {
-            if (goalStatuses.length === 0) return { totalPercentage: 0, goalStatuses: [] };
-            let minimumGoalTime = 0;
-            let actualGoalTime = 0;
-            for (const goal of goalStatuses) {
-                minimumGoalTime += (goal.min ?? 0) * goal.weight;
-                if (goal.status === "complete") {
-                    actualGoalTime += (goal.min ?? 0) * goal.weight;
-                }
-                else if (goal.status === "over") {
-                    actualGoalTime -= (goal.duration - (goal.max ?? 0)) * goal.weight;
-                }
-                else {
-                    actualGoalTime += goal.duration * goal.weight;
-                }
-            }
-            return { totalPercentage: finitePercentage(actualGoalTime, minimumGoalTime), goalStatuses };
+            const { numerator, denominator } = dayPercentageParts(goalStatuses, calculationType);
+            return { totalPercentage: finitePercentage(numerator, denominator), goalStatuses };
         }
 
         return { totalPercentage: 0, goalStatuses: [] };
@@ -350,69 +299,22 @@ function durationAt(entries: { start: number; end: number }[], t: number): numbe
     return total;
 }
 
-/** Whether a goal's accumulated duration sits within its [min, max] range. */
-function isComplete(duration: number, min: number | null, max: number | null): boolean {
-    return (max == null || duration <= max) && (min == null || duration >= min);
-}
-
 /**
- * Overall goal-completion percentage for the given accumulated durations, using
- * the same per-goal contribution rules as `calculateDayPercentageFromRange`. The
- * weight denominators are constant over the day, so this is what makes the line
+ * Overall goal-completion percentage at time `t`, through the same formula as
+ * `calculateDayPercentageFromRange` (`dayPercentageMath`). The weight
+ * denominators are constant over the day, so this is what makes the line
  * piecewise-linear (and discontinuous at a max crossing) between samples.
  */
 function completionAt(goals: GoalSample[], t: number, calculationType: string | null): number {
-    if (goals.length === 0) return 0;
+    if (goals.length === 0 || !isPercentageCalculationType(calculationType)) return 0;
 
-    if (calculationType === "weight_per_goal" || (calculationType === "weight_per_minute" && !goals.some(goal => (goal.min ?? 0) * goal.weight > 0))) {
-        let denominator = 0;
-        let numerator = 0;
-        for (const goal of goals) {
-            denominator += goal.weight;
-            const duration = durationAt(goal.contributingEntries, t);
-            if (isComplete(duration, goal.min, goal.max)) {
-                numerator += goal.weight;
-            } else if (goal.max != null && duration > goal.max && goal.max > 0) {
-                numerator -= (goal.weight * (duration - goal.max)) / goal.max;
-            } else if (goal.min != null && duration < goal.min && goal.min > 0) {
-                numerator += (goal.weight * duration) / goal.min;
-            }
-        }
-        return denominator > 0 ? round(finitePercentage(numerator, denominator)) : 0;
-    }
-
-    if (calculationType === "weight_per_minute") {
-        let denominator = 0;
-        let numerator = 0;
-        for (const goal of goals) {
-            denominator += (goal.min ?? 0) * goal.weight;
-            const duration = durationAt(goal.contributingEntries, t);
-            if (isComplete(duration, goal.min, goal.max)) {
-                numerator += (goal.min ?? 0) * goal.weight;
-            } else if (goal.max != null && duration > goal.max) {
-                numerator -= (duration - goal.max) * goal.weight;
-            } else {
-                numerator += duration * goal.weight;
-            }
-        }
-        return denominator > 0 ? round(finitePercentage(numerator, denominator)) : 0;
-    }
-
-    return 0;
+    const { numerator, denominator } = dayPercentageParts(
+        goals.map((goal) => ({ duration: durationAt(goal.contributingEntries, t), min: goal.min, max: goal.max, weight: goal.weight })),
+        calculationType,
+    );
+    return round(finitePercentage(numerator, denominator));
 }
 
 function round(value: number): number {
     return Math.round(value * 100) / 100;
-}
-
-/** A zero minimum budget uses per-goal scoring; malformed legacy weights cannot leak NaN. */
-function finitePercentage(numerator: number, denominator: number): number {
-    if (!(denominator > 0) || !Number.isFinite(numerator) || !Number.isFinite(denominator)) return 0;
-    const result = numerator / denominator * 100;
-    return Number.isFinite(result) ? result : 0;
-}
-
-function finiteWeight(value: string | number): number {
-    const weight = Number(value);
-    return Number.isFinite(weight) && weight > 0 ? weight : 0;
 }

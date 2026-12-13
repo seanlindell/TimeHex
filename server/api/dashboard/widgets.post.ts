@@ -179,6 +179,7 @@ defineRouteMeta({
 														"current-flow",
 														"goals-progress",
 														"day-goal-progress",
+														"what-next",
 													],
 												},
 												config: {
