@@ -50,7 +50,7 @@ struct FlowLiveActivity: Widget {
                             StaleNotice()
                         }
                         HStack(spacing: 10) {
-                            StopFlowButton(state: context.state)
+                            StopFlowButton(colorHex: context.state.bucketColorHex)
                             RefreshFlowButton(colorHex: context.state.bucketColorHex)
                         }
                     }
@@ -102,7 +102,7 @@ private struct LockScreenFlowView: View {
             Spacer(minLength: 0)
 
             RefreshFlowButton(colorHex: context.state.bucketColorHex)
-            StopFlowButton(state: context.state)
+            StopFlowButton(colorHex: context.state.bucketColorHex)
         }
         .padding()
         .activityBackgroundTint(Color.bucket(context.state.bucketColorHex).opacity(0.12))
@@ -116,15 +116,10 @@ private struct LockScreenFlowView: View {
 /// process rather than the widget extension — which is what lets the same run
 /// both call `flow/stop` and take this activity down.
 private struct StopFlowButton: View {
-    /// What the activity is drawing: the stop goes for that timer.
-    let state: FlowActivityAttributes.ContentState
-
-    private var colorHex: String? {
-        state.bucketColorHex
-    }
+    let colorHex: String?
 
     var body: some View {
-        Button(intent: StopFlowIntent(displaying: state)) {
+        Button(intent: StopFlowIntent()) {
             Label("Stop", systemImage: "stop.fill")
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)

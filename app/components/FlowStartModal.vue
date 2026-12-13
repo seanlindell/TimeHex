@@ -18,15 +18,17 @@ import type { ReportRefusal, ShownTimer, TagCatalogRead } from "~/composables/us
 
 /**
  * Starts a timer in a chosen bucket (`flow/new`). Picking the bucket is the
- * submit. When a timer is shown (a switch) the server banks it as an entry
- * first, so the fields start empty either way — a switch is a new block, not
- * an edit of the old one.
+ * submit. The server first banks whatever timer is running when the request
+ * arrives, so the fields start empty either way — a switch is a new block, not
+ * an edit of the old one. No guard is sent: when the timer changed in another
+ * tab or on another device, the switch ends that timer now and starts the new
+ * one, as switching from it on screen would have.
  */
 const props = defineProps<{
 	buckets: Bucket[];
 	/** The tag catalog; `null`/`undefined` while it isn't loaded. */
 	tags: Tag[] | null | undefined;
-	/** The timer on screen, which a switch banks; `null` to start one. */
+	/** The timer on screen, which decides the wording; `null` to start one. */
 	shown: ShownTimer;
 	/** The last successful tag list and when it was requested, for `useDroppedTags`. */
 	tagRead: TagCatalogRead | null;
@@ -65,8 +67,6 @@ const hint = computed(() => switching.value
 async function start(bucketId: number | undefined) {
 	if (bucketId == null || pending.value) return;
 
-	// What the dialog showed goes with the request: a switch banks only the
-	// timer on screen, and a start refuses once a timer is running elsewhere.
 	const shown = props.shown;
 	const submitted = opening;
 	const errorTitle = shown != null ? "Couldn't switch timer" : "Couldn't start timer";
@@ -79,16 +79,15 @@ async function start(bucketId: number | undefined) {
 				timeBucketId: bucketId,
 				description: description.value,
 				newTags: tagIds.value,
-				expectedStartTime: shown?.StartTime ?? null,
 			},
 		}), { errorTitle });
 
 		if (result == null) return;
 
 		if (!result.Success) {
-			// The dialog stays open with what was typed. A changed timer turns it
-			// into a start or a switch for what is running now, which the title says.
-			await props.reportRefusal(shown, errorTitle, result.Message);
+			// The dialog stays open with what was typed, and the header catches up
+			// with what is running.
+			await props.reportRefusal(shown, errorTitle, result.Message, "none");
 			return;
 		}
 

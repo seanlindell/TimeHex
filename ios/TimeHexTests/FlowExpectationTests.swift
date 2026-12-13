@@ -7,12 +7,16 @@ import Foundation
 import Testing
 @testable import TimeHex
 
-/// Stop, Split and Adjust act on the timer the user was looking at, not on
-/// whatever happens to be running when the request lands (IOS-2, IOS-10).
+/// Split, Adjust and the tag picker act on the timer the user was looking at,
+/// not on whatever happens to be running when the request lands (IOS-2,
+/// IOS-10): what they send was chosen for that timer. Start, Switch and Stop
+/// act on whatever is running, as a deliberate choice: ending a timer that
+/// changed on another device is what the user asked for, whichever it is.
 ///
-/// The server checks `expectedStartTime` on `flow/stop` and `flow/split`, and
-/// `expectedFlowId` on `flow/replace`; these pin that the app sends them, and
-/// that a refusal reaches the user rather than reading as success.
+/// The server checks `expectedStartTime` on `flow/split` and `expectedFlowId`
+/// on `flow/replace`; these pin that the app sends them where it should and
+/// not where it shouldn't, and that a refusal reaches the user rather than
+/// reading as success.
 @MainActor
 @Suite("Flow expectations")
 struct FlowExpectationTests {
@@ -22,20 +26,19 @@ struct FlowExpectationTests {
         .replacingOccurrences(of: "\"Id\": 12", with: "\"Id\": 13")
         .replacingOccurrences(of: "1770010000", with: "1770019000")
 
-    @Test("IOS-2: stop sends the start of the flow shown to the user")
-    func stopSendsShownStart() async throws {
+    @Test("Stop sends no expectation: it stops whatever is running")
+    func stopSendsNoExpectation() async throws {
         let harness = TrackingHarness(flowJSON: Fixtures.currentFlowRunning)
         defer { harness.finish() }
 
         await harness.store.load()
-        let displayedStart = try #require(harness.store.flow.startTime)
         await harness.store.stopFlow()
 
         let request = try #require(harness.requests(to: "/api/flow/stop").first)
-        #expect(request.jsonBody?["expectedStartTime"] as? Int == Int(displayedStart))
+        #expect(request.jsonBody?["expectedStartTime"] == nil)
     }
 
-    @Test("IOS-2: a stop refused for a timer changed elsewhere is reported and re-read")
+    @Test("a refused stop is reported and the timer re-read")
     func refusedStopRereads() async {
         let mode = ResponseMode()
         let harness = TrackingHarness { request, _ in
@@ -141,19 +144,6 @@ struct FlowExpectationTests {
         #expect(api.requests.last?.jsonBody?.keys.contains("expectedFlowId") == false)
     }
 
-    @Test("review 1: stop sends the flow tapped, even after a refresh brought in another")
-    func stopSendsTappedFlow() async throws {
-        let harness = TrackingHarness(flowJSON: Self.otherFlow)
-        defer { harness.finish() }
-
-        await harness.store.load()
-        let tapped = try JSONDecoder().decode(CurrentFlow.self, from: Fixtures.data(Fixtures.currentFlowRunning))
-        await harness.store.stopFlow(observed: tapped)
-
-        let body = try #require(harness.requests(to: "/api/flow/stop").first?.jsonBody)
-        #expect(body["expectedStartTime"] as? Int == 1_770_010_000)
-    }
-
     @Test("review 1: a tag selection made for another segment is refused, not applied")
     func tagsForAnotherSegmentAreRefused() async throws {
         let harness = TrackingHarness(flowJSON: Self.otherFlow)
@@ -179,32 +169,23 @@ struct FlowExpectationTests {
         #expect(harness.store.actionError != nil)
     }
 
-    @Test("review 2: Switch sends the shown start, and Start sends null")
-    func switchAndStartSendExpectation() async {
+    @Test("Start and Switch send no expectation: whatever is running is banked")
+    func startAndSwitchSendNoExpectation() async {
         let harness = TrackingHarness(flowJSON: Fixtures.currentFlowRunning)
         defer { harness.finish() }
 
-        await harness.store.startFlow(bucketId: 2, expecting: .startedAt(1_770_010_000))
-        await harness.store.startFlow(bucketId: 2, expecting: .nothingRunning)
+        await harness.store.load()
         await harness.store.startFlow(bucketId: 2)
 
         let bodies = harness.requests(to: "/api/flow/new").compactMap(\.jsonBody)
-        #expect(bodies.count == 3)
-        #expect(bodies[0]["expectedStartTime"] as? Int == 1_770_010_000)
-        #expect(bodies[1]["expectedStartTime"] is NSNull)
-        // No expectation: the key is left out, which the server reads as "whatever is running".
-        #expect(bodies[2].keys.contains("expectedStartTime") == false)
+        #expect(bodies.count == 1)
+        #expect(bodies.first?.keys.contains("expectedStartTime") == false)
     }
 
-    @Test("review 4: a widget or Live Activity Stop for a replaced timer sends no stop")
-    func staleDisplayedStopSendsNothing() async throws {
-        // The control still draws the fixtures' timer (start 1770010000); the
-        // server has since switched to another one.
-        let shown = try JSONDecoder().decode(CurrentFlow.self, from: Fixtures.data(Fixtures.currentFlowRunning))
-        let shownStart = try #require(shown.startDate)
-        let intent = StopFlowIntent(displaying: shownStart)
-        #expect(intent.expectedStartTime == 1_770_010_000)
-
+    @Test("the Stop intent stops whatever is running, and names it")
+    func stopIntentStopsWhatIsRunning() async throws {
+        // A widget may still draw the fixtures' timer; the server has since
+        // switched to another one, which is the one stopped.
         let api = StubbedAPI { request, _ in TrackingStub.read(request, flowJSON: Self.otherFlow) }
         defer { api.finish() }
         let defaults = IsolatedDefaults()
@@ -212,51 +193,13 @@ struct FlowExpectationTests {
 
         let dialog = try await StopFlowIntent.stop(
             client: api.client,
-            expectedStartTime: intent.expectedStartTime,
             snapshots: TrackingSnapshotStore(defaults: defaults.suite)
         )
 
-        #expect(!api.requests.contains { $0.stubPath == "/api/flow/stop" })
-        #expect(dialog.contains("nothing was stopped"))
-    }
-
-    @Test("review 5: the Stop for a displayed timer guards on that timer's start")
-    func displayedStopGuardsOnTheTimersStart() throws {
-        let flow = try #require(TrackingSnapshot.preview.flow)
-        #expect(StopFlowIntent(displaying: flow).expectedStartTime == Epoch.seconds(from: flow.startedAt))
-
-        // A Live Activity outlives the timers it shows, so its request date
-        // is never the start to guard on.
-        let state = FlowActivityAttributes.ContentState(flow)
-        #expect(StopFlowIntent(displaying: state).expectedStartTime == Epoch.seconds(from: flow.startedAt))
-    }
-
-    /// The widget sources, when this run can see them (a simulator on the
-    /// build machine); a device or another machine skips the check below.
-    private nonisolated static let widgetSources = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("TimeHexWidgets")
-
-    @Test(
-        "review 5: every displayed Stop control is built from what it draws",
-        .enabled(if: FileManager.default.fileExists(atPath: widgetSources.path))
-    )
-    func displayedStopControlsUseTheGuard() throws {
-        // A source check: SwiftUI can't show which intent a button holds, and
-        // the widget extension isn't importable here. Every Stop in a widget
-        // must be built from the value it draws, through the initializers
-        // tested above; any other form (the parameterless intent, or a date
-        // picked by hand) fails.
-        let allowed = [
-            "CurrentFlowWidget.swift": "StopFlowIntent(displaying: flow)",
-            "FlowLiveActivity.swift": "StopFlowIntent(displaying: state)",
-        ]
-        for (file, form) in allowed {
-            let source = try String(contentsOf: Self.widgetSources.appendingPathComponent(file), encoding: .utf8)
-            let all = source.components(separatedBy: "StopFlowIntent(").count - 1
-            let guarded = source.components(separatedBy: form).count - 1
-            #expect(guarded >= 1, "\(file) has a Stop built from what it draws")
-            #expect(all == guarded, "\(file) builds a Stop some other way")
-        }
+        // Guarded only on the timer the intent has just read, so its dialog
+        // names the one that was stopped.
+        let stop = try #require(api.requests.first { $0.stubPath == "/api/flow/stop" })
+        #expect(stop.jsonBody?["expectedStartTime"] as? Int == 1_770_019_000)
+        #expect(dialog.hasPrefix("Stopped"))
     }
 }

@@ -8,19 +8,24 @@ export type ShownTimer = Pick<CurrentFlowView, "Id" | "StartTime"> | null;
 
 /**
  * How a refused action is checked against the timer now running: by start
- * (Stop, Split and Switch are guarded by `expectedStartTime`) or by segment id
- * (Adjust is guarded by `expectedFlowId`, and survives an in-place start edit).
+ * (Split is guarded by `expectedStartTime`), by segment id (Adjust is guarded
+ * by `expectedFlowId`, and survives an in-place start edit), or not at all
+ * (`none`: Start, Switch and Stop act on whatever is running when they arrive,
+ * so their refusals are never about a changed timer).
  */
-export type RefusalGuard = "start" | "id";
+export type RefusalGuard = "start" | "id" | "none";
 
 /** Reports a refused timer action; see `useTimerRefusal`. */
 export type ReportRefusal = (shown: ShownTimer, title: string, serverMessage: string, guard?: RefusalGuard) => Promise<void>;
 
 /**
  * What the header's timer controls do when the server refuses an action
- * (HTTP 200 with `Success: false`, FE-2). Each control sends the timer it was
- * showing, so the usual reason is that the timer changed in another tab or on
- * another device since the header last read it (FE-3).
+ * (HTTP 200 with `Success: false`, FE-2). Split and Adjust send the timer they
+ * were opened for, because their choices were made for it, so the usual reason
+ * is that the timer changed in another tab or on another device since (FE-3).
+ * Start, Switch and Stop act on whatever is running, as a deliberate choice:
+ * switching or stopping a timer that changed elsewhere ends it now, which is
+ * what the user asked for whichever timer it is.
  *
  * `timer` is the header's timer (`useTimerReads`). The timer is read once,
  * and that answer both decides what to tell the user and, unless a newer read
@@ -43,7 +48,7 @@ export function useTimerRefusal(timer: TimerReads): ReportRefusal {
 		}
 
 		const running: ShownTimer = current.Id != null ? { Id: current.Id, StartTime: current.StartTime } : null;
-		const changed = running?.Id !== shown?.Id || (guard === "start" && running?.StartTime !== shown?.StartTime);
+		const changed = guard !== "none" && (running?.Id !== shown?.Id || (guard === "start" && running?.StartTime !== shown?.StartTime));
 		timer.adopt(current, read);
 
 		notifyError(

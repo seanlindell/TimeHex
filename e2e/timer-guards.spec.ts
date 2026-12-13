@@ -1,7 +1,9 @@
 /**
- * The header's timer controls act on the timer they show, and say so when the
- * server refuses (FE-2, FE-3). Each test changes the timer through the API, as
- * another device would, inside the header's 30-second refresh window.
+ * The header's timer controls on a timer that changed elsewhere (FE-2, FE-3).
+ * Split and Adjust act only on the timer they were opened for, and say so when
+ * the server refuses; Stop and Switch act on whatever is running. Each test
+ * changes the timer through the API, as another device would, inside the
+ * header's 30-second refresh window.
  */
 import { expect, test } from "./support/fixtures";
 import type { CurrentFlowView } from "../shared/types/view/CurrentFlowView";
@@ -95,7 +97,9 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 		await api.discardFlow(first.Id);
 	});
 
-	test("FE-3: Stop in a tab showing an older timer does not stop the timer started elsewhere", async ({ page, nav, api }) => {
+	// Stop and Switch act on whatever is running when they arrive: a timer that
+	// changed elsewhere is ended now, as stopping or switching it on screen would.
+	test("Stop in a tab showing an older timer stops the timer running now", async ({ page, nav, api, request }) => {
 		const first = await api.createBucket();
 		const second = await api.createBucket();
 		const now = Math.floor(Date.now() / 1000);
@@ -107,21 +111,18 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 		// Within the header's 30-second refresh, a switch happens on another device.
 		await api.startFlow({ bucketId: second.Id, startTime: now - 120 });
 
-		// The tab still shows the first timer; its Stop is meant for that one.
 		const answer = page.waitForResponse((response) => response.url().endsWith("/api/flow/stop"));
 		await page.getByRole("button", { name: "Stop timer" }).click();
-		await answer;
+		expect(((await (await answer).json()) as { Success: boolean }).Success, "the stop went through").toBe(true);
 
-		const current = (await (await page.request.get("/api/flow/current")).json()) as CurrentFlowView;
-		expect(current.IsRunning, "the timer started on the other device should still be running").toBe(true);
-		expect(current.TimeBucketId).toBe(second.Id);
-		// The refusal is reported, and the header catches up with what is running.
-		await expect(page.getByText("Couldn't stop timer", { exact: true })).toBeVisible();
-		await expect(page.getByText(second.Code, { exact: true })).toBeVisible();
-		await api.discardFlow(second.Id);
+		const current = (await (await request.get("/api/flow/current")).json()) as CurrentFlowView;
+		expect(current.IsRunning, "nothing is running").toBe(false);
+		const today = (await (await request.get("/api/entry/today")).json()) as { TimeBucketId: number; StartTime: number }[];
+		expect(today.some((entry) => entry.TimeBucketId === second.Id && entry.StartTime === now - 120), "the timer started elsewhere was saved as an entry").toBe(true);
+		await expect(page.getByText("Nothing running")).toBeVisible();
 	});
 
-	test("FE-3: Switch in a tab showing an older timer keeps the dialog and banks nothing unseen", async ({ page, nav, api }) => {
+	test("Switch in a tab showing an older timer ends the timer running now and starts the new one", async ({ page, nav, api, request }) => {
 		const first = await api.createBucket();
 		const second = await api.createBucket();
 		const third = await api.createBucket();
@@ -139,15 +140,15 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 		const answer = page.waitForResponse((response) => response.url().endsWith("/api/flow/new"));
 		await page.getByPlaceholder("Search Buckets").fill(third.Code);
 		await page.keyboard.press("Enter");
-		expect(((await (await answer).json()) as { Success: boolean }).Success, "the server refused the switch").toBe(false);
+		expect(((await (await answer).json()) as { Success: boolean }).Success, "the switch went through").toBe(true);
 
-		const current = (await (await page.request.get("/api/flow/current")).json()) as CurrentFlowView;
-		expect(current.TimeBucketId).toBe(second.Id);
-		await expect(page.getByText("Couldn't switch timer", { exact: true })).toBeVisible();
-		// Still open, now for the timer that is running, to try again.
-		await expect(dialog).toBeVisible();
-		await page.keyboard.press("Escape");
-		await api.discardFlow(second.Id);
+		const current = (await (await request.get("/api/flow/current")).json()) as CurrentFlowView;
+		expect(current.TimeBucketId).toBe(third.Id);
+		const today = (await (await request.get("/api/entry/today")).json()) as { TimeBucketId: number; StartTime: number }[];
+		expect(today.some((entry) => entry.TimeBucketId === second.Id && entry.StartTime === now - 60), "the timer started elsewhere was saved as an entry").toBe(true);
+		await expect(dialog).toBeHidden();
+		await expect(page.getByText(third.Code, { exact: true })).toBeVisible();
+		await api.discardFlow(third.Id);
 	});
 
 	test("FE-3: Adjust saved for a timer that has since switched leaves the new timer alone", async ({ page, nav, api }) => {

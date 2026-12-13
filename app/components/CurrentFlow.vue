@@ -214,21 +214,20 @@ async function refreshAll() {
 async function stopFlow() {
 	if (pending.value) return;
 
-	// The timer on screen goes with the stop: one started in another tab or on
-	// another device since the last refresh is refused, not stopped unseen.
+	// No guard: Stop ends whatever is running when it arrives, even a timer
+	// started in another tab or on another device since the last refresh.
 	const shown = shownTimer.value;
 	// Held through the refusal check too, so Stop can't be sent again meanwhile.
 	pending.value = true;
 	try {
 		const result = await run(() => $fetch<IActionResult<null>>("/api/flow/stop", {
 			method: "POST",
-			body: { expectedStartTime: shown?.StartTime ?? null },
 		}), { errorTitle: "Couldn't stop timer" });
 
 		if (result == null) return;
 
 		if (!result.Success) {
-			await reportRefusal(shown, "Couldn't stop timer", result.Message);
+			await reportRefusal(shown, "Couldn't stop timer", result.Message, "none");
 			return;
 		}
 

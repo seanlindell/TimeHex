@@ -65,6 +65,30 @@ describe("useTimerRefusal", () => {
 		expect(timer.shown.value?.Id).toBe(1);
 		expect(notifyError).toHaveBeenLastCalledWith("Could not split flow", "Couldn't split timer");
 	});
+
+	it("says the timer changed when a guarded action's timer was replaced", async () => {
+		vi.stubGlobal("$fetch", vi.fn(async () => flow(2, 200)));
+		const timer = useTimerReads();
+		timer.adopt(flow(1, 100), timer.begin());
+
+		await useTimerRefusal(timer)({ Id: 1, StartTime: 100 }, "Couldn't split timer", "Could not split flow");
+
+		expect(notifyError).toHaveBeenLastCalledWith(expect.stringContaining("The timer changed in another tab"), "Couldn't split timer");
+		expect(timer.shown.value?.Id).toBe(2);
+	});
+
+	// Start, Switch and Stop send no guard: the server acted on (or refused)
+	// whatever was running, so a different timer is not the reason.
+	it("shows the server's reason for an unguarded action even when the timer changed", async () => {
+		vi.stubGlobal("$fetch", vi.fn(async () => flow(2, 200)));
+		const timer = useTimerReads();
+		timer.adopt(flow(1, 100), timer.begin());
+
+		await useTimerRefusal(timer)({ Id: 1, StartTime: 100 }, "Couldn't switch timer", "One of the tags no longer exists", "none");
+
+		expect(notifyError).toHaveBeenLastCalledWith("One of the tags no longer exists", "Couldn't switch timer");
+		expect(timer.shown.value?.Id, "the header still catches up").toBe(2);
+	});
 });
 
 describe("useDroppedTags", () => {

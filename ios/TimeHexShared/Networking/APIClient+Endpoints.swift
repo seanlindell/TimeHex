@@ -36,17 +36,12 @@ extension APIClient {
     /// first**, moves its tags onto that entry, and restarts the same row in the
     /// new bucket — so this is both "start" and "switch to another bucket".
     /// Contrast `replaceFlow`, which discards the elapsed time.
-    ///
-    /// `expecting` is the timer the user saw (`FlowExpectation`): a switch then
-    /// banks only that one, and a start is refused once one runs elsewhere.
-    /// Nil keeps the old meaning, whatever is running.
     @discardableResult
     func startFlow(
         bucketId: Int,
         description: String? = nil,
         tagIds: [Int] = [],
-        startTime: Date? = nil,
-        expecting: FlowExpectation? = nil
+        startTime: Date? = nil
     ) async throws -> ActionResult<NoResponseObject> {
         try await post(
             "flow/new",
@@ -54,8 +49,7 @@ extension APIClient {
                 timeBucketId: bucketId,
                 description: description,
                 startTime: startTime.map(Epoch.seconds(from:)),
-                newTags: tagIds,
-                expectedStartTime: expecting
+                newTags: tagIds
             )
         )
     }
@@ -94,9 +88,10 @@ extension APIClient {
 
     /// Closes the running flow as an entry and starts nothing in its place.
     ///
-    /// `expectedStartTime` is the start of the timer the user meant to stop
+    /// `expectedStartTime` is the start of the timer the caller means to stop
     /// (`CurrentFlow.startSeconds`). With it the server refuses once a timer
-    /// with a different start is running; without it, it stops whatever runs.
+    /// with a different start is running; without it, it stops whatever runs,
+    /// which is what the app's Stop does.
     @discardableResult
     func stopFlow(expectedStartTime: Int? = nil) async throws -> ActionResult<NoResponseObject> {
         guard let expectedStartTime else {
@@ -311,34 +306,8 @@ private struct FlowRequest: Encodable {
     let description: String?
     let startTime: Int?
     let newTags: [Int]
-    /// `flow/new` only; nil (omitted) for `flow/replace`.
-    var expectedStartTime: FlowExpectation?
     /// `flow/replace` only; nil (omitted) for `flow/new`.
     var expectedFlowId: Int?
-}
-
-/// The timer a `flow/new` is meant for, sent as `expectedStartTime`: the start
-/// of the one the user saw, or `null` when they saw nothing running. The
-/// server refuses the request once that is no longer true.
-nonisolated enum FlowExpectation: Encodable, Equatable, Sendable {
-    case nothingRunning
-    case startedAt(Int)
-
-    init(_ flow: CurrentFlow) {
-        if flow.isRunning, let start = flow.startSeconds {
-            self = .startedAt(start)
-        } else {
-            self = .nothingRunning
-        }
-    }
-
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .nothingRunning: try container.encodeNil()
-        case let .startedAt(start): try container.encode(start)
-        }
-    }
 }
 
 private struct StopFlowRequest: Encodable {

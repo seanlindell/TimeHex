@@ -11,14 +11,15 @@ import SwiftUI
 /// only one sheet can be up at a time, and separate flags let two of them be
 /// "true" at once, which silently drops the second.
 enum TrackSheet: Identifiable {
-    // The flow-bound cases carry the flow as it was drawn when the user tapped,
-    // so what they choose is sent for that timer, never for one a refresh has
-    // brought in meanwhile.
+    // Adjust, Split and the tag picker carry the flow as it was drawn when the
+    // user tapped, so what they choose is sent for that timer, never for one a
+    // refresh has brought in meanwhile. Start and Switch act on whatever is
+    // running, so they carry nothing.
 
     /// Pick a bucket and start tracking in it.
-    case startFlow(CurrentFlow)
+    case startFlow
     /// Pick a bucket to move to — banks the running flow as an entry first.
-    case switchFlow(CurrentFlow)
+    case switchFlow
     /// Rewrite the running flow in place, keeping its elapsed time.
     case adjustFlow(CurrentFlow)
     case splitFlow(CurrentFlow)
@@ -45,13 +46,13 @@ extension TrackView {
     @ViewBuilder
     func sheetContent(for sheet: TrackSheet) -> some View {
         switch sheet {
-        case let .startFlow(shown):
+        case .startFlow:
             // Both go through `flow/new`: with nothing running it starts a
             // flow, and with one running the server banks it as an entry first.
-            bucketPicker(title: "Start tracking", shown: shown)
+            bucketPicker(title: "Start tracking")
 
-        case let .switchFlow(shown):
-            bucketPicker(title: "Switch bucket", shown: shown)
+        case .switchFlow:
+            bucketPicker(title: "Switch bucket")
 
         case let .adjustFlow(shown):
             adjustFlowSheet(shown)
@@ -75,14 +76,14 @@ extension TrackView {
         }
     }
 
-    private func bucketPicker(title: String, shown: CurrentFlow) -> some View {
+    private func bucketPicker(title: String) -> some View {
         BucketPickerSheet(
             title: title,
             buckets: store.orderedBuckets,
-            selectedId: shown.timeBucketId,
+            selectedId: store.flow.timeBucketId,
             manageStore: bucketStore,
             onSelect: { bucketId in
-                Task { await store.startFlow(bucketId: bucketId, expecting: FlowExpectation(shown)) }
+                Task { await store.startFlow(bucketId: bucketId) }
             }
         )
     }

@@ -123,14 +123,12 @@ struct TrackView: View {
             timeZone: timeZone,
             quickStartBuckets: Array(store.orderedBuckets.prefix(4)),
             canEdit: canEdit,
-            onStart: { sheet = .startFlow(shown) },
-            onQuickStart: { bucketId in
-                Task { await store.startFlow(bucketId: bucketId, expecting: FlowExpectation(shown)) }
-            },
-            onSwitch: { sheet = .switchFlow(shown) },
+            onStart: { sheet = .startFlow },
+            onQuickStart: { bucketId in Task { await store.startFlow(bucketId: bucketId) } },
+            onSwitch: { sheet = .switchFlow },
             onAdjust: { sheet = .adjustFlow(shown) },
             onSplit: { sheet = .splitFlow(shown) },
-            onStop: { Task { await store.stopFlow(observed: shown) } },
+            onStop: { Task { await store.stopFlow() } },
             onEditTags: { sheet = .flowTags(shown) }
         )
     }

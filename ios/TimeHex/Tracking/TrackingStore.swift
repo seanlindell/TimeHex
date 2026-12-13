@@ -165,15 +165,14 @@ final class TrackingStore {
     // MARK: - Flow actions
 
     /// Starts tracking in `bucketId`. A running flow is closed into an entry
-    /// first, so this doubles as "switch". `expecting` is the timer the user
-    /// saw when they chose (see `FlowExpectation`).
-    func startFlow(bucketId: Int, description: String = "", tagIds: [Int] = [], expecting: FlowExpectation? = nil) async {
+    /// first, so this doubles as "switch". No guard: whatever is running when
+    /// the request lands is banked, even a timer switched on another device.
+    func startFlow(bucketId: Int, description: String = "", tagIds: [Int] = []) async {
         let started = await run(fallback: "Couldn't start the timer.") {
             try await self.client.startFlow(
                 bucketId: bucketId,
                 description: description,
-                tagIds: tagIds,
-                expecting: expecting
+                tagIds: tagIds
             ).outcome
         }
 
@@ -182,12 +181,11 @@ final class TrackingStore {
         }
     }
 
-    /// Closes the flow Stop was tapped on (`observed`; the one on screen when
-    /// nil). A timer started elsewhere since is refused, not stopped.
-    func stopFlow(observed: CurrentFlow? = nil) async {
-        let expectedStartTime = (observed ?? flow).startSeconds
+    /// Closes whatever flow is running into an entry, even one started on
+    /// another device since the screen last refreshed.
+    func stopFlow() async {
         await run(fallback: "Couldn't stop the timer.") {
-            try await self.client.stopFlow(expectedStartTime: expectedStartTime).outcome
+            try await self.client.stopFlow().outcome
         }
     }
 
