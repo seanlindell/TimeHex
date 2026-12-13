@@ -9,7 +9,7 @@
 			<p v-if="data.Goals.length === 0" class="text-sm">No goals today. Track whichever bucket you like.</p>
 			<p v-else-if="!data.Suggestions.some(item => item.Gain > 0)" class="text-sm">No bucket increases today's completion in this window.</p>
 			<p v-if="data.EndsAtMidnight" class="text-sm">This estimate stops at midnight.</p>
-			<ol class="space-y-3">
+			<ol class="space-y-3" aria-label="Suggested buckets">
 				<li v-for="item in data.Suggestions.slice(0, 5)" :key="item.BucketId">
 					<div class="flex justify-between gap-2">
 						<span><strong>{{ item.Code }}</strong> {{ item.Name }}<span v-if="item.IsRunning"> · running</span></span>

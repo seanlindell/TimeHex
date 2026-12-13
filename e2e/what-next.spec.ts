@@ -14,8 +14,10 @@ test("adds the What next widget and shows ranked bucket estimates @mobile", asyn
 	await expect(page.getByRole("heading", { name: "What next", exact: true })).toBeVisible();
 	await expect(page.getByRole("button", { name: "Refresh suggestions" })).toBeVisible();
 	await expect(page.getByText("Next 30 minutes · percentage points")).toBeVisible();
+	// Scoped to the widget: other widgets can show the same buckets.
+	const suggested = page.getByRole("list", { name: "Suggested buckets" });
 	for (const bucket of suggestions.Suggestions.slice(0, 5)) {
-		await expect(page.getByText(bucket.Name, { exact: false })).toBeVisible();
+		await expect(suggested.getByText(bucket.Name, { exact: false })).toBeVisible();
 	}
 	// Midnight can leave a positive estimate shorter than half a minute.
 	// Exercise the real API shape with only its window clipped for display.
