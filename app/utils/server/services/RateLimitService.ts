@@ -1,4 +1,5 @@
 import { logServerError } from "~~/shared/server/errorLog";
+import { normalizeEmail } from "~~/shared/utils/email";
 import { RateLimiterPostgres } from "rate-limiter-flexible";
 import { db } from "~~/shared/db";
 import type {
@@ -95,12 +96,15 @@ const LIMITS: Record<
 };
 
 /**
- * The key an email-keyed limit counts under: the endpoints trim and lowercase
- * the submitted address, so the account's stored one is normalized the same
- * way before it is looked up.
+ * The email keys a rate-limit record for `email` could have been stored under:
+ * the current canonical key (`normalizeEmail`, ASCII case-folded) plus the
+ * historical `trim().toLowerCase()` key written before #284 when the two
+ * differ (e.g. uppercase non-ASCII such as `JOSÉ@example.com`).
  */
-function emailKey(email: string): string {
-    return email.trim().toLowerCase();
+function accountEmailKeys(email: string): string[] {
+    const canonical = normalizeEmail(email);
+    const historical = email.trim().toLowerCase();
+    return historical !== canonical ? [canonical, historical] : [canonical];
 }
 
 const TABLE_NAME = "rate_limits";
@@ -187,24 +191,29 @@ export class RateLimitService implements IRateLimitService {
     async deleteAccountViolations(userId: number, email: string): Promise<void> {
         await this.rateLimitViolationRepository.deleteViolationsByKeys([
             { keyType: "user", key: String(userId) },
-            { keyType: "email", key: emailKey(email) },
+            ...accountEmailKeys(email).map((key) => ({ keyType: "email" as const, key })),
         ]);
     }
 
     async clearAccountLimits(userId: number, email: string): Promise<void> {
-        const keys: Record<RateLimitKeyType, string | null> = { user: String(userId), email: emailKey(email), ip: null };
+        const keys: Record<RateLimitKeyType, string[]> = {
+            user: [String(userId)],
+            email: accountEmailKeys(email),
+            ip: [],
+        };
 
-        await Promise.all((Object.keys(LIMITS) as RateLimitAction[]).map(async (action) => {
-            const key = keys[LIMITS[action].keyType];
+        await Promise.all((Object.keys(LIMITS) as RateLimitAction[]).flatMap((action) => {
             // A per-email-and-address counter is stored under a digest that
             // includes the source address, which the account does not
             // record; it holds only a number and expires within the hour.
-            if (key === null || LIMITS[action].perSourceIp) return;
-            try {
-                await this.limiters[action].delete(storeKey(action, key, undefined));
-            } catch (error) {
-                logServerError(`RateLimitService: failed to clear the '${action}' counter of a deleted account`, error);
-            }
+            if (LIMITS[action].perSourceIp) return [];
+            return keys[LIMITS[action].keyType].map(async (key) => {
+                try {
+                    await this.limiters[action].delete(storeKey(action, key, undefined));
+                } catch (error) {
+                    logServerError(`RateLimitService: failed to clear the '${action}' counter of a deleted account`, error);
+                }
+            });
         }));
     }
 

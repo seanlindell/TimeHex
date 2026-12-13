@@ -10,6 +10,7 @@ import type {
     AppleWebOAuthConfig,
     AppleWebTokenPayload,
 } from "./interfaces/IAppleAuthService";
+import { normalizeEmail } from "~~/shared/utils/email";
 
 const APPLE_ISSUER = "https://appleid.apple.com";
 const APPLE_TOKEN_URL = "https://appleid.apple.com/auth/token";
@@ -63,9 +64,10 @@ export class AppleAuthService implements IAppleAuthService {
                 }
             }
 
+            const normalizedEmail = typeof payload.email === "string" ? normalizeEmail(payload.email) : "";
             return {
                 AppleUserId: payload.sub,
-                Email: typeof payload.email === "string" ? payload.email : null,
+                Email: normalizedEmail.length > 0 ? normalizedEmail : null,
                 // Apple encodes these as booleans in newer tokens and as the strings "true"/"false" in older ones.
                 EmailVerified: payload.email_verified === true || payload.email_verified === "true",
                 IsPrivateEmail: payload.is_private_email === true || payload.is_private_email === "true",
@@ -336,13 +338,14 @@ export class AppleAuthService implements IAppleAuthService {
                 ? payload.sessionKey
                 : null;
 
+            const normalizedEmail = typeof payload.email === "string" ? normalizeEmail(payload.email) : "";
             return {
                 UserId: userId,
                 State: payload.state,
                 SessionKey: sessionKey,
                 Identity: {
                     AppleUserId: payload.appleUserId,
-                    Email: typeof payload.email === "string" ? payload.email : null,
+                    Email: normalizedEmail.length > 0 ? normalizedEmail : null,
                     EmailVerified: payload.emailVerified === true,
                     IsPrivateEmail: payload.isPrivateEmail === true,
                 },

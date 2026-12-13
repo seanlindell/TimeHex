@@ -37,6 +37,7 @@ import type { IBillingService } from "./interfaces/IBillingService";
 import type { IRateLimitService } from "./interfaces/IRateLimitService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
+import { normalizeEmail, sameEmail } from "~~/shared/utils/email";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 
 interface UserServiceDependencies {
@@ -146,8 +147,17 @@ export class UserService implements IUserService {
     }
 
     async getUserByEmail(email: string): Promise<User | null> {
-        const user = await this.userRepository.getUserByEmail(email);
+        const normalized = normalizeEmail(email);
+        if (normalized.length === 0) return null;
+        const user = await this.userRepository.getUserByEmail(normalized);
         return user == null ? null : this.toServiceModel(user);
+    }
+
+    async getUsersByEmail(email: string): Promise<User[]> {
+        const normalized = normalizeEmail(email);
+        if (normalized.length === 0) return [];
+        const matched = await this.userRepository.getUsersByEmail(normalized);
+        return matched.map((user) => this.toServiceModel(user));
     }
 
     async getUserById(userId: number): Promise<User | null> {
@@ -207,6 +217,8 @@ export class UserService implements IUserService {
 
         const userTimezoneId = timezone.id;
 
+        const normalizedEmail = normalizeEmail(input.email);
+
         // The user, their settings, and their default dashboard are dependent
         // writes — commit them together or not at all.
         return await this.transactionManager.run(async () => {
@@ -224,9 +236,16 @@ export class UserService implements IUserService {
                 }
             }
 
+            // Until the follow-up case-insensitive unique index exists, check
+            // for an existing legacy mixed-case/padded row before inserting a
+            // canonicalized duplicate.
+            if (await this.userRepository.getUserByEmail(normalizedEmail) != null) {
+                throw new UserIdentityConflictError();
+            }
+
             const userId = await this.userRepository.createUser({
                 username: input.username,
-                email: input.email,
+                email: normalizedEmail,
                 password: input.password ?? undefined,
                 google_id: input.googleId ?? undefined,
                 apple_id: input.appleId ?? undefined,
@@ -276,8 +295,9 @@ export class UserService implements IUserService {
         userId: number,
         identity: Pick<GoogleIdentity, "GoogleUserId" | "Email" | "EmailVerified">,
     ): Promise<ProviderLinkOutcome> {
-        const matchingUsers = identity.EmailVerified
-            ? await this.userRepository.getUsersByEmailOrGoogleId(identity.Email, identity.GoogleUserId)
+        const normalizedEmail = normalizeEmail(identity.Email);
+        const matchingUsers = identity.EmailVerified && normalizedEmail.length > 0
+            ? await this.userRepository.getUsersByEmailOrGoogleId(normalizedEmail, identity.GoogleUserId)
             : [await this.userRepository.getUserByGoogleId(identity.GoogleUserId)].filter((user) => user != null);
 
         if (matchingUsers.some((user) => user.id !== userId)) {
@@ -314,8 +334,9 @@ export class UserService implements IUserService {
     }
 
     async tryLinkAppleAccount(userId: number, identity: AppleIdentity): Promise<ProviderLinkOutcome> {
-        const matchingUsers = identity.EmailVerified && identity.Email != null
-            ? await this.userRepository.getUsersByEmailOrAppleId(identity.Email, identity.AppleUserId)
+        const normalizedEmail = normalizeEmail(identity.Email);
+        const matchingUsers = identity.EmailVerified && normalizedEmail.length > 0
+            ? await this.userRepository.getUsersByEmailOrAppleId(normalizedEmail, identity.AppleUserId)
             : [await this.userRepository.getUserByAppleId(identity.AppleUserId)].filter((user) => user != null);
 
         if (matchingUsers.some((user) => user.id !== userId)) {
@@ -345,8 +366,9 @@ export class UserService implements IUserService {
         timezone: string | undefined,
         signupsEnabledByConfig: boolean,
     ): Promise<GoogleLoginOutcome> {
+        const normalizedEmail = normalizeEmail(identity.Email);
         const existingUsers = await this.userRepository.getUsersByEmailOrGoogleId(
-            identity.Email,
+            normalizedEmail,
             identity.GoogleUserId,
         );
         const providerUser = existingUsers.find((user) => user.google_id === identity.GoogleUserId);
@@ -357,7 +379,15 @@ export class UserService implements IUserService {
             return this.loginOutcome(providerUser);
         }
 
-        const emailUser = existingUsers.find((user) => user.email === identity.Email);
+        const emailMatches = normalizedEmail.length > 0
+            ? existingUsers.filter((user) => sameEmail(user.email, normalizedEmail))
+            : [];
+        // If legacy rows collide by case/whitespace and none is linked yet,
+        // refuse to guess which account should receive the provider identity.
+        if (emailMatches.length > 1) {
+            return { Status: "identity_conflict" };
+        }
+        const emailUser = emailMatches[0];
         if (emailUser != null) {
             // Never merge an unverified provider email or replace a different
             // provider identity already linked to the local account.
@@ -395,7 +425,7 @@ export class UserService implements IUserService {
         try {
             userId = await this.createUser({
                 username: identity.Username,
-                email: identity.Email,
+                email: normalizedEmail,
                 googleId: identity.GoogleUserId,
                 emailVerified: identity.EmailVerified,
                 password: undefined,
@@ -412,7 +442,7 @@ export class UserService implements IUserService {
             // on this one. Resolve either race as a normal sign-in; anything
             // else keeps the error it hit, non-enumerating for a conflict.
             const racedUsers = await this.userRepository.getUsersByEmailOrGoogleId(
-                identity.Email,
+                normalizedEmail,
                 identity.GoogleUserId,
             );
             const racedProviderUser = racedUsers.find((user) => user.google_id === identity.GoogleUserId);
@@ -429,7 +459,7 @@ export class UserService implements IUserService {
             Status: "ok",
             UserId: userId,
             Username: identity.Username,
-            Email: identity.Email,
+            Email: normalizedEmail,
             EmailVerified: identity.EmailVerified,
         };
     }
@@ -440,12 +470,15 @@ export class UserService implements IUserService {
         timezone: unknown,
         signupsEnabledByConfig: boolean,
     ): Promise<AppleLoginOutcome> {
+        const rawNormalized = normalizeEmail(identity.Email);
+        const normalizedEmail = rawNormalized.length > 0 ? rawNormalized : null;
+
         // Match by Apple user id first, then by the Apple-verified email — the
         // same implicit email linking the Google flow does. Relay emails won't
         // match an existing account, so the Apple id is persisted on the first
         // email match to keep future logins working.
-        const existingUsers = identity.Email != null
-            ? await this.userRepository.getUsersByEmailOrAppleId(identity.Email, identity.AppleUserId)
+        const existingUsers = normalizedEmail != null
+            ? await this.userRepository.getUsersByEmailOrAppleId(normalizedEmail, identity.AppleUserId)
             : [await this.userRepository.getUserByAppleId(identity.AppleUserId)].filter((user) => user != null);
 
         const providerUser = existingUsers.find((user) => user.apple_id === identity.AppleUserId);
@@ -453,9 +486,13 @@ export class UserService implements IUserService {
             return this.loginOutcome(providerUser);
         }
 
-        const emailUser = identity.Email != null
-            ? existingUsers.find((user) => user.email === identity.Email)
-            : undefined;
+        const emailMatches = normalizedEmail != null
+            ? existingUsers.filter((user) => sameEmail(user.email, normalizedEmail))
+            : [];
+        if (emailMatches.length > 1) {
+            return { Status: "identity_conflict" };
+        }
+        const emailUser = emailMatches[0];
         if (emailUser != null) {
             if (!identity.EmailVerified || emailUser.apple_id != null) {
                 return { Status: "identity_conflict" };
@@ -482,7 +519,7 @@ export class UserService implements IUserService {
                 : { Status: "identity_conflict" };
         }
 
-        if (identity.Email == null) {
+        if (normalizedEmail == null) {
             // Apple omits the email claim in rare cases (e.g. a stale
             // authorization); without it there is no account to create.
             return { Status: "email_missing" };
@@ -491,13 +528,13 @@ export class UserService implements IUserService {
         // Apple only sends the name on first authorization; fall back to the
         // email's local part (which for relay addresses is an opaque handle).
         const providedName = fullName?.trim() ?? "";
-        const username = providedName.length > 0 ? providedName : identity.Email.split("@")[0]!;
+        const username = providedName.length > 0 ? providedName : normalizedEmail.split("@")[0]!;
 
         let userId: number;
         try {
             userId = await this.createUser({
                 username: username,
-                email: identity.Email,
+                email: normalizedEmail,
                 appleId: identity.AppleUserId,
                 emailVerified: identity.EmailVerified,
                 password: undefined,
@@ -510,7 +547,7 @@ export class UserService implements IUserService {
 
             // The same two races as the Google flow above.
             const racedUsers = await this.userRepository.getUsersByEmailOrAppleId(
-                identity.Email,
+                normalizedEmail,
                 identity.AppleUserId,
             );
             const racedProviderUser = racedUsers.find((user) => user.apple_id === identity.AppleUserId);
@@ -527,7 +564,7 @@ export class UserService implements IUserService {
             Status: "ok",
             UserId: userId,
             Username: username,
-            Email: identity.Email,
+            Email: normalizedEmail,
             EmailVerified: identity.EmailVerified,
         };
     }

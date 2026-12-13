@@ -1,7 +1,9 @@
 import { logServerError } from "~~/shared/server/errorLog";
+import { UserIdentityConflictError } from "~/utils/server/repositories/interfaces/IUserRepository";
 import { SignupsClosedError } from "~/utils/server/services/interfaces/IUserService";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
+import { emailError, normalizeEmail } from "~~/shared/utils/email";
 
 // Account creation for both clients.
 //
@@ -22,7 +24,7 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Not accepting signups right now.", null);
 	}
 
-	const { username, email, password, retypePassword, timezone, turnstileToken, deviceName } = await readBody(event); // invitationCode
+	const { username, email, password, retypePassword, timezone, turnstileToken, deviceName } = (await readBody(event)) ?? {}; // invitationCode
 
 	if (!username || !email || !password) {
 		return new ActionResult<null>(false, "Username, email, and password are required", null);
@@ -51,6 +53,16 @@ export default defineEventHandler(async (event) => {
 	// 	return new ActionResult<null>(false, "Invalid invitation code", null);
 	// }
 
+	if (typeof username !== "string" || typeof password !== "string") {
+		return new ActionResult<null>(false, "Username, email, and password are required", null);
+	}
+
+	const emailValidationError = emailError(email);
+	if (emailValidationError != null) {
+		return new ActionResult<null>(false, emailValidationError, null);
+	}
+	const normalizedEmail = normalizeEmail(email);
+
 	if (password !== retypePassword) {
 		return new ActionResult<null>(false, "Passwords do not match", null);
 	}
@@ -59,7 +71,7 @@ export default defineEventHandler(async (event) => {
 
 	// users.email is unique, so without this check a duplicate signup surfaces
 	// as a 500 from the insert rather than something a client can show.
-	const existingUser = await userService.getUserByEmail(email);
+	const existingUser = await userService.getUserByEmail(normalizedEmail);
 
 	if (existingUser != null) {
 		return new ActionResult<null>(false, "Email already in use", null);
@@ -69,7 +81,7 @@ export default defineEventHandler(async (event) => {
 	try {
 		userId = await userService.createUser({
 			username: username,
-			email: email,
+			email: normalizedEmail,
 			password: await hashPassword(password),
 			timezone: timezone,
 			googleId: undefined,
@@ -79,6 +91,10 @@ export default defineEventHandler(async (event) => {
 		// Another request took the first account while this one was hashing.
 		if (error instanceof SignupsClosedError) {
 			return new ActionResult<null>(false, error.message, null);
+		}
+		// Another concurrent signup claimed this address while this one was hashing.
+		if (error instanceof UserIdentityConflictError) {
+			return new ActionResult<null>(false, "Email already in use", null);
 		}
 
 		throw error;
@@ -90,7 +106,7 @@ export default defineEventHandler(async (event) => {
 	// stays unverified, which only costs the user password reset.
 	if (isEmailDeliveryConfigured()) {
 		const emailService = resolve(event, "emailService");
-		const verificationSent = await emailService.sendVerificationEmail(userId, email).catch((error) => {
+		const verificationSent = await emailService.sendVerificationEmail(userId, normalizedEmail).catch((error) => {
 			logServerError("Could not send signup verification email", error, event);
 			return false;
 		});
@@ -119,7 +135,7 @@ export default defineEventHandler(async (event) => {
 		user: {
 			id: userId,
 			username: username,
-			email: email,
+			email: normalizedEmail,
 			emailVerified: false,
 		},
 		secure: {

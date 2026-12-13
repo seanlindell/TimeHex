@@ -97,6 +97,17 @@ describe("PasswordResetService", () => {
 			expect(tokenRepository.activateByToken).toHaveBeenCalledWith("fixed-token-0000-0000-0000-000000000000");
 		});
 
+		it("normalizes the lookup and recipient email and tolerates legacy case canonicalization", async () => {
+			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser({ email: " Sean@Example.com " }));
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email: "sean@example.com" }));
+
+			const result = await service.sendPasswordResetEmail("  SEAN@EXAMPLE.COM ");
+
+			expect(result).toBe(true);
+			expect(userRepository.getUserByEmail).toHaveBeenCalledWith("sean@example.com");
+			expect(sendMock).toHaveBeenCalledWith(expect.objectContaining({ to: ["sean@example.com"] }));
+		});
+
 		it("aborts without inserting or sending when the account email changed before the lock was acquired", async () => {
 			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser({ email: "old@example.com" }));
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email: "new@example.com", email_verified: false }));
@@ -167,6 +178,27 @@ describe("PasswordResetService", () => {
 			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(false);
 			expect(tokenRepository.createToken).not.toHaveBeenCalled();
 			expect(sendMock).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("sendPasswordResetEmailForUser", () => {
+		it("targets the user by id without performing an email lookup", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ id: 9, email: " Sean@Example.com " }));
+
+			expect(await service.sendPasswordResetEmailForUser(9)).toBe(true);
+			expect(userRepository.getUserByEmail).not.toHaveBeenCalled();
+			expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(9);
+			expect(tokenRepository.createToken).toHaveBeenCalledWith(expect.objectContaining({ user_id: 9 }));
+			expect(sendMock).toHaveBeenCalledWith(expect.objectContaining({ to: ["sean@example.com"] }));
+		});
+
+		it("returns false when the account does not exist or is not verified", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
+			expect(await service.sendPasswordResetEmailForUser(9)).toBe(false);
+
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ id: 9, email_verified: false }));
+			expect(await service.sendPasswordResetEmailForUser(9)).toBe(false);
+			expect(tokenRepository.createToken).not.toHaveBeenCalled();
 		});
 	});
 

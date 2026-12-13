@@ -1,5 +1,6 @@
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
+import { normalizeEmail } from "~~/shared/utils/email";
 
 // Device-token login for native clients (iOS): verifies email + password the
 // same way as login.post.ts, but instead of opening a session it mints a
@@ -7,9 +8,10 @@ import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 // stores the key (e.g. in the Keychain) and sends it as the Authorization
 // header; users can revoke it from the API-keys section in settings.
 export default defineEventHandler(async (event) => {
-	const { email, password, deviceName } = await readBody(event);
+	const { email, password, deviceName } = (await readBody(event)) ?? {};
+	const normalizedEmail = normalizeEmail(email);
 
-	if (!email || !password || !deviceName) {
+	if (typeof email !== "string" || typeof password !== "string" || normalizedEmail.length === 0 || !password || !deviceName) {
 		return new ActionResult<null>(false, "Email, password, and deviceName are required", null);
 	}
 
@@ -27,19 +29,18 @@ export default defineEventHandler(async (event) => {
 	// Per email and address first, so a stranger spending this email's budget
 	// from their own address leaves the owner's intact (#286, SEC-13); the
 	// looser per-email backstop still bounds guessing spread across addresses.
-	const emailKey = String(email).trim().toLowerCase();
-	const emailIpLimit = await rateLimitService.consume("deviceTokenEmailIp", emailKey, ip);
+	const emailIpLimit = await rateLimitService.consume("deviceTokenEmailIp", normalizedEmail, ip);
 	if (!emailIpLimit.Allowed) {
 		return new ActionResult<null>(false, "Rate limit exceeded (deviceTokenEmailIp)", null);
 	}
 
-	const emailLimit = await rateLimitService.consume("deviceTokenEmail", emailKey, ip);
+	const emailLimit = await rateLimitService.consume("deviceTokenEmail", normalizedEmail, ip);
 	if (!emailLimit.Allowed) {
 		return new ActionResult<null>(false, "Rate limit exceeded (deviceTokenEmail)", null);
 	}
 
 	const userService = resolve(event, "userService");
-	const user = await userService.getUserByEmail(email);
+	const user = await userService.getUserByEmail(normalizedEmail);
 
 	// The same password check runs whether or not the account exists, so the
 	// response time does not tell the two apart (#286, SEC-8).

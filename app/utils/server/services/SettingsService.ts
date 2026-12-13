@@ -19,6 +19,7 @@ import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 import { isDayCompletionStyle } from "~~/shared/utils/dayCompletionStyle";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 import { isForgottenTimerHours } from "~~/shared/utils/forgottenTimer";
+import { emailError, normalizeEmail, sameEmail } from "~~/shared/utils/email";
 import { sameTimezone } from "~~/shared/utils/timezoneNames";
 
 /**
@@ -157,13 +158,13 @@ export class SettingsService implements ISettingsService {
         }
 
         const suppliedEmail = input.email;
-        if ((!partial || suppliedEmail !== undefined) && typeof suppliedEmail !== "string") {
+        if (!partial && suppliedEmail === undefined) {
             return refused("Email is required");
         }
-        const email = suppliedEmail?.trim();
-        if (email !== undefined && ([...email].length > 255 || email.includes("\0"))) {
-            return refused("Email must contain at most 255 characters");
+        if (suppliedEmail !== undefined && typeof suppliedEmail !== "string") {
+            return refused(suppliedEmail === null ? "Email is required" : "Enter a valid email address");
         }
+        const email = suppliedEmail !== undefined ? normalizeEmail(suppliedEmail) : undefined;
 
         const dayCompletionStyle = input.dayCompletionStyle;
         if (dayCompletionStyle !== undefined && !isDayCompletionStyle(dayCompletionStyle)) {
@@ -183,16 +184,22 @@ export class SettingsService implements ISettingsService {
             return { Success: false, Message: "Account not found", MarkEmailVerified: false };
         }
 
-        // Trimmed on both sides: signup once stored addresses as typed, so a
-        // stored value with surrounding spaces is still the same address.
-        // Blank may not replace an address, but an account an earlier release
-        // let save a blank one keeps saving its other settings.
-        if (email === "" && account.email.trim().length !== 0) {
+        // Normalized on both sides: signup once stored addresses as typed, so a
+        // stored value differing only in surrounding spaces or letter case is
+        // still the same mailbox (ACC-9, #284). Blank may not replace an
+        // address, but an account an earlier release let save a blank or
+        // unvalidated one keeps saving its other settings when unchanged.
+        const storedEmail = normalizeEmail(account.email);
+        if (email === "" && storedEmail.length !== 0) {
             return { Success: false, Message: "Email is required", MarkEmailVerified: false };
         }
 
-        const emailChanging = email !== undefined && account.email.trim() !== email;
+        const emailChanging = email !== undefined && storedEmail !== email;
         if (emailChanging) {
+            const validationError = emailError(suppliedEmail);
+            if (validationError != null) {
+                return refused(validationError);
+            }
             if ((await this.userRepository.getOtherUserByEmail(email, currentUser.id)).length > 0) {
                 return refused("Email already in use");
             }
@@ -200,6 +207,15 @@ export class SettingsService implements ISettingsService {
             if (refusal != null) {
                 return { Success: false, Message: refusal, MarkEmailVerified: false };
             }
+        }
+
+        // A legacy row stored with mixed case or surrounding spaces is
+        // canonicalized on save without touching verification — unless another
+        // legacy row already collides with it, in which case leave the stored
+        // spelling intact so saving other settings still succeeds.
+        let canonicalizeLegacyEmail = false;
+        if (!emailChanging && email !== undefined && account.email !== email) {
+            canonicalizeLegacyEmail = (await this.userRepository.getOtherUserByEmail(email, currentUser.id)).length === 0;
         }
 
         // The profile is written only while the account is still what the
@@ -261,14 +277,15 @@ export class SettingsService implements ISettingsService {
         // verification are written only on a real change: writing back
         // the flag this save read could restore a verification an email
         // change away and back cleared meanwhile. A stored address that
-        // differs only by surrounding spaces is saved trimmed, its
+        // differs only by surrounding spaces or letter case is saved
+        // canonicalized when no other legacy row collides, its
         // verification untouched, so the session and the row agree.
         const fields: Partial<Pick<RepositoryUser, "username" | "email" | "email_verified">> = {};
         if (username !== undefined && username !== locked.username) fields.username = username;
         if (emailChanging) {
             fields.email = email;
             fields.email_verified = false;
-        } else if (email !== undefined && locked.email !== email) {
+        } else if (canonicalizeLegacyEmail && email !== undefined && locked.email !== email) {
             fields.email = email;
         }
 
@@ -316,7 +333,7 @@ export class SettingsService implements ISettingsService {
     async isEmailChange(userId: number, email: unknown): Promise<boolean> {
         if (typeof email !== "string") return false;
         const account = await this.userRepository.getUserById(userId);
-        return account != null && account.email.trim() !== email.trim();
+        return account != null && !sameEmail(account.email, email);
     }
 
     async getUserTimezone(userId: number): Promise<UserTimezoneView | null> {

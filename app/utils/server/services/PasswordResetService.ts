@@ -4,6 +4,8 @@ import type { IPasswordResetService, PasswordResetResult } from "./interfaces/IP
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
+import type { User as RepositoryUser } from "~~/shared/types/repository/User";
+import { normalizeEmail, sameEmail } from "~~/shared/utils/email";
 
 interface PasswordResetServiceDependencies {
   passwordResetTokenRepository: IPasswordResetTokenRepository;
@@ -49,10 +51,26 @@ export class PasswordResetService implements IPasswordResetService {
         const resend = this.createResendClient();
         if (resend == null) return false;
 
-        const initial = await this.userRepository.getUserByEmail(email);
-        if (initial == null) return false;
-        if (!initial.email_verified) return false;
+        const normalized = normalizeEmail(email);
+        if (normalized.length === 0) return false;
 
+        const initial = await this.userRepository.getUserByEmail(normalized);
+        if (initial == null || !initial.email_verified) return false;
+
+        return await this.issueAndSendPasswordReset(resend, initial);
+    }
+
+    async sendPasswordResetEmailForUser(userId: number): Promise<boolean> {
+        const resend = this.createResendClient();
+        if (resend == null) return false;
+
+        const initial = await this.userRepository.getUserById(userId);
+        if (initial == null || !initial.email_verified) return false;
+
+        return await this.issueAndSendPasswordReset(resend, initial);
+    }
+
+    private async issueAndSendPasswordReset(resend: Resend, initial: RepositoryUser): Promise<boolean> {
         const appDomain = this.getAppDomain();
         const token = crypto.randomUUID();
 
@@ -65,7 +83,7 @@ export class PasswordResetService implements IPasswordResetService {
         const recipientEmail = await this.transactionManager.run(async () => {
             await this.userRepository.lockUserAuthTokens(initial.id);
             const current = await this.userRepository.getUserById(initial.id);
-            if (current == null || current.email !== initial.email || !current.email_verified) {
+            if (current == null || !sameEmail(current.email, initial.email) || !current.email_verified) {
                 return null;
             }
             await this.passwordResetTokenRepository.createToken({
@@ -74,7 +92,7 @@ export class PasswordResetService implements IPasswordResetService {
                 expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 1,
                 active: false,
             });
-            return current.email;
+            return normalizeEmail(current.email);
         });
 
         if (recipientEmail == null) return false;

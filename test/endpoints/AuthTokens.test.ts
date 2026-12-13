@@ -131,17 +131,17 @@ afterEach(() => {
 });
 
 describe("POST /api/email/startResetPassword reads the account, not the session cookie's copy (DAT-3, ACC-2)", () => {
-	let sendPasswordResetEmail: ReturnType<typeof vi.fn>;
+	let sendPasswordResetEmailForUser: ReturnType<typeof vi.fn>;
 	let getUserById: ReturnType<typeof vi.fn>;
 	let services: Record<string, unknown>;
 
 	beforeEach(() => {
-		sendPasswordResetEmail = vi.fn().mockResolvedValue(true);
+		sendPasswordResetEmailForUser = vi.fn().mockResolvedValue(true);
 		getUserById = vi.fn().mockResolvedValue({ Id: 7, Email: "new@example.com", EmailVerified: true });
 		services = {
 			userService: { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null }), getUserById },
 			rateLimitService: { consume: vi.fn().mockResolvedValue(allow) },
-			passwordResetService: { sendPasswordResetEmail },
+			passwordResetService: { sendPasswordResetEmailForUser },
 		};
 	});
 
@@ -151,16 +151,15 @@ describe("POST /api/email/startResetPassword reads the account, not the session 
 		const result = await startResetPassword(eventWith(services));
 
 		expect(result.Success).toBe(true);
-		expect(sendPasswordResetEmail).toHaveBeenCalledWith("new@example.com");
+		expect(sendPasswordResetEmailForUser).toHaveBeenCalledWith(7);
 	});
 
-	it("sends the reset email to the account's current address, not the one the session was sealed with", async () => {
+	it("binds the reset to the authenticated account ID rather than an email lookup", async () => {
 		requireUserSession.mockResolvedValue({ user: { id: 7, username: "sean", email: "old@example.com", emailVerified: true } });
 
 		await startResetPassword(eventWith(services));
 
-		expect(sendPasswordResetEmail).toHaveBeenCalledWith("new@example.com");
-		expect(sendPasswordResetEmail).not.toHaveBeenCalledWith("old@example.com");
+		expect(sendPasswordResetEmailForUser).toHaveBeenCalledWith(7);
 	});
 
 	it("refuses when the account's current address is not verified, whatever the cookie says", async () => {
@@ -170,7 +169,7 @@ describe("POST /api/email/startResetPassword reads the account, not the session 
 		const result = await startResetPassword(eventWith(services));
 
 		expect(result.Success).toBe(false);
-		expect(sendPasswordResetEmail).not.toHaveBeenCalled();
+		expect(sendPasswordResetEmailForUser).not.toHaveBeenCalled();
 	});
 });
 

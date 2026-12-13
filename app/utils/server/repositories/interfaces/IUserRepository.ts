@@ -82,12 +82,29 @@ export interface IUserRepository {
 
     getUserById(userId: number): Promise<User | null>;
 
+    /**
+     * Looks up an account by canonicalized email (trimmed and case-folded).
+     * While legacy rows may still collide by case or surrounding whitespace
+     * (before the follow-up case-insensitive unique index migration), this
+     * deterministically prefers a verified account first (`email_verified DESC`),
+     * then the earliest-created account (`id ASC`).
+     */
     getUserByEmail(email: string): Promise<User | null>;
 
+    /**
+     * Returns every account matching canonicalized email (trimmed and
+     * case-folded), ordered by `email_verified DESC, id ASC`. Used by
+     * administrative tooling that must refuse or explicitly disambiguate
+     * legacy case collisions rather than silently acting on one row.
+     */
+    getUsersByEmail(email: string): Promise<User[]>;
+
+    /** Matches by canonicalized email or exact Google id, ordered by `id ASC`. */
     getUsersByEmailOrGoogleId(email: string, googleId: string): Promise<User[]>;
 
     getUserByGoogleId(googleId: string): Promise<User | null>;
 
+    /** Matches by canonicalized email or exact Apple id, ordered by `id ASC`. */
     getUsersByEmailOrAppleId(email: string, appleId: string): Promise<User[]>;
 
     getUserByAppleId(appleId: string): Promise<User | null>;
@@ -100,6 +117,7 @@ export interface IUserRepository {
      */
     getAccountStateByUserId(userId: number): Promise<{ suspended_until: number | null } | null>;
 
+    /** Other accounts matching canonicalized email, ordered by `id ASC`. */
     getOtherUserByEmail(email: string, excludeUserId: number): Promise<User[]>;
 
     /**
@@ -139,8 +157,9 @@ export interface IUserRepository {
      * Mark the account's email verified, but only while it is still `email`
      * (the address a verification link was sent to). One conditional UPDATE,
      * so an email change committed in between makes it match no row. True
-     * when a row was updated. Surrounding whitespace is ignored on both sides,
-     * as a settings save ignores it when deciding whether the address changed.
+     * when a row was updated. Surrounding whitespace and letter case are
+     * ignored on both sides, as a settings save ignores them when deciding
+     * whether the address changed.
      */
     verifyEmailIfCurrent(userId: number, email: string): Promise<boolean>;
 

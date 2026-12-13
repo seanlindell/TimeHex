@@ -1,5 +1,6 @@
 import { logServerError } from "~~/shared/server/errorLog";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { emailError, normalizeEmail } from "~~/shared/utils/email";
 
 // User-facing copy lives in the ResponseObject; Message stays developer/debug
 // focused. Errors are deliberately generic so the response can't be used to
@@ -8,11 +9,19 @@ const RATE_LIMITED_MESSAGE = "Too many requests. Please wait a while before tryi
 
 export default defineEventHandler(async (event) => {
 
-    const { email, turnstileToken } = await readBody(event);
+    const { email, turnstileToken } = (await readBody(event)) ?? {};
 
-    if (!email) {
-        return new ActionResult<string>(false, "Email is required", "Please enter your email address.");
+    const emailValidationError = emailError(email);
+    if (emailValidationError != null) {
+        return new ActionResult<string>(
+            false,
+            emailValidationError,
+            emailValidationError === "Email is required"
+                ? "Please enter your email address."
+                : `${emailValidationError}.`,
+        );
     }
+    const normalizedEmail = normalizeEmail(email);
 
     // Not account-specific, so saying so leaks nothing: without an email
     // provider there is no reset flow to run at all.
@@ -51,13 +60,12 @@ export default defineEventHandler(async (event) => {
     // Per email and address, then a looser per-email backstop, so a stranger
     // spending one address's budget leaves the owner's own reset email
     // possible (#286, SEC-13).
-    const emailKey = String(email).trim().toLowerCase();
-    const emailIpLimit = await rateLimitService.consume("forgotPasswordEmailIp", emailKey, ip);
+    const emailIpLimit = await rateLimitService.consume("forgotPasswordEmailIp", normalizedEmail, ip);
     if (!emailIpLimit.Allowed) {
         return new ActionResult<string>(false, "Rate limit exceeded (forgotPasswordEmailIp)", RATE_LIMITED_MESSAGE);
     }
 
-    const emailLimit = await rateLimitService.consume("forgotPasswordEmail", emailKey, ip);
+    const emailLimit = await rateLimitService.consume("forgotPasswordEmail", normalizedEmail, ip);
     if (!emailLimit.Allowed) {
         return new ActionResult<string>(false, "Rate limit exceeded (forgotPasswordEmail)", RATE_LIMITED_MESSAGE);
     }
@@ -71,7 +79,7 @@ export default defineEventHandler(async (event) => {
     // Not awaited: the mail provider's round trip happens only for a real,
     // verified account, so waiting for it would tell the two apart by
     // response time (#286, SEC-8). The service logs its own failures.
-    void passwordResetService.sendPasswordResetEmail(email).catch((error: unknown) => {
+    void passwordResetService.sendPasswordResetEmail(normalizedEmail).catch((error: unknown) => {
         logServerError("forgotPassword: sending the reset email failed", error, event);
     });
 

@@ -147,8 +147,23 @@ async function main(): Promise<void> {
 		return;
 	}
 
-	const found = await userService.getUserByEmail(command.email);
-	if (found === null) throw new Error(`No account with the email "${command.email}" exists in this database.`);
+	const matches = await userService.getUsersByEmail(command.email);
+	if (matches.length === 0) throw new Error(`No account with the email "${command.email}" exists in this database.`);
+
+	let found: User;
+	if (matches.length === 1) {
+		found = matches[0]!;
+	} else {
+		const exact = matches.find((user) => user.Email === command.email);
+		if (exact === undefined) {
+			const accounts = matches.map((user) => `#${user.Id} <${user.Email}>`).join(", ");
+			throw new Error(
+				`More than one account matches "${command.email}" (${accounts}). `
+				+ "Re-run with the exact stored email address or resolve the duplicate accounts first.",
+			);
+		}
+		found = exact;
+	}
 
 	if (command.kind === "grant") {
 		const outcome = await billingService.grantComplimentary(found.Id, command.until, command.reason);

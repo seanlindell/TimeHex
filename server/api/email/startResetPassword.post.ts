@@ -35,7 +35,9 @@ export default defineEventHandler(async (event) => {
 
     const passwordResetService = resolve(event, "passwordResetService");
 
-    const sent = await passwordResetService.sendPasswordResetEmail(account.Email);
+    // Bound to the authenticated user ID so legacy case collisions cannot
+    // resolve to a different account through an email lookup.
+    const sent = await passwordResetService.sendPasswordResetEmailForUser(account.Id);
 
     return new ActionResult<string | null>(
         sent,

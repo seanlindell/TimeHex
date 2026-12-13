@@ -1,9 +1,11 @@
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { normalizeEmail } from "~~/shared/utils/email";
 
 export default defineEventHandler(async (event) => {
-	const { email, password, rememberMe } = await readBody(event);
+	const { email, password, rememberMe } = (await readBody(event)) ?? {};
+	const normalizedEmail = normalizeEmail(email);
 
-	if (!email || !password) {
+	if (typeof email !== "string" || typeof password !== "string" || normalizedEmail.length === 0 || !password) {
 		return new ActionResult<null>(false, "Email and password are required", null);
 	}
 
@@ -21,19 +23,18 @@ export default defineEventHandler(async (event) => {
 	// Per email and address first, so a stranger spending this email's budget
 	// from their own address leaves the owner's intact (#286, SEC-13); the
 	// looser per-email backstop still bounds guessing spread across addresses.
-	const emailKey = String(email).trim().toLowerCase();
-	const emailIpLimit = await rateLimitService.consume("loginEmailIp", emailKey, ip);
+	const emailIpLimit = await rateLimitService.consume("loginEmailIp", normalizedEmail, ip);
 	if (!emailIpLimit.Allowed) {
 		return new ActionResult<null>(false, "Rate limit exceeded (loginEmailIp)", null);
 	}
 
-	const emailLimit = await rateLimitService.consume("loginEmail", emailKey, ip);
+	const emailLimit = await rateLimitService.consume("loginEmail", normalizedEmail, ip);
 	if (!emailLimit.Allowed) {
 		return new ActionResult<null>(false, "Rate limit exceeded (loginEmail)", null);
 	}
 
 	const userService = resolve(event, "userService");
-	const user = await userService.getUserByEmail(email);
+	const user = await userService.getUserByEmail(normalizedEmail);
 
 	// The same password check runs whether or not the account exists, so the
 	// response time does not tell the two apart (#286, SEC-8).
