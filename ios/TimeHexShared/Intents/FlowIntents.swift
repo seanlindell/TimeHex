@@ -196,10 +196,21 @@ nonisolated enum FlowIntentSupport {
     /// Runs `body`, turning an `APIError` into the same sentence the app
     /// would show. Siri and Shortcuts read an intent's error aloud, and
     /// without this they read "TimeHex.APIError error 5".
-    static func speakable<Value>(_ body: () async throws -> Value) async throws -> Value {
+    ///
+    /// A 401 also takes down the cached snapshot and the Live Activity, as
+    /// the background poll's does: an intent tapped on a revoked device's
+    /// island would otherwise leave it ticking.
+    static func speakable<Value>(
+        store: TrackingSnapshotStore = TrackingSnapshotStore(),
+        _ body: () async throws -> Value
+    ) async throws -> Value {
+        let claim = store.claim()
         do {
             return try await body()
         } catch let error as APIError {
+            if error == .unauthorized {
+                await TrackingSync.credentialRejected(store: store, claim: claim)
+            }
             throw IntentFailure(message: error.userMessage)
         }
     }

@@ -142,6 +142,105 @@ struct SignInFeedbackTests {
     }
 }
 
+// MARK: - Review pass 1
+
+@Suite("Credentials: review follow-ups")
+@MainActor
+struct CredentialFollowUpTests {
+    @Test("a refused signup's gate check answered after a server change writes nothing")
+    func lateGateCheckAfterServerChange() async throws {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let checkStarted = DispatchSemaphore(value: 0)
+        let checkGate = DispatchSemaphore(value: 0)
+        let stubToken = ConcurrentStubURLProtocol.register { request in
+            switch (request.url?.host, request.httpMethod, request.url?.path) {
+            case ("stub.timehex.test", "POST", "/api/auth/signup"):
+                return (.stub(status: 200), Fixtures.data(Fixtures.signupDisabled))
+            case ("stub.timehex.test", "GET", "/api/auth/signup"):
+                checkStarted.signal()
+                _ = checkGate.wait(timeout: .now() + 10)
+                return (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityDisabled))
+            default:
+                return (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityEnabled))
+            }
+        }
+        defer { ConcurrentStubURLProtocol.unregister(stubToken) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ConcurrentStubURLProtocol.self]
+        configuration.httpAdditionalHeaders = [ConcurrentStubURLProtocol.tokenHeader: stubToken]
+        let session = try SessionStore(
+            tokenStore: InMemoryDeviceTokenStore(),
+            environment: .custom(#require(URL(string: "https://stub.timehex.test"))),
+            session: URLSession(configuration: configuration),
+            serverSelection: ServerSelection(defaults: defaults.suite)
+        )
+        session.restore()
+
+        let signup = Task {
+            await session.signUp(
+                username: "Example", email: "a@example.test",
+                password: "fixture-password", passwordConfirmation: "fixture-password"
+            )
+        }
+        #expect(await wait(for: checkStarted))
+        try await session.changeServer(to: .custom(#require(URL(string: "https://second.timehex.test"))))
+        checkGate.signal()
+        await signup.value
+
+        #expect(session.signupError == nil)
+        #expect(session.signupAvailability == .enabled)
+    }
+
+    @Test("an Apple signup clears the signup error left by an earlier attempt")
+    func appleSignupClearsStaleSignupError() async {
+        let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { request, _ in
+            request.stubPath == "/api/auth/signup"
+                ? (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityEnabled))
+                : (.stub(status: 200), Fixtures.data(Fixtures.deviceTokenBadCredentials))
+        })
+        session.reportAppleSignInFailure(ASAuthorizationError(.failed), isSignup: true)
+        #expect(session.signupError != nil)
+
+        await session.signUpWithApple(identityToken: "token", rawNonce: "nonce", fullName: nil)
+
+        #expect(session.signupError == nil)
+        #expect(session.signInError == "Invalid credentials")
+    }
+
+    @Test("an intent's 401 takes the cached snapshot down")
+    func intentUnauthorizedClears() async {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let store = TrackingSnapshotStore(defaults: defaults.suite, currentOwner: { "server#1" })
+        store.save(.preview)
+
+        await #expect(throws: IntentFailure.self) {
+            try await FlowIntentSupport.speakable(store: store) { () async throws -> Int in
+                throw APIError.unauthorized
+            }
+        }
+        #expect(store.load() == nil)
+    }
+
+    @Test("the widget's own 401 handling clears without asking for a reload, and only for its sign-in")
+    func widgetRejection() async {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let owner = SnapshotOwnershipTests.Owner("server#1")
+        let store = TrackingSnapshotStore(defaults: defaults.suite, currentOwner: { owner.current })
+        let claim = store.claim()
+        store.save(.preview)
+
+        owner.current = "server#2"
+        #expect(await TrackingSync.credentialRejected(store: store, claim: claim, fromWidgetTimeline: true) == false)
+
+        owner.current = "server#1"
+        #expect(await TrackingSync.credentialRejected(store: store, claim: claim, fromWidgetTimeline: true))
+        #expect(store.load() == nil)
+    }
+}
+
 // MARK: - Helpers
 
 /// Waits on a semaphore without blocking the cooperative pool.

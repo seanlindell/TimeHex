@@ -251,8 +251,7 @@ final class SessionStore {
         }
     }
 
-    /// The one path that turns a minted device token into a signed-in session.
-    /// Internal only for `SessionStore+Apple.swift`.
+    /// The one path from a minted device token to a session (internal for `+Apple`).
     func performSignIn(
         checkSignupAvailabilityOnFailure: Bool = false,
         _ request: @escaping () async throws -> ActionResult<NewApiKey>
@@ -261,7 +260,8 @@ final class SessionStore {
 
         isSigningIn = true
         signInError = nil
-        // Feedback from before this sign-in would open the session as an alert.
+        signupError = nil // the signup screen shows it first, hiding this attempt's
+        // Earlier verification feedback would open the session as an alert.
         verificationNotice = nil
         verificationError = nil
         defer { isSigningIn = false }
@@ -271,8 +271,7 @@ final class SessionStore {
         do {
             let result = try await request()
 
-            // Servers changed while this was in flight: the key came from the
-            // one being left, and stays on that account as if the app had died.
+            // Servers changed in flight: the key stays on the old account, as if the app died.
             guard client === self.client else { return }
 
             guard result.success, let newKey = result.responseObject else {
@@ -298,10 +297,11 @@ final class SessionStore {
         }
     }
 
-    /// Why signup was refused, per the capability endpoint, not the dev-facing `Message`.
-    private func gatedRejectionMessage(_ result: ActionResult<NewApiKey>, client: APIClient) async -> String {
+    /// Why signup was refused, per the capability endpoint, not the dev-facing `Message`;
+    /// nil when the server changed meanwhile.
+    private func gatedRejectionMessage(_ result: ActionResult<NewApiKey>, client: APIClient) async -> String? {
         let availability = try? await client.signupAvailability()
-        guard client === self.client else { return result.message }
+        guard client === self.client else { return nil }
         if let availability {
             signupAvailability = availability.enabled ? .enabled : .disabled
         }

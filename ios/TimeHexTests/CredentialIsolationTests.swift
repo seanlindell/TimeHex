@@ -244,6 +244,9 @@ struct CredentialIsolationTests {
         #expect(recorder.requests.isEmpty)
         #expect(session.verificationError?.contains("timehex.net") == true)
         #expect(session.verificationError?.contains("stub.timehex.test") == true)
+        // Named by its server, not by its path or token.
+        #expect(session.verificationError?.contains("/verifyemail") == false)
+        #expect(session.verificationError?.contains("foreign") == false)
     }
 
     @Test("redirects are followed only within the request's origin")

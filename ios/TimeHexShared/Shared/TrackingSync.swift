@@ -124,17 +124,24 @@ nonisolated enum TrackingSync {
     ///
     /// Does nothing when `claim` has lapsed — the rejected token is no longer
     /// the stored one, so the 401 is about a sign-in that already ended.
+    ///
+    /// - Parameter fromWidgetTimeline: the caller is the widget's own timeline
+    ///   provider, which neither owns the Live Activity nor may ask for a
+    ///   reload: `reloadAllTimelines()` from inside a timeline would run the
+    ///   timeline again, get the same 401, and loop through the reload budget.
+    /// - Returns: whether the claim was current and the surfaces were cleared.
+    @discardableResult
     static func credentialRejected(
         store: TrackingSnapshotStore = TrackingSnapshotStore(),
         claim: TrackingSnapshotStore.Claim,
-        endingActivity: Bool = true
-    ) async {
-        guard store.isCurrent(claim) else { return }
+        fromWidgetTimeline: Bool = false
+    ) async -> Bool {
+        guard store.isCurrent(claim) else { return false }
         store.clear()
-        if endingActivity {
-            await FlowActivityController.end()
-        }
+        guard !fromWidgetTimeline else { return true }
+        await FlowActivityController.end()
         reloadWidgets()
+        return true
     }
 
     /// The Goals tab's half of the same snapshot.

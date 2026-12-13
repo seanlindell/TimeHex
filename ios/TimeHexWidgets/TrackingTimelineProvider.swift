@@ -76,7 +76,7 @@ nonisolated struct TrackingTimelineProvider: TimelineProvider {
             guard store.save(fresh, claim: claim) else {
                 // The sign-in changed while this was loading: what came back
                 // belongs to an account that is no longer on this phone.
-                return SharedAPIClient.make() == nil ? signedOut : cached(now: now, store: store)
+                return afterSignInChanged(now: now, store: store)
             }
             return TrackingEntry(date: now, snapshot: fresh, isSignedOut: false, isFromCache: false)
         } catch APIError.unauthorized {
@@ -84,11 +84,24 @@ nonisolated struct TrackingTimelineProvider: TimelineProvider {
             // than drawing the last reading as merely offline — a running
             // flow would count up from it forever. The extension leaves the
             // Live Activity to the app and its background poll.
-            await TrackingSync.credentialRejected(store: store, claim: claim, endingActivity: false)
+            guard await TrackingSync.credentialRejected(store: store, claim: claim, fromWidgetTimeline: true) else {
+                // Rejected for a sign-in that has since been replaced.
+                return afterSignInChanged(now: now, store: store)
+            }
             return signedOut
         } catch {
+            guard store.isCurrent(claim) else { return afterSignInChanged(now: now, store: store) }
             return cached(now: now, store: store)
         }
+    }
+
+    /// What to draw when the sign-in changed during the read: signed out if
+    /// nobody is signed in now, otherwise whatever the new sign-in has cached.
+    private func afterSignInChanged(now: Date, store: TrackingSnapshotStore) -> TrackingEntry {
+        guard SharedAPIClient.make() != nil else {
+            return TrackingEntry(date: now, snapshot: .empty, isSignedOut: true, isFromCache: false)
+        }
+        return cached(now: now, store: store)
     }
 
     private func cached(now: Date, store: TrackingSnapshotStore) -> TrackingEntry {

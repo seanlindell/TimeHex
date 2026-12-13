@@ -112,8 +112,14 @@ extension EmailVerificationLink {
     }
 
     static func foreignLinkMessage(_ link: URL, current environment: APIEnvironment) -> String {
-        """
-        That verification link is for \(ServerAddress.displayName(for: link)), but TimeHex is connected to \
+        // The link's server, not the link: its path and token are no name.
+        var origin = URLComponents()
+        origin.scheme = link.scheme
+        origin.host = link.host
+        origin.port = link.port
+        let server = ServerAddress.displayName(for: origin.url ?? link)
+        return """
+        That verification link is for \(server), but TimeHex is connected to \
         \(environment.displayName). Switch servers to verify it.
         """
     }
