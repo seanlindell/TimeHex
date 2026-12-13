@@ -17,8 +17,12 @@ struct SplitFlowSheet: View {
     let buckets: [Bucket]
     let timeZone: TimeZone
     var bucketStore: BucketManagementStore?
-    var onSplit: (_ splitPoint: Date, _ bucketId: Int?, _ description: String) -> Void
+    /// `observed` is the flow the sheet opened on, which the split is meant for.
+    var onSplit: (_ splitPoint: Date, _ bucketId: Int?, _ description: String, _ observed: CurrentFlow) -> Void
 
+    /// Kept from opening: `flow` follows the store when it refreshes, but the
+    /// split point below was chosen for this one.
+    @State private var observed: CurrentFlow
     /// Captured once so the picker's upper bound doesn't move under the user
     /// mid-edit.
     @State private var now = Date()
@@ -34,13 +38,14 @@ struct SplitFlowSheet: View {
         buckets: [Bucket],
         timeZone: TimeZone,
         bucketStore: BucketManagementStore? = nil,
-        onSplit: @escaping (_ splitPoint: Date, _ bucketId: Int?, _ description: String) -> Void
+        onSplit: @escaping (_ splitPoint: Date, _ bucketId: Int?, _ description: String, _ observed: CurrentFlow) -> Void
     ) {
         self.flow = flow
         self.buckets = buckets
         self.timeZone = timeZone
         self.bucketStore = bucketStore
         self.onSplit = onSplit
+        _observed = State(initialValue: flow)
 
         let started = flow.startDate ?? Date()
         start = started
@@ -110,7 +115,8 @@ struct SplitFlowSheet: View {
                         onSplit(
                             splitPoint,
                             bucketId,
-                            description.trimmingCharacters(in: .whitespacesAndNewlines)
+                            description.trimmingCharacters(in: .whitespacesAndNewlines),
+                            observed
                         )
                     }
                     .disabled(splitPoint <= start)

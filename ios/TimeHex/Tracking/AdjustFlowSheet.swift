@@ -17,8 +17,12 @@ struct AdjustFlowSheet: View {
     let tags: [Tag]
     var bucketStore: BucketManagementStore?
     var tagStore: TagManagementStore?
-    var onSave: (_ bucketId: Int, _ description: String, _ tagIds: [Int]) -> Void
+    /// `observed` is the flow the sheet opened on, which the edit is meant for.
+    var onSave: (_ bucketId: Int, _ description: String, _ tagIds: [Int], _ observed: CurrentFlow) -> Void
 
+    /// Kept from opening: `flow` follows the store when it refreshes, but the
+    /// draft below was made for this one.
+    @State private var observed: CurrentFlow
     @State private var bucketId: Int?
     @State private var description: String
     @State private var selectedTagIds: Set<Int>
@@ -30,7 +34,7 @@ struct AdjustFlowSheet: View {
         tags: [Tag],
         bucketStore: BucketManagementStore? = nil,
         tagStore: TagManagementStore? = nil,
-        onSave: @escaping (_ bucketId: Int, _ description: String, _ tagIds: [Int]) -> Void
+        onSave: @escaping (_ bucketId: Int, _ description: String, _ tagIds: [Int], _ observed: CurrentFlow) -> Void
     ) {
         self.flow = flow
         self.buckets = buckets
@@ -38,6 +42,7 @@ struct AdjustFlowSheet: View {
         self.bucketStore = bucketStore
         self.tagStore = tagStore
         self.onSave = onSave
+        _observed = State(initialValue: flow)
         _bucketId = State(initialValue: flow.timeBucketId)
         _description = State(initialValue: flow.description ?? "")
         _selectedTagIds = State(initialValue: Set(flow.tags))
@@ -97,7 +102,8 @@ struct AdjustFlowSheet: View {
                         onSave(
                             bucketId,
                             description.trimmingCharacters(in: .whitespacesAndNewlines),
-                            selectedTagIds.sorted()
+                            selectedTagIds.sorted(),
+                            observed
                         )
                     }
                     .disabled(bucketId == nil)

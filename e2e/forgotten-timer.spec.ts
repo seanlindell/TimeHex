@@ -2,6 +2,54 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "./support/fixtures";
 import type { CurrentFlowView } from "../shared/types/view/CurrentFlowView";
 
+test("a fast device clock does not flag a newly started timer as forgotten", async ({ page, nav, api, request }) => {
+    const bucket = await api.createBucket();
+    const response = await request.post("/api/flow/new", { data: { timeBucketId: bucket.Id } });
+    expect((await response.json()).Success).toBe(true);
+    try {
+        const current = await (await request.get("/api/flow/current")).json() as CurrentFlowView;
+        expect(current.Duration).toBeLessThan(60);
+        await page.clock.setFixedTime(new Date(Date.now() + 26 * 3600 * 1000));
+        await nav.open("/dashboard");
+        await expect(page.getByRole("region", { name: "Timer reminder" })).toBeHidden();
+    } finally {
+        expect((await (await request.post("/api/flow/stop")).json()).Success).toBe(true);
+    }
+});
+
+test("a fast device clock does not flag a timer that starts while the page is open", async ({ page, nav, api, request }) => {
+    const bucket = await api.createBucket();
+    await page.clock.setFixedTime(new Date(Date.now() + 26 * 3600 * 1000));
+    await nav.open("/dashboard");
+    await expect(page.getByText("Nothing running").first()).toBeVisible();
+    // Record whether the banner shows at all, even for a moment: until a
+    // timer is read, the page only has the device's clock to go on.
+    await page.evaluate(() => {
+        const seen = () => document.querySelector('section[aria-label="Timer reminder"]') != null;
+        (window as unknown as { bannerSeen: boolean }).bannerSeen = seen();
+        new MutationObserver(() => { if (seen()) (window as unknown as { bannerSeen: boolean }).bannerSeen = true; })
+            .observe(document.body, { childList: true, subtree: true });
+    });
+    const response = await request.post("/api/flow/new", { data: { timeBucketId: bucket.Id } });
+    expect((await response.json()).Success).toBe(true);
+    try {
+        const started = await (await request.get("/api/flow/current")).json() as CurrentFlowView;
+        // Started on another device: the page learns of it from a refresh.
+        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+        // Wait until the guard has taken the new timer in. It records input
+        // against a timer only once it knows that timer and is showing no
+        // reminder for it, keyed `<user>:<flow id>:<start>`, so this also
+        // fails if the reminder is up.
+        await expect.poll(async () => {
+            await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerdown")));
+            return page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("timehex-timer-reminders") ?? "{}")));
+        }).toContainEqual(expect.stringContaining(`:${started.Id}:`));
+        expect(await page.evaluate(() => (window as unknown as { bannerSeen: boolean }).bannerSeen)).toBe(false);
+    } finally {
+        expect((await (await request.post("/api/flow/stop")).json()).Success).toBe(true);
+    }
+});
+
 test("forgotten timer can snooze, pick an end, and stop now on signed-in pages @mobile", async ({ page, nav, api, request, account }) => {
     const bucket = await api.createBucket();
     const tag = await api.createTag();

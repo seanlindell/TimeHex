@@ -113,8 +113,12 @@ struct TrackView: View {
     }
 
     private var flowCard: some View {
-        CurrentFlowCard(
-            flow: store.flow,
+        // One value for both what the card draws and what its actions send,
+        // so a tap goes with the timer on screen even when a refresh has
+        // already published another one the card hasn't redrawn for.
+        let shown = store.flow
+        return CurrentFlowCard(
+            flow: shown,
             tags: store.flowTags,
             timeZone: timeZone,
             quickStartBuckets: Array(store.orderedBuckets.prefix(4)),
@@ -122,10 +126,10 @@ struct TrackView: View {
             onStart: { sheet = .startFlow },
             onQuickStart: { bucketId in Task { await store.startFlow(bucketId: bucketId) } },
             onSwitch: { sheet = .switchFlow },
-            onAdjust: { sheet = .adjustFlow },
-            onSplit: { sheet = .splitFlow },
+            onAdjust: { sheet = .adjustFlow(shown) },
+            onSplit: { sheet = .splitFlow(shown) },
             onStop: { Task { await store.stopFlow() } },
-            onEditTags: { sheet = .flowTags }
+            onEditTags: { sheet = .flowTags(shown) }
         )
     }
 

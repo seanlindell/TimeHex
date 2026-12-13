@@ -62,12 +62,17 @@ extension APIClient {
     /// written as-is, so passing nil **clears** the flow's description; and an
     /// empty `tagIds` leaves the existing tags alone rather than removing them
     /// (`clearFlowTags` is the only way to remove them all).
+    ///
+    /// `expectedFlowId` is the `CurrentFlow.id` the user was looking at. With
+    /// it the server refuses (`Success == false`) once that timer has stopped,
+    /// switched or split, instead of writing the edit onto whatever runs now.
     @discardableResult
     func replaceFlow(
         bucketId: Int,
         description: String?,
         tagIds: [Int],
-        startTime: Date? = nil
+        startTime: Date? = nil,
+        expectedFlowId: Int? = nil
     ) async throws -> ActionResult<NoResponseObject> {
         try await post(
             "flow/replace",
@@ -75,15 +80,24 @@ extension APIClient {
                 timeBucketId: bucketId,
                 description: description,
                 startTime: startTime.map(Epoch.seconds(from:)),
-                newTags: tagIds
+                newTags: tagIds,
+                expectedFlowId: expectedFlowId
             )
         )
     }
 
     /// Closes the running flow as an entry and starts nothing in its place.
+    ///
+    /// `expectedStartTime` is the start of the timer the caller means to stop
+    /// (`CurrentFlow.startSeconds`). With it the server refuses once a timer
+    /// with a different start is running; without it, it stops whatever runs,
+    /// which is what the app's Stop does.
     @discardableResult
-    func stopFlow() async throws -> ActionResult<NoResponseObject> {
-        try await post("flow/stop")
+    func stopFlow(expectedStartTime: Int? = nil) async throws -> ActionResult<NoResponseObject> {
+        guard let expectedStartTime else {
+            return try await post("flow/stop")
+        }
+        return try await post("flow/stop", body: StopFlowRequest(expectedStartTime: expectedStartTime))
     }
 
     /// Saves everything before `splitPoint` as an entry and keeps the flow
@@ -91,18 +105,21 @@ extension APIClient {
     ///
     /// `bucketId` nil keeps the current bucket; unlike `startFlow`, the flow's
     /// tags are *copied* onto the saved entry rather than moved off the flow.
+    /// `expectedStartTime` guards it the way it guards `stopFlow`.
     @discardableResult
     func splitFlow(
         at splitPoint: Date,
         bucketId: Int? = nil,
-        description: String? = nil
+        description: String? = nil,
+        expectedStartTime: Int? = nil
     ) async throws -> ActionResult<NoResponseObject> {
         try await post(
             "flow/split",
             body: SplitFlowRequest(
                 splitTimestamp: Epoch.seconds(from: splitPoint),
                 timeBucketId: bucketId,
-                description: description
+                description: description,
+                expectedStartTime: expectedStartTime
             )
         )
     }
@@ -289,12 +306,19 @@ private struct FlowRequest: Encodable {
     let description: String?
     let startTime: Int?
     let newTags: [Int]
+    /// `flow/replace` only; nil (omitted) for `flow/new`.
+    var expectedFlowId: Int?
+}
+
+private struct StopFlowRequest: Encodable {
+    let expectedStartTime: Int
 }
 
 private struct SplitFlowRequest: Encodable {
     let splitTimestamp: Int
     let timeBucketId: Int?
     let description: String?
+    let expectedStartTime: Int?
 }
 
 private struct FlowTagRequest: Encodable {

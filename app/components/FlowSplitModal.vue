@@ -42,6 +42,7 @@
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import type { ReportRefusal, ShownTimer } from "~/composables/useTimerRefusal";
 
 /**
  * Banks the running timer up to a chosen moment and keeps tracking from there
@@ -53,6 +54,7 @@ import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResul
 const props = defineProps<{
 	flow: CurrentFlowView;
 	buckets: Bucket[];
+	reportRefusal: ReportRefusal;
 }>();
 
 const emit = defineEmits<{ saved: [] }>();
@@ -69,10 +71,19 @@ const splitPoint = ref(0);
 const bucketId = ref<number | undefined>(undefined);
 const description = ref("");
 const pending = ref(false);
+// The timer the dialog was opened for. Its start goes with the split, so a
+// split point chosen for it can't cut a timer started since in another tab or
+// on another device. The header closes the dialog once it shows another one.
+const opened = ref<ShownTimer>(null);
+// Which opening of the dialog is showing, so an answer that arrives after it
+// was closed and opened again leaves the new one alone.
+let opening = 0;
 
 watch(open, (isOpen) => {
 	if (!isOpen) return;
 
+	opening++;
+	opened.value = { Id: props.flow.Id, StartTime: props.flow.StartTime };
 	splitPoint.value = now.value;
 	bucketId.value = props.flow.TimeBucketId ?? undefined;
 	description.value = props.flow.Description ?? "";
@@ -101,20 +112,36 @@ const preview = computed(() => {
 async function split() {
 	if (!canSplit.value || pending.value) return;
 
-	const result = await run(() => $fetch<IActionResult<null>>("/api/flow/split", {
-		method: "POST",
-		body: {
-			splitTimestamp: splitPoint.value,
-			timeBucketId: bucketId.value,
-			// Always sent: the server writes whatever it gets, and an omitted
-			// description would blank the continuing timer's.
-			description: description.value,
-		},
-	}), { pending, errorTitle: "Couldn't split timer" });
+	const shown = opened.value;
+	const submitted = opening;
+	// Held through the refusal check too, so the split can't be sent twice.
+	pending.value = true;
+	try {
+		const result = await run(() => $fetch<IActionResult<null>>("/api/flow/split", {
+			method: "POST",
+			body: {
+				splitTimestamp: splitPoint.value,
+				timeBucketId: bucketId.value,
+				// Always sent: the server writes whatever it gets, and an omitted
+				// description would blank the continuing timer's.
+				description: description.value,
+				expectedStartTime: shown?.StartTime ?? null,
+			},
+		}), { errorTitle: "Couldn't split timer" });
 
-	if (result == null) return;
+		if (result == null) return;
 
-	open.value = false;
-	emit("saved");
+		if (!result.Success) {
+			// The dialog keeps the user's choices. If the timer it was opened
+			// for has gone, the header closes it, since they were made for that one.
+			await props.reportRefusal(shown, "Couldn't split timer", result.Message);
+			return;
+		}
+
+		if (submitted === opening) open.value = false;
+		emit("saved");
+	} finally {
+		pending.value = false;
+	}
 }
 </script>

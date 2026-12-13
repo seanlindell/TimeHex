@@ -56,15 +56,15 @@
 				</div>
 			</div>
 
-			<FlowAdjustModal v-model:open="adjustOpen" :flow="data" :buckets="buckets ?? []" :tags="availableTags ?? []" @saved="refreshAll" />
-			<FlowSplitModal v-model:open="splitOpen" :flow="data" :buckets="buckets ?? []" @saved="refreshAll" />
+			<FlowAdjustModal v-model:open="adjustOpen" :flow="data" :buckets="buckets ?? []" :tags="availableTags" :tag-read="tagRead" :report-refusal="reportRefusal" @saved="refreshAll" />
+			<FlowSplitModal v-model:open="splitOpen" :flow="data" :buckets="buckets ?? []" :report-refusal="reportRefusal" @saved="refreshAll" />
 		</div>
 		<div v-else class="flex gap-3 items-center">
 			<span class="text-muted">Nothing running</span>
 			<UButton icon="i-lucide-play" class="cursor-pointer" @click="() => { startOpen = true }">Start</UButton>
 		</div>
 
-		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags ?? []" :mode="data?.Id != null ? 'switch' : 'start'" @saved="refreshAll" />
+		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags" :tag-read="tagRead" :shown="shownTimer" :report-refusal="reportRefusal" @saved="refreshAll" />
 	</ClientOnly>
 </template>
 
@@ -75,6 +75,7 @@ import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import type { ShownTimer, TagCatalogRead } from "~/composables/useTimerRefusal";
 
 const props = defineProps<{
 	/** Show at most this many tag chips and count the rest; every tag when unset. */
@@ -92,11 +93,42 @@ const { run, watchFetchError } = useApi();
 
 const { data: buckets, error: bucketsError } = useFetch<Bucket[]>("/api/bucket/all");
 watchFetchError(bucketsError, "Couldn't load buckets");
-const { data: availableTags, error: tagsError } = useFetch<Tag[]>("/api/tag/all");
+// Names this instance (the header, or the dashboard's timer widget) in the
+// keys of the fetches whose `onRequest` it relies on.
+const instanceId = useId();
+let tagsRequestedAt = 0;
+const { data: availableTags, error: tagsError } = useFetch<Tag[]>("/api/tag/all", {
+	// Its own key per instance, like the timer's below: with a shared key only
+	// the first instance's `onRequest` runs, and the other's lists would never
+	// be stamped as fresh enough to prune with.
+	key: `current-flow-tags-${instanceId}`,
+	onRequest: () => { tagsRequestedAt = performance.now(); },
+});
 watchFetchError(tagsError, "Couldn't load tags");
+// Each successful tag list with when it was asked for, so a dialog only
+// prunes its selection against a list requested after it opened
+// (`useDroppedTags`): an older one can predate a tag added elsewhere.
+const tagRead = shallowRef<TagCatalogRead | null>(null);
+watch(availableTags, (tags) => {
+	if (tags != null) tagRead.value = { tags, requestedAt: tagsRequestedAt };
+});
 
-const { data, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current");
+// Every read of the timer goes through `timer`, which shows only successful
+// answers and never one older than what is on screen (`useTimerReads`).
+const timer = useTimerReads();
+let fetchRead = 0;
+const { data: fetched, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current", {
+	// A key per instance (the header, and the dashboard's timer widget): with
+	// the shared default key, only the first instance's `onRequest` would run,
+	// and the other's reads could never be ordered against its own.
+	key: `current-flow-${instanceId}`,
+	// Nuxt cancels a superseded refresh, so an answer is for the latest request.
+	onRequest: () => { fetchRead = timer.begin(); },
+});
 watchFetchError(flowError, "Couldn't load current timer");
+watch(fetched, (view) => { if (view != null) timer.adopt(view, fetchRead); }, { immediate: true });
+const data = timer.shown;
+const reportRefusal = useTimerRefusal(timer);
 
 // The readout only shows whole seconds, so tick once a second rather than on
 // every animation frame (VueUse's default scheduler, useRafFn).
@@ -108,6 +140,18 @@ const splitOpen = ref(false);
 const pending = ref(false);
 
 const anyModalOpen = computed(() => startOpen.value || adjustOpen.value || splitOpen.value);
+
+// Adjust and Split are drafts for one timer: once a successful read shows
+// another (or none), close them rather than send that draft for the new one. This also
+// clears the flag when the timer stops and the dialogs unmount with the card,
+// which would otherwise hold the 30-second refresh below. Adjust is guarded by
+// the segment id, so an in-place start edit elsewhere keeps it open; Split is
+// guarded by the start.
+watch(() => data.value?.Id, () => {
+	adjustOpen.value = false;
+	splitOpen.value = false;
+});
+watch(() => data.value?.StartTime, () => { splitOpen.value = false; });
 
 defineShortcuts({
 	meta_s: () => startOpen.value = true,
@@ -152,6 +196,9 @@ const displayTime = computed(() => {
 	return formatFlowDuration(timeStamp.value, data.value.StartTime);
 });
 
+/** The timer on screen, which Stop and Switch act on; `null` when nothing is running. */
+const shownTimer = computed<ShownTimer>(() => data.value?.Id != null ? { Id: data.value.Id, StartTime: data.value.StartTime } : null);
+
 /** What the timer is for: its description, or the bucket's name when it has none. */
 const title = computed(() => {
 	if (data.value == null) return "";
@@ -167,13 +214,27 @@ async function refreshAll() {
 async function stopFlow() {
 	if (pending.value) return;
 
-	const result = await run(() => $fetch<IActionResult<null>>("/api/flow/stop", {
-		method: "POST",
-	}), { pending, errorTitle: "Couldn't stop timer" });
+	// No guard: Stop ends whatever is running when it arrives, even a timer
+	// started in another tab or on another device since the last refresh.
+	const shown = shownTimer.value;
+	// Held through the refusal check too, so Stop can't be sent again meanwhile.
+	pending.value = true;
+	try {
+		const result = await run(() => $fetch<IActionResult<null>>("/api/flow/stop", {
+			method: "POST",
+		}), { errorTitle: "Couldn't stop timer" });
 
-	if (result == null) return;
+		if (result == null) return;
 
-	await refreshAll();
+		if (!result.Success) {
+			await reportRefusal(shown, "Couldn't stop timer", result.Message, "none");
+			return;
+		}
+
+		await refreshAll();
+	} finally {
+		pending.value = false;
+	}
 }
 
 const borderStyle = computed(() => ({

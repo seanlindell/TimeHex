@@ -29,3 +29,26 @@ export function suggestedStop(start: number, now: number, hours: number, lastSee
         reason: "No earlier browser activity was recorded. Suggested one reminder interval after the timer started (capped at now); please check it.",
     };
 }
+
+/**
+ * The server's time, `serverSeconds`, as of `readAt`: a `performance.now()`
+ * value in milliseconds, which the device's clock being set or wrong doesn't
+ * move.
+ */
+export type ServerClockReading = { serverSeconds: number; readAt: number };
+
+/** The server's time in seconds at `performanceNow`, estimated from `reading`. */
+export function serverSecondsAt(reading: ServerClockReading, performanceNow: number): number {
+    return reading.serverSeconds + (performanceNow - reading.readAt) / 1000;
+}
+
+/**
+ * The reading to keep when `sample` arrives. A sample whose answer was slow to
+ * arrive is older than it looks, so one that would move the estimate already
+ * held backward is dropped: a reply taken just before midnight and delivered
+ * after it must not take an already-due reminder away. An estimate that has
+ * fallen behind (a sleep that `performance.now()` did not count) moves forward.
+ */
+export function laterReading(held: ServerClockReading | null, sample: ServerClockReading): ServerClockReading {
+    return held != null && serverSecondsAt(held, sample.readAt) > sample.serverSeconds ? held : sample;
+}

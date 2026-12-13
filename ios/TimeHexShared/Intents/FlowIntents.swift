@@ -70,24 +70,42 @@ nonisolated struct StopFlowIntent: LiveActivityIntent {
 
     static let openAppWhenRun = false
 
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let client = try FlowIntentSupport.client()
+    // Siri, Shortcuts, the widget and the Live Activity all mean "stop whatever
+    // is running", even when what a widget draws is a timer since replaced on
+    // another device: that one is ended now, as stopping it in the app would.
 
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let dialog = try await Self.stop(client: FlowIntentSupport.client())
+        return .result(dialog: IntentDialog(stringLiteral: dialog))
+    }
+
+    /// The body of `perform`, with its collaborators passed in so it can be
+    /// tested. Returns what Siri or the control says.
+    static func stop(
+        client: APIClient,
+        snapshots: TrackingSnapshotStore = TrackingSnapshotStore()
+    ) async throws -> String {
         // Checked first so "stop" on an already-stopped flow reports the truth
         // instead of `flow/stop`'s developer-facing failure message.
         let flow = try await client.currentFlow()
         guard flow.isRunning else {
-            await TrackingSync.refresh(client: client)
-            return .result(dialog: "Nothing is running.")
+            await TrackingSync.refresh(client: client, store: snapshots)
+            return "Nothing is running."
         }
-
-        let result = try await client.stopFlow()
+        // The start just read goes with the stop, so the dialog below names the
+        // timer that was stopped: one switched in the moment between the read
+        // and the stop is refused rather than stopped under the wrong name.
+        let result = try await client.stopFlow(expectedStartTime: flow.startSeconds)
+        if !result.success {
+            // Bring the widgets and the activity up to date before saying so.
+            await TrackingSync.refresh(client: client, store: snapshots)
+        }
         try FlowIntentSupport.check(result)
-        await TrackingSync.refresh(client: client)
+        await TrackingSync.refresh(client: client, store: snapshots)
 
         let elapsed = flow.elapsed().map { DurationFormatter.compact(seconds: $0) }
         let bucket = flow.timeBucketName ?? "your flow"
-        return .result(dialog: elapsed.map { "Stopped \(bucket) after \($0)." } ?? "Stopped \(bucket).")
+        return elapsed.map { "Stopped \(bucket) after \($0)." } ?? "Stopped \(bucket)."
     }
 }
 
