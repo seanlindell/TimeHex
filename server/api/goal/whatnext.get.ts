@@ -8,7 +8,7 @@ defineRouteMeta({
 			"Goals",
 		],
 		summary: "Rank buckets by what the next few minutes in each would do to today's percentage",
-		description: "\"What next?\" Simulates spending `minutes` more in each active bucket, starting now, and ranks the buckets by the change in today's goal-completion percentage, through the same calculation as the day reports: today's goals, ranges, one-off overrides and weights, and your percentage calculation type. The running flow counts with its time so far. Entries count towards the day they end in, so the window stops at midnight (`EndsAtMidnight`); time past it would count towards tomorrow. A bucket that would push a goal past its maximum shows a negative `Gain`. Durations are seconds; percentages are percentage points, rounded to two decimals.",
+		description: "\"What next?\" Simulates spending `minutes` more in each active bucket, starting now, and ranks the buckets by the change in today's goal-completion percentage, through the same calculation as the day reports: today's goals, ranges, one-off overrides and weights, and your percentage calculation type. The running flow counts as the entry it would be if stopped now. An entry crossing midnight counts by your Entry Day Ownership setting, as in every report, and the window stops at midnight (`EndsAtMidnight`): only today is ranked. A bucket that would push a goal past its maximum shows a negative `Gain`. Durations are seconds; percentages are percentage points, rounded to two decimals.",
 		parameters: [
 			{
 				name: "minutes",
@@ -62,7 +62,7 @@ defineRouteMeta({
 								},
 								CurrentPercentage: {
 									type: "number",
-									description: "Today's percentage now, counting the running flow's time so far",
+									description: "Today's percentage now, counting the running flow as if stopped now",
 								},
 								RunningBucketId: {
 									type: [
@@ -107,7 +107,7 @@ defineRouteMeta({
 											},
 											Duration: {
 												type: "integer",
-												description: "Time counted today, the running flow included",
+												description: "Time counted today, the running flow included as if stopped now",
 											},
 											Status: {
 												type: "string",

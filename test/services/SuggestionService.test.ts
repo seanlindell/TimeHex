@@ -7,6 +7,7 @@ import { parseWhatNextMinutes } from "~~/shared/utils/whatNextMinutes";
 
 const USER = 7;
 const NOW = "2026-06-10T16:00:00Z"; // Wednesday noon in New York.
+const DAY_START = 1781064000; // 2026-06-10 00:00 in New York.
 const goal = (id = 1, bucketIds = [10], minimum = 3600, maximum: number | null = null, weight = "1") =>
 	buildFullTimeGoal({ id, bucketIds, weight, ranges: [{ minimum, maximum, time_type: "all_days" }] });
 
@@ -24,7 +25,7 @@ function setup() {
 	vi.mocked(deps.settingsRepository.getSettingsByUserId).mockResolvedValue({
 		id: 1, user_id: USER, timezone_id: 1, entry_fill_type: "end_time", goal_percentage_calculation_type: "weight_per_goal",
 	});
-	vi.mocked(deps.entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([]);
+	vi.mocked(deps.entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 	vi.mocked(deps.goalService.getActiveGoalsWithRelations).mockResolvedValue([goal()]);
 	vi.mocked(deps.goalOverrideRepository.getOverridesByGoalIdsAndDate).mockResolvedValue([]);
 	vi.mocked(deps.flowRepository.getCurrentFlow).mockResolvedValue(undefined);
@@ -48,7 +49,7 @@ describe("SuggestionService", () => {
 		expect(result.Suggestions[0]!.Goals[0]).toMatchObject({ Gain: 37.5, DurationAfter: 1800, RemainingToMinimumAfter: 1800 });
 		expect(d.goalService.getActiveGoalsWithRelations).toHaveBeenCalledWith(USER, DateTime.fromISO(NOW).setZone("America/New_York").endOf("day").toUnixInteger());
 		expect(d.goalOverrideRepository.getOverridesByGoalIdsAndDate).toHaveBeenCalledWith([1, 2], "2026-06-10");
-		expect(d.entryRepository.getEntriesWithBucketByEndTimeRange).toHaveBeenCalledWith(USER, 1781064000, 1781150400, 0);
+		expect(d.entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(USER, DAY_START, DAY_START + 86400);
 	});
 
 	it("uses minimum-weighted minutes rather than counting goals", async () => {
@@ -80,7 +81,7 @@ describe("SuggestionService", () => {
 	it.each([1800, 3600, 4500])("never promises gain for met goals (duration %i)", async duration => {
 		const d = setup();
 		vi.mocked(d.goalService.getActiveGoalsWithRelations).mockResolvedValue([goal(1, [10], 1800, 3600)]);
-		vi.mocked(d.entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue([buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: duration })]);
+		vi.mocked(d.entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: DAY_START, end_time: DAY_START + duration })]);
 		const r = await d.service.getWhatNext(USER, 30);
 		expect(r.Suggestions.find(x => x.BucketId === 10)!.Gain).toBeLessThanOrEqual(0);
 		expect(r.CurrentPercentage).toBe(duration > 3600 ? -25 : 100);
@@ -112,6 +113,32 @@ describe("SuggestionService", () => {
 		vi.setSystemTime(new Date("2026-06-11T04:15:00Z"));
 		vi.mocked(d.flowRepository.getCurrentFlow).mockResolvedValue({ id: 1, user_id: USER, time_bucket_id: 10, description: null, start_time: Date.parse("2026-06-11T03:45:00Z") / 1000 });
 		expect((await d.service.getWhatNext(USER, 30)).CurrentPercentage).toBe(50);
+	});
+
+	it.each([
+		// end_time: banked now, the whole flow is today's; keeping it going adds 30 minutes.
+		["end_time", 50, 50],
+		// start_time: it started yesterday, so neither it nor its continuation is today's.
+		["start_time", 0, 0],
+		// split_time: today owns its 15 minutes since midnight, then the next 30.
+		["split_time", 25, 50],
+	] as const)("counts an overnight flow by the account's day ownership (%s)", async (entry_fill_type, current, gain) => {
+		const d = setup();
+		vi.setSystemTime(new Date("2026-06-11T04:15:00Z"));
+		vi.mocked(d.settingsRepository.getSettingsByUserId).mockResolvedValue({ id: 1, user_id: USER, timezone_id: 1, entry_fill_type, goal_percentage_calculation_type: "weight_per_goal" });
+		vi.mocked(d.flowRepository.getCurrentFlow).mockResolvedValue({ id: 1, user_id: USER, time_bucket_id: 10, description: null, start_time: Date.parse("2026-06-11T03:45:00Z") / 1000 });
+		const r = await d.service.getWhatNext(USER, 30);
+		expect(r.CurrentPercentage).toBe(current);
+		expect(r.Suggestions.find(x => x.BucketId === 10)!.Gain).toBe(gain);
+	});
+
+	it("counts only the part of an entry today owns under split_time", async () => {
+		const d = setup();
+		vi.mocked(d.settingsRepository.getSettingsByUserId).mockResolvedValue({ id: 1, user_id: USER, timezone_id: 1, entry_fill_type: "split_time", goal_percentage_calculation_type: "weight_per_goal" });
+		vi.mocked(d.entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+			buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: DAY_START - 1800, end_time: DAY_START + 900 }),
+		]);
+		expect((await d.service.getWhatNext(USER, 30)).Goals[0]!.Duration).toBe(900);
 	});
 
 	it("truncates at account midnight and marks an unreachable minimum", async () => {
@@ -182,8 +209,8 @@ describe("SuggestionService", () => {
 
 	it("does not mutate repository entries while adding the running flow", async () => {
 		const d = setup();
-		const entries = [buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: 0, end_time: 900 })];
-		vi.mocked(d.entryRepository.getEntriesWithBucketByEndTimeRange).mockResolvedValue(entries);
+		const entries = [buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: DAY_START, end_time: DAY_START + 900 })];
+		vi.mocked(d.entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue(entries);
 		await d.service.getWhatNext(USER, 30);
 		await d.service.getWhatNext(USER, 30);
 		expect(entries).toHaveLength(1);

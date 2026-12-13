@@ -14,8 +14,8 @@ describe("SuggestionService", () => {
 		await createFlow(user.id, { bucketId, startTime: end - 1800 });
 		const other = await openSeparateConnection();
 		const entries = resolve("entryRepository");
-		const read = entries.getEntriesWithBucketByEndTimeRange.bind(entries);
-		const spy = vi.spyOn(entries, "getEntriesWithBucketByEndTimeRange").mockImplementationOnce(async (...args) => {
+		const read = entries.getEntriesWithBucketOverlappingRange.bind(entries);
+		const spy = vi.spyOn(entries, "getEntriesWithBucketOverlappingRange").mockImplementationOnce(async (...args) => {
 			const result = await read(...args);
 			// Commit atomically on a connection outside the reader's snapshot.
 			await other.query("BEGIN");

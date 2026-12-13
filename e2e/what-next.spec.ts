@@ -30,3 +30,22 @@ test("adds the What next widget and shows ranked bucket estimates @mobile", asyn
 	await expect(page.getByRole("dialog").getByRole("button").filter({ hasText: "percentage points in 20 seconds" }).first()).toBeVisible();
 	await page.keyboard.press("Escape");
 });
+
+test("shows the plain bucket list when the ranking is slow @mobile", async ({ page, nav, api }) => {
+	const bucket = await api.createBucket();
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => { release = resolve; });
+	await page.route("**/api/goal/whatnext", async (route) => {
+		await held;
+		await route.abort().catch(() => {});
+	});
+	await nav.open("/dashboard");
+	await page.getByRole("button", { name: /^(Start|Switch bucket)$/ }).first().click();
+	const dialog = page.getByRole("dialog", { name: /^(Start tracking|Switch bucket)$/ });
+	await expect(dialog.getByRole("status").filter({ hasText: "Loading bucket suggestions" })).toBeVisible();
+	// The dialog gives up on the ranking after two seconds.
+	await expect(dialog.getByRole("button").filter({ hasText: bucket.Name })).toBeVisible({ timeout: 5000 });
+	await expect(dialog.getByText("percentage points")).toHaveCount(0);
+	release();
+	await page.keyboard.press("Escape");
+});

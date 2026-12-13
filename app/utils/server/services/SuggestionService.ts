@@ -15,7 +15,9 @@ import type {
 } from "~~/shared/types/view/WhatNextView";
 import {
     dayPercentageParts,
+    effectiveCalculationType,
     finiteDayPercentage,
+    finiteWeight,
     goalDayStatus,
     goalPercentageShare,
     isPercentageCalculationType,
@@ -24,6 +26,7 @@ import {
     type PercentageCalculationType,
 } from "../dayPercentageMath";
 import resolveGoalRange from "../resolveGoalRange";
+import { entryFillTypeOf, ownedEntries } from "./entryOwnership";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 import { WHAT_NEXT_DEFAULT_MINUTES } from "~~/shared/utils/whatNextMinutes";
@@ -97,34 +100,39 @@ export class SuggestionService implements ISuggestionService {
 
         const requestedSeconds = (Number.isSafeInteger(minutes) && minutes > 0 ? minutes : WHAT_NEXT_DEFAULT_MINUTES) * 60;
         const secondsLeftToday = Math.max(0, nextDayStart - nowSeconds);
-        // An entry is scored against the day it *ends* in, so a window running
-        // past midnight would move all of itself to tomorrow. Anyone working
-        // on today's number stops at midnight, so that is where it ends.
+        // What is ranked is today's number, so the window stops at midnight.
+        // Past it, an entry would count towards tomorrow under the default
+        // day ownership (the day an entry ends in), and only its part before
+        // midnight under split_time.
         const windowSeconds = Math.min(requestedSeconds, secondsLeftToday);
 
-        // The same reads, with the same bounds, as `calculateDayPercentageFromRange`.
-        const entries = await this.entryRepository.getEntriesWithBucketByEndTimeRange(userId, dayStart, nextDayStart, 0);
+        // The same reads, with the same bounds and day ownership, as
+        // `calculateDayPercentageFromRange`.
+        const settings = await this.settingsRepository.getSettingsByUserId(userId);
+        const today = { start: dayStart, end: nextDayStart };
+        const fillType = entryFillTypeOf(settings);
+        const owned = (source: readonly CountedEntry[]): CountedEntry[] => ownedEntries(source, today, fillType);
+        const entries = owned(await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart));
         const activeGoals = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
         const overrides = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate(
             activeGoals.map((goal) => goal.id),
             now.toISODate() ?? "",
         );
         const overridesByGoalId = new Map(overrides.map((override) => [override.time_goal_id, override]));
-        const settings = await this.settingsRepository.getSettingsByUserId(userId);
         const storedCalculationType = settings?.goal_percentage_calculation_type;
         const calculationType = isPercentageCalculationType(storedCalculationType) ? storedCalculationType : null;
 
         const flow = await this.flowRepository.getCurrentFlow(userId);
         const buckets = await this.bucketRepository.getActiveBuckets(userId);
 
-        // The running timer counts as an entry ending now. Whatever happens
-        // next it ends today: switching banks it now, and keeping it going ends
-        // it with the window, which stops at midnight. Once banked, all of it
-        // counts towards the day it ends in, as every entry does.
-        const countedEntries: CountedEntry[] = [...entries];
-        if (flow != null && nowSeconds > flow.start_time) {
-            countedEntries.push({ time_bucket_id: flow.time_bucket_id, start_time: flow.start_time, end_time: nowSeconds });
-        }
+        // The running timer counts as the entry it would be if stopped now,
+        // and today owns what the account's day ownership gives it: all of
+        // it under end_time, none of it under start_time when it started
+        // yesterday, today's part under split_time.
+        const runningFlow: CountedEntry | null = flow != null && nowSeconds > flow.start_time
+            ? { time_bucket_id: flow.time_bucket_id, start_time: flow.start_time, end_time: nowSeconds }
+            : null;
+        const countedEntries: CountedEntry[] = [...entries, ...owned(runningFlow == null ? [] : [runningFlow])];
 
         const goals: TodayGoal[] = activeGoals.map((goal) => {
             const { minimum, maximum } = resolveGoalRange(goal, now.weekday, overridesByGoalId.get(goal.id));
@@ -133,7 +141,7 @@ export class SuggestionService implements ISuggestionService {
                 name: goal.name,
                 code: goal.code,
                 color: goal.color,
-                weight: Number(goal.weight),
+                weight: finiteWeight(goal.weight),
                 bucketIds: goal.timeGoalBuckets.map((goalBucket) => goalBucket.timeBucket.id),
                 min: minimum,
                 max: maximum,
@@ -145,19 +153,26 @@ export class SuggestionService implements ISuggestionService {
 
         const before = progressFor(countedEntries);
         const currentPercentage = finiteDayPercentage(before, calculationType);
-        const denominator = calculationType != null ? dayPercentageParts(before, calculationType).denominator : 0;
+        // The type the formula scores with depends on ranges and weights only,
+        // so it is the same before and after.
+        const scoringType = calculationType != null ? effectiveCalculationType(before, calculationType) : null;
+        const denominator = scoringType != null ? dayPercentageParts(before, scoringType).denominator : 0;
 
         const ranked: RankedSuggestion[] = buckets.map((bucket, order) => {
-            const after = progressFor([
-                ...countedEntries,
-                { time_bucket_id: bucket.id, start_time: nowSeconds, end_time: nowSeconds + windowSeconds },
-            ]);
+            const windowEnd = nowSeconds + windowSeconds;
+            const after = progressFor(runningFlow != null && runningFlow.time_bucket_id === bucket.id
+                // Keeping the timer going makes it one longer entry, which
+                // belongs where that entry would (under start_time, to the day
+                // it started).
+                ? [...entries, ...owned([{ ...runningFlow, end_time: windowEnd }])]
+                // Switching stops it now and starts a new entry, today's.
+                : [...countedEntries, ...owned([{ time_bucket_id: bucket.id, start_time: nowSeconds, end_time: windowEnd }])]);
             const percentage = finiteDayPercentage(after, calculationType);
 
             const effects: WhatNextGoalEffectView[] = [];
             goals.forEach((goal, index) => {
                 if (!goal.bucketIds.includes(bucket.id)) return;
-                effects.push(this.toGoalEffect(goal, before[index]!, after[index]!, calculationType, denominator));
+                effects.push(this.toGoalEffect(goal, before[index]!, after[index]!, scoringType, denominator));
             });
 
             return {
@@ -224,15 +239,15 @@ export class SuggestionService implements ISuggestionService {
         goal: TodayGoal,
         before: GoalProgress,
         after: GoalProgress,
-        calculationType: PercentageCalculationType | null,
+        scoringType: PercentageCalculationType | null,
         denominator: number,
     ): WhatNextGoalEffectView {
         // The denominator is the same before and after (it depends on ranges
         // and weights, never on time), so each goal's change in numerator over
         // it is that goal's part of the day's change. The unrounded parts add up;
         // independently rounding each part can leave a small difference from the total.
-        const gain = calculationType != null && denominator > 0
-            ? ((goalPercentageShare(after, calculationType).numerator - goalPercentageShare(before, calculationType).numerator) / denominator) * 100
+        const gain = scoringType != null && denominator > 0
+            ? ((goalPercentageShare(after, scoringType).numerator - goalPercentageShare(before, scoringType).numerator) / denominator) * 100
             : 0;
 
         return {
