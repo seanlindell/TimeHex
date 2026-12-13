@@ -4,6 +4,7 @@ import {
 	isPublicApiRoute,
 	PUBLIC_API_TAGS,
 } from "~~/server/utils/publicApiSpec";
+import { WIDGET_TYPES } from "~~/shared/widgets/catalog";
 import type { OpenApiComponents } from "~~/shared/types/openApi";
 import {
 	extractRouteMeta,
@@ -30,6 +31,11 @@ function refsIn(value: unknown): string[] {
 }
 
 describe("route metadata", () => {
+	it("documents every allowed dashboard widget type", () => {
+		const spec = buildPublicApiSpec(handlersFromRouteFiles());
+		expect(spec.components.schemas?.WidgetType?.enum?.slice().sort()).toEqual([...WIDGET_TYPES].sort());
+	});
+
 	it("finds both kinds of route", () => {
 		expect(publicFiles.length).toBeGreaterThan(40);
 		expect(internalFiles.map((file) => file.route)).toContain(

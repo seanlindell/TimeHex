@@ -23,6 +23,10 @@ export interface WidgetRegistryEntry extends WidgetMeta {
 }
 
 export const WIDGET_REGISTRY: Record<WidgetType, WidgetRegistryEntry> = {
+	"what-next": {
+		...WIDGET_CATALOG["what-next"],
+		component: defineAsyncComponent(() => import("~/components/widgets/WhatNextWidget.vue")),
+	},
 	"time-activity-today": {
 		...WIDGET_CATALOG["time-activity-today"],
 		component: defineAsyncComponent(

@@ -9,21 +9,24 @@
       @keydown="handleSearchKeydown"
     />
     <div ref="listContainerRef" class="flex flex-col max-h-110 overflow-y-auto py-4">
-      <div 
+      <button 
         v-for="(bucket, index) in bucketSearchList"
         :key="bucket.Id"
         :ref="el => setBucketRef(el, index)"
-        :tabindex="0"
+        type="button"
+        class="text-left focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none"
         :class="{ 'bg-elevated rounded-xl  m-1': focusedIndex === index }"
+        @click="selectBucket(bucket.Id)"
         @mouseover="focusedIndex = index"
         @keydown="handleBucketKeydown($event, bucket.Id)"
         @focus="focusedIndex = index"
       >
         <CompactBucketBlock 
           :bucket-block="bucket" 
-          @click="selectBucket(bucket.Id)"
+
         />
-      </div>
+        <span v-if="annotations?.[bucket.Id]" class="block px-3 pb-2 text-sm text-muted">{{ annotations[bucket.Id] }}</span>
+      </button>
     </div>
   </div>
 </template>
@@ -34,6 +37,7 @@ import type { Bucket } from "~~/shared/types/service/Bucket";
 
 const props = defineProps<{
   buckets: Bucket[] | undefined,
+  annotations?: Record<number, string>,
 }>();
 
 const emit = defineEmits(['bucketSelected']);
@@ -107,8 +111,8 @@ const handleBucketKeydown = (event: KeyboardEvent, bucketId: number | undefined)
         }
       } else {
         // Tab or ArrowDown - go down
-        event.preventDefault();
         if (currentIndex < maxIndex) {
+          event.preventDefault();
           focusedIndex.value = currentIndex + 1;
           nextTick(() => {
             bucketRefs.value[currentIndex + 1]?.focus();
@@ -130,6 +134,7 @@ const handleBucketKeydown = (event: KeyboardEvent, bucketId: number | undefined)
         searchInputRef.value?.$el?.querySelector('input')?.focus();
       }
       break;
+    case ' ':
     case 'Enter':
       event.preventDefault();
       selectBucket(bucketId);

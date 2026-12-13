@@ -9,12 +9,24 @@ test.describe("the timer", () => {
 		await nav.open("/dashboard");
 		await expect(page.getByText("Nothing running")).toBeVisible();
 
+		// Hold the ranking response: no clickable buckets may appear in the
+		// temporary repository order while the fresh ranking is loading.
+		let releaseRanking!: () => void;
+		const rankingReady = new Promise<void>((resolve) => { releaseRanking = resolve; });
+		await page.route("**/api/goal/whatnext", async (route) => {
+			await rankingReady;
+			await route.continue();
+		});
+
 		// Keyboard only from here to a running timer: activate Start, type the
 		// bucket's code into the autofocused search box, and press Enter, which
 		// picks the bucket when it is the only match.
 		await page.getByRole("button", { name: "Start" }).focus();
 		await page.keyboard.press("Enter");
 		await expect(page.getByRole("dialog", { name: "Start tracking" })).toBeVisible();
+		await expect(page.getByRole("status").filter({ hasText: "Loading bucket suggestions" })).toBeVisible();
+		await expect(page.getByPlaceholder("Search Buckets")).toBeHidden();
+		releaseRanking();
 		await expect(page.getByPlaceholder("Search Buckets")).toBeFocused();
 		await page.keyboard.type(bucket.Code);
 		await page.keyboard.press("Enter");

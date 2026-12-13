@@ -4,13 +4,16 @@
 			<div class="flex flex-col gap-3.5">
 				<UInput v-model="description" size="xl" placeholder="Description" />
 				<USelect v-if="tags != null && tags.length > 0" v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" />
-				<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number | undefined) => start(bucketId)" />
+				<p v-if="loadingSuggestions" role="status" class="text-muted">Loading bucket suggestions…</p>
+				<BucketSelector v-else :buckets="rankedBuckets" :annotations="annotations" @bucket-selected="(bucketId: number | undefined) => start(bucketId)" />
 			</div>
 		</template>
 	</UModal>
 </template>
 
 <script lang="ts" setup>
+import formatSuggestionWindow from "~/utils/formatSuggestionWindow";
+import type { WhatNextView } from "~~/shared/types/view/WhatNextView";
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
@@ -40,6 +43,15 @@ const emit = defineEmits<{ saved: [] }>();
 const open = defineModel<boolean>("open", { required: true });
 
 const { run } = useApi();
+const { data: suggestions, execute: loadSuggestions } = await useFetch<WhatNextView>("/api/goal/whatnext", { immediate: false });
+const rankedBuckets = computed(() => {
+	const ranks = new Map(suggestions.value?.Suggestions.map((item, index) => [item.BucketId, index]));
+	return [...props.buckets].sort((a, b) => (ranks.get(a.Id) ?? Infinity) - (ranks.get(b.Id) ?? Infinity));
+});
+const annotations = computed(() => Object.fromEntries(suggestions.value?.Suggestions.map((item) => [
+	item.BucketId,
+	`${item.Gain > 0 ? "+" : ""}${item.Gain} percentage points in ${formatSuggestionWindow(suggestions.value?.WindowSeconds ?? 1800)}`,
+]) ?? []));
 
 const description = ref("");
 const tagIds = ref<number[]>([]);
@@ -48,13 +60,21 @@ const pending = ref(false);
 // was closed and opened again leaves the new one alone.
 let opening = 0;
 
-watch(open, (isOpen) => {
+const loadingSuggestions = ref(true);
+let suggestionRequest = 0;
+
+watch(open, async (isOpen) => {
+	const request = ++suggestionRequest;
 	if (isOpen) {
 		opening++;
 		description.value = "";
 		tagIds.value = [];
+		loadingSuggestions.value = true;
+		await loadSuggestions();
+		// A closed/reopened dialog must wait for its own fresh ranking.
+		if (request === suggestionRequest) loadingSuggestions.value = false;
 	}
-});
+}, { immediate: true });
 
 useDroppedTags(() => props.tagRead, open, tagIds);
 
