@@ -20,7 +20,7 @@ struct SessionStoreVerificationTests {
         })
 
         try await session.handleIncomingURL(
-            #require(URL(string: "https://timehex.net/verifyemail?token=verify-me"))
+            #require(URL(string: "https://stub.timehex.test/verifyemail?token=verify-me"))
         )
 
         let request = try #require(recorder.requests.first)

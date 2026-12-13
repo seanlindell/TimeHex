@@ -40,7 +40,7 @@ struct SessionStoreTests {
 
         // The id is what sign-out needs in order to revoke; losing it would
         // strand the key on the account.
-        #expect(store.load() == DeviceToken(key: "6f1c2e...-uuid", apiKeyId: 4))
+        #expect(store.load() == DeviceToken(key: "6f1c2e...-uuid", apiKeyId: 4, server: "https://stub.timehex.test"))
         #expect(session.state == .signedIn)
         #expect(session.signInError == nil)
     }
@@ -108,7 +108,7 @@ struct SessionStoreTests {
         #expect(request.jsonBody?["fullName"] as? String == "Sean Lindell")
         #expect(request.jsonBody?["timezone"] as? String == TimeZone.current.identifier)
         #expect(request.jsonBody?["deviceName"] is String)
-        #expect(store.load() == DeviceToken(key: "6f1c2e...-uuid", apiKeyId: 4))
+        #expect(store.load() == DeviceToken(key: "6f1c2e...-uuid", apiKeyId: 4, server: "https://stub.timehex.test"))
         #expect(session.state == .signedIn)
     }
 
@@ -191,7 +191,7 @@ struct SessionStoreTests {
         #expect(request.jsonBody?["retypePassword"] as? String == "hunter22")
         #expect(request.jsonBody?["deviceName"] is String)
         #expect(request.jsonBody?["timezone"] as? String == TimeZone.current.identifier)
-        #expect(store.load() == DeviceToken(key: "signup-device-key", apiKeyId: 8))
+        #expect(store.load() == DeviceToken(key: "signup-device-key", apiKeyId: 8, server: "https://stub.timehex.test"))
         #expect(session.state == .awaitingEmailVerification(email: "sean@example.com"))
     }
 
@@ -201,6 +201,10 @@ struct SessionStoreTests {
         let requestStarted = DispatchSemaphore(value: 0)
         let responseGate = DispatchSemaphore(value: 0)
         let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { request, _ in
+            // After a signup, the app asks whether the server can send email.
+            if request.stubPath == "/api/auth/providers" {
+                return (.stub(status: 200), Fixtures.data(#"{"Email":true}"#))
+            }
             _ = recorder.record(request)
             requestStarted.signal()
             guard responseGate.wait(timeout: .now() + 30) == .success else {

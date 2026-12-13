@@ -28,6 +28,9 @@ final class SessionStore {
     private(set) var emailVerificationRevision = 0
     private(set) var isVerifyingEmail = false
     private(set) var isResendingVerification = false
+    /// Whether the server can send email, as last asked at signup. Decides
+    /// whether the verification screen may say a link was sent.
+    private(set) var emailDelivery: EmailDeliveryState = .unknown
 
     /// Rebuilt, never mutated, by `changeServer(to:)`.
     private(set) var client: APIClient
@@ -60,17 +63,12 @@ final class SessionStore {
         // Captured locally: `self` is off limits until every property is set.
         let relay = UnauthorizedRelay()
         self.relay = relay
-        client = APIClient(
-            environment: environment,
-            session: session,
-            tokenProvider: { tokenStore.load()?.key },
-            onUnauthorized: { await relay.fire() }
-        )
+        client = relay.client(for: environment, session: session, tokenStore: tokenStore)
 
         // A 401 means the stored token is dead — there is nothing to revoke, so
         // drop it locally rather than calling the server.
-        relay.setHandler { [weak self] in
-            await self?.discardCredentials()
+        relay.setHandler { [weak self] rejected in
+            await self?.credentialRejected(rejected)
         }
     }
 
@@ -87,21 +85,17 @@ final class SessionStore {
         // Someone who types the default address into the picker means "use the
         // default", so collapse the two spellings before comparing — otherwise
         // this would sign them out to arrive where they already were.
-        let target: APIEnvironment = environment.baseURL == APIEnvironment.builtIn.baseURL
-            ? .builtIn
-            : environment
+        let target: APIEnvironment = environment.baseURL == APIEnvironment.builtIn.baseURL ? .builtIn : environment
         guard target != self.environment else { return }
 
         // Revoke on the way out, while `client` still points at the server that
         // minted the token — afterwards there is nothing that could.
-        if let token = tokenStore.load() {
+        if let token = tokenStore.token(for: self.environment) {
             _ = try? await client.deleteApiKey(id: token.apiKeyId)
         }
 
-        // No `await` from here to `state = .signedOut`: that line puts an
-        // interactive sign-in screen on the display, and a suspension part-way
-        // through the repoint would let a sign-in started in that window post
-        // the password to the server being left.
+        // No `await` from here to `state = .signedOut`: a sign-in started in a
+        // suspension part-way through would post the password to the old server.
         discardCredentialsLocally()
         if case let .custom(url) = target {
             serverSelection.select(url)
@@ -109,16 +103,11 @@ final class SessionStore {
             serverSelection.clear()
         }
         self.environment = target
-        relay.setHandler {} // the outgoing client's 401s no longer mean anything
+        relay.setHandler { _ in } // the outgoing client's 401s no longer mean anything
         let relay = UnauthorizedRelay()
         self.relay = relay
-        relay.setHandler { [weak self] in await self?.discardCredentials() }
-        client = APIClient(
-            environment: target,
-            session: session,
-            tokenProvider: { [tokenStore] in tokenStore.load()?.key },
-            onUnauthorized: { await relay.fire() }
-        )
+        relay.setHandler { [weak self] rejected in await self?.credentialRejected(rejected) }
+        client = relay.client(for: target, session: session, tokenStore: tokenStore)
         state = .signedOut
 
         // Safe to suspend again; these still show the old account's day.
@@ -145,22 +134,14 @@ final class SessionStore {
 
     // MARK: - Signup
 
-    func signUp(
-        username: String,
-        email: String,
-        password: String,
-        passwordConfirmation: String
-    ) async {
+    func signUp(username: String, email: String, password: String, passwordConfirmation: String) async {
         guard !isSigningUp else { return }
 
         let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let email = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
         if let validationError = SignupValidation.error(
-            username: username,
-            email: email,
-            password: password,
-            passwordConfirmation: passwordConfirmation
+            username: username, email: email, password: password, passwordConfirmation: passwordConfirmation
         ) {
             signupError = validationError
             return
@@ -173,11 +154,8 @@ final class SessionStore {
 
         do {
             let result = try await client.signUp(
-                username: username,
-                email: email,
-                password: password,
-                timezone: TimeZone.current.identifier,
-                deviceName: DeviceName.current
+                username: username, email: email, password: password,
+                timezone: TimeZone.current.identifier, deviceName: DeviceName.current
             )
 
             // As in `performSignIn`: an account created on the server we just
@@ -185,32 +163,26 @@ final class SessionStore {
             guard client === self.client else { return }
 
             guard result.success, let newKey = result.responseObject else {
-                if result.isRateLimited {
-                    signupError = "Too many accounts have been created from this network. Please try again later."
-                } else {
-                    // `Message` is developer-facing and may be reworded. Ask
-                    // the capability endpoint whether the rejection came from
-                    // the signup gate instead of coupling UI state to that text.
-                    let availability = try? await client.signupAvailability()
-                    if let availability {
-                        signupAvailability = availability.enabled ? .enabled : .disabled
-                    }
-
-                    signupError = availability?.enabled == false
-                        ? "TimeHex isn't accepting new accounts right now."
-                        : result.message
-                }
+                signupError = result.isRateLimited
+                    ? "Too many accounts have been created from this network. Please try again later."
+                    : await gatedRejectionMessage(result, client: client)
                 return
             }
 
-            try tokenStore.save(DeviceToken(key: newKey.key, apiKeyId: newKey.id))
+            try tokenStore.save(DeviceToken(key: newKey.key, apiKeyId: newKey.id, server: client.environment.credentialScope))
             verificationError = nil
-            verificationNotice = "We sent a verification link to \(email)."
+            // Signup succeeds whether or not an email went out; only the capability list says if one could.
+            let providers = try? await client.authProviders()
+            guard client === self.client else { return }
+            emailDelivery = providers.map { $0.email ? .available : .unavailable } ?? .unknown
+            verificationNotice = emailDelivery == .available
+                ? "We sent a verification link to \(email)."
+                : nil
             state = .awaitingEmailVerification(email: email)
-        } catch let error as APIError {
-            signupError = error.userMessage
         } catch {
-            signupError = "Couldn't create your account. Please try again."
+            // Not ours to show if from a server since left; cancelling isn't failing.
+            guard client === self.client, !(error is CancellationError) else { return }
+            signupError = (error as? APIError)?.userMessage ?? "Couldn't create your account. Please try again."
         }
     }
 
@@ -228,9 +200,11 @@ final class SessionStore {
         verificationError = nil
         verificationNotice = nil
         defer { isResendingVerification = false }
+        let client = client
 
         do {
             let result = try await client.startEmailVerification()
+            guard client === self.client else { return }
             if result.success {
                 verificationNotice = "A new verification email is on its way."
             } else {
@@ -238,10 +212,11 @@ final class SessionStore {
                     ? "Too many requests. Please wait before sending another email."
                     : (result.responseObject ?? "Couldn't send another email. Please try again.")
             }
-        } catch let error as APIError {
-            verificationError = error.userMessage
         } catch {
-            verificationError = "Couldn't send another email. Please try again."
+            // After a 401 the session is already signed out; an error set now
+            // would resurface as the next session's first alert.
+            guard client === self.client, state != .signedOut, !(error is CancellationError) else { return }
+            verificationError = (error as? APIError)?.userMessage ?? "Couldn't send another email. Please try again."
         }
     }
 
@@ -256,9 +231,11 @@ final class SessionStore {
         verificationError = nil
         verificationNotice = nil
         defer { isVerifyingEmail = false }
+        let client = client
 
         do {
             let result = try await client.completeEmailVerification(token: token)
+            guard client === self.client else { return } // answered by a server since left
             guard result.success else {
                 verificationError = result.message
                 return
@@ -267,18 +244,15 @@ final class SessionStore {
             verificationNotice = "Your email has been verified."
             emailVerificationRevision &+= 1
             lastCompletedVerificationToken = token
-            state = tokenStore.load() == nil ? .signedOut : .signedIn
-        } catch let error as APIError {
-            verificationError = error.userMessage
+            state = tokenStore.token(for: environment) == nil ? .signedOut : .signedIn
         } catch {
-            verificationError = "Couldn't verify your email. Please try again."
+            guard client === self.client, !(error is CancellationError) else { return }
+            verificationError = (error as? APIError)?.userMessage ?? "Couldn't verify your email. Please try again."
         }
     }
 
-    /// The one path that turns a minted device token into a signed-in session,
-    /// whatever produced it. Internal rather than private only because the
-    /// Apple half lives in `SessionStore+Apple.swift`; nothing outside the
-    /// session layer should call it.
+    /// The one path that turns a minted device token into a signed-in session.
+    /// Internal only for `SessionStore+Apple.swift`.
     func performSignIn(
         checkSignupAvailabilityOnFailure: Bool = false,
         _ request: @escaping () async throws -> ActionResult<NewApiKey>
@@ -287,7 +261,9 @@ final class SessionStore {
 
         isSigningIn = true
         signInError = nil
+        // Feedback from before this sign-in would open the session as an alert.
         verificationNotice = nil
+        verificationError = nil
         defer { isSigningIn = false }
 
         let client = client
@@ -295,10 +271,8 @@ final class SessionStore {
         do {
             let result = try await request()
 
-            // Servers changed while this was in flight, so the key came from
-            // the one being left: storing it would leave the app "signed in"
-            // with a credential the current server never issued. It stays on
-            // the old account, as it would if the app were killed here.
+            // Servers changed while this was in flight: the key came from the
+            // one being left, and stays on that account as if the app had died.
             guard client === self.client else { return }
 
             guard result.success, let newKey = result.responseObject else {
@@ -307,63 +281,69 @@ final class SessionStore {
                 if result.isRateLimited {
                     signInError = "Too many attempts. Wait a minute and try again."
                 } else if checkSignupAvailabilityOnFailure {
-                    let availability = try? await client.signupAvailability()
-                    if let availability {
-                        signupAvailability = availability.enabled ? .enabled : .disabled
-                    }
-                    signInError = availability?.enabled == false
-                        ? "TimeHex isn't accepting new accounts right now."
-                        : result.message
+                    signInError = await gatedRejectionMessage(result, client: client)
                 } else {
                     signInError = result.message
                 }
                 return
             }
 
-            try tokenStore.save(DeviceToken(key: newKey.key, apiKeyId: newKey.id))
+            try tokenStore.save(DeviceToken(key: newKey.key, apiKeyId: newKey.id, server: client.environment.credentialScope))
             signInError = nil
             state = .signedIn
-        } catch let error as APIError {
-            signInError = error.userMessage
         } catch {
-            signInError = "Couldn't sign in. Please try again."
+            // As in `signUp`.
+            guard client === self.client, !(error is CancellationError) else { return }
+            signInError = (error as? APIError)?.userMessage ?? "Couldn't sign in. Please try again."
         }
+    }
+
+    /// Why signup was refused, per the capability endpoint, not the dev-facing `Message`.
+    private func gatedRejectionMessage(_ result: ActionResult<NewApiKey>, client: APIClient) async -> String {
+        let availability = try? await client.signupAvailability()
+        guard client === self.client else { return result.message }
+        if let availability {
+            signupAvailability = availability.enabled ? .enabled : .disabled
+        }
+        return availability?.enabled == false ? "TimeHex isn't accepting new accounts right now." : result.message
     }
 }
 
 extension SessionStore {
     // MARK: - Lifecycle
 
-    /// Resolves launch-time auth state from the Keychain.
-    ///
-    /// Deliberately does *not* validate the token against the server: that would
-    /// put a network round-trip on the launch path, and the first real request
-    /// will surface a revoked token as a 401 anyway.
+    /// Resolves launch-time auth state from the Keychain, without a round-trip:
+    /// the first real request surfaces a revoked token as a 401 anyway.
     func restore() {
-        state = tokenStore.load() == nil ? .signedOut : .signedIn
+        // A pre-scoping token is this server's; re-saving files it and keeps it out of backups.
+        if let legacy = tokenStore.load(), legacy.server == nil {
+            try? tokenStore.save(DeviceToken(key: legacy.key, apiKeyId: legacy.apiKeyId, server: environment.credentialScope))
+        }
+        state = tokenStore.token(for: environment) == nil ? .signedOut : .signedIn
     }
 
     func loadSignupAvailability() async {
         signupAvailability = .checking
+        let client = client
         do {
             let availability = try await client.signupAvailability()
+            // From a server since left: the new one's own check would be overwritten.
+            guard client === self.client else { return }
             signupAvailability = availability.enabled ? .enabled : .disabled
         } catch {
-            // Do not turn a transient status-check failure into a false claim
-            // that signup is disabled. The POST still enforces the flag.
-            signupAvailability = .unavailable
+            guard client === self.client else { return }
+            // A failed check is no claim that signup is disabled (the POST still
+            // enforces the flag), and a cancelled one is no answer: ask again.
+            signupAvailability = error is CancellationError ? .checking : .unavailable
         }
     }
 
     // MARK: - Sign out
 
-    /// Revokes the token server-side, then clears it locally.
-    ///
-    /// The local clear happens even if the revoke call fails — otherwise a user
-    /// who is offline, or whose token was already revoked elsewhere, would be
-    /// stuck signed in on the device.
+    /// Revokes the token server-side, then clears it locally — even if the
+    /// revoke fails, or an offline user would be stuck signed in.
     func signOut() async {
-        if let token = tokenStore.load() {
+        if let token = tokenStore.token(for: environment) {
             _ = try? await client.deleteApiKey(id: token.apiKeyId)
         }
         await discardCredentials()
@@ -374,12 +354,32 @@ extension SessionStore {
         state = .signedOut
     }
 
-    /// Everything sign-out clears that doesn't need to await anything.
-    ///
-    /// Split out so `changeServer(to:)` can clear and re-point in one
-    /// uninterrupted step; it publishes `.signedOut` itself, afterwards.
+    /// Only the refused token is dead; a slow request can outlive a re-sign-in.
+    private func credentialRejected(_ rejectedToken: String) async {
+        guard tokenStore.load()?.key == rejectedToken else { return }
+        await discardCredentials()
+    }
+
+    func reportVerificationLinkFromAnotherServer(_ link: URL) {
+        verificationNotice = nil
+        verificationError = EmailVerificationLink.foreignLinkMessage(link, current: environment)
+    }
+
+    /// Sign in with Apple ended without a credential. Only cancelling is silent.
+    func reportAppleSignInFailure(_ error: (any Error)?, isSignup: Bool) {
+        guard let message = AppleSignIn.failureMessage(for: error) else { return }
+        if isSignup {
+            signupError = message
+        } else {
+            signInError = message
+        }
+    }
+
+    /// Everything sign-out clears that doesn't need to await anything, split out
+    /// so `changeServer(to:)` can clear and re-point in one uninterrupted step.
     private func discardCredentialsLocally() {
         try? tokenStore.clear()
+        emailDelivery = .unknown
         signInError = nil
         signupError = nil
         verificationError = nil

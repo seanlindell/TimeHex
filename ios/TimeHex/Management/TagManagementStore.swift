@@ -46,6 +46,9 @@ final class TagManagementStore: CatalogMutating {
             tags = try await client.tags()
             loadError = nil
             hasLoaded = true
+        } catch is CancellationError {
+            // Cancelled by the view (navigation, a released pull-to-refresh),
+            // not failed: no error banner for it.
         } catch let error as APIError {
             loadError = error
         } catch {

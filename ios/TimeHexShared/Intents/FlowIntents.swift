@@ -75,7 +75,8 @@ nonisolated struct StopFlowIntent: LiveActivityIntent {
     // another device: that one is ended now, as stopping it in the app would.
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let dialog = try await Self.stop(client: FlowIntentSupport.client())
+        let client = try FlowIntentSupport.client()
+        let dialog = try await FlowIntentSupport.speakable { try await Self.stop(client: client) }
         return .result(dialog: IntentDialog(stringLiteral: dialog))
     }
 
@@ -147,7 +148,7 @@ nonisolated enum FlowIntentSupport {
     /// The body both start intents share.
     static func start(bucketId: Int, bucketName: String) async throws -> some IntentResult & ProvidesDialog {
         let client = try client()
-        try await check(client.startFlow(bucketId: bucketId))
+        try await check(speakable { try await client.startFlow(bucketId: bucketId) })
 
         BucketRecents().record(bucketId)
         await TrackingSync.refresh(client: client)
@@ -169,13 +170,9 @@ nonisolated enum FlowIntentSupport {
         client: APIClient,
         store: TrackingSnapshotStore = TrackingSnapshotStore()
     ) async throws -> LocalizedStringResource {
-        let flow: CurrentFlow
-        do {
-            flow = try await client.currentFlow()
-        } catch let error as APIError {
-            throw IntentFailure(message: error.userMessage)
-        }
-        await TrackingSync.publish(flow: TrackingSnapshot.Flow(flow), store: store)
+        let claim = store.claim()
+        let flow = try await speakable { try await client.currentFlow() }
+        await TrackingSync.publish(flow: TrackingSnapshot.Flow(flow), store: store, claim: claim)
         await TrackingSync.refresh(client: client, store: store)
 
         guard flow.isRunning else {
@@ -194,6 +191,17 @@ nonisolated enum FlowIntentSupport {
             return "You're tracking \(bucket)."
         }
         return "You've been tracking \(bucket) for \(DurationFormatter.compact(seconds: elapsed))."
+    }
+
+    /// Runs `body`, turning an `APIError` into the same sentence the app
+    /// would show. Siri and Shortcuts read an intent's error aloud, and
+    /// without this they read "TimeHex.APIError error 5".
+    static func speakable<Value>(_ body: () async throws -> Value) async throws -> Value {
+        do {
+            return try await body()
+        } catch let error as APIError {
+            throw IntentFailure(message: error.userMessage)
+        }
     }
 
     static func client() throws -> APIClient {

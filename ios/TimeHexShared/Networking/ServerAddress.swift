@@ -181,38 +181,52 @@ nonisolated enum ServerAddress {
         return 0 ... 255 ~= value
     }
 
-    /// Loopback (`::1`), link-local (`fe80::/10`), and unique-local
-    /// (`fc00::/7`) — the IPv6 equivalents of the ranges above. Everything
-    /// else, including a bare `2606:…`, is a public address.
+    /// Loopback (`::1`), link-local (`fe80::/10`), unique-local (`fc00::/7`),
+    /// and an IPv4-mapped private address (`::ffff:192.168.1.10`) — the IPv6
+    /// equivalents of the ranges above. Everything else, including a bare
+    /// `2606:…`, is a public address.
+    ///
+    /// Judged on the parsed bytes, not the spelling. IPv6 has too many ways to
+    /// write one address — `fc::1` is `00fc::1`, which is public, and
+    /// `2001:db8::10.0.0.1` ends in what looks like a private IPv4 address but
+    /// is not an IPv4-mapped one — and a prefix check on the text let both
+    /// through as local.
     private static func isLocalIPv6(_ address: String) -> Bool {
         // A scope id ("fe80::1%en0") says nothing about reachability.
-        let address = String(address.split(separator: "%", maxSplits: 1)[0])
+        let address = String(address.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false)[0])
 
-        if address == "::1" {
+        var parsed = in6_addr()
+        guard inet_pton(AF_INET6, address, &parsed) == 1 else { return false }
+        let bytes = withUnsafeBytes(of: &parsed) { Array($0) }
+
+        // ::1
+        if bytes[0 ..< 15].allSatisfy({ $0 == 0 }), bytes[15] == 1 {
             return true
         }
-        // An IPv4-mapped address (`::ffff:192.168.1.10`) is an IPv4 host
-        // wearing IPv6 syntax, so judge it as one.
-        if address.contains("."), let mapped = address.split(separator: ":").last {
-            return isPrivateIPv4(String(mapped))
-        }
-
-        let prefix = address.prefix(4)
-        // fc00::/7 — the first two hex digits are the whole test.
-        if prefix.hasPrefix("fc") || prefix.hasPrefix("fd") {
+        // fc00::/7
+        if bytes[0] & 0xFE == 0xFC {
             return true
         }
-        // fe80::/10 — "fe" plus a third nibble of 8 through b.
-        if prefix.hasPrefix("fe"), let third = prefix.dropFirst(2).first {
-            return "89ab".contains(third)
+        // fe80::/10
+        if bytes[0] == 0xFE, bytes[1] & 0xC0 == 0x80 {
+            return true
+        }
+        // ::ffff:0:0/96 — an IPv4 host wearing IPv6 syntax, so judge it as one.
+        if bytes[0 ..< 10].allSatisfy({ $0 == 0 }), bytes[10] == 0xFF, bytes[11] == 0xFF {
+            return isPrivateIPv4(bytes[12 ..< 16].map(String.init).joined(separator: "."))
         }
         return false
     }
 
     /// Short label for a base URL — the host, with the port when there is one.
     /// This is what the sign-in screen and Settings show as "the server".
+    ///
+    /// The scheme is left off for HTTPS, the normal case, and spelled out for
+    /// plain HTTP: the password and the device token travel unencrypted to
+    /// such a server, and `192.168.1.10:3000` alone would not say so.
     static func displayName(for url: URL) -> String {
-        var name = url.host ?? url.absoluteString
+        var name = url.scheme?.lowercased() == "http" ? "http://" : ""
+        name += url.host ?? url.absoluteString
         if let port = url.port {
             name += ":\(port)"
         }

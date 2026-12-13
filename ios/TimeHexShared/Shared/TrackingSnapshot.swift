@@ -161,23 +161,78 @@ extension TrackingSnapshot.QuickStartBucket {
 ///
 /// `UserDefaults` rather than a file: the payload is a couple of kilobytes, and
 /// the widget process needs a consistent read without any locking of its own.
+///
+/// ### Whose snapshot it is
+///
+/// The cache is filed under the sign-in that wrote it (`DeviceToken.owner`),
+/// and is only read back while that sign-in is current. Sign-out clears it, but
+/// a read started before sign-out — a widget timeline, an intent, a tab's load
+/// — can finish afterwards, and without this it would write the old account's
+/// flow and goals back for the next person to see. So a writer takes a `Claim`
+/// *before* its network read and hands it to the write, and a write whose
+/// claim is no longer current is dropped.
 nonisolated struct TrackingSnapshotStore: @unchecked Sendable {
     private static let key = "timehex.trackingSnapshot"
+    private static let ownerKey = "timehex.trackingSnapshotOwner"
 
-    private let defaults: UserDefaults
-
-    init(defaults: UserDefaults = AppGroup.defaults) {
-        self.defaults = defaults
+    /// Who the cache belongs to at the moment a read started. Opaque on
+    /// purpose: take one with `claim()` and pass it back to the write.
+    nonisolated struct Claim: Equatable, Sendable {
+        fileprivate let owner: String?
     }
 
+    private let defaults: UserDefaults
+    private let currentOwner: @Sendable () -> String?
+
+    /// - Parameter currentOwner: the signed-in owner right now. Defaults to the
+    ///   shared keychain's token; tests pass their own.
+    init(
+        defaults: UserDefaults = AppGroup.defaults,
+        currentOwner: @escaping @Sendable () -> String? = { KeychainDeviceTokenStore().load()?.owner }
+    ) {
+        self.defaults = defaults
+        self.currentOwner = currentOwner
+    }
+
+    /// Take this before a network read whose result will be written here.
+    func claim() -> Claim {
+        Claim(owner: currentOwner())
+    }
+
+    /// Whether a write made under `claim` would still be accepted.
+    func isCurrent(_ claim: Claim) -> Bool {
+        claim.owner == currentOwner()
+    }
+
+    /// The stored snapshot, or nil when there is none or it was written for a
+    /// sign-in that is no longer current.
     func load() -> TrackingSnapshot? {
         guard let data = defaults.data(forKey: Self.key) else { return nil }
+        // A cache written before owners were recorded has none, and is read as
+        // it always was; the next write files it.
+        if let owner = defaults.string(forKey: Self.ownerKey), owner != currentOwner() {
+            return nil
+        }
         return try? JSONDecoder().decode(TrackingSnapshot.self, from: data)
     }
 
-    func save(_ snapshot: TrackingSnapshot) {
-        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+    /// - Parameter claim: taken before the read that produced `snapshot`. Nil
+    ///   means "as of now", for a snapshot that involved no read.
+    /// - Returns: false when the write was dropped because the sign-in changed.
+    @discardableResult
+    func save(_ snapshot: TrackingSnapshot, claim: Claim? = nil) -> Bool {
+        let owner = currentOwner()
+        if let claim, claim.owner != owner {
+            return false
+        }
+        guard let data = try? JSONEncoder().encode(snapshot) else { return false }
         defaults.set(data, forKey: Self.key)
+        if let owner {
+            defaults.set(owner, forKey: Self.ownerKey)
+        } else {
+            defaults.removeObject(forKey: Self.ownerKey)
+        }
+        return true
     }
 
     /// Updates one part of the stored snapshot, keeping the rest.
@@ -188,12 +243,19 @@ nonisolated struct TrackingSnapshotStore: @unchecked Sendable {
     /// records when the app last confirmed *anything* with the server. Only
     /// the stamp of `part` moves with it; the other part keeps its own, so a
     /// widget's "may be out of date" hint is about the data that widget draws.
+    ///
+    /// - Returns: the snapshot written, or nil when `claim` is no longer
+    ///   current and nothing was.
     @discardableResult
     func merge(
         _ part: TrackingSnapshot.Part,
+        claim: Claim? = nil,
         now: Date = Date(),
         _ transform: (inout TrackingSnapshot) -> Void
-    ) -> TrackingSnapshot {
+    ) -> TrackingSnapshot? {
+        if let claim, !isCurrent(claim) {
+            return nil
+        }
         var snapshot = TrackingSnapshot.empty
         if let stored = load() {
             snapshot = stored
@@ -208,7 +270,7 @@ nonisolated struct TrackingSnapshotStore: @unchecked Sendable {
         case .goals: snapshot.goalsCapturedAt = now
         }
         snapshot.capturedAt = now
-        save(snapshot)
+        guard save(snapshot, claim: claim) else { return nil }
         return snapshot
     }
 
@@ -216,6 +278,7 @@ nonisolated struct TrackingSnapshotStore: @unchecked Sendable {
     /// buckets and goals on the Home Screen.
     func clear() {
         defaults.removeObject(forKey: Self.key)
+        defaults.removeObject(forKey: Self.ownerKey)
     }
 }
 

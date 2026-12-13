@@ -20,23 +20,39 @@ nonisolated enum TrackingSync {
     /// already succeeded, and a Home Screen that updates a few minutes late is
     /// not worth surfacing an error over. The cached snapshot is left alone in
     /// that case rather than being cleared, so the widgets keep their last good
-    /// data.
+    /// data — unless the server rejected the token, which no later try fixes.
     @discardableResult
     static func refresh(client: APIClient, store: TrackingSnapshotStore = TrackingSnapshotStore()) async -> TrackingSnapshot? {
-        guard let snapshot = try? await TrackingSnapshotLoader(client: client).fetch() else {
+        let claim = store.claim()
+        let snapshot: TrackingSnapshot
+        do {
+            snapshot = try await TrackingSnapshotLoader(client: client).fetch()
+        } catch APIError.unauthorized {
+            await credentialRejected(store: store, claim: claim)
+            return nil
+        } catch {
             reloadWidgets()
             return nil
         }
 
-        await apply(snapshot, store: store)
+        guard await apply(snapshot, store: store, claim: claim) else { return nil }
         return snapshot
     }
 
     /// Publishes a snapshot the caller already has, without a second round-trip.
-    static func apply(_ snapshot: TrackingSnapshot, store: TrackingSnapshotStore = TrackingSnapshotStore()) async {
-        store.save(snapshot)
+    ///
+    /// - Parameter claim: taken before the read that produced `snapshot`; see
+    ///   `TrackingSnapshotStore`. Nothing is published when it has lapsed.
+    @discardableResult
+    static func apply(
+        _ snapshot: TrackingSnapshot,
+        store: TrackingSnapshotStore = TrackingSnapshotStore(),
+        claim: TrackingSnapshotStore.Claim? = nil
+    ) async -> Bool {
+        guard store.save(snapshot, claim: claim) else { return false }
         await FlowActivityController.sync(with: snapshot.flow)
         reloadWidgets()
+        return true
     }
 
     /// What the Track tab publishes after a load: it already has the flow and
@@ -45,12 +61,14 @@ nonisolated enum TrackingSync {
     static func publish(
         flow: TrackingSnapshot.Flow?,
         orderedBuckets: [Bucket],
-        store: TrackingSnapshotStore = TrackingSnapshotStore()
+        store: TrackingSnapshotStore = TrackingSnapshotStore(),
+        claim: TrackingSnapshotStore.Claim? = nil
     ) async {
-        store.merge(.flow) {
+        let written = store.merge(.flow, claim: claim) {
             $0.flow = flow
             $0.quickStartBuckets = orderedBuckets.prefix(quickStartLimit).map(TrackingSnapshot.QuickStartBucket.init)
         }
+        guard written != nil else { return }
         await FlowActivityController.sync(with: flow)
         reloadWidgets()
     }
@@ -63,9 +81,13 @@ nonisolated enum TrackingSync {
     /// for identical content would spend that budget on nothing. Returns
     /// whether it changed, for the same reason.
     @discardableResult
-    static func publish(flow: TrackingSnapshot.Flow?, store: TrackingSnapshotStore = TrackingSnapshotStore()) async -> Bool {
+    static func publish(
+        flow: TrackingSnapshot.Flow?,
+        store: TrackingSnapshotStore = TrackingSnapshotStore(),
+        claim: TrackingSnapshotStore.Claim? = nil
+    ) async -> Bool {
         let changed = store.load()?.flow != flow
-        store.merge(.flow) { $0.flow = flow }
+        guard store.merge(.flow, claim: claim, { $0.flow = flow }) != nil else { return false }
         await FlowActivityController.sync(with: flow)
         if changed {
             reloadWidgets()
@@ -76,19 +98,53 @@ nonisolated enum TrackingSync {
     /// The background poll's read: `flow/current` alone, since the flow is all
     /// a Live Activity draws and a background run has thirty seconds. A failed
     /// read is swallowed like `refresh`'s — the cache and the activity keep
-    /// their last reading, and the next run tries again.
+    /// their last reading, and the next run tries again — except a rejected
+    /// token, which takes them down (`credentialRejected`).
     static func refreshFlow(client: APIClient, store: TrackingSnapshotStore = TrackingSnapshotStore()) async {
-        guard let flow = try? await client.currentFlow() else { return }
-        await publish(flow: TrackingSnapshot.Flow(flow), store: store)
+        let claim = store.claim()
+        let flow: CurrentFlow
+        do {
+            flow = try await client.currentFlow()
+        } catch APIError.unauthorized {
+            await credentialRejected(store: store, claim: claim)
+            return
+        } catch {
+            return
+        }
+        await publish(flow: TrackingSnapshot.Flow(flow), store: store, claim: claim)
+    }
+
+    /// The server refused the stored token: it was revoked from the web, or
+    /// the account is gone. Nothing these surfaces show can be confirmed again
+    /// with it, so the cached account data and the Live Activity are taken
+    /// down rather than left ticking behind an "offline" badge — the widgets
+    /// then say "Open TimeHex to sign in", and with no activity showing the
+    /// background poll stops arming itself. The token stays: clearing it is
+    /// the app's job, which it does on its own next 401.
+    ///
+    /// Does nothing when `claim` has lapsed — the rejected token is no longer
+    /// the stored one, so the 401 is about a sign-in that already ended.
+    static func credentialRejected(
+        store: TrackingSnapshotStore = TrackingSnapshotStore(),
+        claim: TrackingSnapshotStore.Claim,
+        endingActivity: Bool = true
+    ) async {
+        guard store.isCurrent(claim) else { return }
+        store.clear()
+        if endingActivity {
+            await FlowActivityController.end()
+        }
+        reloadWidgets()
     }
 
     /// The Goals tab's half of the same snapshot.
     static func publish(
         goals: [GoalProgress],
         overallPercentage: Double?,
-        store: TrackingSnapshotStore = TrackingSnapshotStore()
+        store: TrackingSnapshotStore = TrackingSnapshotStore(),
+        claim: TrackingSnapshotStore.Claim? = nil
     ) {
-        store.merge(.goals) {
+        let written = store.merge(.goals, claim: claim) {
             $0.goals = goals.map(TrackingSnapshot.Goal.init)
             // Only overwritten when the (best-effort) percentage request
             // actually returned; a failed one shouldn't blank the ring.
@@ -96,7 +152,9 @@ nonisolated enum TrackingSync {
                 $0.overallPercentage = overallPercentage
             }
         }
-        reloadWidgets()
+        if written != nil {
+            reloadWidgets()
+        }
     }
 
     /// How many buckets the quick-start widget can show at its largest size.

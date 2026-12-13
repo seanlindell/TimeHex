@@ -14,6 +14,32 @@ import Security
 nonisolated struct DeviceToken: Codable, Equatable, Sendable {
     let key: String
     let apiKeyId: Int
+    /// The server that minted the key (`APIEnvironment.credentialScope`). A
+    /// key is an edit credential on that server only, so a client pointed
+    /// anywhere else must never attach it — see `token(for:)`. Nil in a token
+    /// saved before this existed; `SessionStore.restore()` fills it in.
+    var server: String?
+
+    init(key: String, apiKeyId: Int, server: String? = nil) {
+        self.key = key
+        self.apiKeyId = apiKeyId
+        self.server = server
+    }
+
+    /// Who the account data cached beside this token belongs to: the key's id
+    /// on its server. Not secret, and unique per sign-in, so a cache written
+    /// for one sign-in is never read back under another — even the same
+    /// account signing out and in again (`TrackingSnapshotStore`).
+    var owner: String {
+        "\(server ?? "")#\(apiKeyId)"
+    }
+
+    /// Whether this token may be sent to `environment`. A token from before
+    /// tokens were scoped is taken as the current server's, which it is: every
+    /// server change signs out and clears it.
+    func belongs(to environment: APIEnvironment) -> Bool {
+        server == nil || server == environment.credentialScope
+    }
 }
 
 nonisolated protocol DeviceTokenStoring: AnyObject, Sendable {
@@ -22,15 +48,30 @@ nonisolated protocol DeviceTokenStoring: AnyObject, Sendable {
     func clear() throws
 }
 
+extension DeviceTokenStoring {
+    /// The stored token if it was minted by `environment`, else nil.
+    ///
+    /// What every `APIClient` reads its credential through. A client keeps
+    /// its server for life, and one retained across a server change — by a
+    /// view, a widget timeline, an intent — would otherwise attach whatever
+    /// token is stored *now*, which belongs to the new server, and send it to
+    /// the old one.
+    func token(for environment: APIEnvironment) -> DeviceToken? {
+        load().flatMap { $0.belongs(to: environment) ? $0 : nil }
+    }
+}
+
 nonisolated enum KeychainError: Error, Equatable {
     case unexpectedStatus(OSStatus)
 }
 
 /// Keychain-backed storage for the device token.
 ///
-/// Uses `kSecAttrAccessibleAfterFirstUnlock` rather than `WhenUnlocked` so a
-/// background refresh, a widget timeline reload, or a Live Activity update can
-/// still read the token while the phone is locked.
+/// Uses `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` rather than
+/// `WhenUnlocked` so a background refresh, a widget timeline reload, or a Live
+/// Activity update can still read the token while the phone is locked.
+/// `ThisDeviceOnly` keeps the long-lived edit key out of backups and device
+/// transfers: a restored or migrated phone signs in again and mints its own.
 ///
 /// The item lives in a **shared keychain access group** so the widget extension
 /// and the App Intents can authenticate as the same device. Tokens saved before
@@ -50,6 +91,8 @@ final nonisolated class KeychainDeviceTokenStore: DeviceTokenStoring {
         self.account = account
         self.accessGroup = accessGroup
     }
+
+    private static let accessibility = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 
     private func baseQuery(accessGroup: String?) -> [String: Any] {
         var query: [String: Any] = [
@@ -97,10 +140,15 @@ final nonisolated class KeychainDeviceTokenStore: DeviceTokenStoring {
         let data = try JSONEncoder().encode(token)
 
         // Update in place when an item already exists; SecItemAdd would fail
-        // with errSecDuplicateItem on a second sign-in.
+        // with errSecDuplicateItem on a second sign-in. The accessibility is
+        // rewritten too, so an item first saved without `ThisDeviceOnly`
+        // loses its place in backups the next time it is written.
         let updateStatus = SecItemUpdate(
             baseQuery as CFDictionary,
-            [kSecValueData as String: data] as CFDictionary
+            [
+                kSecValueData as String: data,
+                kSecAttrAccessible as String: Self.accessibility,
+            ] as CFDictionary
         )
         if updateStatus == errSecSuccess {
             return
@@ -112,7 +160,7 @@ final nonisolated class KeychainDeviceTokenStore: DeviceTokenStoring {
 
         var insert = baseQuery
         insert[kSecValueData as String] = data
-        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        insert[kSecAttrAccessible as String] = Self.accessibility
 
         let addStatus = SecItemAdd(insert as CFDictionary, nil)
         guard addStatus == errSecSuccess else {
@@ -122,10 +170,26 @@ final nonisolated class KeychainDeviceTokenStore: DeviceTokenStoring {
 
     /// Removes the token from the shared group *and* from the pre-M5 private
     /// group, so signing out can't leave a working credential behind.
+    ///
+    /// Both deletes are attempted whatever the first one does, and a failure
+    /// of either is reported: `load()` falls back to the private group, so a
+    /// copy left there would sign the user back in at the next launch.
     func clear() throws {
-        try delete(accessGroup: accessGroup)
+        var failure: (any Error)?
+        do {
+            try delete(accessGroup: accessGroup)
+        } catch {
+            failure = error
+        }
         if accessGroup != nil {
-            try? delete(accessGroup: nil)
+            do {
+                try delete(accessGroup: nil)
+            } catch {
+                failure = failure ?? error
+            }
+        }
+        if let failure {
+            throw failure
         }
     }
 

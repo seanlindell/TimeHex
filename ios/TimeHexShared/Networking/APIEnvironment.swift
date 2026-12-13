@@ -31,6 +31,17 @@ nonisolated enum APIEnvironment: Hashable, Sendable {
         }
     }
 
+    /// The identity a device token is filed under (`DeviceToken.server`): the
+    /// base URL, lower-cased and without a trailing slash, so two spellings of
+    /// one server are one scope.
+    var credentialScope: String {
+        var scope = baseURL.absoluteString.lowercased()
+        while scope.hasSuffix("/") {
+            scope.removeLast()
+        }
+        return scope
+    }
+
     /// What this build points at when the user hasn't chosen a server.
     static var builtIn: APIEnvironment {
         #if DEBUG

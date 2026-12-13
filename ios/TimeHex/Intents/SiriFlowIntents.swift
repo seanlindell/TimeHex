@@ -78,8 +78,9 @@ nonisolated struct CurrentFlowIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let client = try FlowIntentSupport.client()
-        let flow = try await client.currentFlow()
-        await TrackingSync.publish(flow: TrackingSnapshot.Flow(flow))
+        let claim = TrackingSnapshotStore().claim()
+        let flow = try await FlowIntentSupport.speakable { try await client.currentFlow() }
+        await TrackingSync.publish(flow: TrackingSnapshot.Flow(flow), claim: claim)
 
         guard flow.isRunning else {
             return .result(value: "", dialog: IntentDialog(FlowIntentSupport.dialog(bucket: nil, elapsed: nil)))

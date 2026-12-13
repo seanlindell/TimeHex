@@ -68,7 +68,7 @@ struct APIClientTests {
         let signOutCalled = Flag()
         let api = StubbedAPI(
             deviceToken: "revoked",
-            onUnauthorized: { signOutCalled.set() },
+            onUnauthorized: { _ in signOutCalled.set() },
             respond: { _, _ in (.stub(status: 401), Fixtures.data(Fixtures.unauthorizedError)) }
         )
         defer { api.finish() }
@@ -96,7 +96,7 @@ struct APIClientTests {
         let signOutCalled = Flag()
         let api = StubbedAPI(
             deviceToken: "valid",
-            onUnauthorized: { signOutCalled.set() },
+            onUnauthorized: { _ in signOutCalled.set() },
             respond: { _, _ in (.stub(status: 403), Fixtures.data(Fixtures.suspendedError)) }
         )
         defer { api.finish() }

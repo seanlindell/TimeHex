@@ -35,7 +35,7 @@ struct EmailVerificationView: View {
                     Group {
                         switch context {
                         case .signup:
-                            Text("We sent a verification link to **\(email)**. Open it on this device to return to TimeHex.")
+                            signupMessage
                         case .settings:
                             Text("Open the verification link sent to **\(email)**, or paste it below.")
                         }
@@ -125,6 +125,30 @@ struct EmailVerificationView: View {
         }
         .background(Theme.Colors.background)
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// Only claims a link was sent when the server said it can send email:
+    /// signup succeeds either way, and a self-hosted server with no email
+    /// provider sends nothing.
+    @ViewBuilder private var signupMessage: some View {
+        switch session.emailDelivery {
+        case .available:
+            Text("We sent a verification link to **\(email)**. Open it on this device to return to TimeHex.")
+        case .unavailable:
+            Text(
+                """
+                This server isn't set up to send email, so no verification link is coming to **\(email)**. \
+                You can continue and use TimeHex.
+                """
+            )
+        case .unknown:
+            Text(
+                """
+                If this server sends email, a verification link is on its way to **\(email)**. \
+                Open it on this device to return to TimeHex.
+                """
+            )
+        }
     }
 
     private func verify() {

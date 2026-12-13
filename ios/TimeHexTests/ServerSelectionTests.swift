@@ -179,7 +179,7 @@ struct ServerAddressTests {
     @Test("the display name is the host, with a port when there is one")
     func displayName() throws {
         #expect(try ServerAddress.displayName(for: #require(URL(string: "https://timehex.net"))) == "timehex.net")
-        #expect(try ServerAddress.displayName(for: #require(URL(string: "http://localhost:3000"))) == "localhost:3000")
+        #expect(try ServerAddress.displayName(for: #require(URL(string: "http://localhost:3000"))) == "http://localhost:3000")
         #expect(try ServerAddress.displayName(for: #require(URL(string: "https://example.com/timehex"))) == "example.com/timehex")
     }
 }

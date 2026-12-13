@@ -43,6 +43,16 @@ struct SignInView: View {
                         .accessibilityAddTraits(.isStaticText)
                 }
 
+                // A verification link opened while signed out reports here: an
+                // expired link, or one from a different server.
+                if let error = session.verificationError {
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.Colors.danger)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isStaticText)
+                }
+
                 if let error = session.signInError {
                     Text(error)
                         .font(.footnote)
@@ -67,7 +77,9 @@ struct SignInView: View {
             SignupView(session: session)
         }
         .task(id: session.environment) {
-            if session.signupAvailability == .checking {
+            // `.unavailable` means the last check never got an answer (offline
+            // at launch, say), so it is asked again rather than kept for good.
+            if session.signupAvailability == .checking || session.signupAvailability == .unavailable {
                 await session.loadSignupAvailability()
             }
         }
@@ -212,14 +224,20 @@ struct SignInView: View {
     }
 
     private func handleAppleCompletion(_ result: Result<ASAuthorization, any Error>) {
-        guard case let .success(authorization) = result else {
-            // A user-cancelled ceremony is not an error worth surfacing.
+        let authorization: ASAuthorization
+        switch result {
+        case let .success(value):
+            authorization = value
+        case let .failure(error):
+            // Silent only when the user cancelled.
+            session.reportAppleSignInFailure(error, isSignup: false)
             return
         }
         guard
             let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
             let identityToken = AppleSignIn.identityToken(from: credential)
         else {
+            session.reportAppleSignInFailure(nil, isSignup: false)
             return
         }
 
