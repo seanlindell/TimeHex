@@ -171,7 +171,7 @@ nonisolated enum FlowIntentSupport {
         store: TrackingSnapshotStore = TrackingSnapshotStore()
     ) async throws -> LocalizedStringResource {
         let claim = store.claim()
-        let flow = try await speakable { try await client.currentFlow() }
+        let flow = try await speakable(store: store) { try await client.currentFlow() }
         await TrackingSync.publish(flow: TrackingSnapshot.Flow(flow), store: store, claim: claim)
         await TrackingSync.refresh(client: client, store: store)
 

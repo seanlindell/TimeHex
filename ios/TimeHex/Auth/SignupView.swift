@@ -96,7 +96,7 @@ struct SignupView: View {
                     divider
                     appleButton
 
-                    Text("By creating an account, you'll receive an email with a link that returns here to verify your address.")
+                    Text("If this server sends email, you'll receive a link that returns here to verify your address.")
                         .font(.caption)
                         .foregroundStyle(Theme.Colors.tertiaryLabel)
                         .multilineTextAlignment(.center)

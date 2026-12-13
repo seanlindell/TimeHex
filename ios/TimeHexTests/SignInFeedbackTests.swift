@@ -208,6 +208,73 @@ struct CredentialFollowUpTests {
         #expect(session.signInError == "Invalid credentials")
     }
 
+    @Test("a sign-out whose revoke outlives a new sign-in leaves the new sign-in alone")
+    func lateSignOutKeepsNewSession() async {
+        let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "old", apiKeyId: 1))
+        let session = SessionStore(tokenStore: store, responder: { request, _ in
+            if request.stubPath == "/api/user/deleteApiKey" {
+                // Signed out by a 401 and back in while the revoke hung.
+                try? store.save(DeviceToken(key: "new", apiKeyId: 2))
+            }
+            return (.stub(status: 200), Fixtures.data(Fixtures.actionResultNull))
+        })
+        session.restore()
+
+        await session.signOut()
+
+        #expect(store.load()?.key == "new")
+        #expect(session.state == .signedIn)
+    }
+
+    @Test("an ordinary sign-out still clears the token")
+    func signOutClears() async {
+        let store = InMemoryDeviceTokenStore(token: DeviceToken(key: "key", apiKeyId: 1))
+        let session = SessionStore(tokenStore: store, responder: { _, _ in
+            (.stub(status: 200), Fixtures.data(Fixtures.actionResultNull))
+        })
+        session.restore()
+
+        await session.signOut()
+
+        #expect(store.load() == nil)
+        #expect(session.state == .signedOut)
+    }
+
+    @Test("an email signup clears a sign-in error left by an Apple attempt")
+    func emailSignupClearsSignInError() async {
+        let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { request, _ in
+            request.stubPath == "/api/auth/signup"
+                ? (.stub(status: 200), Fixtures.data(Fixtures.signupSuccess))
+                : (.stub(status: 200), Fixtures.data(#"{"Email":true}"#))
+        })
+        session.reportAppleSignInFailure(ASAuthorizationError(.failed), isSignup: false)
+        #expect(session.signInError != nil)
+
+        await session.signUp(
+            username: "Example", email: "a@example.test",
+            password: "fixture-password", passwordConfirmation: "fixture-password"
+        )
+
+        #expect(session.signInError == nil)
+    }
+
+    @Test("the Refresh intent's 401 clears the store it was given")
+    func refreshIntentUsesItsStore() async {
+        let defaults = IsolatedDefaults()
+        defer { defaults.clean() }
+        let store = TrackingSnapshotStore(defaults: defaults.suite, currentOwner: { "server#1" })
+        store.save(.preview)
+        let api = StubbedAPI(deviceToken: "revoked") { _, _ in
+            (.stub(status: 401), Fixtures.data(Fixtures.unauthorizedError))
+        }
+        defer { api.finish() }
+
+        await #expect(throws: IntentFailure.self) {
+            _ = try await FlowIntentSupport.refresh(client: api.client, store: store)
+        }
+        #expect(store.load() == nil)
+    }
+
     @Test("an intent's 401 takes the cached snapshot down")
     func intentUnauthorizedClears() async {
         let defaults = IsolatedDefaults()

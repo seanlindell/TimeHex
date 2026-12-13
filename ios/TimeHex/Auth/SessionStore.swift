@@ -148,7 +148,7 @@ final class SessionStore {
         }
 
         isSigningUp = true
-        signupError = nil
+        (signupError, signInError) = (nil, nil) // the signup screen shows either
         defer { isSigningUp = false }
         let client = client
 
@@ -158,14 +158,13 @@ final class SessionStore {
                 timezone: TimeZone.current.identifier, deviceName: DeviceName.current
             )
 
-            // As in `performSignIn`: an account created on the server we just
-            // left is not this session's account.
+            // As in `performSignIn`: an account on a server just left isn't this session's.
             guard client === self.client else { return }
 
             guard result.success, let newKey = result.responseObject else {
                 signupError = result.isRateLimited
                     ? "Too many accounts have been created from this network. Please try again later."
-                    : await gatedRejectionMessage(result, client: client)
+                    : await gatedRejectionMessage(result, client: client) ?? signupError
                 return
             }
 
@@ -275,12 +274,11 @@ final class SessionStore {
             guard client === self.client else { return }
 
             guard result.success, let newKey = result.responseObject else {
-                // Throttling arrives as a domain failure, not HTTP 429, and the
-                // raw message is developer-facing.
+                // Throttling is a domain failure, not HTTP 429; the raw message is developer-facing.
                 if result.isRateLimited {
                     signInError = "Too many attempts. Wait a minute and try again."
                 } else if checkSignupAvailabilityOnFailure {
-                    signInError = await gatedRejectionMessage(result, client: client)
+                    signInError = await gatedRejectionMessage(result, client: client) ?? signInError
                 } else {
                     signInError = result.message
                 }
@@ -340,12 +338,14 @@ extension SessionStore {
 
     // MARK: - Sign out
 
-    /// Revokes the token server-side, then clears it locally — even if the
-    /// revoke fails, or an offline user would be stuck signed in.
+    /// Revokes the token server-side, then clears it locally — even if the revoke fails, or an
+    /// offline user would be stuck signed in — unless another sign-in took over during the revoke.
     func signOut() async {
-        if let token = tokenStore.token(for: environment) {
+        let (client, token) = (client, tokenStore.token(for: environment))
+        if let token {
             _ = try? await client.deleteApiKey(id: token.apiKeyId)
         }
+        guard client === self.client, tokenStore.load()?.key == token?.key else { return }
         await discardCredentials()
     }
 
