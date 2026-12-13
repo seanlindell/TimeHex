@@ -49,6 +49,20 @@ nonisolated enum AppleSignIn {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// What to tell the user when the ceremony ended without a usable
+    /// credential, or nil when there is nothing to say. Only a cancellation is
+    /// silent: a failed, refused or unhandled request used to be swallowed as
+    /// if the user had cancelled, leaving the button doing nothing.
+    ///
+    /// - Parameter error: nil when Apple reported success but the credential
+    ///   carried no identity token.
+    static func failureMessage(for error: (any Error)?) -> String? {
+        if let error = error as? ASAuthorizationError, error.code == .canceled {
+            return nil
+        }
+        return "Sign in with Apple didn't finish. Please try again."
+    }
+
     static func identityToken(from credential: ASAuthorizationAppleIDCredential) -> String? {
         credential.identityToken.flatMap { String(data: $0, encoding: .utf8) }
     }

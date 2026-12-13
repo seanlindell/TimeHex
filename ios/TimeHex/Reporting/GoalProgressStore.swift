@@ -58,6 +58,7 @@ final class GoalProgressStore {
     /// Reloads both halves. Like the Track tab, a failure keeps the last good
     /// data on screen rather than blanking it.
     func load() async {
+        let claim = snapshotStore.claim()
         do {
             async let goalsRequest = client.goalProgress()
             async let percentageRequest = client.todayPercentage()
@@ -69,7 +70,9 @@ final class GoalProgressStore {
 
             // The goal-completion widget draws from the App Group cache when it
             // can't reach the server, so every successful load refills it.
-            TrackingSync.publish(goals: goals, overallPercentage: dayPercentage, store: snapshotStore)
+            TrackingSync.publish(goals: goals, overallPercentage: dayPercentage, store: snapshotStore, claim: claim)
+        } catch is CancellationError {
+            // Cancelled by the view, not failed: keep the screen as it is.
         } catch let error as APIError {
             loadError = error
         } catch {

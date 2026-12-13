@@ -13,15 +13,29 @@ import Foundation
 /// session installs its handler immediately afterwards.
 final nonisolated class UnauthorizedRelay: @unchecked Sendable {
     private let lock = NSLock()
-    private var handler: (@Sendable () async -> Void)?
+    private var handler: (@Sendable (_ rejectedToken: String) async -> Void)?
 
-    func setHandler(_ handler: @escaping @Sendable () async -> Void) {
+    func setHandler(_ handler: @escaping @Sendable (_ rejectedToken: String) async -> Void) {
         lock.withLock { self.handler = handler }
     }
 
-    func fire() async {
+    func fire(_ rejectedToken: String) async {
         let handler = lock.withLock { self.handler }
-        await handler?()
+        await handler?(rejectedToken)
+    }
+
+    /// A client for `environment` whose 401s come through this relay.
+    ///
+    /// Its token is scoped to `environment`: a client outlives a server change
+    /// in whatever view or task holds it, and must never pick up the token the
+    /// next server mints.
+    func client(for environment: APIEnvironment, session: URLSession, tokenStore: any DeviceTokenStoring) -> APIClient {
+        APIClient(
+            environment: environment,
+            session: session,
+            tokenProvider: { tokenStore.token(for: environment)?.key },
+            onUnauthorized: { [self] in await fire($0) }
+        )
     }
 }
 
@@ -74,9 +88,40 @@ nonisolated enum EmailVerificationLink {
 extension SessionStore {
     /// Entry point for the universal link in a verification email. Anything
     /// else the app is asked to open is not ours to act on.
+    ///
+    /// The link only means something to the server that sent it. Only
+    /// `timehex.net` can deliver one (it is the Associated Domain), and the
+    /// token is redeemed with whichever server the app is pointed at — so a
+    /// link from another server is refused rather than its token handed to
+    /// this one, which would fail at best and log a stranger's token at worst.
     func handleIncomingURL(_ url: URL) async {
         guard url.path == "/verifyemail" else { return }
+        guard EmailVerificationLink.isFrom(environment, url) else {
+            reportVerificationLinkFromAnotherServer(url)
+            return
+        }
         await completeEmailVerification(from: url.absoluteString)
+    }
+}
+
+extension EmailVerificationLink {
+    /// Whether `link` was sent by the server at `environment`: same scheme,
+    /// host and port.
+    static func isFrom(_ environment: APIEnvironment, _ link: URL) -> Bool {
+        RedirectGuard.isSameOrigin(environment.baseURL, link)
+    }
+
+    static func foreignLinkMessage(_ link: URL, current environment: APIEnvironment) -> String {
+        // The link's server, not the link: its path and token are no name.
+        var origin = URLComponents()
+        origin.scheme = link.scheme
+        origin.host = link.host
+        origin.port = link.port
+        let server = ServerAddress.displayName(for: origin.url ?? link)
+        return """
+        That verification link is for \(server), but TimeHex is connected to \
+        \(environment.displayName). Switch servers to verify it.
+        """
     }
 }
 
@@ -102,6 +147,15 @@ extension SessionStore {
         /// user is still on the optional verification step.
         case awaitingEmailVerification(email: String)
         case signedIn
+    }
+
+    enum EmailDeliveryState: Equatable {
+        /// Not asked yet, or the question failed. Copy stays neutral.
+        case unknown
+        /// The server has an email provider, so signup sent a link.
+        case available
+        /// The server cannot send email; no link is coming.
+        case unavailable
     }
 
     enum SignupAvailabilityState: Equatable {

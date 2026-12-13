@@ -59,20 +59,53 @@ nonisolated struct TrackingTimelineProvider: TimelineProvider {
 
     private func entry(now: Date = Date()) async -> TrackingEntry {
         let store = TrackingSnapshotStore()
+        // Before the read, so a sign-out (or another account's sign-in) while
+        // it is in flight can't have this write the old account's data back.
+        let claim = store.claim()
+        let signedOut = TrackingEntry(date: now, snapshot: .empty, isSignedOut: true, isFromCache: false)
 
         guard let client = SharedAPIClient.make() else {
-            return TrackingEntry(date: now, snapshot: .empty, isSignedOut: true, isFromCache: false)
+            return signedOut
         }
 
-        if let fresh = try? await TrackingSnapshotLoader(client: client).fetch(capturedAt: now) {
+        do {
+            let fresh = try await TrackingSnapshotLoader(client: client).fetch(capturedAt: now)
             // Written back so the *next* reload has something to fall back to,
             // and so the app's own launch doesn't have to be what fills the
             // cache on a phone that lives on the Home Screen.
-            store.save(fresh)
+            guard store.save(fresh, claim: claim) else {
+                // The sign-in changed while this was loading: what came back
+                // belongs to an account that is no longer on this phone.
+                return afterSignInChanged(now: now, store: store)
+            }
             return TrackingEntry(date: now, snapshot: fresh, isSignedOut: false, isFromCache: false)
+        } catch APIError.unauthorized {
+            // The token was revoked. Say so, on the signed-out cadence, rather
+            // than drawing the last reading as merely offline — a running
+            // flow would count up from it forever. The extension leaves the
+            // Live Activity to the app and its background poll.
+            guard await TrackingSync.credentialRejected(store: store, claim: claim, fromWidgetTimeline: true) else {
+                // Rejected for a sign-in that has since been replaced.
+                return afterSignInChanged(now: now, store: store)
+            }
+            return signedOut
+        } catch {
+            guard store.isCurrent(claim) else { return afterSignInChanged(now: now, store: store) }
+            return cached(now: now, store: store)
         }
+    }
 
-        return TrackingEntry(
+    /// What to draw when the sign-in changed during the read: signed out if
+    /// nobody is signed in now, otherwise whatever the new sign-in has cached.
+    private func afterSignInChanged(now: Date, store: TrackingSnapshotStore) -> TrackingEntry {
+        guard SharedAPIClient.make() != nil else {
+            return TrackingEntry(date: now, snapshot: .empty, isSignedOut: true, isFromCache: false)
+        }
+        return cached(now: now, store: store)
+    }
+
+    private func cached(now: Date, store: TrackingSnapshotStore) -> TrackingEntry {
+        TrackingEntry(
             date: now,
             snapshot: store.load() ?? .empty,
             isSignedOut: false,

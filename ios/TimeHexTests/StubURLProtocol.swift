@@ -76,7 +76,7 @@ struct StubbedAPI {
         environment: APIEnvironment = .custom(URL(string: "https://stub.timehex.test")!),
         deviceToken: String? = nil,
         retryPolicy: RetryPolicy = .none,
-        onUnauthorized: @escaping @Sendable () async -> Void = {},
+        onUnauthorized: @escaping @Sendable (String) async -> Void = { _ in },
         respond: @escaping @Sendable (URLRequest, Int) throws -> (HTTPURLResponse, Data)
     ) {
         let recorder = RequestRecorder()

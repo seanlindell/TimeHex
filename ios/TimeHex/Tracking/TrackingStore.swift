@@ -122,6 +122,7 @@ final class TrackingStore {
     }
 
     private func load(includingCatalog: Bool) async {
+        let claim = snapshotStore.claim() // before the reads; see `TrackingSnapshotStore`
         do {
             async let flowRequest = client.currentFlow()
             async let entriesRequest = client.todayEntries()
@@ -151,9 +152,10 @@ final class TrackingStore {
             // get a fresh cache to fall back on.
             await TrackingSync.publish(
                 flow: TrackingSnapshot.Flow(flow),
-                orderedBuckets: orderedBuckets,
-                store: snapshotStore
+                orderedBuckets: orderedBuckets, store: snapshotStore, claim: claim
             )
+        } catch is CancellationError {
+            // The view went away (a tab switch, a released pull-to-refresh).
         } catch let error as APIError {
             // Deliberately keeps `flow`, `entries`, `buckets`, and `tags`.
             loadError = error

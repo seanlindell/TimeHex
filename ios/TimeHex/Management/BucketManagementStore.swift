@@ -71,6 +71,9 @@ final class BucketManagementStore: CatalogMutating {
 
             loadError = nil
             hasLoaded = true
+        } catch is CancellationError {
+            // Cancelled by the view (navigation, a released pull-to-refresh),
+            // not failed: no error banner for it.
         } catch let error as APIError {
             // Keeps the last good lists on screen, like every other store.
             loadError = error

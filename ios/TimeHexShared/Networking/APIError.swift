@@ -98,3 +98,13 @@ nonisolated enum APIError: Error, Equatable {
         }
     }
 }
+
+/// Lets anything that only knows `Error` — Siri and Shortcuts reading an App
+/// Intent's failure, an alert built from `localizedDescription` — say the same
+/// thing the app's own screens do, rather than
+/// "The operation couldn't be completed. (TimeHex.APIError error 5.)".
+extension APIError: LocalizedError {
+    var errorDescription: String? {
+        userMessage
+    }
+}

@@ -8,7 +8,13 @@ import Foundation
 extension APIClient {
     /// Whether the server currently accepts self-serve account creation.
     func signupAvailability() async throws -> SignupAvailability {
-        try await get("auth/signup")
+        try await get("auth/signup", authenticated: false)
+    }
+
+    /// Which optional integrations the server has configured — here, whether
+    /// it can send email at all.
+    func authProviders() async throws -> AuthProviders {
+        try await get("auth/providers", authenticated: false)
     }
 
     /// Creates an email/password account and returns its long-lived device
@@ -30,6 +36,7 @@ extension APIClient {
                 timezone: timezone,
                 deviceName: deviceName
             ),
+            authenticated: false,
             expecting: NewApiKey.self
         )
     }
@@ -39,6 +46,7 @@ extension APIClient {
         try await post(
             "auth/token",
             body: DeviceTokenRequest(email: email, password: password, deviceName: deviceName),
+            authenticated: false,
             expecting: NewApiKey.self
         )
     }
@@ -61,6 +69,9 @@ extension APIClient {
                 timezone: timezone,
                 deviceName: deviceName
             ),
+            // Sent with a token, this route links Apple to the signed-in
+            // account instead of signing in.
+            authenticated: false,
             expecting: NewApiKey.self
         )
     }
@@ -84,8 +95,19 @@ extension APIClient {
         try await get(
             "email/completeVerification",
             query: [URLQueryItem(name: "token", value: token)],
-            retryPolicy: RetryPolicy.none
+            retryPolicy: RetryPolicy.none,
+            authenticated: false
         )
+    }
+}
+
+/// `GET /api/auth/providers`, as far as the app cares.
+nonisolated struct AuthProviders: Decodable, Equatable, Sendable {
+    /// Whether the server can send email: verification, password reset.
+    let email: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case email = "Email"
     }
 }
 

@@ -18,14 +18,21 @@ nonisolated enum SharedAPIClient {
         tokenStore: any DeviceTokenStoring = KeychainDeviceTokenStore(),
         environment: APIEnvironment = .default
     ) -> APIClient? {
-        guard tokenStore.load() != nil else { return nil }
+        guard tokenStore.token(for: environment) != nil else { return nil }
 
         return APIClient(
             environment: environment,
             // No `onUnauthorized`: these processes have no sign-in screen to
-            // show and must not clear the token out from under the app, so a
-            // 401 is left to surface as an error and be re-tried later.
-            tokenProvider: { tokenStore.load()?.key }
+            // show and must not clear the token out from under the app. A 401
+            // surfaces as `APIError.unauthorized`, which the widget and the
+            // background poll answer by clearing what they show
+            // (`TrackingSync.credentialRejected`); the app signs out on its own
+            // next request.
+            //
+            // Scoped to `environment` like the app's client, so one kept by a
+            // timeline or an intent across a server change can't carry the new
+            // server's token to the old one.
+            tokenProvider: { tokenStore.token(for: environment)?.key }
         )
     }
 }
