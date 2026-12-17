@@ -44,6 +44,10 @@ watch(timezone, checkDay);
 useIntervalFn(checkDay, 60_000);
 
 let hiddenAt: number | null = null;
+// A tab opened in the background has been away since it loaded.
+onMounted(() => {
+	if (document.hidden) hiddenAt = Date.now();
+});
 useEventListener(() => (import.meta.client ? document : undefined), "visibilitychange", () => {
 	if (document.hidden) {
 		// The wall clock: a sleeping laptop may not advance `performance.now()`.
