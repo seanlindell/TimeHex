@@ -223,6 +223,9 @@ async function toggleEdit() {
 		} finally {
 			enteringEdit = false;
 		}
+		// Not on a layout that could not be re-read: its first save would
+		// replace whatever was stored. The failure is already on screen.
+		if (error.value != null) return;
 	}
 	editMode.value = !editMode.value;
 }
