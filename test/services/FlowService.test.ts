@@ -423,6 +423,40 @@ describe("FlowService", () => {
 			expect(await service.replaceFlow(7, { timeBucketId: 10, newTags: [9, 9] })).toBe(false);
 			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
 		});
+
+		it("allows resubmitting an unchanged stored tag set above 100 without querying getTagsByIds or rewriting tags", async () => {
+			const legacyTags = Array.from({ length: 105 }, (_, i) => i + 1);
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 5 }));
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue(
+				legacyTags.map((tag_id, index) => ({ id: index + 1, flow_id: 5, tag_id })),
+			);
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+
+			expect(await service.replaceFlow(7, {
+				timeBucketId: 10,
+				description: "still going",
+				newTags: [...legacyTags].reverse(),
+			})).toBe(true);
+			expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+			expect(flowRepository.updateCurrentFlow).toHaveBeenCalled();
+		});
+
+		it("refuses a changed tag set above 100 without querying getTagsByIds or updating the flow", async () => {
+			const legacyTags = Array.from({ length: 105 }, (_, i) => i + 1);
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 5 }));
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue(
+				legacyTags.map((tag_id, index) => ({ id: index + 1, flow_id: 5, tag_id })),
+			);
+
+			expect(await service.replaceFlow(7, {
+				timeBucketId: 10,
+				newTags: [...legacyTags, 999],
+			})).toBe(false);
+			expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("splitFlow", () => {

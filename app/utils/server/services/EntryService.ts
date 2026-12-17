@@ -21,6 +21,7 @@ import { entryFillTypeOf, ownedParts } from "./entryOwnership";
 import { sameIdSet } from "~~/shared/utils/sameIdSet";
 import isIsoDate from "~~/shared/utils/isIsoDate";
 import {
+    MAX_TAGS_PER_ENTRY,
     parseOptionalBoundedString,
     parsePositiveInt32,
     parsePositiveInt32Array,
@@ -299,7 +300,7 @@ export class EntryService implements IEntryService {
         if (input.endTime != null && parseSafeInteger(input.endTime) == null) return invalid;
         const description = parseOptionalBoundedString(input.description);
         if (!description.ok) return invalid;
-        const newTags = input.newTags === undefined ? undefined : parsePositiveInt32Array(input.newTags);
+        const newTags = input.newTags === undefined ? undefined : parsePositiveInt32Array(input.newTags, Number.MAX_SAFE_INTEGER);
         if (input.newTags !== undefined && newTags == null) return invalid;
 
         const normalizedInput: EditEntryInput = {
@@ -362,11 +363,21 @@ export class EntryService implements IEntryService {
         }
 
         // Omitted, the entry keeps its tags: an edit of the description alone
-        // has no business rewriting them.
-        const newTags = input.newTags;
-        if (newTags != null) {
-            const databaseTags = await this.tagRepository.getTagsByIds(newTags, userId);
-            if (newTags.length !== databaseTags.length) return invalid;
+        // has no business rewriting them. When a legacy entry already holds
+        // more than MAX_TAGS_PER_ENTRY tags, resubmitting that exact tag set
+        // unchanged is allowed (skipping both `getTagsByIds` and the rewrite so
+        // oversized `IN (...)` lists never reach PostgreSQL).
+        let tagsToWrite: number[] | null = input.newTags ?? null;
+        if (tagsToWrite != null) {
+            if (tagsToWrite.length > MAX_TAGS_PER_ENTRY) {
+                const stored = (await this.tagRepository.getEntryTagsByEntryId(entry.id))
+                    .map((entryTag) => entryTag.tag_id);
+                if (!sameIdSet(stored, tagsToWrite)) return invalid;
+                tagsToWrite = null;
+            } else {
+                const databaseTags = await this.tagRepository.getTagsByIds(tagsToWrite, userId);
+                if (tagsToWrite.length !== databaseTags.length) return invalid;
+            }
         }
 
         if (input.timeBucketId != null) {
@@ -393,10 +404,10 @@ export class EntryService implements IEntryService {
             }, expectedTimes);
             if (expectedTimes !== undefined && updated == null) return null;
 
-            if (newTags != null) {
+            if (tagsToWrite != null) {
                 await this.tagRepository.deleteEntryTagsByEntryId(input.id);
-                if (newTags.length > 0) {
-                    await this.tagRepository.createEntryTags(input.id, newTags);
+                if (tagsToWrite.length > 0) {
+                    await this.tagRepository.createEntryTags(input.id, tagsToWrite);
                 }
             }
             return { stored: updated };

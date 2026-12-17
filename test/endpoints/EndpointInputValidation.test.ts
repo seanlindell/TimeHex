@@ -613,7 +613,6 @@ describe("Endpoint input validation (#282)", () => {
 				{ id: 1, startTime: NOW_S - 60.5 },
 				{ id: 1, newTags: [0] },
 				{ id: 1, newTags: [3_000_000_000] },
-				{ id: 1, newTags: tooManyTags },
 				{ id: 1, description: "a".repeat(256) },
 				{ id: 1, description: "hi\u0000x" },
 				{ id: 1, description: { bad: true } },
@@ -635,6 +634,17 @@ describe("Endpoint input validation (#282)", () => {
 			expect(entryService.createEntry).not.toHaveBeenCalled();
 			expect(entryService.editEntry).not.toHaveBeenCalled();
 			expect(entryService.splitEntry).not.toHaveBeenCalled();
+
+			// Edit routes forward >100 tag IDs (both `expectedTags` and `newTags`)
+			// to the service so legacy entries with >100 tags remain editable.
+			entryService.editEntry.mockResolvedValue({ success: true });
+			readBody.mockResolvedValue({ id: 1, newTags: tooManyTags, expectedTags: tooManyTags });
+			expect((await routes.entryEdit(makeEvent()) as ActionReply).Success).toBe(true);
+			expect(entryService.editEntry).toHaveBeenCalledWith(7, expect.objectContaining({
+				id: 1,
+				newTags: tooManyTags,
+				expected: { tagIds: tooManyTags },
+			}));
 		});
 
 		it("flow/new, flow/replace, flow/split, flow/stop, and flow/add-tag refuse malformed timestamps, newTags, description, and code", async () => {
@@ -678,6 +688,26 @@ describe("Endpoint input validation (#282)", () => {
 			expect(flowService.splitFlow).not.toHaveBeenCalled();
 			expect(flowService.stopFlow).not.toHaveBeenCalled();
 			expect(flowService.addTagToCurrentFlow).not.toHaveBeenCalled();
+
+			// `flow/new` and `flow/split` reject >100 tags at the endpoint,
+			// while `flow/replace` forwards them so `FlowService` can exempt an
+			// unchanged stored tag set on a legacy running flow.
+			const tooManyTags = Array.from({ length: 101 }, (_, i) => i + 1);
+			readBody.mockResolvedValue({ timeBucketId: 1, newTags: tooManyTags });
+			expect((await routes.flowNew(makeEvent()) as ActionReply).Success).toBe(false);
+			expect(flowService.newFlow).not.toHaveBeenCalled();
+
+			readBody.mockResolvedValue({ splitTimeAgo: 60, newTags: tooManyTags });
+			expect((await routes.flowSplit(makeEvent()) as ActionReply).Success).toBe(false);
+			expect(flowService.splitFlow).not.toHaveBeenCalled();
+
+			flowService.replaceFlow.mockResolvedValue(true);
+			readBody.mockResolvedValue({ timeBucketId: 1, newTags: tooManyTags });
+			expect((await routes.flowReplace(makeEvent()) as ActionReply).Success).toBe(true);
+			expect(flowService.replaceFlow).toHaveBeenCalledWith(7, expect.objectContaining({
+				timeBucketId: 1,
+				newTags: tooManyTags,
+			}));
 		});
 
 		it("POST /api/user/timezone refuses NUL bytes, >255 chars, blanks, and non-strings before calling settingsService", async () => {

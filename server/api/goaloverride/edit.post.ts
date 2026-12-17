@@ -54,8 +54,7 @@ defineRouteMeta({
 									"null",
 								],
 								minimum: 0,
-								maximum: 604800,
-								description: "Whole seconds between 0 and 604800, or null",
+								description: "Whole seconds between 0 and 604800, or null. A stored value above 604800 may be resubmitted unchanged.",
 							},
 							maximum: {
 								type: [
@@ -63,8 +62,7 @@ defineRouteMeta({
 									"null",
 								],
 								minimum: 0,
-								maximum: 604800,
-								description: "Whole seconds between 0 and 604800, or null",
+								description: "Whole seconds between 0 and 604800, or null. A stored value above 604800 may be resubmitted unchanged.",
 							},
 							reason: {
 								type: "string",

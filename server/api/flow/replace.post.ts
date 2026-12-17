@@ -54,7 +54,7 @@ defineRouteMeta({
 									minimum: 1,
 									maximum: 2147483647,
 								},
-								description: "Replaces all existing flow tags when provided (at most 100)",
+								description: "Replaces all existing flow tags when provided (at most 100; a stored set larger than 100 may be resubmitted unchanged)",
 							},
 						},
 					},
@@ -88,7 +88,9 @@ export default defineEventHandler(async (event) => {
 	const parsedCode = code == null ? undefined : parseBoundedString(code, { minLength: 1 });
 	const parsedStartTime = startTime == null ? undefined : parseSafeInteger(startTime);
 	const parsedDescription = parseOptionalBoundedString(description);
-	const parsedTags = newTags == null ? undefined : parsePositiveInt32Array(newTags);
+	// Allow > MAX_TAGS_PER_ENTRY through endpoint parsing so `FlowService` can
+	// exempt a legacy flow's stored tag set when resubmitted unchanged.
+	const parsedTags = newTags == null ? undefined : parsePositiveInt32Array(newTags, Number.MAX_SAFE_INTEGER);
 	const parsedExpectedFlowId = expectedFlowId === undefined ? undefined : parsePositiveInt32(expectedFlowId);
 
 	if (

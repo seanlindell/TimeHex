@@ -55,7 +55,7 @@ defineRouteMeta({
 									minimum: 1,
 									maximum: 2147483647,
 								},
-								description: "Tag IDs (at most 100); replaces all existing tags. Omit to keep them.",
+								description: "Tag IDs (at most 100; a stored set larger than 100 may be resubmitted unchanged); replaces all existing tags. Omit to keep them.",
 							},
 							expectedDescription: {
 								type: "string",
@@ -112,7 +112,9 @@ export default defineEventHandler(async (event) => {
 	const parsedStartTime = startTime == null ? undefined : parseSafeInteger(startTime);
 	const parsedEndTime = endTime == null ? undefined : parseSafeInteger(endTime);
 	const parsedDescription = parseOptionalBoundedString(description);
-	const parsedNewTags = newTags === undefined ? undefined : parsePositiveInt32Array(newTags);
+	// Allow > MAX_TAGS_PER_ENTRY through endpoint parsing so `EntryService` can
+	// exempt a legacy entry's stored tag set when resubmitted unchanged.
+	const parsedNewTags = newTags === undefined ? undefined : parsePositiveInt32Array(newTags, Number.MAX_SAFE_INTEGER);
 	const expected = readExpectation(body);
 
 	if (
@@ -166,7 +168,9 @@ function readExpectation(body: Record<string, unknown> | null | undefined): Edit
 		expected.description = body.expectedDescription;
 	}
 	if (body.expectedTags !== undefined) {
-		const expectedTags = parsePositiveInt32Array(body.expectedTags);
+		// Compared in memory via `sameIdSet` (never sent to SQL `IN (...)`), so
+		// legacy entries with > 100 tags can still submit their read tag list.
+		const expectedTags = parsePositiveInt32Array(body.expectedTags, Number.MAX_SAFE_INTEGER);
 		if (expectedTags == null) return "invalid";
 		expected.tagIds = expectedTags;
 	}
