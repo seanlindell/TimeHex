@@ -117,14 +117,13 @@ watch(availableTags, (tags) => {
 // answers and never one older than what is on screen (`useTimerReads`).
 const timer = useTimerReads();
 let fetchRead = 0;
-let flowRequestedAt = 0;
 const { data: fetched, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current", {
 	// A key per instance (the header, and the dashboard's timer widget): with
 	// the shared default key, only the first instance's `onRequest` would run,
 	// and the other's reads could never be ordered against its own.
 	key: `current-flow-${instanceId}`,
 	// Nuxt cancels a superseded refresh, so an answer is for the latest request.
-	onRequest: () => { fetchRead = timer.begin(); flowRequestedAt = performance.now(); },
+	onRequest: () => { fetchRead = timer.begin(); },
 });
 watchFetchError(flowError, "Couldn't load current timer");
 watch(fetched, (view) => { if (view != null) timer.adopt(view, fetchRead); }, { immediate: true });
@@ -134,7 +133,7 @@ const reportRefusal = useTimerRefusal(timer);
 // A timer started, stopped or switched elsewhere has banked time the rest of
 // the page has not seen: `noteFlow` refreshes it all (#292).
 const { noteFlow } = useLiveRefresh();
-watch(fetched, (view) => noteFlow(view, flowRequestedAt));
+watch(fetched, (view) => noteFlow(view));
 
 // A timer started or changed on another device can carry a bucket or tag made
 // there since these lists loaded, which the chips, Adjust and Split would

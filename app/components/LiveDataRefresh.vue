@@ -21,13 +21,9 @@ import { useEventListener, useIntervalFn } from "@vueuse/core";
 /** Hidden for at least this long, a tab refreshes everything on its return. */
 const AWAY_LONG_ENOUGH_MS = 60_000;
 
-const { refreshEverything, lastFullRefresh } = useLiveRefresh();
+const { refreshEverything } = useLiveRefresh();
 const { now, timezone, noteDayChange } = useAccountTimezone();
 
-const off = useNuxtApp().hook("app:data:refresh", (keys) => {
-	if (keys == null) lastFullRefresh.value = performance.now();
-});
-onScopeDispose(off);
 
 let shownDay: string | null = null;
 /** Moves the page on when the account's date is no longer the one it showed. */

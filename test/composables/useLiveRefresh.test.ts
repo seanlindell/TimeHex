@@ -3,8 +3,7 @@ import { ref, type Ref } from "vue";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 
 // #292: a timer started, stopped or switched on another device refreshes the
-// whole page once, not just the header, and this tab's own refresh is not
-// taken for news from elsewhere.
+// whole page once, not just the header, and no change seen is dropped.
 
 const states = new Map<string, Ref<unknown>>();
 vi.stubGlobal("useState", (key: string, init: () => unknown) => {
@@ -56,21 +55,13 @@ describe("useLiveRefresh", () => {
 		expect(refreshNuxtData).not.toHaveBeenCalled();
 	});
 
-	it("takes a read sent with a page-wide refresh to be part of it", () => {
+	// Review passes 1 and 2: no change is ever dropped, even one seen just
+	// after a page-wide refresh.
+	it("refreshes for every change, even right after a refresh", () => {
 		const live = useLiveRefresh();
 		live.noteFlow(flow(1, 100));
-		live.lastFullRefresh.value = 10_000;
-		live.noteFlow(flow(null, null), 10_050);
-		expect(refreshNuxtData).not.toHaveBeenCalled();
-	});
-
-	// Review pass 1: a change seen by a later poll is news, even a few
-	// seconds after a refresh; dropping it would leave the page stale for good.
-	it("refreshes for a change a later poll sees, shortly after a refresh", () => {
-		const live = useLiveRefresh();
-		live.noteFlow(flow(1, 100));
-		live.lastFullRefresh.value = 10_000;
-		live.noteFlow(flow(null, null), 13_000);
-		expect(refreshNuxtData).toHaveBeenCalledTimes(1);
+		live.noteFlow(flow(null, null));
+		live.noteFlow(flow(2, 200));
+		expect(refreshNuxtData).toHaveBeenCalledTimes(2);
 	});
 });
