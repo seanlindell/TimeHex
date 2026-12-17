@@ -2,6 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLSchemes</key>
+            <array><string>timehex</string></array>
+        </dict>
+    </array>
 	<!-- Everything Xcode can generate from build settings still is; this file
 	     carries only the keys GENERATE_INFOPLIST_FILE cannot express. -->
 

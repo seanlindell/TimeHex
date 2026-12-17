@@ -72,10 +72,14 @@ nonisolated enum FlowRefreshTask {
     /// Keeps the schedule in step with ActivityKit: one pending request while
     /// an activity is showing, none otherwise. Idempotent, so it is safe to
     /// call after every sync — a resubmit only pushes the earliest date out.
+    static func shouldPoll(_ states: [ActivityState]) -> Bool {
+        states.contains(where: \.takesUpdates)
+    }
+
     static func reconcile(asOf now: Date = Date()) {
         guard let identifier else { return }
 
-        guard !Activity<FlowActivityAttributes>.activities.isEmpty else {
+        guard shouldPoll(Activity<FlowActivityAttributes>.activities.map(\.activityState)) else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
             return
         }

@@ -75,7 +75,7 @@ struct CurrentFlowWidgetView: View {
                 .tint(Theme.Colors.danger)
 
                 if entry.isFromCache {
-                    StaleBadge(capturedAt: entry.snapshot.capturedAt(of: .flow))
+                    StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .flow))
                 }
             }
         }
@@ -92,7 +92,7 @@ struct CurrentFlowWidgetView: View {
                     .foregroundStyle(Theme.Colors.secondaryLabel)
                 Spacer(minLength: 0)
                 if entry.isFromCache {
-                    StaleBadge(capturedAt: entry.snapshot.capturedAt(of: .flow))
+                    StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .flow))
                 }
             }
 

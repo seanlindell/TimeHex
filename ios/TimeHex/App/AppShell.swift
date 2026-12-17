@@ -10,6 +10,13 @@ import SwiftUI
 /// Tabs are the four surfaces the roadmap builds toward: Track (M3), Goals and
 /// History (M4), Settings (M6, still minimal).
 struct AppShell: View {
+    private enum Tab: Hashable { case track, goals, history, settings }
+    @State private var selection = Tab.track
+
+    static func opensTrack(_ url: URL) -> Bool {
+        url.scheme == "timehex" && url.host == "track"
+    }
+
     let session: SessionStore
     @Bindable var timeZoneStore: AccountTimeZoneStore
     let monitor: NetworkMonitor
@@ -66,7 +73,7 @@ struct AppShell: View {
     }
 
     var body: some View {
-        TabView {
+        TabView(selection: $selection) {
             TrackView(
                 store: trackingStore,
                 timeZoneStore: timeZoneStore,
@@ -76,6 +83,7 @@ struct AppShell: View {
                 goalStore: goalManagementStore,
                 session: session
             )
+            .tag(Tab.track)
             .tabItem { Label("Track", systemImage: "play.circle") }
 
             GoalsView(
@@ -84,6 +92,7 @@ struct AppShell: View {
                 timeZoneStore: timeZoneStore,
                 monitor: monitor
             )
+            .tag(Tab.goals)
             .tabItem { Label("Goals", systemImage: "target") }
 
             HistoryView(
@@ -93,6 +102,7 @@ struct AppShell: View {
                 monitor: monitor,
                 goalStore: goalManagementStore
             )
+            .tag(Tab.history)
             .tabItem { Label("History", systemImage: "calendar") }
 
             SettingsTab(
@@ -103,7 +113,13 @@ struct AppShell: View {
                 goalStore: goalManagementStore,
                 isVerificationScreenVisible: $isVerificationScreenVisible
             )
+            .tag(Tab.settings)
             .tabItem { Label("Settings", systemImage: "gearshape") }
+        }
+        .onOpenURL {
+            if Self.opensTrack($0) {
+                selection = .track
+            }
         }
         .tint(Theme.Colors.primary)
         .timezoneMismatchPrompt(store: timeZoneStore, client: session.client)
@@ -120,6 +136,11 @@ struct AppShell: View {
         // today: an override rewrites one past day's percentage, and a
         // permanent bucket delete removes its entries from every day in the
         // calendar and the heatmap.
+        .onChange(of: trackingStore.changeCount) { _, _ in
+            if historyStore.hasLoaded {
+                Task { await historyStore.reload() }
+            }
+        }
         .onChange(of: catalog.value) { _, _ in
             Task {
                 await trackingStore.load()
@@ -158,6 +179,7 @@ private struct SettingsTab: View {
     let goalStore: GoalManagementStore
     @Binding var isVerificationScreenVisible: Bool
 
+    @State private var timezoneFailed = false
     @State private var isSigningOut = false
     @State private var isShowingServerPicker = false
     @State private var accountStatus: AccountStatus = .loading
@@ -195,9 +217,12 @@ private struct SettingsTab: View {
 
                     if timeZoneStore.hasMismatch {
                         Button("Use this device's timezone") {
-                            Task { await timeZoneStore.adoptDeviceTimeZone(using: session.client) }
+                            Task { timezoneFailed = await !timeZoneStore.adoptDeviceTimeZone(using: session.client) }
                         }
                         .disabled(timeZoneStore.isUpdating)
+                        if timezoneFailed {
+                            Text("Couldn’t update timezone. Please try again.").foregroundStyle(Theme.Colors.danger)
+                        }
                     }
                 }
 
