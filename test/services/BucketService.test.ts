@@ -211,6 +211,25 @@ describe("BucketService", () => {
 			expect(bucketRepository.updateBucket).not.toHaveBeenCalled();
 		});
 
+		// Archived on another device while the form was open (#292).
+		it("refuses to edit an archived bucket", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
+
+			const result = await service.updateBucket(1, 7, "New", "NEW", "#000000");
+			expect(result.success).toBe(false);
+			expect(result.error).toMatch(/deleted/);
+			expect(bucketRepository.updateBucket).not.toHaveBeenCalled();
+		});
+
+		it("refuses the edit when the bucket is archived between the read and the write", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(repoBucket(1));
+			vi.mocked(bucketRepository.updateBucket).mockResolvedValue(false);
+
+			const result = await service.updateBucket(1, 7, "New", "NEW", "#000000");
+			expect(result.success).toBe(false);
+			expect(result.error).toMatch(/deleted/);
+		});
+
 		it("updates the bucket when owned by the user", async () => {
 			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(repoBucket(1));
 			vi.mocked(bucketRepository.updateBucket).mockResolvedValue(true);

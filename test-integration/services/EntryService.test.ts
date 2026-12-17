@@ -421,10 +421,10 @@ describe("EntryService", () => {
 				const lengthening = entryService.editEntry(user.id, { id: entryId, startTime: start + 10 * day, newTags: [] });
 				await read.promise;
 				// The second edit shortens it to 40 days and commits first.
-				expect(await entryService.editEntry(user.id, { id: entryId, startTime: start + 20 * day, newTags: [] })).toBe(true);
+				expect(await entryService.editEntry(user.id, { id: entryId, startTime: start + 20 * day, newTags: [] })).toMatchObject({ success: true });
 				proceed.resolve();
 
-				expect(await lengthening).toBe(false);
+				expect(await lengthening).toMatchObject({ success: false });
 			} finally {
 				proceed.resolve();
 				vi.restoreAllMocks();
@@ -457,10 +457,10 @@ describe("EntryService", () => {
 				const renaming = entryService.editEntry(user.id, { id: entryId, description: "renamed", newTags: [] });
 				await read;
 				// ...while another edit shortens it to an hour, and commits.
-				expect(await entryService.editEntry(user.id, { id: entryId, startTime: now - day - 3600, newTags: [] })).toBe(true);
+				expect(await entryService.editEntry(user.id, { id: entryId, startTime: now - day - 3600, newTags: [] })).toMatchObject({ success: true });
 				release();
 
-				expect(await renaming).toBe(true);
+				expect(await renaming).toMatchObject({ success: true });
 			} finally {
 				release();
 				vi.restoreAllMocks();
@@ -504,16 +504,47 @@ describe("EntryService", () => {
 			try {
 				const toDayC = entryService.editEntry(user.id, { id: entryId, startTime: now - day, endTime: now - day + 3600, newTags: [] });
 				await read;
-				expect(await entryService.editEntry(user.id, { id: entryId, startTime: now - 2 * day, endTime: now - 2 * day + 3600, newTags: [] })).toBe(true);
+				expect(await entryService.editEntry(user.id, { id: entryId, startTime: now - 2 * day, endTime: now - 2 * day + 3600, newTags: [] })).toMatchObject({ success: true });
 				release();
 
-				expect(await toDayC).toBe(false);
+				expect(await toDayC).toMatchObject({ success: false });
 			} finally {
 				release();
 				vi.restoreAllMocks();
 			}
 
 			expect((await entryRepository.getEntryById(entryId, user.id))?.start_time).toBe(now - 2 * day);
+		});
+
+		// #292 (USE2-6): the phone moves the entry to another bucket and tag
+		// while the desktop form is open; the desktop then saves a new
+		// description, sending only that field and the value it read.
+		it("keeps another device's bucket and tags under a description-only edit, and refuses one of the same field", async () => {
+			const otherBucket = await createBucket(user.id);
+			const focus = await createTag(user.id);
+			const mobile = await createTag(user.id);
+			const entryId = await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
+			await tagRepository.createEntryTags(entryId, [focus]);
+
+			// The phone, which sends no expected values.
+			expect(await entryService.editEntry(user.id, {
+				id: entryId, timeBucketId: otherBucket, description: "Phone edit", newTags: [mobile],
+			})).toEqual({ success: true });
+
+			// The desktop read "" as the description: refused, nothing written.
+			expect(await entryService.editEntry(user.id, {
+				id: entryId, description: "Desktop note", expected: { description: "" },
+			})).toEqual({ success: false, reason: "conflict" });
+
+			// Told so, it reloads and edits again.
+			expect(await entryService.editEntry(user.id, {
+				id: entryId, description: "Desktop note", expected: { description: "Phone edit" },
+			})).toEqual({ success: true });
+
+			const stored = await entryService.getEntryViewModelById(entryId, user.id);
+			expect(stored!.Description).toBe("Desktop note");
+			expect(stored!.TimeBucketId).toBe(otherBucket);
+			expect(stored!.TagIds).toEqual([mobile]);
 		});
 
 		it("refuses an interval that a create would have refused, and writes nothing", async () => {
@@ -529,7 +560,7 @@ describe("EntryService", () => {
 					endTime: 1_700_000_000,
 					newTags: [],
 				}),
-			).toBe(false);
+			).toMatchObject({ success: false });
 
 			const stored = await entryService.getEntryById(entryId, user.id);
 
@@ -544,7 +575,7 @@ describe("EntryService", () => {
 
 			expect(
 				await entryService.editEntry(user.id, { id: entryId, startTime: 1_700_007_200, newTags: [] }),
-			).toBe(false);
+			).toMatchObject({ success: false });
 
 			const stored = await entryService.getEntryById(entryId, user.id);
 
@@ -565,7 +596,7 @@ describe("EntryService", () => {
 					endTime: 1_700_000_000,
 					newTags: [],
 				}),
-			).toBe(false);
+			).toMatchObject({ success: false });
 
 			expect(await countRows(sql`SELECT COUNT(*) AS count FROM entry_tags WHERE entry_id = ${entryId}`)).toBe(1);
 		});

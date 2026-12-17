@@ -2,12 +2,13 @@ import type { DayCacheService } from "./DayCacheService";
 import type { TimezoneTimeline } from "./timezoneTimeline";
 import { DateTime } from "luxon";
 import type { Entry } from "~~/shared/types/service/Entry";
+import type { Entry as EntryRow } from "~~/shared/types/repository/Entry";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
 import type { HourlyHeatmapView, HourlyHeatmapBucket } from "~~/shared/types/view/HourlyHeatmapView";
 import type { IEntryRepository, EntryWithBucket } from "../repositories/interfaces/IEntryRepository";
-import type { IEntryService, SummaryEntriesInput, EntrySearchInput, CreateEntryInput, EditEntryInput, SplitEntryInput } from "./interfaces/IEntryService";
+import type { IEntryService, SummaryEntriesInput, EntrySearchInput, CreateEntryInput, EditEntryInput, EditEntryExpectation, EditEntryResult, SplitEntryInput } from "./interfaces/IEntryService";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
 import type { EntryTagView } from "~~/shared/types/view/EntryTagView";
@@ -17,6 +18,7 @@ import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import { editableDuration, entryIntervalProblem, quickEntryIntervalProblem } from "~~/shared/utils/entryBounds";
 import { entryFillTypeOf, ownedParts } from "./entryOwnership";
+import { sameIdSet } from "~~/shared/utils/sameIdSet";
 
 interface EntryServiceDependencies {
   dayCacheService: DayCacheService;
@@ -254,7 +256,7 @@ export class EntryService implements IEntryService {
         return newEntryId;
     }
 
-    async editEntry(userId: number, input: EditEntryInput): Promise<boolean> {
+    async editEntry(userId: number, input: EditEntryInput): Promise<EditEntryResult> {
         // The days of the interval stored now and of the one requested. Read
         // under the cache lock, which every entry write takes, so no other
         // edit can move the entry between this read and the write.
@@ -271,11 +273,18 @@ export class EntryService implements IEntryService {
         });
     }
 
-    private async editEntryLocked(userId: number, input: EditEntryInput): Promise<boolean> {
+    private async editEntryLocked(userId: number, input: EditEntryInput): Promise<EditEntryResult> {
+        const invalid = { success: false, reason: "invalid" } as const;
         const entry = await this.entryRepository.getEntryByIdUnscoped(input.id);
-        const databaseTags = await this.tagRepository.getTagsByIds(input.newTags, userId);
 
-        if (entry == null || entry.user_id !== userId) return false;
+        if (entry == null || entry.user_id !== userId) return invalid;
+
+        // Checked against the row read under the account's cache lock, which
+        // every entry write takes: nothing can change it between here and the
+        // write below.
+        if (input.expected != null && await this.changedElsewhere(entry, input.expected)) {
+            return { success: false, reason: "conflict" };
+        }
 
         // The same interval rule `createEntry` enforces, applied to the values
         // this edit would actually store: an absent field keeps the stored one.
@@ -284,7 +293,7 @@ export class EntryService implements IEntryService {
         // day-record cache — comes out negative.
         const resolvedStartTime = input.startTime ?? entry.start_time;
         const resolvedEndTime = input.endTime ?? entry.end_time;
-        if (!(resolvedStartTime < resolvedEndTime)) return false;
+        if (!(resolvedStartTime < resolvedEndTime)) return invalid;
 
         // The time bounds `createEntry` enforces, when this edit moves the
         // entry. An edit that keeps its times (say, of the description) still
@@ -297,14 +306,20 @@ export class EntryService implements IEntryService {
             timesChanged
             && entryIntervalProblem(resolvedStartTime, resolvedEndTime, Math.floor(Date.now() / 1000), longestAllowed) != null
         ) {
-            return false;
+            return invalid;
         }
 
-        if (input.newTags.length !== databaseTags.length) return false;
+        // Omitted, the entry keeps its tags: an edit of the description alone
+        // has no business rewriting them.
+        const newTags = input.newTags;
+        if (newTags != null) {
+            const databaseTags = await this.tagRepository.getTagsByIds(newTags, userId);
+            if (newTags.length !== databaseTags.length) return invalid;
+        }
 
         if (input.timeBucketId != null) {
             const bucket = await this.bucketRepository.getBucketById(input.timeBucketId, userId);
-            if (bucket == null) return false;
+            if (bucket == null) return invalid;
         }
 
         // An edit that moves the entry goes through only while it still has
@@ -326,16 +341,36 @@ export class EntryService implements IEntryService {
             }, expectedTimes);
             if (expectedTimes !== undefined && updated == null) return null;
 
-            await this.tagRepository.deleteEntryTagsByEntryId(input.id);
-
-            if (input.newTags.length > 0) {
-                await this.tagRepository.createEntryTags(input.id, input.newTags);
+            if (newTags != null) {
+                await this.tagRepository.deleteEntryTagsByEntryId(input.id);
+                if (newTags.length > 0) {
+                    await this.tagRepository.createEntryTags(input.id, newTags);
+                }
             }
             return { stored: updated };
         });
-        if (written == null) return false;
+        if (written == null) return { success: false, reason: "conflict" };
 
-        return true;
+        return { success: true };
+    }
+
+    /**
+     * Whether a field the client read (`expected`) has been changed since, by
+     * another tab or device. Only the fields given are compared, so edits of
+     * different fields both land, while two edits of the same one cannot
+     * silently undo each other. A missing description and an empty one are the
+     * same, as are tag lists in any order.
+     */
+    private async changedElsewhere(entry: EntryRow, expected: EditEntryExpectation): Promise<boolean> {
+        if (expected.description !== undefined && (expected.description ?? "") !== (entry.description ?? "")) return true;
+        if (expected.timeBucketId !== undefined && expected.timeBucketId !== entry.time_bucket_id) return true;
+        if (expected.startTime !== undefined && expected.startTime !== entry.start_time) return true;
+        if (expected.endTime !== undefined && expected.endTime !== entry.end_time) return true;
+        if (expected.tagIds !== undefined) {
+            const stored = (await this.tagRepository.getEntryTagsByEntryId(entry.id)).map((entryTag) => entryTag.tag_id);
+            if (!sameIdSet(stored, expected.tagIds)) return true;
+        }
+        return false;
     }
 
     async splitEntry(userId: number, input: SplitEntryInput): Promise<boolean> {

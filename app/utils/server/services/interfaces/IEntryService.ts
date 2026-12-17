@@ -53,8 +53,33 @@ export type EditEntryInput = {
   timeBucketId?: number;
   startTime?: number;
   endTime?: number;
-  newTags: number[];
+  /** Replaces every tag on the entry; omitted, the entry keeps its tags. */
+  newTags?: number[];
+  /**
+   * What the client read for each field it changes. A field whose stored
+   * value no longer matches was changed elsewhere since (another tab or
+   * device), and the edit is refused rather than putting the old value back
+   * over that change. Each is optional, so a client that sends none keeps
+   * last-write-wins.
+   */
+  expected?: EditEntryExpectation;
 };
+
+export type EditEntryExpectation = {
+  description?: string | null;
+  timeBucketId?: number | null;
+  startTime?: number;
+  endTime?: number;
+  tagIds?: number[];
+};
+
+/**
+ * How an edit ended. `conflict`: a field the edit changes was changed
+ * elsewhere since the client read it (`EditEntryInput.expected`).
+ */
+export type EditEntryResult =
+  | { success: true }
+  | { success: false; reason: "invalid" | "conflict" };
 
 /** Body for splitting an entry into two. */
 export type SplitEntryInput = {
@@ -81,7 +106,7 @@ export interface IEntryService {
 
   createEntry(userId: number, input: CreateEntryInput): Promise<number | null>;
 
-  editEntry(userId: number, input: EditEntryInput): Promise<boolean>;
+  editEntry(userId: number, input: EditEntryInput): Promise<EditEntryResult>;
 
   splitEntry(userId: number, input: SplitEntryInput): Promise<boolean>;
 

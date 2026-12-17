@@ -75,6 +75,7 @@ import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResul
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import { MAX_ENTRY_END_AHEAD_SECONDS, editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { sameIdSet } from "~~/shared/utils/sameIdSet";
 
 const loadState = ref<"loading" | "ready" | "missing" | "error">("loading");
 const submitting = ref(false);
@@ -121,6 +122,11 @@ const { timezone, refresh: refreshTimezone } = useAccountTimezone();
 // The times an existing entry was loaded with: the server holds an edit to the
 // entry bounds only when it moves the entry, and so does the form.
 const loadedTimes = ref<{ startTime: number; endTime: number } | null>(null);
+// The rest of the entry as loaded. A save sends only the fields changed since,
+// each with the value it replaces, so an edit made on another device in the
+// meantime is neither put back (a field this form did not touch) nor silently
+// overwritten (one it did: the server refuses the save).
+let loadedEntry: { description: string; timeBucketId: number | undefined; tags: number[] } | null = null;
 
 const formState = reactive<{
 	id: number | undefined;
@@ -178,21 +184,9 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				},
 			});
 		}
-		// A metadata-only edit sends no times, so it cannot put back times
-		// another tab changed since the form loaded (or be refused for them).
-		// Changing either time sends both, the pair the form validated, rather
-		// than one the server would pair with a stored value nobody checked.
-		const timesChanged = event.data.startTime !== loadedTimes.value?.startTime
-			|| event.data.endTime !== loadedTimes.value?.endTime;
 		return await $fetch<IActionResult<null>>("/api/entry/edit", {
 			method: "POST",
-			body: {
-				id: event.data.id,
-				timeBucketId: event.data.timeBucketId,
-				...(timesChanged ? { startTime: event.data.startTime, endTime: event.data.endTime } : {}),
-				description: event.data.description,
-				newTags: event.data.tags
-			},
+			body: { id: event.data.id, ...changedEntryFields(event.data) },
 		});
 	}, { pending: submitting, errorTitle: "Couldn't save entry" });
 
@@ -207,6 +201,41 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		notifyError(response.Message || "Please try again.", "Couldn't save entry");
 	}
 	writing.value = false;
+}
+
+/**
+ * The body of an edit: each field changed since the form loaded, with the
+ * value it was loaded with as `expected…`. A metadata-only edit sends no times,
+ * so it cannot put back times changed elsewhere since (or be refused for
+ * them). Changing either time sends both, the pair the form validated, rather
+ * than one the server would pair with a stored value nobody checked.
+ */
+function changedEntryFields(data: Schema): Record<string, unknown> {
+	const body: Record<string, unknown> = {};
+	const times = loadedTimes.value;
+	if (times == null || data.startTime !== times.startTime || data.endTime !== times.endTime) {
+		body.startTime = data.startTime;
+		body.endTime = data.endTime;
+		if (times != null) {
+			body.expectedStartTime = times.startTime;
+			body.expectedEndTime = times.endTime;
+		}
+	}
+	const loaded = loadedEntry;
+	const description = data.description ?? "";
+	if (loaded == null || description !== loaded.description) {
+		body.description = description;
+		if (loaded != null) body.expectedDescription = loaded.description;
+	}
+	if (data.timeBucketId != null && (loaded == null || data.timeBucketId !== loaded.timeBucketId)) {
+		body.timeBucketId = data.timeBucketId;
+		if (loaded?.timeBucketId != null) body.expectedTimeBucketId = loaded.timeBucketId;
+	}
+	if (loaded == null || !sameIdSet(data.tags, loaded.tags)) {
+		body.newTags = data.tags;
+		if (loaded != null) body.expectedTags = loaded.tags;
+	}
+	return body;
 }
 
 async function deleteEntry() {
@@ -254,6 +283,11 @@ async function load() {
 		formState.timeBucketId = existingEntry.TimeBucketId;
 
 		formState.tags = existingEntry.TagIds;
+		loadedEntry = {
+			description: existingEntry.Description ?? "",
+			timeBucketId: existingEntry.TimeBucketId,
+			tags: [...existingEntry.TagIds],
+		};
 
 		const isBucketDeleted = activeBuckets.value.find((bucket) => bucket.Id === formState.timeBucketId) != undefined ? false : true;
 		if (isBucketDeleted) {

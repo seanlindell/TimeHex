@@ -117,7 +117,7 @@ describe("write path races", () => {
 		expect(await queueBehind(
 			() => resolve("entryService").editEntry(user.id, { id: entry, description: "new description", newTags: [] }),
 			() => resolve("entryService").editEntry(user.id, { id: entry, timeBucketId: other, newTags: [] }),
-		)).toEqual([true, true]);
+		)).toEqual([{ success: true }, { success: true }]);
 
 		const stored = await resolve("entryService").getEntryById(entry, user.id);
 		expect(stored!.Description).toBe("new description");
