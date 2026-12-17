@@ -108,11 +108,6 @@ struct GoalOverrideEditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
         .task { await load() }
-        .alert("Couldn't do that", isPresented: store.actionErrorBinding) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(store.actionError ?? "")
-        }
     }
 
     /// Reads the override being edited.

@@ -17,6 +17,10 @@ struct IdentityFields: View {
     @Binding var code: String
     @Binding var colorHex: String
 
+    static func nameTooLong(_ name: String) -> Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count > 255
+    }
+
     var body: some View {
         Section {
             TextField(namePrompt, text: $name)
@@ -34,7 +38,7 @@ struct IdentityFields: View {
 
             ColorField(colorHex: $colorHex)
         } footer: {
-            if name.unicodeScalars.count > 255 {
+            if Self.nameTooLong(name) {
                 Text("Use at most 255 characters.").foregroundStyle(Theme.Colors.danger)
             }
             Text(CodeRules.requirement)

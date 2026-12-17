@@ -47,6 +47,27 @@ final class CatalogRegressionTests: XCTestCase {
         XCTAssertEqual(seconds, 24 * 3600)
     }
 
+    func testNameWarningUsesTheSameTrimmedLimitAsSave() {
+        let name = String(repeating: "a", count: 255) + " "
+        let draft = GoalDraft(name: name, code: "WORK", colorHex: "#22c55e", buckets: [1])
+        XCTAssertTrue(draft.isValid)
+        XCTAssertFalse(IdentityFields.nameTooLong(name))
+        XCTAssertTrue(IdentityFields.nameTooLong(name + "b"))
+    }
+
+    func testGoalOverrideFailureReachesTheSharedAlertUntilDismissed() async {
+        let api = StubbedAPI { _, _ in
+            (.stub(status: 200), Data(#"{"Success":false,"Message":"Rejected","ResponseObject":"Override changed."}"#.utf8))
+        }
+        defer { api.finish() }
+        let store = GoalManagementStore(client: api.client, connectivity: StubConnectivity(), catalog: CatalogRevision())
+        await store.deleteOverride(id: 1)
+        XCTAssertTrue(store.actionErrorBinding.wrappedValue)
+        XCTAssertEqual(store.actionError, "Override changed.")
+        store.actionErrorBinding.wrappedValue = false
+        XCTAssertNil(store.actionError)
+    }
+
     func testLegacyCodeCanStayUnchanged() {
         XCTAssertTrue(CodeRules.isValid("AB", original: "AB"))
         XCTAssertFalse(CodeRules.isValid("AB", original: "CD"))

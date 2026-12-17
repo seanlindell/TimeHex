@@ -49,11 +49,6 @@ struct GoalEditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
         .task { await load() }
-        .alert("Couldn't do that", isPresented: store.actionErrorBinding) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(store.actionError ?? "")
-        }
     }
 
     /// The form needs two things: this goal, and the bucket lists it picks

@@ -29,11 +29,6 @@ struct GoalManagementView: View {
         .toolbar { toolbarContent }
         .refreshable { await store.load() }
         .task { await store.load() }
-        .alert("Couldn't do that", isPresented: store.actionErrorBinding) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(store.actionError ?? "")
-        }
     }
 
     @ViewBuilder

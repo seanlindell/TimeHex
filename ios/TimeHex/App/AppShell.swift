@@ -129,6 +129,12 @@ struct AppShell: View {
         }
         .tint(Theme.Colors.primary)
         .timezoneMismatchPrompt(store: timeZoneStore, client: session.client)
+        // All goal lists and editors push onto a tab's stack and share one store.
+        .alert("Couldn't do that", isPresented: goalManagementStore.actionErrorBinding) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(goalManagementStore.actionError ?? "")
+        }
         .alert("Email verification", isPresented: verificationFeedbackIsPresented) {
             Button("OK") { session.clearVerificationFeedback() }
         } message: {
