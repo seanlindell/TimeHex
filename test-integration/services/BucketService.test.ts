@@ -31,6 +31,34 @@ describe("BucketService", () => {
 		user = await createUser();
 	});
 
+	// #292 (USE2-10): a bucket archived on another device while a form had
+	// it open is not renamed behind the archive.
+	describe("updateBucket", () => {
+		it("renames an active bucket", async () => {
+			const bucketId = await createBucket(user.id);
+
+			expect(await bucketService.updateBucket(bucketId, user.id, "Renamed", undefined, undefined)).toEqual({ success: true, error: null });
+			expect((await bucketRepository.getBucketByIdUnscoped(bucketId))?.name).toBe("Renamed");
+		});
+
+		it("refuses an archived bucket and leaves it as it was", async () => {
+			const bucketId = await createBucket(user.id);
+			const before = await bucketRepository.getBucketByIdUnscoped(bucketId);
+			await bucketService.deleteBucket(bucketId, user.id);
+
+			expect((await bucketService.updateBucket(bucketId, user.id, "Renamed", undefined, undefined)).success).toBe(false);
+			expect((await bucketRepository.getBucketByIdUnscoped(bucketId))?.name).toBe(before?.name);
+		});
+
+		it("writes nothing to a bucket archived after it was read", async () => {
+			const bucketId = await createBucket(user.id);
+			await bucketService.deleteBucket(bucketId, user.id);
+
+			expect(await bucketRepository.updateBucket(bucketId, { name: "Renamed", code: "RNM", color: "#000000" })).toBe(false);
+			expect((await bucketRepository.getBucketByIdUnscoped(bucketId))?.name).not.toBe("Renamed");
+		});
+	});
+
 	describe("deleteBucket", () => {
 		it("hides the bucket without touching its entries", async () => {
 			const bucketId = await createBucket(user.id);
