@@ -150,11 +150,19 @@ struct DurationField: View {
 struct DurationWheel: View {
     @Binding var seconds: Int
 
+    // GOAL_RANGE_MAX_SECONDS on the server is exactly seven days.
+    private static let maximumHours = 7 * 24
+    var subhourOptionCount: Int {
+        seconds / 3600 >= Self.maximumHours ? 1 : 60
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            wheel("Hours", selection: hourBinding, count: 169, unit: "h")
-            wheel("Minutes", selection: minuteBinding, count: 60, unit: "m")
-            wheel("Seconds", selection: secondBinding, count: 60, unit: "s")
+            wheel("Hours", selection: hourBinding, count: Self.maximumHours + 1, unit: "h")
+            wheel("Minutes", selection: minuteBinding, count: subhourOptionCount, unit: "m")
+                .disabled(subhourOptionCount == 1)
+            wheel("Seconds", selection: secondBinding, count: subhourOptionCount, unit: "s")
+                .disabled(subhourOptionCount == 1)
         }
         .frame(height: 140)
     }
@@ -177,7 +185,7 @@ struct DurationWheel: View {
         let hour = hours ?? seconds / 3600
         let minute = minutes ?? (seconds / 60) % 60
         let second = secs ?? seconds % 60
-        seconds = min(604_800, hour * 3600 + minute * 60 + second)
+        seconds = min(Self.maximumHours * 3600, hour * 3600 + minute * 60 + second)
     }
 
     private func wheel(_ label: String, selection: Binding<Int>, count: Int, unit: String) -> some View {

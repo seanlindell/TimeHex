@@ -29,13 +29,13 @@ struct TagManagementView: View {
         .task { await store.load() }
         .sheet(item: $editing) { target in
             editor(for: target)
-                .alert("Couldn't save", isPresented: store.actionErrorBinding) {
+                .alert("Couldn't save", isPresented: store.actionErrorBinding(when: editing != nil)) {
                     Button("OK", role: .cancel) {}
                 } message: {
                     Text(store.actionError ?? "")
                 }
         }
-        .alert("Couldn't do that", isPresented: store.actionErrorBinding) {
+        .alert("Couldn't do that", isPresented: store.actionErrorBinding(when: editing == nil)) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(store.actionError ?? "")
@@ -186,11 +186,15 @@ struct TagEditorSheet: View {
                     }
                 }
             }
+            .disabled(isSaving)
             .navigationTitle(tag == nil ? "New tag" : "Edit tag")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(isSaving ? "Close" : "Cancel") { dismiss() }
+                }
+                if isSaving {
+                    ToolbarItem(placement: .principal) { ProgressView("Saving…") }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(tag == nil ? "Add" : "Save") {
@@ -206,7 +210,6 @@ struct TagEditorSheet: View {
                 }
             }
         }
-        .disabled(isSaving)
         .interactiveDismissDisabled(isSaving)
     }
 }

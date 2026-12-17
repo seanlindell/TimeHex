@@ -11,6 +11,31 @@ final class CatalogRegressionTests: XCTestCase {
         XCTAssertEqual(seconds, 25 * 3600 + 120)
     }
 
+    func testOnlyTheActivePresenterShowsASaveFailure() async {
+        let api = StubbedAPI { _, _ in TrackingStub.rejection("Code already used") }
+        defer { api.finish() }
+        let store = TagManagementStore(client: api.client, connectivity: StubConnectivity(), catalog: CatalogRevision())
+        await store.create(name: "Work", code: "WRK", colorHex: "#22c55e")
+        let list = store.actionErrorBinding(when: false)
+        let sheet = store.actionErrorBinding(when: true)
+        XCTAssertTrue(sheet.wrappedValue)
+        XCTAssertFalse(list.wrappedValue)
+        list.wrappedValue = false
+        XCTAssertEqual(store.actionError, "Code already used")
+        sheet.wrappedValue = false
+        XCTAssertNil(store.actionError)
+    }
+
+    func testDurationLimitOnlyOffersWholeHoursAtSevenDays() {
+        var seconds = 604_799
+        let wheel = DurationWheel(seconds: Binding(get: { seconds }, set: { seconds = $0 }))
+        XCTAssertEqual(wheel.subhourOptionCount, 60)
+        seconds += 1
+        XCTAssertEqual(wheel.subhourOptionCount, 1)
+        seconds -= 3600
+        XCTAssertEqual(wheel.subhourOptionCount, 60)
+    }
+
     func testLegacyCodeCanStayUnchanged() {
         XCTAssertTrue(CodeRules.isValid("AB", original: "AB"))
         XCTAssertFalse(CodeRules.isValid("AB", original: "CD"))

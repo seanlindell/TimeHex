@@ -35,13 +35,13 @@ struct BucketManagementView: View {
         .task { await store.load() }
         .sheet(item: $editing) { target in
             editor(for: target)
-                .alert("Couldn't save", isPresented: store.actionErrorBinding) {
+                .alert("Couldn't save", isPresented: store.actionErrorBinding(when: editing != nil)) {
                     Button("OK", role: .cancel) {}
                 } message: {
                     Text(store.actionError ?? "")
                 }
         }
-        .alert("Couldn't do that", isPresented: store.actionErrorBinding) {
+        .alert("Couldn't do that", isPresented: store.actionErrorBinding(when: editing == nil)) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(store.actionError ?? "")

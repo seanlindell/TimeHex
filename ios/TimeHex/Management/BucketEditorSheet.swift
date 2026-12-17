@@ -73,11 +73,15 @@ struct BucketEditorSheet: View {
                     }
                 }
             }
+            .disabled(isSaving)
             .navigationTitle(bucket == nil ? "New bucket" : "Edit bucket")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(isSaving ? "Close" : "Cancel") { dismiss() }
+                }
+                if isSaving {
+                    ToolbarItem(placement: .principal) { ProgressView("Saving…") }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(bucket == nil ? "Add" : "Save") {
@@ -93,7 +97,6 @@ struct BucketEditorSheet: View {
                 }
             }
         }
-        .disabled(isSaving)
         .interactiveDismissDisabled(isSaving)
     }
 }
