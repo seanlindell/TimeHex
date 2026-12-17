@@ -20,8 +20,15 @@ interface EmailServiceDependencies {
   transactionManager: ITransactionManager;
 }
 
-/** Thrown inside the confirmation transaction to roll it back when another account took the address. */
-class EmailTakenWhileConfirmingError extends Error {}
+/**
+ * Thrown inside the confirmation transaction to roll back the links it has
+ * already deleted when the change turns out not to be possible.
+ */
+class EmailChangeRefusedError extends Error {
+    constructor(readonly outcome: "email_changed" | "email_taken") {
+        super(outcome);
+    }
+}
 
 /** Escape text for an HTML email body: addresses are user input. */
 function escapeHtml(value: string): string {
@@ -336,24 +343,30 @@ export class EmailService implements IEmailService {
             outcome = await this.transactionManager.run(async () => {
                 await this.userRepository.lockUserAuthTokens(request.user_id);
                 if (!(await this.emailChangeRequestRepository.consumeRequest(request.id, now))) return "gone";
-                const account = await this.userRepository.getUserByIdForUpdate(request.user_id);
-                if (account == null) return "gone";
-                if (!sameEmail(account.email, request.old_email)) return "email_changed";
-                if ((await this.userRepository.getOtherUserByEmail(request.new_email, request.user_id)).length > 0) return "email_taken";
-
+                // Every token table before the user row, the order
+                // verification takes them in (it consumes its link, then
+                // updates the user), so the two cannot deadlock. A refusal
+                // below rolls these deletions back.
                 await this.emailVerificationTokenRepository.deleteTokensByUserId(request.user_id);
                 await this.passwordResetTokenRepository.deleteTokensByUserId(request.user_id);
                 await this.accountDeletionTokenRepository.deleteTokensByUserId(request.user_id);
+
+                const account = await this.userRepository.getUserByIdForUpdate(request.user_id);
+                if (account == null) return "gone";
+                if (!sameEmail(account.email, request.old_email)) throw new EmailChangeRefusedError("email_changed");
+                if ((await this.userRepository.getOtherUserByEmail(request.new_email, request.user_id)).length > 0) {
+                    throw new EmailChangeRefusedError("email_taken");
+                }
                 const written = await this.userRepository.updateUserProfile(request.user_id, {
                     email: request.new_email,
                     email_verified: true,
                 });
-                if (written === "email_taken") throw new EmailTakenWhileConfirmingError();
+                if (written === "email_taken") throw new EmailChangeRefusedError("email_taken");
                 return "confirmed";
             });
         } catch (error) {
-            if (!(error instanceof EmailTakenWhileConfirmingError)) throw error;
-            outcome = "email_taken";
+            if (!(error instanceof EmailChangeRefusedError)) throw error;
+            outcome = error.outcome;
         }
 
         if (outcome === "gone") {

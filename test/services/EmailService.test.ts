@@ -490,14 +490,24 @@ describe("EmailService", () => {
 				expect(userRepository.endSessions).not.toHaveBeenCalled();
 			});
 
-			it("consumes the request before locking the user row", async () => {
+			// Token tables before the user row, as verification takes them,
+			// so a confirmation and a verification cannot deadlock.
+			it("consumes the request and deletes the old address's links before locking the user row", async () => {
 				await service.confirmEmailChange("confirm-token");
 
 				const lockAt = vi.mocked(userRepository.lockUserAuthTokens).mock.invocationCallOrder[0]!;
 				const consumeAt = vi.mocked(emailChangeRequestRepository.consumeRequest).mock.invocationCallOrder[0]!;
 				const userAt = vi.mocked(userRepository.getUserByIdForUpdate).mock.invocationCallOrder[0]!;
+				const tokenTables = [
+					tokenRepository.deleteTokensByUserId,
+					passwordResetTokenRepository.deleteTokensByUserId,
+					accountDeletionTokenRepository.deleteTokensByUserId,
+				].map((method) => vi.mocked(method).mock.invocationCallOrder[0]!);
 				expect(lockAt).toBeLessThan(consumeAt);
-				expect(consumeAt).toBeLessThan(userAt);
+				for (const deletedAt of tokenTables) {
+					expect(consumeAt).toBeLessThan(deletedAt);
+					expect(deletedAt).toBeLessThan(userAt);
+				}
 			});
 
 			it("refuses a missing or unknown token", async () => {

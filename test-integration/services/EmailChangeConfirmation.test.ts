@@ -126,12 +126,15 @@ describe("a held email change (#319)", () => {
 		const other = await createUser({ emailVerified: true });
 		const contested = `contested_${user.email}`;
 		const pending = await requestChange(user, contested);
+		const resetLink = await issueResetLink(user);
 		await getDb().update(users).set({ email: contested }).where(eq(users.id, other.id));
 
 		const result = await resolve("emailService").confirmEmailChange(pending.Token);
 
 		expect(result).toMatchObject({ Success: false, Message: expect.stringMatching(/Another account/) });
 		expect((await storedUser(user.id)).email).toBe(user.email);
+		// The links deleted on the way to the refusal are rolled back with it.
+		expect(await resolve("passwordResetTokenRepository").getTokenByToken(resetLink)).not.toBeNull();
 	});
 
 	it("lets the owner withdraw it from settings", async () => {
