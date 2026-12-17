@@ -248,11 +248,18 @@ describe("GoalService", () => {
 			expect(result[0]!.Duration).toBe(expected);
 		});
 
-		it("counts only the part of a flow started yesterday that falls inside today", async () => {
+		// #290 (TST-4): the running timer counts the way it will once it is
+		// stopped and banked as an entry ending now, under the account's Entry
+		// Day Ownership, so stopping it never changes today's total.
+		it.each([
+			["end_time", "all of it, since it will end today", 3_600],
+			["start_time", "none of it, since it started yesterday", 0],
+			["split_time", "only today's part", 0],
+		] as const)("counts a flow started an hour before midnight under %s: %s", async (entry_fill_type, _why, beforeMidnight) => {
 			const dayStart = Math.floor(
 				DateTime.fromMillis(NOW_MS).setZone("America/New_York").startOf("day").toSeconds(),
 			);
-
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue({ id: 1, user_id: 7, timezone_id: 1, entry_fill_type, goal_percentage_calculation_type: "weight_per_goal" });
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue({
 				id: 99,
@@ -267,8 +274,8 @@ describe("GoalService", () => {
 
 			const result = await service.getProgress(7);
 
-			// The hour before midnight belongs to yesterday, not to today.
-			expect(result[0]!.Duration).toBe(NOW_S - dayStart);
+			const expected = entry_fill_type === "start_time" ? 0 : beforeMidnight + NOW_S - dayStart;
+			expect(result[0]!.Duration).toBe(expected);
 		});
 	});
 

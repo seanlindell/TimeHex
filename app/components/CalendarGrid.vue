@@ -49,7 +49,7 @@
         <div class="text-xs space-y-1">
           <div v-if="!loading">
             <ClientOnly>
-              <CalendarGridCell :date="date.date" :day-record="date.dayRecord" :variant="style" />
+              <CalendarGridCell :date="date.date" :day-record="date.dayRecord" :variant="style" :in-progress="date.isToday" />
             </ClientOnly>
           </div>
           <div v-else>
@@ -187,18 +187,10 @@ const calendarDays = computed(() => {
   return days;
 })
 
+// Today's partial score stays out until the day closes (#290).
 const averagePercentage = computed(() => {
   if (calendarDays.value.length === 0 || loading.value) return null;
-  let totalPercentage = 0;
-  let totalDays = 0;
-  for (const day of calendarDays.value) {
-    if (day.dayRecord?.totalPercentage != null && day.month === (props.month)) {
-      totalPercentage += day.dayRecord.totalPercentage;
-      totalDays++;
-    }
-  }
-  if (totalDays === 0) return null;
-  return totalPercentage / totalDays;
+  return monthAveragePercentage(calendarDays.value, props.month);
 });
 
 const isSameDay = (date1: DateTime, date2: DateTime) => {

@@ -27,7 +27,7 @@ import type { CatalogIdentity, GoalRangeInput } from "~~/shared/utils/catalogVal
 import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
-import { entryFillTypeOf, ownedEntries } from "./entryOwnership";
+import { entryFillTypeOf, ownedEntries, ownedRunningFlow, type CountedEntry } from "./entryOwnership";
 
 /** A goal write after validation: normalized, typed, and safe to store. */
 type ValidatedGoalInput = CatalogIdentity & {
@@ -144,19 +144,31 @@ export class GoalService implements IGoalService {
 
     async getProgress(userId: number): Promise<GoalProgressView[]> {
         // Resolve the reporting day, duration sources and goal definitions in one snapshot.
-        const { dt, dayStart, nextDayStart, userTimeEntries, timeFlow, timeGoalData, overridesByGoalId } =
+        const { dt, dayStart, nextDayStart, userTimeEntries, timeGoalData, overridesByGoalId } =
             await this.transactionManager.runReadOnlySnapshot(async () => {
                 const userTimezone = await this.settingsRepository.getUserTimezone(userId);
                 const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
                 const dt = DateTime.now().setZone(finalTimeZone);
                 const { dayStart, nextDayStart } = singleDayTimeStamps(dt, finalTimeZone);
+                const today = { start: dayStart, end: nextDayStart };
+                const fillType = entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId));
 
-                const userTimeEntries: { start_time: number; end_time: number; time_bucket_id: number | null }[] = ownedEntries(
+                const userTimeEntries: CountedEntry[] = ownedEntries(
                     await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
-                    { start: dayStart, end: nextDayStart },
-                    entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId)),
+                    today,
+                    fillType,
                 );
-                const timeFlow = await this.flowRepository.getCurrentFlow(userId);
+                // The running timer counts as the entry it becomes if stopped
+                // now, filed the way that entry will be, so stopping it moves no
+                // number; the same rule as the day percentage (#290).
+                const timeFlow = ownedRunningFlow(
+                    await this.flowRepository.getCurrentFlow(userId),
+                    today,
+                    fillType,
+                    Math.floor(dt.toSeconds()),
+                );
+                if (timeFlow != null) userTimeEntries.push(timeFlow);
+
                 const timeGoalData = await this.getActiveGoalsWithRelations(userId);
                 const overrides = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate(
                     timeGoalData.map((goal) => goal.id),
@@ -164,24 +176,8 @@ export class GoalService implements IGoalService {
                 );
                 const overridesByGoalId = new Map(overrides.map((override) => [override.time_goal_id, override]));
 
-                return { dt, dayStart, nextDayStart, userTimeEntries, timeFlow, timeGoalData, overridesByGoalId };
+                return { dt, dayStart, nextDayStart, userTimeEntries, timeGoalData, overridesByGoalId };
             });
-
-        if (timeFlow != null) {
-            // Only the part of the running flow that falls inside today counts:
-            // a flow started yesterday evening would otherwise contribute all
-            // of its time to today's totals.
-            const flowStart = Math.max(timeFlow.start_time, dayStart);
-            const flowEnd = Math.min(Math.floor(DateTime.now().toSeconds()), nextDayStart);
-
-            if (flowEnd > flowStart) {
-                userTimeEntries.push({
-                    start_time: flowStart,
-                    end_time: flowEnd,
-                    time_bucket_id: timeFlow.time_bucket_id,
-                });
-            }
-        }
 
         const dayOfWeek = dt.weekday;
 
