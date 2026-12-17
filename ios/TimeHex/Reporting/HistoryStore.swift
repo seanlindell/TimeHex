@@ -37,6 +37,7 @@ final class HistoryStore {
     /// taps on the month arrows can leave two requests in flight.
     private var loadGeneration = 0
     private var heatmapGeneration = 0
+    private var loadedTrackingRevision = 0
 
     init(
         client: APIClient,
@@ -102,6 +103,20 @@ final class HistoryStore {
     }
 
     // MARK: - Loading
+
+    /// Several edits can happen between visits. Refresh the whole grid once,
+    /// since an edited or overnight entry can affect more than today's cell.
+    func loadIfNeeded(trackingRevision: Int) async {
+        guard !hasLoaded || trackingRevision != loadedTrackingRevision else { return }
+        if hasLoaded {
+            await reload()
+        } else {
+            await load()
+        }
+        if !Task.isCancelled, hasLoaded, loadError == nil {
+            loadedTrackingRevision = trackingRevision
+        }
+    }
 
     func load() async {
         let days = gridDays
@@ -181,11 +196,21 @@ final class HistoryStore {
         let generation = heatmapGeneration
         isLoadingHeatmap = true
         heatmapFailed = false
-        let result = try? await client.hourlyHeatmap(from: start, to: end)
-        guard generation == heatmapGeneration else { return }
-        isLoadingHeatmap = false
-        heatmap = result
-        heatmapFailed = result == nil
+        defer {
+            if generation == heatmapGeneration {
+                isLoadingHeatmap = false
+            }
+        }
+        do {
+            let result = try await client.hourlyHeatmap(from: start, to: end)
+            guard generation == heatmapGeneration else { return }
+            heatmap = result
+        } catch is CancellationError {
+            // Leaving History or collapsing the section cancels its view task.
+        } catch {
+            guard generation == heatmapGeneration else { return }
+            heatmapFailed = true
+        }
     }
 
     private func invalidateHeatmap() {

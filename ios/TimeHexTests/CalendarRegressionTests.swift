@@ -25,6 +25,38 @@ final class CalendarRegressionTests: XCTestCase {
         XCTAssertTrue(store.isPromptingForMismatch)
     }
 
+    func testCancelledHeatmapReadCanResumeWithoutAnError() async {
+        let api = StubbedAPI { request, attempt in
+            if attempt == 0 {
+                throw URLError(.cancelled)
+            }
+            return ReportingStub.read(request)
+        }
+        defer { api.finish() }
+        let store = HistoryStore(client: api.client, connectivity: StubConnectivity(), timeZone: .gmt)
+        await store.loadHeatmap()
+        XCTAssertFalse(store.heatmapFailed)
+        XCTAssertFalse(store.isLoadingHeatmap)
+        await store.loadHeatmap()
+        XCTAssertNotNil(store.heatmap)
+    }
+
+    func testReturningToHistoryCoalescesTrackChanges() async {
+        let api = StubbedAPI { request, _ in ReportingStub.read(request) }
+        defer { api.finish() }
+        let store = HistoryStore(client: api.client, connectivity: StubConnectivity(), timeZone: .gmt)
+        await store.loadIfNeeded(trackingRevision: 0)
+        await store.loadHeatmap()
+        await store.loadIfNeeded(trackingRevision: 0)
+        XCTAssertEqual(api.requestCount, 2)
+
+        // Three changes on Track while History was hidden need only one refresh.
+        await store.loadIfNeeded(trackingRevision: 3)
+        await store.loadIfNeeded(trackingRevision: 3)
+        XCTAssertEqual(api.requests.filter { $0.stubPath == "/api/record/days" }.count, 2)
+        XCTAssertEqual(api.requests.filter { $0.stubPath == "/api/entry/heatmap" }.count, 2)
+    }
+
     func testHeatmapFailureAllowsRetry() async {
         let api = StubbedAPI { _, _ in (.stub(status: 500), Data()) }
         defer { api.finish() }

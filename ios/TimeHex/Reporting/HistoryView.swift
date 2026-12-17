@@ -12,6 +12,7 @@ import SwiftUI
 /// that reads from a different endpoint and isn't part of M4.
 struct HistoryView: View {
     let store: HistoryStore
+    let trackingRevision: Int?
     let session: SessionStore
     @Bindable var timeZoneStore: AccountTimeZoneStore
     let monitor: NetworkMonitor
@@ -53,11 +54,10 @@ struct HistoryView: View {
             .background(Theme.Colors.background)
             .navigationTitle("History")
             .refreshable { await store.reload() }
-            .task {
+            .task(id: trackingRevision) {
+                guard let trackingRevision else { return }
                 await store.updateTimeZone(timeZone)
-                if !store.hasLoaded {
-                    await store.load()
-                }
+                await store.loadIfNeeded(trackingRevision: trackingRevision)
             }
             .onChange(of: timeZone) { _, newZone in
                 Task { await store.updateTimeZone(newZone) }

@@ -97,6 +97,7 @@ struct AppShell: View {
 
             HistoryView(
                 store: historyStore,
+                trackingRevision: selection == .history ? trackingStore.changeCount : nil,
                 session: session,
                 timeZoneStore: timeZoneStore,
                 monitor: monitor,
@@ -136,11 +137,6 @@ struct AppShell: View {
         // today: an override rewrites one past day's percentage, and a
         // permanent bucket delete removes its entries from every day in the
         // calendar and the heatmap.
-        .onChange(of: trackingStore.changeCount) { _, _ in
-            if historyStore.hasLoaded {
-                Task { await historyStore.reload() }
-            }
-        }
         .onChange(of: catalog.value) { _, _ in
             Task {
                 await trackingStore.load()
