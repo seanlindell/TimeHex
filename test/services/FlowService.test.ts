@@ -556,6 +556,24 @@ describe("FlowService", () => {
 			// No new bucket resolved → keep the existing one.
 			expect(flowRepository.restartFlow).toHaveBeenCalledWith(1, expect.objectContaining({ time_bucket_id: 5, start_time: NOW_S - 300 }));
 		});
+
+		it("rejects fractional timestamps, NaN/non-integer splitTimeAgo, and providing both splitTimestamp and splitTimeAgo (#282)", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: 1000 }));
+			for (const bad of [
+				{ splitTimestamp: 2000.5 },
+				{ splitTimestamp: "abc" as unknown as number },
+				{ splitTimeAgo: "abc" as unknown as number },
+				{ splitTimeAgo: 30.5 },
+				{ splitTimeAgo: -5 },
+				{ splitTimestamp: 2000, splitTimeAgo: 300 },
+				{ splitTimestamp: 2000, description: "a".repeat(256) },
+				{ splitTimestamp: 2000, description: "hi\u0000x" },
+			]) {
+				expect(await service.splitFlow(7, bad)).toBe(false);
+			}
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.restartFlow).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("future transition timestamps", () => {

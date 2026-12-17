@@ -3,6 +3,7 @@ import type { ApiKeyView } from "~~/shared/types/view/ApiKeyView";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 import { CredentialSupersededError, type IApiKeyService } from "./interfaces/IApiKeyService";
 import type { IApiKeyRepository, ApiKeyAuth } from "../repositories/interfaces/IApiKeyRepository";
+import { parseApiKeyName, parsePositiveInt32 } from "~~/shared/utils/inputValidation";
 
 interface ApiKeyServiceDependencies {
   apiKeyRepository: IApiKeyRepository;
@@ -28,7 +29,8 @@ export class ApiKeyService implements IApiKeyService {
     }
 
     async createApiKey(userId: number, name: string, permission: "read_only" | "edit", sessionVersion: number): Promise<NewApiKeyView | null> {
-        if (!name || !permission || !["read_only", "edit"].includes(permission)) {
+        const normalizedName = parseApiKeyName(name);
+        if (normalizedName == null || (permission !== "read_only" && permission !== "edit")) {
             return null;
         }
 
@@ -39,7 +41,7 @@ export class ApiKeyService implements IApiKeyService {
         const id = await this.apiKeyRepository.createApiKey({
             user_id: userId,
             key_hash: this.hashKey(newKey),
-            name: name,
+            name: normalizedName,
             permission: permission,
             created_at: Date.now(),
         }, sessionVersion);
@@ -55,9 +57,10 @@ export class ApiKeyService implements IApiKeyService {
     }
 
     async deleteApiKey(userId: number, apiKeyId: number): Promise<boolean> {
-        if (!apiKeyId) return false;
+        const validId = parsePositiveInt32(apiKeyId);
+        if (validId == null) return false;
 
-        return await this.apiKeyRepository.deleteApiKey(apiKeyId, userId);
+        return await this.apiKeyRepository.deleteApiKey(validId, userId);
     }
 
     /** SHA-256 (hex) of an API key. Fast and sufficient for high-entropy random tokens. */

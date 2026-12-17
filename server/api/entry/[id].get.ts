@@ -1,4 +1,5 @@
 import authorizeRequest from "~/utils/authorizeRequest";
+import { parsePositiveInt32Param } from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -15,6 +16,8 @@ defineRouteMeta({
 				description: "Entry ID",
 				schema: {
 					type: "integer",
+					minimum: 1,
+					maximum: 2147483647,
 				},
 			},
 		],
@@ -79,8 +82,8 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const entryId = Number(event.context.params?.id);
-	if (!(entryId > 0)) {
+	const entryId = parsePositiveInt32Param(event.context.params?.id);
+	if (entryId == null) {
 		return null;
 	}
 

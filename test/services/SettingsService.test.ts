@@ -650,6 +650,14 @@ describe("SettingsService", () => {
 			expect(timezoneRepository.createTimezoneHistory).not.toHaveBeenCalled();
 		});
 
+		it("rejects NUL bytes, >255 chars, blanks, and non-strings before querying timezones (#282, API-14)", async () => {
+			for (const bad of ["UTC\u0000", "z".repeat(256), "   ", 123 as unknown as string]) {
+				const result = await service.updateTimezoneByName(7, "sean", bad);
+				expect(result.Success).toBe(false);
+			}
+			expect(timezoneRepository.getTimezoneByName).not.toHaveBeenCalled();
+		});
+
 		it("updates the saved timezone and writes a history row when it changes", async () => {
 			const read = vi.spyOn(dayCacheService, "read");
 			vi.mocked(timezoneRepository.getTimezoneByName).mockResolvedValue({ id: 200, name: "America/Chicago" });

@@ -1,6 +1,7 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { SaveWidgetInput } from "~/utils/server/services/interfaces/IDashboardWidgetService";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
 
 defineRouteMeta({
 	openAPI: {
@@ -276,8 +277,8 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const body = await readBody(event);
-	if (!body || typeof body !== "object" || Array.isArray(body) || !Array.isArray(body.widgets)) {
+	const body = await readJsonObject(event);
+	if (body == null || !Array.isArray(body.widgets)) {
 		return new ActionResult<null>(false, "widgets must be an array", null);
 	}
 	const widgets: SaveWidgetInput[] = body.widgets;

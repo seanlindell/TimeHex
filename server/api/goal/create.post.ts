@@ -1,5 +1,6 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
 
 defineRouteMeta({
 	openAPI: {
@@ -111,7 +112,11 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { name, code, color, weight, favorite, buckets, goalRanges } = await readBody(event);
+	const body = await readJsonObject(event);
+	if (body == null) {
+		return new ActionResult<null>(false, "Request body must be a JSON object", null);
+	}
+	const { name, code, color, weight, favorite, buckets, goalRanges } = body;
 
 	const goalService = resolve(event, "goalService");
 

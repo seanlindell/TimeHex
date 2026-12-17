@@ -612,6 +612,7 @@ describe("GoalService", () => {
 
 		it("ends the goal's periods when owned by the user", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 1, user_id: 7 }));
+			vi.mocked(goalRepository.endGoalPeriods).mockResolvedValue(1);
 
 			const result = await service.deleteGoal(1, 7);
 
@@ -619,12 +620,22 @@ describe("GoalService", () => {
 			expect(goalRepository.endGoalPeriods).toHaveBeenCalledWith(1, NOW_S);
 		});
 
-		it("still ends periods when the goal row cannot be found (no ownership conflict)", async () => {
+		it("returns false without ending periods when the goal row does not exist", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(null);
 
 			const result = await service.deleteGoal(1, 7);
 
-			expect(result).toBe(true);
+			expect(result).toBe(false);
+			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
+		});
+
+		it("returns false when the goal already has no open periods to end", async () => {
+			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 1, user_id: 7 }));
+			vi.mocked(goalRepository.endGoalPeriods).mockResolvedValue(0);
+
+			const result = await service.deleteGoal(1, 7);
+
+			expect(result).toBe(false);
 			expect(goalRepository.endGoalPeriods).toHaveBeenCalledWith(1, NOW_S);
 		});
 	});

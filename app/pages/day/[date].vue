@@ -110,7 +110,7 @@
 				</ClientOnly>
 			</div>
 			<ClientOnly>
-				<EntryList :date="dateString" />
+				<EntryList :date="isoDate" />
 			</ClientOnly>
 		</div>
 
@@ -129,32 +129,45 @@ import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface"
 import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
 
 const route = useRoute();
-const dateString = route.params.date as string;
+const rawDate = route.params.date;
+const dateString = typeof rawDate === "string" ? rawDate : "";
 
-const [year, month, day] = dateString.split("-").map(Number);
-if (year == undefined || month == undefined || day == undefined) {
-	navigateTo("/dashboard");
+// The route date may be unpadded (e.g. 2026-7-2, from an old link or bookmark),
+// so it is parsed by parts below. Everything this page links to and requests
+// from the API uses the padded ISO form (2026-07-02), like the sidebar and the
+// month calendar do, so one day has one URL.
+function parseRouteDay(value: string): DateTime | null {
+	const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
+	if (!match) return null;
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const day = Number(match[3]);
+	// A day here is a calendar date, not an instant, so its arithmetic runs in
+	// UTC, which skips no day. In the browser's own zone a day that zone skipped
+	// becomes the next one: Pacific/Apia went from December 29, 2011 straight to
+	// December 31, so its December 30 would read as the 31st, and the arrows would
+	// step over it or stand still. The report itself is in the account's zone.
+	const parsed = DateTime.fromObject({ year, month, day }, { zone: "utc" });
+	if (!parsed.isValid || parsed.year !== year || parsed.month !== month || parsed.day !== day) {
+		return null;
+	}
+	return parsed;
 }
 
-const calendar = ref(new CalendarDate(year!, month!, day!));
+const parsedDay = parseRouteDay(dateString);
+if (parsedDay == null) {
+	await navigateTo("/dashboard");
+}
+
+const currentDay = parsedDay ?? DateTime.utc(2000, 1, 1);
+const calendar = ref(new CalendarDate(currentDay.year, currentDay.month, currentDay.day));
 
 // The donut follows the placeholder above: Tailwind's `md`, capped at its box.
 // Only the chart inside <ClientOnly> may read it (see useDonutSize).
 const donutBox = useTemplateRef<HTMLElement>("donutBox");
 const doughnutSize = useDonutSize(donutBox);
 
-// The route date may be unpadded (e.g. 2026-7-2, from an old link or bookmark),
-// so it is parsed by parts above. Everything this page links to uses the padded
-// ISO form (2026-07-02), like the sidebar and the month calendar do, so one day
-// has one URL.
-//
-// A day here is a calendar date, not an instant, so its arithmetic runs in
-// UTC, which skips no day. In the browser's own zone a day that zone skipped
-// becomes the next one: Pacific/Apia went from December 29, 2011 straight to
-// December 31, so its December 30 would read as the 31st, and the arrows would
-// step over it or stand still. The report itself is in the account's zone.
-const currentDay = DateTime.fromObject({ year, month, day }, { zone: "utc" });
-const isoDate = currentDay.toISODate() ?? undefined;
+const isoDate = parsedDay?.toISODate() ?? undefined;
 
 function goToDay(date: DateTime) {
 	const iso = date.toISODate();
@@ -183,8 +196,9 @@ const {
     dayPercentage: number;
 }>("/api/composite/day", {
 	params: {
-		date: dateString,
+		date: isoDate,
 	},
+	immediate: parsedDay != null,
 });
 watchFetchError(dayError, "Couldn't load day");
 

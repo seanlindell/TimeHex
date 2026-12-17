@@ -141,7 +141,7 @@ const COMMON_COMPONENTS: OpenApiComponents = {
 		IdBody: {
 			type: "object",
 			required: ["id"],
-			properties: { id: { type: "integer" } },
+			properties: { id: { type: "integer", minimum: 1, maximum: 2147483647 } },
 		},
 	},
 	parameters: {

@@ -19,6 +19,14 @@ import formatDuration from "../../formatDuration";
 import { editableDuration, entryIntervalProblem, quickEntryIntervalProblem } from "~~/shared/utils/entryBounds";
 import { entryFillTypeOf, ownedParts } from "./entryOwnership";
 import { sameIdSet } from "~~/shared/utils/sameIdSet";
+import isIsoDate from "~~/shared/utils/isIsoDate";
+import {
+    parseOptionalBoundedString,
+    parsePositiveInt32,
+    parsePositiveInt32Array,
+    parseSafeInteger,
+    parseSafeIntegerParam,
+} from "~~/shared/utils/inputValidation";
 
 interface EntryServiceDependencies {
   dayCacheService: DayCacheService;
@@ -87,6 +95,7 @@ export class EntryService implements IEntryService {
     }
 
     async getEntryById(entryId: number, userId: number): Promise<Entry | null> {
+        if (parsePositiveInt32(entryId) == null) return null;
         const repositoryEntry = await this.entryRepository.getEntryById(entryId, userId);
         if (repositoryEntry == null) return null;
 
@@ -101,6 +110,7 @@ export class EntryService implements IEntryService {
     }
 
     async getEntryViewModelById(entryId: number, userId: number): Promise<EditEntryView | null> {
+        if (parsePositiveInt32(entryId) == null) return null;
         const entry = await this.entryRepository.getEntryById(entryId, userId);
         if (entry == null) return null;
 
@@ -140,36 +150,51 @@ export class EntryService implements IEntryService {
     }
 
     async getSummaryEntries(userId: number, input: SummaryEntriesInput): Promise<EntryView[]> {
+        if (input.date !== undefined && !isIsoDate(input.date)) {
+            return [];
+        }
+
+        let minimumDuration = 0;
+        if (input.minimumDuration !== undefined) {
+            const parsedMin = parseSafeIntegerParam(input.minimumDuration);
+            if (parsedMin == null || parsedMin < 0) return [];
+            minimumDuration = parsedMin;
+        }
+
         const userTimezone = await this.settingsRepository.getUserTimezone(userId);
         const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
 
-        let startTime = input.startTime;
-        let endTime = input.endTime;
+        let rangeStart: number;
+        let rangeEnd: number;
 
-        let baseDate = null;
-        if (input.date !== undefined) {
-            const [year, month, day] = input.date.split("-").map(Number);
-            baseDate = DateTime.fromObject({ year, month, day }, { zone: finalTimeZone });
-        }
-        baseDate = baseDate ?? DateTime.now().setZone(finalTimeZone);
-
-        if (startTime == null) {
+        if (input.startTime == null) {
+            let baseDate: DateTime;
+            if (input.date !== undefined) {
+                const [year, month, day] = input.date.split("-").map(Number);
+                baseDate = DateTime.fromObject({ year, month, day }, { zone: finalTimeZone });
+            } else {
+                baseDate = DateTime.now().setZone(finalTimeZone);
+            }
             const dayBoundaries = singleDayTimeStamps(
                 baseDate.isValid ? baseDate.setZone(finalTimeZone) : DateTime.now().setZone(finalTimeZone),
                 finalTimeZone,
             );
-            startTime = dayBoundaries.dayStart;
-            endTime = dayBoundaries.nextDayStart;
+            rangeStart = dayBoundaries.dayStart;
+            rangeEnd = dayBoundaries.nextDayStart;
+        } else {
+            const parsedStart = parseSafeIntegerParam(input.startTime);
+            const parsedEnd = parseSafeIntegerParam(input.endTime);
+            if (parsedStart == null || parsedEnd == null) return [];
+            rangeStart = parsedStart;
+            rangeEnd = parsedEnd;
         }
 
-        // The query string hands the bounds over as text, so they are taken
-        // as numbers. An empty, reversed or missing range holds nothing,
-        // though the overlap query would return what spans its bounds.
-        const range = { start: Number(startTime), end: Number(endTime) };
+        // An empty or reversed range holds nothing, though the overlap query
+        // would return what spans its bounds.
+        const range = { start: rangeStart, end: rangeEnd };
         if (!(range.start < range.end)) return [];
 
         // The same "longer than" rule both ways, on the entry's whole length.
-        const minimumDuration = Number(input.minimumDuration ?? 0) || 0;
         const overlapping = await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, range.start, range.end, minimumDuration);
         // Without `overlapping`, the entries the range owns under the
         // account's "Entry Day Ownership" setting, as the day views list them.
@@ -201,15 +226,24 @@ export class EntryService implements IEntryService {
     }
 
     async createEntry(userId: number, input: CreateEntryInput): Promise<number | null> {
+        const timeBucketId = parsePositiveInt32(input.timeBucketId);
+        const newTags = parsePositiveInt32Array(input.newTags);
+        const description = parseOptionalBoundedString(input.description);
+        if (timeBucketId == null || newTags == null || !description.ok) return null;
+
         const validateInterval = input.quickEntry ? quickEntryIntervalProblem : entryIntervalProblem;
         // Use one time check for the write and its cache scope.
         const problem = validateInterval(input.startTime, input.endTime, Math.floor(Date.now() / 1000));
-        const scope = async () => problem == null
-            ? [{ start: input.startTime, end: input.endTime }]
-            : [];
-        return await this.dayCacheService.mutate(userId, async () => problem == null
-            ? this.createEntryLocked(userId, input)
-            : null, scope);
+        if (problem != null) return null;
+
+        const normalizedInput: CreateEntryInput = {
+            ...input,
+            timeBucketId,
+            description: description.value ?? null,
+            newTags,
+        };
+        const scope = async () => [{ start: normalizedInput.startTime, end: normalizedInput.endTime }];
+        return await this.dayCacheService.mutate(userId, async () => this.createEntryLocked(userId, normalizedInput), scope);
     }
 
     private async createEntryLocked(userId: number, input: CreateEntryInput): Promise<number | null> {
@@ -257,14 +291,32 @@ export class EntryService implements IEntryService {
     }
 
     async editEntry(userId: number, input: EditEntryInput): Promise<EditEntryResult> {
+        const invalid = { success: false, reason: "invalid" } as const;
+        const id = parsePositiveInt32(input.id);
+        if (id == null) return invalid;
+        if (input.timeBucketId != null && parsePositiveInt32(input.timeBucketId) == null) return invalid;
+        if (input.startTime != null && parseSafeInteger(input.startTime) == null) return invalid;
+        if (input.endTime != null && parseSafeInteger(input.endTime) == null) return invalid;
+        const description = parseOptionalBoundedString(input.description);
+        if (!description.ok) return invalid;
+        const newTags = input.newTags === undefined ? undefined : parsePositiveInt32Array(input.newTags);
+        if (input.newTags !== undefined && newTags == null) return invalid;
+
+        const normalizedInput: EditEntryInput = {
+            ...input,
+            id,
+            description: description.value,
+            newTags: newTags ?? undefined,
+        };
+
         // The days of the interval stored now and of the one requested. Read
         // under the cache lock, which every entry write takes, so no other
         // edit can move the entry between this read and the write.
-        return await this.dayCacheService.mutate(userId, async () => this.editEntryLocked(userId, input), async () => {
-            const entry = await this.entryRepository.getEntryById(input.id, userId);
+        return await this.dayCacheService.mutate(userId, async () => this.editEntryLocked(userId, normalizedInput), async () => {
+            const entry = await this.entryRepository.getEntryById(normalizedInput.id, userId);
             if (entry == null) return [];
             const stored = { start: entry.start_time, end: entry.end_time };
-            const requested = { start: input.startTime ?? entry.start_time, end: input.endTime ?? entry.end_time };
+            const requested = { start: normalizedInput.startTime ?? entry.start_time, end: normalizedInput.endTime ?? entry.end_time };
             const moved = requested.start !== stored.start || requested.end !== stored.end;
             // Only a move the bounds allow names its days: the scope is worked
             // out before the checks below.
@@ -374,8 +426,25 @@ export class EntryService implements IEntryService {
     }
 
     async splitEntry(userId: number, input: SplitEntryInput): Promise<boolean> {
-        return await this.dayCacheService.mutate(userId, async () => this.splitEntryLocked(userId, input), async () => {
-            const entry = await this.entryRepository.getEntryById(input.id, userId);
+        const id = parsePositiveInt32(input.id);
+        const splitTimestamp = parseSafeInteger(input.splitTimestamp);
+        if (id == null || splitTimestamp == null) return false;
+        if (input.firstTimeBucketId != null && parsePositiveInt32(input.firstTimeBucketId) == null) return false;
+        if (input.secondTimeBucketId != null && parsePositiveInt32(input.secondTimeBucketId) == null) return false;
+        const firstDescription = parseOptionalBoundedString(input.firstDescription);
+        const secondDescription = parseOptionalBoundedString(input.secondDescription);
+        if (!firstDescription.ok || !secondDescription.ok) return false;
+
+        const normalizedInput: SplitEntryInput = {
+            ...input,
+            id,
+            splitTimestamp,
+            firstDescription: firstDescription.value,
+            secondDescription: secondDescription.value,
+        };
+
+        return await this.dayCacheService.mutate(userId, async () => this.splitEntryLocked(userId, normalizedInput), async () => {
+            const entry = await this.entryRepository.getEntryById(normalizedInput.id, userId);
             return entry ? [{ start: entry.start_time, end: entry.end_time }] : [];
         });
     }
@@ -432,6 +501,7 @@ export class EntryService implements IEntryService {
     }
 
     async deleteEntryById(entryId: number, userId: number): Promise<boolean> {
+        if (parsePositiveInt32(entryId) == null) return false;
         return await this.dayCacheService.mutate(userId, async () => this.deleteEntryByIdLocked(entryId, userId), async () => {
             const entry = await this.entryRepository.getEntryById(entryId, userId);
             return entry ? [{ start: entry.start_time, end: entry.end_time }] : [];

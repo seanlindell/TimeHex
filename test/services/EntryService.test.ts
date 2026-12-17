@@ -482,6 +482,16 @@ describe("EntryService", () => {
 			expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
 		});
 
+		it("rejects fractional timestamps, malformed newTags, and >255/NUL/non-string descriptions (#282)", async () => {
+			expect(await service.createEntry(7, { ...baseInput, startTime: T0 + 0.5, newTags: [] })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, newTags: "abc" as unknown as number[] })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, newTags: [3_000_000_000] })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, description: "a".repeat(256), newTags: [] })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, description: "hi\u0000x", newTags: [] })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, description: { bad: true } as unknown as string, newTags: [] })).toBeNull();
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
 		it("reuses an exact Quick Entry match, including its tags", async () => {
 			vi.mocked(entryRepository.getEntriesWithSameTimes).mockResolvedValue([
 				repoEntry({ id: 20, description: baseInput.description }),

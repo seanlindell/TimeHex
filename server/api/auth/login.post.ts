@@ -1,8 +1,10 @@
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import { normalizeEmail } from "~~/shared/utils/email";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
 
 export default defineEventHandler(async (event) => {
-	const { email, password, rememberMe } = (await readBody(event)) ?? {};
+	const body = await readJsonObject(event);
+	const { email, password, rememberMe } = body ?? {};
 	const normalizedEmail = normalizeEmail(email);
 
 	if (typeof email !== "string" || typeof password !== "string" || normalizedEmail.length === 0 || !password) {

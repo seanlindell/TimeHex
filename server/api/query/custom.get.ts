@@ -1,6 +1,7 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import type { EntrySearchInput } from "~/utils/server/services/interfaces/IEntryService";
 import { entryMatchRules, type EntryMatchRule } from "~~/shared/types/entryMatchRule";
+import { parsePositiveInt32Param, parseSafeIntegerParam } from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -142,19 +143,7 @@ defineRouteMeta({
 	},
 });
 
-const MAX_INT32 = 2_147_483_647;
 const MAX_SAFE_INT_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
-
-function parseSafeInteger(value: unknown): number | null {
-	if (typeof value === "number") {
-		return Number.isSafeInteger(value) ? value : null;
-	}
-	if (typeof value !== "string" || !/^-?\d+$/.test(value)) {
-		return null;
-	}
-	const parsed = Number(value);
-	return Number.isSafeInteger(parsed) ? parsed : null;
-}
 
 /**
  * Parses a non-negative Unix timestamp in seconds, accepting fixed-point
@@ -192,8 +181,8 @@ function parsePositiveInt32List(raw: unknown, paramName: string): number[] {
 	const values = Array.isArray(raw) ? raw : [raw];
 	const parsed: number[] = [];
 	for (const item of values) {
-		const id = parseSafeInteger(item);
-		if (id == null || id < 1 || id > MAX_INT32) {
+		const id = parsePositiveInt32Param(item);
+		if (id == null) {
 			throw createError({ statusCode: 400, statusMessage: `${paramName} must contain positive integers` });
 		}
 		parsed.push(id);
@@ -217,7 +206,7 @@ export default defineEventHandler(async (event) => {
 
 	let minDuration = 0;
 	if (query.minDuration !== undefined) {
-		const parsedMin = parseSafeInteger(query.minDuration);
+		const parsedMin = parseSafeIntegerParam(query.minDuration);
 		if (parsedMin == null || parsedMin < 0) {
 			throw createError({ statusCode: 400, statusMessage: "minDuration must be a non-negative integer" });
 		}
@@ -226,7 +215,7 @@ export default defineEventHandler(async (event) => {
 
 	let maxDuration: number | null = null;
 	if (query.maxDuration !== undefined) {
-		const parsedMax = parseSafeInteger(query.maxDuration);
+		const parsedMax = parseSafeIntegerParam(query.maxDuration);
 		if (parsedMax == null || parsedMax < 0) {
 			throw createError({ statusCode: 400, statusMessage: "maxDuration must be a non-negative integer" });
 		}

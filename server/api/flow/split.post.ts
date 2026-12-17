@@ -1,5 +1,13 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
+import {
+	parseBoundedString,
+	parseOptionalBoundedString,
+	parsePositiveInt32,
+	parsePositiveInt32Array,
+	parseSafeInteger,
+} from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -30,21 +38,24 @@ defineRouteMeta({
 							},
 							splitTimeAgo: {
 								type: "integer",
+								minimum: 0,
 								description:
 									"Seconds ago to split at (alternative to splitTimestamp)",
 							},
 							timeBucketId: {
 								type: "integer",
+								minimum: 1,
+								maximum: 2147483647,
 								description:
 									"New bucket for continuing flow. An archived bucket is allowed only if already assigned to the running timer.",
 							},
 							code: {
 								type: "string",
-								description: "Alternative to timeBucketId. Prefers an active bucket when a code was reused. An unknown code keeps the current bucket.",
+								description: "Alternative to timeBucketId (at most 255 characters). Prefers an active bucket when a code was reused. An unknown code keeps the current bucket.",
 							},
 							description: {
 								type: "string",
-								description: "Description for the continuing flow",
+								description: "Description for the continuing flow (at most 255 characters)",
 							},
 							expectedStartTime: {
 								type: "integer",
@@ -72,6 +83,10 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
+	const body = await readJsonObject(event);
+	if (body == null) {
+		return new ActionResult<null>(false, "Could not split flow", null);
+	}
 	const {
 		timeBucketId,
 		splitTimestamp,
@@ -80,18 +95,43 @@ export default defineEventHandler(async (event) => {
 		code,
 		newTags,
 		expectedStartTime,
-	} = await readBody(event);
+	} = body;
+
+	const parsedBucketId = timeBucketId == null ? undefined : parsePositiveInt32(timeBucketId);
+	const parsedCode = code == null ? undefined : parseBoundedString(code);
+	const parsedSplitTimestamp = splitTimestamp == null ? undefined : parseSafeInteger(splitTimestamp);
+	const parsedSplitTimeAgo = splitTimeAgo == null ? undefined : parseSafeInteger(splitTimeAgo);
+	const parsedDescription = parseOptionalBoundedString(description);
+	const parsedTags = newTags == null ? undefined : parsePositiveInt32Array(newTags);
+	const parsedExpectedStart = expectedStartTime === undefined
+		? undefined
+		: expectedStartTime === null
+			? null
+			: parseSafeInteger(expectedStartTime);
+
+	if (
+		(timeBucketId != null && parsedBucketId == null)
+		|| (code != null && parsedCode == null)
+		|| (splitTimestamp != null && splitTimeAgo != null)
+		|| (splitTimestamp != null && parsedSplitTimestamp == null)
+		|| (splitTimeAgo != null && (parsedSplitTimeAgo == null || parsedSplitTimeAgo < 0))
+		|| !parsedDescription.ok
+		|| (newTags != null && parsedTags == null)
+		|| (expectedStartTime !== undefined && expectedStartTime !== null && parsedExpectedStart == null)
+	) {
+		return new ActionResult<null>(false, "Could not split flow", null);
+	}
 
 	const flowService = resolve(event, "flowService");
 
 	const success = await flowService.splitFlow(user.id, {
-		timeBucketId,
-		splitTimestamp,
-		splitTimeAgo,
-		description,
-		code,
-		newTags,
-		expectedStartTime,
+		timeBucketId: parsedBucketId ?? undefined,
+		splitTimestamp: parsedSplitTimestamp ?? undefined,
+		splitTimeAgo: parsedSplitTimeAgo ?? undefined,
+		description: parsedDescription.value ?? undefined,
+		code: parsedCode ?? undefined,
+		newTags: parsedTags ?? undefined,
+		expectedStartTime: parsedExpectedStart,
 	});
 
 	return new ActionResult<null>(

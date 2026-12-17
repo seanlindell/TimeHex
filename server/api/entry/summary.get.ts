@@ -1,4 +1,5 @@
 import authorizeRequest from "~/utils/authorizeRequest";
+import { parseIsoDateParam, parseSafeIntegerParam } from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -6,12 +7,12 @@ defineRouteMeta({
 			"Entries",
 		],
 		summary: "Get entries for a time range",
-		description: "Priority: `date` → `startTime`/`endTime` → current day. Returns completed entries only — the running flow is never included, even when the range covers today. Use `/api/flow/current` for that. Every `Id` is an entry id, safe to pass to the entry edit/split/delete endpoints.",
+		description: "Priority: `startTime`/`endTime` → `date` → current day. Invalid parameter values return an empty list. Returns completed entries only — the running flow is never included, even when the range covers today. Use `/api/flow/current` for that. Every `Id` is an entry id, safe to pass to the entry edit/split/delete endpoints.",
 		parameters: [
 			{
 				name: "date",
 				in: "query",
-				description: "ISO date yyyy-MM-dd; takes priority over startTime/endTime",
+				description: "ISO date yyyy-MM-dd; used when startTime/endTime are omitted",
 				schema: {
 					type: "string",
 					format: "date",
@@ -73,10 +74,30 @@ export default defineEventHandler(async (event) => {
 
 	const query = getQuery(event);
 
-	const startTime = query.startTime?.valueOf() as number;
-	const endTime = query.endTime?.valueOf() as number;
-	const minimumDuration = query.minimumDuration?.valueOf() as number;
-	const date = query.date?.valueOf() as string;
+	let date: string | undefined;
+	if (query.date !== undefined) {
+		const parsedDate = parseIsoDateParam(query.date);
+		if (parsedDate == null) return [];
+		date = parsedDate;
+	}
+
+	let startTime: number | undefined;
+	let endTime: number | undefined;
+	if (query.startTime !== undefined || query.endTime !== undefined) {
+		const parsedStart = parseSafeIntegerParam(query.startTime);
+		const parsedEnd = parseSafeIntegerParam(query.endTime);
+		if (parsedStart == null || parsedEnd == null) return [];
+		startTime = parsedStart;
+		endTime = parsedEnd;
+	}
+
+	let minimumDuration: number | undefined;
+	if (query.minimumDuration !== undefined) {
+		const parsedMin = parseSafeIntegerParam(query.minimumDuration);
+		if (parsedMin == null || parsedMin < 0) return [];
+		minimumDuration = parsedMin;
+	}
+
 	const overlapping = query.overlapping === "true";
 
 	const entryService = resolve(event, "entryService");

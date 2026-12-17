@@ -1,9 +1,10 @@
 import type { H3Event } from "h3";
 import { afterEach, expect, it, vi } from "vitest";
-import { verifyTurnstileIfConfigured } from "~~/server/utils/integrations";
+import { isTurnstileConfigured, verifyTurnstileIfConfigured } from "~~/server/utils/integrations";
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
 	vi.restoreAllMocks();
 });
 
@@ -57,4 +58,19 @@ it("passes on an explicit success", async () => {
 	vi.stubGlobal("verifyTurnstileToken", vi.fn().mockResolvedValue({ success: true }));
 
 	await expect(verifyTurnstileIfConfigured("test-token", { context: {} } as H3Event)).resolves.toBe(true);
+});
+
+// #282 (PLAT-6): Nitro parses literal env values like `false` or `123` into
+// non-strings in runtime config. Treat them as unconfigured rather than throwing.
+it.each([
+	["boolean public site key", { public: { turnstile: { siteKey: false } }, turnstile: { secretKey: "secret" } }],
+	["boolean secret key", { public: { turnstile: { siteKey: "site" } }, turnstile: { secretKey: false } }],
+	["numeric public site key", { public: { turnstile: { siteKey: 123 } }, turnstile: { secretKey: "secret" } }],
+])("treats %s from Nitro as unconfigured without throwing", async (_label, config) => {
+	vi.stubEnv("NUXT_PUBLIC_TURNSTILE_SITE_KEY", "false");
+	vi.stubEnv("NUXT_TURNSTILE_SECRET_KEY", "secret");
+	vi.stubGlobal("useRuntimeConfig", () => config);
+
+	expect(isTurnstileConfigured()).toBe(false);
+	await expect(verifyTurnstileIfConfigured(undefined, { context: {} } as H3Event)).resolves.toBe(true);
 });

@@ -12,6 +12,13 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import formatDuration from "../../formatDuration";
 import { sameIdSet } from "~~/shared/utils/sameIdSet";
 import { isFlowStartAllowed } from "~~/shared/utils/entryBounds";
+import {
+    parseBoundedString,
+    parseOptionalBoundedString,
+    parsePositiveInt32,
+    parsePositiveInt32Array,
+    parseSafeInteger,
+} from "~~/shared/utils/inputValidation";
 
 interface FlowServiceDependencies {
   dayCacheService: DayCacheService;
@@ -174,9 +181,22 @@ export class FlowService implements IFlowService {
     // lock included.
     async newFlow(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
+        if (input.timeBucketId != null && parsePositiveInt32(input.timeBucketId) == null) return false;
+        if (input.code != null && parseBoundedString(input.code, { minLength: 1 }) == null) return false;
+        if (input.startTime != null && parseSafeInteger(input.startTime) == null) return false;
+        const description = parseOptionalBoundedString(input.description);
+        if (!description.ok) return false;
+        const newTags = input.newTags == null ? undefined : parsePositiveInt32Array(input.newTags);
+        if (input.newTags != null && newTags == null) return false;
         if (!this.isExpectationValid(input)) return false;
+
+        const normalizedInput: FlowInput & ExpectedFlow = {
+            ...input,
+            description: description.value ?? undefined,
+            newTags: newTags ?? undefined,
+        };
         try {
-            return await this.dayCacheService.mutate(userId, async () => this.newFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+            return await this.dayCacheService.mutate(userId, async () => this.newFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
         } catch (error) {
             // Nothing exists to lock when no flow is running, so two starts can
             // still both reach the insert; the unique constraint refuses the
@@ -242,9 +262,22 @@ export class FlowService implements IFlowService {
 
     async replaceFlow(userId: number, input: ReplaceFlowInput): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
+        if (input.timeBucketId != null && parsePositiveInt32(input.timeBucketId) == null) return false;
+        if (input.code != null && parseBoundedString(input.code, { minLength: 1 }) == null) return false;
+        if (input.startTime != null && parseSafeInteger(input.startTime) == null) return false;
+        const description = parseOptionalBoundedString(input.description);
+        if (!description.ok) return false;
+        const newTags = input.newTags == null ? undefined : parsePositiveInt32Array(input.newTags);
+        if (input.newTags != null && newTags == null) return false;
         const expected = input.expectedFlowId;
-        if (expected !== undefined && (!Number.isInteger(expected) || expected < 1 || expected > 2147483647)) return false;
-        return await this.dayCacheService.mutate(userId, async () => this.replaceFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+        if (expected !== undefined && parsePositiveInt32(expected) == null) return false;
+
+        const normalizedInput: ReplaceFlowInput = {
+            ...input,
+            description: description.value ?? undefined,
+            newTags: newTags ?? undefined,
+        };
+        return await this.dayCacheService.mutate(userId, async () => this.replaceFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
     }
 
     private async replaceFlowLocked(userId: number, input: ReplaceFlowInput): Promise<boolean> {
@@ -324,9 +357,25 @@ export class FlowService implements IFlowService {
     async splitFlow(userId: number, input: SplitFlowInput): Promise<boolean> {
         if (!this.isExpectationValid(input)) return false;
         // Request bodies are untrusted even though the service interface is typed.
-        if (input.newTags != null && (!Array.isArray(input.newTags) ||
-            !input.newTags.every((id: unknown) => typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 2147483647))) return false;
-        return await this.dayCacheService.mutate(userId, async () => this.splitFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+        if (input.timeBucketId != null && parsePositiveInt32(input.timeBucketId) == null) return false;
+        if (input.code != null && parseBoundedString(input.code) == null) return false;
+        const description = parseOptionalBoundedString(input.description);
+        if (!description.ok) return false;
+        const newTags = input.newTags == null ? undefined : parsePositiveInt32Array(input.newTags);
+        if (input.newTags != null && newTags == null) return false;
+        if (input.splitTimestamp != null && input.splitTimeAgo != null) return false;
+        if (input.splitTimestamp != null && parseSafeInteger(input.splitTimestamp) == null) return false;
+        if (input.splitTimeAgo != null) {
+            const ago = parseSafeInteger(input.splitTimeAgo);
+            if (ago == null || ago < 0) return false;
+        }
+
+        const normalizedInput: SplitFlowInput = {
+            ...input,
+            description: description.value ?? undefined,
+            newTags: newTags ?? undefined,
+        };
+        return await this.dayCacheService.mutate(userId, async () => this.splitFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
     }
 
     private async splitFlowLocked(userId: number, input: SplitFlowInput): Promise<boolean> {
@@ -403,6 +452,8 @@ export class FlowService implements IFlowService {
 
     async addTagToCurrentFlow(userId: number, input: FlowTagInput): Promise<boolean> {
         if (input.tagId == null && input.code == null) return false;
+        if (input.tagId != null && parsePositiveInt32(input.tagId) == null) return false;
+        if (input.code != null && parseBoundedString(input.code, { minLength: 1 }) == null) return false;
 
         const tag = input.tagId != null
             ? await this.tagRepository.getTagById(input.tagId, userId)

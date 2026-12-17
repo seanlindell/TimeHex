@@ -1,6 +1,7 @@
 import { logServerError } from "~~/shared/server/errorLog";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import { emailError, normalizeEmail } from "~~/shared/utils/email";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
 
 // User-facing copy lives in the ResponseObject; Message stays developer/debug
 // focused. Errors are deliberately generic so the response can't be used to
@@ -9,7 +10,8 @@ const RATE_LIMITED_MESSAGE = "Too many requests. Please wait a while before tryi
 
 export default defineEventHandler(async (event) => {
 
-    const { email, turnstileToken } = (await readBody(event)) ?? {};
+    const body = await readJsonObject(event);
+    const { email, turnstileToken } = body ?? {};
 
     const emailValidationError = emailError(email);
     if (emailValidationError != null) {

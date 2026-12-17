@@ -7,6 +7,8 @@ import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOv
 import type { IGoalRepository } from "../repositories/interfaces/IGoalRepository";
 import type { ITimezoneService } from "./interfaces/ITimezoneService";
 import isIsoDate from "~~/shared/utils/isIsoDate";
+import { GOAL_RANGE_MAX_SECONDS } from "~~/shared/utils/catalogValidation";
+import { parseGoalOverrideBound, parsePositiveInt32, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 
 interface GoalOverrideServiceDependencies {
   dayCacheService: DayCacheService;
@@ -76,20 +78,36 @@ export class GoalOverrideService implements IGoalOverrideService {
     private async validateInput(
         userId: number,
         input: GoalOverrideInput,
-    ): Promise<{ goalId: number; error: null } | { goalId: null; error: string }> {
-        const invalid = (error: string) => ({ goalId: null, error });
+    ): Promise<{ goalId: number; minimum: number | null; maximum: number | null; reason: string; error: null } | { goalId: null; error: string }> {
+        const invalid = (error: string) => ({ goalId: null as null, error });
 
         // Exactly the documented yyyy-MM-dd: Luxon would also accept a timestamp
         // with an offset, which could name one day here and another once
         // PostgreSQL cast it to a date.
         if (!isIsoDate(input.date)) return invalid("Invalid date.");
-        if (input.reason.trim().length === 0) return invalid("A reason is required.");
-        if (input.minimum != null && input.minimum < 0) return invalid("Minimum must not be negative.");
-        if (input.maximum != null && input.maximum < 0) return invalid("Maximum must not be negative.");
-        if (input.minimum != null && input.maximum != null && input.minimum > input.maximum)
-            return invalid("Minimum must not exceed maximum.");
+        if (typeof input.reason !== "string" || input.reason.trim().length === 0) return invalid("A reason is required.");
+        if (input.reason.includes("\u0000")) return invalid("Reason can't contain a NUL character.");
+        const trimmedReason = input.reason.trim();
+        if ([...trimmedReason].length > VARCHAR_MAX_LENGTH) {
+            return invalid(`Reason must be ${VARCHAR_MAX_LENGTH} characters or fewer.`);
+        }
 
-        const goal = await this.goalRepository.getGoalByIdUnscoped(input.timeGoalId);
+        const minResult = parseGoalOverrideBound(input.minimum);
+        if (!minResult.ok) {
+            return invalid(`Minimum must be a whole number of seconds between 0 and ${GOAL_RANGE_MAX_SECONDS}.`);
+        }
+        const maxResult = parseGoalOverrideBound(input.maximum);
+        if (!maxResult.ok) {
+            return invalid(`Maximum must be a whole number of seconds between 0 and ${GOAL_RANGE_MAX_SECONDS}.`);
+        }
+        if (minResult.value != null && maxResult.value != null && minResult.value > maxResult.value) {
+            return invalid("Minimum must not exceed maximum.");
+        }
+
+        const timeGoalId = parsePositiveInt32(input.timeGoalId);
+        if (timeGoalId == null) return invalid("Goal not found.");
+
+        const goal = await this.goalRepository.getGoalByIdUnscoped(timeGoalId);
         if (goal == null || goal.user_id !== userId) return invalid("Goal not found.");
 
         const scoringGoalIds = await this.scoringGoalIds(userId, input.date);
@@ -97,7 +115,7 @@ export class GoalOverrideService implements IGoalOverrideService {
         if (!scoringGoalIds.includes(goal.id))
             return invalid("This version of the goal did not score that day. Pick the goal from that day's goal list.");
 
-        return { goalId: goal.id, error: null };
+        return { goalId: goal.id, minimum: minResult.value, maximum: maxResult.value, reason: trimmedReason, error: null };
     }
 
     /** The ids of the goal versions that score `date`, or null for a date the account's clock skipped. */
@@ -134,6 +152,7 @@ export class GoalOverrideService implements IGoalOverrideService {
     }
 
     async getOverrideById(overrideId: number, userId: number): Promise<GoalOverride | null> {
+        if (parsePositiveInt32(overrideId) == null) return null;
         const override = await this.getOwnedOverride(overrideId, userId);
         return override == null ? null : this.toServiceModel(override);
     }
@@ -153,15 +172,16 @@ export class GoalOverrideService implements IGoalOverrideService {
         await this.goalOverrideRepository.createOverride({
             time_goal_id: validated.goalId,
             date: input.date,
-            minimum: input.minimum,
-            maximum: input.maximum,
-            reason: input.reason.trim(),
+            minimum: validated.minimum,
+            maximum: validated.maximum,
+            reason: validated.reason,
         });
 
         return { success: true, error: null };
     }
 
     async updateOverride(userId: number, overrideId: number, input: GoalOverrideInput): Promise<GoalOverrideResult> {
+        if (parsePositiveInt32(overrideId) == null) return { success: false, error: "Override not found." };
         return await this.dayCacheService.mutate(userId, async () => this.updateOverrideLocked(userId, overrideId, input));
     }
 
@@ -179,15 +199,16 @@ export class GoalOverrideService implements IGoalOverrideService {
         await this.goalOverrideRepository.updateOverride(overrideId, {
             time_goal_id: validated.goalId,
             date: input.date,
-            minimum: input.minimum,
-            maximum: input.maximum,
-            reason: input.reason.trim(),
+            minimum: validated.minimum,
+            maximum: validated.maximum,
+            reason: validated.reason,
         });
 
         return { success: true, error: null };
     }
 
     async deleteOverride(overrideId: number, userId: number): Promise<GoalOverrideResult> {
+        if (parsePositiveInt32(overrideId) == null) return { success: false, error: "Override not found." };
         return await this.dayCacheService.mutate(userId, async () => this.deleteOverrideLocked(overrideId, userId));
     }
 

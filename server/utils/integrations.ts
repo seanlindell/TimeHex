@@ -52,17 +52,30 @@ export function isBillingConfigured(): boolean {
 	return (process.env.PADDLE_WEBHOOK_SECRET ?? "").trim().length > 0;
 }
 
+function runtimeString(configValue: unknown, envValue: string | undefined): string {
+	if (typeof configValue === "string") {
+		return configValue.trim();
+	}
+	// Nitro parses env literals like `false` or `123` into non-strings in runtime
+	// config. Treat a non-string config value as unset rather than throwing on
+	// `.trim()` or falling back to raw `process.env` (which would read `"false"`).
+	if (configValue !== undefined && configValue !== null) {
+		return "";
+	}
+	return (envValue ?? "").trim();
+}
+
 function turnstileKeys(event?: H3Event): { siteKey: string; secretKey: string } {
 	// Cast because the module ships no runtime-config type augmentation, so the
 	// generated types don't necessarily carry these keys.
 	const config = useRuntimeConfig(event) as unknown as {
-		turnstile?: { secretKey?: string };
-		public?: { turnstile?: { siteKey?: string } };
+		turnstile?: { secretKey?: unknown };
+		public?: { turnstile?: { siteKey?: unknown } };
 	};
 
 	return {
-		siteKey: (config.public?.turnstile?.siteKey ?? process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY ?? "").trim(),
-		secretKey: (config.turnstile?.secretKey ?? process.env.NUXT_TURNSTILE_SECRET_KEY ?? "").trim(),
+		siteKey: runtimeString(config.public?.turnstile?.siteKey, process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY),
+		secretKey: runtimeString(config.turnstile?.secretKey, process.env.NUXT_TURNSTILE_SECRET_KEY),
 	};
 }
 

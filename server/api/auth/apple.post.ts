@@ -2,6 +2,8 @@ import { CredentialSupersededError } from "~/utils/server/services/interfaces/IA
 import { authorizeRequestDetailed, type AuthorizedRequest } from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
+import { parseApiKeyName, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 
 // Sign in with Apple for native clients (iOS). The client performs the Apple
 // authorization ceremony (ASAuthorizationController) and posts the resulting
@@ -23,10 +25,10 @@ import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 // (a full-permission API key, exactly like /api/auth/token); otherwise a
 // browser session is opened.
 export default defineEventHandler(async (event) => {
-	const { identityToken, nonce, fullName, timezone, deviceName } =
-		await readBody(event);
+	const body = await readJsonObject(event);
+	const { identityToken, nonce, fullName, timezone, deviceName } = body ?? {};
 
-	if (!identityToken) {
+	if (typeof identityToken !== "string" || identityToken.length === 0) {
 		return new ActionResult<null>(false, "identityToken is required", null);
 	}
 
@@ -35,6 +37,12 @@ export default defineEventHandler(async (event) => {
 	// always sent one.
 	if (typeof nonce !== "string" || nonce.length === 0) {
 		return new ActionResult<null>(false, "nonce is required", null);
+	}
+
+	const hasDeviceName = deviceName !== undefined && deviceName !== null && deviceName !== "";
+	const validatedDeviceName = hasDeviceName ? parseApiKeyName(deviceName) : null;
+	if (hasDeviceName && validatedDeviceName == null) {
+		return new ActionResult<null>(false, `deviceName must contain 1–${VARCHAR_MAX_LENGTH} characters`, null);
 	}
 
 	// No CAPTCHA here (native clients can't render Turnstile); bound the JWKS
@@ -53,7 +61,7 @@ export default defineEventHandler(async (event) => {
 
 	const appleAuthService = resolve(event, "appleAuthService");
 	const identity = await appleAuthService.verifyIdentityToken(
-		String(identityToken),
+		identityToken,
 		nonce,
 	);
 
@@ -143,13 +151,13 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, unverifiedAccountMessage("Apple", isAppleWebOAuthConfigured()), null);
 	}
 
-	if (deviceName) {
+	if (validatedDeviceName != null) {
 		const apiKeyService = resolve(event, "apiKeyService");
 		let newKey;
 		try {
 			newKey = await apiKeyService.createApiKey(
 				loginOutcome.UserId,
-				String(deviceName).trim(),
+				validatedDeviceName,
 				"edit",
 				loginOutcome.SessionVersion,
 			);

@@ -1,12 +1,18 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
+import { parseBoundedString, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
+	const body = await readJsonObject(event);
 
-	const { timezoneName } = await readBody(event);
-
-	if (typeof timezoneName !== "string" || timezoneName.trim() === "") {
+	const timezoneName = parseBoundedString(body?.timezoneName, {
+		minLength: 1,
+		maxLength: VARCHAR_MAX_LENGTH,
+		trim: true,
+	});
+	if (timezoneName == null) {
 		return new ActionResult<null>(false, "A timezone name is required", null);
 	}
 

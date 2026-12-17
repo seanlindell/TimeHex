@@ -2,6 +2,8 @@ import { CredentialSupersededError } from "~/utils/server/services/interfaces/IA
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 import { normalizeEmail } from "~~/shared/utils/email";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
+import { parseApiKeyName, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 
 // Device-token login for native clients (iOS): verifies email + password the
 // same way as login.post.ts, but instead of opening a session it mints a
@@ -9,11 +11,17 @@ import { normalizeEmail } from "~~/shared/utils/email";
 // stores the key (e.g. in the Keychain) and sends it as the Authorization
 // header; users can revoke it from the API-keys section in settings.
 export default defineEventHandler(async (event) => {
-	const { email, password, deviceName } = (await readBody(event)) ?? {};
+	const body = await readJsonObject(event);
+	const { email, password, deviceName } = body ?? {};
 	const normalizedEmail = normalizeEmail(email);
 
 	if (typeof email !== "string" || typeof password !== "string" || normalizedEmail.length === 0 || !password || !deviceName) {
 		return new ActionResult<null>(false, "Email, password, and deviceName are required", null);
+	}
+
+	const validatedDeviceName = parseApiKeyName(deviceName);
+	if (validatedDeviceName == null) {
+		return new ActionResult<null>(false, `deviceName must contain 1–${VARCHAR_MAX_LENGTH} characters`, null);
 	}
 
 	// No CAPTCHA on this endpoint (native clients can't render Turnstile), so
@@ -56,7 +64,7 @@ export default defineEventHandler(async (event) => {
 	// that read and this insert leaves no key behind (#287).
 	let newKey;
 	try {
-		newKey = await apiKeyService.createApiKey(user.Id, String(deviceName).trim(), "edit", user.SessionVersion);
+		newKey = await apiKeyService.createApiKey(user.Id, validatedDeviceName, "edit", user.SessionVersion);
 	} catch (error) {
 		if (error instanceof CredentialSupersededError) {
 			return new ActionResult<null>(false, "Invalid credentials", null);

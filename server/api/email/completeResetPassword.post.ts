@@ -1,8 +1,10 @@
 import { passwordError } from "~~/shared/utils/password";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
 
 export default defineEventHandler(async (event) => {
-    const { token, password, retypePassword, turnstileToken } = await readBody(event);
+    const body = await readJsonObject(event);
+    const { token, password, retypePassword, turnstileToken } = body ?? {};
 
     // Reset tokens are UUIDs, so guessing one is not the threat; this just
     // bounds the work a flood can cause. Consumed before the Turnstile
@@ -25,8 +27,8 @@ export default defineEventHandler(async (event) => {
     }
 
     const passwordValidationError = passwordError(password);
-    if (passwordValidationError != null) {
-        return new ActionResult<null>(false, passwordValidationError, null);
+    if (passwordValidationError != null || typeof password !== "string") {
+        return new ActionResult<null>(false, passwordValidationError ?? "Password is required", null);
     }
 
     if (!retypePassword) {

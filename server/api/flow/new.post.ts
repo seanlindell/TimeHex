@@ -1,5 +1,13 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
+import {
+	parseBoundedString,
+	parseOptionalBoundedString,
+	parsePositiveInt32,
+	parsePositiveInt32Array,
+	parseSafeInteger,
+} from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -17,15 +25,17 @@ defineRouteMeta({
 						properties: {
 							timeBucketId: {
 								type: "integer",
+								minimum: 1,
+								maximum: 2147483647,
 								description: "Active bucket ID; required if code is omitted",
 							},
 							code: {
 								type: "string",
-								description: "Active bucket code; required if timeBucketId is omitted",
+								description: "Active bucket code (1-255 characters); required if timeBucketId is omitted",
 							},
 							description: {
 								type: "string",
-								description: "Defaults to empty string",
+								description: "At most 255 characters; defaults to empty string",
 							},
 							startTime: {
 								type: "integer",
@@ -35,6 +45,8 @@ defineRouteMeta({
 								type: "array",
 								items: {
 									type: "integer",
+									minimum: 1,
+									maximum: 2147483647,
 								},
 								description: "Tag IDs for the new flow",
 							},
@@ -67,11 +79,45 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const { timeBucketId, description, startTime, code, newTags, expectedStartTime } = await readBody(event);
+	const body = await readJsonObject(event);
+	if (body == null) {
+		return new ActionResult<null>(false, "Could not start flow", null);
+	}
+	const { timeBucketId, description, startTime, code, newTags, expectedStartTime } = body;
+
+	const parsedBucketId = timeBucketId == null ? undefined : parsePositiveInt32(timeBucketId);
+	const parsedCode = code == null ? undefined : parseBoundedString(code, { minLength: 1 });
+	const parsedStartTime = startTime == null ? undefined : parseSafeInteger(startTime);
+	const parsedDescription = parseOptionalBoundedString(description);
+	const parsedTags = newTags == null ? undefined : parsePositiveInt32Array(newTags);
+	const parsedExpectedStart = expectedStartTime === undefined
+		? undefined
+		: expectedStartTime === null
+			? null
+			: parseSafeInteger(expectedStartTime);
+
+	if (
+		(parsedBucketId == null && parsedCode == null)
+		|| (timeBucketId != null && parsedBucketId == null)
+		|| (code != null && parsedCode == null)
+		|| (startTime != null && parsedStartTime == null)
+		|| !parsedDescription.ok
+		|| (newTags != null && parsedTags == null)
+		|| (expectedStartTime !== undefined && expectedStartTime !== null && parsedExpectedStart == null)
+	) {
+		return new ActionResult<null>(false, "Could not start flow", null);
+	}
 
 	const flowService = resolve(event, "flowService");
 
-	const success = await flowService.newFlow(user.id, { timeBucketId, description, startTime, code, newTags, expectedStartTime });
+	const success = await flowService.newFlow(user.id, {
+		timeBucketId: parsedBucketId ?? undefined,
+		description: parsedDescription.value ?? undefined,
+		startTime: parsedStartTime ?? undefined,
+		code: parsedCode ?? undefined,
+		newTags: parsedTags ?? undefined,
+		expectedStartTime: parsedExpectedStart,
+	});
 
 	return new ActionResult<null>(
 		success,

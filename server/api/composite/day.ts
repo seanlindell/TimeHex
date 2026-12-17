@@ -1,4 +1,5 @@
 import authorizeRequest from "~/utils/authorizeRequest";
+import { parseIsoDateParam } from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -6,7 +7,7 @@ defineRouteMeta({
 			"Composite",
 		],
 		summary: "Get a day's entries, goal statuses, and overall percentage in one call",
-		description: "The entries and goal durations follow your Entry Day Ownership setting: an entry crossing midnight belongs to the day it ends (`end_time`) or starts (`start_time`), or each day gets its own part (`split_time`, with `owned_start_time`/`owned_end_time` clamped to the day; `start_time`/`end_time` stay the stored times). For today, the goal statuses and the percentage also count the running timer as the entry it becomes if stopped now, filed by the same setting; it is not in `entries` until it is stopped. Returns `null` when `date` is missing.",
+		description: "The entries and goal durations follow your Entry Day Ownership setting: an entry crossing midnight belongs to the day it ends (`end_time`) or starts (`start_time`), or each day gets its own part (`split_time`, with `owned_start_time`/`owned_end_time` clamped to the day; `start_time`/`end_time` stay the stored times). For today, the goal statuses and the percentage also count the running timer as the entry it becomes if stopped now, filed by the same setting; it is not in `entries` until it is stopped. Returns `null` when `date` is missing or not a valid `yyyy-MM-dd` date.",
 		parameters: [
 			{
 				name: "date",
@@ -129,9 +130,8 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const { date } = getQuery(event) as { date: string };
-
-	if (date == undefined) {
+	const date = parseIsoDateParam(getQuery(event).date);
+	if (date == null) {
 		return null;
 	}
 

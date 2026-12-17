@@ -137,6 +137,21 @@ describe("GoalOverrideService", () => {
 			expect(goalOverrideRepository.createOverride).not.toHaveBeenCalled();
 		});
 
+		it("rejects NaN/fractional/over-ceiling bounds, >255 or NUL reasons, and out-of-range goal IDs (#282, API-8)", async () => {
+			for (const bad of [
+				{ ...input, minimum: Number.NaN },
+				{ ...input, maximum: 120.5 },
+				{ ...input, minimum: 604_801, maximum: null },
+				{ ...input, reason: "r".repeat(256) },
+				{ ...input, reason: "bad\u0000reason" },
+				{ ...input, reason: { bad: true } as unknown as string },
+				{ ...input, timeGoalId: 3_000_000_000 },
+			]) {
+				expect((await service.createOverride(7, bad)).success).toBe(false);
+			}
+			expect(goalOverrideRepository.createOverride).not.toHaveBeenCalled();
+		});
+
 		it("rejects a duplicate override for the same goal and day", async () => {
 			vi.mocked(goalOverrideRepository.getOverridesByGoalIdsAndDate).mockResolvedValue([
 				buildGoalOverride({ id: 5, time_goal_id: 1, date: "2026-06-10" }),

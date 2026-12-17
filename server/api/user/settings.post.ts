@@ -2,12 +2,19 @@ import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
 import { logServerError } from "~~/shared/server/errorLog";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { SettingsSaveView } from "~~/shared/types/view/SettingsSaveView";
+import type { UpdateSettingsInput } from "~/utils/server/services/interfaces/ISettingsService";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
 
 export default defineEventHandler(async (event) => {
 	const { user, via, signedInAt, sessionMaxAge } = await authorizeRequestDetailed(event);
 
+	const body = await readJsonObject(event);
+	if (body == null) {
+		return new ActionResult<null>(false, "Request body must be a JSON object", null);
+	}
+
 	const { partial, username, email, currentPassword, timeZoneId, entryFillType, percentage_calculation_type, dayCompletionStyle, forgottenTimerHours } =
-		(await readBody(event)) ?? {};
+		body;
 
 	// Checking a password is crypto, which stays in the endpoint; whether this
 	// save needs one (only an email change does) is the service's decision.
@@ -33,7 +40,16 @@ export default defineEventHandler(async (event) => {
 
 	const result = await settingsService.updateUserSettings(
 		{ id: user.id, username: user.username, email: user.email, emailVerified: user.emailVerified },
-		{ partial, username, email, timeZoneId, entryFillType, percentageCalculationType: percentage_calculation_type, dayCompletionStyle, forgottenTimerHours },
+		{
+			partial,
+			username,
+			email,
+			timeZoneId,
+			entryFillType,
+			percentageCalculationType: percentage_calculation_type,
+			dayCompletionStyle,
+			forgottenTimerHours,
+		} as UpdateSettingsInput,
 		{ VerifiedPasswordHash: verifiedPasswordHash, BrowserSignedInAt: via === "session" ? signedInAt : null },
 	);
 

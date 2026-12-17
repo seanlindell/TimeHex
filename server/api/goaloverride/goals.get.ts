@@ -1,4 +1,5 @@
 import authorizeRequest from "~/utils/authorizeRequest";
+import { parseIsoDateParam } from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -70,9 +71,12 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const date = getQuery(event).date;
+	const date = parseIsoDateParam(getQuery(event).date);
+	if (date == null) {
+		return [];
+	}
 
 	const goalOverrideService = resolve(event, "goalOverrideService");
 
-	return await goalOverrideService.getGoalsScoringDate(user.id, typeof date === "string" ? date : "");
+	return await goalOverrideService.getGoalsScoringDate(user.id, date);
 });

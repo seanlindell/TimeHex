@@ -1,5 +1,6 @@
 import { DateTime } from "luxon";
 import authorizeRequest from "~/utils/authorizeRequest";
+import { parseIsoDateParam } from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -140,17 +141,12 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
 
   const user = await authorizeRequest(event);
-  const params = event.context?.params;
-
-  if (params == undefined || params["day"] == undefined) {
-		return null;
-	}
-
-  const day = DateTime.fromISO(params.day);
-
-  if (day.isValid == false) {
+  const dayParam = parseIsoDateParam(event.context?.params?.day);
+  if (dayParam == null) {
     return null;
   }
+
+  const day = DateTime.fromISO(dayParam);
 
   const dayRecordService = resolve(event, "dayRecordService");
 
