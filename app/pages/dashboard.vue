@@ -101,7 +101,7 @@ let persistTimer: ReturnType<typeof setTimeout> | undefined;
 // before them would show, and then save over, the layout they replace.
 if (import.meta.client) await dashboardSaves.drained();
 
-const { data, error } = await useFetch<DashboardWidgetView[]>("/api/dashboard/widgets", {
+const { data, error, refresh: refreshLayout } = await useFetch<DashboardWidgetView[]>("/api/dashboard/widgets", {
 	onRequest() {
 		readWasSettled = dashboardSaves.pending === 0 && persistTimer === undefined;
 		readIsClean = readWasSettled && savedEdits === edits;
@@ -209,7 +209,21 @@ onBeforeUnmount(() => {
 	if (persistTimer !== undefined) persistNow();
 });
 
-function toggleEdit() {
+let enteringEdit = false;
+async function toggleEdit() {
+	// Every save replaces the whole layout, so customizing starts from the
+	// layout as stored now, not as this page loaded it: a widget added on the
+	// phone meanwhile would otherwise be saved away by the first edit here
+	// (#292). The read is applied only when nothing here is unsaved (above).
+	if (!editMode.value) {
+		if (enteringEdit) return;
+		enteringEdit = true;
+		try {
+			await refreshLayout();
+		} finally {
+			enteringEdit = false;
+		}
+	}
 	editMode.value = !editMode.value;
 }
 

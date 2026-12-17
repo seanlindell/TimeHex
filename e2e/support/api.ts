@@ -73,6 +73,21 @@ export class Api {
 		await this.post<null>("/api/flow/stop", {});
 	}
 
+	/** Edits an entry as a client that sends no expected values would (the iOS app as shipped). */
+	async editEntry(fields: { id: number; description?: string; timeBucketId?: number; newTags?: number[] }): Promise<void> {
+		await this.post<null>("/api/entry/edit", fields);
+	}
+
+	/** Archives (soft-deletes) a bucket. */
+	async deleteBucket(bucketId: number): Promise<void> {
+		await this.post<null>("/api/bucket/delete", { id: bucketId });
+	}
+
+	/** Stops the running timer, banking it as an entry. */
+	async stopFlow(): Promise<void> {
+		await this.post<null>("/api/flow/stop", {});
+	}
+
 	/** The dashboard's widgets in order, in the shape `setWidgets` takes back. */
 	async getWidgets(): Promise<{ widgetType: string; config: unknown }[]> {
 		const widgets = await this.get<{ WidgetType: string; Config: unknown }[]>("/api/dashboard/widgets");
