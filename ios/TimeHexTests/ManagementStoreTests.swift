@@ -189,6 +189,24 @@ struct TagManagementStoreTests {
         #expect(harness.requestPaths.filter { $0 == "/api/tag/all" }.count == 2)
         #expect(harness.catalog.value == 1)
     }
+
+    @Test("#316: a recolor sends only the color, and an unchanged save sends nothing")
+    func editSendsOnlyChangedFields() async throws {
+        let harness = ManagementHarness { client, connectivity, catalog in
+            TagManagementStore(client: client, connectivity: connectivity, catalog: catalog)
+        }
+        defer { harness.finish() }
+        let opened = Tag(id: 3, name: "focus", code: "FOCU", color: "#8b5cf6", userId: 7)
+
+        #expect(await harness.store.update(opened, name: "focus", code: "FOCU", colorHex: "#8b5cf6"))
+        #expect(!harness.requestPaths.contains("/api/tag/edit"))
+
+        #expect(await harness.store.update(opened, name: "focus", code: "FOCU", colorHex: "#22c55e"))
+        let edit = try #require(harness.api.requests.first { $0.stubPath == "/api/tag/edit" })
+        let body = try #require(edit.jsonBody)
+        #expect(body.keys.sorted() == ["color", "id"])
+        #expect(body["color"] as? String == "#22c55e")
+    }
 }
 
 @Suite("Goal management store")

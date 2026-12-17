@@ -131,15 +131,57 @@ struct EntryDraftTests {
         #expect(edit.description == nil)
     }
 
-    @Test("the same tags in another order are no change")
+    /// One entry decoded from JSON, for the cases the shared fixture lacks.
+    private func entry(description: String?, bucketId: Int?, tagIds: [Int]) throws -> Entry {
+        let tags = tagIds.map { "{ \"Id\": \($0), \"Name\": \"t\", \"Code\": \"t\", \"Color\": \"#8b5cf6\" }" }
+        let json = """
+        [{ "Id": 7, "StartTime": 1770000000, "EndTime": 1770007200,
+           "Description": \(description.map { "\"\($0)\"" } ?? "null"),
+           "TimeBucketId": \(bucketId.map(String.init) ?? "null"),
+           "TimeBucketName": null, "TimeBucketCode": null, "TimeBucketColor": null,
+           "Tags": [\(tags.joined(separator: ","))] }]
+        """
+        return try #require(JSONDecoder().decode([Entry].self, from: Data(json.utf8)).first)
+    }
+
+    @Test("the same tags in another order are no change; a new set expects the old one")
     func tagOrderIsIgnored() throws {
-        let entry = try firstEntry()
+        let entry = try entry(description: nil, bucketId: 1, tagIds: [3, 9])
         var draft = EntryDraft(entry: entry)
         draft.tagIds = [9, 3]
-        #expect(draft.edit(from: entry).tagIds == .init(value: [9, 3], expected: [3]))
-
-        draft.tagIds = [3]
         #expect(draft.edit(from: entry).tagIds == nil)
+
+        draft.tagIds = [9]
+        #expect(draft.edit(from: entry).tagIds == .init(value: [9], expected: [3, 9]))
+    }
+
+    @Test("a stored description with spaces is untouched unless it was edited")
+    func paddedDescription() throws {
+        let entry = try entry(description: "Wrote tests ", bucketId: 1, tagIds: [])
+        // What the editor hands over: the description trimmed, the bucket changed.
+        var draft = EntryDraft(entry: entry)
+        draft.description = "Wrote tests"
+        draft.bucketId = 2
+
+        let edit = draft.edit(from: entry)
+        #expect(edit.description == nil)
+        #expect(edit.bucketId == .init(value: 2, expected: 1))
+
+        draft.description = "Wrote more tests"
+        // Expected is the stored value, spaces included, which the server compares.
+        #expect(draft.edit(from: entry).description == .init(value: "Wrote more tests", expected: "Wrote tests "))
+    }
+
+    @Test("no description expects an empty one; no bucket expects nothing")
+    func missingValues() throws {
+        let entry = try entry(description: nil, bucketId: nil, tagIds: [])
+        var draft = EntryDraft(entry: entry)
+        draft.description = "Now described"
+        draft.bucketId = 2
+
+        let edit = draft.edit(from: entry)
+        #expect(edit.description == .init(value: "Now described", expected: ""))
+        #expect(edit.bucketId == .init(value: 2, expected: nil))
     }
 
     @Test("a bucket change expects the opened bucket")

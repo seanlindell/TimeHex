@@ -178,6 +178,24 @@ struct TrackingEndpointTests {
         #expect(body["expectedEndTime"] == nil)
     }
 
+    @Test("entry/edit sends a time change as both times with both expected times")
+    func editEntryTimes() async throws {
+        let api = stub()
+        defer { api.finish() }
+
+        var edit = EntryEdit()
+        edit.startTime = .init(value: 1_770_000_000, expected: 1_770_000_000)
+        edit.endTime = .init(value: 1_770_007_800, expected: 1_770_007_200)
+        _ = try await api.client.editEntry(id: 41, edit)
+
+        let body = try #require(api.requests.first?.jsonBody)
+        #expect(body["startTime"] as? Int == 1_770_000_000)
+        #expect(body["expectedStartTime"] as? Int == 1_770_000_000)
+        #expect(body["endTime"] as? Int == 1_770_007_800)
+        #expect(body["expectedEndTime"] as? Int == 1_770_007_200)
+        #expect(body.keys.sorted() == ["endTime", "expectedEndTime", "expectedStartTime", "id", "startTime"])
+    }
+
     @Test("entry/edit leaves out an expected value the entry didn't have")
     func editEntryWithoutExpectedBucket() async throws {
         let api = stub()

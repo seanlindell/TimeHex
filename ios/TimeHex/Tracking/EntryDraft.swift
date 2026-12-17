@@ -65,8 +65,11 @@ nonisolated struct EntryDraft: Equatable {
     /// form opened, not as it is now, or the server cannot tell that another
     /// device changed it in between.
     ///
-    /// The description is compared as given; the editor trims it before it
-    /// gets here.
+    /// The editor trims the description before it gets here, but a stored one
+    /// may carry spaces (the web doesn't trim), so it is compared trimmed: an
+    /// untouched description stays out of the request. When it is sent, the
+    /// expected value is the stored one, untrimmed, which is what the server
+    /// compares against.
     func edit(from entry: Entry) -> EntryEdit {
         let opened = EntryDraft(entry: entry)
         var edit = EntryEdit()
@@ -84,7 +87,7 @@ nonisolated struct EntryDraft: Equatable {
             edit.bucketId = .init(value: bucketId, expected: opened.bucketId)
         }
 
-        if description != opened.description {
+        if description != opened.description.trimmingCharacters(in: .whitespacesAndNewlines) {
             // `expectedDescription: ""` matches an entry with no description.
             edit.description = .init(value: description, expected: opened.description)
         }
