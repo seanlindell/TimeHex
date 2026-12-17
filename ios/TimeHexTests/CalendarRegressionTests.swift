@@ -4,6 +4,13 @@ import XCTest
 
 @MainActor
 final class CalendarRegressionTests: XCTestCase {
+    func testPercentageRespectsDecimalSeparatorAndPercentPosition() {
+        let german = CompletionGradient.text(8.7654, locale: Locale(identifier: "de_DE"))
+        XCTAssertTrue(german.hasPrefix("8,77"))
+        XCTAssertTrue(german.hasSuffix("%"))
+        XCTAssertEqual(CompletionGradient.text(8.7654, locale: Locale(identifier: "tr_TR")), "%8,77")
+    }
+
     func testAccountDatesIgnoreDeviceCalendar() {
         let boundary = DayBoundary(timeZone: .gmt)
         var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
