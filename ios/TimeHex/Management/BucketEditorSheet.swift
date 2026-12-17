@@ -14,15 +14,16 @@ import SwiftUI
 struct BucketEditorSheet: View {
     /// Nil when creating.
     let bucket: Bucket?
-    var onSave: (String, String, String) -> Void
+    var onSave: (String, String, String) async -> Bool
     var onDelete: (() -> Void)?
 
+    @State private var isSaving = false
     @State private var name: String
     @State private var code: String
     @State private var colorHex: String
     @Environment(\.dismiss) private var dismiss
 
-    init(bucket: Bucket?, onSave: @escaping (String, String, String) -> Void, onDelete: (() -> Void)? = nil) {
+    init(bucket: Bucket?, onSave: @escaping (String, String, String) async -> Bool, onDelete: (() -> Void)? = nil) {
         self.bucket = bucket
         self.onSave = onSave
         self.onDelete = onDelete
@@ -42,13 +43,13 @@ struct BucketEditorSheet: View {
     }
 
     private var isValid: Bool {
-        !trimmedName.isEmpty && CodeRules.isValid(trimmedCode)
+        !trimmedName.isEmpty && trimmedName.unicodeScalars.count <= 255 && CodeRules.isValid(trimmedCode, original: bucket?.code)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                IdentityFields(namePrompt: "Bucket name", name: $name, code: $code, colorHex: $colorHex)
+                IdentityFields(namePrompt: "Bucket name", originalCode: bucket?.code, name: $name, code: $code, colorHex: $colorHex)
 
                 Section {
                     LabeledContent("Preview") {
@@ -72,32 +73,42 @@ struct BucketEditorSheet: View {
                     }
                 }
             }
+            .disabled(isSaving)
             .navigationTitle(bucket == nil ? "New bucket" : "Edit bucket")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(isSaving ? "Close" : "Cancel") { dismiss() }
+                }
+                if isSaving {
+                    ToolbarItem(placement: .principal) { ProgressView("Saving…") }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(bucket == nil ? "Add" : "Save") {
-                        dismiss()
-                        onSave(trimmedName, trimmedCode, colorHex)
+                        isSaving = true
+                        Task {
+                            if await onSave(trimmedName, trimmedCode, colorHex) {
+                                dismiss()
+                            }
+                            isSaving = false
+                        }
                     }
-                    .disabled(!isValid)
+                    .disabled(!isValid || isSaving)
                 }
             }
         }
+        .interactiveDismissDisabled(isSaving)
     }
 }
 
 #Preview("New bucket") {
-    BucketEditorSheet(bucket: nil, onSave: { _, _, _ in })
+    BucketEditorSheet(bucket: nil, onSave: { _, _, _ in true })
 }
 
 #Preview("Edit bucket") {
     BucketEditorSheet(
         bucket: Bucket(id: 1, name: "Deep Work", code: "DW", color: "#22c55e", userId: 7, deleted: false),
-        onSave: { _, _, _ in },
+        onSave: { _, _, _ in true },
         onDelete: {}
     )
 }

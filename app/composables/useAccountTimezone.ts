@@ -50,6 +50,12 @@ export function useAccountTimezone() {
 		if (isLoggedIn && data.value == null) refresh();
 	});
 
+	// Goes up when the account's date changes under an open page
+	// (`LiveDataRefresh`). `now()` reads it, so a computed deriving "today" or
+	// "this month" from `now()` recomputes then, rather than keeping the day
+	// the page opened on (#292).
+	const dayTick = useState<number>("account-day-tick", () => 0);
+
 	/** The saved IANA name, or `null` while unknown. */
 	const timezone = computed(() => data.value?.TimezoneName ?? null);
 
@@ -66,9 +72,15 @@ export function useAccountTimezone() {
 		return zoned.isValid ? zoned : dateTime;
 	}
 
-	/** "Now", in the account's zone. */
+	/** "Now", in the account's zone. Read in a computed, it follows the day over (see `dayTick`). */
 	function now(): DateTime {
+		void dayTick.value;
 		return inAccountZone(DateTime.now());
+	}
+
+	/** Recomputes everything derived from `now()`: the account's day has changed. */
+	function noteDayChange(): void {
+		dayTick.value++;
 	}
 
 	/** A unix-seconds timestamp from the API, in the account's zone. */
@@ -126,6 +138,7 @@ export function useAccountTimezone() {
 		fromSeconds,
 		fromObject,
 		whenLoaded,
+		noteDayChange,
 		/**
 		 * Re-reads the saved timezone. Call this after changing it, since the
 		 * cached value outlives a client-side navigation and every consumer would

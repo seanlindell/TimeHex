@@ -91,13 +91,13 @@ const props = defineProps<{
 
 const { run, watchFetchError } = useApi();
 
-const { data: buckets, error: bucketsError } = useFetch<Bucket[]>("/api/bucket/all");
+const { data: buckets, error: bucketsError, refresh: refreshBuckets } = useFetch<Bucket[]>("/api/bucket/all");
 watchFetchError(bucketsError, "Couldn't load buckets");
 // Names this instance (the header, or the dashboard's timer widget) in the
 // keys of the fetches whose `onRequest` it relies on.
 const instanceId = useId();
 let tagsRequestedAt = 0;
-const { data: availableTags, error: tagsError } = useFetch<Tag[]>("/api/tag/all", {
+const { data: availableTags, error: tagsError, refresh: refreshTags } = useFetch<Tag[]>("/api/tag/all", {
 	// Its own key per instance, like the timer's below: with a shared key only
 	// the first instance's `onRequest` runs, and the other's lists would never
 	// be stamped as fresh enough to prune with.
@@ -129,6 +129,30 @@ watchFetchError(flowError, "Couldn't load current timer");
 watch(fetched, (view) => { if (view != null) timer.adopt(view, fetchRead); }, { immediate: true });
 const data = timer.shown;
 const reportRefusal = useTimerRefusal(timer);
+
+// A timer started, stopped or switched elsewhere has banked time the rest of
+// the page has not seen: `noteFlow` refreshes it all (#292).
+const { noteFlow } = useLiveRefresh();
+watch(fetched, (view) => noteFlow(view));
+
+// A timer started or changed on another device can carry a bucket or tag made
+// there since these lists loaded, which the chips, Adjust and Split would
+// otherwise leave out or show as a bare id (#292). Each unknown id asks for the
+// list again once: a bucket since archived is never in the active list.
+const catalogAskedFor = new Set<string>();
+watch([data, buckets, availableTags], ([view, bucketList, tagList]) => {
+	if (view?.Id == null) return;
+	const bucketId = view.TimeBucketId;
+	if (bucketList != null && bucketId != null && !bucketList.some((bucket) => bucket.Id === bucketId) && !catalogAskedFor.has(`bucket:${bucketId}`)) {
+		catalogAskedFor.add(`bucket:${bucketId}`);
+		void refreshBuckets();
+	}
+	const unknownTags = tagList == null ? [] : view.Tags.filter((tagId) => !tagList.some((tag) => tag.Id === tagId) && !catalogAskedFor.has(`tag:${tagId}`));
+	if (unknownTags.length > 0) {
+		for (const tagId of unknownTags) catalogAskedFor.add(`tag:${tagId}`);
+		void refreshTags();
+	}
+});
 
 // The readout only shows whole seconds, so tick once a second rather than on
 // every animation frame (VueUse's default scheduler, useRafFn).

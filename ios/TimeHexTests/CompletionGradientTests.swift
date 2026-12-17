@@ -46,8 +46,9 @@ struct CompletionGradientTests {
 
     @Test("percentages are printed to two decimals, like the web")
     func text() {
-        #expect(CompletionGradient.text(8.7654) == "8.77%")
-        #expect(CompletionGradient.text(100) == "100.00%")
-        #expect(CompletionGradient.text(-12.5) == "-12.50%")
+        let locale = Locale(identifier: "en_US")
+        #expect(CompletionGradient.text(8.7654, locale: locale) == "8.77%")
+        #expect(CompletionGradient.text(100, locale: locale) == "100.00%")
+        #expect(CompletionGradient.text(-12.5, locale: locale) == "-12.50%")
     }
 }

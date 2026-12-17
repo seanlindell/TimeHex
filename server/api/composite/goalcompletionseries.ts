@@ -6,6 +6,7 @@ defineRouteMeta({
 			"Composite",
 		],
 		summary: "Get today's overall goal-completion percentage sampled minute-by-minute from the start of the day to now (in the user's timezone)",
+		description: "The running timer counts as the entry it becomes if stopped now, filed by your Entry Day Ownership setting like any entry (all of it under `end_time`, none of it under `start_time` when it started yesterday, today's part under `split_time`), so stopping it does not change the number. Under `end_time` a timer started before midnight counts from its real start, as its entry will.",
 		responses: {
 			200: {
 				description: "OK",

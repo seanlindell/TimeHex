@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Buckets",
 		],
 		summary: "Edit a bucket",
-		description: "On a rejected value, `Message` says which field was wrong.",
+		description: "Omitted fields keep their existing values. On a rejected value, `Message` says which field was wrong. A deleted (archived) bucket is refused; restore it first.",
 		requestBody: {
 			required: true,
 			content: {
@@ -16,9 +16,6 @@ defineRouteMeta({
 						type: "object",
 						required: [
 							"id",
-							"name",
-							"code",
-							"color",
 						],
 						properties: {
 							id: {

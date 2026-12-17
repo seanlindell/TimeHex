@@ -109,3 +109,43 @@ export function firstOwnedDate(
         // part of that entry, since every entry ends after it starts.
         : timeline.dateAt(first.start);
 }
+
+/** A running timer, reduced to what counting it needs. */
+type RunningFlow = { time_bucket_id: number; start_time: number };
+
+/** A span of time on a bucket, the shape every goal sum reads. */
+export type CountedEntry = { time_bucket_id: number | null; start_time: number; end_time: number };
+
+/**
+ * The running timer as the entry it becomes if it is stopped at `now`, or
+ * null when there is none or it has not started yet (a start backdated into
+ * the future is refused, but a clock can step back).
+ */
+export function runningFlowEntry(flow: RunningFlow | null | undefined, now: number): CountedEntry | null {
+    if (flow == null || !(now > flow.start_time)) return null;
+    return { time_bucket_id: flow.time_bucket_id, start_time: flow.start_time, end_time: now };
+}
+
+/**
+ * What `range` counts of the running timer: while the range is open (holds
+ * `now`), the part of `runningFlowEntry` it would own once banked, under the
+ * same rule as every stored entry, so stopping the timer moves no number
+ * (#290). A range that has closed or not begun counts none of it. That keeps
+ * a still-growing number out of the day-record cache, which stores closed
+ * days only; the timer's own transitions clear the days its entry lands on.
+ *
+ * Every read of "progress including the running timer" goes through here:
+ * the day percentage and its goal statuses (the Goal Progress ring, the
+ * Goals widget, the day page, the calendar's today cell), the completion
+ * chart, `goal/progress` and the What next ranking.
+ */
+export function ownedRunningFlow(
+    flow: RunningFlow | null | undefined,
+    range: OwnershipRange,
+    fillType: EntryFillType,
+    now: number,
+): CountedEntry | null {
+    if (!(range.start <= now && now < range.end)) return null;
+    const entry = runningFlowEntry(flow, now);
+    return entry == null ? null : ownedPart(entry, range, fillType);
+}

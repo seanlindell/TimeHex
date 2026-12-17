@@ -116,13 +116,15 @@ export class BucketRepository implements IBucketRepository {
         return bucket ?? null;
     }
 
+    /** Rewrites an active bucket; false when there is none (deleted, or archived since it was read). */
     async updateBucket(bucketId: number, fields: Pick<Bucket, "name" | "code" | "color">): Promise<boolean> {
-        await getDb()
+        const updated = await getDb()
             .update(timeBuckets)
             .set(fields)
-            .where(eq(timeBuckets.id, bucketId));
+            .where(and(eq(timeBuckets.id, bucketId), eq(timeBuckets.deleted, false)))
+            .returning({ id: timeBuckets.id });
 
-        return true;
+        return updated.length > 0;
     }
 
     async deleteBucketsByUserId(userId: number): Promise<boolean> {

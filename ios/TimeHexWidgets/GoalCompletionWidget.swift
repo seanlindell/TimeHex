@@ -40,11 +40,15 @@ struct GoalCompletionWidgetView: View {
     private var small: some View {
         VStack(spacing: 8) {
             completionRing
-            Text(entry.snapshot.goals.isEmpty ? "No goals today" : "\(metGoals) of \(entry.snapshot.goals.count) goals met")
-                .font(.caption2)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            if entry.isFromCache {
+                StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals))
+            } else {
+                Text(entry.snapshot.goals.isEmpty ? "No goals today" : "\(metGoals) of \(entry.snapshot.goals.count) goals met")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -78,7 +82,7 @@ struct GoalCompletionWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottomTrailing) {
             if entry.isFromCache {
-                StaleBadge(capturedAt: entry.snapshot.capturedAt(of: .goals))
+                StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals))
             }
         }
     }
@@ -88,7 +92,7 @@ struct GoalCompletionWidgetView: View {
     /// The headline percentage, colored with the same gradient the web
     /// calendar uses so a day reads the same in both places.
     private var completionRing: some View {
-        let percentage = entry.snapshot.overallPercentage
+        let percentage = entry.snapshot.displayPercentage
 
         return ZStack {
             Circle()
@@ -126,7 +130,7 @@ private struct GoalRow: View {
             Text(goal.code)
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(Color.bucket(goal.colorHex))
-                .frame(width: 26, alignment: .leading)
+                .frame(width: 36, alignment: .leading)
                 .lineLimit(1)
 
             GeometryReader { proxy in
@@ -136,7 +140,7 @@ private struct GoalRow: View {
                         .fill(tint)
                         // `.over` fills the bar: the goal is past its maximum,
                         // not partway to its minimum.
-                        .frame(width: proxy.size.width * (goal.status == .over ? 1 : goal.fractionOfMinimum ?? 0))
+                        .frame(width: proxy.size.width * goal.barFraction)
                 }
             }
             .frame(height: 5)

@@ -20,6 +20,7 @@ export interface IBucketRepository {
 
     getBucketByCode(userId: number, code: string): Promise<Bucket | null>;
 
+    /** Rewrites an active bucket; false when it is archived (soft-deleted) or gone. */
     updateBucket(bucketId: number, fields: Pick<Bucket, "name" | "code" | "color">): Promise<boolean>;
 
     softDeleteBucket(bucketId: number, userId: number): Promise<boolean>;

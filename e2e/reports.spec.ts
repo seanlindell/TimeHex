@@ -117,6 +117,10 @@ test.describe("the day summary and the month report", () => {
 		const bucket = await api.createBucket({ name: `Monthly ${suffix}` });
 		await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 1800 });
 		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 8, 0), endTime: accountTime(0, 10, 0) });
+		// The average covers closed days only, leaving today out (#290), so
+		// give the previous month's last day a score.
+		const lastMonthEnd = accountNow().startOf("month").minus({ days: 1 }).set({ hour: 8 });
+		await api.createEntry({ bucketId: bucket.Id, startTime: lastMonthEnd.toSeconds(), endTime: lastMonthEnd.plus({ hours: 1 }).toSeconds() });
 
 		await nav.open("/dashboard");
 		await nav.to("Month Report");
@@ -129,11 +133,11 @@ test.describe("the day summary and the month report", () => {
 		await expect(page.getByText("Hours Total").first()).toBeVisible();
 
 		await expect(page.getByText("Goal Completion Calendar")).toBeVisible();
-		await expect(page.getByText(/Average Goal Completion: \d+\.\d\d%/)).toBeVisible();
 
 		// The calendar links each day to its summary.
 		await page.getByRole("button", { name: "Previous month" }).click();
 		await expect(page.getByText(accountNow().minus({ months: 1 }).toFormat("LLLL yyyy"))).toBeVisible();
+		await expect(page.getByText(/Average Goal Completion: \d+\.\d\d%/)).toBeVisible();
 	});
 
 	test("the widest day and month headings fit a phone without a horizontal scroll @mobile", async ({ page, nav }) => {

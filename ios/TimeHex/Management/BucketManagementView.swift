@@ -35,8 +35,13 @@ struct BucketManagementView: View {
         .task { await store.load() }
         .sheet(item: $editing) { target in
             editor(for: target)
+                .alert("Couldn't save", isPresented: store.actionErrorBinding(when: editing != nil)) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(store.actionError ?? "")
+                }
         }
-        .alert("Couldn't do that", isPresented: store.actionErrorBinding) {
+        .alert("Couldn't do that", isPresented: store.actionErrorBinding(when: editing == nil)) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(store.actionError ?? "")
@@ -68,7 +73,7 @@ struct BucketManagementView: View {
 
     private var activeSection: some View {
         Section {
-            if store.active.isEmpty {
+            if store.active.isEmpty, store.hasLoaded || store.loadError == nil {
                 Text(store.hasLoaded ? "No buckets yet. Add one to start tracking." : "Loading…")
                     .foregroundStyle(Theme.Colors.secondaryLabel)
             } else {
@@ -109,14 +114,15 @@ struct BucketManagementView: View {
                     .buttonStyle(.bordered)
 
                     Button("Delete Forever", systemImage: "trash", role: .destructive) {
-                        pendingErase = bucket
+                        Task {
+                            if await store.prepareErase(id: bucket.id) {
+                                pendingErase = bucket
+                            }
+                        }
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.bordered)
                     .tint(Theme.Colors.danger)
-                    // Without the entry count the confirmation can't say what
-                    // would be lost, so erasing waits until the count lands.
-                    .disabled(store.deleteImpacts[bucket.id] == nil)
                 }
                 .disabled(!store.canEdit)
             }
@@ -148,13 +154,13 @@ struct BucketManagementView: View {
         switch target {
         case .new:
             BucketEditorSheet(bucket: nil) { name, code, colorHex in
-                Task { await store.create(name: name, code: code, colorHex: colorHex) }
+                await store.create(name: name, code: code, colorHex: colorHex)
             }
         case let .existing(bucket):
             BucketEditorSheet(
                 bucket: bucket,
                 onSave: { name, code, colorHex in
-                    Task { await store.update(id: bucket.id, name: name, code: code, colorHex: colorHex) }
+                    await store.update(id: bucket.id, name: name, code: code, colorHex: colorHex)
                 },
                 onDelete: { Task { await store.delete(id: bucket.id) } }
             )

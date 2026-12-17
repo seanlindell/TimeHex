@@ -11,7 +11,17 @@ import SwiftUI
 /// reading the Keychain is fast, but showing sign-in first would flash it at
 /// users who are already signed in.
 struct RootView: View {
-    @State private var session = SessionStore()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var session: SessionStore = {
+        #if DEBUG
+            // Exercise signed-out UI without reading or deleting a simulator's saved token.
+            if ProcessInfo.processInfo.arguments.contains("-UITestSignedOut") {
+                return SessionStore(tokenStore: InMemoryDeviceTokenStore())
+            }
+        #endif
+        return SessionStore()
+    }()
+
     @State private var timeZoneStore = AccountTimeZoneStore()
     /// One monitor for the whole app: `NWPathMonitor` reports a device-wide
     /// condition, and a second instance would only duplicate its callbacks.
@@ -30,8 +40,8 @@ struct RootView: View {
                 AppShell(session: session, timeZoneStore: timeZoneStore, monitor: monitor)
             }
         }
-        .task(id: session.state) {
-            if session.state == .signedIn {
+        .task(id: session.state == .signedIn && scenePhase == .active) {
+            if session.state == .signedIn, scenePhase == .active {
                 await timeZoneStore.refresh(using: session.client)
             }
         }

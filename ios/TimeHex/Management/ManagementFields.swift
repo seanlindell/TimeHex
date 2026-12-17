@@ -12,9 +12,14 @@ import SwiftUI
 /// lower-case or ten-letter one would break the layout everywhere it appears.
 struct IdentityFields: View {
     let namePrompt: String
+    var originalCode: String?
     @Binding var name: String
     @Binding var code: String
     @Binding var colorHex: String
+
+    static func nameTooLong(_ name: String) -> Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count > 255
+    }
 
     var body: some View {
         Section {
@@ -33,8 +38,11 @@ struct IdentityFields: View {
 
             ColorField(colorHex: $colorHex)
         } footer: {
+            if Self.nameTooLong(name) {
+                Text("Use at most 255 characters.").foregroundStyle(Theme.Colors.danger)
+            }
             Text(CodeRules.requirement)
-                .foregroundStyle(CodeRules.isValid(code) ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
+                .foregroundStyle(CodeRules.isValid(code, original: originalCode) ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
         }
     }
 }
@@ -47,7 +55,10 @@ struct IdentityFields: View {
 nonisolated enum CodeRules {
     static let requirement = "A code is 3 or 4 capital letters or digits — it's what appears on chips and rings."
 
-    static func isValid(_ code: String) -> Bool {
+    static func isValid(_ code: String, original: String? = nil) -> Bool {
+        if code == original {
+            return true
+        }
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         return (3 ... 4).contains(trimmed.count)
             && trimmed == trimmed.uppercased()
@@ -130,6 +141,13 @@ struct DurationField: View {
                 }
             }
 
+            if let value = seconds, !DurationWheel.limits.contains(value) {
+                Button("Use the nearest allowed duration (0–168 hours)") {
+                    seconds = min(max(value, 0), DurationWheel.limits.upperBound)
+                }
+                .buttonStyle(.borderless)
+            }
+
             if isExpanded, seconds != nil {
                 DurationWheel(seconds: Binding(get: { seconds ?? 0 }, set: { seconds = $0 }))
             }
@@ -143,38 +161,50 @@ struct DurationField: View {
 struct DurationWheel: View {
     @Binding var seconds: Int
 
+    // GOAL_RANGE_MAX_SECONDS on the server is exactly seven days.
+    private static let maximumHours = 7 * 24
+    static let limits = 0 ... maximumHours * 3600
+
+    /// Legacy bounds can exceed the current server limits. Keep the stored
+    /// value intact until the user edits it, with a valid tag on each wheel.
+    private var selection: Int {
+        min(max(seconds, 0), Self.limits.upperBound)
+    }
+
+    var subhourOptionCount: Int {
+        selection == Self.limits.upperBound ? 1 : 60
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            wheel("Hours", selection: hourBinding, count: 24, unit: "h")
-            wheel("Minutes", selection: minuteBinding, count: 60, unit: "m")
-            wheel("Seconds", selection: secondBinding, count: 60, unit: "s")
+            wheel("Hours", selection: hourBinding, count: Self.maximumHours + 1, unit: "h")
+            wheel("Minutes", selection: minuteBinding, count: subhourOptionCount, unit: "m")
+                .disabled(subhourOptionCount == 1)
+            wheel("Seconds", selection: secondBinding, count: subhourOptionCount, unit: "s")
+                .disabled(subhourOptionCount == 1)
         }
         .frame(height: 140)
     }
 
     /// The three wheels are a view onto one seconds count rather than three
     /// pieces of state, so they can't drift from the value being edited.
-    ///
-    /// Hours are clamped rather than wrapped: a bound above 24h is not
-    /// something these wheels can express, and 25h reading as "1 h" would be a
-    /// lie about what is stored.
-    private var hourBinding: Binding<Int> {
-        Binding(get: { min(seconds / 3600, 23) }, set: { recompose(hours: $0) })
+    var hourBinding: Binding<Int> {
+        Binding(get: { selection / 3600 }, set: { recompose(hours: $0) })
     }
 
-    private var minuteBinding: Binding<Int> {
-        Binding(get: { (seconds / 60) % 60 }, set: { recompose(minutes: $0) })
+    var minuteBinding: Binding<Int> {
+        Binding(get: { (selection / 60) % 60 }, set: { recompose(minutes: $0) })
     }
 
-    private var secondBinding: Binding<Int> {
-        Binding(get: { seconds % 60 }, set: { recompose(secs: $0) })
+    var secondBinding: Binding<Int> {
+        Binding(get: { selection % 60 }, set: { recompose(secs: $0) })
     }
 
     private func recompose(hours: Int? = nil, minutes: Int? = nil, secs: Int? = nil) {
-        let hour = hours ?? min(seconds / 3600, 23)
-        let minute = minutes ?? (seconds / 60) % 60
-        let second = secs ?? seconds % 60
-        seconds = hour * 3600 + minute * 60 + second
+        let hour = hours ?? selection / 3600
+        let minute = minutes ?? (selection / 60) % 60
+        let second = secs ?? selection % 60
+        seconds = min(Self.limits.upperBound, hour * 3600 + minute * 60 + second)
     }
 
     private func wheel(_ label: String, selection: Binding<Int>, count: Int, unit: String) -> some View {

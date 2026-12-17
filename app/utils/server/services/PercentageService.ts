@@ -4,7 +4,7 @@ import type { IPercentageService, WatchDayPercentage, CalculatedDayPercentage } 
 import type { GoalCompletionPointView } from "~~/shared/types/view/GoalCompletionPointView";
 import type { IGoalService } from "./interfaces/IGoalService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
-import type { IEntryRepository, EntryWithBucket } from "../repositories/interfaces/IEntryRepository";
+import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
 import type { GoalOverride } from "~~/shared/types/repository/GoalOverride";
@@ -12,7 +12,7 @@ import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interfac
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
-import { entryFillTypeOf, ownedEntries } from "./entryOwnership";
+import { entryFillTypeOf, ownedEntries, ownedRunningFlow, type CountedEntry } from "./entryOwnership";
 import type { Settings } from "~~/shared/types/repository/Settings";
 import { dayPercentageParts, finitePercentage, finiteWeight, goalDayStatus, isPercentageCalculationType, sumGoalDuration } from "../dayPercentageMath";
 
@@ -50,20 +50,33 @@ export class PercentageService implements IPercentageService {
     }
 
     /**
-     * The entries a day owns under the account's "Entry Day Ownership"
-     * setting, each cut to the day under split_time (`entryOwnership.ts`).
+     * What a day counts under the account's "Entry Day Ownership" setting
+     * (`entryOwnership.ts`): the stored entries it owns, each cut to the day
+     * under split_time, and, while the day is still open, the part of the
+     * running timer it would own once the timer is stopped. Run it inside a
+     * snapshot, so a timer stopped between the two reads is counted once.
      */
-    private async getOwnedEntries(
+    private async getCountedEntries(
         userId: number,
         settings: Settings | null,
         dayStart: number,
         nextDayStart: number,
-    ): Promise<EntryWithBucket[]> {
-        return ownedEntries(
+        now: number,
+    ): Promise<CountedEntry[]> {
+        const range = { start: dayStart, end: nextDayStart };
+        const fillType = entryFillTypeOf(settings);
+        const entries: CountedEntry[] = ownedEntries(
             await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
-            { start: dayStart, end: nextDayStart },
-            entryFillTypeOf(settings),
+            range,
+            fillType,
         );
+        // A closed day never counts the timer, so skip the read for the
+        // calendar's past days.
+        if (dayStart <= now && now < nextDayStart) {
+            const flow = ownedRunningFlow(await this.flowRepository.getCurrentFlow(userId), range, fillType, now);
+            if (flow != null) entries.push(flow);
+        }
+        return entries;
     }
 
     async calculateDayPercentage(userId: number, date: DateTime): Promise<number> {
@@ -86,13 +99,21 @@ export class PercentageService implements IPercentageService {
         nextDayStart: number,
         markIncompleteAsFail: boolean,
     ): Promise<CalculatedDayPercentage> {
-        const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
-        const entries = await this.getOwnedEntries(userId, userSettings, dayStart, nextDayStart);
+        // One snapshot for the setting, the entries, the running timer and
+        // the goals: a timer stopped between the entry read and the timer read
+        // would otherwise drop out of the day, or count twice. It joins the
+        // transaction a caller already holds (the day composite, the day-record
+        // cache's lock).
+        const { userSettings, entries, timeGoalData, overridesByGoalId } = await this.transactionManager.runReadOnlySnapshot(async () => {
+            const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
+            const now = Math.floor(DateTime.now().toSeconds());
+            const entries = await this.getCountedEntries(userId, userSettings, dayStart, nextDayStart, now);
+            const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
+            const overridesByGoalId = await this.getOverridesByGoalId(timeGoalData.map((goal) => goal.id), date);
+            return { userSettings, entries, timeGoalData, overridesByGoalId };
+        });
 
         const dayOfWeek = date.weekday;
-
-        const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
-        const overridesByGoalId = await this.getOverridesByGoalId(timeGoalData.map((goal) => goal.id), date);
 
         const goalStatuses: CalculatedDayPercentage["goalStatuses"] = [];
 
@@ -176,19 +197,22 @@ export class PercentageService implements IPercentageService {
     }
 
     async getTodayGoalCompletionSeries(userId: number): Promise<GoalCompletionPointView[]> {
-        const { finalTimeZone, date, dayStart, nextDayStart, entries, timeGoalData, userSettings, currentFlow, overridesByGoalId } =
+        const { finalTimeZone, date, dayStart, nextDayStart, entries, timeGoalData, userSettings, overridesByGoalId } =
             await this.transactionManager.runReadOnlySnapshot(async () => {
                 const userTimezone = await this.settingsRepository.getUserTimezone(userId);
                 const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
                 const date = DateTime.now().setZone(finalTimeZone);
                 const { dayStart, nextDayStart } = singleDayTimeStamps(date, finalTimeZone);
                 const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
-                const entries = await this.getOwnedEntries(userId, userSettings, dayStart, nextDayStart);
+                // The running timer is among the entries, as the entry it
+                // becomes if stopped now, and only the part today will own. It
+                // ramps up to "now" like any entry, so the line climbs through
+                // the session and ends where the Goal Progress ring stands.
+                const entries = await this.getCountedEntries(userId, userSettings, dayStart, nextDayStart, Math.floor(date.toSeconds()));
                 const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
-                const currentFlow = await this.flowRepository.getCurrentFlow(userId);
                 const overridesByGoalId = await this.getOverridesByGoalId(timeGoalData.map((goal) => goal.id), date);
 
-                return { finalTimeZone, date, dayStart, nextDayStart, entries, timeGoalData, userSettings, currentFlow, overridesByGoalId };
+                return { finalTimeZone, date, dayStart, nextDayStart, entries, timeGoalData, userSettings, overridesByGoalId };
             });
 
         // Sample once per minute from the start of the day up to "now". Because the
@@ -201,18 +225,6 @@ export class PercentageService implements IPercentageService {
 
         const calculationType = userSettings?.goal_percentage_calculation_type ?? null;
 
-        // Count the currently running flow as a still-growing entry that ends "now",
-        // so the line keeps climbing through the active session (matching the Goal
-        // Progress widget, which also folds the live flow into today's totals).
-        const sourceEntries: { time_bucket_id: number | null; start_time: number; end_time: number }[] = [...entries];
-        if (currentFlow != null) {
-            sourceEntries.push({
-                time_bucket_id: currentFlow.time_bucket_id,
-                start_time: currentFlow.start_time,
-                end_time: nowSec,
-            });
-        }
-
         const dayOfWeek = date.weekday;
 
         // Resolve each goal once: today's min/max range (or its one-off override),
@@ -224,7 +236,7 @@ export class PercentageService implements IPercentageService {
 
             const { minimum: min, maximum: max } = resolveGoalRange(timeGoal, dayOfWeek, overridesByGoalId.get(timeGoal.id));
 
-            const contributingEntries = sourceEntries
+            const contributingEntries = entries
                 .filter((entry) => entry.time_bucket_id != null && bucketIds.has(entry.time_bucket_id))
                 .map((entry) => ({ start: entry.start_time, end: entry.end_time }));
 

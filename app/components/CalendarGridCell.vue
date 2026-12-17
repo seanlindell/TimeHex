@@ -6,7 +6,7 @@
     <DayCompletion :percentage="dayRecord.totalPercentage" :variant="variant" class="self-stretch" />
     <template v-for="goal in dayRecord.goalStatuses" :key="goal.goalId ?? undefined">
       <span class="text-xs font-bold" :style="'color: ' + goal.color">
-        {{ goal.code }} - {{ formatDuration(goal.duration) }}: {{ getGoalStatus(goal) }}
+        {{ goal.code }} - {{ formatDuration(goal.duration) }}: {{ calendarGoalMark(goal, inProgress) }}
         <UTooltip v-if="goal.overrideId != null || goal.goalAddedUpdated" :text="getAsteriskTooltip(goal)">
           <span class="text-base font-bold align-middle">*</span>
         </UTooltip>
@@ -19,33 +19,14 @@
 import type { DateTime } from 'luxon';
 import type { DayCompletionStyle } from '~~/shared/utils/dayCompletionStyle';
 
-const _props = defineProps<{
+defineProps<{
   dayRecord: dayRecordType | undefined,
   date: DateTime,
   /** Not `style`: Vue normalises a `style` binding as CSS before a component sees it. */
-  variant: DayCompletionStyle
+  variant: DayCompletionStyle,
+  /** Today, which has not closed: a goal short of its minimum is not failed yet. */
+  inProgress: boolean
 }>();
-
-function getGoalStatus(goal: { 
-    name: string | null, 
-    code: string | null, 
-    color: string | null, 
-    min: number | null, 
-    max: number | null, 
-    duration: number, 
-    weight: string | number | null 
-  }) {
-  if (goal.min == null && goal.max == null) {
-    return "✅";
-  }
-  if (goal.min != null && goal.duration < goal.min) {
-    return "❌";
-  }
-  if (goal.max != null && goal.duration > goal.max) {
-    return "❌";
-  }
-  return "✅";
-}
 
 function getAsteriskTooltip(goal: { overrideId: number | null, overrideReason: string | null, goalAddedUpdated: boolean }) {
   if (goal.overrideId != null) {

@@ -41,11 +41,10 @@ struct TimezoneMismatchPrompt: ViewModifier {
     private var isPresented: Binding<Bool> {
         Binding(
             get: { store.isPromptingForMismatch },
-            // Any dismissal that isn't the explicit "Update" action counts as
-            // declining, so a swipe-away doesn't re-prompt on the next launch.
+            // Only the explicit Keep action persists a decision.
             set: {
-                if !$0, store.isPromptingForMismatch {
-                    store.dismissMismatch()
+                if !$0 {
+                    store.closePrompt()
                 }
             }
         )
