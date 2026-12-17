@@ -54,7 +54,7 @@ struct TrackView: View {
             .listStyle(.insetGrouped)
             .navigationTitle("Track")
             .toolbar { toolbarContent }
-            .refreshable { await store.refresh() }
+            .refreshable { await store.load() }
             .task(id: timeZone) {
                 let boundary = DayBoundary(timeZone: timeZone)
                 var day = boundary.startOfDay(for: Date())
@@ -79,7 +79,7 @@ struct TrackView: View {
                 }
             }
             .onChange(of: monitor.reconnectCount) { _, _ in
-                Task { await store.refresh() }
+                Task { await store.load() }
             }
             .sheet(item: $sheet) { sheet in
                 sheetContent(for: sheet)

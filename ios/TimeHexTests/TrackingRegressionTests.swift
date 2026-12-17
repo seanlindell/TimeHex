@@ -124,6 +124,56 @@ final class TrackingRegressionTests: XCTestCase {
         XCTAssertEqual(harness.requests(to: "/api/tag/all").count, 1, "Refresh must not re-fetch tags when account has 0 tags")
     }
 
+    func testReturningToTrackPicksUpCatalogChangesFromTheWeb() async {
+        let changed = ResponseMode()
+        let harness = TrackingHarness { request, _ in
+            if changed.isFailing, ["/api/bucket/all", "/api/tag/all"].contains(request.stubPath) {
+                return (.stub(status: 200), Data("[]".utf8))
+            }
+            return TrackingStub.read(request, flowJSON: Fixtures.currentFlowIdle)
+        }
+        defer { harness.finish() }
+        let day = Date()
+        await harness.store.loadDay(startingAt: day)
+        XCTAssertFalse(harness.store.buckets.isEmpty)
+        changed.startFailing()
+        await harness.store.loadDay(startingAt: day)
+        XCTAssertTrue(harness.store.buckets.isEmpty)
+        XCTAssertTrue(harness.store.tags.isEmpty)
+    }
+
+    func testTagReplacementPreservesRemoteTimerEdits() async throws {
+        let changed = ResponseMode()
+        let harness = TrackingHarness { request, _ in
+            let latest = TrackingStub.runningFlow(bucketId: 2, tagIds: [3])
+                .replacingOccurrences(of: "Existing", with: "Edited on web")
+            return TrackingStub.read(request, flowJSON: changed.isFailing ? latest : TrackingStub.runningFlow(tagIds: [3]))
+        }
+        defer { harness.finish() }
+        await harness.store.load()
+        let opened = harness.store.flow
+        changed.startFailing()
+        await harness.store.setFlowTags([3, 4, 5], observed: opened)
+        let body = try XCTUnwrap(harness.requests(to: "/api/flow/replace").first?.jsonBody)
+        XCTAssertEqual(body["timeBucketId"] as? Int, 2)
+        XCTAssertEqual(body["description"] as? String, "Edited on web")
+    }
+
+    func testTagReplacementRefusesChangedSelection() async {
+        let changed = ResponseMode()
+        let harness = TrackingHarness { request, _ in
+            TrackingStub.read(request, flowJSON: TrackingStub.runningFlow(tagIds: changed.isFailing ? [3, 7] : [3]))
+        }
+        defer { harness.finish() }
+        await harness.store.load()
+        let opened = harness.store.flow
+        changed.startFailing()
+        await harness.store.setFlowTags([3, 4, 5], observed: opened)
+        XCTAssertTrue(harness.requests(to: "/api/flow/replace").isEmpty)
+        XCTAssertNotNil(harness.store.actionError)
+        XCTAssertEqual(harness.store.flow.tags, [3, 7])
+    }
+
     func testMultiTagSaveIsOneGuardedWrite() async {
         let harness = TrackingHarness(flowJSON: TrackingStub.runningFlow(tagIds: [3]))
         defer { harness.finish() }

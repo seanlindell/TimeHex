@@ -106,7 +106,8 @@ final class TrackingStore {
             entries = []
         }
         displayedDay = day
-        await refresh()
+        // Returning to Track or the foreground can reveal catalog edits from the web.
+        await load()
     }
 
     private var catalogPending = true
@@ -253,12 +254,10 @@ final class TrackingStore {
         }
         guard flow.isRunning else { return }
 
-        let current = Set(flow.tags)
+        let current = Set((observed ?? flow).tags)
         let desired = Set(tagIds)
         guard current != desired else { return }
 
-        let bucketId = flow.timeBucketId
-        let description = flow.description ?? ""
         let expectedFlowId = flow.id
 
         await run(fallback: "Couldn't update the flow's tags.") {
@@ -271,12 +270,16 @@ final class TrackingStore {
                 return try await self.client.addTagToFlow(tagId: added).outcome
             }
 
-            guard let bucketId else {
-                return ActionOutcome(success: false, message: "This flow has no bucket to update.")
+            // Replace also writes the bucket and description. Carry forward
+            // remote edits and refuse if the selection changed while the picker was open.
+            let latest = try await self.client.currentFlow()
+            guard let expectedFlowId, latest.isRunning, latest.id == expectedFlowId,
+                  let bucketId = latest.timeBucketId, Set(latest.tags) == current else {
+                return ActionOutcome(success: false, message: "The timer or its tags changed. Check the timer and try again.")
             }
             return try await self.client.replaceFlow(
                 bucketId: bucketId,
-                description: description,
+                description: latest.description,
                 tagIds: tagIds,
                 expectedFlowId: expectedFlowId
             ).outcome
@@ -348,12 +351,6 @@ final class TrackingStore {
     // MARK: - Plumbing
 
     /// Runs a mutation and normalizes every way it can go wrong.
-    ///
-    /// Three of them, all of which have to reach the user as one alert: the
-    /// request throws, the request succeeds but the action didn't
-    /// (`Success == false`), or the app is offline and shouldn't try at all —
-    /// there is no write queue until Phase 8, so a write made offline is simply
-    /// refused rather than silently dropped.
     ///
     /// `ActionResult.Message` is developer-facing on most endpoints, but it is
     /// the only validation detail the API returns, so it is preferred over the
