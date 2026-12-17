@@ -167,6 +167,22 @@ struct TodayEntryTests {
         #expect(harness.requests(to: "/api/entry/create").last?.jsonBody?["description"] as? String == "Corrected")
     }
 
+    @Test("Connection setup failures allow direct retry", arguments: [
+        URLError.Code.cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .notConnectedToInternet,
+        .dataNotAllowed, .secureConnectionFailed, .serverCertificateUntrusted,
+    ])
+    func createConnectionFailure(code: URLError.Code) async {
+        let harness = TrackingHarness { _, _ in throw URLError(code) }
+        defer { harness.finish() }
+        var draft = EntryDraft.newEntry(previousEnd: nil)
+        draft.bucketId = 1
+        let result = await harness.store.createEntry(draft)
+        #expect(!result.success)
+        #expect(!result.isUnconfirmed)
+        #expect(result.message == APIError.transport(code: code).userMessage)
+        #expect(harness.api.requestCount == 1)
+    }
+
     @Test("A lost create response requires confirmation before retrying, unlike a local offline refusal")
     func unconfirmedCreate() async {
         let harness = TrackingHarness(online: false) { request, _ in

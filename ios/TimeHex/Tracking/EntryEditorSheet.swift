@@ -125,7 +125,7 @@ struct EntryEditorSheet: View {
             .toolbar {
                 if isSubmitting {
                     ToolbarItem(placement: .principal) {
-                        ProgressView().accessibilityLabel("Updating entry")
+                        ProgressView().accessibilityLabel(isCreating ? "New entry, adding" : "Edit entry, updating")
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) {

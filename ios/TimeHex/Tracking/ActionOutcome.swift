@@ -1,3 +1,5 @@
+import Foundation
+
 /// The domain outcome of a mutating call, flattened so callers can treat a
 /// thrown `APIError` and an `ActionResult` with `Success == false` the same way.
 nonisolated struct ActionOutcome {
@@ -19,6 +21,13 @@ nonisolated struct ActionOutcome {
             return ActionOutcome(success: false, message: fallback, isUnconfirmed: true)
         }
         let unconfirmed = switch error {
+        // Connection setup failed before a write could reach the server.
+        case .transport(.cannotFindHost), .transport(.dnsLookupFailed), .transport(.cannotConnectToHost),
+             .transport(.notConnectedToInternet), .transport(.dataNotAllowed), .transport(.secureConnectionFailed),
+             .transport(.serverCertificateHasBadDate), .transport(.serverCertificateUntrusted),
+             .transport(.serverCertificateHasUnknownRoot), .transport(.serverCertificateNotYetValid),
+             .transport(.clientCertificateRejected), .transport(.clientCertificateRequired):
+            false
         case .transport, .decoding: true
         case let .http(status, _): status >= 500 || status == 408
         case .unauthorized, .readOnlyKey, .accountSuspended, .invalidURL: false
