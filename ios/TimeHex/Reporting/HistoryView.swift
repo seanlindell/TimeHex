@@ -21,6 +21,7 @@ struct HistoryView: View {
 
     /// The day whose detail screen is pushed, as a `yyyy-MM-dd` key.
     @State private var selectedDay: String?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isShowingHeatmap = false
 
     private var timeZone: TimeZone {
@@ -51,7 +52,7 @@ struct HistoryView: View {
             }
             .background(Theme.Colors.background)
             .navigationTitle("History")
-            .refreshable { await store.load() }
+            .refreshable { await store.reload() }
             .task {
                 await store.updateTimeZone(timeZone)
                 if !store.hasLoaded {
@@ -60,6 +61,11 @@ struct HistoryView: View {
             }
             .onChange(of: timeZone) { _, newZone in
                 Task { await store.updateTimeZone(newZone) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    Task { await store.reload() }
+                }
             }
             .onChange(of: monitor.reconnectCount) { _, _ in
                 Task { await store.load() }
@@ -96,7 +102,7 @@ struct HistoryView: View {
             Button {
                 Task { await store.showMonth(offsetBy: -1) }
             } label: {
-                Image(systemName: "chevron.left")
+                Image(systemName: "chevron.backward")
                     .font(.title3.weight(.semibold))
             }
             .accessibilityLabel("Previous month")
@@ -112,7 +118,7 @@ struct HistoryView: View {
             Button {
                 Task { await store.showMonth(offsetBy: 1) }
             } label: {
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.forward")
                     .font(.title3.weight(.semibold))
             }
             .accessibilityLabel("Next month")
@@ -160,6 +166,8 @@ struct HistoryView: View {
             if isShowingHeatmap {
                 if let heatmap = store.heatmap {
                     HourlyHeatmapGrid(heatmap: heatmap)
+                } else if store.heatmapFailed {
+                    Button("Retry hourly activity") { Task { await store.loadHeatmap() } }
                 } else {
                     ProgressView()
                         .frame(maxWidth: .infinity)
@@ -179,15 +187,14 @@ struct HistoryView: View {
 
     /// Re-runs the heatmap task when the section opens or the month changes.
     private var heatmapTaskId: String {
-        "\(isShowingHeatmap)-\(store.dayBoundary.dayKey(for: store.month))"
+        "\(store.dayBoundary.timeZone.identifier)-\(isShowingHeatmap)-\(store.dayBoundary.dayKey(for: store.month))"
     }
 
     /// "July 2026" in the account timezone. Built from an empty `FormatStyle`
     /// with only the month and year added, since dropping a field from a
     /// preset (`.day(.omitted)`) needs iOS 18.
     private var monthTitle: String {
-        var style = Date.FormatStyle()
-        style.timeZone = timeZone
+        let style = store.dayBoundary.accountStyle(Date.FormatStyle())
         return store.month.formatted(style.month(.wide).year())
     }
 }

@@ -79,7 +79,8 @@ nonisolated enum CompletionGradient {
 
     /// A percentage rendered the way the web does — two decimals and a sign.
     static func text(_ percentage: Double) -> String {
-        String(format: "%.2f%%", percentage)
+        let value = abs(percentage) < 0.005 ? 0 : percentage
+        return (value / 100).formatted(.percent.precision(.fractionLength(2)))
     }
 }
 

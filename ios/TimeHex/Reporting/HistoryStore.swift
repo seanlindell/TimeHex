@@ -23,6 +23,7 @@ final class HistoryStore {
     private(set) var records: [String: DayRecord] = [:]
     private(set) var heatmap: HourlyHeatmap?
 
+    private(set) var heatmapFailed = false
     private(set) var isLoading = false
     private(set) var isLoadingHeatmap = false
     private(set) var hasLoaded = false
@@ -35,6 +36,7 @@ final class HistoryStore {
     /// Guards against an out-of-order response overwriting a newer month: fast
     /// taps on the month arrows can leave two requests in flight.
     private var loadGeneration = 0
+    private var heatmapGeneration = 0
 
     init(
         client: APIClient,
@@ -83,7 +85,7 @@ final class HistoryStore {
         month = dayBoundary.month(containing: month, shiftedBy: months)
         // The heatmap belongs to the month that was open; drop it rather than
         // showing last month's data under this month's header.
-        heatmap = nil
+        invalidateHeatmap()
         await load()
     }
 
@@ -91,10 +93,11 @@ final class HistoryStore {
     /// and every key in `records` is timezone-relative.
     func updateTimeZone(_ timeZone: TimeZone) async {
         guard timeZone != self.timeZone else { return }
+        let selected = dayBoundary.dayKey(for: month)
         self.timeZone = timeZone
-        month = DayBoundary(timeZone: timeZone).startOfMonth(for: month)
+        month = dayBoundary.date(fromKey: selected) ?? dayBoundary.startOfMonth(for: month)
         records = [:]
-        heatmap = nil
+        invalidateHeatmap()
         await load()
     }
 
@@ -121,14 +124,13 @@ final class HistoryStore {
             let loaded = try await client.dayRecords(from: start, to: end)
             guard generation == loadGeneration else { return }
 
-            // The response carries no dates — it is one element per day from
-            // `start` to `end` inclusive — so it is zipped back onto the days
-            // that were asked for. `zip` also absorbs a short response rather
-            // than shifting every day's record by one.
-            records = Dictionary(
-                zip(days.map(dayBoundary.dayKey(for:)), loaded),
-                uniquingKeysWith: { _, latest in latest }
-            )
+            // The response counts civil labels, including skipped local dates.
+            let labels = DayBoundary(timeZone: .gmt)
+            records = [:]
+            for (offset, record) in loaded.enumerated() {
+                guard let key = labels.key(start, shiftedBy: offset), key <= end else { break }
+                records[key] = record
+            }
 
             loadError = nil
             hasLoaded = true
@@ -156,8 +158,8 @@ final class HistoryStore {
     /// keyed on the month, so clearing the cache alone would leave an open
     /// heatmap section empty until the month changed.
     func reload() async {
-        let wasShowingHeatmap = heatmap != nil
-        heatmap = nil
+        let wasShowingHeatmap = heatmap != nil || isLoadingHeatmap || heatmapFailed
+        invalidateHeatmap()
 
         await load()
 
@@ -175,9 +177,21 @@ final class HistoryStore {
         let lastDay = dayBoundary.month(containing: month, shiftedBy: 1)
         guard let end = dayBoundary.key(dayBoundary.dayKey(for: lastDay), shiftedBy: -1) else { return }
 
+        heatmapGeneration += 1
+        let generation = heatmapGeneration
         isLoadingHeatmap = true
-        defer { isLoadingHeatmap = false }
+        heatmapFailed = false
+        let result = try? await client.hourlyHeatmap(from: start, to: end)
+        guard generation == heatmapGeneration else { return }
+        isLoadingHeatmap = false
+        heatmap = result
+        heatmapFailed = result == nil
+    }
 
-        heatmap = try? await client.hourlyHeatmap(from: start, to: end)
+    private func invalidateHeatmap() {
+        heatmapGeneration += 1
+        isLoadingHeatmap = false
+        heatmapFailed = false
+        heatmap = nil
     }
 }

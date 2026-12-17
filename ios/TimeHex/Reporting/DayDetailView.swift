@@ -133,7 +133,7 @@ struct DayDetailView: View {
 
     @ViewBuilder
     private var completionSection: some View {
-        if store.hasLoaded {
+        if store.hasLoaded, !store.composite.goalStatuses.isEmpty {
             Section {
                 DayCompletionRing(
                     percentage: store.composite.dayPercentage,
@@ -190,7 +190,7 @@ struct DayDetailView: View {
 
     private var entrySection: some View {
         Section {
-            if store.entries.isEmpty {
+            if store.entries.isEmpty, store.hasLoaded || store.loadError == nil {
                 Text(store.hasLoaded ? "No entries this day." : "Loading…")
                     .foregroundStyle(Theme.Colors.secondaryLabel)
             } else {
@@ -212,12 +212,12 @@ struct DayDetailView: View {
     private var toolbarContent: some ToolbarContent {
         if let onSelectDay {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Previous day", systemImage: "chevron.left") {
+                Button("Previous day", systemImage: "chevron.backward") {
                     if let previous = dayBoundary.key(store.dayKey, shiftedBy: -1) {
                         onSelectDay(previous)
                     }
                 }
-                Button("Next day", systemImage: "chevron.right") {
+                Button("Next day", systemImage: "chevron.forward") {
                     if let next = dayBoundary.key(store.dayKey, shiftedBy: 1) {
                         onSelectDay(next)
                     }
@@ -228,8 +228,7 @@ struct DayDetailView: View {
 
     private var title: String {
         guard let date = dayBoundary.date(fromKey: store.dayKey) else { return store.dayKey }
-        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
-        style.timeZone = timeZone
+        let style = DayBoundary(timeZone: timeZone).accountStyle(Date.FormatStyle(date: .abbreviated, time: .omitted))
         return date.formatted(style)
     }
 }
