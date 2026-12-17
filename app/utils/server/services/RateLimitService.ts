@@ -93,6 +93,9 @@ const LIMITS: Record<
     // budget rather than that one's, so a run of mistyped deletions does not
     // also lock the owner out of changing their email.
     accountDeletionProof: { keyPrefix: "dap", keyType: "user", points: 10, duration: 60 * 60, failClosed: true },
+    // The current password an in-app password change re-enters (#287). Its
+    // own budget, for the same reason as the deletion proof's.
+    passwordChange: { keyPrefix: "pwc", keyType: "user", points: 10, duration: 60 * 60, failClosed: true },
 };
 
 /**

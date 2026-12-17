@@ -19,7 +19,7 @@
 						This server has no email provider configured, so your email can't be verified and password reset is unavailable.
 					</div>
 					<div v-else-if="!emailVerificationSent && !emailVerified" class="text-sm text-red-500">
-						Your email is not verified, you will not be able to change or reset your password.
+						Your email is not verified. Verify it so this address is confirmed as yours.
 					</div>
 					<div v-if="emailVerificationSent" class="text-sm text-warning">
 						You have been sent a verification email. Please check your inbox and spam folder.
@@ -92,14 +92,35 @@
 				{{ loginMethods.password ? "Password reset" : "Adding password login" }} needs an email provider, which this server doesn't have configured.
 			</div>
 			<div v-else-if="loginMethods.password">
-				<UButton class="cursor-pointer" size="xl" color="error" :disabled="!emailVerified" @click="startPasswordReset" >Reset Password</UButton>
+				<UButton class="cursor-pointer" size="xl" color="error" @click="startPasswordReset" >Reset Password</UButton>
 			</div>
 			<div v-else>
-				<UButton class="cursor-pointer" size="xl" color="error" :disabled="!emailVerified" @click="startPasswordReset">Add Password Login</UButton>
+				<UButton class="cursor-pointer" size="xl" color="error" @click="startPasswordReset">Add Password Login</UButton>
 			</div>
 			<div v-if="passwordResetSent" class="text-sm text-warning">
 				{{ passwordResetMessage || "You have been sent a password reset email. Please check your inbox and spam folder." }}
 			</div>
+			<!-- Changing the password needs no email (#287): the current password
+			     is the proof. It signs out every other browser. -->
+			<form v-if="loginMethods.password" method="post" class="space-y-2" novalidate @submit.prevent="changePassword">
+				<h2 class="text-xl">Change Password</h2>
+				<UFormField label="Current Password" name="changeCurrentPassword" size="xl">
+					<UInput v-model="changePasswordState.current" type="password" autocomplete="current-password" class="min-w-80" />
+				</UFormField>
+				<UFormField label="New Password" name="changeNewPassword" size="xl" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
+					<UInput v-model="changePasswordState.next" type="password" autocomplete="new-password" class="min-w-80" />
+				</UFormField>
+				<UFormField label="Retype New Password" name="changeRetypePassword" size="xl">
+					<UInput v-model="changePasswordState.retype" type="password" autocomplete="new-password" class="min-w-80" />
+				</UFormField>
+				<div v-if="changePasswordError !== null" role="alert">
+					<UAlert title="Change Password Error" icon="i-lucide-triangle-alert" :description="changePasswordError ?? ''" color="error" variant="subtle" />
+				</div>
+				<div v-if="passwordChanged" role="status" class="text-sm text-green-500">
+					Password changed. Every other browser has been signed out.
+				</div>
+				<UButton class="cursor-pointer" size="xl" type="submit" :loading="changingPassword">Change Password</UButton>
+			</form>
 			<!-- Unlinking stays available even if the provider was later
 			     unconfigured, so an account is never stuck linked to it. -->
 			<div v-if="loginMethods.google">
@@ -217,6 +238,8 @@
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 import type { Timezone } from "~~/shared/types/service/Timezone";
 import { emailError, sameEmail } from "~~/shared/utils/email";
+import { PASSWORD_MIN_LENGTH, passwordError } from "~~/shared/utils/password";
+import type { SettingsSaveView } from "~~/shared/types/view/SettingsSaveView";
 import { canonicalTimezoneName } from "~~/shared/utils/timezoneNames";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { ApiKeyView } from "~~/shared/types/view/ApiKeyView";
@@ -242,7 +265,7 @@ const submitting = ref(false);
 // on this page are hidden when the integration behind them is unconfigured.
 const { providers } = useAuthProviders();
 
-const { run } = useApi();
+const { run, notifySuccess } = useApi();
 const { refresh: refreshAccountTimezone } = useAccountTimezone();
 
 const emailVerified = ref(false);
@@ -359,7 +382,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	if (!initial) return;
 	const { username, email, timezoneId, entryOwnership, dayCompletionStyle, forgottenTimerHours, currentPassword } = event.data;
 	const response = await run(
-		() => $fetch<IActionResult<null>>(`/api/user/settings`, {
+		() => $fetch<IActionResult<SettingsSaveView | null>>(`/api/user/settings`, {
 			method: "POST",
 			body: {
 				partial: true,
@@ -383,6 +406,9 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		// renders the old zone until a full reload.
 		await refreshAccountTimezone();
 		await refreshNuxtData("forgotten-timer-settings");
+		if (response.ResponseObject?.VerificationEmailSent) {
+			notifySuccess("Verification email sent", `Check ${email} for a link to verify your new address.`);
+		}
 		navigateTo("/dashboard");
 	}
 	else {
@@ -543,6 +569,49 @@ async function startPasswordReset() {
 	passwordResetSent.value = true;
 	if (!response.Success) {
 		passwordResetMessage.value = response.ResponseObject ?? "";
+	}
+}
+
+const changePasswordState = reactive({ current: "", next: "", retype: "" });
+const changePasswordError = ref<string | null>(null);
+const passwordChanged = ref(false);
+const changingPassword = ref(false);
+
+async function changePassword() {
+	passwordChanged.value = false;
+	// The same rule the server applies, so a refusal shows before the round trip.
+	const localError = !changePasswordState.current
+		? "Current password is required"
+		: passwordError(changePasswordState.next)
+			?? (changePasswordState.next !== changePasswordState.retype ? "Passwords do not match" : null);
+	if (localError !== null) {
+		changePasswordError.value = localError;
+		return;
+	}
+
+	const response = await run(
+		() => $fetch<IActionResult<null>>(`/api/user/changePassword`, {
+			method: "POST",
+			body: {
+				currentPassword: changePasswordState.current,
+				newPassword: changePasswordState.next,
+				retypePassword: changePasswordState.retype,
+			},
+		}),
+		{ pending: changingPassword, errorTitle: "Couldn't change password" }
+	);
+
+	if (!response) return;
+
+	if (response.Success) {
+		changePasswordError.value = null;
+		passwordChanged.value = true;
+		changePasswordState.current = "";
+		changePasswordState.next = "";
+		changePasswordState.retype = "";
+	}
+	else {
+		changePasswordError.value = response.Message;
 	}
 }
 

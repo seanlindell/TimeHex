@@ -130,4 +130,64 @@ test.describe("email signup, login and logout", () => {
 			await ctx.dispose();
 		}
 	});
+
+	// #287: the password rule on the signup form, and an in-app password
+	// change that ends every other session but keeps this one. A fresh
+	// account, because the change ends sessions the worker's shared account
+	// relies on.
+	test("a short password is refused at signup, and changing the password signs out other browsers", async ({
+		page,
+		nav,
+		browser,
+		baseURL,
+		extraHTTPHeaders,
+	}, testInfo) => {
+		const suffix = uniqueSuffix();
+		const email = `change-${suffix}@e2e.test`;
+		const password = `change-password-${suffix}`;
+		const newPassword = `changed-password-${suffix}`;
+		const headers = { ...extraHTTPHeaders, "x-forwarded-for": `198.51.100.${40 + (testInfo.retry * 2)}` };
+		await page.setExtraHTTPHeaders(headers);
+
+		await nav.open("/signup");
+		await page.getByLabel("Name").fill(`Change ${suffix}`);
+		await page.getByLabel("Email").fill(email);
+		await page.getByLabel("Password", { exact: true }).fill("1234567");
+		await page.getByLabel("Retype Password").fill("1234567");
+		await page.getByRole("button", { name: "Sign Up" }).click();
+		await expect(page.getByText("Password must be at least 8 characters")).toBeVisible();
+
+		await page.getByLabel("Password", { exact: true }).fill(password);
+		await page.getByLabel("Retype Password").fill(password);
+		await page.getByRole("button", { name: "Sign Up" }).click();
+		await page.waitForURL("**/dashboard");
+
+		// A second browser signed in to the same account.
+		const other = await browser.newContext({ baseURL, extraHTTPHeaders: headers, storageState: { cookies: [], origins: [] } });
+		try {
+			const login = await other.request.post("/api/auth/login", { data: { email, password } });
+			expect((await login.json()).Success).toBe(true);
+			expect((await other.request.get("/api/user/settings")).status()).toBe(200);
+
+			await nav.open("/settings");
+			const form = page.locator("form").filter({ has: page.getByRole("heading", { name: "Change Password" }) });
+			await form.getByLabel("Current Password").fill(password);
+			await form.getByLabel("New Password", { exact: true }).fill(newPassword);
+			await form.getByLabel("Retype New Password").fill(newPassword);
+			await form.getByRole("button", { name: "Change Password" }).click();
+			await expect(page.getByText("Password changed. Every other browser has been signed out.")).toBeVisible();
+
+			// The other browser's session has ended; this one carries on.
+			expect((await other.request.get("/api/user/settings")).status()).toBe(401);
+			expect((await page.request.get("/api/user/settings")).status()).toBe(200);
+		} finally {
+			await other.close();
+		}
+
+		await nav.logout();
+		await page.getByLabel("Email").fill(email);
+		await page.getByLabel("Password", { exact: true }).fill(newPassword);
+		await page.getByRole("button", { name: "Login" }).click();
+		await page.waitForURL("**/dashboard");
+	});
 });

@@ -61,11 +61,11 @@ export interface IAppleAuthService {
   /**
    * Verify an Apple identity token (signature against Apple's JWKS, issuer,
    * audience, and expiry) and return its identity claims, or null when the
-   * token is invalid. When `rawNonce` is provided, the token's `nonce` claim
-   * must equal the SHA-256 hex digest of it (the client passes that digest to
-   * ASAuthorizationRequest).
+   * token is invalid. The token's `nonce` claim must equal the SHA-256 hex
+   * digest of `rawNonce` (the client passes that digest to
+   * ASAuthorizationRequest); an empty `rawNonce` is refused (#287, SEC-4).
    */
-  verifyIdentityToken(identityToken: string, rawNonce?: string): Promise<AppleIdentity | null>;
+  verifyIdentityToken(identityToken: string, rawNonce: string): Promise<AppleIdentity | null>;
 
   /**
    * Exchange a web Sign in with Apple authorization code at Apple's token

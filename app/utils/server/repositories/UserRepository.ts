@@ -163,9 +163,9 @@ export class UserRepository implements IUserRepository {
         return result.length > 0 ? result[0]! : null;
     }
 
-    async getAccountStateByUserId(userId: number): Promise<{ suspended_until: number | null } | null> {
+    async getAccountStateByUserId(userId: number): Promise<{ suspended_until: number | null; session_version: number } | null> {
         const result = await getDb()
-            .select({ suspended_until: users.suspended_until })
+            .select({ suspended_until: users.suspended_until, session_version: users.session_version })
             .from(users)
             .where(eq(users.id, userId));
 
@@ -278,13 +278,31 @@ export class UserRepository implements IUserRepository {
         return updated.length > 0;
     }
 
-    async updatePassword(userId: number, password: string): Promise<boolean> {
-        await getDb()
+    async resetPassword(userId: number, password: string): Promise<number | null> {
+        const result = await getDb()
             .update(users)
-            .set({ password: password })
-            .where(eq(users.id, userId));
+            .set({
+                password: password,
+                email_verified: true,
+                session_version: sql`${users.session_version} + 1`,
+            })
+            .where(eq(users.id, userId))
+            .returning({ session_version: users.session_version });
 
-        return true;
+        return result[0]?.session_version ?? null;
+    }
+
+    async changePassword(userId: number, currentPassword: string, newPassword: string): Promise<number | null> {
+        const result = await getDb()
+            .update(users)
+            .set({
+                password: newPassword,
+                session_version: sql`${users.session_version} + 1`,
+            })
+            .where(and(eq(users.id, userId), eq(users.password, currentPassword)))
+            .returning({ session_version: users.session_version });
+
+        return result[0]?.session_version ?? null;
     }
 
     async deleteUserById(userId: number): Promise<boolean> {

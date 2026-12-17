@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashOneTimeToken } from "~~/app/utils/server/repositories/oneTimeToken";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
-import { accountDeletionTokens, emailVerificationTokens, passwordResetTokens, users } from "~~/shared/db/schema";
+import { accountDeletionTokens, apiKeys, emailVerificationTokens, passwordResetTokens, users } from "~~/shared/db/schema";
 import { InvalidAccountDeletionTokenError } from "~~/app/utils/server/services/interfaces/IUserService";
 import { countRows, query } from "../helpers/database";
 import { resolve } from "../helpers/container";
-import { createUser, type TestUser } from "../helpers/factories";
+import { createApiKey, createUser, type TestUser } from "../helpers/factories";
 
 const { sendMock } = vi.hoisted(() => ({ sendMock: vi.fn() }));
 vi.mock("resend", () => ({
@@ -510,15 +510,15 @@ describe("review pass 2 hardening against PostgreSQL", () => {
 		const firstToken = await issueResetToken(user);
 
 		// Pause completePasswordReset right after consuming tokens (still inside
-		// its transaction holding `lockUserAuthTokens`, before `updatePassword` commits).
+		// its transaction holding `lockUserAuthTokens`, before `resetPassword` commits).
 		const userRepo = resolve("userRepository");
-		const originalUpdatePassword = userRepo.updatePassword.bind(userRepo);
+		const originalResetPassword = userRepo.resetPassword.bind(userRepo);
 		const consumedInTx = deferred();
 		const allowCommit = deferred();
-		vi.spyOn(userRepo, "updatePassword").mockImplementationOnce(async (uid, pw) => {
+		vi.spyOn(userRepo, "resetPassword").mockImplementationOnce(async (uid, pw) => {
 			consumedInTx.release();
 			await allowCommit.promise;
-			return await originalUpdatePassword(uid, pw);
+			return await originalResetPassword(uid, pw);
 		});
 
 		const resetPromise = resolve("passwordResetService").completePasswordReset(firstToken, "chosen-new-hash");
@@ -609,5 +609,75 @@ describe("review pass 2 hardening against PostgreSQL", () => {
 		expect(await resolve("emailService").sendVerificationEmail(user.id, oldEmail)).toBe(false);
 		expect(sendMock).not.toHaveBeenCalled();
 		expect(await countRows(sql`SELECT COUNT(*) AS count FROM email_verification_tokens WHERE user_id = ${user.id}`)).toBe(0);
+	});
+});
+
+describe("account security policy (#287)", () => {
+	async function accountRow(id: number) {
+		const [row] = await getDb()
+			.select({ password: users.password, email_verified: users.email_verified, session_version: users.session_version })
+			.from(users)
+			.where(eq(users.id, id));
+		return row!;
+	}
+
+	async function keyCount(userId: number): Promise<number> {
+		return (await getDb().select({ id: apiKeys.id }).from(apiKeys).where(eq(apiKeys.user_id, userId))).length;
+	}
+
+	it("a new account starts at session version 0", async () => {
+		const user = await createUser();
+		expect((await accountRow(user.id)).session_version).toBe(0);
+		expect(await resolve("userService").getAccountAccess(user.id)).toMatchObject({ Exists: true, SessionVersion: 0 });
+	});
+
+	it("a completed reset ends every session and every API key, and verifies the address (SEC-11, ACC-5)", async () => {
+		const squatted = await createUser({ emailVerified: false, password: "squatter-hash" });
+		const other = await createUser();
+		await createApiKey(squatted.id, { name: "squatter device" });
+		await createApiKey(squatted.id, { name: "squatter integration" });
+		await createApiKey(other.id);
+
+		const token = await issueResetToken(squatted);
+		expect((await resolve("passwordResetService").completePasswordReset(token, "owner-hash")).Success).toBe(true);
+
+		expect(await accountRow(squatted.id)).toEqual({ password: "owner-hash", email_verified: true, session_version: 1 });
+		expect(await keyCount(squatted.id)).toBe(0);
+		// Nobody else's keys or sessions.
+		expect(await keyCount(other.id)).toBe(1);
+		expect((await accountRow(other.id)).session_version).toBe(0);
+	});
+
+	it("an unverified account is sent a reset link (ACC-5)", async () => {
+		vi.stubEnv("RESEND_API_KEY", "re_test_key");
+		const user = await createUser({ emailVerified: false });
+
+		expect(await resolve("passwordResetService").sendPasswordResetEmail(user.email)).toBe(true);
+		const token = lastEmailedToken();
+		expect((await resolve("passwordResetService").completePasswordReset(token, "chosen-hash")).Success).toBe(true);
+		expect(await accountRow(user.id)).toMatchObject({ email_verified: true, session_version: 1 });
+	});
+
+	it("a password change raises the version, keeps the keys, and cancels outstanding reset links (ACC-4)", async () => {
+		const user = await createUser({ password: "old-hash" });
+		await createApiKey(user.id);
+		const pendingLink = await issueResetToken(user);
+
+		expect(await resolve("userService").changePassword(user.id, "old-hash", "new-hash")).toBe(1);
+
+		expect(await accountRow(user.id)).toMatchObject({ password: "new-hash", session_version: 1 });
+		expect(await keyCount(user.id)).toBe(1);
+		const reset = await resolve("passwordResetService").completePasswordReset(pendingLink, "attacker-hash");
+		expect(reset.Success).toBe(false);
+		expect(await storedPassword(user.id)).toBe("new-hash");
+	});
+
+	it("a password change loses to a password that changed since it was verified", async () => {
+		const user = await createUser({ password: "old-hash" });
+		const token = await issueResetToken(user);
+		expect((await resolve("passwordResetService").completePasswordReset(token, "reset-hash")).Success).toBe(true);
+
+		expect(await resolve("userService").changePassword(user.id, "old-hash", "change-hash")).toBeNull();
+		expect(await accountRow(user.id)).toMatchObject({ password: "reset-hash", session_version: 1 });
 	});
 });

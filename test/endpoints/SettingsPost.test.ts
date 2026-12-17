@@ -26,11 +26,13 @@ vi.stubGlobal("requireUserSession", requireUserSession);
 vi.stubGlobal("readBody", readBody);
 vi.stubGlobal("verifyPassword", verifyPassword);
 vi.stubGlobal("getClientIp", () => "203.0.113.9");
+const isEmailDeliveryConfigured = vi.fn(() => true);
+vi.stubGlobal("isEmailDeliveryConfigured", isEmailDeliveryConfigured);
 vi.stubGlobal("createError", (input: { statusCode: number; statusMessage: string }) => new MockHttpError(input));
 
 const settingsHandler = (await import("~~/server/api/user/settings.post")).default as unknown as (
 	event: unknown,
-) => Promise<{ Success: boolean; Message: string }>;
+) => Promise<{ Success: boolean; Message: string; ResponseObject?: unknown }>;
 
 describe("POST /api/user/settings", () => {
 	const body = {
@@ -68,7 +70,7 @@ describe("POST /api/user/settings", () => {
 				}),
 			},
 			userService: {
-				getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null }),
+				getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null, SessionVersion: 0 }),
 				getUserById: vi.fn().mockResolvedValue({ Id: 7, Password: "stored-hash" }),
 			},
 			rateLimitService: { consume },
@@ -205,5 +207,65 @@ describe("POST /api/user/settings", () => {
 		expect(result.Success).toBe(false);
 		expect(verifyPassword).not.toHaveBeenCalled();
 		expect(updateUserSettings).not.toHaveBeenCalled();
+	});
+
+	// #287, ACC-9: a new address starts unverified, so its link goes out at once.
+	describe("after an email change", () => {
+		let sendVerificationEmail: ReturnType<typeof vi.fn>;
+
+		beforeEach(() => {
+			isEmailDeliveryConfigured.mockReturnValue(true);
+			sendVerificationEmail = vi.fn().mockResolvedValue(true);
+			services.emailService = { sendVerificationEmail };
+			updateUserSettings.mockResolvedValue({
+				Success: true, Message: "Settings updated", MarkEmailVerified: false, Email: "new@example.com", EmailChanged: true,
+			});
+			readBody.mockResolvedValue({ ...body, email: "new@example.com", currentPassword: "pw" });
+			verifyPassword.mockResolvedValue(true);
+		});
+
+		it("sends the verification email to the new address and says so", async () => {
+			const result = await settingsHandler(eventWith({ Authorization: "key" }));
+
+			expect(result).toMatchObject({ Success: true, ResponseObject: { VerificationEmailSent: true } });
+			expect(consume).toHaveBeenCalledWith("verificationEmail", "7", "203.0.113.9");
+			expect(sendVerificationEmail).toHaveBeenCalledWith(7, "new@example.com");
+		});
+
+		it("still saves, without sending, once the verification limit is spent", async () => {
+			consume.mockImplementation(async (action: string) => ({ Allowed: action !== "verificationEmail", RetryAfterSeconds: 0 }));
+
+			const result = await settingsHandler(eventWith({ Authorization: "key" }));
+
+			expect(result).toMatchObject({ Success: true, ResponseObject: { VerificationEmailSent: false } });
+			expect(sendVerificationEmail).not.toHaveBeenCalled();
+		});
+
+		it("still saves when the send throws", async () => {
+			sendVerificationEmail.mockRejectedValue(new Error("provider down"));
+			vi.spyOn(console, "error").mockImplementation(() => {});
+
+			const result = await settingsHandler(eventWith({ Authorization: "key" }));
+
+			expect(result).toMatchObject({ Success: true, ResponseObject: { VerificationEmailSent: false } });
+		});
+
+		it("sends nothing on an instance without email", async () => {
+			isEmailDeliveryConfigured.mockReturnValue(false);
+
+			const result = await settingsHandler(eventWith({ Authorization: "key" }));
+
+			expect(result).toMatchObject({ Success: true, ResponseObject: { VerificationEmailSent: false } });
+			expect(sendVerificationEmail).not.toHaveBeenCalled();
+		});
+
+		it("sends nothing when the address did not change", async () => {
+			updateUserSettings.mockResolvedValue({ Success: true, Message: "ok", MarkEmailVerified: true, EmailChanged: false });
+			readBody.mockResolvedValue(body);
+
+			await settingsHandler(eventWith({ Authorization: "key" }));
+
+			expect(sendVerificationEmail).not.toHaveBeenCalled();
+		});
 	});
 });

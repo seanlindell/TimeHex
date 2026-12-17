@@ -1,6 +1,7 @@
 import { logServerError } from "~~/shared/server/errorLog";
 import { UserIdentityConflictError } from "~/utils/server/repositories/interfaces/IUserRepository";
 import { SignupsClosedError } from "~/utils/server/services/interfaces/IUserService";
+import { passwordError } from "~~/shared/utils/password";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 import { emailError, normalizeEmail } from "~~/shared/utils/email";
@@ -62,6 +63,11 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, emailValidationError, null);
 	}
 	const normalizedEmail = normalizeEmail(email);
+
+	const passwordValidationError = passwordError(password);
+	if (passwordValidationError != null) {
+		return new ActionResult<null>(false, passwordValidationError, null);
+	}
 
 	if (password !== retypePassword) {
 		return new ActionResult<null>(false, "Passwords do not match", null);
@@ -144,6 +150,8 @@ export default defineEventHandler(async (event) => {
 		loggedInAt: new Date(),
 		// Only sign-in writes this (`authorizeRequestDetailed`); nothing else may refresh it.
 		signedInAt: Date.now(),
+		// A new account starts at version 0 (#287).
+		sessionVersion: 0,
 		loggedIn: true,
 	});
 

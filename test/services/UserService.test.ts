@@ -251,6 +251,29 @@ describe("UserService", () => {
 		});
 	});
 
+	describe("changePassword (#287, ACC-4)", () => {
+		it("swaps the hash only while it is still the verified one, and cancels reset links, under the auth-token lock", async () => {
+			vi.mocked(userRepository.changePassword).mockResolvedValue(5);
+			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
+				const value = await work();
+				expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(7);
+				expect(userRepository.changePassword).toHaveBeenCalledWith(7, "old-hash", "new-hash");
+				expect(passwordResetTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+				return value;
+			});
+
+			expect(await service.changePassword(7, "old-hash", "new-hash")).toBe(5);
+			expect(transactionManager.run).toHaveBeenCalledTimes(1);
+		});
+
+		it("returns null and leaves reset links alone when the password changed meanwhile", async () => {
+			vi.mocked(userRepository.changePassword).mockResolvedValue(null);
+
+			expect(await service.changePassword(7, "old-hash", "new-hash")).toBeNull();
+			expect(passwordResetTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+		});
+	});
+
 	describe("getAccountAccess", () => {
 		// What tells a deleted account's leftover session from a live one.
 		it("reports an account that no longer exists", async () => {
@@ -261,15 +284,15 @@ describe("UserService", () => {
 
 		it("reports a live account with its running suspension", async () => {
 			const until = Date.now() + 60_000;
-			vi.mocked(userRepository.getAccountStateByUserId).mockResolvedValue({ suspended_until: until });
+			vi.mocked(userRepository.getAccountStateByUserId).mockResolvedValue({ suspended_until: until, session_version: 3 });
 
-			expect(await service.getAccountAccess(7)).toEqual({ Exists: true, SuspendedUntil: until });
+			expect(await service.getAccountAccess(7)).toEqual({ Exists: true, SuspendedUntil: until, SessionVersion: 3 });
 		});
 
 		it("reports a lapsed suspension as none", async () => {
-			vi.mocked(userRepository.getAccountStateByUserId).mockResolvedValue({ suspended_until: Date.now() - 1 });
+			vi.mocked(userRepository.getAccountStateByUserId).mockResolvedValue({ suspended_until: Date.now() - 1, session_version: 0 });
 
-			expect(await service.getAccountAccess(7)).toEqual({ Exists: true, SuspendedUntil: null });
+			expect(await service.getAccountAccess(7)).toEqual({ Exists: true, SuspendedUntil: null, SessionVersion: 0 });
 		});
 	});
 
@@ -1054,6 +1077,7 @@ describe("UserService", () => {
 				Username: "Sean L",
 				Email: "sean@example.com",
 				EmailVerified: true,
+				SessionVersion: 0,
 			});
 			expect(userRepository.createUser).toHaveBeenCalledWith({
 				username: "Sean L",

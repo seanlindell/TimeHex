@@ -186,6 +186,7 @@ describe("SettingsService", () => {
 				Message: "Settings updated",
 				MarkEmailVerified: true,
 				Username: "sean2",
+				EmailChanged: false,
 				Email: "sean@example.com",
 			});
 			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
@@ -287,6 +288,8 @@ describe("SettingsService", () => {
 			const result = await service.updateUserSettings(currentUser, { ...input, email: "new@example.com" }, withPassword);
 
 			expect(result.MarkEmailVerified).toBe(false);
+			// So the endpoint mails the new address its link (#287, ACC-9).
+			expect(result.EmailChanged).toBe(true);
 			expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, {
 				username: "sean2",
 				email: "new@example.com",

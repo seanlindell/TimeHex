@@ -1,4 +1,4 @@
-import type { User } from "#auth-utils";
+import type { User, UserSession } from "#auth-utils";
 import type { H3Event } from "h3";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -24,33 +24,63 @@ function assertNotSuspended(suspendedUntil: number | null): void {
 }
 
 /**
+ * The session version a cookie was stamped with at sign-in (#287). A cookie
+ * from before the field reads as 0, the version every account started at, so
+ * it keeps working until the account's first password reset or change.
+ */
+export function sessionVersionOf(session: UserSession): number {
+	const value = session.sessionVersion;
+	return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
+}
+
+type SessionStanding =
+	| { Current: true; SuspendedUntil: number | null }
+	| { Current: false; Code: "account_deleted" | "session_revoked" };
+
+/**
+ * Whether the account a session cookie names still exists, and whether the
+ * cookie was issued under the account's current session version.
+ */
+export async function getSessionStanding(event: H3Event, session: UserSession): Promise<SessionStanding> {
+	const userId = session.user?.id;
+	if (typeof userId !== "number") return { Current: false, Code: "account_deleted" };
+
+	const access = await resolve(event, "userService").getAccountAccess(userId);
+	if (!access.Exists) return { Current: false, Code: "account_deleted" };
+	if (sessionVersionOf(session) !== access.SessionVersion) return { Current: false, Code: "session_revoked" };
+	return { Current: true, SuspendedUntil: access.SuspendedUntil };
+}
+
+/**
  * The gate a session request passes before anything else: the account the
- * cookie names must still exist and must not be suspended. Used by
+ * cookie names must still exist, the cookie must not have been ended by a
+ * password reset or change, and the account must not be suspended. Used by
  * `authorizeRequest` and by the handful of endpoints that authenticate with
  * `requireUserSession` directly (they are session-only by design, so they
  * can't just call it). Without this a suspended user could still reach them —
  * minting an API key or starting an account link — which would contradict
  * "suspension stops every request".
  *
- * A session cookie is sealed, not stored, so deleting an account cannot reach
- * the cookies its other browsers hold. This is where they stop: the account is
- * gone, so the request answers 401 (the credentials are dead, which is what
- * a 401 tells a client to act on) and the cookie is cleared, so the browser
- * shows the sign-in page on its next navigation. API keys need no such check:
- * they are rows, and the deletion removes them.
+ * A session cookie is sealed, not stored, so neither deleting an account nor
+ * resetting its password can reach the cookies its other browsers hold. This
+ * is where they stop: the request answers 401 (the credentials are dead,
+ * which is what a 401 tells a client to act on) and the cookie is cleared, so
+ * the browser shows the sign-in page on its next navigation. API keys need no
+ * such check: they are rows, and the deletion or reset removes them.
  */
-export async function assertAccountActive(event: H3Event, userId: number): Promise<void> {
-	const userService = resolve(event, "userService");
-	const access = await userService.getAccountAccess(userId);
-	if (!access.Exists) {
+export async function assertAccountActive(event: H3Event, session: UserSession): Promise<void> {
+	const standing = await getSessionStanding(event, session);
+	if (!standing.Current) {
 		await clearUserSession(event);
 		throw createError({
 			statusCode: 401,
-			statusMessage: "This account no longer exists",
-			data: { code: "account_deleted" },
+			statusMessage: standing.Code === "account_deleted"
+				? "This account no longer exists"
+				: "This session has ended. Please sign in again.",
+			data: { code: standing.Code },
 		});
 	}
-	assertNotSuspended(access.SuspendedUntil);
+	assertNotSuspended(standing.SuspendedUntil);
 }
 
 /**
@@ -119,9 +149,9 @@ export async function authorizeRequestDetailed(event: H3Event): Promise<Authoriz
 
 	// The session cookie carries the identity but neither the suspension nor
 	// whether the account still exists, so unlike the API-key branch above this
-	// needs a lookup. It is a primary-key read on one column, and it is the
+	// needs a lookup. It is a primary-key read of two columns, and it is the
 	// price of being able to stop an account that is already signed in.
-	await assertAccountActive(event, user.id);
+	await assertAccountActive(event, session);
 
 	// `signedInAt`, written only by the sign-in handlers. Not `loggedInAt`:
 	// earlier releases rewrote that on every settings save, so on a session

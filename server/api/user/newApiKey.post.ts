@@ -6,8 +6,9 @@ import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 // keys. That also means it bypasses `authorizeRequest`, so the suspension gate
 // has to be applied by hand.
 export default defineEventHandler(async (event) => {
-	const { user } = await requireUserSession(event);
-	await assertAccountActive(event, user.id);
+	const session = await requireUserSession(event);
+	await assertAccountActive(event, session);
+	const { user } = session;
 
 	const { name, permission } = await readBody(event);
 

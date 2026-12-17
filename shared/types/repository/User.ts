@@ -20,4 +20,5 @@ export type User = {
     complimentary_since: number | null;
     complimentary_until: number | null;
     complimentary_reason: string | null;
+    session_version: number;
 };

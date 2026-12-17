@@ -143,6 +143,7 @@ export class UserService implements IUserService {
             ComplimentarySince: user.complimentary_since,
             ComplimentaryUntil: user.complimentary_until,
             ComplimentaryReason: user.complimentary_reason,
+            SessionVersion: user.session_version,
         };
     }
 
@@ -180,7 +181,24 @@ export class UserService implements IUserService {
         return {
             Exists: true,
             SuspendedUntil: suspendedUntil !== null && suspendedUntil > Date.now() ? suspendedUntil : null,
+            SessionVersion: state.session_version,
         };
+    }
+
+    async changePassword(userId: number, currentPasswordHash: string, newPasswordHash: string): Promise<number | null> {
+        // Under the per-account auth-token lock, like a reset: the change and
+        // the deletion of every outstanding reset link commit together, so a
+        // link already sitting in a mailbox (or with whoever read it) cannot
+        // replace the password just chosen, and a reset racing this change
+        // either finishes first (the conditional update then matches nothing)
+        // or finds its link gone.
+        return await this.transactionManager.run(async () => {
+            await this.userRepository.lockUserAuthTokens(userId);
+            const version = await this.userRepository.changePassword(userId, currentPasswordHash, newPasswordHash);
+            if (version == null) return null;
+            await this.passwordResetTokenRepository.deleteTokensByUserId(userId);
+            return version;
+        });
     }
 
 
@@ -288,6 +306,7 @@ export class UserService implements IUserService {
             Username: user.username,
             Email: user.email,
             EmailVerified: user.email_verified,
+            SessionVersion: user.session_version,
         };
     }
 
@@ -461,6 +480,8 @@ export class UserService implements IUserService {
             Username: identity.Username,
             Email: normalizedEmail,
             EmailVerified: identity.EmailVerified,
+            // A new account starts at the column's default.
+            SessionVersion: 0,
         };
     }
 
@@ -566,6 +587,8 @@ export class UserService implements IUserService {
             Username: username,
             Email: normalizedEmail,
             EmailVerified: identity.EmailVerified,
+            // A new account starts at the column's default.
+            SessionVersion: 0,
         };
     }
 

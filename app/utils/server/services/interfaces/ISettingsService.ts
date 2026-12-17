@@ -53,6 +53,8 @@ export type SettingsUpdateResult = {
   /** The username and email as stored after a successful save, for the session; null otherwise. */
   Username?: string | null;
   Email?: string | null;
+  /** True when this save moved the account to a different address, which is then unverified. */
+  EmailChanged?: boolean;
 };
 
 /** Result of updating only the user's timezone (e.g. to match their browser). */

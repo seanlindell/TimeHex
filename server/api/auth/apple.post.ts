@@ -29,6 +29,13 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "identityToken is required", null);
 	}
 
+	// Required (#287, SEC-4): the nonce binds the token to the sign-in that
+	// asked for it, so a captured token cannot be replayed. The iOS app has
+	// always sent one.
+	if (typeof nonce !== "string" || nonce.length === 0) {
+		return new ActionResult<null>(false, "nonce is required", null);
+	}
+
 	// No CAPTCHA here (native clients can't render Turnstile); bound the JWKS
 	// and DB work per source IP instead. Consumed before verification so
 	// invalid tokens count too.
@@ -46,7 +53,7 @@ export default defineEventHandler(async (event) => {
 	const appleAuthService = resolve(event, "appleAuthService");
 	const identity = await appleAuthService.verifyIdentityToken(
 		String(identityToken),
-		nonce ? String(nonce) : undefined,
+		nonce,
 	);
 
 	if (identity == null) {
@@ -174,6 +181,8 @@ export default defineEventHandler(async (event) => {
 			loggedInAt: new Date(),
 			// Only sign-in writes this (`authorizeRequestDetailed`); nothing else may refresh it.
 			signedInAt: Date.now(),
+			// The account's session version now; a password reset or change raises it and ends this session (#287).
+			sessionVersion: loginOutcome.SessionVersion,
 			// The lifetime below, so a later rewrite of the cookie can keep it.
 			sessionMaxAge: 60 * 60 * 24 * 100,
 			loggedIn: true,

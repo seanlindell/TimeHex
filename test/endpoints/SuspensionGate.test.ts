@@ -78,7 +78,7 @@ const appleAuthService = { createLinkToken: vi.fn(), createFlowToken: vi.fn() };
 const apiKeyService = { createApiKey: vi.fn() };
 
 function eventFor(suspendedUntil: number | null) {
-	const userService = { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: suspendedUntil }) };
+	const userService = { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: suspendedUntil, SessionVersion: 0 }) };
 	const services: Record<string, unknown> = { userService, appleAuthService, apiKeyService };
 
 	return { context: { container: { resolve: (name: string) => services[name] } } };

@@ -39,7 +39,14 @@ export class AppleAuthService implements IAppleAuthService {
         return typeof envSecret === "string" && envSecret.length > 0 ? envSecret : null;
     }
 
-    async verifyIdentityToken(identityToken: string, rawNonce?: string): Promise<AppleIdentity | null> {
+    async verifyIdentityToken(identityToken: string, rawNonce: string): Promise<AppleIdentity | null> {
+        // The nonce is what ties the token to the sign-in that asked for it;
+        // without one a captured token could be replayed for its lifetime to
+        // mint further device keys (#287, SEC-4).
+        if (typeof rawNonce !== "string" || rawNonce.length === 0) {
+            return null;
+        }
+
         const allowedClientIds = this.getAllowedClientIds();
 
         if (allowedClientIds.length === 0) {
@@ -57,11 +64,9 @@ export class AppleAuthService implements IAppleAuthService {
                 return null;
             }
 
-            if (rawNonce !== undefined) {
-                const expectedNonce = createHash("sha256").update(rawNonce).digest("hex");
-                if (payload.nonce !== expectedNonce) {
-                    return null;
-                }
+            const expectedNonce = createHash("sha256").update(rawNonce).digest("hex");
+            if (payload.nonce !== expectedNonce) {
+                return null;
             }
 
             const normalizedEmail = typeof payload.email === "string" ? normalizeEmail(payload.email) : "";

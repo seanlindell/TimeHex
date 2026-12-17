@@ -3,6 +3,7 @@ import { Resend } from "resend";
 import type { IPasswordResetService, PasswordResetResult } from "./interfaces/IPasswordResetService";
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
+import type { IApiKeyRepository } from "../repositories/interfaces/IApiKeyRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 import { normalizeEmail, sameEmail } from "~~/shared/utils/email";
@@ -10,6 +11,7 @@ import { normalizeEmail, sameEmail } from "~~/shared/utils/email";
 interface PasswordResetServiceDependencies {
   passwordResetTokenRepository: IPasswordResetTokenRepository;
   userRepository: IUserRepository;
+  apiKeyRepository: IApiKeyRepository;
   transactionManager: ITransactionManager;
 }
 
@@ -17,11 +19,13 @@ export class PasswordResetService implements IPasswordResetService {
 
     private passwordResetTokenRepository: IPasswordResetTokenRepository;
     private userRepository: IUserRepository;
+    private apiKeyRepository: IApiKeyRepository;
     private transactionManager: ITransactionManager;
 
-    constructor({ passwordResetTokenRepository, userRepository, transactionManager }: PasswordResetServiceDependencies) {
+    constructor({ passwordResetTokenRepository, userRepository, apiKeyRepository, transactionManager }: PasswordResetServiceDependencies) {
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.userRepository = userRepository;
+        this.apiKeyRepository = apiKeyRepository;
         this.transactionManager = transactionManager;
     }
 
@@ -47,6 +51,14 @@ export class PasswordResetService implements IPasswordResetService {
         return "https://timehex.net";
     }
 
+    // Unverified accounts are sent a link too (#287, ACC-5). The link goes to
+    // the stored address, so only that mailbox can use it, which proves
+    // ownership exactly as a verification link does. Refusing them left two
+    // dead ends: an owner whose verification mail never arrived could not
+    // recover a forgotten password, and someone who signed up first with
+    // another person's address locked its owner out for good. Completing the
+    // reset verifies the address and ends every session and key, which is
+    // what takes such an account back from whoever created it.
     async sendPasswordResetEmail(email: string): Promise<boolean> {
         const resend = this.createResendClient();
         if (resend == null) return false;
@@ -55,7 +67,7 @@ export class PasswordResetService implements IPasswordResetService {
         if (normalized.length === 0) return false;
 
         const initial = await this.userRepository.getUserByEmail(normalized);
-        if (initial == null || !initial.email_verified) return false;
+        if (initial == null) return false;
 
         return await this.issueAndSendPasswordReset(resend, initial);
     }
@@ -65,7 +77,7 @@ export class PasswordResetService implements IPasswordResetService {
         if (resend == null) return false;
 
         const initial = await this.userRepository.getUserById(userId);
-        if (initial == null || !initial.email_verified) return false;
+        if (initial == null) return false;
 
         return await this.issueAndSendPasswordReset(resend, initial);
     }
@@ -83,7 +95,7 @@ export class PasswordResetService implements IPasswordResetService {
         const recipientEmail = await this.transactionManager.run(async () => {
             await this.userRepository.lockUserAuthTokens(initial.id);
             const current = await this.userRepository.getUserById(initial.id);
-            if (current == null || !sameEmail(current.email, initial.email) || !current.email_verified) {
+            if (current == null || !sameEmail(current.email, initial.email)) {
                 return null;
             }
             await this.passwordResetTokenRepository.createToken({
@@ -162,6 +174,13 @@ export class PasswordResetService implements IPasswordResetService {
         // - every other reset link the account was sent dies with it: the
         //   owner has just chosen a password, and a second link sitting in a
         //   mailbox (or with whoever read it) must not replace it.
+        // - the reset is what an owner does after a suspected compromise, and
+        //   what takes back an account someone else created with their
+        //   address (#287): it marks the address verified, raises the session
+        //   version, which ends every signed-in browser, and deletes every
+        //   API key, device and integration alike. Whoever knew the old
+        //   password could have minted a key on the settings page, so a key
+        //   kept here would be a way back in.
         // Auth-token lock → tokens → user row matches the lock order used by
         // email changes, issuance, verification, and account deletion.
         const reset = await this.transactionManager.run(async () => {
@@ -171,7 +190,8 @@ export class PasswordResetService implements IPasswordResetService {
                 tokenRecord.id,
             );
             if (!consumed) return false;
-            await this.userRepository.updatePassword(tokenRecord.user_id, hashedPassword);
+            if (await this.userRepository.resetPassword(tokenRecord.user_id, hashedPassword) == null) return false;
+            await this.apiKeyRepository.deleteApiKeysByUserId(tokenRecord.user_id);
             return true;
         });
 

@@ -18,9 +18,15 @@ class TestAppleAuthService extends AppleAuthService {
 	}
 }
 
+// Every identity token must carry a nonce (#287, SEC-4), so the tokens below
+// are signed with the digest of this one unless a test says otherwise.
+const RAW_NONCE = "raw-nonce-default";
+const HASHED_NONCE = createHash("sha256").update(RAW_NONCE).digest("hex");
+
 describe("AppleAuthService", () => {
 	let signingKey: CryptoKey;
 	let service: TestAppleAuthService;
+	const verify = (token: string, rawNonce: string = RAW_NONCE) => service.verifyIdentityToken(token, rawNonce);
 
 	beforeEach(async () => {
 		vi.stubEnv("APPLE_CLIENT_IDS", "net.timehex.app");
@@ -41,7 +47,7 @@ describe("AppleAuthService", () => {
 		{ issuer = "https://appleid.apple.com", audience = "net.timehex.app", expiresIn = "10m" } = {},
 		key: CryptoKey = signingKey,
 	) =>
-		new SignJWT({ email: "relay@privaterelay.appleid.com", email_verified: "true", ...claims })
+		new SignJWT({ email: "relay@privaterelay.appleid.com", email_verified: "true", nonce: HASHED_NONCE, ...claims })
 			.setProtectedHeader({ alg: "RS256" })
 			.setIssuer(issuer)
 			.setAudience(audience)
@@ -51,7 +57,7 @@ describe("AppleAuthService", () => {
 			.sign(key);
 
 	it("returns the identity claims for a valid token", async () => {
-		const identity = await service.verifyIdentityToken(await signToken({ is_private_email: "true" }));
+		const identity = await verify(await signToken({ is_private_email: "true" }));
 
 		expect(identity).toEqual({
 			AppleUserId: "001234.abcdef.5678",
@@ -62,7 +68,7 @@ describe("AppleAuthService", () => {
 	});
 
 	it("handles boolean email_verified and a missing email claim", async () => {
-		const token = await new SignJWT({ email_verified: true })
+		const token = await new SignJWT({ email_verified: true, nonce: HASHED_NONCE })
 			.setProtectedHeader({ alg: "RS256" })
 			.setIssuer("https://appleid.apple.com")
 			.setAudience("net.timehex.app")
@@ -71,7 +77,7 @@ describe("AppleAuthService", () => {
 			.setExpirationTime("10m")
 			.sign(signingKey);
 
-		const identity = await service.verifyIdentityToken(token);
+		const identity = await verify(token);
 
 		expect(identity).toEqual({
 			AppleUserId: "001234.abcdef.5678",
@@ -84,7 +90,7 @@ describe("AppleAuthService", () => {
 	it("accepts any audience in the comma-separated APPLE_CLIENT_IDS list", async () => {
 		vi.stubEnv("APPLE_CLIENT_IDS", "net.timehex.app, net.timehex.web");
 
-		const identity = await service.verifyIdentityToken(
+		const identity = await verify(
 			await signToken({}, { audience: "net.timehex.web" }),
 		);
 
@@ -92,42 +98,49 @@ describe("AppleAuthService", () => {
 	});
 
 	it("rejects a token for a different audience", async () => {
-		expect(await service.verifyIdentityToken(await signToken({}, { audience: "com.other.app" }))).toBeNull();
+		expect(await verify(await signToken({}, { audience: "com.other.app" }))).toBeNull();
 	});
 
 	it("rejects a token from a different issuer", async () => {
 		expect(
-			await service.verifyIdentityToken(await signToken({}, { issuer: "https://evil.example.com" })),
+			await verify(await signToken({}, { issuer: "https://evil.example.com" })),
 		).toBeNull();
 	});
 
 	it("rejects an expired token", async () => {
-		expect(await service.verifyIdentityToken(await signToken({}, { expiresIn: "-10m" }))).toBeNull();
+		expect(await verify(await signToken({}, { expiresIn: "-10m" }))).toBeNull();
 	});
 
 	it("rejects a token signed with a different key", async () => {
 		const { privateKey: otherKey } = await generateKeyPair("RS256");
 
-		expect(await service.verifyIdentityToken(await signToken({}, {}, otherKey))).toBeNull();
+		expect(await verify(await signToken({}, {}, otherKey))).toBeNull();
 	});
 
 	it("rejects everything when APPLE_CLIENT_IDS is not configured", async () => {
 		vi.stubEnv("APPLE_CLIENT_IDS", "");
 
-		expect(await service.verifyIdentityToken(await signToken())).toBeNull();
+		expect(await verify(await signToken())).toBeNull();
 	});
 
-	it("verifies the nonce claim against the sha256 of the raw nonce when provided", async () => {
+	it("verifies the nonce claim against the sha256 of the raw nonce", async () => {
 		const rawNonce = "raw-nonce-value";
 		const hashedNonce = createHash("sha256").update(rawNonce).digest("hex");
 
-		expect(await service.verifyIdentityToken(await signToken({ nonce: hashedNonce }), rawNonce)).not.toBeNull();
-		expect(await service.verifyIdentityToken(await signToken({ nonce: hashedNonce }), "wrong-nonce")).toBeNull();
-		expect(await service.verifyIdentityToken(await signToken(), rawNonce)).toBeNull();
+		expect(await verify(await signToken({ nonce: hashedNonce }), rawNonce)).not.toBeNull();
+		expect(await verify(await signToken({ nonce: hashedNonce }), "wrong-nonce")).toBeNull();
+		expect(await verify(await signToken(), rawNonce)).toBeNull();
+	});
+
+	// #287, SEC-4: without a nonce a captured token could be replayed.
+	it("refuses a token verified without a nonce, and one that carries none", async () => {
+		expect(await verify(await signToken(), "")).toBeNull();
+		expect(await service.verifyIdentityToken(await signToken(), undefined as unknown as string)).toBeNull();
+		expect(await verify(await signToken({ nonce: undefined }))).toBeNull();
 	});
 
 	it("rejects garbage that is not a JWT", async () => {
-		expect(await service.verifyIdentityToken("not-a-jwt")).toBeNull();
+		expect(await verify("not-a-jwt")).toBeNull();
 	});
 
 	describe("link tokens", () => {

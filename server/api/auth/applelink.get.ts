@@ -23,7 +23,7 @@ import {
 // applies the suspension gate itself.
 export default defineEventHandler(async (event) => {
 	const session = await requireUserSession(event);
-	await assertAccountActive(event, session.user.id);
+	await assertAccountActive(event, session);
 
 	// No SameSite=None cookie for a flow this instance cannot complete.
 	const appleConfig = isAppleWebOAuthConfigured() ? resolveAppleWebConfig(event) : null;

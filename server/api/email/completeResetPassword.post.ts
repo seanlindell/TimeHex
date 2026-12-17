@@ -1,3 +1,4 @@
+import { passwordError } from "~~/shared/utils/password";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
 export default defineEventHandler(async (event) => {
@@ -19,12 +20,13 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<null>(false, "Invalid Cloudflare Turnstile Attempt", null);
     }
 
-    if (!token) {
+    if (typeof token !== "string" || token.length === 0) {
         return new ActionResult<null>(false, "Token not provided", null);
     }
 
-    if (!password) {
-        return new ActionResult<null>(false, "Password not provided", null);
+    const passwordValidationError = passwordError(password);
+    if (passwordValidationError != null) {
+        return new ActionResult<null>(false, passwordValidationError, null);
     }
 
     if (!retypePassword) {

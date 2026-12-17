@@ -111,14 +111,16 @@ test.describe("account settings", () => {
 	test("changing the email asks for the current password and refuses a wrong one", async ({ page, nav }) => {
 		await nav.open("/settings");
 		await expect(page.getByText("Entry Day Ownership")).toBeVisible();
-		await expect(page.getByLabel("Current Password")).toHaveCount(0);
+		// The settings form's own field, not the Change Password form's (#287).
+		const currentPassword = page.locator("form").filter({ has: page.getByLabel("Email", { exact: true }) }).getByLabel("Current Password");
+		await expect(currentPassword).toHaveCount(0);
 
 		const email = page.getByLabel("Email", { exact: true });
 		const original = await email.inputValue();
 		await email.fill(`changed-${uniqueSuffix()}@example.com`);
-		await expect(page.getByLabel("Current Password")).toBeVisible();
+		await expect(currentPassword).toBeVisible();
 
-		await page.getByLabel("Current Password").fill("not-the-password");
+		await currentPassword.fill("not-the-password");
 		await page.getByRole("button", { name: "Save" }).click();
 		await expect(
 			page.getByRole("alert").filter({ hasText: "Enter your current password to change your email address" }),
@@ -126,17 +128,17 @@ test.describe("account settings", () => {
 		await expect(page).toHaveURL(/\/settings/);
 
 		await email.fill(original);
-		await expect(page.getByLabel("Current Password")).toHaveCount(0);
+		await expect(currentPassword).toHaveCount(0);
 
 		// Editing it again asks for the password again: the one typed for the
 		// abandoned edit is not kept.
 		await email.fill(`changed-again-${uniqueSuffix()}@example.com`);
-		await expect(page.getByLabel("Current Password")).toHaveValue("");
+		await expect(currentPassword).toHaveValue("");
 
 		// Changing only the letter case does not ask for the current password
 		// and saves cleanly; an invalid address is rejected on the form.
 		await email.fill(original.toUpperCase());
-		await expect(page.getByLabel("Current Password")).toHaveCount(0);
+		await expect(currentPassword).toHaveCount(0);
 
 		await email.fill("not-an-email");
 		await page.getByRole("button", { name: "Save" }).click();

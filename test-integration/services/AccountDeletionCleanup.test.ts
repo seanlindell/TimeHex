@@ -79,7 +79,7 @@ describe("the account state the session gate reads", () => {
 		const user = await createUser();
 		const userService = resolve("userService");
 
-		expect(await userService.getAccountAccess(user.id)).toEqual({ Exists: true, SuspendedUntil: null });
+		expect(await userService.getAccountAccess(user.id)).toEqual({ Exists: true, SuspendedUntil: null, SessionVersion: 0 });
 
 		await userService.deleteAccount(user.id);
 
