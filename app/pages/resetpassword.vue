@@ -12,7 +12,7 @@
 					<h2 class="text-4xl font-bold">Reset Password</h2>
 				</div>
 				<form method="post" class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
-					<UFormField label="New Password" name="password">
+					<UFormField label="New Password" name="password" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
 						<UInput v-model="password" class="w-full" type="password" autocomplete="new-password" />
 					</UFormField>
 					<UFormField label="Retype Password" name="retypePassword">
@@ -33,6 +33,7 @@
 
 <script setup lang="ts">
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import { PASSWORD_MIN_LENGTH, passwordError } from "~~/shared/utils/password";
 
 definePageMeta({
 	layout: "auth"
@@ -60,8 +61,17 @@ onMounted(async () => {
 });
 
 const { run } = useApi();
+const { clear: clearSession } = useUserSession();
 
 async function onSubmit() {
+	// The same rule the server applies, so a refusal shows before the round trip.
+	const localError = passwordError(password.value)
+		?? (password.value !== retypePassword.value ? "Passwords do not match" : null);
+	if (localError !== null) {
+		resetError.value = localError;
+		return;
+	}
+
 	const response = await run(
 		() => $fetch<IActionResult<null>>("/api/email/completeResetPassword", {
 			method: "POST",
@@ -81,7 +91,11 @@ async function onSubmit() {
 		resetError.value = response.Message ?? "A reset password error occurred";
 	}
 	else {
-		navigateTo("/dashboard");
+		// The reset ended every session on the account (#287), this browser's
+		// included if it had one, so clear what the client still holds and
+		// sign in with the new password.
+		await clearSession();
+		await navigateTo("/login?notice=password_reset");
 	}
 }
 

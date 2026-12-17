@@ -1,5 +1,7 @@
 import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
+import { logServerError } from "~~/shared/server/errorLog";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import type { SettingsSaveView } from "~~/shared/types/view/SettingsSaveView";
 
 export default defineEventHandler(async (event) => {
 	const { user, via, signedInAt, sessionMaxAge } = await authorizeRequestDetailed(event);
@@ -59,5 +61,27 @@ export default defineEventHandler(async (event) => {
 		);
 	}
 
-	return new ActionResult<null>(result.Success, result.Message, null);
+	if (!result.Success) {
+		return new ActionResult<null>(false, result.Message, null);
+	}
+
+	// A new address starts unverified, so send its verification link now
+	// rather than leaving the user to find "Verify Email" (#287, ACC-9). Best
+	// effort, as at signup: the change has committed, and the user can resend
+	// from settings. It spends the same per-account limit as that button, so
+	// changing the address back and forth cannot mail strangers in a loop.
+	let verificationEmailSent = false;
+	if (result.EmailChanged && result.Email != null && isEmailDeliveryConfigured()) {
+		const limit = await resolve(event, "rateLimitService").consume("verificationEmail", String(user.id), getClientIp(event));
+		if (limit.Allowed) {
+			verificationEmailSent = await resolve(event, "emailService")
+				.sendVerificationEmail(user.id, result.Email)
+				.catch((error) => {
+					logServerError("Could not send email-change verification email", error, event);
+					return false;
+				});
+		}
+	}
+
+	return new ActionResult<SettingsSaveView>(true, result.Message, { VerificationEmailSent: verificationEmailSent });
 });

@@ -63,6 +63,12 @@ export type AccountAccess =
     Exists: true;
     /** Epoch ms the active suspension ends, or null when there is none. */
     SuspendedUntil: number | null;
+    /**
+     * The account's current `session_version` (#287). A session cookie
+     * stamped with any other version was issued before a password reset or
+     * change ended it.
+     */
+    SessionVersion: number;
   };
 
 export type DeleteAccountOptions = {
@@ -84,14 +90,14 @@ export type DeleteAccountOptions = {
  * Settings.
  */
 export type GoogleLoginOutcome =
-  | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean }
+  | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean; SessionVersion: number }
   | { Status: "signups_disabled" }
   | { Status: "identity_conflict" }
   | { Status: "unverified_account" };
 
 /** The outcome of resolving a verified Apple identity to a local account. */
 export type AppleLoginOutcome =
-  | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean }
+  | { Status: "ok"; UserId: number; Username: string; Email: string; EmailVerified: boolean; SessionVersion: number }
   | { Status: "signups_disabled" }
   | { Status: "email_missing" }
   | { Status: "identity_conflict" }
@@ -117,6 +123,17 @@ export interface IUserService {
    * deleted account's other sessions apart from a live one.
    */
   getAccountAccess(userId: number): Promise<AccountAccess>;
+
+  /**
+   * Replace the account's password with `newPasswordHash`, provided the
+   * stored hash is still `currentPasswordHash` (the one the caller verified
+   * the current password against), and end every other sign-in by raising
+   * the session version. Outstanding reset links are cancelled with it. API
+   * keys are kept: the owner is signed in and sees them on the same page.
+   * Returns the new session version, for the caller to stamp into its own
+   * session, or null when the password changed in the meantime.
+   */
+  changePassword(userId: number, currentPasswordHash: string, newPasswordHash: string): Promise<number | null>;
 
 
   getLoginMethods(userId: number): Promise<LoginMethodsView>;
@@ -148,10 +165,14 @@ export interface IUserService {
   /**
    * Link a Google identity without taking it from another account or claiming
    * an identity whose verified email belongs to another account.
+   * `sessionVersion` is the version of the session asking (#287): the claim
+   * is made only while the account is still at it, so a session a password
+   * reset ends cannot re-link a provider the reset just removed.
    */
   tryLinkGoogleAccount(
     userId: number,
     identity: Pick<GoogleIdentity, "GoogleUserId" | "Email" | "EmailVerified">,
+    sessionVersion: number,
   ): Promise<ProviderLinkOutcome>;
 
   unlinkGoogleAccount(userId: number): Promise<boolean>;
@@ -162,7 +183,7 @@ export interface IUserService {
    * Link an Apple identity with the same provider-id and verified-email
    * ownership rules as Google. Linking is a no-op when already linked here.
    */
-  tryLinkAppleAccount(userId: number, identity: AppleIdentity): Promise<ProviderLinkOutcome>;
+  tryLinkAppleAccount(userId: number, identity: AppleIdentity, sessionVersion: number): Promise<ProviderLinkOutcome>;
 
   /**
    * Resolve a verified Google identity to a login or newly-created account.

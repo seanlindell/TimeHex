@@ -7,8 +7,9 @@ import { assertAccountActive } from "~/utils/authorizeRequest";
 // Session-only, so like `auth/applelink` and `user/newApiKey` it bypasses
 // `authorizeRequest` and applies the suspension gate itself.
 export default defineEventHandler(async (event) => {
-    const { user } = await requireUserSession(event);
-    await assertAccountActive(event, user.id);
+    const session = await requireUserSession(event);
+    await assertAccountActive(event, session);
+    const { user } = session;
 
     if (!isGoogleOAuthConfigured()) {
         return sendRedirect(event, "/settings?autherror=google_not_configured");

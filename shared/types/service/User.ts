@@ -20,4 +20,5 @@ export type User = {
     ComplimentarySince: number | null;
     ComplimentaryUntil: number | null;
     ComplimentaryReason: string | null;
+    SessionVersion: number;
 };

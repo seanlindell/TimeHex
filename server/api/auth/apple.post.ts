@@ -1,3 +1,4 @@
+import { CredentialSupersededError } from "~/utils/server/services/interfaces/IApiKeyService";
 import { authorizeRequestDetailed, type AuthorizedRequest } from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
@@ -29,6 +30,13 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "identityToken is required", null);
 	}
 
+	// Required (#287, SEC-4): the nonce binds the token to the sign-in that
+	// asked for it, so a captured token cannot be replayed. The iOS app has
+	// always sent one.
+	if (typeof nonce !== "string" || nonce.length === 0) {
+		return new ActionResult<null>(false, "nonce is required", null);
+	}
+
 	// No CAPTCHA here (native clients can't render Turnstile); bound the JWKS
 	// and DB work per source IP instead. Consumed before verification so
 	// invalid tokens count too.
@@ -46,7 +54,7 @@ export default defineEventHandler(async (event) => {
 	const appleAuthService = resolve(event, "appleAuthService");
 	const identity = await appleAuthService.verifyIdentityToken(
 		String(identityToken),
-		nonce ? String(nonce) : undefined,
+		nonce,
 	);
 
 	if (identity == null) {
@@ -89,7 +97,7 @@ export default defineEventHandler(async (event) => {
 
 	if (authorized) {
 		// Link the Apple account to the user signed in in this browser.
-		const linkOutcome = await userService.tryLinkAppleAccount(authorized.user.id, identity);
+		const linkOutcome = await userService.tryLinkAppleAccount(authorized.user.id, identity, authorized.sessionVersion ?? 0);
 
 		if (linkOutcome === "conflict") {
 			return new ActionResult<null>(
@@ -137,11 +145,20 @@ export default defineEventHandler(async (event) => {
 
 	if (deviceName) {
 		const apiKeyService = resolve(event, "apiKeyService");
-		const newKey = await apiKeyService.createApiKey(
-			loginOutcome.UserId,
-			String(deviceName).trim(),
-			"edit",
-		);
+		let newKey;
+		try {
+			newKey = await apiKeyService.createApiKey(
+				loginOutcome.UserId,
+				String(deviceName).trim(),
+				"edit",
+				loginOutcome.SessionVersion,
+			);
+		} catch (error) {
+			if (error instanceof CredentialSupersededError) {
+				return new ActionResult<null>(false, "Your sign-ins were just ended by a password reset or change. Sign in again.", null);
+			}
+			throw error;
+		}
 
 		if (newKey == null) {
 			return new ActionResult<null>(
@@ -174,6 +191,8 @@ export default defineEventHandler(async (event) => {
 			loggedInAt: new Date(),
 			// Only sign-in writes this (`authorizeRequestDetailed`); nothing else may refresh it.
 			signedInAt: Date.now(),
+			// The account's session version now; a password reset or change raises it and ends this session (#287).
+			sessionVersion: loginOutcome.SessionVersion,
 			// The lifetime below, so a later rewrite of the cookie can keep it.
 			sessionMaxAge: 60 * 60 * 24 * 100,
 			loggedIn: true,

@@ -115,7 +115,7 @@ export interface IUserRepository {
      * Null when there is no such user; `suspended_until` null when the user
      * isn't suspended.
      */
-    getAccountStateByUserId(userId: number): Promise<{ suspended_until: number | null } | null>;
+    getAccountStateByUserId(userId: number): Promise<{ suspended_until: number | null; session_version: number } | null>;
 
     /** Other accounts matching canonicalized email, ordered by `id ASC`. */
     getOtherUserByEmail(email: string, excludeUserId: number): Promise<User[]>;
@@ -144,14 +144,17 @@ export interface IUserRepository {
      * Sets `google_id` on the user only while it is still empty. With
      * `verifiedEmail`, also only while the account still has that address and
      * it is verified: the implicit email link at sign-in checks both before
-     * the claim, and they can change in between.
+     * the claim, and they can change in between. With `sessionVersion`, also
+     * only while the account is still at that session version (#287): a link
+     * asked for by a session a password reset is ending waits for the reset's
+     * row lock and then claims nothing, so it cannot undo the reset's unlink.
      */
-    tryClaimGoogleId(userId: number, googleId: string, verifiedEmail?: string): Promise<boolean>;
+    tryClaimGoogleId(userId: number, googleId: string, verifiedEmail?: string, sessionVersion?: number): Promise<boolean>;
 
     updateUserAppleId(userId: number, appleId: string | null): Promise<boolean>;
 
-    /** The Apple twin of `tryClaimGoogleId`, with the same `verifiedEmail` rule. */
-    tryClaimAppleId(userId: number, appleId: string, verifiedEmail?: string): Promise<boolean>;
+    /** The Apple twin of `tryClaimGoogleId`, with the same `verifiedEmail` and `sessionVersion` rules. */
+    tryClaimAppleId(userId: number, appleId: string, verifiedEmail?: string, sessionVersion?: number): Promise<boolean>;
 
     /**
      * Mark the account's email verified, but only while it is still `email`
@@ -163,7 +166,25 @@ export interface IUserRepository {
      */
     verifyEmailIfCurrent(userId: number, email: string): Promise<boolean>;
 
-    updatePassword(userId: number, password: string): Promise<boolean>;
+    /**
+     * A completed password reset (#287): store the new hash, mark the address
+     * verified (the reset link proved the mailbox, as a verification link
+     * would) and raise `session_version`, which ends every session signed in
+     * before it. When the address was not verified until now, it also unlinks
+     * Google and Apple: a squatter who created the account could have linked
+     * their own. Returns the new session version, or null when the account
+     * no longer exists.
+     */
+    resetPassword(userId: number, password: string): Promise<number | null>;
+
+    /**
+     * An in-app password change (#287): store the new hash and raise
+     * `session_version`, but only while the stored hash is still
+     * `currentPassword`, the one the caller verified. One conditional UPDATE,
+     * so a reset or another change committed in between makes it match no
+     * row. Returns the new session version, or null when nothing was updated.
+     */
+    changePassword(userId: number, currentPassword: string, newPassword: string): Promise<number | null>;
 
     deleteUserById(userId: number): Promise<boolean>;
 

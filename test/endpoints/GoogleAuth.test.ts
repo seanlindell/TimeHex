@@ -85,7 +85,7 @@ describe("Google OAuth endpoint", () => {
 			Email: "provider@example.com",
 			EmailVerified: true,
 			Username: "Provider User",
-		});
+		}, 0);
 		expect(replaceUserSession).not.toHaveBeenCalled();
 		expect(redirect).toBe("/settings");
 	});

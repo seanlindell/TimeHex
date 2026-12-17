@@ -72,12 +72,13 @@ export default defineEventHandler(async (event) => {
 
     const passwordResetService = resolve(event, "passwordResetService");
 
-    // Send the reset email when the account exists and is verified, but ignore
+    // Send the reset email when the account exists (verified or not, #287),
+    // but ignore
     // the result: the response must not reveal whether that was the case. The
     // success UX (a generic confirmation) is handled by the /forgotpasswordsent
     // page the client navigates to, so no user-facing copy is needed here.
-    // Not awaited: the mail provider's round trip happens only for a real,
-    // verified account, so waiting for it would tell the two apart by
+    // Not awaited: the mail provider's round trip happens only for a real
+    // account, so waiting for it would tell the two apart by
     // response time (#286, SEC-8). The service logs its own failures.
     void passwordResetService.sendPasswordResetEmail(normalizedEmail).catch((error: unknown) => {
         logServerError("forgotPassword: sending the reset email failed", error, event);

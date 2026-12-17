@@ -22,7 +22,17 @@ export interface IApiKeyRepository {
     /** Resolves an API key (by its SHA-256 hash) to its owning user and the key's permission, or null if not found. */
     getApiKeyAuthByKeyHash(keyHash: string): Promise<ApiKeyAuth | null>;
 
-    createApiKey(apiKey: Omit<ApiKey, "id">): Promise<number>;
+    /**
+     * Insert the key only while the owning account is still at
+     * `sessionVersion`, the version the caller's credential was proved under
+     * (#287). One INSERT … SELECT that takes a share lock on the account row:
+     * a password reset in progress holds that row's update lock until it
+     * commits, so the insert waits, re-reads the raised version and inserts
+     * nothing; a reset that starts after the insert waits for it, and its key
+     * deletion then sees the new key. Returns the new id, or null when the
+     * account is gone or its version has moved on.
+     */
+    createApiKey(apiKey: Omit<ApiKey, "id">, sessionVersion: number): Promise<number | null>;
 
     deleteApiKey(apiKeyId: number, userId: number): Promise<boolean>;
 

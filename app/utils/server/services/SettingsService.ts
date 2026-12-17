@@ -308,6 +308,7 @@ export class SettingsService implements ISettingsService {
             MarkEmailVerified: emailChanging ? false : locked.email_verified,
             Username: fields.username ?? locked.username,
             Email: fields.email ?? locked.email,
+            EmailChanged: emailChanging,
         };
     }
 

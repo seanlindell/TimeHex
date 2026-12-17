@@ -139,7 +139,7 @@ describe("POST /api/email/startResetPassword reads the account, not the session 
 		sendPasswordResetEmailForUser = vi.fn().mockResolvedValue(true);
 		getUserById = vi.fn().mockResolvedValue({ Id: 7, Email: "new@example.com", EmailVerified: true });
 		services = {
-			userService: { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null }), getUserById },
+			userService: { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null, SessionVersion: 0 }), getUserById },
 			rateLimitService: { consume: vi.fn().mockResolvedValue(allow) },
 			passwordResetService: { sendPasswordResetEmailForUser },
 		};
@@ -162,14 +162,16 @@ describe("POST /api/email/startResetPassword reads the account, not the session 
 		expect(sendPasswordResetEmailForUser).toHaveBeenCalledWith(7);
 	});
 
-	it("refuses when the account's current address is not verified, whatever the cookie says", async () => {
+	// #287, ACC-5: the link goes to the stored address, and following it
+	// verifies that address, so an unverified account may reset too.
+	it("sends the reset to an account whose address is not verified", async () => {
 		requireUserSession.mockResolvedValue({ user: { id: 7, username: "sean", email: "old@example.com", emailVerified: true } });
 		getUserById.mockResolvedValue({ Id: 7, Email: "new@example.com", EmailVerified: false });
 
 		const result = await startResetPassword(eventWith(services));
 
-		expect(result.Success).toBe(false);
-		expect(sendPasswordResetEmailForUser).not.toHaveBeenCalled();
+		expect(result.Success).toBe(true);
+		expect(sendPasswordResetEmailForUser).toHaveBeenCalledWith(7);
 	});
 });
 
@@ -183,7 +185,7 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 		requireUserSession.mockRejectedValue(notSignedIn());
 		tryLinkAppleAccount = vi.fn().mockResolvedValue("linked");
 		findOrCreateAppleUser = vi.fn().mockResolvedValue({
-			Status: "ok", UserId: 9, Username: "apple-user", Email: "a@privaterelay.appleid.com", EmailVerified: true,
+			Status: "ok", UserId: 9, Username: "apple-user", Email: "a@privaterelay.appleid.com", EmailVerified: true, SessionVersion: 2,
 		});
 		createApiKey = vi.fn().mockResolvedValue({ Id: 1, Key: "device-key" });
 		services = {
@@ -194,7 +196,7 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 				}),
 				createApiKey,
 			},
-			userService: { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null }), tryLinkAppleAccount, findOrCreateAppleUser },
+			userService: { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null, SessionVersion: 0 }), tryLinkAppleAccount, findOrCreateAppleUser },
 			appleAuthService: {
 				verifyIdentityToken: vi.fn().mockResolvedValue({
 					AppleUserId: "someone-elses-apple-id", Email: "x@privaterelay.appleid.com", EmailVerified: true, IsPrivateEmail: true,
@@ -228,7 +230,7 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 
 	it("propagates suspension 403 for a suspended browser session instead of falling through to sign-in", async () => {
 		requireUserSession.mockResolvedValue({ user: { id: 7, username: "sean", email: "s@example.com", emailVerified: true } });
-		(services.userService as { getAccountAccess: ReturnType<typeof vi.fn> }).getAccountAccess.mockResolvedValue({ Exists: true, SuspendedUntil: Date.now() + 60_000 });
+		(services.userService as { getAccountAccess: ReturnType<typeof vi.fn> }).getAccountAccess.mockResolvedValue({ Exists: true, SuspendedUntil: Date.now() + 60_000, SessionVersion: 0 });
 
 		const error = await appleHandler(eventWith(services)).catch((err: unknown) => err);
 
@@ -242,7 +244,8 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 		const result = await appleHandler(eventWith(services));
 
 		expect(tryLinkAppleAccount).not.toHaveBeenCalled();
-		expect(createApiKey).toHaveBeenCalledWith(9, "iPhone", "edit");
+		// Under the version read with the identity (#287).
+		expect(createApiKey).toHaveBeenCalledWith(9, "iPhone", "edit", 2);
 		expect(result.Success).toBe(true);
 	});
 
@@ -251,7 +254,7 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 
 		const result = await appleHandler(eventWith(services));
 
-		expect(tryLinkAppleAccount).toHaveBeenCalledWith(7, expect.objectContaining({ AppleUserId: "someone-elses-apple-id" }));
+		expect(tryLinkAppleAccount).toHaveBeenCalledWith(7, expect.objectContaining({ AppleUserId: "someone-elses-apple-id" }), 0);
 		expect(result.Success).toBe(true);
 	});
 });
@@ -268,7 +271,7 @@ describe("the web Apple sign-in and link flow (SEC2-1)", () => {
 	} = {}) {
 		const userService = {
 			getActiveSuspension: vi.fn().mockResolvedValue(overrides.suspendedUntil ?? null),
-			getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: overrides.suspendedUntil ?? null }),
+			getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: overrides.suspendedUntil ?? null, SessionVersion: 0 }),
 			tryLinkAppleAccount: vi.fn().mockResolvedValue("linked"),
 			findOrCreateAppleUser: vi.fn().mockResolvedValue({
 				Status: "ok", UserId: 9, Username: "apple-user", Email: "a@example.com", EmailVerified: true,
@@ -589,7 +592,7 @@ describe("the web Apple sign-in and link flow (SEC2-1)", () => {
 		getQuery.mockReturnValue({ state: "state-B" });
 		const resB = await appleLinkFinish(eventWith({ userService, appleAuthService: realAppleAuthService }, {}, "GET"));
 		expect(resB).toBe("/settings");
-		expect(userService.tryLinkAppleAccount).toHaveBeenCalledWith(7, identityB);
+		expect(userService.tryLinkAppleAccount).toHaveBeenCalledWith(7, identityB, 0);
 		expect(cookieJar.has("apple_link_pending")).toBe(false);
 	});
 
@@ -655,7 +658,7 @@ describe("the web Apple sign-in and link flow (SEC2-1)", () => {
 
 		const location = await appleLinkFinish(event);
 
-		expect(userService.tryLinkAppleAccount).toHaveBeenCalledWith(7, identity);
+		expect(userService.tryLinkAppleAccount).toHaveBeenCalledWith(7, identity, 0);
 		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link_pending", expect.objectContaining({ path: "/api/auth/applelinkfinish" }));
 		expect(location).toBe("/settings");
 	});
@@ -716,7 +719,7 @@ describe("POST /api/user/deleteAccount re-checks OAuth deletion proof inside the
 		const deleteAccount = vi.fn().mockRejectedValue(new InvalidAccountDeletionTokenError());
 		const services = {
 			userService: {
-				getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null }),
+				getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null, SessionVersion: 0 }),
 				getUserById: vi.fn().mockResolvedValue({ Id: 7, Password: null }),
 				deleteAccount,
 			},

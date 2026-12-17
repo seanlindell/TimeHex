@@ -23,9 +23,8 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<string>(false, "Account not found", "Something went wrong sending the email. Please try again.");
     }
 
-    if (!account.EmailVerified) {
-        return new ActionResult<string>(false, "Email not verified", "Your email address is not verified.");
-    }
+    // An unverified address is sent a link too (#287): the link goes to the
+    // stored address, and following it verifies that address.
 
     const rateLimitService = resolve(event, "rateLimitService");
     const limit = await rateLimitService.consume("passwordResetEmail", String(user.id), getClientIp(event));

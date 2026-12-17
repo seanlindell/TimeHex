@@ -533,6 +533,15 @@ Key domain concepts:
 
 Dual auth: session-based (nuxt-auth-utils) for the browser app, API-key-based for programmatic access. Google OAuth is also supported. Email verification and password reset use token tables. Account/auth DB logic lives in `UserService`; email-token flows in `EmailService`; the session/turnstile/OAuth handling itself stays in the endpoints (see the endpoint conventions above).
 
+The account security policy (#287):
+- **Ending sessions.** A session cookie is sealed, not stored, so it can't be deleted from the server. Instead, `users.session_version` is stamped into the cookie (`sessionVersion`) by every sign-in handler. `assertAccountActive` and the `fetch` session hook (`server/plugins/03.sessionStanding.ts`) refuse a cookie carrying any other version, with a 401 and `data.code: "session_revoked"`.
+- **A completed password reset** raises the version, deletes every API key and marks the address verified (the link proved the mailbox).
+- **An in-app password change** (`POST /api/user/changePassword`) is session-only and takes the current password. It raises the version, stamps the new version into its own cookie, cancels outstanding reset links and keeps API keys.
+- **Who can reset.** Unverified accounts may reset, so an address squatted at signup can be taken back.
+- **The password rule.** `shared/utils/password.ts` (8–1,024 characters) applies to signup, reset and change, never to sign-in.
+- **Native clients.** `POST /api/auth/apple` requires a `nonce`. It never links a provider for an API key; native clients only sign in.
+- **A new sign-in handler** must stamp `sessionVersion` from the same account read that proved the credential.
+
 ### Pull request review gate
 
 Before handing a pull request to the user for review, get an independent review of the complete PR diff **from a model built by the other vendor**, and keep reviewing until a pass comes back clean. A model reviewing its own work shares the blind spots that produced it, so the reviewer always comes from across the aisle — and on this repository one pass has rarely been enough (three to seven passes is normal; each fix tends to open the next question).

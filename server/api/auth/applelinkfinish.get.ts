@@ -1,3 +1,4 @@
+import { getSessionStanding, sessionVersionOf } from "~/utils/authorizeRequest";
 import {
 	APPLE_LINK_PENDING_COOKIE,
 	APPLE_LINK_PENDING_COOKIE_OPTIONS,
@@ -49,12 +50,20 @@ export default defineEventHandler(async (event) => {
 		return sendRedirect(event, `/settings?autherror=${EXPIRED_ERROR_CODE}`);
 	}
 
-	const userService = resolve(event, "userService");
-	if (await userService.getActiveSuspension(pending.UserId) !== null) {
+	// The session must still be one the account accepts (not ended by a
+	// password reset or change, #287) and the account not suspended.
+	const standing = await getSessionStanding(event, session);
+	if (!standing.Current) {
+		await clearUserSession(event);
+		return sendRedirect(event, `/login?error=${EXPIRED_ERROR_CODE}`);
+	}
+	if (standing.SuspendedUntil !== null) {
 		return sendRedirect(event, "/settings?autherror=account_suspended");
 	}
 
-	const linkOutcome = await userService.tryLinkAppleAccount(pending.UserId, pending.Identity);
+	const userService = resolve(event, "userService");
+
+	const linkOutcome = await userService.tryLinkAppleAccount(pending.UserId, pending.Identity, sessionVersionOf(session));
 	if (linkOutcome === "conflict") {
 		return sendRedirect(event, "/settings?autherror=link_conflict");
 	}

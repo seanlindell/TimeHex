@@ -78,7 +78,7 @@ const appleAuthService = { createLinkToken: vi.fn(), createFlowToken: vi.fn() };
 const apiKeyService = { createApiKey: vi.fn() };
 
 function eventFor(suspendedUntil: number | null) {
-	const userService = { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: suspendedUntil }) };
+	const userService = { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: suspendedUntil, SessionVersion: 0 }) };
 	const services: Record<string, unknown> = { userService, appleAuthService, apiKeyService };
 
 	return { context: { container: { resolve: (name: string) => services[name] } } };
@@ -193,7 +193,7 @@ describe("the suspension gate on session-only endpoints", () => {
 
 	it("lets an unsuspended user through all three", async () => {
 		expect(await newApiKeyHandler(eventFor(null))).toMatchObject({ Success: true });
-		expect(apiKeyService.createApiKey).toHaveBeenCalledWith(7, "laptop", "edit");
+		expect(apiKeyService.createApiKey).toHaveBeenCalledWith(7, "laptop", "edit", 0);
 
 		const appleRedirect = await appleLinkHandler(eventFor(null));
 		expect(appleRedirect).toContain("https://appleid.apple.com/auth/authorize");

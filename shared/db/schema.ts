@@ -118,6 +118,14 @@ export const users = pgTable("users", {
 	complimentary_until: bigint({ mode: "number" }),
 	// Why the comp was granted — an operator's note, never shown to clients.
 	complimentary_reason: varchar({ length: 255 }),
+	// Raised whenever the account's other sign-ins must end (#287): a
+	// completed password reset ends every session, a password change every
+	// session but the one that made it. A session cookie is sealed, not
+	// stored, so it cannot be deleted from here; instead each sign-in stamps
+	// the version it was issued under into the cookie, and `assertAccountActive`
+	// refuses a cookie whose version is not the current one. A cookie from
+	// before this column reads as 0, so it keeps working until the first raise.
+	session_version: integer().notNull().default(0),
 }, (table) => [
 	// The webhook looks an account up by the subscription it names, and a
 	// subscription belongs to one account only.

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { PasswordResetService } from "~~/app/utils/server/services/PasswordResetService";
-import { mockPasswordResetTokenRepository, mockTransactionManager, mockUserRepository } from "../helpers/mocks";
+import { mockApiKeyRepository, mockPasswordResetTokenRepository, mockTransactionManager, mockUserRepository } from "../helpers/mocks";
+import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfaces/IApiKeyRepository";
 import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
@@ -18,6 +19,7 @@ vi.mock("resend", () => ({
 describe("PasswordResetService", () => {
 	let tokenRepository: IPasswordResetTokenRepository;
 	let userRepository: IUserRepository;
+	let apiKeyRepository: IApiKeyRepository;
 	let transactionManager: ITransactionManager;
 	let service: PasswordResetService;
 
@@ -35,8 +37,9 @@ describe("PasswordResetService", () => {
 		sendMock.mockResolvedValue({ error: null });
 		tokenRepository = mockPasswordResetTokenRepository();
 		userRepository = mockUserRepository();
+		apiKeyRepository = mockApiKeyRepository();
 		transactionManager = mockTransactionManager();
-		service = new PasswordResetService({ passwordResetTokenRepository: tokenRepository, userRepository, transactionManager });
+		service = new PasswordResetService({ passwordResetTokenRepository: tokenRepository, userRepository, apiKeyRepository, transactionManager });
 	});
 
 	afterEach(() => {
@@ -72,11 +75,15 @@ describe("PasswordResetService", () => {
 			expect(sendMock).not.toHaveBeenCalled();
 		});
 
-		it("returns false when the user's email is not verified", async () => {
+		// #287, ACC-5: the link proves the mailbox, so an account whose
+		// address was never verified can recover its password too.
+		it("sends the reset to an account whose email is not verified", async () => {
 			vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser({ email_verified: false }));
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email_verified: false }));
 
-			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(false);
-			expect(sendMock).not.toHaveBeenCalled();
+			expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(true);
+			expect(sendMock).toHaveBeenCalledWith(expect.objectContaining({ to: ["sean@example.com"] }));
+			expect(tokenRepository.activateByToken).toHaveBeenCalledTimes(1);
 		});
 
 		it("creates an inactive 1-hour token under the auth-token lock, sends the email, and activates it", async () => {
@@ -192,13 +199,16 @@ describe("PasswordResetService", () => {
 			expect(sendMock).toHaveBeenCalledWith(expect.objectContaining({ to: ["sean@example.com"] }));
 		});
 
-		it("returns false when the account does not exist or is not verified", async () => {
+		it("returns false when the account does not exist", async () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
 			expect(await service.sendPasswordResetEmailForUser(9)).toBe(false);
-
-			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ id: 9, email_verified: false }));
-			expect(await service.sendPasswordResetEmailForUser(9)).toBe(false);
 			expect(tokenRepository.createToken).not.toHaveBeenCalled();
+		});
+
+		it("sends to an account whose email is not verified (#287)", async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ id: 9, email_verified: false }));
+			expect(await service.sendPasswordResetEmailForUser(9)).toBe(true);
+			expect(tokenRepository.createToken).toHaveBeenCalledWith(expect.objectContaining({ user_id: 9 }));
 		});
 	});
 
@@ -209,7 +219,8 @@ describe("PasswordResetService", () => {
 			const result = await service.completePasswordReset("abc", "newhash");
 
 			expect(result.Success).toBe(false);
-			expect(userRepository.updatePassword).not.toHaveBeenCalled();
+			expect(userRepository.resetPassword).not.toHaveBeenCalled();
+			expect(apiKeyRepository.deleteApiKeysByUserId).not.toHaveBeenCalled();
 		});
 
 		it("fails when the token has expired", async () => {
@@ -218,19 +229,24 @@ describe("PasswordResetService", () => {
 			const result = await service.completePasswordReset("abc", "newhash");
 
 			expect(result).toEqual({ Success: false, Message: "Token expired" });
-			expect(userRepository.updatePassword).not.toHaveBeenCalled();
+			expect(userRepository.resetPassword).not.toHaveBeenCalled();
+			expect(apiKeyRepository.deleteApiKeysByUserId).not.toHaveBeenCalled();
 		});
 
-		it("consumes the token, voids the account's other links and updates the password in one transaction", async () => {
+		it("consumes the token, voids the account's other links, resets the password and revokes every key in one transaction", async () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
 			vi.mocked(tokenRepository.consumeTokenForUser).mockResolvedValue(true);
+			vi.mocked(userRepository.resetPassword).mockResolvedValue(1);
 			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
 				expect(userRepository.lockUserAuthTokens).not.toHaveBeenCalled();
 				expect(tokenRepository.consumeTokenForUser).not.toHaveBeenCalled();
 				const value = await work();
 				expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(7);
 				expect(tokenRepository.consumeTokenForUser).toHaveBeenCalledWith(7, 1);
-				expect(userRepository.updatePassword).toHaveBeenCalledWith(7, "newhash");
+				// Sets the hash, verifies the address and ends every session (#287)…
+				expect(userRepository.resetPassword).toHaveBeenCalledWith(7, "newhash");
+				// …and every API key, device and integration alike.
+				expect(apiKeyRepository.deleteApiKeysByUserId).toHaveBeenCalledWith(7);
 				return value;
 			});
 
@@ -248,13 +264,15 @@ describe("PasswordResetService", () => {
 			const result = await service.completePasswordReset("abc", "newhash");
 
 			expect(result.Success).toBe(false);
-			expect(userRepository.updatePassword).not.toHaveBeenCalled();
+			expect(userRepository.resetPassword).not.toHaveBeenCalled();
+			expect(apiKeyRepository.deleteApiKeysByUserId).not.toHaveBeenCalled();
 		});
 
 		it("still reports success when the expired-link housekeeping fails after the commit", async () => {
 			vi.spyOn(console, "error").mockImplementation(() => {});
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
 			vi.mocked(tokenRepository.consumeTokenForUser).mockResolvedValue(true);
+			vi.mocked(userRepository.resetPassword).mockResolvedValue(1);
 			vi.mocked(tokenRepository.deleteExpiredOrById).mockRejectedValue(new Error("db hiccup"));
 
 			expect((await service.completePasswordReset("abc", "newhash")).Success).toBe(true);

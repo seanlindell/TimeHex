@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ApiKeyService } from "~~/app/utils/server/services/ApiKeyService";
+import { CredentialSupersededError } from "~~/app/utils/server/services/interfaces/IApiKeyService";
 import { mockApiKeyRepository } from "../helpers/mocks";
 import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfaces/IApiKeyRepository";
 
@@ -42,13 +43,13 @@ describe("ApiKeyService", () => {
 
 	describe("createApiKey", () => {
 		it("returns null and does not hit the repository when the name is empty", async () => {
-			expect(await service.createApiKey(7, "", "edit")).toBeNull();
+			expect(await service.createApiKey(7, "", "edit", 0)).toBeNull();
 			expect(apiKeyRepository.createApiKey).not.toHaveBeenCalled();
 		});
 
 		it("returns null when the permission is not a known value", async () => {
 			// @ts-expect-error testing runtime validation of an invalid permission
-			expect(await service.createApiKey(7, "Key", "admin")).toBeNull();
+			expect(await service.createApiKey(7, "Key", "admin", 0)).toBeNull();
 			expect(apiKeyRepository.createApiKey).not.toHaveBeenCalled();
 		});
 
@@ -56,7 +57,7 @@ describe("ApiKeyService", () => {
 			vi.spyOn(crypto, "randomUUID").mockReturnValue("fixed-uuid-0000-0000-0000-000000000000");
 			vi.mocked(apiKeyRepository.createApiKey).mockResolvedValue(42);
 
-			const result = await service.createApiKey(7, "Key", "edit");
+			const result = await service.createApiKey(7, "Key", "edit", 3);
 
 			// The caller gets the plaintext key exactly once...
 			expect(result).toEqual({ Id: 42, Key: "fixed-uuid-0000-0000-0000-000000000000" });
@@ -70,7 +71,15 @@ describe("ApiKeyService", () => {
 				name: "Key",
 				permission: "edit",
 				created_at: Date.now(),
-			});
+			}, 3);
+		});
+
+		// #287: a key is made only under the session version the caller's
+		// credential was proved under.
+		it("throws CredentialSupersededError when the account's version has moved on", async () => {
+			vi.mocked(apiKeyRepository.createApiKey).mockResolvedValue(null);
+
+			await expect(service.createApiKey(7, "Key", "edit", 0)).rejects.toBeInstanceOf(CredentialSupersededError);
 		});
 	});
 

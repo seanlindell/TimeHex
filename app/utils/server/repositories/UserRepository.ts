@@ -25,6 +25,16 @@ function normalizedEmailMatch(email: string) {
 }
 
 /**
+ * Extra condition for a provider claim a signed-in session asked for: the
+ * account must still be at the session version that session was stamped with
+ * (#287). Under READ COMMITTED an UPDATE that waited on a password reset's
+ * row lock re-checks this against the reset's row, so it claims nothing.
+ */
+function stillAtVersion(sessionVersion: number | undefined) {
+    return sessionVersion === undefined ? [] : [eq(users.session_version, sessionVersion)];
+}
+
+/**
  * Extra conditions for a provider claim made because of an email match: the
  * account must still hold that address, verified, when the row is written.
  */
@@ -163,9 +173,9 @@ export class UserRepository implements IUserRepository {
         return result.length > 0 ? result[0]! : null;
     }
 
-    async getAccountStateByUserId(userId: number): Promise<{ suspended_until: number | null } | null> {
+    async getAccountStateByUserId(userId: number): Promise<{ suspended_until: number | null; session_version: number } | null> {
         const result = await getDb()
-            .select({ suspended_until: users.suspended_until })
+            .select({ suspended_until: users.suspended_until, session_version: users.session_version })
             .from(users)
             .where(eq(users.id, userId));
 
@@ -215,12 +225,12 @@ export class UserRepository implements IUserRepository {
         return updated.length > 0;
     }
 
-    async tryClaimGoogleId(userId: number, googleId: string, verifiedEmail?: string): Promise<boolean> {
+    async tryClaimGoogleId(userId: number, googleId: string, verifiedEmail?: string, sessionVersion?: number): Promise<boolean> {
         try {
             const updated = await getDb()
                 .update(users)
                 .set({ google_id: googleId })
-                .where(and(eq(users.id, userId), isNull(users.google_id), ...stillVerifiedAs(verifiedEmail)))
+                .where(and(eq(users.id, userId), isNull(users.google_id), ...stillVerifiedAs(verifiedEmail), ...stillAtVersion(sessionVersion)))
                 .returning({ id: users.id });
 
             return updated.length > 0;
@@ -246,12 +256,12 @@ export class UserRepository implements IUserRepository {
         return updated.length > 0;
     }
 
-    async tryClaimAppleId(userId: number, appleId: string, verifiedEmail?: string): Promise<boolean> {
+    async tryClaimAppleId(userId: number, appleId: string, verifiedEmail?: string, sessionVersion?: number): Promise<boolean> {
         try {
             const updated = await getDb()
                 .update(users)
                 .set({ apple_id: appleId })
-                .where(and(eq(users.id, userId), isNull(users.apple_id), ...stillVerifiedAs(verifiedEmail)))
+                .where(and(eq(users.id, userId), isNull(users.apple_id), ...stillVerifiedAs(verifiedEmail), ...stillAtVersion(sessionVersion)))
                 .returning({ id: users.id });
 
             return updated.length > 0;
@@ -278,13 +288,38 @@ export class UserRepository implements IUserRepository {
         return updated.length > 0;
     }
 
-    async updatePassword(userId: number, password: string): Promise<boolean> {
-        await getDb()
+    async resetPassword(userId: number, password: string): Promise<number | null> {
+        const result = await getDb()
             .update(users)
-            .set({ password: password })
-            .where(eq(users.id, userId));
+            .set({
+                password: password,
+                email_verified: true,
+                session_version: sql`${users.session_version} + 1`,
+                // A reset that verifies the address takes the account back
+                // from whoever created it with someone else's address, so it
+                // also drops the Google or Apple sign-in they may have linked.
+                // An owner whose address was already verified keeps theirs.
+                // (SET expressions read the row as it was before the update.)
+                google_id: sql`CASE WHEN ${users.email_verified} THEN ${users.google_id} ELSE NULL END`,
+                apple_id: sql`CASE WHEN ${users.email_verified} THEN ${users.apple_id} ELSE NULL END`,
+            })
+            .where(eq(users.id, userId))
+            .returning({ session_version: users.session_version });
 
-        return true;
+        return result[0]?.session_version ?? null;
+    }
+
+    async changePassword(userId: number, currentPassword: string, newPassword: string): Promise<number | null> {
+        const result = await getDb()
+            .update(users)
+            .set({
+                password: newPassword,
+                session_version: sql`${users.session_version} + 1`,
+            })
+            .where(and(eq(users.id, userId), eq(users.password, currentPassword)))
+            .returning({ session_version: users.session_version });
+
+        return result[0]?.session_version ?? null;
     }
 
     async deleteUserById(userId: number): Promise<boolean> {

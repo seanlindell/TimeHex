@@ -18,7 +18,7 @@
 					<UFormField label="Email" name="email">
 						<UInput v-model="email" class="w-full" type="email" autocomplete="email" />
 					</UFormField>
-					<UFormField label="Password" name="password">
+					<UFormField label="Password" name="password" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
 						<UInput v-model="password" class="w-full" type="password" autocomplete="new-password" />
 					</UFormField>
 					<UFormField label="Retype Password" name="retypePassword">
@@ -50,6 +50,7 @@
 
 <script setup lang="ts">
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
+import { PASSWORD_MIN_LENGTH, passwordError } from "~~/shared/utils/password";
 
 definePageMeta({
 	middleware: "block-guest-route",
@@ -73,6 +74,14 @@ const { run } = useApi();
 const { fetch: refreshSession } = useUserSession();
 
 async function onSubmit() {
+	// The same rule the server applies, so a refusal shows before the round trip.
+	const localError = passwordError(password.value)
+		?? (password.value !== retypePassword.value ? "Passwords do not match" : null);
+	if (localError !== null) {
+		signupError.value = localError;
+		return;
+	}
+
 	const response = await run(
 		() => $fetch<IActionResult<null>>("/api/auth/signup", {
 			method: "POST",

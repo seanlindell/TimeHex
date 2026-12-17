@@ -19,6 +19,7 @@ export type RateLimitAction =
   | "dataExport"
   | "emailChangePassword"
   | "accountDeletionProof"
+  | "passwordChange"
   | "dataImport";
 
 /** The outcome of attempting to consume a point against a rate limit. */

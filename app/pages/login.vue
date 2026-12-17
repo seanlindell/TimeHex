@@ -19,6 +19,9 @@
 						<UInput v-model="password" class="block w-full" type="password" autocomplete="current-password" />
 					</UFormField>
 					<UCheckbox v-model="rememberMe" class="self-center" label="Remember me" />
+					<div v-if="notice !== null" class="my-4" role="status">
+						<UAlert title="Password Reset" icon="i-lucide-circle-check" :description="notice" color="primary" variant="subtle" />
+					</div>
 					<div v-if="signInError !== null" class="my-4" role="alert">
 						<UAlert title="Login Error" icon="i-lucide-triangle-alert" :description="signInError ?? ''" color="error" variant="subtle" />
 					</div>
@@ -62,6 +65,10 @@ const password = ref("");
 const rememberMe = ref(false);
 
 const signInError = ref<string | null>(resolveLoginError(query.error));
+// After a completed reset, which signs every browser out (#287).
+const notice = query.notice === "password_reset"
+	? "Your password has been reset and every device signed out. Sign in with the new password."
+	: null;
 
 const { run } = useApi();
 const { fetch: refreshSession } = useUserSession();

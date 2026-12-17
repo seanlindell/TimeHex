@@ -91,8 +91,14 @@ describe("RateLimitService", () => {
 		expect(console.error).toHaveBeenCalledTimes(1);
 	});
 
+	it("fails closed for the password-change check when the store errors (#287)", async () => {
+		consumeMock.mockRejectedValue(new Error("db down"));
+
+		expect(await service.consume("passwordChange", "7")).toEqual({ Allowed: false, RetryAfterSeconds: 60 });
+	});
+
 	it("configures one limiter per action, all sharing the rate_limits table", () => {
-		expect(constructed).toHaveLength(20);
+		expect(constructed).toHaveLength(21);
 		for (const opts of constructed) {
 			expect(opts.tableName).toBe("rate_limits");
 			expect(opts.tableCreated).toBe(true);
@@ -117,6 +123,7 @@ describe("RateLimitService", () => {
 			"li_eip",
 			"li_email",
 			"li_ip",
+			"pwc",
 			"reset",
 			"su_ip",
 			"verify",
@@ -372,6 +379,7 @@ describe("RateLimitService", () => {
 				`fp_email:${sha256Hex("sean@example.com")}`,
 				"import:7",
 				`li_email:${sha256Hex("sean@example.com")}`,
+				"pwc:7",
 				"reset:7",
 				"verify:7",
 			]);
@@ -401,7 +409,7 @@ describe("RateLimitService", () => {
 
 			await expect(service.clearAccountLimits(7, "s@example.com")).resolves.toBeUndefined();
 			expect(console.error).toHaveBeenCalledTimes(1);
-			expect(deleteMock).toHaveBeenCalledTimes(10);
+			expect(deleteMock).toHaveBeenCalledTimes(11);
 		});
 	});
 

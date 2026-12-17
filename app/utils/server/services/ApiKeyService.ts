@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ApiKeyView } from "~~/shared/types/view/ApiKeyView";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
-import type { IApiKeyService } from "./interfaces/IApiKeyService";
+import { CredentialSupersededError, type IApiKeyService } from "./interfaces/IApiKeyService";
 import type { IApiKeyRepository, ApiKeyAuth } from "../repositories/interfaces/IApiKeyRepository";
 
 interface ApiKeyServiceDependencies {
@@ -27,7 +27,7 @@ export class ApiKeyService implements IApiKeyService {
         }));
     }
 
-    async createApiKey(userId: number, name: string, permission: "read_only" | "edit"): Promise<NewApiKeyView | null> {
+    async createApiKey(userId: number, name: string, permission: "read_only" | "edit", sessionVersion: number): Promise<NewApiKeyView | null> {
         if (!name || !permission || !["read_only", "edit"].includes(permission)) {
             return null;
         }
@@ -42,7 +42,8 @@ export class ApiKeyService implements IApiKeyService {
             name: name,
             permission: permission,
             created_at: Date.now(),
-        });
+        }, sessionVersion);
+        if (id == null) throw new CredentialSupersededError();
 
         return { Id: id, Key: newKey };
     }

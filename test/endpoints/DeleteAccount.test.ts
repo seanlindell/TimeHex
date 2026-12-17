@@ -39,7 +39,7 @@ const refuse = { Allowed: false, RetryAfterSeconds: 120 };
 function setup(account: { Password: string | null }) {
 	const services = {
 		userService: {
-			getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null }),
+			getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null, SessionVersion: 0 }),
 			getUserById: vi.fn().mockResolvedValue({ Id: 7, ...account }),
 			deleteAccount: vi.fn().mockResolvedValue(true),
 		},
