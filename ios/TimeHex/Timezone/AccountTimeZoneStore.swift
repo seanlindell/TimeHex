@@ -43,6 +43,7 @@ final class AccountTimeZoneStore {
     private(set) var isPromptingForMismatch = false
     private(set) var isUpdating = false
 
+    private var revision = 0
     private let defaults: UserDefaults
     private let deviceTimeZoneProvider: () -> TimeZone
 
@@ -84,6 +85,8 @@ final class AccountTimeZoneStore {
     /// transient network error should not produce an error banner over the
     /// user's day. The cached value keeps working.
     func refresh(using client: APIClient) async {
+        guard !isUpdating else { return }
+        let read = revision
         let timezone: UserTimezone?
         do {
             timezone = try await client.userTimezone()
@@ -94,6 +97,7 @@ final class AccountTimeZoneStore {
             return
         }
 
+        guard !Task.isCancelled, revision == read, !isUpdating else { return }
         if let name = timezone?.timezoneName {
             setAccountTimeZone(name)
         }
@@ -118,11 +122,14 @@ final class AccountTimeZoneStore {
     /// Accepts the prompt: points the account at the device's zone.
     @discardableResult
     func adoptDeviceTimeZone(using client: APIClient) async -> Bool {
+        guard !isUpdating else { return false }
+        revision += 1
+        let update = revision
         let device = deviceTimeZoneName
         isUpdating = true
         defer { isUpdating = false }
 
-        guard let result = try? await client.updateTimezone(name: device), result.success else {
+        guard let result = try? await client.updateTimezone(name: device), result.success, revision == update else {
             return false
         }
 
@@ -132,7 +139,11 @@ final class AccountTimeZoneStore {
         return true
     }
 
-    /// Declines the prompt. Stays quiet until the device reports a different zone.
+    /// Closing the alert alone carries no decision.
+    func closePrompt() {
+        isPromptingForMismatch = false
+    }
+
     func dismissMismatch() {
         defaults.set(deviceTimeZoneName, forKey: Keys.dismissed)
         isPromptingForMismatch = false
@@ -146,6 +157,7 @@ final class AccountTimeZoneStore {
     /// Wipes cached timezone state. Called at sign-out so the next account on
     /// this device doesn't inherit the previous one's day boundaries.
     func clear() {
+        revision += 1
         accountTimeZoneName = nil
         isPromptingForMismatch = false
         defaults.removeObject(forKey: Keys.cachedName)

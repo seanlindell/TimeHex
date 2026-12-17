@@ -67,6 +67,7 @@ nonisolated struct GoalDraft: Hashable, Sendable {
     var favorite: Bool
     /// Bucket ids whose time counts toward the goal.
     var buckets: [Int]
+    private(set) var originalCode: String?
     /// One window per `GoalTimeType` the shape covers.
     var ranges: [GoalRange]
 
@@ -103,6 +104,7 @@ nonisolated struct GoalDraft: Hashable, Sendable {
             buckets: goal.buckets,
             ranges: ranges.isEmpty ? nil : ranges
         )
+        originalCode = goal.code
     }
 
     var shape: GoalShape {
@@ -149,8 +151,8 @@ nonisolated struct GoalDraft: Hashable, Sendable {
     /// least one bucket — without buckets a goal can never accumulate anything
     /// — and no range whose minimum is above its maximum.
     var isValid: Bool {
-        !trimmedName.isEmpty
-            && CodeRules.isValid(trimmedCode)
+        !trimmedName.isEmpty && trimmedName.unicodeScalars.count <= 255
+            && CodeRules.isValid(trimmedCode, original: originalCode)
             && weight > 0
             && !buckets.isEmpty
             && !ranges.isEmpty

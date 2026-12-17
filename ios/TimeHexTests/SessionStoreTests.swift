@@ -330,7 +330,9 @@ struct SessionStoreSignOutTests {
 
 @MainActor
 extension SessionStore {
-    /// Builds a store whose client is backed by `StubURLProtocol`.
+    /// Signup and verification tests hold one response while sending another
+    /// action. Keep those waits off CFNetwork's shared protocol queue so
+    /// unrelated requests can proceed when the suites run in parallel.
     ///
     /// The stub registration outlives the initializer, which is fine for a test
     /// process: each `SessionStore` gets its own token, so parallel suites can't
@@ -343,14 +345,14 @@ extension SessionStore {
         }
     ) {
         let recorder = RequestRecorder()
-        let token = StubURLProtocol.register { request in
+        let token = ConcurrentStubURLProtocol.register { request in
             let attempt = recorder.record(request)
             return try responder(request, attempt)
         }
 
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubURLProtocol.self]
-        configuration.httpAdditionalHeaders = [StubURLProtocol.tokenHeader: token]
+        configuration.protocolClasses = [ConcurrentStubURLProtocol.self]
+        configuration.httpAdditionalHeaders = [ConcurrentStubURLProtocol.tokenHeader: token]
 
         self.init(
             tokenStore: tokenStore,

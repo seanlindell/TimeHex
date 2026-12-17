@@ -18,6 +18,13 @@ import Foundation
 nonisolated struct DayBoundary: Equatable, Sendable {
     let timeZone: TimeZone
 
+    func accountStyle(_ style: Date.FormatStyle) -> Date.FormatStyle {
+        var style = style
+        style.calendar = calendar
+        style.timeZone = timeZone
+        return style
+    }
+
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -36,6 +43,9 @@ nonisolated struct DayBoundary: Equatable, Sendable {
     /// First instant of the following day. Exclusive upper bound — prefer this
     /// over `endOfDay` for range comparisons.
     func startOfNextDay(for date: Date) -> Date {
+        if let interval = calendar.dateInterval(of: .day, for: date) {
+            return interval.end
+        }
         let start = startOfDay(for: date)
         // Adding a calendar day rather than 86,400 seconds keeps 23- and
         // 25-hour DST days correct.

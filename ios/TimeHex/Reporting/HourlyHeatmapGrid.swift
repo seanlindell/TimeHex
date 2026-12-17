@@ -73,7 +73,9 @@ struct HourlyHeatmapGrid: View {
         label
             .font(.caption2)
             .foregroundStyle(Theme.Colors.tertiaryLabel)
-            .frame(width: 34, alignment: .trailing)
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .frame(width: 52, alignment: .trailing)
     }
 
     private func cell(hour: Int, dayIndex: Int?) -> some View {
@@ -121,10 +123,9 @@ struct HourlyHeatmapGrid: View {
 
     /// Hour of day in the user's own 12/24-hour preference.
     private func hourLabel(_ hour: Int) -> String {
-        var components = DateComponents()
-        components.hour = hour
-        guard let date = Calendar.current.date(from: components) else { return "\(hour)" }
-        return date.formatted(.dateTime.hour())
+        var style = Date.FormatStyle().hour()
+        style.timeZone = .gmt
+        return Date(timeIntervalSince1970: Double(hour * 3600)).formatted(style)
     }
 
     private func cellDescription(hour: Int, dayIndex: Int?, bucket: HeatmapBucket?) -> String {
@@ -148,14 +149,15 @@ struct FlowLayout: Layout {
         return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        let rows = arrange(subviews: subviews, in: proposal.width ?? bounds.width)
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        let rows = arrange(subviews: subviews, in: bounds.width)
+        let width = bounds.width
         var rowTop = bounds.minY
 
         for row in rows {
             var leading = bounds.minX
             for index in row.indices {
-                let size = subviews[index].sizeThatFits(.unspecified)
+                let size = subviews[index].sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
                 subviews[index].place(
                     // Centred within the row, so chips of different heights
                     // sit on a common midline rather than a common top edge.
@@ -179,7 +181,7 @@ struct FlowLayout: Layout {
         var current = Row()
 
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
             let needed = current.indices.isEmpty ? size.width : current.width + spacing + size.width
 
             if needed > width, !current.indices.isEmpty {

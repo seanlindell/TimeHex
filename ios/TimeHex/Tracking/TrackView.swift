@@ -54,18 +54,32 @@ struct TrackView: View {
             .listStyle(.insetGrouped)
             .navigationTitle("Track")
             .toolbar { toolbarContent }
-            .refreshable { await store.refresh() }
-            .task { await store.load() }
+            .refreshable { await store.load() }
+            .task(id: timeZone) {
+                let boundary = DayBoundary(timeZone: timeZone)
+                var day = boundary.startOfDay(for: Date())
+                await store.loadDay(startingAt: day)
+                while !Task.isCancelled {
+                    let now = Date()
+                    if day != boundary.startOfDay(for: now) {
+                        day = boundary.startOfDay(for: now)
+                        await store.loadDay(startingAt: day)
+                        continue
+                    }
+                    let delay = boundary.startOfNextDay(for: now).timeIntervalSince(now)
+                    do { try await Task.sleep(for: .seconds(max(1, delay))) } catch { return }
+                }
+            }
             .onChange(of: scenePhase) { _, phase in
                 // The flow may have been started or stopped on the web while the
                 // app was away; the on-screen timer is right either way, but what
                 // it's timing may not be.
                 if phase == .active {
-                    Task { await store.refresh() }
+                    Task { await store.loadDay(startingAt: timeZoneStore.dayBoundary.startOfDay(for: Date())) }
                 }
             }
             .onChange(of: monitor.reconnectCount) { _, _ in
-                Task { await store.refresh() }
+                Task { await store.load() }
             }
             .sheet(item: $sheet) { sheet in
                 sheetContent(for: sheet)
@@ -135,7 +149,7 @@ struct TrackView: View {
 
     private var todaySection: some View {
         Section {
-            if store.entries.isEmpty {
+            if store.entries.isEmpty, store.hasLoaded || store.loadError == nil {
                 Text(store.hasLoaded ? "Nothing tracked yet today." : "Loading today…")
                     .foregroundStyle(Theme.Colors.secondaryLabel)
             } else {

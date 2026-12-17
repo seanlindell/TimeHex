@@ -19,6 +19,7 @@ struct FlowLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: FlowActivityAttributes.self) { context in
             LockScreenFlowView(context: context)
+                .widgetURL(URL(string: "timehex://track"))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {

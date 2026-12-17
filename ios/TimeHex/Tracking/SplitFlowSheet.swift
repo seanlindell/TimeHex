@@ -31,7 +31,7 @@ struct SplitFlowSheet: View {
     @State private var description: String
     @Environment(\.dismiss) private var dismiss
 
-    private let start: Date
+    @State private var start: Date
 
     init(
         flow: CurrentFlow,
@@ -48,10 +48,16 @@ struct SplitFlowSheet: View {
         _observed = State(initialValue: flow)
 
         let started = flow.startDate ?? Date()
-        start = started
-        _splitPoint = State(initialValue: max(started, Date()))
+        _start = State(initialValue: started)
+        let limit = Self.splitLimit(start: started, now: Date())
+        _now = State(initialValue: limit)
+        _splitPoint = State(initialValue: limit)
         _bucketId = State(initialValue: flow.timeBucketId)
         _description = State(initialValue: flow.description ?? "")
+    }
+
+    static func splitLimit(start: Date, now: Date) -> Date {
+        max(start, now)
     }
 
     private var selectedBucket: Bucket? {

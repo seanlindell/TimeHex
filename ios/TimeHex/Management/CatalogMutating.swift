@@ -87,10 +87,16 @@ extension CatalogMutating {
     /// Drives the shared "couldn't do that" alert, clearing the message when it
     /// is dismissed.
     var actionErrorBinding: Binding<Bool> {
+        actionErrorBinding(when: true)
+    }
+
+    /// A sheet and its underlying list share one store. Only the visible
+    /// presenter should show or clear a failed write.
+    func actionErrorBinding(when active: Bool) -> Binding<Bool> {
         Binding(
-            get: { self.actionError != nil },
+            get: { active && self.actionError != nil },
             set: {
-                if !$0 {
+                if active, !$0 {
                     self.actionError = nil
                 }
             }

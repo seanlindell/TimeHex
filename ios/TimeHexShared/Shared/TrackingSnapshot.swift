@@ -56,7 +56,11 @@ nonisolated struct TrackingSnapshot: Codable, Hashable, Sendable {
         var code: String
         var colorHex: String
         var status: GoalStatusValue
-        /// Progress toward the goal's minimum, 0...1, or nil when it has none.
+        /// A met maximum-only goal has no minimum fraction but still fills the bar.
+        var barFraction: Double {
+            status.isMet || status == .over ? 1 : fractionOfMinimum ?? 0
+        }
+
         var fractionOfMinimum: Double?
         var formattedDuration: String
     }
@@ -68,6 +72,10 @@ nonisolated struct TrackingSnapshot: Codable, Hashable, Sendable {
         var colorHex: String
     }
 
+    var displayPercentage: Double? {
+        goals.isEmpty ? nil : overallPercentage
+    }
+
     static let empty = TrackingSnapshot(
         flow: nil,
         goals: [],
@@ -77,6 +85,11 @@ nonisolated struct TrackingSnapshot: Codable, Hashable, Sendable {
     )
 
     /// When the given part was captured, so a stale render of it can say so.
+    func cacheDate(for part: Part) -> Date? {
+        let date = capturedAt(of: part)
+        return date == .distantPast ? nil : date
+    }
+
     func capturedAt(of part: Part) -> Date {
         switch part {
         case .flow: flowCapturedAt ?? capturedAt

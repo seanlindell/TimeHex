@@ -56,18 +56,12 @@ final class BucketManagementStore: CatalogMutating {
 
     // MARK: - Loading
 
-    /// Both lists, plus the delete impact of every deleted bucket.
-    ///
-    /// The impacts are fetched up front rather than on demand: they are one
-    /// small request each and only for buckets already deleted, and a
-    /// confirmation dialog is the wrong place to start a network call.
+    /// Fetch the impact only when preparing a permanent deletion.
     func load() async {
         do {
             async let activeRequest = client.buckets()
             async let deletedRequest = client.deletedBuckets()
             (active, deleted) = try await (activeRequest, deletedRequest)
-
-            deleteImpacts = await impacts(for: deleted)
 
             loadError = nil
             hasLoaded = true
@@ -82,20 +76,17 @@ final class BucketManagementStore: CatalogMutating {
         }
     }
 
-    private func impacts(for buckets: [Bucket]) async -> [Int: Int] {
-        await withTaskGroup(of: (Int, Int?).self) { group in
-            for bucket in buckets {
-                group.addTask { [client] in
-                    await (bucket.id, try? client.bucketDeleteImpact(id: bucket.id)?.entryCount)
-                }
-            }
-
-            var impacts: [Int: Int] = [:]
-            for await (bucketId, count) in group {
-                impacts[bucketId] = count
-            }
-            return impacts
+    func prepareErase(id: Int) async -> Bool {
+        guard canEdit else { return false }
+        isMutating = true
+        defer { isMutating = false }
+        guard let count = try? await client.bucketDeleteImpact(id: id)?.entryCount,
+              deleted.contains(where: { $0.id == id }) else {
+            actionError = "Couldn't check how many entries would be deleted. Please try again."
+            return false
         }
+        deleteImpacts[id] = count
+        return true
     }
 
     // MARK: - Actions

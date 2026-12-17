@@ -90,12 +90,16 @@ struct WidgetSignedOutView: View {
 /// Marks a reading that came from the cache rather than the server, so a widget
 /// showing an hour-old flow doesn't claim to be live.
 struct StaleBadge: View {
-    let capturedAt: Date
+    let capturedAt: Date?
 
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: "wifi.slash")
-            Text(capturedAt, style: .relative)
+            if let capturedAt {
+                Text(capturedAt, style: .relative)
+            } else {
+                Text("Offline")
+            }
         }
         .font(.system(size: 10))
         .foregroundStyle(Theme.Colors.tertiaryLabel)

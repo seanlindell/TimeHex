@@ -31,7 +31,7 @@ struct GoalsView: View {
                 VStack(spacing: 20) {
                     statusBanner
 
-                    if let percentage = store.dayPercentage {
+                    if !store.goals.isEmpty, let percentage = store.dayPercentage {
                         DayCompletionRing(percentage: percentage, caption: "Goal Progress")
                             .padding(.top, 8)
                     }
@@ -61,11 +61,6 @@ struct GoalsView: View {
                 }
             }
             .onChange(of: monitor.reconnectCount) { _, _ in
-                Task { await store.load() }
-            }
-            // A goal saved or overridden anywhere in the app changes what these
-            // rings measure, so the progress read has to follow it.
-            .onChange(of: goalStore.catalog.value) { _, _ in
                 Task { await store.load() }
             }
         }
@@ -164,8 +159,7 @@ struct GoalsView: View {
     /// Dated in the **account** timezone: this is the server's today, which is
     /// not necessarily the device's.
     private var today: String {
-        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
-        style.timeZone = timeZoneStore.timeZone
+        let style = timeZoneStore.dayBoundary.accountStyle(Date.FormatStyle(date: .abbreviated, time: .omitted))
         return Date().formatted(style)
     }
 }

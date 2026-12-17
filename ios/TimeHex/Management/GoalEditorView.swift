@@ -49,11 +49,6 @@ struct GoalEditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
         .task { await load() }
-        .alert("Couldn't do that", isPresented: store.actionErrorBinding) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(store.actionError ?? "")
-        }
     }
 
     /// The form needs two things: this goal, and the bucket lists it picks
@@ -93,17 +88,23 @@ struct GoalEditorView: View {
         Form {
             IdentityFields(
                 namePrompt: "Goal name",
+                originalCode: draft.wrappedValue.originalCode,
                 name: draft.name,
                 code: draft.code,
                 colorHex: draft.colorHex
             )
 
             weightSection(draft)
-            bucketSection(draft)
+            if let error = store.loadError {
+                LoadErrorBanner(error: error) { await store.load() }
+            }
+            if store.hasLoaded {
+                bucketSection(draft)
+            }
             shapeSection(draft)
 
-            ForEach(draft.ranges.indices, id: \.self) { index in
-                rangeSection(draft.ranges[index])
+            ForEach(draft.ranges, id: \.timeType) { range in
+                rangeSection(range)
             }
 
             if let goalId {
@@ -215,7 +216,7 @@ struct GoalEditorView: View {
                 ProgressView()
             } else {
                 Button("Save") { save() }
-                    .disabled(draft?.isValid != true || !store.canEdit)
+                    .disabled(draft?.isValid != true || !store.canEdit || !store.hasLoaded)
             }
         }
     }

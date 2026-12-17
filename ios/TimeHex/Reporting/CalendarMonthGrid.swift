@@ -127,8 +127,7 @@ struct CalendarDayCell: View {
     }
 
     private var accessibilityLabel: String {
-        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
-        style.timeZone = boundary.timeZone
+        let style = boundary.accountStyle(Date.FormatStyle(date: .abbreviated, time: .omitted))
         let date = day.formatted(style)
 
         guard let percentage else {

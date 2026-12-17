@@ -73,7 +73,7 @@ struct BucketManagementStoreTests {
         }
     }
 
-    @Test("a load fills both lists and every deleted bucket's entry count")
+    @Test("a permanent delete checks the selected bucket on demand")
     func load() async {
         let harness = harness()
         defer { harness.finish() }
@@ -82,8 +82,8 @@ struct BucketManagementStoreTests {
 
         #expect(harness.store.active.map(\.id) == [1, 2])
         #expect(harness.store.deleted.map(\.id) == [9])
-        // Fetched up front so the permanent-delete confirmation can name a
-        // number without starting a request from inside a dialog.
+        #expect(harness.store.deleteImpacts.isEmpty)
+        #expect(await harness.store.prepareErase(id: 9))
         #expect(harness.store.deleteImpacts[9] == 12)
         #expect(harness.store.hasLoaded)
         #expect(harness.store.loadError == nil)
