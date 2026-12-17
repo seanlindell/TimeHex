@@ -1,6 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { EmailService } from "~~/app/utils/server/services/EmailService";
-import { mockEmailVerificationTokenRepository, mockAccountDeletionTokenRepository, mockUserRepository, mockTransactionManager } from "../helpers/mocks";
+import {
+	mockEmailVerificationTokenRepository,
+	mockAccountDeletionTokenRepository,
+	mockPasswordResetTokenRepository,
+	mockEmailChangeRequestRepository,
+	mockUserRepository,
+	mockTransactionManager,
+} from "../helpers/mocks";
+import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
+import type { IEmailChangeRequestRepository } from "~~/app/utils/server/repositories/interfaces/IEmailChangeRequestRepository";
+import type { EmailChangeRequest } from "~~/shared/types/repository/EmailChangeRequest";
 import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
@@ -20,6 +30,8 @@ vi.mock("resend", () => ({
 describe("EmailService", () => {
 	let tokenRepository: IEmailVerificationTokenRepository;
 	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+	let passwordResetTokenRepository: IPasswordResetTokenRepository;
+	let emailChangeRequestRepository: IEmailChangeRequestRepository;
 	let userRepository: IUserRepository;
 	let transactionManager: ITransactionManager;
 	let service: EmailService;
@@ -38,11 +50,15 @@ describe("EmailService", () => {
 		sendMock.mockResolvedValue({ error: null });
 		tokenRepository = mockEmailVerificationTokenRepository();
 		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
+		passwordResetTokenRepository = mockPasswordResetTokenRepository();
+		emailChangeRequestRepository = mockEmailChangeRequestRepository();
 		userRepository = mockUserRepository();
 		transactionManager = mockTransactionManager();
 		service = new EmailService({
 			emailVerificationTokenRepository: tokenRepository,
 			accountDeletionTokenRepository,
+			passwordResetTokenRepository,
+			emailChangeRequestRepository,
 			userRepository,
 			transactionManager,
 		});
@@ -353,6 +369,226 @@ describe("EmailService", () => {
 
 			expect(result).toEqual({ Success: true, Message: "Token valid" });
 			expect(accountDeletionTokenRepository.getTokenByToken).toHaveBeenCalledWith("abc");
+		});
+	});
+
+	// #319: an email change waits for the new address to confirm it.
+	describe("pending email change", () => {
+		const change = {
+			OldEmail: "sean@example.com",
+			NewEmail: "new@example.com",
+			Token: "confirm-token",
+			CancelToken: "cancel-token",
+			ExpiresAt: NOW_S + 86_400,
+		};
+		const request = (overrides: Partial<EmailChangeRequest> = {}): EmailChangeRequest => ({
+			id: 3,
+			user_id: 7,
+			old_email: "sean@example.com",
+			new_email: "new@example.com",
+			token: "digest",
+			cancel_token: "cancel-digest",
+			expires_at: NOW_S + 600,
+			active: true,
+			...overrides,
+		});
+
+		describe("sendEmailChangeConfirmation", () => {
+			it("mails the confirmation to the new address, activates the request, then notifies the old address", async () => {
+				expect(await service.sendEmailChangeConfirmation(change)).toBe(true);
+
+				expect(sendMock).toHaveBeenCalledTimes(2);
+				const [confirmation] = sendMock.mock.calls[0]!;
+				expect(confirmation.to).toEqual(["new@example.com"]);
+				expect(confirmation.html).toContain("/confirmemailchange?token=confirm-token");
+				expect(confirmation.html).not.toContain("cancel-token");
+				const [notice] = sendMock.mock.calls[1]!;
+				expect(notice.to).toEqual(["sean@example.com"]);
+				expect(notice.html).toContain("/cancelemailchange?token=cancel-token");
+				expect(notice.html).not.toContain("confirm-token");
+				expect(emailChangeRequestRepository.activateByToken).toHaveBeenCalledWith("confirm-token");
+				const activatedAt = vi.mocked(emailChangeRequestRepository.activateByToken).mock.invocationCallOrder[0]!;
+				expect(activatedAt).toBeLessThan(sendMock.mock.invocationCallOrder[1]!);
+			});
+
+			it("escapes the addresses it writes into the mail", async () => {
+				await service.sendEmailChangeConfirmation({ ...change, NewEmail: "<b>x</b>@example.com" });
+
+				expect(sendMock.mock.calls[0]![0].html).toContain("&lt;b&gt;x&lt;/b&gt;@example.com");
+				expect(sendMock.mock.calls[0]![0].html).not.toContain("<b>x</b>");
+			});
+
+			it("removes the request and reports failure when the confirmation is refused", async () => {
+				vi.spyOn(console, "error").mockImplementation(() => {});
+				sendMock.mockResolvedValue({ error: { message: "refused" } });
+
+				expect(await service.sendEmailChangeConfirmation(change)).toBe(false);
+
+				expect(emailChangeRequestRepository.deleteByToken).toHaveBeenCalledWith("confirm-token");
+				expect(emailChangeRequestRepository.activateByToken).not.toHaveBeenCalled();
+				expect(sendMock).toHaveBeenCalledTimes(1);
+			});
+
+			it("removes the request without sending when email is not configured", async () => {
+				vi.stubEnv("RESEND_API_KEY", "");
+
+				expect(await service.sendEmailChangeConfirmation(change)).toBe(false);
+
+				expect(sendMock).not.toHaveBeenCalled();
+				expect(emailChangeRequestRepository.deleteByToken).toHaveBeenCalledWith("confirm-token");
+			});
+
+			it("sends no notice when the request was replaced while the confirmation went out", async () => {
+				vi.mocked(emailChangeRequestRepository.activateByToken).mockResolvedValue(false);
+
+				expect(await service.sendEmailChangeConfirmation(change)).toBe(false);
+
+				expect(sendMock).toHaveBeenCalledTimes(1);
+			});
+
+			it("keeps the request when only the notice to the old address fails", async () => {
+				vi.spyOn(console, "error").mockImplementation(() => {});
+				sendMock.mockResolvedValueOnce({ error: null }).mockRejectedValueOnce(new Error("old mailbox gone"));
+
+				expect(await service.sendEmailChangeConfirmation(change)).toBe(true);
+
+				expect(emailChangeRequestRepository.deleteByToken).not.toHaveBeenCalled();
+			});
+
+			it("sends no notice to a legacy address that is not a valid one", async () => {
+				expect(await service.sendEmailChangeConfirmation({ ...change, OldEmail: "" })).toBe(true);
+
+				expect(sendMock).toHaveBeenCalledTimes(1);
+			});
+		});
+
+		describe("confirmEmailChange", () => {
+			beforeEach(() => {
+				vi.mocked(emailChangeRequestRepository.getRequestByToken).mockResolvedValue(request());
+				vi.mocked(userRepository.getUserByIdForUpdate).mockResolvedValue(repoUser());
+				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+				vi.mocked(userRepository.updateUserProfile).mockResolvedValue("updated");
+			});
+
+			it("moves the account to the new address, verified, and ends the old address's links in one transaction", async () => {
+				vi.mocked(transactionManager.run).mockImplementation(async (work) => {
+					expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+					const value = await work();
+					expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(7);
+					expect(emailChangeRequestRepository.consumeRequest).toHaveBeenCalledWith(3, NOW_S);
+					expect(tokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+					expect(passwordResetTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+					expect(accountDeletionTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+					expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, { email: "new@example.com", email_verified: true });
+					return value;
+				});
+
+				expect(await service.confirmEmailChange("confirm-token")).toEqual({ Success: true, Message: "Email changed" });
+				expect(emailChangeRequestRepository.getRequestByToken).toHaveBeenCalledWith("confirm-token");
+				expect(emailChangeRequestRepository.deleteExpired).toHaveBeenCalledWith(NOW_S);
+				// Sessions stay: the owner asked for this and the new mailbox confirmed it.
+				expect(userRepository.endSessions).not.toHaveBeenCalled();
+			});
+
+			it("consumes the request before locking the user row", async () => {
+				await service.confirmEmailChange("confirm-token");
+
+				const lockAt = vi.mocked(userRepository.lockUserAuthTokens).mock.invocationCallOrder[0]!;
+				const consumeAt = vi.mocked(emailChangeRequestRepository.consumeRequest).mock.invocationCallOrder[0]!;
+				const userAt = vi.mocked(userRepository.getUserByIdForUpdate).mock.invocationCallOrder[0]!;
+				expect(lockAt).toBeLessThan(consumeAt);
+				expect(consumeAt).toBeLessThan(userAt);
+			});
+
+			it("refuses a missing or unknown token", async () => {
+				expect((await service.confirmEmailChange(null)).Success).toBe(false);
+				vi.mocked(emailChangeRequestRepository.getRequestByToken).mockResolvedValue(null);
+				expect((await service.confirmEmailChange("nope")).Success).toBe(false);
+				expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+			});
+
+			it("refuses an expired link", async () => {
+				vi.mocked(emailChangeRequestRepository.getRequestByToken).mockResolvedValue(request({ expires_at: NOW_S }));
+
+				const result = await service.confirmEmailChange("confirm-token");
+
+				expect(result.Success).toBe(false);
+				expect(result.Message).toMatch(/expired/);
+				expect(transactionManager.run).not.toHaveBeenCalled();
+			});
+
+			it("refuses a request replaced, cancelled or used since it was read", async () => {
+				vi.mocked(emailChangeRequestRepository.consumeRequest).mockResolvedValue(false);
+
+				expect((await service.confirmEmailChange("confirm-token")).Success).toBe(false);
+				expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+				expect(tokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+			});
+
+			it("refuses when the account's address is no longer the one the change was asked from", async () => {
+				vi.mocked(userRepository.getUserByIdForUpdate).mockResolvedValue(repoUser({ email: "elsewhere@example.com" }));
+
+				expect((await service.confirmEmailChange("confirm-token")).Success).toBe(false);
+				expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+			});
+
+			it("refuses an address another account has taken meanwhile", async () => {
+				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([repoUser({ id: 9, email: "new@example.com" })]);
+
+				const result = await service.confirmEmailChange("confirm-token");
+
+				expect(result).toMatchObject({ Success: false, Message: expect.stringMatching(/Another account/) });
+				expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+			});
+
+			it("rolls back and refuses when the unique index catches a race", async () => {
+				vi.mocked(userRepository.updateUserProfile).mockResolvedValue("email_taken");
+
+				const result = await service.confirmEmailChange("confirm-token");
+
+				expect(result).toMatchObject({ Success: false, Message: expect.stringMatching(/Another account/) });
+			});
+		});
+
+		describe("cancelEmailChangeByLink", () => {
+			beforeEach(() => {
+				vi.mocked(emailChangeRequestRepository.getRequestByCancelToken).mockResolvedValue(request());
+				vi.mocked(emailChangeRequestRepository.deleteByCancelToken).mockResolvedValue(7);
+				vi.mocked(userRepository.getUserByIdForUpdate).mockResolvedValue(repoUser());
+				vi.mocked(userRepository.endSessions).mockResolvedValue(2);
+			});
+
+			it("withdraws the change and ends every session, under the auth-token lock", async () => {
+				expect(await service.cancelEmailChangeByLink("cancel-token")).toEqual({ Success: true, Message: "Email change cancelled" });
+
+				expect(emailChangeRequestRepository.deleteByCancelToken).toHaveBeenCalledWith("cancel-token");
+				expect(userRepository.endSessions).toHaveBeenCalledWith(7);
+				const lockAt = vi.mocked(userRepository.lockUserAuthTokens).mock.invocationCallOrder[0]!;
+				const deleteAt = vi.mocked(emailChangeRequestRepository.deleteByCancelToken).mock.invocationCallOrder[0]!;
+				expect(lockAt).toBeLessThan(deleteAt);
+			});
+
+			it("still cancels an expired request: whoever asked may still be signed in", async () => {
+				vi.mocked(emailChangeRequestRepository.getRequestByCancelToken).mockResolvedValue(request({ expires_at: NOW_S - 10 }));
+
+				expect((await service.cancelEmailChangeByLink("cancel-token")).Success).toBe(true);
+				expect(userRepository.endSessions).toHaveBeenCalledWith(7);
+			});
+
+			it("says there is nothing to cancel, and signs no one out, for an unknown or used link", async () => {
+				vi.mocked(emailChangeRequestRepository.getRequestByCancelToken).mockResolvedValue(null);
+
+				expect((await service.cancelEmailChangeByLink("cancel-token")).Success).toBe(false);
+				expect((await service.cancelEmailChangeByLink(null)).Success).toBe(false);
+				expect(userRepository.endSessions).not.toHaveBeenCalled();
+			});
+
+			it("signs no one out when the account has left the address the notice went to", async () => {
+				vi.mocked(userRepository.getUserByIdForUpdate).mockResolvedValue(repoUser({ email: "new@example.com" }));
+
+				expect((await service.cancelEmailChangeByLink("cancel-token")).Success).toBe(false);
+				expect(userRepository.endSessions).not.toHaveBeenCalled();
+			});
 		});
 	});
 });

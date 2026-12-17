@@ -4,6 +4,7 @@ import type { IPasswordResetService, PasswordResetResult } from "./interfaces/IP
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { IApiKeyRepository } from "../repositories/interfaces/IApiKeyRepository";
+import type { IEmailChangeRequestRepository } from "../repositories/interfaces/IEmailChangeRequestRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 import { normalizeEmail, sameEmail } from "~~/shared/utils/email";
@@ -12,6 +13,7 @@ interface PasswordResetServiceDependencies {
   passwordResetTokenRepository: IPasswordResetTokenRepository;
   userRepository: IUserRepository;
   apiKeyRepository: IApiKeyRepository;
+  emailChangeRequestRepository: IEmailChangeRequestRepository;
   transactionManager: ITransactionManager;
 }
 
@@ -20,12 +22,20 @@ export class PasswordResetService implements IPasswordResetService {
     private passwordResetTokenRepository: IPasswordResetTokenRepository;
     private userRepository: IUserRepository;
     private apiKeyRepository: IApiKeyRepository;
+    private emailChangeRequestRepository: IEmailChangeRequestRepository;
     private transactionManager: ITransactionManager;
 
-    constructor({ passwordResetTokenRepository, userRepository, apiKeyRepository, transactionManager }: PasswordResetServiceDependencies) {
+    constructor({
+        passwordResetTokenRepository,
+        userRepository,
+        apiKeyRepository,
+        emailChangeRequestRepository,
+        transactionManager,
+    }: PasswordResetServiceDependencies) {
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.userRepository = userRepository;
         this.apiKeyRepository = apiKeyRepository;
+        this.emailChangeRequestRepository = emailChangeRequestRepository;
         this.transactionManager = transactionManager;
     }
 
@@ -183,6 +193,10 @@ export class PasswordResetService implements IPasswordResetService {
         //   created the account could have linked. Whoever knew the old
         //   password could have minted a key on the settings page, so a key
         //   kept here would be a way back in.
+        // - for the same reason it withdraws a pending email change (#319):
+        //   whoever knew the old password could have asked to move the
+        //   account to their own address, and the reset link has just proved
+        //   the owner holds the current one.
         // Auth-token lock → tokens → user row matches the lock order used by
         // email changes, issuance, verification, and account deletion.
         const reset = await this.transactionManager.run(async () => {
@@ -192,6 +206,7 @@ export class PasswordResetService implements IPasswordResetService {
                 tokenRecord.id,
             );
             if (!consumed) return false;
+            await this.emailChangeRequestRepository.deleteRequestsByUserId(tokenRecord.user_id);
             if (await this.userRepository.resetPassword(tokenRecord.user_id, hashedPassword) == null) return false;
             await this.apiKeyRepository.deleteApiKeysByUserId(tokenRecord.user_id);
             return true;

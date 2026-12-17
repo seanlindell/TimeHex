@@ -186,6 +186,15 @@ export interface IUserRepository {
      */
     changePassword(userId: number, currentPassword: string, newPassword: string): Promise<number | null>;
 
+    /**
+     * Raise `session_version` and nothing else, which ends every session
+     * signed in before it (#287). Used when the owner cancels an email change
+     * from the notice sent to their old address (#319): that link says the
+     * change was not theirs, so whoever asked for it must not stay signed in.
+     * Returns the new session version, or null when the account is gone.
+     */
+    endSessions(userId: number): Promise<number | null>;
+
     deleteUserById(userId: number): Promise<boolean>;
 
     /** The account a billing subscription id is attached to, if any. */

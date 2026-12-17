@@ -45,6 +45,31 @@ export type SettingsCredentials = {
   BrowserSignedInAt: number | null;
 };
 
+/** How this instance handles an email change. */
+export type SettingsUpdateOptions = {
+  /**
+   * True to hold an email change until the new address confirms it (#319),
+   * which needs an email provider to mail the link; false to apply it at
+   * once, on an instance that has none.
+   */
+  HoldEmailChange: boolean;
+};
+
+/**
+ * An email change the save recorded as pending (#319): the request row is
+ * stored inactive, and the endpoint mails `Token` to `NewEmail` and
+ * `CancelToken` to `OldEmail`, then activates it. The tokens never leave the
+ * server except in those two emails.
+ */
+export type PendingEmailChange = {
+  OldEmail: string;
+  NewEmail: string;
+  Token: string;
+  CancelToken: string;
+  /** Epoch seconds the confirmation link stops working. */
+  ExpiresAt: number;
+};
+
 /** Result of a settings update, including the value the endpoint needs to refresh the session. */
 export type SettingsUpdateResult = {
   Success: boolean;
@@ -53,8 +78,14 @@ export type SettingsUpdateResult = {
   /** The username and email as stored after a successful save, for the session; null otherwise. */
   Username?: string | null;
   Email?: string | null;
-  /** True when this save moved the account to a different address, which is then unverified. */
+  /**
+   * True when this save moved the account to a different address, which is
+   * then unverified. Only on an instance without email delivery; elsewhere a
+   * change is held (`PendingEmailChange`) and the address stays as it was.
+   */
   EmailChanged?: boolean;
+  /** Set when this save asked for an email change that waits for confirmation. */
+  PendingEmailChange?: PendingEmailChange;
 };
 
 /** Result of updating only the user's timezone (e.g. to match their browser). */
@@ -71,12 +102,21 @@ export interface ISettingsService {
    * current password when the account has one, or, for an account that signs
    * in only with Google or Apple, a browser session that signed in within
    * `RECENT_SIGN_IN_MS`. Every other field needs only an authorized request.
+   * An email change is held until the new address confirms it unless
+   * `options.HoldEmailChange` is false (no email provider).
    */
   updateUserSettings(
     currentUser: SettingsUser,
     input: UpdateSettingsInput,
     credentials: SettingsCredentials,
+    options?: SettingsUpdateOptions,
   ): Promise<SettingsUpdateResult>;
+
+  /**
+   * Withdraw the account's pending email change, if any (#319): the owner's
+   * own cancel from the settings page. True when there was one.
+   */
+  cancelEmailChange(userId: number): Promise<boolean>;
 
   /**
    * Whether saving `email` would change the account's stored address, the one

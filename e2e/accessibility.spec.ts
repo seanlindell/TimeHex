@@ -87,6 +87,19 @@ test.describe("signed out", () => {
 		await expectNoViolations(page, "/forgotpassword");
 	});
 
+	test("the email-change link pages scan clean before and after their button @mobile", async ({ page, nav }) => {
+		for (const { path, button } of [
+			{ path: "/confirmemailchange?token=not-a-real-token", button: "Confirm Email Change" },
+			{ path: "/cancelemailchange?token=not-a-real-token", button: "Cancel Email Change" },
+		]) {
+			await nav.open(path);
+			await expectNoViolations(page, path);
+			await page.getByRole("button", { name: button }).click();
+			await expect(page.getByRole("alert")).toBeVisible();
+			await expectNoViolations(page, `${path} after its button`);
+		}
+	});
+
 	test("the API documentation scans clean @mobile", async ({ page, nav }) => {
 		await nav.open("/apidocumentation");
 		await expect(page.getByRole("heading", { level: 1, name: "TimeHex API Documentation" })).toBeVisible();

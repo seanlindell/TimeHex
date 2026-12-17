@@ -1,29 +1,59 @@
 import { logServerError } from "~~/shared/server/errorLog";
 import { Resend } from "resend";
 import type { IEmailService, EmailResult } from "./interfaces/IEmailService";
+import type { PendingEmailChange } from "./interfaces/ISettingsService";
 import type { IEmailVerificationTokenRepository } from "../repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
+import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
+import type { IEmailChangeRequestRepository } from "../repositories/interfaces/IEmailChangeRequestRepository";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
-import { normalizeEmail, sameEmail } from "~~/shared/utils/email";
+import { emailError, normalizeEmail, sameEmail } from "~~/shared/utils/email";
+import { EMAIL_CHANGE_LIFETIME_TEXT } from "~~/shared/utils/emailChange";
 
 interface EmailServiceDependencies {
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
   accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+  passwordResetTokenRepository: IPasswordResetTokenRepository;
+  emailChangeRequestRepository: IEmailChangeRequestRepository;
   userRepository: IUserRepository;
   transactionManager: ITransactionManager;
+}
+
+/** Thrown inside the confirmation transaction to roll it back when another account took the address. */
+class EmailTakenWhileConfirmingError extends Error {}
+
+/** Escape text for an HTML email body: addresses are user input. */
+function escapeHtml(value: string): string {
+    return value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }
 
 export class EmailService implements IEmailService {
 
     private emailVerificationTokenRepository: IEmailVerificationTokenRepository;
     private accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+    private passwordResetTokenRepository: IPasswordResetTokenRepository;
+    private emailChangeRequestRepository: IEmailChangeRequestRepository;
     private userRepository: IUserRepository;
     private transactionManager: ITransactionManager;
 
-    constructor({ emailVerificationTokenRepository, accountDeletionTokenRepository, userRepository, transactionManager }: EmailServiceDependencies) {
+    constructor({
+        emailVerificationTokenRepository,
+        accountDeletionTokenRepository,
+        passwordResetTokenRepository,
+        emailChangeRequestRepository,
+        userRepository,
+        transactionManager,
+    }: EmailServiceDependencies) {
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
         this.accountDeletionTokenRepository = accountDeletionTokenRepository;
+        this.passwordResetTokenRepository = passwordResetTokenRepository;
+        this.emailChangeRequestRepository = emailChangeRequestRepository;
         this.userRepository = userRepository;
         this.transactionManager = transactionManager;
     }
@@ -195,6 +225,192 @@ export class EmailService implements IEmailService {
         }
 
         return { Success: true, Message: "Email verified" };
+    }
+
+    async sendEmailChangeConfirmation(change: PendingEmailChange): Promise<boolean> {
+        const resend = this.createResendClient();
+        if (resend == null) {
+            await this.discardEmailChange(change.Token);
+            return false;
+        }
+
+        const appDomain = this.getAppDomain();
+        const newEmail = escapeHtml(change.NewEmail);
+        const oldEmail = escapeHtml(change.OldEmail);
+        const confirmUrl = `${appDomain}/confirmemailchange?token=${change.Token}`;
+
+        const delivered = await this.deliver(resend, {
+            from: "TimeHex <timehex@notifications.timehex.net>",
+            to: [change.NewEmail],
+            subject: "Confirm your new TimeHex email address",
+            html:
+                `<p>Someone asked to change the email address of a TimeHex account to ${newEmail}.</p>` +
+                "<p>To confirm that this address is yours and make the change, click the link below:</p>" +
+                `<p><a href="${confirmUrl}">Confirm New Email</a></p>` +
+                "<p>or paste the following link into your browser:</p>" +
+                `<p>${confirmUrl}</p>` +
+                `<p>This link will expire in ${EMAIL_CHANGE_LIFETIME_TEXT}. Until it is followed, the account keeps its current address.</p>` +
+                "<p>If you did not ask for this, ignore this message and nothing will change.</p>",
+        }, "Could not send email-change confirmation");
+
+        if (!delivered) {
+            await this.discardEmailChange(change.Token);
+            return false;
+        }
+
+        let activated: boolean;
+        try {
+            activated = await this.emailChangeRequestRepository.activateByToken(change.Token);
+        } catch (error) {
+            logServerError("EmailService: activating email-change link failed", error);
+            return false;
+        }
+        // Replaced or cancelled while the mail was going out: the link just
+        // sent leads nowhere, so there is nothing to tell the old address.
+        if (!activated) return false;
+
+        // The notice to the address being replaced, so its owner learns of a
+        // change they did not make while it can still be stopped. Best effort:
+        // the address may be the very mailbox the owner is leaving, and a
+        // failure here must not undo the request the owner just made. A legacy
+        // address that is not a valid one is not written to.
+        if (emailError(change.OldEmail) == null) {
+            const cancelUrl = `${appDomain}/cancelemailchange?token=${change.CancelToken}`;
+            await this.deliver(resend, {
+                from: "TimeHex <timehex@notifications.timehex.net>",
+                to: [change.OldEmail],
+                subject: "Your TimeHex email address is being changed",
+                html:
+                    `<p>Someone asked to change the email address of your TimeHex account from ${oldEmail} to ${newEmail}.</p>` +
+                    `<p>The change happens only if ${newEmail} confirms it within ${EMAIL_CHANGE_LIFETIME_TEXT}. Until then your account keeps this address.</p>` +
+                    "<p>If you made this request, there is nothing to do.</p>" +
+                    "<p>If you did not, cancel it with the link below. Cancelling also signs out every browser signed in to your account; then sign in again and change your password.</p>" +
+                    `<p><a href="${cancelUrl}">Cancel Email Change</a></p>` +
+                    "<p>or paste the following link into your browser:</p>" +
+                    `<p>${cancelUrl}</p>`,
+            }, "Could not send email-change notice");
+        }
+
+        return true;
+    }
+
+    async discardEmailChange(token: string): Promise<void> {
+        await this.discardUndelivered(() => this.emailChangeRequestRepository.deleteByToken(token));
+    }
+
+    async confirmEmailChange(token: string | null): Promise<EmailResult> {
+        if (!token) {
+            return { Success: false, Message: "Token not provided" };
+        }
+
+        const request = await this.emailChangeRequestRepository.getRequestByToken(token);
+        if (request == null) {
+            return {
+                Success: false,
+                Message: "This confirmation link is not valid. It may have been replaced by a newer request or cancelled. Make sure you copied the full link from the email.",
+            };
+        }
+
+        const now = Math.floor(Date.now() / 1000);
+        if (request.expires_at <= now) {
+            return { Success: false, Message: "This confirmation link has expired. Ask for the change again from Settings." };
+        }
+
+        // One transaction, under the account's auth-token lock and in its
+        // order (lock → token tables → user row):
+        // - the request is consumed first, and must still be there: a newer
+        //   request, a cancel or a password reset since it was read deletes it;
+        // - the account must still have the address the change was asked
+        //   from, and no other account may have taken the new one;
+        // - every link the old address was sent dies with it (verification,
+        //   password reset, account deletion), as an immediate change used to
+        //   kill them;
+        // - the new address is stored verified: following this link proved
+        //   the mailbox, as a verification link would.
+        // Sessions are left alone: the change was asked for by a session that
+        // proved the password or a recent sign-in, and confirmed by the new
+        // mailbox. A cookie keeps the address it was sealed with, which only
+        // labels it; every page reads the address from the account.
+        let outcome: "confirmed" | "gone" | "email_changed" | "email_taken";
+        try {
+            outcome = await this.transactionManager.run(async () => {
+                await this.userRepository.lockUserAuthTokens(request.user_id);
+                if (!(await this.emailChangeRequestRepository.consumeRequest(request.id, now))) return "gone";
+                const account = await this.userRepository.getUserByIdForUpdate(request.user_id);
+                if (account == null) return "gone";
+                if (!sameEmail(account.email, request.old_email)) return "email_changed";
+                if ((await this.userRepository.getOtherUserByEmail(request.new_email, request.user_id)).length > 0) return "email_taken";
+
+                await this.emailVerificationTokenRepository.deleteTokensByUserId(request.user_id);
+                await this.passwordResetTokenRepository.deleteTokensByUserId(request.user_id);
+                await this.accountDeletionTokenRepository.deleteTokensByUserId(request.user_id);
+                const written = await this.userRepository.updateUserProfile(request.user_id, {
+                    email: request.new_email,
+                    email_verified: true,
+                });
+                if (written === "email_taken") throw new EmailTakenWhileConfirmingError();
+                return "confirmed";
+            });
+        } catch (error) {
+            if (!(error instanceof EmailTakenWhileConfirmingError)) throw error;
+            outcome = "email_taken";
+        }
+
+        if (outcome === "gone") {
+            return { Success: false, Message: "This confirmation link is no longer valid. Ask for the change again from Settings." };
+        }
+        if (outcome === "email_changed") {
+            return { Success: false, Message: "This account's email changed since the link was sent. Ask for the change again from Settings." };
+        }
+        if (outcome === "email_taken") {
+            return { Success: false, Message: "Another account uses this email address now, so the change cannot be made." };
+        }
+
+        // Housekeeping, outside the transaction: other accounts' expired
+        // requests. Best effort; the change has committed.
+        try {
+            await this.emailChangeRequestRepository.deleteExpired(now);
+        } catch (error) {
+            logServerError("EmailService: expired email-change cleanup failed", error);
+        }
+
+        return { Success: true, Message: "Email changed" };
+    }
+
+    async cancelEmailChangeByLink(cancelToken: string | null): Promise<EmailResult> {
+        if (!cancelToken) {
+            return { Success: false, Message: "Token not provided" };
+        }
+
+        // The cancel link is the owner of the old address saying "this was not
+        // me", so whoever asked for the change, perhaps with a session left
+        // open, is signed out with it: the session version rises, which ends
+        // every browser session (#287). API keys are left alone, so the
+        // owner's devices keep working; the notice tells them to change their
+        // password, and a reset is what deletes keys. An expired request is
+        // still cancelled and still ends the sessions: whoever asked for it
+        // may still be signed in. The account must still have the address the
+        // notice was sent to, or a link to a mailbox the account has since
+        // left could sign its new owner out.
+        const outcome = await this.transactionManager.run(async () => {
+            const request = await this.emailChangeRequestRepository.getRequestByCancelToken(cancelToken);
+            if (request == null) return "gone" as const;
+            await this.userRepository.lockUserAuthTokens(request.user_id);
+            const userId = await this.emailChangeRequestRepository.deleteByCancelToken(cancelToken);
+            if (userId == null) return "gone" as const;
+            const account = await this.userRepository.getUserByIdForUpdate(userId);
+            if (account == null || !sameEmail(account.email, request.old_email)) return "gone" as const;
+            await this.userRepository.endSessions(userId);
+            return "cancelled" as const;
+        });
+
+        if (outcome === "gone") {
+            return {
+                Success: false,
+                Message: "There is no pending email change for this link: it was already confirmed, cancelled or replaced.",
+            };
+        }
+        return { Success: true, Message: "Email change cancelled" };
     }
 
     async sendAccountDeletionEmail(userId: number): Promise<boolean> {

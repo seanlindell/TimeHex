@@ -209,63 +209,93 @@ describe("POST /api/user/settings", () => {
 		expect(updateUserSettings).not.toHaveBeenCalled();
 	});
 
-	// #287, ACC-9: a new address starts unverified, so its link goes out at once.
+	// #319: an email change waits for the new address; the endpoint mails it.
 	describe("after an email change", () => {
-		let sendVerificationEmail: ReturnType<typeof vi.fn>;
+		let sendEmailChangeConfirmation: ReturnType<typeof vi.fn>;
+		let discardEmailChange: ReturnType<typeof vi.fn>;
+		const pending = {
+			OldEmail: "victim@example.com",
+			NewEmail: "new@example.com",
+			Token: "confirm-token",
+			CancelToken: "cancel-token",
+			ExpiresAt: 1_800_000_000,
+		};
 
 		beforeEach(() => {
 			isEmailDeliveryConfigured.mockReturnValue(true);
-			sendVerificationEmail = vi.fn().mockResolvedValue(true);
-			services.emailService = { sendVerificationEmail };
+			sendEmailChangeConfirmation = vi.fn().mockResolvedValue(true);
+			discardEmailChange = vi.fn().mockResolvedValue(undefined);
+			services.emailService = { sendEmailChangeConfirmation, discardEmailChange };
 			updateUserSettings.mockResolvedValue({
-				Success: true, Message: "Settings updated", MarkEmailVerified: false, Email: "new@example.com", EmailChanged: true,
+				Success: true, Message: "Settings updated", MarkEmailVerified: true, Email: "victim@example.com",
+				EmailChanged: false, PendingEmailChange: pending,
 			});
 			readBody.mockResolvedValue({ ...body, email: "new@example.com", currentPassword: "pw" });
 			verifyPassword.mockResolvedValue(true);
 		});
 
-		it("sends the verification email to the new address and says so", async () => {
-			const result = await settingsHandler(eventWith({ Authorization: "key" }));
+		it("holds the change on an instance with email", async () => {
+			await settingsHandler(eventWith({ Authorization: "key" }));
 
-			expect(result).toMatchObject({ Success: true, ResponseObject: { VerificationEmailSent: true } });
-			expect(consume).toHaveBeenCalledWith("verificationEmail", "7", "203.0.113.9");
-			expect(sendVerificationEmail).toHaveBeenCalledWith(7, "new@example.com");
+			expect(updateUserSettings).toHaveBeenCalledWith(
+				expect.anything(), expect.anything(), expect.anything(), { HoldEmailChange: true },
+			);
 		});
 
-		it("still saves, without sending, once the verification limit is spent", async () => {
+		it("applies the change at once on an instance without email, and mails nothing", async () => {
+			isEmailDeliveryConfigured.mockReturnValue(false);
+			updateUserSettings.mockResolvedValue({
+				Success: true, Message: "Settings updated", MarkEmailVerified: false, Email: "new@example.com", EmailChanged: true,
+			});
+
+			const result = await settingsHandler(eventWith({ Authorization: "key" }));
+
+			expect(updateUserSettings).toHaveBeenCalledWith(
+				expect.anything(), expect.anything(), expect.anything(), { HoldEmailChange: false },
+			);
+			expect(result).toMatchObject({ Success: true, ResponseObject: { PendingEmail: null } });
+			expect(sendEmailChangeConfirmation).not.toHaveBeenCalled();
+		});
+
+		it("mails the confirmation and names the pending address", async () => {
+			const result = await settingsHandler(eventWith({ Authorization: "key" }));
+
+			expect(result).toMatchObject({ Success: true, ResponseObject: { PendingEmail: "new@example.com" } });
+			expect(consume).toHaveBeenCalledWith("verificationEmail", "7", "203.0.113.9");
+			expect(sendEmailChangeConfirmation).toHaveBeenCalledWith(pending);
+			expect(discardEmailChange).not.toHaveBeenCalled();
+		});
+
+		it("withdraws the change and says so once the email limit is spent", async () => {
 			consume.mockImplementation(async (action: string) => ({ Allowed: action !== "verificationEmail", RetryAfterSeconds: 0 }));
 
 			const result = await settingsHandler(eventWith({ Authorization: "key" }));
 
-			expect(result).toMatchObject({ Success: true, ResponseObject: { VerificationEmailSent: false } });
-			expect(sendVerificationEmail).not.toHaveBeenCalled();
+			expect(result.Success).toBe(false);
+			expect(result.Message).toMatch(/too many emails/);
+			expect(sendEmailChangeConfirmation).not.toHaveBeenCalled();
+			expect(discardEmailChange).toHaveBeenCalledWith("confirm-token");
 		});
 
-		it("still saves when the send throws", async () => {
-			sendVerificationEmail.mockRejectedValue(new Error("provider down"));
+		it("withdraws the change and says so when the send throws", async () => {
+			sendEmailChangeConfirmation.mockRejectedValue(new Error("provider down"));
 			vi.spyOn(console, "error").mockImplementation(() => {});
 
 			const result = await settingsHandler(eventWith({ Authorization: "key" }));
 
-			expect(result).toMatchObject({ Success: true, ResponseObject: { VerificationEmailSent: false } });
-		});
-
-		it("sends nothing on an instance without email", async () => {
-			isEmailDeliveryConfigured.mockReturnValue(false);
-
-			const result = await settingsHandler(eventWith({ Authorization: "key" }));
-
-			expect(result).toMatchObject({ Success: true, ResponseObject: { VerificationEmailSent: false } });
-			expect(sendVerificationEmail).not.toHaveBeenCalled();
+			expect(result.Success).toBe(false);
+			expect(result.Message).toMatch(/could not be sent, so your email address is unchanged/);
+			expect(discardEmailChange).toHaveBeenCalledWith("confirm-token");
 		});
 
 		it("sends nothing when the address did not change", async () => {
 			updateUserSettings.mockResolvedValue({ Success: true, Message: "ok", MarkEmailVerified: true, EmailChanged: false });
 			readBody.mockResolvedValue(body);
 
-			await settingsHandler(eventWith({ Authorization: "key" }));
+			const result = await settingsHandler(eventWith({ Authorization: "key" }));
 
-			expect(sendVerificationEmail).not.toHaveBeenCalled();
+			expect(result).toMatchObject({ Success: true, ResponseObject: { PendingEmail: null } });
+			expect(sendEmailChangeConfirmation).not.toHaveBeenCalled();
 		});
 	});
 });

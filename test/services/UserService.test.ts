@@ -17,6 +17,7 @@ import {
 	mockEmailVerificationTokenRepository,
 	mockPasswordResetTokenRepository,
 	mockAccountDeletionTokenRepository,
+	mockEmailChangeRequestRepository,
 	mockTransactionManager,
 
 	mockBillingService,
@@ -64,6 +65,7 @@ describe("UserService", () => {
 	let emailVerificationTokenRepository: IEmailVerificationTokenRepository;
 	let passwordResetTokenRepository: IPasswordResetTokenRepository;
 	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+	let emailChangeRequestRepository: ReturnType<typeof mockEmailChangeRequestRepository>;
 	let billingService: IBillingService;
 	let rateLimitService: IRateLimitService;
 	let transactionManager: ITransactionManager;
@@ -92,6 +94,7 @@ describe("UserService", () => {
 		emailVerificationTokenRepository = mockEmailVerificationTokenRepository();
 		passwordResetTokenRepository = mockPasswordResetTokenRepository();
 		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
+		emailChangeRequestRepository = mockEmailChangeRequestRepository();
 		billingService = mockBillingService();
 		rateLimitService = mockRateLimitService();
 		transactionManager = mockTransactionManager();
@@ -111,6 +114,7 @@ describe("UserService", () => {
 			emailVerificationTokenRepository,
 			passwordResetTokenRepository,
 			accountDeletionTokenRepository,
+			emailChangeRequestRepository,
 			billingService,
 			rateLimitService,
 			transactionManager,
@@ -489,6 +493,7 @@ describe("UserService", () => {
 			expect(apiKeyRepository.deleteApiKeysByUserId).toHaveBeenCalledWith(7);
 			expect(emailVerificationTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
 			expect(passwordResetTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
+			expect(emailChangeRequestRepository.deleteRequestsByUserId).toHaveBeenCalledWith(7);
 			expect(accountDeletionTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
 			expect(dashboardWidgetRepository.deleteWidgetsByUserId).toHaveBeenCalledWith(7);
 			// Finally the user row itself.

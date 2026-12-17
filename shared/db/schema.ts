@@ -414,6 +414,30 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
 	active: boolean().notNull().default(true),
 });
 
+// An email change waiting for the new address to confirm it (#319). The
+// account keeps `old_email` until `token` (mailed to `new_email`) is used;
+// `cancel_token` goes to the old address in a notice and withdraws the
+// change. At most one per account: a new request replaces the last. Both
+// tokens are stored as `hashOneTimeToken` digests, and the row is inserted
+// inactive and activated once the confirmation mail is accepted, like the
+// token tables above.
+export const emailChangeRequests = pgTable("email_change_requests", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
+	old_email: varchar({ length: 255 }).notNull(),
+	new_email: varchar({ length: 255 }).notNull(),
+	token: varchar({ length: 255 }).notNull(),
+	cancel_token: varchar({ length: 255 }).notNull(),
+	expires_at: bigint({ mode: "number" }).notNull(),
+	active: boolean().notNull().default(false),
+}, (table) => [
+	uniqueIndex("email_change_requests_user_id_idx").on(table.user_id),
+	uniqueIndex("email_change_requests_token_idx").on(table.token),
+	uniqueIndex("email_change_requests_cancel_token_idx").on(table.cancel_token),
+]);
+
 // Emailed confirmation codes that let OAuth-only accounts (no password to
 // re-enter) confirm account deletion.
 export const accountDeletionTokens = pgTable("account_deletion_tokens", {
@@ -711,6 +735,13 @@ export const passwordResetTokensRelations = relations(passwordResetTokens, ({one
 export const accountDeletionTokensRelations = relations(accountDeletionTokens, ({one}) => ({
 	user: one(users, {
 		fields: [accountDeletionTokens.user_id],
+		references: [users.id]
+	}),
+}));
+
+export const emailChangeRequestsRelations = relations(emailChangeRequests, ({one}) => ({
+	user: one(users, {
+		fields: [emailChangeRequests.user_id],
 		references: [users.id]
 	}),
 }));
