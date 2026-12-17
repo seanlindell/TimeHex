@@ -96,7 +96,12 @@ struct TrackView: View {
                 presenting: entryPendingDeletion
             ) { entry in
                 Button("Delete", role: .destructive) {
-                    Task { await store.deleteEntry(id: entry.id) }
+                    Task {
+                        let result = await store.deleteEntry(id: entry.id)
+                        if !result.success {
+                            store.actionError = result.message
+                        }
+                    }
                 }
             } message: { _ in
                 Text("The time it recorded is removed from today's totals and your goals.")

@@ -23,10 +23,12 @@ struct EntryEditorSheet: View {
     let timeZone: TimeZone
     var bucketStore: BucketManagementStore?
     var tagStore: TagManagementStore?
-    var onSave: (EntryDraft) -> Void
-    var onDelete: (() -> Void)?
+    var onSave: (EntryDraft) async -> ActionOutcome
+    var onDelete: (() async -> ActionOutcome)?
 
     @State private var draft: EntryDraft
+    @State private var isSubmitting = false
+    @State private var submissionError: String?
     @State private var isConfirmingDelete = false
     @Environment(\.dismiss) private var dismiss
 
@@ -38,8 +40,8 @@ struct EntryEditorSheet: View {
         timeZone: TimeZone,
         bucketStore: BucketManagementStore? = nil,
         tagStore: TagManagementStore? = nil,
-        onSave: @escaping (EntryDraft) -> Void,
-        onDelete: (() -> Void)? = nil
+        onSave: @escaping (EntryDraft) async -> ActionOutcome,
+        onDelete: (() async -> ActionOutcome)? = nil
     ) {
         self.mode = mode
         self.buckets = buckets
@@ -65,12 +67,6 @@ struct EntryEditorSheet: View {
 
     private var selectedTags: [Tag] {
         tags.filter { draft.tagIds.contains($0.id) }
-    }
-
-    /// Just the times — the half of `EntryDraft.isValid` the time section can
-    /// speak to.
-    private var hasValidRange: Bool {
-        draft.start < draft.end
     }
 
     private var tagSelection: Binding<Set<Int>> {
@@ -103,8 +99,7 @@ struct EntryEditorSheet: View {
                             titleVisibility: .visible
                         ) {
                             Button("Delete", role: .destructive) {
-                                dismiss()
-                                onDelete()
+                                submit(onDelete)
                             }
                         } message: {
                             Text("The time it recorded is removed from today's totals and your goals.")
@@ -112,19 +107,46 @@ struct EntryEditorSheet: View {
                     }
                 }
             }
+            .disabled(isSubmitting)
+            .safeAreaInset(edge: .top) {
+                if let submissionError {
+                    Text(submissionError)
+                        .foregroundStyle(Theme.Colors.danger)
+                        .padding()
+                        .frame(maxWidth: .infinity)
+                        .background(.regularMaterial)
+                }
+            }
+            .onChange(of: draft) { submissionError = nil }
             .navigationTitle(isCreating ? "New entry" : "Edit entry")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(isSubmitting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isCreating ? "Add" : "Save") {
-                        dismiss()
-                        onSave(normalized)
+                        submit { await onSave(normalized) }
                     }
-                    .disabled(!draft.isValid)
+                    .disabled(isSubmitting || !draft.isValid)
                 }
+            }
+        }
+        .interactiveDismissDisabled(isSubmitting)
+    }
+
+    private func submit(_ action: @escaping () async -> ActionOutcome) {
+        guard !isSubmitting else { return }
+        isSubmitting = true
+        submissionError = nil
+        Task {
+            let result = await action()
+            if result.success {
+                dismiss()
+            } else {
+                submissionError = result.message
+                isSubmitting = false
             }
         }
     }
@@ -154,7 +176,8 @@ struct EntryEditorSheet: View {
     }
 
     private var timeSection: some View {
-        Section {
+        let problem = draft.intervalProblem()
+        return Section {
             DatePicker("Start", selection: $draft.start, displayedComponents: [.date, .hourAndMinute])
                 .environment(\.timeZone, timeZone)
             DatePicker("End", selection: $draft.end, displayedComponents: [.date, .hourAndMinute])
@@ -164,13 +187,13 @@ struct EntryEditorSheet: View {
                 // Deliberately *not* `draft.isValid`, which also requires a
                 // bucket: on a new entry that would flag a perfectly good time
                 // range as an error just because nothing is picked yet.
-                Text(hasValidRange ? DurationFormatter.compact(seconds: draft.duration) : "—")
+                Text(problem == nil ? DurationFormatter.compact(seconds: draft.duration) : "—")
                     .font(Theme.Typography.duration)
-                    .foregroundStyle(hasValidRange ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
+                    .foregroundStyle(problem == nil ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
             }
         } footer: {
-            if !hasValidRange {
-                Text("An entry has to end after it starts.")
+            if let problem {
+                Text(problem)
                     .foregroundStyle(Theme.Colors.danger)
             }
         }
@@ -203,6 +226,6 @@ struct EntryEditorSheet: View {
         buckets: [Bucket(id: 1, name: "Deep Work", code: "DW", color: "#22c55e", userId: 7, deleted: false)],
         tags: [Tag(id: 3, name: "focus", code: "focus", color: "#8b5cf6", userId: 7)],
         timeZone: .current,
-        onSave: { _ in }
+        onSave: { _ in ActionOutcome(success: true, message: "") }
     )
 }

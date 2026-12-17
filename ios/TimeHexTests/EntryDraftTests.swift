@@ -57,12 +57,51 @@ struct EntryDraftTests {
         #expect(draft.isValid == false)
     }
 
-    @Test("a bucket plus a positive range is enough")
+    @Test("a bucket and an in-bounds range allow saving")
     func acceptsAValidDraft() {
         var draft = EntryDraft.newEntry(previousEnd: nil, now: now)
         draft.bucketId = 1
 
         #expect(draft.isValid)
+    }
+
+    @Test("Entry limits include the boundary and check the seconds sent on the wire")
+    func intervalLimits() {
+        let day: TimeInterval = 86400
+        let earliest = Date(timeIntervalSince1970: 946_684_800)
+        var draft = EntryDraft(bucketId: 1, start: earliest, end: earliest.addingTimeInterval(31 * day))
+        #expect(draft.isValid)
+        draft.end.addTimeInterval(1)
+        #expect(!draft.isValid)
+        #expect(draft.intervalProblem()?.contains("31 days") == true)
+        draft.end = earliest.addingTimeInterval(0.5)
+        #expect(!draft.isValid)
+        draft.start.addTimeInterval(-1)
+        #expect(!draft.isValid)
+        #expect(draft.intervalProblem()?.contains("2000") == true)
+
+        draft.start = now
+        draft.end = now.addingTimeInterval(7 * day)
+        #expect(draft.intervalProblem(now: now) == nil)
+        draft.end.addTimeInterval(1)
+        #expect(draft.intervalProblem(now: now)?.contains("7 days") == true)
+    }
+
+    @Test("An old entry can keep its dates and an oversized timer can shrink")
+    func legacyEdits() {
+        let day: TimeInterval = 86400
+        let entry = Entry(
+            id: 1, startTime: 946_684_799, endTime: 946_684_799 + 35 * day,
+            description: nil, timeBucketId: 1, timeBucketName: nil,
+            timeBucketCode: nil, timeBucketColor: nil, tags: []
+        )
+        var draft = EntryDraft(entry: entry)
+        draft.description = "Corrected"
+        #expect(draft.isValid)
+        draft.start.addTimeInterval(day)
+        #expect(draft.isValid)
+        draft.end.addTimeInterval(day + 1)
+        #expect(!draft.isValid)
     }
 
     @Test("editing loads every field off the entry")
