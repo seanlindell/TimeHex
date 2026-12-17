@@ -12,6 +12,7 @@ import SwiftUI
 /// lower-case or ten-letter one would break the layout everywhere it appears.
 struct IdentityFields: View {
     let namePrompt: String
+    var originalCode: String?
     @Binding var name: String
     @Binding var code: String
     @Binding var colorHex: String
@@ -33,8 +34,11 @@ struct IdentityFields: View {
 
             ColorField(colorHex: $colorHex)
         } footer: {
+            if name.unicodeScalars.count > 255 {
+                Text("Use at most 255 characters.").foregroundStyle(Theme.Colors.danger)
+            }
             Text(CodeRules.requirement)
-                .foregroundStyle(CodeRules.isValid(code) ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
+                .foregroundStyle(CodeRules.isValid(code, original: originalCode) ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
         }
     }
 }
@@ -47,7 +51,10 @@ struct IdentityFields: View {
 nonisolated enum CodeRules {
     static let requirement = "A code is 3 or 4 capital letters or digits — it's what appears on chips and rings."
 
-    static func isValid(_ code: String) -> Bool {
+    static func isValid(_ code: String, original: String? = nil) -> Bool {
+        if code == original {
+            return true
+        }
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         return (3 ... 4).contains(trimmed.count)
             && trimmed == trimmed.uppercased()
@@ -145,7 +152,7 @@ struct DurationWheel: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            wheel("Hours", selection: hourBinding, count: 24, unit: "h")
+            wheel("Hours", selection: hourBinding, count: 169, unit: "h")
             wheel("Minutes", selection: minuteBinding, count: 60, unit: "m")
             wheel("Seconds", selection: secondBinding, count: 60, unit: "s")
         }
@@ -154,15 +161,11 @@ struct DurationWheel: View {
 
     /// The three wheels are a view onto one seconds count rather than three
     /// pieces of state, so they can't drift from the value being edited.
-    ///
-    /// Hours are clamped rather than wrapped: a bound above 24h is not
-    /// something these wheels can express, and 25h reading as "1 h" would be a
-    /// lie about what is stored.
     private var hourBinding: Binding<Int> {
-        Binding(get: { min(seconds / 3600, 23) }, set: { recompose(hours: $0) })
+        Binding(get: { seconds / 3600 }, set: { recompose(hours: $0) })
     }
 
-    private var minuteBinding: Binding<Int> {
+    var minuteBinding: Binding<Int> {
         Binding(get: { (seconds / 60) % 60 }, set: { recompose(minutes: $0) })
     }
 
@@ -171,10 +174,10 @@ struct DurationWheel: View {
     }
 
     private func recompose(hours: Int? = nil, minutes: Int? = nil, secs: Int? = nil) {
-        let hour = hours ?? min(seconds / 3600, 23)
+        let hour = hours ?? seconds / 3600
         let minute = minutes ?? (seconds / 60) % 60
         let second = secs ?? seconds % 60
-        seconds = hour * 3600 + minute * 60 + second
+        seconds = min(604_800, hour * 3600 + minute * 60 + second)
     }
 
     private func wheel(_ label: String, selection: Binding<Int>, count: Int, unit: String) -> some View {

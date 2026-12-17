@@ -29,6 +29,11 @@ struct TagManagementView: View {
         .task { await store.load() }
         .sheet(item: $editing) { target in
             editor(for: target)
+                .alert("Couldn't save", isPresented: store.actionErrorBinding) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(store.actionError ?? "")
+                }
         }
         .alert("Couldn't do that", isPresented: store.actionErrorBinding) {
             Button("OK", role: .cancel) {}
@@ -48,7 +53,7 @@ struct TagManagementView: View {
 
     private var tagSection: some View {
         Section {
-            if store.tags.isEmpty {
+            if store.tags.isEmpty, store.hasLoaded || store.loadError == nil {
                 Text(store.hasLoaded ? "No tags yet." : "Loading…")
                     .foregroundStyle(Theme.Colors.secondaryLabel)
             } else {
@@ -96,13 +101,13 @@ struct TagManagementView: View {
         switch target {
         case .new:
             TagEditorSheet(tag: nil) { name, code, colorHex in
-                Task { await store.create(name: name, code: code, colorHex: colorHex) }
+                await store.create(name: name, code: code, colorHex: colorHex)
             }
         case let .existing(tag):
             TagEditorSheet(
                 tag: tag,
                 onSave: { name, code, colorHex in
-                    Task { await store.update(id: tag.id, name: name, code: code, colorHex: colorHex) }
+                    await store.update(id: tag.id, name: name, code: code, colorHex: colorHex)
                 },
                 onDelete: { Task { await store.delete(id: tag.id) } }
             )
@@ -127,15 +132,16 @@ enum TagEditorTarget: Identifiable {
 /// story — a deleted tag is gone.
 struct TagEditorSheet: View {
     let tag: Tag?
-    var onSave: (String, String, String) -> Void
+    var onSave: (String, String, String) async -> Bool
     var onDelete: (() -> Void)?
 
+    @State private var isSaving = false
     @State private var name: String
     @State private var code: String
     @State private var colorHex: String
     @Environment(\.dismiss) private var dismiss
 
-    init(tag: Tag?, onSave: @escaping (String, String, String) -> Void, onDelete: (() -> Void)? = nil) {
+    init(tag: Tag?, onSave: @escaping (String, String, String) async -> Bool, onDelete: (() -> Void)? = nil) {
         self.tag = tag
         self.onSave = onSave
         self.onDelete = onDelete
@@ -153,13 +159,13 @@ struct TagEditorSheet: View {
     }
 
     private var isValid: Bool {
-        !trimmedName.isEmpty && CodeRules.isValid(trimmedCode)
+        !trimmedName.isEmpty && trimmedName.unicodeScalars.count <= 255 && CodeRules.isValid(trimmedCode, original: tag?.code)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                IdentityFields(namePrompt: "Tag name", name: $name, code: $code, colorHex: $colorHex)
+                IdentityFields(namePrompt: "Tag name", originalCode: tag?.code, name: $name, code: $code, colorHex: $colorHex)
 
                 Section {
                     LabeledContent("Preview") {
@@ -188,18 +194,25 @@ struct TagEditorSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(tag == nil ? "Add" : "Save") {
-                        dismiss()
-                        onSave(trimmedName, trimmedCode, colorHex)
+                        isSaving = true
+                        Task {
+                            if await onSave(trimmedName, trimmedCode, colorHex) {
+                                dismiss()
+                            }
+                            isSaving = false
+                        }
                     }
-                    .disabled(!isValid)
+                    .disabled(!isValid || isSaving)
                 }
             }
         }
+        .disabled(isSaving)
+        .interactiveDismissDisabled(isSaving)
     }
 }
 
 #Preview("Tags") {
     NavigationStack {
-        TagEditorSheet(tag: Tag(id: 3, name: "focus", code: "FOCU", color: "#8b5cf6", userId: 7), onSave: { _, _, _ in }, onDelete: {})
+        TagEditorSheet(tag: Tag(id: 3, name: "focus", code: "FOCU", color: "#8b5cf6", userId: 7), onSave: { _, _, _ in true }, onDelete: {})
     }
 }

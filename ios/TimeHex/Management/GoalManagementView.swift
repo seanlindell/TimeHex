@@ -47,7 +47,7 @@ struct GoalManagementView: View {
 
     private var goalSection: some View {
         Section {
-            if store.goals.isEmpty {
+            if store.goals.isEmpty, store.hasLoaded || store.loadError == nil {
                 Text(store.hasLoaded ? "No goals yet. Add one to start measuring your days." : "Loading…")
                     .foregroundStyle(Theme.Colors.secondaryLabel)
             } else {
