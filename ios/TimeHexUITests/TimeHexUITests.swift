@@ -10,7 +10,9 @@ import XCTest
 final class TimeHexUITests: XCTestCase {
     @MainActor
     func testBlankSignInExplainsRequiredFields() {
+        continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments.append("-UITestSignedOut")
         app.launch()
         let signIn = app.buttons["Sign in"]
         XCTAssertTrue(signIn.waitForExistence(timeout: 10))

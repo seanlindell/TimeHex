@@ -12,7 +12,16 @@ import SwiftUI
 /// users who are already signed in.
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var session = SessionStore()
+    @State private var session: SessionStore = {
+        #if DEBUG
+            // Exercise signed-out UI without reading or deleting a simulator's saved token.
+            if ProcessInfo.processInfo.arguments.contains("-UITestSignedOut") {
+                return SessionStore(tokenStore: InMemoryDeviceTokenStore())
+            }
+        #endif
+        return SessionStore()
+    }()
+
     @State private var timeZoneStore = AccountTimeZoneStore()
     /// One monitor for the whole app: `NWPathMonitor` reports a device-wide
     /// condition, and a second instance would only duplicate its callbacks.
