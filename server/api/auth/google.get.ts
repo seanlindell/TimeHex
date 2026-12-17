@@ -26,6 +26,7 @@ export default defineOAuthGoogleEventHandler({
     // Linking requires a browser session, never an API key (SEC-3).
     const authorized = await authorizeRequestDetailed(event).catch(() => null);
     const currentLoggedInUser = authorized?.via === "session" ? authorized.user : null;
+    const currentSessionVersion = authorized?.via === "session" ? authorized.sessionVersion ?? 0 : 0;
     // nuxt-auth-utils validates its own OAuth state before invoking onSuccess.
     // Our cookies identify intent, not the provider's independently generated
     // state. Any link artifact must stay on the link path, never sign in.
@@ -53,7 +54,7 @@ export default defineOAuthGoogleEventHandler({
         return sendRedirect(event, "/settings?autherror=google_link_expired");
       }
 
-      const outcome = await userService.tryLinkGoogleAccount(linkUserId, identity);
+      const outcome = await userService.tryLinkGoogleAccount(linkUserId, identity, currentSessionVersion);
 
       // Do not replace the active session during linking. In particular, the
       // provider email may belong to a different local account.

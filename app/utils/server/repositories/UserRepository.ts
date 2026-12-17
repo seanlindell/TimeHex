@@ -25,6 +25,16 @@ function normalizedEmailMatch(email: string) {
 }
 
 /**
+ * Extra condition for a provider claim a signed-in session asked for: the
+ * account must still be at the session version that session was stamped with
+ * (#287). Under READ COMMITTED an UPDATE that waited on a password reset's
+ * row lock re-checks this against the reset's row, so it claims nothing.
+ */
+function stillAtVersion(sessionVersion: number | undefined) {
+    return sessionVersion === undefined ? [] : [eq(users.session_version, sessionVersion)];
+}
+
+/**
  * Extra conditions for a provider claim made because of an email match: the
  * account must still hold that address, verified, when the row is written.
  */
@@ -215,12 +225,12 @@ export class UserRepository implements IUserRepository {
         return updated.length > 0;
     }
 
-    async tryClaimGoogleId(userId: number, googleId: string, verifiedEmail?: string): Promise<boolean> {
+    async tryClaimGoogleId(userId: number, googleId: string, verifiedEmail?: string, sessionVersion?: number): Promise<boolean> {
         try {
             const updated = await getDb()
                 .update(users)
                 .set({ google_id: googleId })
-                .where(and(eq(users.id, userId), isNull(users.google_id), ...stillVerifiedAs(verifiedEmail)))
+                .where(and(eq(users.id, userId), isNull(users.google_id), ...stillVerifiedAs(verifiedEmail), ...stillAtVersion(sessionVersion)))
                 .returning({ id: users.id });
 
             return updated.length > 0;
@@ -246,12 +256,12 @@ export class UserRepository implements IUserRepository {
         return updated.length > 0;
     }
 
-    async tryClaimAppleId(userId: number, appleId: string, verifiedEmail?: string): Promise<boolean> {
+    async tryClaimAppleId(userId: number, appleId: string, verifiedEmail?: string, sessionVersion?: number): Promise<boolean> {
         try {
             const updated = await getDb()
                 .update(users)
                 .set({ apple_id: appleId })
-                .where(and(eq(users.id, userId), isNull(users.apple_id), ...stillVerifiedAs(verifiedEmail)))
+                .where(and(eq(users.id, userId), isNull(users.apple_id), ...stillVerifiedAs(verifiedEmail), ...stillAtVersion(sessionVersion)))
                 .returning({ id: users.id });
 
             return updated.length > 0;

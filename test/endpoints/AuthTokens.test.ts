@@ -254,7 +254,7 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 
 		const result = await appleHandler(eventWith(services));
 
-		expect(tryLinkAppleAccount).toHaveBeenCalledWith(7, expect.objectContaining({ AppleUserId: "someone-elses-apple-id" }));
+		expect(tryLinkAppleAccount).toHaveBeenCalledWith(7, expect.objectContaining({ AppleUserId: "someone-elses-apple-id" }), 0);
 		expect(result.Success).toBe(true);
 	});
 });
@@ -592,7 +592,7 @@ describe("the web Apple sign-in and link flow (SEC2-1)", () => {
 		getQuery.mockReturnValue({ state: "state-B" });
 		const resB = await appleLinkFinish(eventWith({ userService, appleAuthService: realAppleAuthService }, {}, "GET"));
 		expect(resB).toBe("/settings");
-		expect(userService.tryLinkAppleAccount).toHaveBeenCalledWith(7, identityB);
+		expect(userService.tryLinkAppleAccount).toHaveBeenCalledWith(7, identityB, 0);
 		expect(cookieJar.has("apple_link_pending")).toBe(false);
 	});
 
@@ -658,7 +658,7 @@ describe("the web Apple sign-in and link flow (SEC2-1)", () => {
 
 		const location = await appleLinkFinish(event);
 
-		expect(userService.tryLinkAppleAccount).toHaveBeenCalledWith(7, identity);
+		expect(userService.tryLinkAppleAccount).toHaveBeenCalledWith(7, identity, 0);
 		expect(deleteCookie).toHaveBeenCalledWith(event, "apple_link_pending", expect.objectContaining({ path: "/api/auth/applelinkfinish" }));
 		expect(location).toBe("/settings");
 	});

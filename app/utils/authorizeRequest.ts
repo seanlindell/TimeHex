@@ -101,6 +101,8 @@ export type AuthorizedRequest = {
 	 * rewrite turns a persistent sign-in into one that ends with the browser.
 	 */
 	sessionMaxAge: number | null;
+	/** The session version the cookie carries (#287); null for an API key. */
+	sessionVersion: number | null;
 };
 
 function parseSessionMaxAge(value: unknown): number | null {
@@ -140,6 +142,7 @@ export async function authorizeRequestDetailed(event: H3Event): Promise<Authoriz
 				via: "apiKey",
 				signedInAt: null,
 				sessionMaxAge: null,
+				sessionVersion: null,
 			};
 		}
 	}
@@ -162,5 +165,6 @@ export async function authorizeRequestDetailed(event: H3Event): Promise<Authoriz
 		via: "session",
 		signedInAt: parseSignedInAt(session.signedInAt),
 		sessionMaxAge: parseSessionMaxAge(session.sessionMaxAge),
+		sessionVersion: sessionVersionOf(session),
 	};
 }

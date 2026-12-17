@@ -1,4 +1,4 @@
-import { getSessionStanding } from "~/utils/authorizeRequest";
+import { getSessionStanding, sessionVersionOf } from "~/utils/authorizeRequest";
 import {
 	APPLE_LINK_PENDING_COOKIE,
 	APPLE_LINK_PENDING_COOKIE_OPTIONS,
@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
 
 	const userService = resolve(event, "userService");
 
-	const linkOutcome = await userService.tryLinkAppleAccount(pending.UserId, pending.Identity);
+	const linkOutcome = await userService.tryLinkAppleAccount(pending.UserId, pending.Identity, sessionVersionOf(session));
 	if (linkOutcome === "conflict") {
 		return sendRedirect(event, "/settings?autherror=link_conflict");
 	}

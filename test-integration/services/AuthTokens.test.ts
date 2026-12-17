@@ -742,4 +742,39 @@ describe("account security policy (#287)", () => {
 		await expect(mint).rejects.toBeInstanceOf(CredentialSupersededError);
 		expect(await keyCount(user.id)).toBe(0);
 	});
+
+	it("a link asked for by a session a reset is ending cannot re-link what the reset removed (review pass 2)", async () => {
+		// Nothing linked yet, so the link's own pre-checks pass and only the
+		// claim's version guard can stop it.
+		const squatted = await createUser({ emailVerified: false });
+		const token = await issueResetToken(squatted);
+
+		const userRepo = resolve("userRepository");
+		const originalResetPassword = userRepo.resetPassword.bind(userRepo);
+		const raised = deferred();
+		const allowCommit = deferred();
+		vi.spyOn(userRepo, "resetPassword").mockImplementationOnce(async (uid, pw) => {
+			const version = await originalResetPassword(uid, pw);
+			raised.release();
+			await allowCommit.promise;
+			return version;
+		});
+
+		const resetPromise = resolve("passwordResetService").completePasswordReset(token, "owner-hash");
+		await raised.promise;
+
+		// The squatter's session (version 0) links a fresh Google identity.
+		const link = resolve("userService").tryLinkGoogleAccount(
+			squatted.id,
+			{ GoogleUserId: `g-new-${Date.now()}`, Email: "elsewhere@integration.test", EmailVerified: false },
+			0,
+		);
+		await new Promise((r) => setTimeout(r, 100));
+		allowCommit.release();
+
+		expect((await resetPromise).Success).toBe(true);
+		expect(await link).toBe("conflict");
+		const [row] = await getDb().select({ google_id: users.google_id }).from(users).where(eq(users.id, squatted.id));
+		expect(row!.google_id).toBeNull();
+	});
 });

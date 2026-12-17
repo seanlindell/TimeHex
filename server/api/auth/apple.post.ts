@@ -97,7 +97,7 @@ export default defineEventHandler(async (event) => {
 
 	if (authorized) {
 		// Link the Apple account to the user signed in in this browser.
-		const linkOutcome = await userService.tryLinkAppleAccount(authorized.user.id, identity);
+		const linkOutcome = await userService.tryLinkAppleAccount(authorized.user.id, identity, authorized.sessionVersion ?? 0);
 
 		if (linkOutcome === "conflict") {
 			return new ActionResult<null>(

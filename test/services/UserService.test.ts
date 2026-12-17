@@ -661,8 +661,9 @@ describe("UserService", () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 			vi.mocked(userRepository.tryClaimGoogleId).mockResolvedValue(true);
 
-			expect(await service.tryLinkGoogleAccount(7, identity)).toBe("linked");
-			expect(userRepository.tryClaimGoogleId).toHaveBeenCalledWith(7, "g-1");
+			expect(await service.tryLinkGoogleAccount(7, identity, 3)).toBe("linked");
+			// Only while the account is still at the asking session's version (#287).
+			expect(userRepository.tryClaimGoogleId).toHaveBeenCalledWith(7, "g-1", undefined, 3);
 		});
 
 		it("is a no-op when the Google id already belongs to the current user", async () => {
@@ -908,8 +909,8 @@ describe("UserService", () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
 			vi.mocked(userRepository.tryClaimAppleId).mockResolvedValue(true);
 
-			expect(await service.tryLinkAppleAccount(7, identity)).toBe("linked");
-			expect(userRepository.tryClaimAppleId).toHaveBeenCalledWith(7, "a-1");
+			expect(await service.tryLinkAppleAccount(7, identity, 3)).toBe("linked");
+			expect(userRepository.tryClaimAppleId).toHaveBeenCalledWith(7, "a-1", undefined, 3);
 		});
 
 		it("is a no-op when the apple id already belongs to this user", async () => {

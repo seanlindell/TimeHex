@@ -165,10 +165,14 @@ export interface IUserService {
   /**
    * Link a Google identity without taking it from another account or claiming
    * an identity whose verified email belongs to another account.
+   * `sessionVersion` is the version of the session asking (#287): the claim
+   * is made only while the account is still at it, so a session a password
+   * reset ends cannot re-link a provider the reset just removed.
    */
   tryLinkGoogleAccount(
     userId: number,
     identity: Pick<GoogleIdentity, "GoogleUserId" | "Email" | "EmailVerified">,
+    sessionVersion: number,
   ): Promise<ProviderLinkOutcome>;
 
   unlinkGoogleAccount(userId: number): Promise<boolean>;
@@ -179,7 +183,7 @@ export interface IUserService {
    * Link an Apple identity with the same provider-id and verified-email
    * ownership rules as Google. Linking is a no-op when already linked here.
    */
-  tryLinkAppleAccount(userId: number, identity: AppleIdentity): Promise<ProviderLinkOutcome>;
+  tryLinkAppleAccount(userId: number, identity: AppleIdentity, sessionVersion: number): Promise<ProviderLinkOutcome>;
 
   /**
    * Resolve a verified Google identity to a login or newly-created account.

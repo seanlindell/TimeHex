@@ -313,6 +313,7 @@ export class UserService implements IUserService {
     async tryLinkGoogleAccount(
         userId: number,
         identity: Pick<GoogleIdentity, "GoogleUserId" | "Email" | "EmailVerified">,
+        sessionVersion: number,
     ): Promise<ProviderLinkOutcome> {
         const normalizedEmail = normalizeEmail(identity.Email);
         const matchingUsers = identity.EmailVerified && normalizedEmail.length > 0
@@ -332,7 +333,7 @@ export class UserService implements IUserService {
             return "linked";
         }
 
-        const claimed = await this.userRepository.tryClaimGoogleId(userId, identity.GoogleUserId);
+        const claimed = await this.userRepository.tryClaimGoogleId(userId, identity.GoogleUserId, undefined, sessionVersion);
         if (claimed) {
             return "linked";
         }
@@ -352,7 +353,7 @@ export class UserService implements IUserService {
         return await this.userRepository.updateUserAppleId(userId, null);
     }
 
-    async tryLinkAppleAccount(userId: number, identity: AppleIdentity): Promise<ProviderLinkOutcome> {
+    async tryLinkAppleAccount(userId: number, identity: AppleIdentity, sessionVersion: number): Promise<ProviderLinkOutcome> {
         const normalizedEmail = normalizeEmail(identity.Email);
         const matchingUsers = identity.EmailVerified && normalizedEmail.length > 0
             ? await this.userRepository.getUsersByEmailOrAppleId(normalizedEmail, identity.AppleUserId)
@@ -371,7 +372,7 @@ export class UserService implements IUserService {
             return "linked";
         }
 
-        const claimed = await this.userRepository.tryClaimAppleId(userId, identity.AppleUserId);
+        const claimed = await this.userRepository.tryClaimAppleId(userId, identity.AppleUserId, undefined, sessionVersion);
         if (claimed) {
             return "linked";
         }
