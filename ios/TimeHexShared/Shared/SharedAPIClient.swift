@@ -54,13 +54,29 @@ nonisolated struct TrackingSnapshotLoader: @unchecked Sendable {
     /// - Throws: `APIError` if the flow or goals request fails. The overall
     ///   percentage is best-effort: it is one number on one widget, and losing
     ///   it shouldn't cost the timeline the flow it also carries.
-    func fetch(capturedAt: Date = Date()) async throws -> TrackingSnapshot {
+    func fetch(
+        capturedAt: Date = Date(),
+        onPartialFlow: (@Sendable (CurrentFlow) async -> Void)? = nil
+    ) async throws -> TrackingSnapshot {
         async let flowRequest = client.currentFlow()
         async let goalsRequest = client.goalProgress()
         async let bucketsRequest = client.buckets()
         async let percentageRequest: Double? = try? await client.todayPercentage()
 
-        let (flow, goals, buckets) = try await (flowRequest, goalsRequest, bucketsRequest)
+        let flow = try await flowRequest
+        let goals: [GoalProgress]
+        let buckets: [Bucket]
+        do {
+            (goals, buckets) = try await (goalsRequest, bucketsRequest)
+        } catch APIError.unauthorized {
+            throw APIError.unauthorized
+        } catch {
+            // A stopped timer is still authoritative if a separate report failed.
+            if !Task.isCancelled {
+                await onPartialFlow?(flow)
+            }
+            throw error
+        }
         let percentage = await percentageRequest
 
         return TrackingSnapshot(

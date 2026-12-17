@@ -18,15 +18,16 @@ nonisolated enum TrackingSync {
     ///
     /// Failures are swallowed by design: this runs *after* the user's action
     /// already succeeded, and a Home Screen that updates a few minutes late is
-    /// not worth surfacing an error over. The cached snapshot is left alone in
-    /// that case rather than being cleared, so the widgets keep their last good
-    /// data — unless the server rejected the token, which no later try fixes.
+    /// not worth surfacing an error over. A successful flow read still updates the timer
+    /// when other reads fail. A rejected credential clears the whole snapshot.
     @discardableResult
     static func refresh(client: APIClient, store: TrackingSnapshotStore = TrackingSnapshotStore()) async -> TrackingSnapshot? {
         let claim = store.claim()
         let snapshot: TrackingSnapshot
         do {
-            snapshot = try await TrackingSnapshotLoader(client: client).fetch()
+            snapshot = try await TrackingSnapshotLoader(client: client).fetch { flow in
+                await publish(flow: TrackingSnapshot.Flow(flow), store: store, claim: claim)
+            }
         } catch APIError.unauthorized {
             await credentialRejected(store: store, claim: claim)
             return nil

@@ -17,18 +17,18 @@ import Testing
 @MainActor
 @Suite("Flow tags")
 struct FlowTagTests {
-    @Test("adding tags uses flow/add-tag, once for each new one")
+    @Test("adding a single tag uses flow/add-tag")
     func addingTagsUsesAddTag() async {
         let harness = TrackingHarness(flowJSON: TrackingStub.runningFlow(tagIds: [3]))
         defer { harness.finish() }
 
         await harness.store.load()
-        await harness.store.setFlowTags([3, 4, 5])
+        await harness.store.setFlowTags([3, 4])
 
         let addCalls = harness.requests(to: "/api/flow/add-tag")
-        #expect(addCalls.count == 2)
+        #expect(addCalls.count == 1)
         // Only the new ones — re-adding tag 3 would be a wasted round trip.
-        #expect(addCalls.compactMap { $0.jsonBody?["tagId"] as? Int } == [4, 5])
+        #expect(addCalls.compactMap { $0.jsonBody?["tagId"] as? Int } == [4])
         #expect(!harness.requestPaths.contains("/api/flow/replace"))
     }
 

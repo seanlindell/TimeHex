@@ -6,23 +6,6 @@
 import Foundation
 import Observation
 
-/// The domain outcome of a mutating call, flattened so callers can treat a
-/// thrown `APIError` and an `ActionResult` with `Success == false` the same way.
-nonisolated struct ActionOutcome {
-    let success: Bool
-    /// Developer-facing for most endpoints, but the closest thing to a
-    /// validation message the API offers — see `TrackingStore.run`.
-    let message: String
-
-    static let ok = ActionOutcome(success: true, message: "")
-}
-
-extension ActionResult {
-    var outcome: ActionOutcome {
-        ActionOutcome(success: success, message: message)
-    }
-}
-
 /// State and actions for the Track tab: the running flow, today's entries, and
 /// the buckets and tags they are assigned from.
 ///
@@ -115,13 +98,31 @@ final class TrackingStore {
         await load(includingCatalog: true)
     }
 
-    /// What pull-to-refresh and returning to the foreground call. Skips buckets
-    /// and tags, which change far less often than the flow does.
+    private var displayedDay: Date?
+
+    /// A failed refresh can retain today's rows only within the same account day.
+    func loadDay(startingAt day: Date) async {
+        if let displayedDay, displayedDay != day {
+            entries = []
+        }
+        displayedDay = day
+        await refresh()
+    }
+
+    private var catalogPending = true
+    private(set) var changeCount = 0
+    private var generation = 0
+
     func refresh() async {
-        await load(includingCatalog: buckets.isEmpty || tags.isEmpty)
+        await load(includingCatalog: !hasLoaded || catalogPending)
     }
 
     private func load(includingCatalog: Bool) async {
+        generation += 1
+        let read = generation
+        if includingCatalog {
+            catalogPending = true
+        }
         let claim = snapshotStore.claim() // before the reads; see `TrackingSnapshotStore`
         do {
             async let flowRequest = client.currentFlow()
@@ -130,14 +131,19 @@ final class TrackingStore {
             if includingCatalog {
                 async let bucketsRequest = client.buckets()
                 async let tagsRequest = client.tags()
-                (buckets, tags) = try await (bucketsRequest, tagsRequest)
+                let catalog = try await (bucketsRequest, tagsRequest)
+                guard read == generation else { return }
+                (buckets, tags) = catalog
+                catalogPending = false
 
                 // Buckets are a spoken parameter ("start a *reading* flow"), and
                 // Siri only offers the phrase once it has been handed the list.
                 TimeHexShortcuts.refreshParameters()
             }
 
-            (flow, entries) = try await (flowRequest, entriesRequest)
+            let result = try await (flowRequest, entriesRequest)
+            guard read == generation else { return }
+            (flow, entries) = result
 
             // Seeded from today rather than left empty so a user who tracks on
             // the web still gets a sensibly ordered picker on first launch.
@@ -158,8 +164,10 @@ final class TrackingStore {
             // The view went away (a tab switch, a released pull-to-refresh).
         } catch let error as APIError {
             // Deliberately keeps `flow`, `entries`, `buckets`, and `tags`.
+            guard read == generation else { return }
             loadError = error
         } catch {
+            guard read == generation else { return }
             loadError = .transport(code: .unknown)
         }
     }
@@ -236,10 +244,7 @@ final class TrackingStore {
         }
     }
 
-    /// Applies a whole tag selection to the running flow. Which endpoint does it depends on the delta, because none of them can do
-    /// every case: `flow/add-tag` can only add, `flow/clear-tags` can only
-    /// remove everything, and `flow/replace` can set an arbitrary non-empty set
-    /// but rewrites the flow's bucket and description on the way through.
+    /// Multiple additions must commit together, just like a mixed selection.
     /// `observed`: the flow the selection was made for; another one is refused.
     func setFlowTags(_ tagIds: [Int], observed: CurrentFlow? = nil) async {
         if let observed, !flow.isRunning || observed.id != flow.id {
@@ -261,20 +266,11 @@ final class TrackingStore {
                 return try await self.client.clearFlowTags().outcome
             }
 
-            if desired.isSuperset(of: current) {
-                // Pure additions: cheapest path, and it can't disturb the
-                // flow's bucket or description.
-                for tagId in desired.subtracting(current).sorted() {
-                    let result = try await self.client.addTagToFlow(tagId: tagId)
-                    if !result.success {
-                        return result.outcome
-                    }
-                }
-                return .ok
+            if desired.isSuperset(of: current), desired.count == current.count + 1,
+               let added = desired.subtracting(current).first {
+                return try await self.client.addTagToFlow(tagId: added).outcome
             }
 
-            // A removal alongside anything else needs the atomic replace, which
-            // in turn needs a bucket to write back.
             guard let bucketId else {
                 return ActionOutcome(success: false, message: "This flow has no bucket to update.")
             }
@@ -390,6 +386,7 @@ final class TrackingStore {
             return false
         }
 
+        changeCount += 1
         // Re-read rather than patching local state: several of these endpoints
         // change more than they were asked to (starting a flow also creates an
         // entry), and the server is the only thing that knows the result.
