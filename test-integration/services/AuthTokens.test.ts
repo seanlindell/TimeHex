@@ -734,12 +734,17 @@ describe("account security policy (#287)", () => {
 		await raised.promise;
 
 		// Issued under version 0, the one the old password was read with.
-		const mint = resolve("apiKeyService").createApiKey(user.id, "attacker device", "edit", 0);
+		// Settle it into a value at once: it rejects as soon as the reset commits,
+		// which can be before this test gets round to awaiting it, and an
+		// unawaited rejection fails the whole run.
+		const mint = resolve("apiKeyService")
+			.createApiKey(user.id, "attacker device", "edit", 0)
+			.catch((error: unknown) => error);
 		await new Promise((r) => setTimeout(r, 100));
 		allowCommit.release();
 
 		expect((await resetPromise).Success).toBe(true);
-		await expect(mint).rejects.toBeInstanceOf(CredentialSupersededError);
+		expect(await mint).toBeInstanceOf(CredentialSupersededError);
 		expect(await keyCount(user.id)).toBe(0);
 	});
 
