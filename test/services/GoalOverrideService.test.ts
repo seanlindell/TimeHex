@@ -321,6 +321,18 @@ describe("GoalOverrideService", () => {
 			expect(result.success).toBe(false);
 			expect(goalOverrideRepository.updateOverride).not.toHaveBeenCalled();
 		});
+
+		it("exempts a legacy bound above 604,800s when submitted unchanged, while refusing a new one", async () => {
+			vi.mocked(goalOverrideRepository.getOverrideById).mockResolvedValue(
+				buildGoalOverride({ id: 9, time_goal_id: 1, date: "2026-06-10", minimum: 60, maximum: 700_000 }),
+			);
+
+			expect(await service.updateOverride(7, 9, { ...input, minimum: 60, maximum: 700_000, reason: "Updated note" }))
+				.toEqual({ success: true, error: null });
+
+			expect((await service.updateOverride(7, 9, { ...input, minimum: 60, maximum: 700_001, reason: "Updated note" })).success)
+				.toBe(false);
+		});
 	});
 
 	describe("deleteOverride", () => {

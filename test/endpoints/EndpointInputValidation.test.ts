@@ -494,9 +494,9 @@ describe("Endpoint input validation (#282)", () => {
 			["NaN minimum", { timeGoalId: 1, date: "2026-11-30", minimum: Number.NaN, maximum: 120, reason: "Off" }],
 			["fractional maximum", { timeGoalId: 1, date: "2026-11-30", minimum: 60, maximum: 120.5, reason: "Off" }],
 			["negative minimum", { timeGoalId: 1, date: "2026-11-30", minimum: -1, maximum: 120, reason: "Off" }],
-			["above-ceiling maximum", { timeGoalId: 1, date: "2026-11-30", minimum: 0, maximum: 604_801, reason: "Off" }],
 			["inverted bounds", { timeGoalId: 1, date: "2026-11-30", minimum: 200, maximum: 100, reason: "Off" }],
 			["partial ISO date", { timeGoalId: 1, date: "2026", minimum: 60, maximum: 120, reason: "Off" }],
+			["year-zero ISO date", { timeGoalId: 1, date: "0000-01-01", minimum: 60, maximum: 120, reason: "Off" }],
 			["week ISO date", { timeGoalId: 1, date: "2026-W01-1", minimum: 60, maximum: 120, reason: "Off" }],
 			["over-long reason", { timeGoalId: 1, date: "2026-11-30", minimum: 60, maximum: 120, reason: "r".repeat(256) }],
 			["NUL-byte reason", { timeGoalId: 1, date: "2026-11-30", minimum: 60, maximum: 120, reason: "sick\u0000day" }],
@@ -515,11 +515,22 @@ describe("Endpoint input validation (#282)", () => {
 			expect(goalOverrideService.createOverride).not.toHaveBeenCalled();
 			expect(goalOverrideService.updateOverride).not.toHaveBeenCalled();
 		});
+
+		it("refuses above-ceiling bounds on create immediately and delegates edit ceiling to GoalOverrideService for legacy rows", async () => {
+			readBody.mockResolvedValue({ timeGoalId: 1, date: "2026-11-30", minimum: 0, maximum: 604_801, reason: "Off" });
+			expect((await routes.goalOverrideCreate(makeEvent()) as ActionReply).Success).toBe(false);
+			expect(goalOverrideService.createOverride).not.toHaveBeenCalled();
+
+			goalOverrideService.updateOverride.mockResolvedValue({ success: true, error: null });
+			readBody.mockResolvedValue({ id: 5, timeGoalId: 1, date: "2026-11-30", minimum: 0, maximum: 604_801, reason: "Keep legacy" });
+			expect((await routes.goalOverrideEdit(makeEvent()) as ActionReply).Success).toBe(true);
+			expect(goalOverrideService.updateOverride).toHaveBeenCalledOnce();
+		});
 	});
 
 	describe("API-10 & USE-6: date and summary query endpoints refuse invalid dates and numbers", () => {
-		it("GET /api/composite/day returns null for invalid or repeated dates without calling compositeService", async () => {
-			for (const date of [undefined, "", "not-a-date", "2026-13-45", "2026", ["2026-11-30", "2026-11-29"]]) {
+		it("GET /api/composite/day returns null for invalid, year-zero, or repeated dates without calling compositeService", async () => {
+			for (const date of [undefined, "", "not-a-date", "0000-01-01", "2026-13-45", "2026", ["2026-11-30", "2026-11-29"]]) {
 				getQuery.mockReturnValue({ date });
 				expect(await routes.compositeDay(makeEvent())).toBeNull();
 			}
@@ -531,8 +542,8 @@ describe("Endpoint input validation (#282)", () => {
 			expect(compositeService.getDayComposite).toHaveBeenCalledWith(7, "2026-11-30");
 		});
 
-		it("GET /api/record/[day] returns null for partial ISO dates, negative years, and invalid dates", async () => {
-			for (const day of [undefined, "", "not-a-date", "2026", "2026-02-30", "-000001-01-01"]) {
+		it("GET /api/record/[day] returns null for partial ISO dates, year zero, negative years, and invalid dates", async () => {
+			for (const day of [undefined, "", "not-a-date", "0000-01-01", "2026", "2026-02-30", "-000001-01-01"]) {
 				expect(await routes.recordDay(makeEvent(day == null ? {} : { day }))).toBeNull();
 			}
 			expect(dayRecordService.getDayRecord).not.toHaveBeenCalled();
@@ -583,11 +594,13 @@ describe("Endpoint input validation (#282)", () => {
 
 	describe("API-11, API-13, API-14: fractional timestamps, newTags, description, code, and timezoneName", () => {
 		it("entry/create, entry/edit, and entry/split refuse fractional timestamps, invalid newTags, and invalid descriptions", async () => {
+			const tooManyTags = Array.from({ length: 101 }, (_, i) => i + 1);
 			for (const bad of [
 				{ timeBucketId: 1, startTime: NOW_S - 60.5, endTime: NOW_S, newTags: [] },
 				{ timeBucketId: 1, startTime: NOW_S - 600, endTime: NOW_S, newTags: "abc" },
 				{ timeBucketId: 1, startTime: NOW_S - 600, endTime: NOW_S, newTags: [1.5] },
 				{ timeBucketId: 1, startTime: NOW_S - 600, endTime: NOW_S, newTags: [3_000_000_000] },
+				{ timeBucketId: 1, startTime: NOW_S - 600, endTime: NOW_S, newTags: tooManyTags },
 				{ timeBucketId: 1, startTime: NOW_S - 600, endTime: NOW_S, description: "a".repeat(256), newTags: [] },
 				{ timeBucketId: 1, startTime: NOW_S - 600, endTime: NOW_S, description: "hi\u0000x", newTags: [] },
 				{ timeBucketId: 1, startTime: NOW_S - 600, endTime: NOW_S, description: { bad: true }, newTags: [] },
@@ -600,6 +613,7 @@ describe("Endpoint input validation (#282)", () => {
 				{ id: 1, startTime: NOW_S - 60.5 },
 				{ id: 1, newTags: [0] },
 				{ id: 1, newTags: [3_000_000_000] },
+				{ id: 1, newTags: tooManyTags },
 				{ id: 1, description: "a".repeat(256) },
 				{ id: 1, description: "hi\u0000x" },
 				{ id: 1, description: { bad: true } },
@@ -676,12 +690,20 @@ describe("Endpoint input validation (#282)", () => {
 	});
 
 	describe("API-16: goal/delete, user/deleteApiKey, and flow/replace report Success: false when nothing existed", () => {
-		it("POST /api/goal/delete returns Success: false when goalService reports nothing deleted", async () => {
-			goalService.deleteGoal.mockResolvedValue(false);
+		it("POST /api/goal/delete surfaces missing vs stale-version errors from goalService", async () => {
+			goalService.deleteGoal.mockResolvedValue({ success: false, error: "Goal not found or not authorized." });
 			readBody.mockResolvedValue({ id: 999_999 });
+			expect(await routes.goalDelete(makeEvent())).toMatchObject({
+				Success: false,
+				Message: "Goal not found or not authorized.",
+			});
 
-			const res = await routes.goalDelete(makeEvent()) as ActionReply;
-			expect(res).toMatchObject({ Success: false, Message: "Goal not found or not authorized" });
+			goalService.deleteGoal.mockResolvedValue({ success: false, error: "This goal was changed somewhere else. Reload and try again." });
+			readBody.mockResolvedValue({ id: 10 });
+			expect(await routes.goalDelete(makeEvent())).toMatchObject({
+				Success: false,
+				Message: "This goal was changed somewhere else. Reload and try again.",
+			});
 		});
 
 		it("POST /api/user/deleteApiKey distinguishes missing id from not-found key", async () => {

@@ -78,6 +78,7 @@ export class GoalOverrideService implements IGoalOverrideService {
     private async validateInput(
         userId: number,
         input: GoalOverrideInput,
+        stored: { minimum: number | null; maximum: number | null } | null = null,
     ): Promise<{ goalId: number; minimum: number | null; maximum: number | null; reason: string; error: null } | { goalId: null; error: string }> {
         const invalid = (error: string) => ({ goalId: null as null, error });
 
@@ -92,11 +93,26 @@ export class GoalOverrideService implements IGoalOverrideService {
             return invalid(`Reason must be ${VARCHAR_MAX_LENGTH} characters or fewer.`);
         }
 
-        const minResult = parseGoalOverrideBound(input.minimum);
+        // On edit, a legacy bound submitted unchanged is exempt from the 604,800s
+        // ceiling (matching CLAUDE.md's stored-value rule) while still rejecting
+        // NaN, floats, negatives, and non-numbers.
+        const isStoredBound = (value: unknown, storedValue: number | null | undefined): value is number =>
+            stored != null
+            && storedValue != null
+            && typeof value === "number"
+            && Number.isSafeInteger(value)
+            && value >= 0
+            && value === storedValue;
+
+        const minResult = isStoredBound(input.minimum, stored?.minimum)
+            ? { ok: true as const, value: input.minimum }
+            : parseGoalOverrideBound(input.minimum);
         if (!minResult.ok) {
             return invalid(`Minimum must be a whole number of seconds between 0 and ${GOAL_RANGE_MAX_SECONDS}.`);
         }
-        const maxResult = parseGoalOverrideBound(input.maximum);
+        const maxResult = isStoredBound(input.maximum, stored?.maximum)
+            ? { ok: true as const, value: input.maximum }
+            : parseGoalOverrideBound(input.maximum);
         if (!maxResult.ok) {
             return invalid(`Maximum must be a whole number of seconds between 0 and ${GOAL_RANGE_MAX_SECONDS}.`);
         }
@@ -189,7 +205,10 @@ export class GoalOverrideService implements IGoalOverrideService {
         const override = await this.getOwnedOverride(overrideId, userId);
         if (override == null) return { success: false, error: "Override not found." };
 
-        const validated = await this.validateInput(userId, input);
+        const validated = await this.validateInput(userId, input, {
+            minimum: override.minimum,
+            maximum: override.maximum,
+        });
         if (validated.goalId == null) return { success: false, error: validated.error };
 
         const existing = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate([validated.goalId], input.date);

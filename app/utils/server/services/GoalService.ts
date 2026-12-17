@@ -420,17 +420,24 @@ export class GoalService implements IGoalService {
         return { success: true, error: null };
     }
 
-    async deleteGoal(goalId: number, userId: number): Promise<boolean> {
-        if (parsePositiveInt32(goalId) == null) return false;
+    async deleteGoal(goalId: number, userId: number): Promise<WriteResult> {
+        if (parsePositiveInt32(goalId) == null) {
+            return { success: false, error: "Goal not found or not authorized." };
+        }
         return await this.dayCacheService.mutate(userId, async () => this.deleteGoalLocked(goalId, userId));
     }
 
-    private async deleteGoalLocked(goalId: number, userId: number): Promise<boolean> {
+    private async deleteGoalLocked(goalId: number, userId: number): Promise<WriteResult> {
         const goal = await this.goalRepository.getGoalByIdUnscoped(goalId);
-        if (goal == null || goal.user_id !== userId) return false;
+        if (goal == null || goal.user_id !== userId) {
+            return { success: false, error: "Goal not found or not authorized." };
+        }
 
         const closed = await this.goalRepository.endGoalPeriods(goalId, Math.floor(Date.now() / 1000));
+        if (closed === 0) {
+            return { success: false, error: "This goal was changed somewhere else. Reload and try again." };
+        }
 
-        return closed > 0;
+        return { success: true, error: null };
     }
 }

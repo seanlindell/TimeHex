@@ -4,9 +4,9 @@ import { readJsonObject } from "~~/server/utils/readJsonObject";
 import { GOAL_RANGE_MAX_SECONDS } from "~~/shared/utils/catalogValidation";
 import {
 	parseBoundedString,
-	parseGoalOverrideBound,
 	parseIsoDateParam,
 	parsePositiveInt32,
+	parseSafeInteger,
 	VARCHAR_MAX_LENGTH,
 } from "~~/shared/utils/inputValidation";
 
@@ -129,8 +129,11 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<string | null>(false, "Could not update goal override", "Invalid date.");
 	}
 
-	const minimum = parseGoalOverrideBound(body.minimum);
-	if (!minimum.ok) {
+	// Accept any non-negative whole number here so `GoalOverrideService` can
+	// exempt a legacy bound submitted unchanged while still refusing NaN,
+	// floats, negatives, and non-numbers before touching the database.
+	const minimum = body.minimum == null ? null : parseSafeInteger(body.minimum);
+	if (body.minimum != null && (minimum == null || minimum < 0)) {
 		return new ActionResult<string | null>(
 			false,
 			"Could not update goal override",
@@ -138,8 +141,8 @@ export default defineEventHandler(async (event) => {
 		);
 	}
 
-	const maximum = parseGoalOverrideBound(body.maximum);
-	if (!maximum.ok) {
+	const maximum = body.maximum == null ? null : parseSafeInteger(body.maximum);
+	if (body.maximum != null && (maximum == null || maximum < 0)) {
 		return new ActionResult<string | null>(
 			false,
 			"Could not update goal override",
@@ -147,7 +150,7 @@ export default defineEventHandler(async (event) => {
 		);
 	}
 
-	if (minimum.value != null && maximum.value != null && minimum.value > maximum.value) {
+	if (minimum != null && maximum != null && minimum > maximum) {
 		return new ActionResult<string | null>(false, "Could not update goal override", "Minimum must not exceed maximum.");
 	}
 
@@ -169,8 +172,8 @@ export default defineEventHandler(async (event) => {
 	const result = await goalOverrideService.updateOverride(user.id, overrideId, {
 		timeGoalId,
 		date,
-		minimum: minimum.value,
-		maximum: maximum.value,
+		minimum,
+		maximum,
 		reason,
 	});
 

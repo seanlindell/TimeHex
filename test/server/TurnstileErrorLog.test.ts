@@ -67,6 +67,7 @@ it.each([
 	["boolean secret key", { public: { turnstile: { siteKey: "site" } }, turnstile: { secretKey: false } }],
 	["numeric public site key", { public: { turnstile: { siteKey: 123 } }, turnstile: { secretKey: "secret" } }],
 ])("treats %s from Nitro as unconfigured without throwing", async (_label, config) => {
+	vi.spyOn(console, "warn").mockImplementation(() => {});
 	vi.stubEnv("NUXT_PUBLIC_TURNSTILE_SITE_KEY", "false");
 	vi.stubEnv("NUXT_TURNSTILE_SECRET_KEY", "secret");
 	vi.stubGlobal("useRuntimeConfig", () => config);

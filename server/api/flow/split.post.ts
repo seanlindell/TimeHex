@@ -29,18 +29,18 @@ defineRouteMeta({
 								],
 								items: { type: "integer", minimum: 1, maximum: 2147483647 },
 								description:
-									"Tag IDs for the continuing flow; omitted or null keeps existing tags, [] clears them",
+									"Tag IDs for the continuing flow (at most 100); omitted or null keeps existing tags, [] clears them",
 							},
 							splitTimestamp: {
 								type: "integer",
 								description:
-									"Unix timestamp to split at (seconds); must fall after the flow start and not in the future",
+									"Unix timestamp to split at (seconds); must fall after the flow start and not in the future. Mutually exclusive with splitTimeAgo; sending both is refused.",
 							},
 							splitTimeAgo: {
 								type: "integer",
 								minimum: 0,
 								description:
-									"Seconds ago to split at (alternative to splitTimestamp)",
+									"Seconds ago to split at (alternative to splitTimestamp). Mutually exclusive with splitTimestamp; sending both is refused.",
 							},
 							timeBucketId: {
 								type: "integer",

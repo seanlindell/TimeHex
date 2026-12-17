@@ -142,6 +142,8 @@ function parseRouteDay(value: string): DateTime | null {
 	const year = Number(match[1]);
 	const month = Number(match[2]);
 	const day = Number(match[3]);
+	// PostgreSQL `date` has no year zero (AD 1 is the earliest 4-digit year).
+	if (year < 1) return null;
 	// A day here is a calendar date, not an instant, so its arithmetic runs in
 	// UTC, which skips no day. In the browser's own zone a day that zone skipped
 	// becomes the next one: Pacific/Apia went from December 29, 2011 straight to

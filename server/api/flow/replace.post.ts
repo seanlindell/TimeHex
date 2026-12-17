@@ -54,7 +54,7 @@ defineRouteMeta({
 									minimum: 1,
 									maximum: 2147483647,
 								},
-								description: "Replaces all existing flow tags when provided",
+								description: "Replaces all existing flow tags when provided (at most 100)",
 							},
 						},
 					},

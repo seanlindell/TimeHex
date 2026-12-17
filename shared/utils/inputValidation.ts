@@ -7,6 +7,13 @@ export const MAX_INT32 = 2_147_483_647;
 /** Standard width of `varchar(255)` text columns in the schema. */
 export const VARCHAR_MAX_LENGTH = 255;
 
+/**
+ * Maximum number of tag IDs accepted in a single entry or flow write (matching
+ * the Toggl importer's 100-tag cap). Also prevents oversized `IN (...)` lists
+ * from hitting PostgreSQL's 65,535 bind-parameter ceiling.
+ */
+export const MAX_TAGS_PER_ENTRY = 100;
+
 const POSITIVE_DIGITS_PATTERN = /^\d+$/;
 const SIGNED_DIGITS_PATTERN = /^-?\d+$/;
 
@@ -73,10 +80,13 @@ export function parseSafeIntegerParam(value: unknown): number | null {
 /**
  * Validates a JSON array of positive 32-bit integer IDs (`1..2147483647`),
  * returning the deduplicated list in first-seen order or `null` if `value` is
- * not an array or any element is invalid.
+ * not an array, exceeds `maxLength`, or contains any invalid element.
  */
-export function parsePositiveInt32Array(value: unknown): number[] | null {
-	if (!Array.isArray(value)) return null;
+export function parsePositiveInt32Array(
+	value: unknown,
+	maxLength: number = MAX_TAGS_PER_ENTRY,
+): number[] | null {
+	if (!Array.isArray(value) || value.length > maxLength) return null;
 
 	const seen = new Set<number>();
 	const result: number[] = [];

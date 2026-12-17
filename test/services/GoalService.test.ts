@@ -603,10 +603,13 @@ describe("GoalService", () => {
 	});
 
 	describe("deleteGoal", () => {
-		it("returns false when the goal belongs to another user", async () => {
+		it("returns a failure when the goal belongs to another user", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ user_id: 999 }));
 
-			expect(await service.deleteGoal(1, 7)).toBe(false);
+			expect(await service.deleteGoal(1, 7)).toEqual({
+				success: false,
+				error: "Goal not found or not authorized.",
+			});
 			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
 		});
 
@@ -616,26 +619,32 @@ describe("GoalService", () => {
 
 			const result = await service.deleteGoal(1, 7);
 
-			expect(result).toBe(true);
+			expect(result).toEqual({ success: true, error: null });
 			expect(goalRepository.endGoalPeriods).toHaveBeenCalledWith(1, NOW_S);
 		});
 
-		it("returns false without ending periods when the goal row does not exist", async () => {
+		it("returns a failure without ending periods when the goal row does not exist", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(null);
 
 			const result = await service.deleteGoal(1, 7);
 
-			expect(result).toBe(false);
+			expect(result).toEqual({
+				success: false,
+				error: "Goal not found or not authorized.",
+			});
 			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
 		});
 
-		it("returns false when the goal already has no open periods to end", async () => {
+		it("returns the stale-version message when the goal already has no open periods to end", async () => {
 			vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal({ id: 1, user_id: 7 }));
 			vi.mocked(goalRepository.endGoalPeriods).mockResolvedValue(0);
 
 			const result = await service.deleteGoal(1, 7);
 
-			expect(result).toBe(false);
+			expect(result).toEqual({
+				success: false,
+				error: "This goal was changed somewhere else. Reload and try again.",
+			});
 			expect(goalRepository.endGoalPeriods).toHaveBeenCalledWith(1, NOW_S);
 		});
 	});

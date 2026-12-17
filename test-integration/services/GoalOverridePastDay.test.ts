@@ -75,7 +75,7 @@ describe("COR2-4: an override for a past day after the goal was edited", () => {
 		// Goal A deleted and an unrelated goal B, reusing its code, created in the same second.
 		const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
 		try {
-			expect(await goalService.deleteGoal(deleted, user.id)).toBe(true);
+			expect(await goalService.deleteGoal(deleted, user.id)).toEqual({ success: true, error: null });
 			expect((await goalService.createGoal(user.id, {
 				name: "Reading again", code: "READ", color: "#4f46e5", weight: 1, favorite: false,
 				buckets: [bucketId], goalRanges: [{ Minimum: 600, Maximum: null, TimeType: "all_days" }],

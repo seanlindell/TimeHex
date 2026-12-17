@@ -52,7 +52,7 @@ defineRouteMeta({
 									minimum: 1,
 									maximum: 2147483647,
 								},
-								description: "Tag IDs",
+								description: "Tag IDs (at most 100)",
 							},
 							quickEntry: {
 								type: "boolean",

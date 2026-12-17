@@ -33,7 +33,7 @@ export interface IGoalService {
 
   updateGoal(userId: number, goalId: number, input: GoalInput): Promise<WriteResult>;
 
-  deleteGoal(goalId: number, userId: number): Promise<boolean>;
+  deleteGoal(goalId: number, userId: number): Promise<WriteResult>;
 
   getActiveGoalsWithRelations(userId: number, timestamp?: number): Promise<fullTimeGoalType[]>;
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	MAX_INT32,
+	MAX_TAGS_PER_ENTRY,
 	VARCHAR_MAX_LENGTH,
 	parseApiKeyName,
 	parseBoundedString,
@@ -81,9 +82,13 @@ describe("shared/utils/inputValidation", () => {
 	});
 
 	describe("parsePositiveInt32Array", () => {
-		it("accepts arrays of positive int32s and deduplicates in order", () => {
+		it("accepts arrays of positive int32s up to MAX_TAGS_PER_ENTRY and deduplicates in order", () => {
 			expect(parsePositiveInt32Array([])).toEqual([]);
 			expect(parsePositiveInt32Array([3, 1, 3, 2])).toEqual([3, 1, 2]);
+			const maxList = Array.from({ length: MAX_TAGS_PER_ENTRY }, (_, i) => i + 1);
+			expect(parsePositiveInt32Array(maxList)).toEqual(maxList);
+			const overLimit = Array.from({ length: MAX_TAGS_PER_ENTRY + 1 }, (_, i) => i + 1);
+			expect(parsePositiveInt32Array(overLimit)).toBeNull();
 		});
 
 		it.each([
@@ -94,11 +99,12 @@ describe("shared/utils/inputValidation", () => {
 	});
 
 	describe("parseIsoDateParam", () => {
-		it("accepts real yyyy-MM-dd dates and rejects malformed, partial, negative-year, or repeated values", () => {
+		it("accepts real yyyy-MM-dd dates and rejects malformed, year-0, partial, negative-year, or repeated values", () => {
 			expect(parseIsoDateParam("2026-11-30")).toBe("2026-11-30");
 			expect(parseIsoDateParam("2024-02-29")).toBe("2024-02-29");
 			for (const bad of [
 				"", "not-a-date", "2026", "2026-7-2", "2026-13-45", "2026-02-30",
+				"0000-01-01", "0000-12-31",
 				"2026-W01-1", "-000001-01-01", "2026-11-30T00:00:00Z",
 				["2026-11-30", "2026-11-29"], 20261130, null, undefined,
 			]) {

@@ -55,7 +55,7 @@ defineRouteMeta({
 									minimum: 1,
 									maximum: 2147483647,
 								},
-								description: "Tag IDs; replaces all existing tags. Omit to keep them.",
+								description: "Tag IDs (at most 100); replaces all existing tags. Omit to keep them.",
 							},
 							expectedDescription: {
 								type: "string",

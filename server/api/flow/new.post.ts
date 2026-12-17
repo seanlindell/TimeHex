@@ -48,7 +48,7 @@ defineRouteMeta({
 									minimum: 1,
 									maximum: 2147483647,
 								},
-								description: "Tag IDs for the new flow",
+								description: "Tag IDs for the new flow (at most 100)",
 							},
 							expectedStartTime: {
 								type: [
