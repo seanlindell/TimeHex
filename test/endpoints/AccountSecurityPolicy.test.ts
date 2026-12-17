@@ -54,6 +54,10 @@ const completeResetHandler = (await import("~~/server/api/email/completeResetPas
 const appleHandler = (await import("~~/server/api/auth/apple.post")).default as unknown as (
 	event: unknown,
 ) => Promise<{ Success: boolean; Message: string }>;
+const newApiKeyHandler = (await import("~~/server/api/user/newApiKey.post")).default as unknown as (
+	event: unknown,
+) => Promise<{ Success: boolean; Message: string }>;
+const { CredentialSupersededError } = await import("~/utils/server/services/interfaces/IApiKeyService");
 const sessionStandingPlugin = (await import("~~/server/plugins/03.sessionStanding")).default as unknown as () => void;
 sessionStandingPlugin();
 
@@ -64,6 +68,7 @@ const changePassword = vi.fn();
 const consume = vi.fn();
 const completePasswordReset = vi.fn();
 const verifyIdentityToken = vi.fn();
+const createApiKey = vi.fn();
 
 const eventWith = (headers: Record<string, string> = {}) => ({
 	method: "POST",
@@ -84,6 +89,7 @@ beforeEach(() => {
 		passwordResetService: { completePasswordReset },
 		appleAuthService: { verifyIdentityToken },
 		apiKeyService: {
+			createApiKey,
 			authenticateApiKey: vi.fn().mockResolvedValue({
 				id: 7, name: "sean", email: "sean@example.com", emailVerified: true, permission: "edit", suspendedUntil: null,
 			}),
@@ -297,5 +303,26 @@ describe("POST /api/auth/apple requires a nonce (#287, SEC-4)", () => {
 		expect(result).toMatchObject({ Success: false, Message: "nonce is required" });
 		expect(verifyIdentityToken).not.toHaveBeenCalled();
 		expect(consume).not.toHaveBeenCalled();
+	});
+});
+
+describe("API keys are minted under the credential's session version (#287)", () => {
+	it("mints a key under the version the session was stamped with", async () => {
+		requireUserSession.mockResolvedValue({ user: { id: 7 }, sessionVersion: 2 });
+		getAccountAccess.mockResolvedValue({ Exists: true, SuspendedUntil: null, SessionVersion: 2 });
+		readBody.mockResolvedValue({ name: "laptop", permission: "edit" });
+		createApiKey.mockResolvedValue({ Id: 1, Key: "k" });
+
+		expect(await newApiKeyHandler(eventWith())).toMatchObject({ Success: true });
+		expect(createApiKey).toHaveBeenCalledWith(7, "laptop", "edit", 2);
+	});
+
+	it("ends the session when a reset superseded it while the key was being made", async () => {
+		requireUserSession.mockResolvedValue({ user: { id: 7 }, sessionVersion: 0 });
+		readBody.mockResolvedValue({ name: "laptop", permission: "edit" });
+		createApiKey.mockRejectedValue(new CredentialSupersededError());
+
+		await expect(newApiKeyHandler(eventWith())).rejects.toMatchObject({ statusCode: 401, data: { code: "session_revoked" } });
+		expect(clearUserSession).toHaveBeenCalledTimes(1);
 	});
 });

@@ -127,7 +127,8 @@ export default defineEventHandler(async (event) => {
 
 	if (isNativeClient) {
 		const apiKeyService = resolve(event, "apiKeyService");
-		const newKey = await apiKeyService.createApiKey(userId, String(deviceName).trim(), "edit");
+		// A new account starts at session version 0 (#287).
+		const newKey = await apiKeyService.createApiKey(userId, String(deviceName).trim(), "edit", 0);
 
 		if (newKey == null) {
 			return new ActionResult<null>(false, "deviceName must not be empty", null);

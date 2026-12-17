@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { accountDeletionTokens, apiKeys, emailVerificationTokens, passwordResetTokens, users } from "~~/shared/db/schema";
 import { InvalidAccountDeletionTokenError } from "~~/app/utils/server/services/interfaces/IUserService";
+import { CredentialSupersededError } from "~~/app/utils/server/services/interfaces/IApiKeyService";
 import { countRows, query } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import { createApiKey, createUser, type TestUser } from "../helpers/factories";
@@ -679,5 +680,45 @@ describe("account security policy (#287)", () => {
 
 		expect(await resolve("userService").changePassword(user.id, "old-hash", "change-hash")).toBeNull();
 		expect(await accountRow(user.id)).toMatchObject({ password: "reset-hash", session_version: 1 });
+	});
+
+	it("a key is minted only under the account's current session version", async () => {
+		const user = await createUser();
+		const repo = resolve("apiKeyRepository");
+		const row = (hash: string) => ({ user_id: user.id, key_hash: hash, name: "k", permission: "edit" as const, created_at: Date.now() });
+
+		expect(await repo.createApiKey(row(`h-${user.id}-a`), 0)).toEqual(expect.any(Number));
+		expect(await repo.createApiKey(row(`h-${user.id}-b`), 1)).toBeNull();
+		expect(await keyCount(user.id)).toBe(1);
+	});
+
+	it("a key minted with the old credential while a reset commits does not survive it (review pass 1)", async () => {
+		const user = await createUser({ password: "old-hash" });
+		const token = await issueResetToken(user);
+
+		// Pause the reset right after it raised the version (holding the row's
+		// update lock), before it deletes the keys and commits.
+		const userRepo = resolve("userRepository");
+		const originalResetPassword = userRepo.resetPassword.bind(userRepo);
+		const raised = deferred();
+		const allowCommit = deferred();
+		vi.spyOn(userRepo, "resetPassword").mockImplementationOnce(async (uid, pw) => {
+			const version = await originalResetPassword(uid, pw);
+			raised.release();
+			await allowCommit.promise;
+			return version;
+		});
+
+		const resetPromise = resolve("passwordResetService").completePasswordReset(token, "new-hash");
+		await raised.promise;
+
+		// Issued under version 0, the one the old password was read with.
+		const mint = resolve("apiKeyService").createApiKey(user.id, "attacker device", "edit", 0);
+		await new Promise((r) => setTimeout(r, 100));
+		allowCommit.release();
+
+		expect((await resetPromise).Success).toBe(true);
+		await expect(mint).rejects.toBeInstanceOf(CredentialSupersededError);
+		expect(await keyCount(user.id)).toBe(0);
 	});
 });

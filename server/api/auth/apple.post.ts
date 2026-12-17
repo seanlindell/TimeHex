@@ -1,3 +1,4 @@
+import { CredentialSupersededError } from "~/utils/server/services/interfaces/IApiKeyService";
 import { authorizeRequestDetailed, type AuthorizedRequest } from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
@@ -144,11 +145,20 @@ export default defineEventHandler(async (event) => {
 
 	if (deviceName) {
 		const apiKeyService = resolve(event, "apiKeyService");
-		const newKey = await apiKeyService.createApiKey(
-			loginOutcome.UserId,
-			String(deviceName).trim(),
-			"edit",
-		);
+		let newKey;
+		try {
+			newKey = await apiKeyService.createApiKey(
+				loginOutcome.UserId,
+				String(deviceName).trim(),
+				"edit",
+				loginOutcome.SessionVersion,
+			);
+		} catch (error) {
+			if (error instanceof CredentialSupersededError) {
+				return new ActionResult<null>(false, "Your sign-ins were just ended by a password reset or change. Sign in again.", null);
+			}
+			throw error;
+		}
 
 		if (newKey == null) {
 			return new ActionResult<null>(

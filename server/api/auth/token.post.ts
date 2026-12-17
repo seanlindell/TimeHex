@@ -1,3 +1,4 @@
+import { CredentialSupersededError } from "~/utils/server/services/interfaces/IApiKeyService";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 import { normalizeEmail } from "~~/shared/utils/email";
@@ -51,7 +52,17 @@ export default defineEventHandler(async (event) => {
 	}
 
 	const apiKeyService = resolve(event, "apiKeyService");
-	const newKey = await apiKeyService.createApiKey(user.Id, String(deviceName).trim(), "edit");
+	// Under the version read with the password: a reset that lands between
+	// that read and this insert leaves no key behind (#287).
+	let newKey;
+	try {
+		newKey = await apiKeyService.createApiKey(user.Id, String(deviceName).trim(), "edit", user.SessionVersion);
+	} catch (error) {
+		if (error instanceof CredentialSupersededError) {
+			return new ActionResult<null>(false, "Invalid credentials", null);
+		}
+		throw error;
+	}
 
 	if (newKey == null) {
 		return new ActionResult<null>(false, "deviceName must not be empty", null);

@@ -1,4 +1,4 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { apiKeys, users } from "~~/shared/db/schema";
 import type { IApiKeyRepository, ApiKeyAuth } from "./interfaces/IApiKeyRepository";
@@ -30,13 +30,17 @@ export class ApiKeyRepository implements IApiKeyRepository {
         return result.length > 0 ? result[0]! : null;
     }
 
-    async createApiKey(apiKey: Omit<ApiKey, "id">): Promise<number> {
-        const inserted = await getDb()
-            .insert(apiKeys)
-            .values(apiKey)
-            .returning({ id: apiKeys.id });
+    async createApiKey(apiKey: Omit<ApiKey, "id">, sessionVersion: number): Promise<number | null> {
+        const inserted = await getDb().execute<{ id: number }>(sql`
+            INSERT INTO ${apiKeys} (user_id, key_hash, name, permission, created_at)
+            SELECT ${users.id}, ${apiKey.key_hash}, ${apiKey.name}, ${apiKey.permission}, ${apiKey.created_at}
+            FROM ${users}
+            WHERE ${users.id} = ${apiKey.user_id} AND ${users.session_version} = ${sessionVersion}
+            FOR SHARE
+            RETURNING id
+        `);
 
-        return inserted[0]!.id;
+        return inserted.rows[0]?.id ?? null;
     }
 
     async deleteApiKey(apiKeyId: number, userId: number): Promise<boolean> {

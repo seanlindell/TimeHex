@@ -185,7 +185,7 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 		requireUserSession.mockRejectedValue(notSignedIn());
 		tryLinkAppleAccount = vi.fn().mockResolvedValue("linked");
 		findOrCreateAppleUser = vi.fn().mockResolvedValue({
-			Status: "ok", UserId: 9, Username: "apple-user", Email: "a@privaterelay.appleid.com", EmailVerified: true,
+			Status: "ok", UserId: 9, Username: "apple-user", Email: "a@privaterelay.appleid.com", EmailVerified: true, SessionVersion: 2,
 		});
 		createApiKey = vi.fn().mockResolvedValue({ Id: 1, Key: "device-key" });
 		services = {
@@ -244,7 +244,8 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 		const result = await appleHandler(eventWith(services));
 
 		expect(tryLinkAppleAccount).not.toHaveBeenCalled();
-		expect(createApiKey).toHaveBeenCalledWith(9, "iPhone", "edit");
+		// Under the version read with the identity (#287).
+		expect(createApiKey).toHaveBeenCalledWith(9, "iPhone", "edit", 2);
 		expect(result.Success).toBe(true);
 	});
 

@@ -1,4 +1,5 @@
-import { assertAccountActive } from "~/utils/authorizeRequest";
+import { assertAccountActive, sessionVersionOf } from "~/utils/authorizeRequest";
+import { CredentialSupersededError } from "~/utils/server/services/interfaces/IApiKeyService";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 
@@ -14,7 +15,22 @@ export default defineEventHandler(async (event) => {
 
 	const apiKeyService = resolve(event, "apiKeyService");
 
-	const newKey = await apiKeyService.createApiKey(user.id, name, permission);
+	// Under this session's version, so a key cannot be minted by a session a
+	// password reset or change is ending at this moment (#287).
+	let newKey;
+	try {
+		newKey = await apiKeyService.createApiKey(user.id, name, permission, sessionVersionOf(session));
+	} catch (error) {
+		if (error instanceof CredentialSupersededError) {
+			await clearUserSession(event);
+			throw createError({
+				statusCode: 401,
+				statusMessage: "This session has ended. Please sign in again.",
+				data: { code: "session_revoked" },
+			});
+		}
+		throw error;
+	}
 
 	return new ActionResult<NewApiKeyView | null>(
 		newKey != null,
