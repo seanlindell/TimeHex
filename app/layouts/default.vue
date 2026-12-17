@@ -6,6 +6,7 @@
 			<MainHeader />
 			<main>
 				<ForgottenTimerGuard v-if="loggedIn" />
+				<LiveDataRefresh v-if="loggedIn" />
 				<slot />
 			</main>
 		</div>

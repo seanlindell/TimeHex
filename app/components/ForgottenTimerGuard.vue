@@ -60,7 +60,10 @@ function clockNow(): number {
     return Math.floor(serverClock == null ? Date.now() / 1000 : serverSecondsAt(serverClock, performance.now()));
 }
 const now = ref(clockNow());
+// A timer stopped or switched elsewhere: refresh the page, not just this banner (#292).
+const { noteFlow } = useLiveRefresh();
 watch(flow, (view) => {
+    noteFlow(view);
     flowReadAt = performance.now();
     if (view?.StartTime != null && view.Duration != null) {
         serverClock = laterReading(serverClock, { serverSeconds: view.StartTime + view.Duration, readAt: flowReadAt });

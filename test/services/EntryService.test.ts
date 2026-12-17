@@ -530,8 +530,8 @@ describe("EntryService", () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
 
-			expect(await service.editEntry(7, { id: 1, endTime: T0 + MAX_ENTRY_DURATION_SECONDS + 1, newTags: [] })).toBe(false);
-			expect(await service.editEntry(7, { id: 1, startTime: 0, newTags: [] })).toBe(false);
+			expect((await service.editEntry(7, { id: 1, endTime: T0 + MAX_ENTRY_DURATION_SECONDS + 1, newTags: [] })).success).toBe(false);
+			expect((await service.editEntry(7, { id: 1, startTime: 0, newTags: [] })).success).toBe(false);
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
 		});
 
@@ -543,9 +543,9 @@ describe("EntryService", () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: start, end_time: T0 }));
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
 
-			expect(await service.editEntry(7, { id: 1, startTime: start + 86400, newTags: [] })).toBe(true);
-			expect(await service.editEntry(7, { id: 1, startTime: start - 3600, endTime: T0 - 3600, newTags: [] })).toBe(true);
-			expect(await service.editEntry(7, { id: 1, startTime: start - 60, newTags: [] })).toBe(false);
+			expect((await service.editEntry(7, { id: 1, startTime: start + 86400, newTags: [] })).success).toBe(true);
+			expect((await service.editEntry(7, { id: 1, startTime: start - 3600, endTime: T0 - 3600, newTags: [] })).success).toBe(true);
+			expect((await service.editEntry(7, { id: 1, startTime: start - 60, newTags: [] })).success).toBe(false);
 			expect(entryRepository.updateEntry).toHaveBeenCalledTimes(2);
 		});
 
@@ -557,7 +557,7 @@ describe("EntryService", () => {
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
 			vi.mocked(entryRepository.updateEntry).mockResolvedValue(null);
 
-			expect(await service.editEntry(7, { id: 1, startTime: start + 86400, newTags: [] })).toBe(false);
+			expect((await service.editEntry(7, { id: 1, startTime: start + 86400, newTags: [] })).success).toBe(false);
 			expect(entryRepository.updateEntry).toHaveBeenCalledWith(
 				1,
 				expect.objectContaining({ start_time: start + 86400, end_time: T0 }),
@@ -579,7 +579,7 @@ describe("EntryService", () => {
 			vi.mocked(dayRecordRepository.invalidateCache).mockImplementation(async () => { order.push("clear"); });
 			vi.mocked(entryRepository.updateEntry).mockImplementation(async () => { order.push("write"); return { start_time: T0 - 5 * day, end_time: T0 - 5 * day + 100 }; });
 
-			expect(await service.editEntry(7, { id: 1, startTime: T0 - 5 * day, endTime: T0 - 5 * day + 100, newTags: [] })).toBe(true);
+			expect((await service.editEntry(7, { id: 1, startTime: T0 - 5 * day, endTime: T0 - 5 * day + 100, newTags: [] })).success).toBe(true);
 
 			const utcDate = (epoch: number) => DateTime.fromSeconds(epoch, { zone: "utc" }).toISODate();
 			expect(dayRecordRepository.invalidateCache).toHaveBeenCalledWith(7, expect.arrayContaining([utcDate(T0), utcDate(T0 - 5 * day)]));
@@ -596,7 +596,7 @@ describe("EntryService", () => {
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
 			vi.mocked(entryRepository.updateEntry).mockResolvedValue({ start_time: start, end_time: T0 - 300 * day });
 
-			expect(await service.editEntry(7, { id: 1, description: "renamed", newTags: [] })).toBe(true);
+			expect((await service.editEntry(7, { id: 1, description: "renamed", newTags: [] })).success).toBe(true);
 
 			const utcDate = (epoch: number) => DateTime.fromSeconds(epoch, { zone: "utc" }).toISODate();
 			expect(vi.mocked(dayRecordRepository.deleteDayRecordsBetween).mock.calls).toEqual([
@@ -610,7 +610,7 @@ describe("EntryService", () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
 
-			expect(await service.editEntry(7, { id: 1, startTime, endTime: startTime + 60, newTags: [] })).toBe(false);
+			expect((await service.editEntry(7, { id: 1, startTime, endTime: startTime + 60, newTags: [] })).success).toBe(false);
 
 			expect(dayRecordRepository.deleteDayRecordsBetween).not.toHaveBeenCalled();
 			expect(dayRecordRepository.invalidateCache).not.toHaveBeenCalled();
@@ -629,7 +629,7 @@ describe("EntryService", () => {
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
 			vi.mocked(entryRepository.updateEntry).mockResolvedValue(null);
 
-			expect(await service.editEntry(7, { id: 1, startTime: T0 + 10, endTime: T0 + 200, newTags: [] })).toBe(false);
+			expect((await service.editEntry(7, { id: 1, startTime: T0 + 10, endTime: T0 + 200, newTags: [] })).success).toBe(false);
 			expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, expect.anything(), { start_time: T0, end_time: T0 + 100 });
 		});
 
@@ -640,7 +640,7 @@ describe("EntryService", () => {
 			);
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
 
-			expect(await service.editEntry(7, { id: 1, description: "renamed", newTags: [] })).toBe(true);
+			expect((await service.editEntry(7, { id: 1, description: "renamed", newTags: [] })).success).toBe(true);
 			expect(entryRepository.updateEntry).toHaveBeenCalledTimes(1);
 		});
 
@@ -649,7 +649,7 @@ describe("EntryService", () => {
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
 			vi.mocked(bucketRepository.getBucketById).mockResolvedValue(null);
 
-			expect(await service.editEntry(7, baseInput)).toBe(false);
+			expect((await service.editEntry(7, baseInput)).success).toBe(false);
 			expect(bucketRepository.getBucketById).toHaveBeenCalledWith(11, 7);
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
 		});
@@ -658,7 +658,7 @@ describe("EntryService", () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(null);
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
 
-			expect(await service.editEntry(7, baseInput)).toBe(false);
+			expect((await service.editEntry(7, baseInput)).success).toBe(false);
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
 		});
 
@@ -666,7 +666,7 @@ describe("EntryService", () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ user_id: 999 }));
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
 
-			expect(await service.editEntry(7, baseInput)).toBe(false);
+			expect((await service.editEntry(7, baseInput)).success).toBe(false);
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
 		});
 
@@ -674,7 +674,7 @@ describe("EntryService", () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]); // requested [9] but none resolved
 
-			expect(await service.editEntry(7, baseInput)).toBe(false);
+			expect((await service.editEntry(7, baseInput)).success).toBe(false);
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
 		});
 
@@ -682,8 +682,8 @@ describe("EntryService", () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([{ id: 9, name: "t", code: "T", color: "#000", user_id: 7 }]);
 
-			expect(await service.editEntry(7, { ...baseInput, startTime: T0 + 100, endTime: T0 })).toBe(false);
-			expect(await service.editEntry(7, { ...baseInput, startTime: T0 + 100, endTime: T0 + 100 })).toBe(false);
+			expect((await service.editEntry(7, { ...baseInput, startTime: T0 + 100, endTime: T0 })).success).toBe(false);
+			expect((await service.editEntry(7, { ...baseInput, startTime: T0 + 100, endTime: T0 + 100 })).success).toBe(false);
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
 			expect(transactionManager.run).not.toHaveBeenCalled();
 		});
@@ -694,8 +694,8 @@ describe("EntryService", () => {
 			vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: 0, end_time: 100 }));
 			vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
 
-			expect(await service.editEntry(7, { id: 1, startTime: 200, newTags: [] })).toBe(false);
-			expect(await service.editEntry(7, { id: 1, endTime: -5, newTags: [] })).toBe(false);
+			expect((await service.editEntry(7, { id: 1, startTime: 200, newTags: [] })).success).toBe(false);
+			expect((await service.editEntry(7, { id: 1, endTime: -5, newTags: [] })).success).toBe(false);
 			expect(entryRepository.updateEntry).not.toHaveBeenCalled();
 		});
 
@@ -706,7 +706,7 @@ describe("EntryService", () => {
 
 			const result = await service.editEntry(7, baseInput);
 
-			expect(result).toBe(true);
+			expect(result).toEqual({ success: true });
 			expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, {
 				description: "new",
 				start_time: T0,
@@ -726,13 +726,62 @@ describe("EntryService", () => {
 
 			const result = await service.editEntry(7, { id: 1, newTags: [] });
 
-			expect(result).toBe(true);
+			expect(result).toEqual({ success: true });
 			// Unchanged times are left out, so the write cannot put back stale ones.
 			expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, {
 				description: "old",
 				time_bucket_id: 5,
 			}, undefined);
 			expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
+		});
+		// #292: a description edit made on one device must not put back the
+		// bucket or tags another device changed since it read the entry.
+		describe("with what the client read (expected)", () => {
+			beforeEach(() => {
+				vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ start_time: T0, end_time: T0 + 100 }));
+				vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([]);
+				vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue([{ entry_id: 1, tag_id: 3 }]);
+			});
+
+			it("leaves the tags alone when newTags is omitted", async () => {
+				expect(await service.editEntry(7, { id: 1, description: "note", expected: { description: "old" } })).toEqual({ success: true });
+
+				expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+				expect(tagRepository.deleteEntryTagsByEntryId).not.toHaveBeenCalled();
+				expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
+				expect(entryRepository.updateEntry).toHaveBeenCalledWith(1, { description: "note", time_bucket_id: 5 }, undefined);
+			});
+
+			it.each([
+				["description", { description: "something else" }],
+				["bucket", { timeBucketId: 6 }],
+				["start", { startTime: T0 - 60 }],
+				["end", { endTime: T0 + 60 }],
+				["tags", { tagIds: [4] }],
+			])("refuses as a conflict when the %s changed since it was read", async (_field, expected) => {
+				expect(await service.editEntry(7, { id: 1, description: "note", expected })).toEqual({ success: false, reason: "conflict" });
+
+				expect(entryRepository.updateEntry).not.toHaveBeenCalled();
+				expect(tagRepository.deleteEntryTagsByEntryId).not.toHaveBeenCalled();
+				expect(dayRecordRepository.invalidateCache).not.toHaveBeenCalled();
+			});
+
+			it("goes through when every field it read is still stored, tags in any order", async () => {
+				vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue([{ entry_id: 1, tag_id: 3 }, { entry_id: 1, tag_id: 8 }]);
+
+				const result = await service.editEntry(7, {
+					id: 1,
+					description: "note",
+					expected: { description: "old", timeBucketId: 5, startTime: T0, endTime: T0 + 100, tagIds: [8, 3] },
+				});
+				expect(result).toEqual({ success: true });
+			});
+
+			it("takes a missing description for an empty one", async () => {
+				vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ description: null }));
+
+				expect(await service.editEntry(7, { id: 1, description: "note", expected: { description: "" } })).toEqual({ success: true });
+			});
 		});
 	});
 

@@ -129,7 +129,7 @@ describe("day-record cache invalidation", () => {
 			endTime: at("2024-03-08", "11:00"),
 			newTags: [],
 		});
-		expect(ok).toBe(true);
+		expect(ok).toEqual({ success: true });
 
 		const after = await dayRecordService.getDayRecordsForRange(user.id, "2024-03-05", "2024-03-08");
 		// Expected [0, 0, 0, 100]. Actual: [0, 0, 0, 0] — Friday is still served

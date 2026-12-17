@@ -27,6 +27,8 @@ interface BucketServiceDependencies {
   transactionManager: ITransactionManager;
 }
 
+const BUCKET_ARCHIVED_ERROR = "This bucket was deleted, perhaps on another device. Restore it before editing it.";
+
 export class BucketService implements IBucketService {
 
     private bucketRepository: IBucketRepository;
@@ -157,6 +159,10 @@ export class BucketService implements IBucketService {
         const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
         if (existingBucket == null || existingBucket.user_id !== userId)
             return { success: false, error: "Bucket not found or not authorized." };
+        // Archived, perhaps on another device since this form opened: an edit
+        // would change a bucket nobody can see, and make it vanish from the
+        // form's list. The repository checks again as it writes.
+        if (existingBucket.deleted) return { success: false, error: BUCKET_ARCHIVED_ERROR };
 
         const { identity, error } = validateCatalogIdentity(
             { name, code, color },
@@ -170,7 +176,7 @@ export class BucketService implements IBucketService {
             color: identity.color,
         });
 
-        return updated ? { success: true, error: null } : { success: false, error: "Bucket not updated." };
+        return updated ? { success: true, error: null } : { success: false, error: BUCKET_ARCHIVED_ERROR };
     }
 
     async deleteBucket(bucketId: number, userId: number): Promise<boolean> {

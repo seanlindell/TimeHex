@@ -41,6 +41,7 @@ import { UColorPicker, UFormField } from '#components'
 import { isHexColor, normalizeHexColor, randomHexColor } from '~~/shared/utils/color'
 import { catalogIdentityErrors } from '~~/shared/utils/catalogValidation'
 import type { CatalogIdentity } from '~~/shared/utils/catalogValidation'
+import { changedCatalogFields } from '~/utils/changedCatalogFields'
 
 const loadState = ref<"loading" | "ready" | "missing" | "error">("loading");
 const submitting = ref(false);
@@ -71,6 +72,8 @@ type Schema = typeof formState
 // rule, so the form has to as well — otherwise a tag written before the rules
 // could not be renamed here without also being repainted or recoded.
 const storedIdentity = ref<CatalogIdentity | null>(null)
+// What the form opened showing, to tell which fields the user changed.
+let openedIdentity: Partial<CatalogIdentity> | null = null
 
 // The same rules the server enforces, so a rejection is visible before the
 // round trip rather than after it. The server is still the authority.
@@ -94,13 +97,14 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				},
 			});
 		}
+		// Only the fields changed here: the server keeps an omitted one as
+		// stored, so a rename cannot put back a color changed on another device
+		// while this form was open.
 		return await $fetch<IActionResult<null>>("/api/tag/edit", {
 			method: "POST",
 			body: {
 				id: event.data.id,
-				name: event.data.name,
-				code: event.data.code,
-				color: event.data.color
+				...changedCatalogFields(event.data, openedIdentity),
 			},
 		});
 	}, { pending: submitting, errorTitle: "Couldn't save tag" });
@@ -157,6 +161,7 @@ onMounted(async () => {
 		// includes a legacy alpha color, posted back unchanged, so saving a
 		// rename doesn't quietly repaint the bucket.
 		formState.color = normalizeHexColor(rawData.Color) ?? (isHexColor(rawData.Color) ? rawData.Color : randomHexColor());
+		openedIdentity = { name: formState.name, code: formState.code, color: formState.color };
 		return "ready";
 	}, { errorTitle: "Couldn't load tag" }) ?? "error";
 });
