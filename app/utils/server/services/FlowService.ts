@@ -187,7 +187,7 @@ export class FlowService implements IFlowService {
         if (input.startTime != null && parseSafeInteger(input.startTime) == null) return false;
         const description = parseOptionalBoundedString(input.description);
         if (!description.ok) return false;
-        const newTags = input.newTags == null ? undefined : parsePositiveInt32Array(input.newTags, Number.MAX_SAFE_INTEGER);
+        const newTags = input.newTags == null ? undefined : parsePositiveInt32Array(input.newTags);
         if (input.newTags != null && newTags == null) return false;
         if (!this.isExpectationValid(input)) return false;
 
@@ -373,7 +373,7 @@ export class FlowService implements IFlowService {
         if (input.code != null && parseBoundedString(input.code) == null) return false;
         const description = parseOptionalBoundedString(input.description);
         if (!description.ok) return false;
-        const newTags = input.newTags == null ? undefined : parsePositiveInt32Array(input.newTags, Number.MAX_SAFE_INTEGER);
+        const newTags = input.newTags == null ? undefined : parsePositiveInt32Array(input.newTags);
         if (input.newTags != null && newTags == null) return false;
         if (input.splitTimestamp != null && input.splitTimeAgo != null) return false;
         if (input.splitTimestamp != null && parseSafeInteger(input.splitTimestamp) == null) return false;

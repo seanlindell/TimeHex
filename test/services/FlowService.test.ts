@@ -130,6 +130,14 @@ describe("FlowService", () => {
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
 
+		it("refuses more than 100 tags without calling getTagsByIds", async () => {
+			const tooManyTags = Array.from({ length: 101 }, (_, i) => i + 1);
+
+			expect(await service.newFlow(7, { timeBucketId: 10, newTags: tooManyTags })).toBe(false);
+			expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+		});
+
 		it("creates a brand new flow (with tags) when none is running", async () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 			vi.mocked(flowRepository.createFlow).mockResolvedValue(77);
@@ -469,6 +477,14 @@ describe("FlowService", () => {
                 expect(entryRepository.createEntry).not.toHaveBeenCalled();
             },
         );
+
+		it("refuses more than 100 tags without calling getTagsByIds", async () => {
+			const tooManyTags = Array.from({ length: 101 }, (_, i) => i + 1);
+
+			expect(await service.splitFlow(7, { splitTimeAgo: 60, newTags: tooManyTags })).toBe(false);
+			expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+			expect(flowRepository.getCurrentFlowForUpdate).not.toHaveBeenCalled();
+		});
 		it("returns false and does nothing when there is no current flow", async () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 
