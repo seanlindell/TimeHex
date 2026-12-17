@@ -307,6 +307,11 @@ final class TrackingStore {
             ).outcome
         }
 
+        if created.isUnconfirmed {
+            // Refresh for users who close the editor to check before retrying.
+            await refresh()
+            return .unconfirmedCreate
+        }
         if created.success {
             recents.record(bucketId)
         }
@@ -344,16 +349,16 @@ final class TrackingStore {
             try await self.client.splitEntry(id: id, at: splitPoint).outcome
         }
     }
+}
 
-    // MARK: - Plumbing
-
+private extension TrackingStore {
     /// Runs a mutation and normalizes every way it can go wrong.
     ///
     /// `ActionResult.Message` is developer-facing on most endpoints, but it is
     /// the only validation detail the API returns, so it is preferred over the
     /// generic fallback when the server bothered to send one.
     @discardableResult
-    private func run(fallback: String, _ action: @escaping () async throws -> ActionOutcome) async -> Bool {
+    func run(fallback: String, _ action: @escaping () async throws -> ActionOutcome) async -> Bool {
         let result = await perform(fallback: fallback, action)
         if !result.success {
             actionError = result.message
@@ -362,7 +367,7 @@ final class TrackingStore {
     }
 
     /// The entry editor presents failures inline, independently of the Track alert.
-    private func perform(fallback: String, _ action: () async throws -> ActionOutcome) async -> ActionOutcome {
+    func perform(fallback: String, _ action: () async throws -> ActionOutcome) async -> ActionOutcome {
         guard connectivity.isOnline else {
             return ActionOutcome(success: false, message: "You're offline. TimeHex can't save changes until you're back online.")
         }
@@ -379,10 +384,8 @@ final class TrackingStore {
                 await refresh()
                 return ActionOutcome(success: false, message: outcome.message.isEmpty ? fallback : outcome.message)
             }
-        } catch let error as APIError {
-            return ActionOutcome(success: false, message: error.userMessage)
         } catch {
-            return ActionOutcome(success: false, message: fallback)
+            return .failure(error, fallback: fallback)
         }
 
         changeCount += 1

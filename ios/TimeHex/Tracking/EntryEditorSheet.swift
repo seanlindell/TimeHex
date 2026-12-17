@@ -29,6 +29,8 @@ struct EntryEditorSheet: View {
     @State private var draft: EntryDraft
     @State private var isSubmitting = false
     @State private var submissionError: String?
+    @State private var hasUnconfirmedCreate = false
+    @State private var isConfirmingRetry = false
     @State private var isConfirmingDelete = false
     @Environment(\.dismiss) private var dismiss
 
@@ -132,9 +134,20 @@ struct EntryEditorSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isCreating ? "Add" : "Save") {
-                        submit { await onSave(normalized) }
+                        if hasUnconfirmedCreate {
+                            isConfirmingRetry = true
+                        } else {
+                            submit { await onSave(normalized) }
+                        }
                     }
                     .disabled(isSubmitting || !draft.isValid)
+                    .confirmationDialog("Add this entry again?", isPresented: $isConfirmingRetry, titleVisibility: .visible) {
+                        Button("Add Again") {
+                            submit { await onSave(normalized) }
+                        }
+                    } message: {
+                        Text("The previous request may have succeeded. Adding again could create a duplicate.")
+                    }
                 }
             }
         }
@@ -150,6 +163,10 @@ struct EntryEditorSheet: View {
             if result.success {
                 dismiss()
             } else {
+                // Changing the draft or a later refusal cannot rule out an earlier write.
+                if isCreating, result.isUnconfirmed {
+                    hasUnconfirmedCreate = true
+                }
                 submissionError = result.message
                 isSubmitting = false
                 AccessibilityNotification.Announcement(result.message).post()

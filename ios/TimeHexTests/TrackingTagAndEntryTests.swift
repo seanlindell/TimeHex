@@ -157,6 +157,7 @@ struct TodayEntryTests {
         let result = await harness.store.createEntry(draft)
 
         #expect(!result.success)
+        #expect(!result.isUnconfirmed)
         #expect(result.message == "Could not create entry")
         #expect(harness.store.actionError == nil)
 
@@ -164,6 +165,31 @@ struct TodayEntryTests {
         let retry = await harness.store.createEntry(draft)
         #expect(retry.success)
         #expect(harness.requests(to: "/api/entry/create").last?.jsonBody?["description"] as? String == "Corrected")
+    }
+
+    @Test("A lost create response requires confirmation before retrying, unlike a local offline refusal")
+    func unconfirmedCreate() async {
+        let harness = TrackingHarness(online: false) { request, _ in
+            if request.stubPath == "/api/entry/create" {
+                throw URLError(.timedOut)
+            }
+            return TrackingStub.read(request, flowJSON: Fixtures.currentFlowIdle)
+        }
+        defer { harness.finish() }
+        var draft = EntryDraft.newEntry(previousEnd: nil)
+        draft.bucketId = 1
+        let offline = await harness.store.createEntry(draft)
+        #expect(!offline.success)
+        #expect(!offline.isUnconfirmed)
+        #expect(harness.api.requestCount == 0)
+
+        harness.connectivity.isOnline = true
+        let timeout = await harness.store.createEntry(draft)
+        #expect(!timeout.success)
+        #expect(timeout.isUnconfirmed)
+        #expect(timeout.message.contains("couldn't confirm"))
+        #expect(harness.requests(to: "/api/entry/create").count == 1)
+        #expect(harness.requestPaths.contains("/api/entry/today"))
     }
 
     @Test("Edit and delete failures stay in the editor, with a fallback for an empty message")
