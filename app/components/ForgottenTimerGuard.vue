@@ -41,7 +41,12 @@ import { shouldRemind, nextReminder, suggestedStop, laterReading, serverSecondsA
 const { loggedIn, user } = useUserSession();
 const { timezone, timezoneView, fromSeconds, refresh: refreshTimezone } = useAccountTimezone();
 const { run } = useApi();
-const { data: flow, refresh } = await useFetch<CurrentFlowView>("/api/flow/current");
+// When the last read was sent, so a read that is part of a page-wide refresh
+// is not taken for news from another device (`useLiveRefresh`).
+let flowRequestedAt = 0;
+const { data: flow, refresh } = await useFetch<CurrentFlowView>("/api/flow/current", {
+    onRequest: () => { flowRequestedAt = performance.now(); },
+});
 const { data: settings, refresh: refreshSettings } = await useFetch<SettingsView | null>("/api/user/settings", { key: "forgotten-timer-settings" });
 // When the timer was last read, to estimate the server's clock from the
 // `Duration` it reported then. `performance.now()` rather than the device
@@ -63,7 +68,7 @@ const now = ref(clockNow());
 // A timer stopped or switched elsewhere: refresh the page, not just this banner (#292).
 const { noteFlow } = useLiveRefresh();
 watch(flow, (view) => {
-    noteFlow(view);
+    noteFlow(view, flowRequestedAt);
     flowReadAt = performance.now();
     if (view?.StartTime != null && view.Duration != null) {
         serverClock = laterReading(serverClock, { serverSeconds: view.StartTime + view.Duration, readAt: flowReadAt });

@@ -1,10 +1,12 @@
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 
 /**
- * How long after a page-wide refresh a timer change seen by a poll is taken to
- * be that refresh's own answer, rather than news that needs another one.
+ * How soon after a page-wide refresh begins a timer read is taken to be one of
+ * that refresh's own requests: issued with the entries and totals it reloads,
+ * so a change it shows is already on screen. A later read (the next poll) is
+ * news even inside a few seconds of the refresh.
  */
-const OWN_REFRESH_WINDOW_MS = 5000;
+const SAME_REFRESH_MS = 1000;
 
 /**
  * Keeping an open page in step with changes made elsewhere: in another tab, on
@@ -15,7 +17,8 @@ const OWN_REFRESH_WINDOW_MS = 5000;
  * once and reruns only on a page-wide `refreshNuxtData()`, which this tab's own
  * writes trigger. `noteFlow` is told of every timer read; when the timer has
  * been started, stopped, switched or split since the last one (its id or start
- * changed), time has been banked somewhere and everything is refreshed.
+ * changed), time has been banked somewhere, and when its bucket changed the
+ * running time counts toward other goals: everything is refreshed.
  *
  * `LiveDataRefresh` (in the default layout) adds the other two signals: a tab
  * coming back after a while, and the account's day changing under an open
@@ -28,19 +31,28 @@ export function useLiveRefresh() {
 	// When the last page-wide refresh began, on this tab's `performance` clock.
 	const lastFullRefresh = useState<number>("live-refresh-last-full", () => -1e12);
 
-	/** A page-wide refresh, unless one began just now (whose answers these are). */
+	/** A page-wide refresh. */
 	function refreshEverything(): void {
-		if (performance.now() - lastFullRefresh.value < OWN_REFRESH_WINDOW_MS) return;
 		void refreshNuxtData();
 	}
 
-	/** A successful read of the timer, from any component. */
-	function noteFlow(view: CurrentFlowView | null | undefined): void {
+	/**
+	 * A successful read of the timer, from any component. `requestedAt` is
+	 * when the read was sent (`performance.now()`); a read sent as part of a
+	 * page-wide refresh brings no news the refresh is not already loading, so
+	 * it does not start another. Without it, a change always refreshes.
+	 */
+	function noteFlow(view: CurrentFlowView | null | undefined, requestedAt?: number): void {
 		if (view == null) return;
-		const generation = view.Id == null ? "none" : `${view.Id}:${view.StartTime}`;
+		// The bucket too: an Adjust elsewhere moves the running time to
+		// another bucket's goals without changing the timer's id or start.
+		const generation = view.Id == null ? "none" : `${view.Id}:${view.StartTime}:${view.TimeBucketId}`;
 		const previous = seen.value;
 		seen.value = generation;
-		if (previous !== undefined && previous !== generation) refreshEverything();
+		if (previous === undefined || previous === generation) return;
+		const sinceRefresh = requestedAt == null ? Number.POSITIVE_INFINITY : requestedAt - lastFullRefresh.value;
+		if (sinceRefresh >= 0 && sinceRefresh < SAME_REFRESH_MS) return;
+		refreshEverything();
 	}
 
 	return { noteFlow, refreshEverything, lastFullRefresh };

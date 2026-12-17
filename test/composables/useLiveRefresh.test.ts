@@ -38,6 +38,7 @@ describe("useLiveRefresh", () => {
 		["stopped", flow(null, null)],
 		["switched", flow(2, 500)],
 		["split (restarted)", flow(1, 300)],
+		["moved to another bucket in place", { ...flow(1, 100), TimeBucketId: 9 }],
 	])("refreshes the page once when the timer was %s elsewhere", (_change, next) => {
 		const live = useLiveRefresh();
 		live.noteFlow(flow(1, 100));
@@ -55,11 +56,21 @@ describe("useLiveRefresh", () => {
 		expect(refreshNuxtData).not.toHaveBeenCalled();
 	});
 
-	it("takes a change seen just after a page-wide refresh to be that refresh's answer", () => {
+	it("takes a read sent with a page-wide refresh to be part of it", () => {
 		const live = useLiveRefresh();
 		live.noteFlow(flow(1, 100));
-		live.lastFullRefresh.value = performance.now();
-		live.noteFlow(flow(null, null));
+		live.lastFullRefresh.value = 10_000;
+		live.noteFlow(flow(null, null), 10_050);
 		expect(refreshNuxtData).not.toHaveBeenCalled();
+	});
+
+	// Review pass 1: a change seen by a later poll is news, even a few
+	// seconds after a refresh; dropping it would leave the page stale for good.
+	it("refreshes for a change a later poll sees, shortly after a refresh", () => {
+		const live = useLiveRefresh();
+		live.noteFlow(flow(1, 100));
+		live.lastFullRefresh.value = 10_000;
+		live.noteFlow(flow(null, null), 13_000);
+		expect(refreshNuxtData).toHaveBeenCalledTimes(1);
 	});
 });
