@@ -36,6 +36,17 @@ final class CatalogRegressionTests: XCTestCase {
         XCTAssertEqual(wheel.subhourOptionCount, 60)
     }
 
+    func testOversizedLegacyDurationHasValidSelectionsAndCanBeCorrected() {
+        var seconds = 170 * 3600 + 123
+        let wheel = DurationWheel(seconds: Binding(get: { seconds }, set: { seconds = $0 }))
+        XCTAssertEqual(wheel.hourBinding.wrappedValue, 168)
+        XCTAssertEqual(wheel.minuteBinding.wrappedValue, 0)
+        XCTAssertEqual(wheel.secondBinding.wrappedValue, 0)
+        XCTAssertEqual(seconds, 170 * 3600 + 123)
+        wheel.hourBinding.wrappedValue = 24
+        XCTAssertEqual(seconds, 24 * 3600)
+    }
+
     func testLegacyCodeCanStayUnchanged() {
         XCTAssertTrue(CodeRules.isValid("AB", original: "AB"))
         XCTAssertFalse(CodeRules.isValid("AB", original: "CD"))

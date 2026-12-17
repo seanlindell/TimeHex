@@ -137,6 +137,13 @@ struct DurationField: View {
                 }
             }
 
+            if let value = seconds, !DurationWheel.limits.contains(value) {
+                Button("Use the nearest allowed duration (0–168 hours)") {
+                    seconds = min(max(value, 0), DurationWheel.limits.upperBound)
+                }
+                .buttonStyle(.borderless)
+            }
+
             if isExpanded, seconds != nil {
                 DurationWheel(seconds: Binding(get: { seconds ?? 0 }, set: { seconds = $0 }))
             }
@@ -152,8 +159,16 @@ struct DurationWheel: View {
 
     // GOAL_RANGE_MAX_SECONDS on the server is exactly seven days.
     private static let maximumHours = 7 * 24
+    static let limits = 0 ... maximumHours * 3600
+
+    /// Legacy bounds can exceed the current server limits. Keep the stored
+    /// value intact until the user edits it, with a valid tag on each wheel.
+    private var selection: Int {
+        min(max(seconds, 0), Self.limits.upperBound)
+    }
+
     var subhourOptionCount: Int {
-        seconds / 3600 >= Self.maximumHours ? 1 : 60
+        selection == Self.limits.upperBound ? 1 : 60
     }
 
     var body: some View {
@@ -169,23 +184,23 @@ struct DurationWheel: View {
 
     /// The three wheels are a view onto one seconds count rather than three
     /// pieces of state, so they can't drift from the value being edited.
-    private var hourBinding: Binding<Int> {
-        Binding(get: { seconds / 3600 }, set: { recompose(hours: $0) })
+    var hourBinding: Binding<Int> {
+        Binding(get: { selection / 3600 }, set: { recompose(hours: $0) })
     }
 
     var minuteBinding: Binding<Int> {
-        Binding(get: { (seconds / 60) % 60 }, set: { recompose(minutes: $0) })
+        Binding(get: { (selection / 60) % 60 }, set: { recompose(minutes: $0) })
     }
 
-    private var secondBinding: Binding<Int> {
-        Binding(get: { seconds % 60 }, set: { recompose(secs: $0) })
+    var secondBinding: Binding<Int> {
+        Binding(get: { selection % 60 }, set: { recompose(secs: $0) })
     }
 
     private func recompose(hours: Int? = nil, minutes: Int? = nil, secs: Int? = nil) {
-        let hour = hours ?? seconds / 3600
-        let minute = minutes ?? (seconds / 60) % 60
-        let second = secs ?? seconds % 60
-        seconds = min(Self.maximumHours * 3600, hour * 3600 + minute * 60 + second)
+        let hour = hours ?? selection / 3600
+        let minute = minutes ?? (selection / 60) % 60
+        let second = secs ?? selection % 60
+        seconds = min(Self.limits.upperBound, hour * 3600 + minute * 60 + second)
     }
 
     private func wheel(_ label: String, selection: Binding<Int>, count: Int, unit: String) -> some View {
