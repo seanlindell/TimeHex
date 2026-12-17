@@ -22,7 +22,6 @@ struct HistoryView: View {
 
     /// The day whose detail screen is pushed, as a `yyyy-MM-dd` key.
     @State private var selectedDay: String?
-    @Environment(\.scenePhase) private var scenePhase
     @State private var isShowingHeatmap = false
 
     private var timeZone: TimeZone {
@@ -56,19 +55,11 @@ struct HistoryView: View {
             .refreshable { await store.reload() }
             .task(id: trackingRevision) {
                 guard let trackingRevision else { return }
-                await store.updateTimeZone(timeZone)
-                await store.loadIfNeeded(trackingRevision: trackingRevision)
+                await store.loadIfNeeded(trackingRevision: trackingRevision, timeZone: timeZone)
             }
             .onChange(of: timeZone) { _, newZone in
+                guard trackingRevision != nil else { return }
                 Task { await store.updateTimeZone(newZone) }
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active {
-                    Task { await store.reload() }
-                }
-            }
-            .onChange(of: monitor.reconnectCount) { _, _ in
-                Task { await store.load() }
             }
             .navigationDestination(item: $selectedDay) { day in
                 DayDetailView(

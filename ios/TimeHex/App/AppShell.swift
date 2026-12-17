@@ -12,6 +12,11 @@ import SwiftUI
 struct AppShell: View {
     private enum Tab: Hashable { case track, goals, history, settings }
     @State private var selection = Tab.track
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var visibleHistoryRevision: Int? {
+        selection == .history ? trackingStore.changeCount : nil
+    }
 
     static func opensTrack(_ url: URL) -> Bool {
         url.scheme == "timehex" && url.host == "track"
@@ -97,7 +102,7 @@ struct AppShell: View {
 
             HistoryView(
                 store: historyStore,
-                trackingRevision: selection == .history ? trackingStore.changeCount : nil,
+                trackingRevision: visibleHistoryRevision,
                 session: session,
                 timeZoneStore: timeZoneStore,
                 monitor: monitor,
@@ -129,9 +134,15 @@ struct AppShell: View {
         } message: {
             Text(session.verificationError ?? session.verificationNotice ?? "")
         }
-        // Buckets, tags, and goals are read once per launch by the tabs above,
-        // so a change made in Settings has to be pushed at them — otherwise a
-        // renamed bucket keeps its old name on the Track tab all session.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await historyStore.refreshIfVisible(trackingRevision: visibleHistoryRevision) }
+            }
+        }
+        .onChange(of: monitor.reconnectCount) { _, _ in
+            Task { await historyStore.refreshIfVisible(trackingRevision: visibleHistoryRevision) }
+        }
+        // Catalog changes in Settings also affect the cached tabs.
         //
         // History is in that list because these writes reach further back than
         // today: an override rewrites one past day's percentage, and a
@@ -141,7 +152,7 @@ struct AppShell: View {
             Task {
                 await trackingStore.load()
                 await goalStore.load()
-                await historyStore.reload()
+                await historyStore.refreshIfVisible(trackingRevision: visibleHistoryRevision)
                 // The goal editor picks buckets out of this store, and it
                 // loads once — so without this a bucket added or renamed
                 // elsewhere never reaches the picker.

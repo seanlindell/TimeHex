@@ -66,6 +66,25 @@ final class CalendarRegressionTests: XCTestCase {
         XCTAssertFalse(store.isLoadingHeatmap)
     }
 
+    func testForegroundDefersHiddenHistoryUntilNextVisit() async {
+        let api = StubbedAPI { request, _ in ReportingStub.read(request) }
+        defer { api.finish() }
+        let store = HistoryStore(client: api.client, connectivity: StubConnectivity(), timeZone: .gmt)
+        await store.refreshIfVisible(trackingRevision: nil)
+        XCTAssertEqual(api.requestCount, 0)
+        await store.loadIfNeeded(trackingRevision: 1)
+        await store.refreshIfVisible(trackingRevision: nil)
+        XCTAssertEqual(api.requestCount, 1)
+        await store.loadIfNeeded(trackingRevision: 1)
+        XCTAssertEqual(api.requestCount, 2)
+        await store.refreshIfVisible(trackingRevision: 2)
+        await store.loadIfNeeded(trackingRevision: 2)
+        XCTAssertEqual(api.requestCount, 3)
+        await store.refreshIfVisible(trackingRevision: nil)
+        await store.loadIfNeeded(trackingRevision: 3, timeZone: TimeZone(identifier: "Asia/Tokyo"))
+        XCTAssertEqual(api.requestCount, 4)
+    }
+
     func testNegativeZero() {
         XCTAssertEqual(CompletionGradient.text(-0.001), CompletionGradient.text(0))
     }

@@ -37,7 +37,8 @@ final class HistoryStore {
     /// taps on the month arrows can leave two requests in flight.
     private var loadGeneration = 0
     private var heatmapGeneration = 0
-    private var loadedTrackingRevision = 0
+    private var requestedTrackingRevision: Int?
+    private var loadedTrackingRevision: Int?
 
     init(
         client: APIClient,
@@ -104,17 +105,25 @@ final class HistoryStore {
 
     // MARK: - Loading
 
+    /// A foreground, reconnect or catalog write can invalidate the grid
+    /// independently of Track. A hidden tab waits for its next visit.
+    func refreshIfVisible(trackingRevision: Int?) async {
+        requestedTrackingRevision = nil
+        loadedTrackingRevision = nil
+        guard let trackingRevision else { return }
+        await loadIfNeeded(trackingRevision: trackingRevision)
+    }
+
     /// Several edits can happen between visits. Refresh the whole grid once,
     /// since an edited or overnight entry can affect more than today's cell.
-    func loadIfNeeded(trackingRevision: Int) async {
-        guard !hasLoaded || trackingRevision != loadedTrackingRevision else { return }
-        if hasLoaded {
-            await reload()
-        } else {
+    func loadIfNeeded(trackingRevision: Int, timeZone: TimeZone? = nil) async {
+        requestedTrackingRevision = trackingRevision
+        if let timeZone, timeZone != self.timeZone {
+            await updateTimeZone(timeZone)
+        } else if !hasLoaded {
             await load()
-        }
-        if !Task.isCancelled, hasLoaded, loadError == nil {
-            loadedTrackingRevision = trackingRevision
+        } else if trackingRevision != loadedTrackingRevision {
+            await reload()
         }
     }
 
@@ -149,6 +158,7 @@ final class HistoryStore {
 
             loadError = nil
             hasLoaded = true
+            loadedTrackingRevision = requestedTrackingRevision
         } catch is CancellationError {
             // Cancelled by the view (navigation, a released pull-to-refresh),
             // not failed: no error banner for it.
