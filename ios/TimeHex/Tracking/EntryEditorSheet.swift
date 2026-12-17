@@ -121,6 +121,11 @@ struct EntryEditorSheet: View {
             .navigationTitle(isCreating ? "New entry" : "Edit entry")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if isSubmitting {
+                    ToolbarItem(placement: .principal) {
+                        ProgressView().accessibilityLabel("Updating entry")
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isSubmitting)
@@ -147,6 +152,7 @@ struct EntryEditorSheet: View {
             } else {
                 submissionError = result.message
                 isSubmitting = false
+                AccessibilityNotification.Announcement(result.message).post()
             }
         }
     }
