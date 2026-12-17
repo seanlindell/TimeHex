@@ -116,7 +116,7 @@
 				<div v-if="changePasswordError !== null" role="alert">
 					<UAlert title="Change Password Error" icon="i-lucide-triangle-alert" :description="changePasswordError ?? ''" color="error" variant="subtle" />
 				</div>
-				<div v-if="passwordChanged" role="status" class="text-sm text-green-500">
+				<div v-if="passwordChanged" role="status" class="text-sm text-primary">
 					Password changed. Every other browser has been signed out.
 				</div>
 				<UButton class="cursor-pointer" size="xl" type="submit" :loading="changingPassword">Change Password</UButton>

@@ -649,6 +649,27 @@ describe("account security policy (#287)", () => {
 		expect((await accountRow(other.id)).session_version).toBe(0);
 	});
 
+	it("a reset that verifies a squatted address unlinks the squatter's Google and Apple sign-ins (review pass 1)", async () => {
+		const squatted = await createUser({ emailVerified: false, googleId: `g-${Date.now()}`, appleId: `a-${Date.now()}` });
+		const token = await issueResetToken(squatted);
+
+		expect((await resolve("passwordResetService").completePasswordReset(token, "owner-hash")).Success).toBe(true);
+
+		const [row] = await getDb().select({ google_id: users.google_id, apple_id: users.apple_id }).from(users).where(eq(users.id, squatted.id));
+		expect(row).toEqual({ google_id: null, apple_id: null });
+	});
+
+	it("a reset on an already verified account keeps its linked sign-ins", async () => {
+		const googleId = `g-kept-${Date.now()}`;
+		const owner = await createUser({ emailVerified: true, googleId });
+		const token = await issueResetToken(owner);
+
+		expect((await resolve("passwordResetService").completePasswordReset(token, "new-hash")).Success).toBe(true);
+
+		const [row] = await getDb().select({ google_id: users.google_id }).from(users).where(eq(users.id, owner.id));
+		expect(row!.google_id).toBe(googleId);
+	});
+
 	it("an unverified account is sent a reset link (ACC-5)", async () => {
 		vi.stubEnv("RESEND_API_KEY", "re_test_key");
 		const user = await createUser({ emailVerified: false });

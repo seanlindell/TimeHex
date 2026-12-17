@@ -178,7 +178,9 @@ export class PasswordResetService implements IPasswordResetService {
         //   what takes back an account someone else created with their
         //   address (#287): it marks the address verified, raises the session
         //   version, which ends every signed-in browser, and deletes every
-        //   API key, device and integration alike. Whoever knew the old
+        //   API key, device and integration alike. When the address was not
+        //   verified before, it also unlinks Google and Apple, which whoever
+        //   created the account could have linked. Whoever knew the old
         //   password could have minted a key on the settings page, so a key
         //   kept here would be a way back in.
         // Auth-token lock → tokens → user row matches the lock order used by

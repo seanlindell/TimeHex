@@ -1,3 +1,4 @@
+import { CredentialSupersededError } from "~/utils/server/services/interfaces/IApiKeyService";
 import { logServerError } from "~~/shared/server/errorLog";
 import { UserIdentityConflictError } from "~/utils/server/repositories/interfaces/IUserRepository";
 import { SignupsClosedError } from "~/utils/server/services/interfaces/IUserService";
@@ -127,8 +128,17 @@ export default defineEventHandler(async (event) => {
 
 	if (isNativeClient) {
 		const apiKeyService = resolve(event, "apiKeyService");
-		// A new account starts at session version 0 (#287).
-		const newKey = await apiKeyService.createApiKey(userId, String(deviceName).trim(), "edit", 0);
+		// A new account starts at session version 0 (#287). A reset landing
+		// in the moments since it was created supersedes it.
+		let newKey;
+		try {
+			newKey = await apiKeyService.createApiKey(userId, String(deviceName).trim(), "edit", 0);
+		} catch (error) {
+			if (error instanceof CredentialSupersededError) {
+				return new ActionResult<null>(false, "Your sign-ins were just ended by a password reset. Sign in again.", null);
+			}
+			throw error;
+		}
 
 		if (newKey == null) {
 			return new ActionResult<null>(false, "deviceName must not be empty", null);

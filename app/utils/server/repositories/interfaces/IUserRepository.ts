@@ -167,7 +167,9 @@ export interface IUserRepository {
      * A completed password reset (#287): store the new hash, mark the address
      * verified (the reset link proved the mailbox, as a verification link
      * would) and raise `session_version`, which ends every session signed in
-     * before it. Returns the new session version, or null when the account
+     * before it. When the address was not verified until now, it also unlinks
+     * Google and Apple: a squatter who created the account could have linked
+     * their own. Returns the new session version, or null when the account
      * no longer exists.
      */
     resetPassword(userId: number, password: string): Promise<number | null>;

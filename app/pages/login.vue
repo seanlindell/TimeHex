@@ -20,7 +20,7 @@
 					</UFormField>
 					<UCheckbox v-model="rememberMe" class="self-center" label="Remember me" />
 					<div v-if="notice !== null" class="my-4" role="status">
-						<UAlert title="Password Reset" icon="i-lucide-circle-check" :description="notice" color="success" variant="subtle" />
+						<UAlert title="Password Reset" icon="i-lucide-circle-check" :description="notice" color="primary" variant="subtle" />
 					</div>
 					<div v-if="signInError !== null" class="my-4" role="alert">
 						<UAlert title="Login Error" icon="i-lucide-triangle-alert" :description="signInError ?? ''" color="error" variant="subtle" />

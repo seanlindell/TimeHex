@@ -285,6 +285,13 @@ export class UserRepository implements IUserRepository {
                 password: password,
                 email_verified: true,
                 session_version: sql`${users.session_version} + 1`,
+                // A reset that verifies the address takes the account back
+                // from whoever created it with someone else's address, so it
+                // also drops the Google or Apple sign-in they may have linked.
+                // An owner whose address was already verified keeps theirs.
+                // (SET expressions read the row as it was before the update.)
+                google_id: sql`CASE WHEN ${users.email_verified} THEN ${users.google_id} ELSE NULL END`,
+                apple_id: sql`CASE WHEN ${users.email_verified} THEN ${users.apple_id} ELSE NULL END`,
             })
             .where(eq(users.id, userId))
             .returning({ session_version: users.session_version });
