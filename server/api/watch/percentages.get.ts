@@ -6,6 +6,7 @@ defineRouteMeta({
 			"Watch",
 		],
 		summary: "Get goal completion percentages for the last 7 days",
+		description: "The last entry, today, counts the running timer as the entry it becomes if stopped now, filed by your Entry Day Ownership setting, as `GET /api/composite/percentage` does.",
 		responses: {
 			200: {
 				description: "OK",
