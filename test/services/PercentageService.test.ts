@@ -471,6 +471,132 @@ describe("PercentageService", () => {
 		});
 	});
 
+	// #290: the ring, the Goals widget, the day page and the calendar count
+	// the running timer, the same way the completion chart and goal/progress
+	// do: as the entry it becomes if stopped now, filed under the account's
+	// Entry Day Ownership.
+	describe("the running timer", () => {
+		// System time is 2026-06-13T17:00:00Z → 13:00 on Saturday in New York.
+		const today = DateTime.fromObject({ year: 2026, month: 6, day: 13 }, { zone: ZONE });
+		const dayStart = today.startOf("day").toSeconds();
+		const nextDayStart = today.plus({ days: 1 }).startOf("day").toSeconds();
+		const at = (hours: number) => dayStart + hours * 3600;
+		const settingsFor = (entry_fill_type: Settings["entry_fill_type"]): Settings => ({
+			id: 1, user_id: 7, timezone_id: 1, entry_fill_type, goal_percentage_calculation_type: "weight_per_goal",
+		});
+		const runningSince = (start_time: number) =>
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue({ id: 1, user_id: 7, time_bucket_id: 3, description: null, start_time });
+
+		beforeEach(() => {
+			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsFor("end_time"));
+		});
+
+		describe("on a day with a stored entry and a timer", () => {
+			beforeEach(() => {
+				// Work (4h) is met by a stored entry; Read (30 min) by a timer
+				// that has been running on its bucket since 12:30.
+				vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+					buildEntryWithBucket({ id: 1, time_bucket_id: 1, start_time: at(8), end_time: at(12) }),
+				]);
+				runningSince(at(12.5));
+				vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
+					buildFullTimeGoal({ id: 1, name: "Work", weight: "1", bucketIds: [1], ranges: [{ minimum: 4 * 3600, maximum: null, time_type: "all_days" }] }),
+					buildFullTimeGoal({ id: 2, name: "Read", weight: "1", bucketIds: [3], ranges: [{ minimum: 1800, maximum: null, time_type: "all_days" }] }),
+				]);
+			});
+
+			it("GOAL-1: the Goal Progress ring counts it, as the completion chart does", async () => {
+				const series = await service.getTodayGoalCompletionSeries(7);
+				const ring = await service.getTodayPercentage(7);
+
+				expect(series.at(-1)!.Completion).toBe(100);
+				expect(ring).toBe(100);
+			});
+
+			it("GOAL-1: the Goals widget shows its minutes on the goal", async () => {
+				const read = (await service.getTodayGoalStatuses(7)).find((goal) => goal.name === "Read")!;
+
+				expect(read.duration).toBe(1800);
+				expect(read.status).toBe("complete");
+			});
+
+			it("GOAL-1: today's range — the day page and the calendar cell — counts it", async () => {
+				const result = await service.calculateDayPercentageFromRange(7, today, dayStart, nextDayStart, false);
+
+				expect(result.totalPercentage).toBe(100);
+				expect(result.goalStatuses.find((goal) => goal.name === "Read")!.duration).toBe(1800);
+			});
+
+			it("reads the entries and the timer in one snapshot, so stopping it between the reads cannot drop or double it", async () => {
+				let inSnapshot = false;
+				const transactionManager = mockTransactionManager();
+				vi.mocked(transactionManager.runReadOnlySnapshot).mockImplementation(async (work) => {
+					inSnapshot = true;
+					try { return await work(); } finally { inSnapshot = false; }
+				});
+				service = new PercentageService({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository, transactionManager });
+				const readInSnapshot: boolean[] = [];
+				const entries = vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).getMockImplementation()!;
+				const flow = vi.mocked(flowRepository.getCurrentFlow).getMockImplementation()!;
+				vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockImplementation(async (...args) => { readInSnapshot.push(inSnapshot); return await entries(...args); });
+				vi.mocked(flowRepository.getCurrentFlow).mockImplementation(async (...args) => { readInSnapshot.push(inSnapshot); return await flow(...args); });
+
+				await service.getTodayPercentage(7);
+				await service.getTodayGoalStatuses(7);
+
+				expect(readInSnapshot).toEqual([true, true, true, true]);
+			});
+		});
+
+		it("is left out of a closed day, which is the only kind the day-record cache stores", async () => {
+			// Under start_time a timer started yesterday evening belongs to
+			// yesterday once it is banked, but yesterday's score is cached, so
+			// it must not include a number that is still growing.
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsFor("start_time"));
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
+			runningSince(dayStart - 3600);
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
+				buildFullTimeGoal({ id: 2, name: "Read", weight: "1", bucketIds: [3], ranges: [{ minimum: 1800, maximum: null, time_type: "all_days" }] }),
+			]);
+
+			const yesterday = today.minus({ days: 1 });
+			const result = await service.calculateDayPercentageFromRange(7, yesterday, dayStart - 86_400, dayStart, true);
+
+			expect(result.goalStatuses[0]!.duration).toBe(0);
+			expect(flowRepository.getCurrentFlow).not.toHaveBeenCalled();
+		});
+
+		// TST-4 and COR-5: a timer started an hour before midnight counts on
+		// the chart, the ring and the Goals widget exactly as its entry will
+		// once it is stopped, so stopping it moves no number.
+		it.each([
+			// Under end_time the whole entry will belong to today, from its real start.
+			["end_time", 50, 100, 14 * 3600],
+			// Under start_time it will belong to yesterday.
+			["start_time", 0, 0, 0],
+			// Under split_time today owns the part after midnight (COR-5: nothing at 00:00).
+			["split_time", 0, 100, 13 * 3600],
+		] as const)("counts a timer started before midnight as its entry will count under %s", async (fillType, atMidnight, now, duration) => {
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsFor(fillType));
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
+			runningSince(dayStart - 3600);
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
+				buildFullTimeGoal({ id: 2, name: "Read", weight: "1", bucketIds: [3], ranges: [{ minimum: 7200, maximum: null, time_type: "all_days" }] }),
+			]);
+
+			const series = await service.getTodayGoalCompletionSeries(7);
+			const ring = await service.getTodayPercentage(7);
+			const statuses = await service.getTodayGoalStatuses(7);
+
+			expect(series[0]!.Time).toBe("00:00");
+			expect(series[0]!.Completion).toBe(atMidnight);
+			expect(series.at(-1)!.Completion).toBe(now);
+			expect(ring).toBe(now);
+			expect(statuses[0]!.duration).toBe(duration);
+		});
+	});
+
 	describe("getRecentDayPercentages", () => {
 		it("returns seven formatted day percentages ending with today", async () => {
 			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { entryFillTypeOf, firstOwnedDate, ownedEntries, ownedPart, ownedSeconds, type EntryFillType } from "~~/app/utils/server/services/entryOwnership";
+import { entryFillTypeOf, firstOwnedDate, ownedEntries, ownedPart, ownedRunningFlow, ownedSeconds, runningFlowEntry, type EntryFillType } from "~~/app/utils/server/services/entryOwnership";
 import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
 
 /**
@@ -54,6 +54,31 @@ describe("entryOwnership", () => {
 		}
 		const allOwned = days.flatMap((range) => ownedEntries(entries, range, mode));
 		expect(allOwned.reduce((sum, e) => sum + length(e), 0)).toBe(entries.reduce((sum, e) => sum + length(e), 0));
+	});
+
+	describe("the running timer (#290)", () => {
+		const flow = (start_time: number) => ({ time_bucket_id: 3, start_time });
+
+		it("is the entry it would become if stopped now, or nothing before it has started", () => {
+			expect(runningFlowEntry(flow(150), 180)).toEqual({ time_bucket_id: 3, start_time: 150, end_time: 180 });
+			expect(runningFlowEntry(flow(180), 180)).toBeNull();
+			expect(runningFlowEntry(flow(190), 180)).toBeNull();
+			expect(runningFlowEntry(null, 180)).toBeNull();
+		});
+
+		it("counts in the open day as that entry would once banked, under each setting", () => {
+			// Started at 180, 20 seconds before midnight; now is 240, on day 2.
+			expect(ownedRunningFlow(flow(180), day(2), "end_time", 240)).toEqual({ time_bucket_id: 3, start_time: 180, end_time: 240 });
+			expect(ownedRunningFlow(flow(180), day(2), "start_time", 240)).toBeNull();
+			expect(ownedRunningFlow(flow(180), day(2), "split_time", 240)).toEqual({ time_bucket_id: 3, start_time: 200, end_time: 240 });
+		});
+
+		it.each(modes)("counts in no closed day, so a cached score never includes it (%s)", (mode) => {
+			// Day 1 closed at 200; under start_time and split_time it would own some of the entry once banked.
+			expect(ownedRunningFlow(flow(180), day(1), mode, 240)).toBeNull();
+			// A day that has not begun either.
+			expect(ownedRunningFlow(flow(180), day(3), mode, 240)).toBeNull();
+		});
 	});
 
 	describe("firstOwnedDate", () => {

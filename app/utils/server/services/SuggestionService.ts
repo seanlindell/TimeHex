@@ -26,7 +26,7 @@ import {
     type PercentageCalculationType,
 } from "../dayPercentageMath";
 import resolveGoalRange from "../resolveGoalRange";
-import { entryFillTypeOf, ownedEntries } from "./entryOwnership";
+import { entryFillTypeOf, ownedEntries, runningFlowEntry, type CountedEntry } from "./entryOwnership";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 import { WHAT_NEXT_DEFAULT_MINUTES } from "~~/shared/utils/whatNextMinutes";
@@ -40,9 +40,6 @@ interface SuggestionServiceDependencies {
   goalOverrideRepository: IGoalOverrideRepository;
   bucketRepository: IBucketRepository;
 }
-
-/** An entry as the day calculation sums it. */
-type CountedEntry = { time_bucket_id: number | null; start_time: number; end_time: number };
 
 /** A goal counted today, resolved once: who it is, which buckets feed it, and its range. */
 type TodayGoal = {
@@ -129,9 +126,7 @@ export class SuggestionService implements ISuggestionService {
         // and today owns what the account's day ownership gives it: all of
         // it under end_time, none of it under start_time when it started
         // yesterday, today's part under split_time.
-        const runningFlow: CountedEntry | null = flow != null && nowSeconds > flow.start_time
-            ? { time_bucket_id: flow.time_bucket_id, start_time: flow.start_time, end_time: nowSeconds }
-            : null;
+        const runningFlow: CountedEntry | null = runningFlowEntry(flow, nowSeconds);
         const countedEntries: CountedEntry[] = [...entries, ...owned(runningFlow == null ? [] : [runningFlow])];
 
         const goals: TodayGoal[] = activeGoals.map((goal) => {
