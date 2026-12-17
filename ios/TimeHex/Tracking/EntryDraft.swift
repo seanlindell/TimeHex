@@ -60,6 +60,42 @@ nonisolated struct EntryDraft: Equatable {
         )
     }
 
+    /// What saving this draft over `entry` changes, with what `entry` held for
+    /// each changed field (#316). `entry` must be the entry as it was when the
+    /// form opened, not as it is now, or the server cannot tell that another
+    /// device changed it in between.
+    ///
+    /// The description is compared as given; the editor trims it before it
+    /// gets here.
+    func edit(from entry: Entry) -> EntryEdit {
+        let opened = EntryDraft(entry: entry)
+        var edit = EntryEdit()
+
+        let start = Epoch.seconds(from: start)
+        let end = Epoch.seconds(from: end)
+        let openedStart = Epoch.seconds(from: opened.start)
+        let openedEnd = Epoch.seconds(from: opened.end)
+        if start != openedStart || end != openedEnd {
+            edit.startTime = .init(value: start, expected: openedStart)
+            edit.endTime = .init(value: end, expected: openedEnd)
+        }
+
+        if let bucketId, bucketId != opened.bucketId {
+            edit.bucketId = .init(value: bucketId, expected: opened.bucketId)
+        }
+
+        if description != opened.description {
+            // `expectedDescription: ""` matches an entry with no description.
+            edit.description = .init(value: description, expected: opened.description)
+        }
+
+        if Set(tagIds) != Set(opened.tagIds) {
+            edit.tagIds = .init(value: tagIds, expected: opened.tagIds)
+        }
+
+        return edit
+    }
+
     /// How long a manually added entry is assumed to be when there's nothing
     /// earlier today to anchor its start to.
     private static let defaultLength: TimeInterval = 3600

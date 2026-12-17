@@ -98,12 +98,26 @@ final class BucketManagementStore: CatalogMutating {
         }
     }
 
-    /// Saves a bucket. Every field is written as sent, so the form has to pass
-    /// back the ones it didn't change.
+    /// Saves the editor's fields over `bucket`, the bucket as it was when the
+    /// editor opened. Only the fields that differ from it are sent, so the
+    /// server keeps the others as stored, including a change made on another
+    /// device meanwhile. Nothing changed is a successful no-op.
     @discardableResult
-    func update(id: Int, name: String, code: String, colorHex: String) async -> Bool {
-        await perform(fallback: "Couldn't save the bucket.") {
-            try await self.client.editBucket(id: id, name: name, code: code, color: colorHex).outcome
+    func update(_ bucket: Bucket, name: String, code: String, colorHex: String) async -> Bool {
+        let changes = CatalogFieldChanges(
+            name: name,
+            code: code,
+            color: colorHex,
+            opened: bucket
+        )
+        guard !changes.isEmpty else { return true }
+        return await perform(fallback: "Couldn't save the bucket.") {
+            try await self.client.editBucket(
+                id: bucket.id,
+                name: changes.name,
+                code: changes.code,
+                color: changes.color
+            ).outcome
         }
     }
 

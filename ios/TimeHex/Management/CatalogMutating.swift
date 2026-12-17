@@ -112,3 +112,34 @@ extension ActionResult where Response == String {
         ActionOutcome(success: success, message: responseObject ?? message)
     }
 }
+
+/// The name, code and color a bucket or tag edit sends: only those changed
+/// since the editor opened, nil for the rest (#316). `bucket/edit` and
+/// `tag/edit` keep an omitted field as stored, so a rename here cannot put
+/// back a color changed on another device while the editor was open. The
+/// web's `changedCatalogFields` does the same.
+nonisolated struct CatalogFieldChanges: Equatable {
+    var name: String?
+    var code: String?
+    var color: String?
+
+    init(name: String, code: String, color: String, opened: some CatalogIdentity) {
+        self.name = name == opened.name ? nil : name
+        self.code = code == opened.code ? nil : code
+        self.color = color == opened.color ? nil : color
+    }
+
+    var isEmpty: Bool {
+        name == nil && code == nil && color == nil
+    }
+}
+
+/// The fields `CatalogFieldChanges` compares: what buckets and tags share.
+protocol CatalogIdentity {
+    var name: String { get }
+    var code: String { get }
+    var color: String { get }
+}
+
+extension Bucket: CatalogIdentity {}
+extension Tag: CatalogIdentity {}

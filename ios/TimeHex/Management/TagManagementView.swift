@@ -107,7 +107,7 @@ struct TagManagementView: View {
             TagEditorSheet(
                 tag: tag,
                 onSave: { name, code, colorHex in
-                    await store.update(id: tag.id, name: name, code: code, colorHex: colorHex)
+                    await store.update(tag, name: name, code: code, colorHex: colorHex)
                 },
                 onDelete: { Task { await store.delete(id: tag.id) } }
             )

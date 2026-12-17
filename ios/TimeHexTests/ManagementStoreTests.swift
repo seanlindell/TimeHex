@@ -113,11 +113,26 @@ struct BucketManagementStoreTests {
         }
         defer { harness.finish() }
 
-        let saved = await harness.store.update(id: 4, name: "Gone", code: "GONE", colorHex: "#000000")
+        let opened = Bucket(id: 4, name: "Old", code: "OLD", color: "#000000", userId: 7, deleted: false)
+        let saved = await harness.store.update(opened, name: "Gone", code: "GONE", colorHex: "#000000")
 
         #expect(!saved)
         #expect(harness.store.actionError == "Bucket not found or not authorized")
         #expect(harness.catalog.value == 0)
+    }
+
+    @Test("#316: a rename sends only the name, and an unchanged save sends nothing")
+    func editSendsOnlyChangedFields() async throws {
+        let harness = harness()
+        defer { harness.finish() }
+        let opened = Bucket(id: 4, name: "Deep Work", code: "DEEP", color: "#22c55e", userId: 7, deleted: false)
+
+        #expect(await harness.store.update(opened, name: "Deep Work", code: "DEEP", colorHex: "#22c55e"))
+        #expect(!harness.requestPaths.contains("/api/bucket/edit"))
+
+        #expect(await harness.store.update(opened, name: "Focus", code: "DEEP", colorHex: "#22c55e"))
+        let edit = try #require(harness.api.requests.first { $0.stubPath == "/api/bucket/edit" })
+        #expect(try #require(edit.jsonBody).keys.sorted() == ["id", "name"])
     }
 
     @Test("writes are refused offline rather than dropped")

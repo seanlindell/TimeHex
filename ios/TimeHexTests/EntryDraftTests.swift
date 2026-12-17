@@ -86,4 +86,68 @@ struct EntryDraftTests {
 
         #expect(EntryDraft(entry: entry).description.isEmpty)
     }
+
+    // MARK: - edit(from:) (#316)
+
+    private func firstEntry() throws -> Entry {
+        let entries = try JSONDecoder().decode([Entry].self, from: Fixtures.data(Fixtures.todayEntries))
+        return try #require(entries.first)
+    }
+
+    @Test("an untouched draft changes nothing")
+    func untouchedDraftIsEmpty() throws {
+        let entry = try firstEntry()
+
+        #expect(EntryDraft(entry: entry).edit(from: entry).isEmpty)
+    }
+
+    @Test("a description edit carries only the description, expecting the old one")
+    func descriptionOnly() throws {
+        let entry = try firstEntry()
+        var draft = EntryDraft(entry: entry)
+        draft.description = "Rewrote it"
+
+        let edit = draft.edit(from: entry)
+
+        #expect(edit.description == .init(value: "Rewrote it", expected: "Wrote the networking layer"))
+        #expect(edit.bucketId == nil)
+        #expect(edit.startTime == nil)
+        #expect(edit.endTime == nil)
+        #expect(edit.tagIds == nil)
+    }
+
+    @Test("moving one end sends both times, each expecting what was opened")
+    func timesTravelTogether() throws {
+        let entry = try firstEntry()
+        var draft = EntryDraft(entry: entry)
+        draft.end = draft.end.addingTimeInterval(600)
+
+        let edit = draft.edit(from: entry)
+        let start = Epoch.seconds(from: entry.startDate)
+        let end = Epoch.seconds(from: entry.endDate)
+
+        #expect(edit.startTime == .init(value: start, expected: start))
+        #expect(edit.endTime == .init(value: end + 600, expected: end))
+        #expect(edit.description == nil)
+    }
+
+    @Test("the same tags in another order are no change")
+    func tagOrderIsIgnored() throws {
+        let entry = try firstEntry()
+        var draft = EntryDraft(entry: entry)
+        draft.tagIds = [9, 3]
+        #expect(draft.edit(from: entry).tagIds == .init(value: [9, 3], expected: [3]))
+
+        draft.tagIds = [3]
+        #expect(draft.edit(from: entry).tagIds == nil)
+    }
+
+    @Test("a bucket change expects the opened bucket")
+    func bucketChange() throws {
+        let entry = try firstEntry()
+        var draft = EntryDraft(entry: entry)
+        draft.bucketId = 99
+
+        #expect(draft.edit(from: entry).bucketId == .init(value: 99, expected: entry.timeBucketId))
+    }
 }
