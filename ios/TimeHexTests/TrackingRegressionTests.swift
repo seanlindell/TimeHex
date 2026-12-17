@@ -24,6 +24,8 @@ final class TrackingRegressionTests: XCTestCase {
         mode.startFailing()
         await harness.store.loadDay(startingAt: Date())
         XCTAssertTrue(harness.store.entries.isEmpty)
+        XCTAssertNotNil(harness.store.loadError)
+        XCTAssertFalse(harness.store.hasLoaded, "Yesterday's successful load says nothing about today")
     }
 
     func testEarlierReadCannotCommitAfterNewerRead() async {
@@ -172,6 +174,24 @@ final class TrackingRegressionTests: XCTestCase {
         XCTAssertTrue(harness.requests(to: "/api/flow/replace").isEmpty)
         XCTAssertNotNil(harness.store.actionError)
         XCTAssertEqual(harness.store.flow.tags, [3, 7])
+    }
+
+    func testSingleAdditionAndClearRefuseChangedTags() async {
+        for desired in [[3, 4], []] {
+            let changed = ResponseMode()
+            let harness = TrackingHarness { request, _ in
+                TrackingStub.read(request, flowJSON: TrackingStub.runningFlow(tagIds: changed.isFailing ? [3, 7] : [3]))
+            }
+            defer { harness.finish() }
+            await harness.store.load()
+            let opened = harness.store.flow
+            changed.startFailing()
+            await harness.store.setFlowTags(desired, observed: opened)
+            XCTAssertTrue(harness.requests(to: "/api/flow/add-tag").isEmpty)
+            XCTAssertTrue(harness.requests(to: "/api/flow/clear-tags").isEmpty)
+            XCTAssertNotNil(harness.store.actionError)
+            XCTAssertEqual(harness.store.flow.tags, [3, 7])
+        }
     }
 
     func testMultiTagSaveIsOneGuardedWrite() async {

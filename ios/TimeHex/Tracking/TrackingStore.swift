@@ -27,7 +27,7 @@ final class TrackingStore {
     private(set) var buckets: [Bucket] = []
     private(set) var tags: [Tag] = []
 
-    /// False until a load has succeeded once, so views can tell "nothing today"
+    /// False until a load has succeeded for the displayed day, so views can tell "nothing today"
     /// from "nothing fetched yet".
     private(set) var hasLoaded = false
     /// Set when a mutation is in flight, to disable the controls that would
@@ -104,6 +104,7 @@ final class TrackingStore {
     func loadDay(startingAt day: Date) async {
         if let displayedDay, displayedDay != day {
             entries = []
+            hasLoaded = false
         }
         displayedDay = day
         // Returning to Track or the foreground can reveal catalog edits from the web.
@@ -261,6 +262,14 @@ final class TrackingStore {
         let expectedFlowId = flow.id
 
         await run(fallback: "Couldn't update the flow's tags.") {
+            // The picker can stay open across edits on another device. Check
+            // every selection, including a single addition and clearing all tags.
+            let latest = try await self.client.currentFlow()
+            guard let expectedFlowId, latest.isRunning, latest.id == expectedFlowId,
+                  let bucketId = latest.timeBucketId, Set(latest.tags) == current else {
+                return ActionOutcome(success: false, message: "The timer or its tags changed. Check the timer and try again.")
+            }
+
             if desired.isEmpty {
                 return try await self.client.clearFlowTags().outcome
             }
@@ -270,13 +279,7 @@ final class TrackingStore {
                 return try await self.client.addTagToFlow(tagId: added).outcome
             }
 
-            // Replace also writes the bucket and description. Carry forward
-            // remote edits and refuse if the selection changed while the picker was open.
-            let latest = try await self.client.currentFlow()
-            guard let expectedFlowId, latest.isRunning, latest.id == expectedFlowId,
-                  let bucketId = latest.timeBucketId, Set(latest.tags) == current else {
-                return ActionOutcome(success: false, message: "The timer or its tags changed. Check the timer and try again.")
-            }
+            // Replace also writes the bucket and description. Preserve remote edits.
             return try await self.client.replaceFlow(
                 bucketId: bucketId,
                 description: latest.description,
