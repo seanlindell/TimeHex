@@ -7,6 +7,7 @@ import type { IDayRecordRepository } from "~~/app/utils/server/repositories/inte
 import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
 import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
+import type { IEmailChangeRequestRepository } from "~~/app/utils/server/repositories/interfaces/IEmailChangeRequestRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IGoalRepository } from "~~/app/utils/server/repositories/interfaces/IGoalRepository";
@@ -116,6 +117,21 @@ export function mockAccountDeletionTokenRepository(): IAccountDeletionTokenRepos
 		deleteTokensByUserId: vi.fn(),
 		activateByToken: vi.fn().mockResolvedValue(true),
 		deleteByToken: vi.fn(),
+	};
+}
+
+export function mockEmailChangeRequestRepository(): IEmailChangeRequestRepository {
+	return {
+		getActiveRequestByUserId: vi.fn().mockResolvedValue(null),
+		getRequestByToken: vi.fn().mockResolvedValue(null),
+		getRequestByCancelToken: vi.fn().mockResolvedValue(null),
+		createRequest: vi.fn().mockResolvedValue(true),
+		deleteRequestsByUserId: vi.fn().mockResolvedValue(false),
+		consumeRequest: vi.fn().mockResolvedValue(true),
+		deleteByCancelToken: vi.fn().mockResolvedValue(null),
+		activateByToken: vi.fn().mockResolvedValue(true),
+		deleteByToken: vi.fn().mockResolvedValue(true),
+		deleteExpired: vi.fn().mockResolvedValue(true),
 	};
 }
 
@@ -264,6 +280,7 @@ export function mockUserRepository(): IUserRepository {
 		verifyEmailIfCurrent: vi.fn(),
 		resetPassword: vi.fn(),
 		changePassword: vi.fn(),
+		endSessions: vi.fn(),
 		deleteUserById: vi.fn(),
 		getUserByBillingSubscriptionId: vi.fn(),
 		applySubscriptionEvent: vi.fn(),

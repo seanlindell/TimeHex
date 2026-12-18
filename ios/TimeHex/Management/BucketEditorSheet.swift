@@ -21,6 +21,10 @@ struct BucketEditorSheet: View {
     @State private var name: String
     @State private var code: String
     @State private var colorHex: String
+    /// The color the form opened on, which differs from the stored one only
+    /// when that couldn't be shown and a random one stood in for it. State, so
+    /// a re-created view keeps the first one rather than drawing another.
+    @State private var openedColorHex: String
     @Environment(\.dismiss) private var dismiss
 
     init(bucket: Bucket?, onSave: @escaping (String, String, String) async -> Bool, onDelete: (() -> Void)? = nil) {
@@ -31,7 +35,18 @@ struct BucketEditorSheet: View {
         _code = State(initialValue: bucket?.code ?? "")
         // A new bucket starts on a random color rather than black, which is
         // what an unset color well would show and what nobody wants to keep.
-        _colorHex = State(initialValue: bucket?.color ?? Color.randomBucketHex())
+        // So does a stored color too malformed to show (a legacy 5-digit hex).
+        let editableColor = bucket.flatMap { Color(hex: $0.color) == nil ? nil : $0.color } ?? Color.randomBucketHex()
+        _openedColorHex = State(initialValue: editableColor)
+        _colorHex = State(initialValue: editableColor)
+    }
+
+    /// An untouched color goes back as stored, so the store sees it as
+    /// unchanged and leaves it out (#316): saving a rename doesn't repaint a
+    /// bucket whose legacy color the form had to stand in for, nor undo a color
+    /// changed on another device meanwhile. The web form does the same.
+    private var savedColorHex: String {
+        colorHex == openedColorHex ? bucket?.color ?? colorHex : colorHex
     }
 
     private var trimmedName: String {
@@ -87,7 +102,7 @@ struct BucketEditorSheet: View {
                     Button(bucket == nil ? "Add" : "Save") {
                         isSaving = true
                         Task {
-                            if await onSave(trimmedName, trimmedCode, colorHex) {
+                            if await onSave(trimmedName, trimmedCode, savedColorHex) {
                                 dismiss()
                             }
                             isSaving = false

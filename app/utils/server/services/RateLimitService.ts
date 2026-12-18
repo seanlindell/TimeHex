@@ -46,6 +46,8 @@ const LIMITS: Record<
     // all an inbox can receive.
     forgotPasswordEmailIp: { keyPrefix: "fp_eip", keyType: "email", points: 3, duration: 60 * 60, perSourceIp: true },
     forgotPasswordEmail: { keyPrefix: "fp_email", keyType: "email", points: 10, duration: 60 * 60 },
+    // "Verify Email" and an email change's confirmation (#319) share one
+    // budget: both mail an address the account names.
     verificationEmail: { keyPrefix: "verify", keyType: "user", points: 5, duration: 60 * 60 },
     passwordResetEmail: { keyPrefix: "reset", keyType: "user", points: 5, duration: 60 * 60 },
     accountDeletionEmail: { keyPrefix: "delete", keyType: "user", points: 5, duration: 60 * 60 },
@@ -71,8 +73,9 @@ const LIMITS: Record<
     loginEmailIp: { keyPrefix: "li_eip", keyType: "email", points: 10, duration: 60 * 60, failClosed: true, perSourceIp: true },
     loginEmail: { keyPrefix: "li_email", keyType: "email", points: 100, duration: 60 * 60, failClosed: true },
     completeResetPasswordIp: { keyPrefix: "crp_ip", keyType: "ip", points: 10, duration: 60 * 60 },
-    // Each lookup is a database read on an unauthenticated GET; a person
-    // clicks their link once or twice.
+    // Each lookup is a database read on an unauthenticated request; a person
+    // follows their link once or twice. Verification links and both
+    // email-change links (#319) share it.
     completeVerificationIp: { keyPrefix: "cv_ip", keyType: "ip", points: 20, duration: 60 * 60 },
     // A full-history export reads every row the account owns and, for CSV,
     // compresses it, so it is the most expensive read there is. Generous for

@@ -17,7 +17,12 @@ test.describe("security headers and login CSRF (SEC-5, SEC-10)", () => {
 		});
 	}
 
-	for (const path of ["/resetpassword?token=example", "/verifyemail?token=example"]) {
+	for (const path of [
+		"/resetpassword?token=example",
+		"/verifyemail?token=example",
+		"/confirmemailchange?token=example",
+		"/cancelemailchange?token=example",
+	]) {
 		test(`${path} sets Referrer-Policy: no-referrer and Cache-Control: no-store`, async ({ request }) => {
 			const response = await request.get(path, { maxRedirects: 0 });
 			const headers = response.headers();

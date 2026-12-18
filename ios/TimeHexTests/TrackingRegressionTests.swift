@@ -74,12 +74,16 @@ final class TrackingRegressionTests: XCTestCase {
         let displayedEntry = try XCTUnwrap(harness.store.entries.first)
         var draft = EntryDraft(entry: displayedEntry)
         draft.description = "Corrected description"
-        _ = await harness.store.updateEntry(id: displayedEntry.id, to: draft)
+        _ = await harness.store.updateEntry(displayedEntry, to: draft)
 
         let request = try XCTUnwrap(harness.requests(to: "/api/entry/edit").first)
         let body = try XCTUnwrap(request.jsonBody)
         XCTAssertEqual(body["description"] as? String, "Corrected description")
-        XCTAssertEqual(body["startTime"] as? Int, originalStart)
+        // A description edit leaves the times out, so the server keeps the
+        // stored start rather than one rebuilt from the clamped day view.
+        XCTAssertNil(body["startTime"])
+        XCTAssertNil(body["endTime"])
+        XCTAssertEqual(displayedEntry.startTime, Double(originalStart))
     }
 
     func testSnapshotPublishesAStoppedFlowWhenGoalProgressFails() async {

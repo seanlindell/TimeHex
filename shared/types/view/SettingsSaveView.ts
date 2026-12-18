@@ -1,11 +1,10 @@
 /** What a successful `POST /api/user/settings` tells the settings page. */
 export type SettingsSaveView = {
     /**
-     * True when the save moved the account to a new address and a
-     * verification email went out to it (#287, ACC-9). False when the
-     * address did not change, email is not configured, the send failed or
-     * the verification-email limit was spent; the user can resend from
-     * settings.
+     * The address a confirmation link was just sent to (#319): the change
+     * takes effect when that link is followed, and the account keeps its
+     * current address until then. Null when the save asked for no change,
+     * or on an instance without email, where a change applies at once.
      */
-    VerificationEmailSent: boolean;
+    PendingEmail: string | null;
 };

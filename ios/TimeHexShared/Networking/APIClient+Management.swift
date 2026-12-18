@@ -25,10 +25,16 @@ extension APIClient {
         try await post("bucket/create", body: BucketRequest(id: nil, name: name, code: code, color: color))
     }
 
-    /// Rewrites a bucket in place. All three fields are written as sent, so the
-    /// caller has to pass the unchanged ones back too.
+    /// Edits a bucket. A nil field is left out of the request, and the server
+    /// keeps it as stored, so pass only the fields the user changed: a rename
+    /// then cannot put back a color changed on another device (#316).
     @discardableResult
-    func editBucket(id: Int, name: String, code: String, color: String) async throws -> ActionResult<NoResponseObject> {
+    func editBucket(
+        id: Int,
+        name: String? = nil,
+        code: String? = nil,
+        color: String? = nil
+    ) async throws -> ActionResult<NoResponseObject> {
         try await post("bucket/edit", body: BucketRequest(id: id, name: name, code: code, color: color))
     }
 
@@ -71,8 +77,14 @@ extension APIClient {
         try await post("tag/create", body: TagRequest(id: nil, name: name, code: code, color: color))
     }
 
+    /// Edits a tag. Like `editBucket`, a nil field is left out and kept as stored.
     @discardableResult
-    func editTag(id: Int, name: String, code: String, color: String) async throws -> ActionResult<NoResponseObject> {
+    func editTag(
+        id: Int,
+        name: String? = nil,
+        code: String? = nil,
+        color: String? = nil
+    ) async throws -> ActionResult<NoResponseObject> {
         try await post("tag/edit", body: TagRequest(id: id, name: name, code: code, color: color))
     }
 
@@ -197,19 +209,21 @@ private struct ManagementIdRequest: Encodable {
     let id: Int
 }
 
-/// Shared by `bucket/create` and `bucket/edit`, which differ only by `id`.
+/// Shared by `bucket/create` and `bucket/edit`. A nil field is omitted from
+/// the JSON (synthesized `Encodable` uses `encodeIfPresent`), which the edit
+/// reads as "keep it"; a create always passes all three.
 private struct BucketRequest: Encodable {
     let id: Int?
-    let name: String
-    let code: String
-    let color: String
+    let name: String?
+    let code: String?
+    let color: String?
 }
 
 private struct TagRequest: Encodable {
     let id: Int?
-    let name: String
-    let code: String
-    let color: String
+    let name: String?
+    let code: String?
+    let color: String?
 }
 
 /// Flattens `GoalInput` next to the optional `id`, because the endpoints

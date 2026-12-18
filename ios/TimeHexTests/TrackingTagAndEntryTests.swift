@@ -220,7 +220,9 @@ struct TodayEntryTests {
         defer { harness.finish() }
         await harness.store.load()
         let entry = harness.store.entries[0]
-        let edit = await harness.store.updateEntry(id: entry.id, to: EntryDraft(entry: entry))
+        var draft = EntryDraft(entry: entry)
+        draft.description = "Edited"
+        let edit = await harness.store.updateEntry(entry, to: draft)
         #expect(!edit.success)
         #expect(edit.message == "Entry changed")
         let deletion = await harness.store.deleteEntry(id: entry.id)
@@ -239,7 +241,7 @@ struct TodayEntryTests {
 
         var draft = EntryDraft(entry: entry)
         draft.description = "Edited"
-        let edit = await harness.store.updateEntry(id: entry.id, to: draft)
+        let edit = await harness.store.updateEntry(entry, to: draft)
         #expect(edit.success)
         await harness.store.splitEntry(id: entry.id, at: entry.startDate.addingTimeInterval(60))
         let deletion = await harness.store.deleteEntry(id: entry.id)
@@ -252,19 +254,60 @@ struct TodayEntryTests {
         ]))
     }
 
-    @Test("#77: an edit sends the entry's whole tag set, not a delta")
+    @Test("#77: a tag edit sends the entry's whole new tag set, not a delta")
     func editSendsAllTags() async throws {
         let harness = TrackingHarness(flowJSON: Fixtures.currentFlowIdle)
         defer { harness.finish() }
 
         await harness.store.load()
         let entry = harness.store.entries[0]
-        _ = await harness.store.updateEntry(id: entry.id, to: EntryDraft(entry: entry))
+        var draft = EntryDraft(entry: entry)
+        draft.tagIds = [3, 9]
+        _ = await harness.store.updateEntry(entry, to: draft)
 
         let edit = try #require(harness.requests(to: "/api/entry/edit").first)
-        // `entry/edit` replaces rather than merges: an omitted set is a silent
-        // "remove every tag".
-        #expect(try #require(edit.jsonBody)["newTags"] as? [Int] == [3])
+        let body = try #require(edit.jsonBody)
+        // `newTags`, when sent, replaces the set outright.
+        #expect(body["newTags"] as? [Int] == [3, 9])
+        #expect(body["expectedTags"] as? [Int] == [3])
+    }
+
+    @Test("#316: saving an unchanged entry sends nothing")
+    func unchangedEditSendsNothing() async {
+        let harness = TrackingHarness(flowJSON: Fixtures.currentFlowIdle)
+        defer { harness.finish() }
+
+        await harness.store.load()
+        let entry = harness.store.entries[0]
+        let edit = await harness.store.updateEntry(entry, to: EntryDraft(entry: entry))
+
+        #expect(edit.success)
+        #expect(harness.requests(to: "/api/entry/edit").isEmpty)
+        #expect(harness.store.actionError == nil)
+    }
+
+    @Test("#316: a conflict shows the server's message and re-reads the entries")
+    func conflictReloads() async {
+        let message = "This entry was changed on another device since you opened it. Reload it to see the change, then edit again."
+        let harness = TrackingHarness { request, _ in
+            request.stubPath == "/api/entry/edit"
+                ? TrackingStub.rejection(message)
+                : TrackingStub.read(request, flowJSON: Fixtures.currentFlowIdle)
+        }
+        defer { harness.finish() }
+
+        await harness.store.load()
+        let entry = harness.store.entries[0]
+        let readsBefore = harness.requests(to: "/api/entry/today").count
+        var draft = EntryDraft(entry: entry)
+        draft.description = "Edited here"
+        let edit = await harness.store.updateEntry(entry, to: draft)
+
+        // The editor shows the refusal inline (#268), not the Track alert.
+        #expect(!edit.success)
+        #expect(edit.message == message)
+        #expect(harness.store.actionError == nil)
+        #expect(harness.requests(to: "/api/entry/today").count > readsBefore)
     }
 
     @Test("#78: the add form starts where the last entry ended")

@@ -172,29 +172,13 @@ extension APIClient {
         )
     }
 
-    /// Edits an entry. Every field except `id` and `tagIds` is optional and a
-    /// nil one leaves the stored value alone; `tagIds` always replaces the
-    /// entry's tags outright, so pass the full set you want.
+    /// Edits an entry: writes only the fields `edit` carries, and asks the
+    /// server to refuse the write if any of them no longer holds the value it
+    /// had when the entry was opened (#316). A field left out keeps whatever is
+    /// stored, so this edit cannot undo one made on another device meanwhile.
     @discardableResult
-    func editEntry(
-        id: Int,
-        bucketId: Int? = nil,
-        start: Date? = nil,
-        end: Date? = nil,
-        description: String? = nil,
-        tagIds: [Int]
-    ) async throws -> ActionResult<NoResponseObject> {
-        try await post(
-            "entry/edit",
-            body: EditEntryRequest(
-                id: id,
-                description: description,
-                timeBucketId: bucketId,
-                startTime: start.map(Epoch.seconds(from:)),
-                endTime: end.map(Epoch.seconds(from:)),
-                newTags: tagIds
-            )
-        )
+    func editEntry(id: Int, _ edit: EntryEdit) async throws -> ActionResult<NoResponseObject> {
+        try await post("entry/edit", body: EditEntryRequest(id: id, edit: edit))
     }
 
     @discardableResult
@@ -333,13 +317,37 @@ private struct CreateEntryRequest: Encodable {
     let newTags: [Int]
 }
 
+/// Only the fields `edit` carries, each with its `expected*` counterpart when
+/// one is known. An absent key is how `entry/edit` knows to keep a field.
 private struct EditEntryRequest: Encodable {
     let id: Int
-    let description: String?
-    let timeBucketId: Int?
-    let startTime: Int?
-    let endTime: Int?
-    let newTags: [Int]
+    let edit: EntryEdit
+
+    enum CodingKeys: String, CodingKey {
+        case id, description, timeBucketId, startTime, endTime, newTags
+        case expectedDescription, expectedTimeBucketId, expectedStartTime, expectedEndTime, expectedTags
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try encode(edit.description, value: .description, expected: .expectedDescription, into: &container)
+        try encode(edit.bucketId, value: .timeBucketId, expected: .expectedTimeBucketId, into: &container)
+        try encode(edit.startTime, value: .startTime, expected: .expectedStartTime, into: &container)
+        try encode(edit.endTime, value: .endTime, expected: .expectedEndTime, into: &container)
+        try encode(edit.tagIds, value: .newTags, expected: .expectedTags, into: &container)
+    }
+
+    private func encode(
+        _ change: EntryEdit.Change<some Encodable>?,
+        value: CodingKeys,
+        expected: CodingKeys,
+        into container: inout KeyedEncodingContainer<CodingKeys>
+    ) throws {
+        guard let change else { return }
+        try container.encode(change.value, forKey: value)
+        try container.encodeIfPresent(change.expected, forKey: expected)
+    }
 }
 
 private struct SplitEntryRequest: Encodable {
