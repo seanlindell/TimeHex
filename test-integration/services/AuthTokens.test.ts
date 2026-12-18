@@ -57,6 +57,10 @@ async function saveSettings(user: TestUser, email: string) {
 		{ id: user.id, username: user.username, email: user.email, emailVerified: true },
 		{ username: user.username, email, timeZoneId: user.timezoneId, entryFillType: "end_time" },
 		{ VerifiedPasswordHash: await storedPassword(user.id), BrowserSignedInAt: null },
+		// The immediate change of an instance without email, whose token
+		// handling these tests pin; the held change has its own suite
+		// (EmailChangeConfirmation.test.ts).
+		{ HoldEmailChange: false },
 	);
 }
 
@@ -374,6 +378,7 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 			{ id: user.id, username: user.username, email: user.email, emailVerified: true },
 			{ username: user.username, email: `moved-${user.email}`, timeZoneId: user.timezoneId, entryFillType: "end_time" },
 			{ VerifiedPasswordHash: null, BrowserSignedInAt: Date.now() },
+			{ HoldEmailChange: false },
 		)).Success).toBe(true);
 
 		// deleteAccount refuses without deleting the user row.

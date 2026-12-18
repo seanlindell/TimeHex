@@ -90,6 +90,18 @@ export default defineNuxtConfig({
 				"Cache-Control": "no-store",
 			},
 		},
+		"/confirmemailchange": {
+			headers: {
+				"Referrer-Policy": "no-referrer",
+				"Cache-Control": "no-store",
+			},
+		},
+		"/cancelemailchange": {
+			headers: {
+				"Referrer-Policy": "no-referrer",
+				"Cache-Control": "no-store",
+			},
+		},
 		// Never cache API responses in browser, proxy or iOS URLCache (SEC2-6).
 		"/api/**": {
 			headers: {

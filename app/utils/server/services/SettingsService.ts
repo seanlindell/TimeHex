@@ -7,6 +7,8 @@ import type {
     SettingsUser,
     SettingsCredentials,
     SettingsUpdateResult,
+    SettingsUpdateOptions,
+    PendingEmailChange,
     TimezoneUpdateResult,
 } from "./interfaces/ISettingsService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
@@ -15,12 +17,14 @@ import type { ITimezoneRepository } from "../repositories/interfaces/ITimezoneRe
 import type { IEmailVerificationTokenRepository } from "../repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
 import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
+import type { IEmailChangeRequestRepository } from "../repositories/interfaces/IEmailChangeRequestRepository";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 import { isDayCompletionStyle } from "~~/shared/utils/dayCompletionStyle";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 import { isForgottenTimerHours } from "~~/shared/utils/forgottenTimer";
 import { emailError, normalizeEmail, sameEmail } from "~~/shared/utils/email";
 import { sameTimezone } from "~~/shared/utils/timezoneNames";
+import { EMAIL_CHANGE_LIFETIME_SECONDS } from "~~/shared/utils/emailChange";
 import { parseBoundedString, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 
 /**
@@ -61,6 +65,7 @@ interface SettingsServiceDependencies {
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
   passwordResetTokenRepository: IPasswordResetTokenRepository;
   accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+  emailChangeRequestRepository: IEmailChangeRequestRepository;
 }
 
 export class SettingsService implements ISettingsService {
@@ -72,6 +77,7 @@ export class SettingsService implements ISettingsService {
     private emailVerificationTokenRepository: IEmailVerificationTokenRepository;
     private passwordResetTokenRepository: IPasswordResetTokenRepository;
     private accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+    private emailChangeRequestRepository: IEmailChangeRequestRepository;
 
     constructor({
         dayCacheService,
@@ -81,6 +87,7 @@ export class SettingsService implements ISettingsService {
         emailVerificationTokenRepository,
         passwordResetTokenRepository,
         accountDeletionTokenRepository,
+        emailChangeRequestRepository,
     }: SettingsServiceDependencies) {
         this.dayCacheService = dayCacheService;
         this.settingsRepository = settingsRepository;
@@ -89,11 +96,17 @@ export class SettingsService implements ISettingsService {
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.accountDeletionTokenRepository = accountDeletionTokenRepository;
+        this.emailChangeRequestRepository = emailChangeRequestRepository;
     }
 
     async getUserSettings(userId: number): Promise<SettingsView | null> {
         const settings = await this.settingsRepository.getUserSettingsView(userId);
         if (settings == null) return null;
+
+        // Only a request whose link is live: an expired one changes nothing
+        // and is swept by the next confirmation.
+        const pending = await this.emailChangeRequestRepository.getActiveRequestByUserId(userId);
+        const pendingLive = pending != null && pending.expires_at > Math.floor(Date.now() / 1000);
 
         return {
             Username: settings.username ?? "",
@@ -104,7 +117,13 @@ export class SettingsService implements ISettingsService {
             GoalPercentageCalculationType: settings.goal_percentage_calculation_type,
             DayCompletionStyle: settings.day_completion_style,
             ForgottenTimerHours: settings.forgotten_timer_hours,
+            PendingEmail: pendingLive ? pending.new_email : null,
+            PendingEmailExpiresAt: pendingLive ? pending.expires_at : null,
         };
+    }
+
+    async cancelEmailChange(userId: number): Promise<boolean> {
+        return await this.emailChangeRequestRepository.deleteRequestsByUserId(userId);
     }
 
     // Read, write and invalidate under the same account cache lock.
@@ -112,12 +131,13 @@ export class SettingsService implements ISettingsService {
         currentUser: SettingsUser,
         input: UpdateSettingsInput,
         credentials: SettingsCredentials,
+        options: SettingsUpdateOptions = { HoldEmailChange: true },
     ): Promise<SettingsUpdateResult> {
         // The refusals below are thrown inside the save and caught out here,
         // past the cache lock's transaction,
         // so a refused save rolls back every write it made.
         try {
-            return await this.dayCacheService.read(currentUser.id, async () => this.updateUserSettingsLocked(currentUser, input, credentials));
+            return await this.dayCacheService.read(currentUser.id, async () => this.updateUserSettingsLocked(currentUser, input, credentials, options));
         } catch (error) {
             if (error instanceof AccountChangedWhileSavingError) {
                 return { Success: false, Message: ACCOUNT_CHANGED_WHILE_SAVING, MarkEmailVerified: false };
@@ -133,6 +153,7 @@ export class SettingsService implements ISettingsService {
         currentUser: SettingsUser,
         input: UpdateSettingsInput,
         credentials: SettingsCredentials,
+        options: SettingsUpdateOptions,
     ): Promise<SettingsUpdateResult> {
         const refused = (Message: string): SettingsUpdateResult => ({ Success: false, Message, MarkEmailVerified: false });
         const partial = input.partial === true;
@@ -249,20 +270,55 @@ export class SettingsService implements ISettingsService {
             await this.settingsRepository.updateSettings(currentUser.id, settingsFields);
         }
 
-        // A verification link attests to the address it was sent to;
-        // once the address changes, none still in flight may be used.
-        // Tokens before the user row: the order verification and
-        // account deletion take them in, so none of the three can
-        // wait on another in a cycle.
-        // Password reset links and account-deletion codes went to the
-        // old address too, which may be a mailbox the owner is leaving
-        // because it is no longer theirs: they die with the change. A
-        // save that keeps the address (trimmed equal) leaves them alone.
+        // An email change is held until the new address confirms it (#319):
+        // the account keeps its address, and with it its verification, its
+        // reset links and its sign-in, while a request waits for the link
+        // mailed to the new one (`EmailService.confirmEmailChange` makes the
+        // swap). A new request replaces the account's earlier one, so only
+        // the latest link can confirm. The row goes in inactive and the
+        // endpoint activates it once the confirmation mail is accepted.
+        //
+        // Without an email provider nothing can be confirmed, and no reset
+        // link could ever reach either address, so the change applies at
+        // once as it always has. Then a verification link attests to the
+        // address it was sent to, and once the address changes none still
+        // in flight may be used; password reset links and account-deletion
+        // codes went to the old address too, which may be a mailbox the
+        // owner is leaving because it is no longer theirs: they die with the
+        // change, and so does any request an earlier, configured instance
+        // left pending. A save that keeps the address (trimmed equal) leaves
+        // them all alone.
+        //
+        // Tokens before the user row: the order verification and account
+        // deletion take them in, so none of the three can wait on another
+        // in a cycle.
+        const holdEmailChange = emailChanging && options.HoldEmailChange;
+        let pendingEmailChange: PendingEmailChange | undefined;
         if (emailChanging) {
             await this.userRepository.lockUserAuthTokens(currentUser.id);
-            await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
-            await this.passwordResetTokenRepository.deleteTokensByUserId(currentUser.id);
-            await this.accountDeletionTokenRepository.deleteTokensByUserId(currentUser.id);
+            await this.emailChangeRequestRepository.deleteRequestsByUserId(currentUser.id);
+            if (holdEmailChange) {
+                pendingEmailChange = {
+                    OldEmail: storedEmail,
+                    NewEmail: email,
+                    Token: crypto.randomUUID(),
+                    CancelToken: crypto.randomUUID(),
+                    ExpiresAt: Math.floor(Date.now() / 1000) + EMAIL_CHANGE_LIFETIME_SECONDS,
+                };
+                await this.emailChangeRequestRepository.createRequest({
+                    user_id: currentUser.id,
+                    old_email: pendingEmailChange.OldEmail,
+                    new_email: pendingEmailChange.NewEmail,
+                    token: pendingEmailChange.Token,
+                    cancel_token: pendingEmailChange.CancelToken,
+                    expires_at: pendingEmailChange.ExpiresAt,
+                    active: false,
+                });
+            } else {
+                await this.emailVerificationTokenRepository.deleteTokensByUserId(currentUser.id);
+                await this.passwordResetTokenRepository.deleteTokensByUserId(currentUser.id);
+                await this.accountDeletionTokenRepository.deleteTokensByUserId(currentUser.id);
+            }
         }
 
         const locked = await this.userRepository.getUserByIdForUpdate(currentUser.id);
@@ -283,7 +339,7 @@ export class SettingsService implements ISettingsService {
         // verification untouched, so the session and the row agree.
         const fields: Partial<Pick<RepositoryUser, "username" | "email" | "email_verified">> = {};
         if (username !== undefined && username !== locked.username) fields.username = username;
-        if (emailChanging) {
+        if (emailChanging && !holdEmailChange) {
             fields.email = email;
             fields.email_verified = false;
         } else if (canonicalizeLegacyEmail && email !== undefined && locked.email !== email) {
@@ -306,10 +362,11 @@ export class SettingsService implements ISettingsService {
         return {
             Success: true,
             Message: "Settings updated",
-            MarkEmailVerified: emailChanging ? false : locked.email_verified,
+            MarkEmailVerified: emailChanging && !holdEmailChange ? false : locked.email_verified,
             Username: fields.username ?? locked.username,
             Email: fields.email ?? locked.email,
-            EmailChanged: emailChanging,
+            EmailChanged: emailChanging && !holdEmailChange,
+            ...(pendingEmailChange != null ? { PendingEmailChange: pendingEmailChange } : {}),
         };
     }
 

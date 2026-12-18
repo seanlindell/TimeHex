@@ -27,6 +27,16 @@
 					<div v-if="!emailVerificationSent && emailVerified" class="text-sm text-green-500">
 						Email is verified.
 					</div>
+					<!-- An email change waits for the new address to confirm it (#319). -->
+					<div v-if="pendingEmail" class="mt-2 flex flex-wrap items-center gap-3 text-sm text-warning">
+						<span>
+							Waiting for {{ pendingEmail }} to confirm the change. Until then your email stays {{ originalEmail }}.
+							The link we sent expires {{ pendingEmailExpiry }}.
+						</span>
+						<UButton size="sm" color="neutral" variant="outline" class="cursor-pointer" :loading="cancellingEmailChange" @click="cancelEmailChange">
+							Cancel email change
+						</UButton>
+					</div>
 				</UFormField>
 				<!-- The email is where password resets go, so changing it asks for the
 				     current password (an account without one signs in again instead). -->
@@ -35,7 +45,7 @@
 					label="Current Password"
 					name="currentPassword"
 					size="xl"
-					help="Required to change your email address."
+					help="Required to change your email address. The change waits until the new address confirms it."
 				>
 					<UInput v-model="formState.currentPassword" type="password" autocomplete="current-password" class="min-w-80" />
 				</UFormField>
@@ -239,6 +249,7 @@ import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 import type { Timezone } from "~~/shared/types/service/Timezone";
 import { emailError, sameEmail } from "~~/shared/utils/email";
 import { PASSWORD_MIN_LENGTH, passwordError } from "~~/shared/utils/password";
+import { EMAIL_CHANGE_LIFETIME_TEXT } from "~~/shared/utils/emailChange";
 import type { SettingsSaveView } from "~~/shared/types/view/SettingsSaveView";
 import { canonicalTimezoneName } from "~~/shared/utils/timezoneNames";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
@@ -269,6 +280,12 @@ const { run, notifySuccess } = useApi();
 const { refresh: refreshAccountTimezone } = useAccountTimezone();
 
 const emailVerified = ref(false);
+const pendingEmail = ref<string | null>(null);
+const pendingEmailExpiresAt = ref<number | null>(null);
+const cancellingEmailChange = ref(false);
+const pendingEmailExpiry = computed(() => pendingEmailExpiresAt.value == null
+	? `in ${EMAIL_CHANGE_LIFETIME_TEXT}`
+	: `at ${new Date(pendingEmailExpiresAt.value * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`);
 const emailVerificationSent = ref(false);
 const saveError = ref<string | null>(null);
 const originalEmail = ref("");
@@ -406,8 +423,12 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		// renders the old zone until a full reload.
 		await refreshAccountTimezone();
 		await refreshNuxtData("forgotten-timer-settings");
-		if (response.ResponseObject?.VerificationEmailSent) {
-			notifySuccess("Verification email sent", `Check ${email} for a link to verify your new address.`);
+		const pending = response.ResponseObject?.PendingEmail;
+		if (pending) {
+			notifySuccess(
+				"Confirm your new email",
+				`We sent a link to ${pending}. Your email stays ${initial.Email} until you follow it within ${EMAIL_CHANGE_LIFETIME_TEXT}.`,
+			);
 		}
 		navigateTo("/dashboard");
 	}
@@ -462,6 +483,8 @@ onMounted(() => run(async () => {
 	formState.forgottenTimerHours = currentUserSettings.ForgottenTimerHours;
 
 	emailVerified.value = currentUserSettings.EmailVerified;
+	pendingEmail.value = currentUserSettings.PendingEmail;
+	pendingEmailExpiresAt.value = currentUserSettings.PendingEmailExpiresAt;
 
 	apiKeyList.value = await $fetch<ApiKeyView[]>(`/api/user/apikeys`);
 }, { pending: loading, errorTitle: "Couldn't load settings" }));
@@ -492,6 +515,21 @@ async function deleteKey(id: number) {
 	if (!response) return;
 
 	apiKeyList.value = apiKeyList.value.filter(k => k.Id !== id);
+}
+
+async function cancelEmailChange() {
+	const response = await run(
+		() => $fetch<IActionResult<null>>(`/api/user/cancelEmailChange`, {
+			method: "POST",
+		}),
+		{ pending: cancellingEmailChange, errorTitle: "Couldn't cancel email change" }
+	);
+
+	if (response?.Success) {
+		pendingEmail.value = null;
+		pendingEmailExpiresAt.value = null;
+		notifySuccess("Email change cancelled", `Your email stays ${originalEmail.value}.`);
+	}
 }
 
 async function startEmailVerification() {

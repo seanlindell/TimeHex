@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { PasswordResetService } from "~~/app/utils/server/services/PasswordResetService";
-import { mockApiKeyRepository, mockPasswordResetTokenRepository, mockTransactionManager, mockUserRepository } from "../helpers/mocks";
+import { mockApiKeyRepository, mockEmailChangeRequestRepository, mockPasswordResetTokenRepository, mockTransactionManager, mockUserRepository } from "../helpers/mocks";
 import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfaces/IApiKeyRepository";
+import type { IEmailChangeRequestRepository } from "~~/app/utils/server/repositories/interfaces/IEmailChangeRequestRepository";
 import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
@@ -20,6 +21,7 @@ describe("PasswordResetService", () => {
 	let tokenRepository: IPasswordResetTokenRepository;
 	let userRepository: IUserRepository;
 	let apiKeyRepository: IApiKeyRepository;
+	let emailChangeRequestRepository: IEmailChangeRequestRepository;
 	let transactionManager: ITransactionManager;
 	let service: PasswordResetService;
 
@@ -39,7 +41,14 @@ describe("PasswordResetService", () => {
 		userRepository = mockUserRepository();
 		apiKeyRepository = mockApiKeyRepository();
 		transactionManager = mockTransactionManager();
-		service = new PasswordResetService({ passwordResetTokenRepository: tokenRepository, userRepository, apiKeyRepository, transactionManager });
+		emailChangeRequestRepository = mockEmailChangeRequestRepository();
+		service = new PasswordResetService({
+			passwordResetTokenRepository: tokenRepository,
+			userRepository,
+			apiKeyRepository,
+			emailChangeRequestRepository,
+			transactionManager,
+		});
 	});
 
 	afterEach(() => {
@@ -245,8 +254,10 @@ describe("PasswordResetService", () => {
 				expect(tokenRepository.consumeTokenForUser).toHaveBeenCalledWith(7, 1);
 				// Sets the hash, verifies the address and ends every session (#287)…
 				expect(userRepository.resetPassword).toHaveBeenCalledWith(7, "newhash");
-				// …and every API key, device and integration alike.
+				// …and every API key, device and integration alike…
 				expect(apiKeyRepository.deleteApiKeysByUserId).toHaveBeenCalledWith(7);
+				// …and withdraws a pending email change (#319).
+				expect(emailChangeRequestRepository.deleteRequestsByUserId).toHaveBeenCalledWith(7);
 				return value;
 			});
 
@@ -266,6 +277,7 @@ describe("PasswordResetService", () => {
 			expect(result.Success).toBe(false);
 			expect(userRepository.resetPassword).not.toHaveBeenCalled();
 			expect(apiKeyRepository.deleteApiKeysByUserId).not.toHaveBeenCalled();
+			expect(emailChangeRequestRepository.deleteRequestsByUserId).not.toHaveBeenCalled();
 		});
 
 		it("still reports success when the expired-link housekeeping fails after the commit", async () => {

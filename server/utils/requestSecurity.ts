@@ -36,6 +36,8 @@ const DISALLOWED_API_CONTENT_TYPES = new Set([
 const TOKEN_PAGE_PATHS = new Set([
 	"/resetpassword",
 	"/verifyemail",
+	"/confirmemailchange",
+	"/cancelemailchange",
 ]);
 
 /**

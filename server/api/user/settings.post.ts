@@ -51,6 +51,10 @@ export default defineEventHandler(async (event) => {
 			forgottenTimerHours,
 		} as UpdateSettingsInput,
 		{ VerifiedPasswordHash: verifiedPasswordHash, BrowserSignedInAt: via === "session" ? signedInAt : null },
+		// An email change waits for the new address to confirm it (#319),
+		// which takes an email provider to mail the link; without one it
+		// applies at once, as no reset link could reach either address.
+		{ HoldEmailChange: isEmailDeliveryConfigured() },
 	);
 
 	// Refresh the profile the session cookie carries — for a browser session
@@ -81,23 +85,33 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, result.Message, null);
 	}
 
-	// A new address starts unverified, so send its verification link now
-	// rather than leaving the user to find "Verify Email" (#287, ACC-9). Best
-	// effort, as at signup: the change has committed, and the user can resend
-	// from settings. It spends the same per-account limit as that button, so
-	// changing the address back and forth cannot mail strangers in a loop.
-	let verificationEmailSent = false;
-	if (result.EmailChanged && result.Email != null && isEmailDeliveryConfigured()) {
+	// An email change was recorded as pending: mail the confirmation link to
+	// the new address and the notice to the old one (#319). The request is
+	// live only once that link is accepted for delivery, so a change whose
+	// mail cannot go out is withdrawn and the save reports it, keeping the
+	// user on the page. It spends the same per-account limit as "Verify
+	// Email", so asking again and again cannot mail strangers in a loop.
+	const pending = result.PendingEmailChange;
+	if (pending != null) {
+		const emailService = resolve(event, "emailService");
 		const limit = await resolve(event, "rateLimitService").consume("verificationEmail", String(user.id), getClientIp(event));
-		if (limit.Allowed) {
-			verificationEmailSent = await resolve(event, "emailService")
-				.sendVerificationEmail(user.id, result.Email)
-				.catch((error) => {
-					logServerError("Could not send email-change verification email", error, event);
-					return false;
-				});
+		const sent = limit.Allowed && await emailService
+			.sendEmailChangeConfirmation(pending)
+			.catch((error) => {
+				logServerError("Could not send email-change confirmation", error, event);
+				return false;
+			});
+		if (!sent) {
+			await emailService.discardEmailChange(pending.Token);
+			return new ActionResult<null>(
+				false,
+				limit.Allowed
+					? `Your other settings were saved, but the confirmation email to ${pending.NewEmail} could not be sent, so your email address is unchanged. Please try again later.`
+					: "Your other settings were saved, but too many emails have been sent to this account recently, so your email address is unchanged. Please wait a while before trying again.",
+				null,
+			);
 		}
 	}
 
-	return new ActionResult<SettingsSaveView>(true, result.Message, { VerificationEmailSent: verificationEmailSent });
+	return new ActionResult<SettingsSaveView>(true, result.Message, { PendingEmail: pending?.NewEmail ?? null });
 });

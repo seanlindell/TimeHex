@@ -150,23 +150,65 @@ struct TrackingEndpointTests {
         #expect(result.responseObject == nil)
     }
 
-    @Test("entry/edit always sends the full tag set")
+    @Test("entry/edit sends only the changed fields, each with its expected value (#316)")
     func editEntry() async throws {
         let api = stub()
         defer { api.finish() }
 
-        // `newTags` replaces rather than merges, so omitting it would be a
-        // silent "remove every tag".
-        _ = try await api.client.editEntry(id: 41, bucketId: 2, description: "", tagIds: [])
+        var edit = EntryEdit()
+        edit.bucketId = .init(value: 2, expected: 1)
+        // An empty string is the only way to clear a description.
+        edit.description = .init(value: "", expected: "Old")
+        edit.tagIds = .init(value: [], expected: [3, 4])
+        _ = try await api.client.editEntry(id: 41, edit)
 
         let body = try #require(api.requests.first?.jsonBody)
         #expect(api.requests.first?.stubPath == "/api/entry/edit")
         #expect(body["id"] as? Int == 41)
-        #expect(body["newTags"] as? [Int] == [])
-        // An empty string is the only way to clear a description; nil would be
-        // read as "leave it alone".
+        #expect(body["timeBucketId"] as? Int == 2)
+        #expect(body["expectedTimeBucketId"] as? Int == 1)
         #expect(body["description"] as? String == "")
+        #expect(body["expectedDescription"] as? String == "Old")
+        #expect(body["newTags"] as? [Int] == [])
+        #expect(body["expectedTags"] as? [Int] == [3, 4])
+        // An unchanged field is left out, so the server keeps it as stored.
         #expect(body["startTime"] == nil)
+        #expect(body["expectedStartTime"] == nil)
+        #expect(body["endTime"] == nil)
+        #expect(body["expectedEndTime"] == nil)
+    }
+
+    @Test("entry/edit sends a time change as both times with both expected times")
+    func editEntryTimes() async throws {
+        let api = stub()
+        defer { api.finish() }
+
+        var edit = EntryEdit()
+        edit.startTime = .init(value: 1_770_000_000, expected: 1_770_000_000)
+        edit.endTime = .init(value: 1_770_007_800, expected: 1_770_007_200)
+        _ = try await api.client.editEntry(id: 41, edit)
+
+        let body = try #require(api.requests.first?.jsonBody)
+        #expect(body["startTime"] as? Int == 1_770_000_000)
+        #expect(body["expectedStartTime"] as? Int == 1_770_000_000)
+        #expect(body["endTime"] as? Int == 1_770_007_800)
+        #expect(body["expectedEndTime"] as? Int == 1_770_007_200)
+        #expect(body.keys.sorted() == ["endTime", "expectedEndTime", "expectedStartTime", "id", "startTime"])
+    }
+
+    @Test("entry/edit leaves out an expected value the entry didn't have")
+    func editEntryWithoutExpectedBucket() async throws {
+        let api = stub()
+        defer { api.finish() }
+
+        var edit = EntryEdit()
+        edit.bucketId = .init(value: 2, expected: nil)
+        _ = try await api.client.editEntry(id: 41, edit)
+
+        let body = try #require(api.requests.first?.jsonBody)
+        #expect(body["timeBucketId"] as? Int == 2)
+        #expect(body["expectedTimeBucketId"] == nil)
+        #expect(body.keys.sorted() == ["id", "timeBucketId"])
     }
 
     @Test("entry/delete and entry/split address the entry by id")

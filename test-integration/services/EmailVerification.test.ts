@@ -46,6 +46,10 @@ async function changeEmail(user: TestUser, email: string) {
 		{ id: user.id, username: user.username, email: user.email, emailVerified: false },
 		{ username: user.username, email, timeZoneId: user.timezoneId, entryFillType: "end_time" },
 		{ VerifiedPasswordHash: password, BrowserSignedInAt: null },
+		// The immediate change of an instance without email, which is what
+		// these tests pin; the held change has its own suite
+		// (EmailChangeConfirmation.test.ts).
+		{ HoldEmailChange: false },
 	);
 }
 

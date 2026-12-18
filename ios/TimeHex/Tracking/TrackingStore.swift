@@ -313,23 +313,24 @@ final class TrackingStore {
         }
     }
 
-    /// Edits an entry. The draft's tags replace the entry's tags outright, so it
-    /// has to carry the full set the user chose.
-    func updateEntry(id: Int, to draft: EntryDraft) async {
-        guard let bucketId = draft.bucketId, draft.isValid else {
+    /// Saves `draft` over `entry`, the entry as it was when the editor opened.
+    ///
+    /// Only the fields the user changed are sent, each with the value `entry`
+    /// held, so the server keeps every other field as stored and refuses the
+    /// edit if one of these was changed on another device meanwhile (#316).
+    /// That refusal goes through `run` like any other: its message is shown and
+    /// the entries are re-read, so the list shows the entry as it is now.
+    func updateEntry(_ entry: Entry, to draft: EntryDraft) async {
+        guard draft.bucketId != nil, draft.isValid else {
             actionError = Self.invalidDraftMessage
             return
         }
 
+        let edit = draft.edit(from: entry)
+        guard !edit.isEmpty else { return }
+
         await run(fallback: "Couldn't save the entry.") {
-            try await self.client.editEntry(
-                id: id,
-                bucketId: bucketId,
-                start: draft.start,
-                end: draft.end,
-                description: draft.description,
-                tagIds: draft.tagIds
-            ).outcome
+            try await self.client.editEntry(id: entry.id, edit).outcome
         }
     }
 
