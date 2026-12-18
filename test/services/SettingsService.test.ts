@@ -8,7 +8,7 @@ import {
 	RECENT_SIGN_IN_MS,
 	SIGN_IN_CLOCK_SKEW_MS,
 } from "~~/app/utils/server/services/SettingsService";
-import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager, mockEmailVerificationTokenRepository, mockPasswordResetTokenRepository, mockAccountDeletionTokenRepository } from "../helpers/mocks";
+import { mockSettingsRepository, mockUserRepository, mockTimezoneRepository, mockTransactionManager, mockEmailVerificationTokenRepository, mockPasswordResetTokenRepository, mockAccountDeletionTokenRepository, mockEmailChangeRequestRepository } from "../helpers/mocks";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { ITimezoneRepository } from "~~/app/utils/server/repositories/interfaces/ITimezoneRepository";
@@ -18,6 +18,8 @@ import type { SettingsCredentials, SettingsUser } from "~~/app/utils/server/serv
 import type { IEmailVerificationTokenRepository } from "~~/app/utils/server/repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
 import type { IAccountDeletionTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
+import type { IEmailChangeRequestRepository } from "~~/app/utils/server/repositories/interfaces/IEmailChangeRequestRepository";
+import { EMAIL_CHANGE_LIFETIME_SECONDS } from "~~/shared/utils/emailChange";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 
 
@@ -30,6 +32,7 @@ describe("SettingsService", () => {
 	let emailVerificationTokenRepository: IEmailVerificationTokenRepository;
 	let passwordResetTokenRepository: IPasswordResetTokenRepository;
 	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+	let emailChangeRequestRepository: IEmailChangeRequestRepository;
 	let service: SettingsService;
 
 	beforeEach(() => {
@@ -43,6 +46,7 @@ describe("SettingsService", () => {
 		dayCacheService = mockDayCacheService(transactionManager);
 		passwordResetTokenRepository = mockPasswordResetTokenRepository();
 		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
+		emailChangeRequestRepository = mockEmailChangeRequestRepository();
 		service = new SettingsService({
 			dayCacheService,
 			settingsRepository,
@@ -51,6 +55,7 @@ describe("SettingsService", () => {
 			emailVerificationTokenRepository,
 			passwordResetTokenRepository,
 			accountDeletionTokenRepository,
+			emailChangeRequestRepository,
 		});
 		// The stored account: verified, with a password, at the email `input` keeps.
 		vi.mocked(userRepository.getUserById).mockResolvedValue(storedUser());
@@ -88,6 +93,8 @@ describe("SettingsService", () => {
 	/** An authorized request that proved nothing more: an API key, or a session without the password. */
 	const noProof: SettingsCredentials = { VerifiedPasswordHash: null, BrowserSignedInAt: null };
 	const withPassword: SettingsCredentials = { VerifiedPasswordHash: "stored-hash", BrowserSignedInAt: null };
+	/** An instance without email delivery, where an email change applies at once. */
+	const immediate = { HoldEmailChange: false };
 
 	const repoSettings = (overrides: Partial<Settings> = {}): Settings => ({
 		id: 1,
@@ -128,7 +135,58 @@ describe("SettingsService", () => {
 				GoalPercentageCalculationType: "weight_per_minute",
 				DayCompletionStyle: "bar",
 				ForgottenTimerHours: 4,
+				PendingEmail: null,
+				PendingEmailExpiresAt: null,
 			});
+		});
+
+		const view = {
+			username: "sean",
+			email: "sean@example.com",
+			emailVerified: true,
+			timezone_id: 100,
+			entry_fill_type: "end_time" as const,
+			goal_percentage_calculation_type: "weight_per_goal" as const,
+			day_completion_style: "dot" as const,
+			forgotten_timer_hours: 4,
+		};
+		const pendingRow = (expiresAt: number) => ({
+			id: 3,
+			user_id: 7,
+			old_email: "sean@example.com",
+			new_email: "new@example.com",
+			token: "digest",
+			cancel_token: "cancel-digest",
+			expires_at: expiresAt,
+			active: true,
+		});
+
+		it("names a pending email change while its link is live (#319)", async () => {
+			vi.mocked(settingsRepository.getUserSettingsView).mockResolvedValue(view);
+			const expiresAt = Math.floor(Date.now() / 1000) + 600;
+			vi.mocked(emailChangeRequestRepository.getActiveRequestByUserId).mockResolvedValue(pendingRow(expiresAt));
+
+			expect(await service.getUserSettings(7)).toMatchObject({
+				Email: "sean@example.com",
+				PendingEmail: "new@example.com",
+				PendingEmailExpiresAt: expiresAt,
+			});
+		});
+
+		it("does not name a pending change whose link has expired", async () => {
+			vi.mocked(settingsRepository.getUserSettingsView).mockResolvedValue(view);
+			vi.mocked(emailChangeRequestRepository.getActiveRequestByUserId).mockResolvedValue(pendingRow(Math.floor(Date.now() / 1000)));
+
+			expect(await service.getUserSettings(7)).toMatchObject({ PendingEmail: null, PendingEmailExpiresAt: null });
+		});
+	});
+
+	describe("cancelEmailChange", () => {
+		it("deletes the account's pending request and says whether there was one", async () => {
+			vi.mocked(emailChangeRequestRepository.deleteRequestsByUserId).mockResolvedValue(true);
+
+			expect(await service.cancelEmailChange(7)).toBe(true);
+			expect(emailChangeRequestRepository.deleteRequestsByUserId).toHaveBeenCalledWith(7);
 		});
 	});
 
@@ -281,15 +339,73 @@ describe("SettingsService", () => {
 			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
 		});
 
-		it("marks email unverified when the email changes", async () => {
-			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+		it("holds an email change until the new address confirms it (#319)", async () => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ timezone_id: 100 }));
 
 			const result = await service.updateUserSettings(currentUser, { ...input, email: "new@example.com" }, withPassword);
 
+			// The account keeps its address and its verification.
+			expect(result).toMatchObject({
+				Success: true,
+				MarkEmailVerified: true,
+				Email: "sean@example.com",
+				EmailChanged: false,
+				PendingEmailChange: {
+					OldEmail: "sean@example.com",
+					NewEmail: "new@example.com",
+					ExpiresAt: Math.floor(Date.now() / 1000) + EMAIL_CHANGE_LIFETIME_SECONDS,
+				},
+			});
+			expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, { username: "sean2" });
+			const pending = result.PendingEmailChange!;
+			expect(pending.Token).not.toBe(pending.CancelToken);
+			expect(emailChangeRequestRepository.createRequest).toHaveBeenCalledWith({
+				user_id: 7,
+				old_email: "sean@example.com",
+				new_email: "new@example.com",
+				token: pending.Token,
+				cancel_token: pending.CancelToken,
+				expires_at: pending.ExpiresAt,
+				active: false,
+			});
+			// The old address's links stay good: it is still the account's.
+			expect(emailVerificationTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+			expect(passwordResetTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+			expect(accountDeletionTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
+		});
+
+		it("replaces an earlier pending change, under the auth-token lock and before the user row", async () => {
+			await service.updateUserSettings(currentUser, { ...input, email: "new@example.com" }, withPassword);
+
+			const lockAt = vi.mocked(userRepository.lockUserAuthTokens).mock.invocationCallOrder[0]!;
+			const deleteAt = vi.mocked(emailChangeRequestRepository.deleteRequestsByUserId).mock.invocationCallOrder[0]!;
+			const createAt = vi.mocked(emailChangeRequestRepository.createRequest).mock.invocationCallOrder[0]!;
+			const userAt = vi.mocked(userRepository.getUserByIdForUpdate).mock.invocationCallOrder[0]!;
+			expect(emailChangeRequestRepository.deleteRequestsByUserId).toHaveBeenCalledWith(7);
+			expect(lockAt).toBeLessThan(deleteAt);
+			expect(deleteAt).toBeLessThan(createAt);
+			expect(createAt).toBeLessThan(userAt);
+		});
+
+		it("leaves a pending change alone when a save keeps the address", async () => {
+			await service.updateUserSettings(currentUser, input, noProof);
+
+			expect(emailChangeRequestRepository.deleteRequestsByUserId).not.toHaveBeenCalled();
+			expect(emailChangeRequestRepository.createRequest).not.toHaveBeenCalled();
+		});
+
+		it("marks email unverified when the email changes on an instance without email", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(repoSettings({ timezone_id: 100 }));
+
+			const result = await service.updateUserSettings(currentUser, { ...input, email: "new@example.com" }, withPassword, immediate);
+
 			expect(result.MarkEmailVerified).toBe(false);
-			// So the endpoint mails the new address its link (#287, ACC-9).
 			expect(result.EmailChanged).toBe(true);
+			expect(result.PendingEmailChange).toBeUndefined();
+			expect(emailChangeRequestRepository.createRequest).not.toHaveBeenCalled();
+			// A request an earlier, configured instance left pending dies with the change.
+			expect(emailChangeRequestRepository.deleteRequestsByUserId).toHaveBeenCalledWith(7);
 			expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, {
 				username: "sean2",
 				email: "new@example.com",
@@ -297,7 +413,7 @@ describe("SettingsService", () => {
 			});
 		});
 
-		it("deletes verification links still in flight when the email changes, inside the write transaction", async () => {
+		it("deletes verification links still in flight when the email changes at once, inside the write transaction", async () => {
 			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
 			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
 				expect(emailVerificationTokenRepository.deleteTokensByUserId).not.toHaveBeenCalled();
@@ -311,7 +427,7 @@ describe("SettingsService", () => {
 				return value;
 			});
 
-			await service.updateUserSettings(currentUser, { ...input, email: "new@example.com" }, withPassword);
+			await service.updateUserSettings(currentUser, { ...input, email: "new@example.com" }, withPassword, immediate);
 
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 		});
@@ -390,15 +506,12 @@ describe("SettingsService", () => {
 				);
 
 				expect(userRepository.getOtherUserByEmail).toHaveBeenCalledWith("new.owner@example.com", 7);
-				expect(userRepository.updateUserProfile).toHaveBeenCalledWith(7, {
-					username: "sean2",
-					email: "new.owner@example.com",
-					email_verified: false,
-				});
+				expect(emailChangeRequestRepository.createRequest).toHaveBeenCalledWith(
+					expect.objectContaining({ new_email: "new.owner@example.com" }),
+				);
 				expect(result).toMatchObject({
 					Success: true,
-					MarkEmailVerified: false,
-					Email: "new.owner@example.com",
+					PendingEmailChange: { NewEmail: "new.owner@example.com" },
 				});
 			});
 
@@ -444,7 +557,7 @@ describe("SettingsService", () => {
 					BrowserSignedInAt: Date.now() - RECENT_SIGN_IN_MS + 1000,
 				});
 
-				expect(result).toMatchObject({ Success: true, MarkEmailVerified: false });
+				expect(result).toMatchObject({ Success: true, PendingEmailChange: { NewEmail: "attacker@example.com" } });
 			});
 
 			// A sign-in time in the future (a clock behind the one that signed the
@@ -520,7 +633,7 @@ describe("SettingsService", () => {
 				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
 				vi.mocked(userRepository.updateUserProfile).mockResolvedValue("email_taken");
 
-				const result = await service.updateUserSettings(currentUser, change, withPassword);
+				const result = await service.updateUserSettings(currentUser, change, withPassword, immediate);
 
 				expect(result).toEqual({ Success: false, Message: "Email already in use", MarkEmailVerified: false });
 			});
@@ -537,7 +650,7 @@ describe("SettingsService", () => {
 			it("deletes the links in flight before writing the user row", async () => {
 				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
 
-				await service.updateUserSettings(currentUser, change, withPassword);
+				await service.updateUserSettings(currentUser, change, withPassword, immediate);
 
 				const tokensAt = vi.mocked(emailVerificationTokenRepository.deleteTokensByUserId).mock.invocationCallOrder[0]!;
 				const userAt = vi.mocked(userRepository.getUserByIdForUpdate).mock.invocationCallOrder[0]!;

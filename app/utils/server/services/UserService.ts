@@ -33,6 +33,7 @@ import type { IApiKeyRepository } from "../repositories/interfaces/IApiKeyReposi
 import type { IEmailVerificationTokenRepository } from "../repositories/interfaces/IEmailVerificationTokenRepository";
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
 import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
+import type { IEmailChangeRequestRepository } from "../repositories/interfaces/IEmailChangeRequestRepository";
 import type { IBillingService } from "./interfaces/IBillingService";
 import type { IRateLimitService } from "./interfaces/IRateLimitService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
@@ -56,6 +57,7 @@ interface UserServiceDependencies {
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
   passwordResetTokenRepository: IPasswordResetTokenRepository;
   accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+  emailChangeRequestRepository: IEmailChangeRequestRepository;
   billingService: IBillingService;
   rateLimitService: IRateLimitService;
   transactionManager: ITransactionManager;
@@ -78,6 +80,7 @@ export class UserService implements IUserService {
     private emailVerificationTokenRepository: IEmailVerificationTokenRepository;
     private passwordResetTokenRepository: IPasswordResetTokenRepository;
     private accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+    private emailChangeRequestRepository: IEmailChangeRequestRepository;
     private billingService: IBillingService;
     private rateLimitService: IRateLimitService;
     private transactionManager: ITransactionManager;
@@ -98,6 +101,7 @@ export class UserService implements IUserService {
         emailVerificationTokenRepository,
         passwordResetTokenRepository,
         accountDeletionTokenRepository,
+        emailChangeRequestRepository,
         billingService,
         rateLimitService,
         transactionManager,
@@ -117,6 +121,7 @@ export class UserService implements IUserService {
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.accountDeletionTokenRepository = accountDeletionTokenRepository;
+        this.emailChangeRequestRepository = emailChangeRequestRepository;
         this.billingService = billingService;
         this.rateLimitService = rateLimitService;
         this.transactionManager = transactionManager;
@@ -655,6 +660,7 @@ export class UserService implements IUserService {
             await this.emailVerificationTokenRepository.deleteTokensByUserId(userId);
             await this.passwordResetTokenRepository.deleteTokensByUserId(userId);
             await this.accountDeletionTokenRepository.deleteTokensByUserId(userId);
+            await this.emailChangeRequestRepository.deleteRequestsByUserId(userId);
             await this.dashboardWidgetRepository.deleteWidgetsByUserId(userId);
             // The violation log is not linked to `users`, so nothing cascades
             // to it: its rows that name this account (by id or by email) go

@@ -541,6 +541,7 @@ The account security policy (#287):
 - **The password rule.** `shared/utils/password.ts` (8–1,024 characters) applies to signup, reset and change, never to sign-in.
 - **Native clients.** `POST /api/auth/apple` requires a `nonce`. It never links a provider for an API key; native clients only sign in.
 - **A new sign-in handler** must stamp `sessionVersion` from the same account read that proved the credential.
+- **Email changes are held (#319).** A settings save that changes the address (still behind the password or a recent sign-in) stores a request in `email_change_requests` instead of the address: one per account, a new request replacing the last, inserted inactive and activated once the confirmation mail to the new address is accepted (the save fails, saying so, when it cannot go out). The account keeps its address, verification, reset links and sign-in until `/confirmemailchange` (a button, so a mail scanner confirms nothing) moves it, verified, and ends the old address's links; sessions stay. The link lives `EMAIL_CHANGE_LIFETIME_SECONDS` (24 hours, `shared/utils/emailChange.ts`). The old address gets a notice whose `/cancelemailchange` link withdraws the change and raises the session version (API keys stay). The owner can also cancel from settings, and a completed password reset or the account's deletion removes the request. Without an email provider the change applies at once, as before (`HoldEmailChange: false`).
 
 ### Pull request review gate
 
@@ -666,7 +667,8 @@ email per the `sourceIp` you pass. Password sign-in is limited per email *and*
 address, with a looser per-email backstop, so nobody can lock an owner out by
 spending their budget. Exactly one limiter sweeps expired `rate_limits` rows.
 
-**One-time tokens** (password reset, email verification, account deletion)
+**One-time tokens** (password reset, email verification, account deletion,
+and both tokens of a pending email change)
 are stored as the SHA-256 digest of the token (`hashOneTimeToken`), never the
 token. The token repositories hash at their boundary, so services pass and
 email the token itself; a test that inserts a token row directly inserts

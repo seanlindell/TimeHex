@@ -15,7 +15,8 @@
 			<h2 id="privacy-collect">What we collect</h2>
 			<ul>
 				<li>
-					<strong>Account details:</strong> your name, your email address, whether it has been verified, and your
+					<strong>Account details:</strong> your name, your email address, whether it has been verified, the new
+					address you asked to change it to while that change waits for confirmation, and your
 					password, which is stored only as a salted hash. If you sign in with Google or Apple, we store the account
 					identifier that provider gives us, and when you sign up that way we take your name and email address from
 					it. We receive nothing else from your Google or Apple account.
@@ -53,7 +54,8 @@
 				<li>To sign you in and keep your account secure.</li>
 				<li>
 					To send the emails the service needs: verifying your address, resetting your password, confirming an
-					account deletion, and notices about these policies or the service.
+					email change (to the new address, with a notice to the old one), confirming an account deletion, and
+					notices about these policies or the service.
 				</li>
 				<li>To manage your subscription, together with Paddle.</li>
 			</ul>
@@ -122,6 +124,11 @@
 				<li>
 					Email verification, password reset and account deletion links: each stops working within six hours at
 					most. The record of a link can stay stored after that, and is removed at the latest with your account.
+				</li>
+				<li>
+					A requested email change, with the new address it names: until it is confirmed or cancelled, until you
+					ask for another change or reset your password, and otherwise its link stops working after 24 hours. The
+					record can stay stored after that, and is removed at the latest with your account.
 				</li>
 				<li>
 					Backups: copies of deleted data can remain in our backups for up to {{ legalDetails.backupRetention }},

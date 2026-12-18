@@ -322,6 +322,16 @@ export class UserRepository implements IUserRepository {
         return result[0]?.session_version ?? null;
     }
 
+    async endSessions(userId: number): Promise<number | null> {
+        const result = await getDb()
+            .update(users)
+            .set({ session_version: sql`${users.session_version} + 1` })
+            .where(eq(users.id, userId))
+            .returning({ session_version: users.session_version });
+
+        return result[0]?.session_version ?? null;
+    }
+
     async deleteUserById(userId: number): Promise<boolean> {
         await getDb()
             .delete(users)

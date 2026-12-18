@@ -17,6 +17,7 @@ import type { IGoalRepository } from "../app/utils/server/repositories/interface
 import type { IGoalOverrideRepository } from "../app/utils/server/repositories/interfaces/IGoalOverrideRepository";
 import type { IPasswordResetTokenRepository } from "../app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
 import type { IAccountDeletionTokenRepository } from "../app/utils/server/repositories/interfaces/IAccountDeletionTokenRepository";
+import type { IEmailChangeRequestRepository } from "../app/utils/server/repositories/interfaces/IEmailChangeRequestRepository";
 import type { ISettingsRepository } from "../app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { ITagRepository } from "../app/utils/server/repositories/interfaces/ITagRepository";
 import type { ITimezoneRepository } from "../app/utils/server/repositories/interfaces/ITimezoneRepository";
@@ -53,6 +54,7 @@ import { DayRecordRepository } from "../app/utils/server/repositories/DayRecordR
 import { EmailVerificationTokenRepository } from "../app/utils/server/repositories/EmailVerificationTokenRepository";
 import { PasswordResetTokenRepository } from "../app/utils/server/repositories/PasswordResetTokenRepository";
 import { AccountDeletionTokenRepository } from "../app/utils/server/repositories/AccountDeletionTokenRepository";
+import { EmailChangeRequestRepository } from "../app/utils/server/repositories/EmailChangeRequestRepository";
 import { EntryRepository } from "../app/utils/server/repositories/EntryRepository";
 import { FlowRepository } from "../app/utils/server/repositories/FlowRepository";
 import { GoalRepository } from "../app/utils/server/repositories/GoalRepository";
@@ -102,6 +104,7 @@ export interface AppContainer {
   emailVerificationTokenRepository: IEmailVerificationTokenRepository;
   passwordResetTokenRepository: IPasswordResetTokenRepository;
   accountDeletionTokenRepository: IAccountDeletionTokenRepository;
+  emailChangeRequestRepository: IEmailChangeRequestRepository;
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
   goalRepository: IGoalRepository;
@@ -158,6 +161,7 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     emailVerificationTokenRepository: service(EmailVerificationTokenRepository),
     passwordResetTokenRepository: service(PasswordResetTokenRepository),
     accountDeletionTokenRepository: service(AccountDeletionTokenRepository),
+    emailChangeRequestRepository: service(EmailChangeRequestRepository),
     entryRepository: service(EntryRepository),
     flowRepository: service(FlowRepository),
     goalRepository: service(GoalRepository),
