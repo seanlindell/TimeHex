@@ -13,6 +13,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { IBucketService } from "./interfaces/IBucketService";
 import type { WriteResult } from "./interfaces/WriteResult";
 import { validateCatalogIdentity } from "~~/shared/utils/catalogValidation";
+import { parsePositiveInt32 } from "~~/shared/utils/inputValidation";
 import { entryFillTypeOf, ownedSeconds } from "./entryOwnership";
 
 interface BucketServiceDependencies {
@@ -129,6 +130,7 @@ export class BucketService implements IBucketService {
     }
 
     async getBucketById(bucketId: number, userId: number): Promise<Bucket | null> {
+        if (parsePositiveInt32(bucketId) == null) return null;
         const bucket = await this.bucketRepository.getBucketById(bucketId, userId);
         return bucket == null ? null : this.toServiceModel(bucket);
     }
@@ -156,6 +158,9 @@ export class BucketService implements IBucketService {
     // and posts it back alongside a new name is renaming, not writing a bad
     // color, and refusing it would strand the record.
     async updateBucket(bucketId: number, userId: number, name: unknown, code: unknown, color: unknown): Promise<WriteResult> {
+        if (parsePositiveInt32(bucketId) == null) {
+            return { success: false, error: "Bucket not found or not authorized." };
+        }
         const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
         if (existingBucket == null || existingBucket.user_id !== userId)
             return { success: false, error: "Bucket not found or not authorized." };
@@ -180,6 +185,7 @@ export class BucketService implements IBucketService {
     }
 
     async deleteBucket(bucketId: number, userId: number): Promise<boolean> {
+        if (parsePositiveInt32(bucketId) == null) return false;
         return await this.dayCacheService.read(userId, async () => this.deleteBucketLocked(bucketId, userId));
     }
 
@@ -191,6 +197,7 @@ export class BucketService implements IBucketService {
     }
 
     async restoreBucket(bucketId: number, userId: number): Promise<boolean> {
+        if (parsePositiveInt32(bucketId) == null) return false;
         return await this.dayCacheService.read(userId, async () => this.restoreBucketLocked(bucketId, userId));
     }
 
@@ -202,6 +209,7 @@ export class BucketService implements IBucketService {
     }
 
     async getDeleteImpact(bucketId: number, userId: number): Promise<BucketDeleteImpactView | null> {
+        if (parsePositiveInt32(bucketId) == null) return null;
         const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
         if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return null;
 
@@ -216,6 +224,7 @@ export class BucketService implements IBucketService {
     // include the deleted entries anywhere in history, so the user's day-record
     // cache is wiped wholesale and rebuilt lazily by getDayRecord.
     async permanentlyDeleteBucket(bucketId: number, userId: number): Promise<boolean> {
+        if (parsePositiveInt32(bucketId) == null) return false;
         return await this.dayCacheService.mutate(userId, async () => this.permanentlyDeleteBucketLocked(bucketId, userId));
     }
 

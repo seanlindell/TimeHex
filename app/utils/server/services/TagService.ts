@@ -4,6 +4,7 @@ import type { ITagService } from "./interfaces/ITagService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { WriteResult } from "./interfaces/WriteResult";
 import { validateCatalogIdentity } from "~~/shared/utils/catalogValidation";
+import { parsePositiveInt32 } from "~~/shared/utils/inputValidation";
 
 interface TagServiceDependencies {
   tagRepository: ITagRepository;
@@ -33,6 +34,7 @@ export class TagService implements ITagService {
     }
 
     async getTagById(tagId: number, userId: number): Promise<Tag | null> {
+        if (parsePositiveInt32(tagId) == null) return null;
         const repositoryTag = await this.tagRepository.getTagById(tagId, userId);
         if (repositoryTag == null) return null;
 
@@ -65,6 +67,9 @@ export class TagService implements ITagService {
     // the validator also supplies — along with the unchanged-value carve-out
     // that keeps a legacy row editable. See BucketService.updateBucket.
     async updateTag(tagId: number, userId: number, name?: unknown, code?: unknown, color?: unknown): Promise<WriteResult> {
+        if (parsePositiveInt32(tagId) == null) {
+            return { success: false, error: "Tag not found or not authorized." };
+        }
         const existingTag = await this.tagRepository.getTagByIdUnscoped(tagId);
         if (existingTag == null || existingTag.user_id !== userId)
             return { success: false, error: "Tag not found or not authorized." };
@@ -85,6 +90,7 @@ export class TagService implements ITagService {
     }
 
     async deleteTag(tagId: number, userId: number): Promise<boolean> {
+        if (parsePositiveInt32(tagId) == null) return false;
         const existingTag = await this.tagRepository.getTagByIdUnscoped(tagId);
         if (existingTag == null || existingTag.user_id !== userId) return false;
 

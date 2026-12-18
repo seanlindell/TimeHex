@@ -28,6 +28,7 @@ import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
 import singleDayTimeStamps from "../../singleDayTimeStamps";
 import { entryFillTypeOf, ownedEntries, ownedRunningFlow, type CountedEntry } from "./entryOwnership";
+import { parsePositiveInt32 } from "~~/shared/utils/inputValidation";
 
 /** A goal write after validation: normalized, typed, and safe to store. */
 type ValidatedGoalInput = CatalogIdentity & {
@@ -252,6 +253,7 @@ export class GoalService implements IGoalService {
     }
 
     async getGoalById(goalId: number, userId: number): Promise<EditGoalView | null> {
+        if (parsePositiveInt32(goalId) == null) return null;
         const rows = await this.goalRepository.getGoalWithBucketsById(goalId, userId);
         if (rows.length < 1) return null;
 
@@ -277,6 +279,7 @@ export class GoalService implements IGoalService {
     }
 
     async getGoalRanges(goalId: number, userId: number): Promise<GoalRange[]> {
+        if (parsePositiveInt32(goalId) == null) return [];
         const goal = await this.goalRepository.getGoalByIdUnscoped(goalId);
         if (goal == null || goal.user_id !== userId) return [];
 
@@ -334,6 +337,7 @@ export class GoalService implements IGoalService {
     }
 
     async updateGoal(userId: number, goalId: number, input: GoalInput): Promise<WriteResult> {
+        if (parsePositiveInt32(goalId) == null) return { success: false, error: "Goal not found or not authorized." };
         return await this.dayCacheService.mutate(userId, async () => this.updateGoalLocked(userId, goalId, input));
     }
 
@@ -416,16 +420,24 @@ export class GoalService implements IGoalService {
         return { success: true, error: null };
     }
 
-    async deleteGoal(goalId: number, userId: number): Promise<boolean> {
+    async deleteGoal(goalId: number, userId: number): Promise<WriteResult> {
+        if (parsePositiveInt32(goalId) == null) {
+            return { success: false, error: "Goal not found or not authorized." };
+        }
         return await this.dayCacheService.mutate(userId, async () => this.deleteGoalLocked(goalId, userId));
     }
 
-    private async deleteGoalLocked(goalId: number, userId: number): Promise<boolean> {
+    private async deleteGoalLocked(goalId: number, userId: number): Promise<WriteResult> {
         const goal = await this.goalRepository.getGoalByIdUnscoped(goalId);
-        if (goal != null && goal.user_id !== userId) return false;
+        if (goal == null || goal.user_id !== userId) {
+            return { success: false, error: "Goal not found or not authorized." };
+        }
 
-        await this.goalRepository.endGoalPeriods(goalId, Math.floor(Date.now() / 1000));
+        const closed = await this.goalRepository.endGoalPeriods(goalId, Math.floor(Date.now() / 1000));
+        if (closed === 0) {
+            return { success: false, error: "This goal was changed somewhere else. Reload and try again." };
+        }
 
-        return true;
+        return { success: true, error: null };
     }
 }

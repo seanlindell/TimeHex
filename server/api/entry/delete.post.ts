@@ -1,5 +1,7 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
+import { parsePositiveInt32 } from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -7,7 +9,7 @@ defineRouteMeta({
 			"Entries",
 		],
 		summary: "Delete an entry",
-		description: "Returns `null` rather than an ActionResult when `id` is missing or not a positive number.",
+		description: "Returns `null` rather than an ActionResult when `id` is missing or not a positive 32-bit integer.",
 		requestBody: {
 			required: true,
 			content: {
@@ -20,7 +22,7 @@ defineRouteMeta({
 		},
 		responses: {
 			200: {
-				description: "An ActionResult; check Success. A body of null when id is not a positive number.",
+				description: "An ActionResult; check Success. A body of null when id is not a positive 32-bit integer.",
 				content: {
 					"application/json": {
 						schema: {
@@ -45,12 +47,11 @@ defineRouteMeta({
 });
 
 export default defineEventHandler(async (event) => {
-
     const user = await authorizeRequest(event);
-    const { id } = await readBody(event);
+    const body = await readJsonObject(event);
 
-    const entryId = Number(id);
-    if (!(entryId > 0)) {
+    const entryId = parsePositiveInt32(body?.id);
+    if (entryId == null) {
         return null;
     }
 

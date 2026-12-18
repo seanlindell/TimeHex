@@ -482,6 +482,16 @@ describe("EntryService", () => {
 			expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
 		});
 
+		it("rejects fractional timestamps, malformed newTags, and >255/NUL/non-string descriptions (#282)", async () => {
+			expect(await service.createEntry(7, { ...baseInput, startTime: T0 + 0.5, newTags: [] })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, newTags: "abc" as unknown as number[] })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, newTags: [3_000_000_000] })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, description: "a".repeat(256), newTags: [] })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, description: "hi\u0000x", newTags: [] })).toBeNull();
+			expect(await service.createEntry(7, { ...baseInput, description: { bad: true } as unknown as string, newTags: [] })).toBeNull();
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+		});
+
 		it("reuses an exact Quick Entry match, including its tags", async () => {
 			vi.mocked(entryRepository.getEntriesWithSameTimes).mockResolvedValue([
 				repoEntry({ id: 20, description: baseInput.description }),
@@ -781,6 +791,61 @@ describe("EntryService", () => {
 				vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry({ description: null }));
 
 				expect(await service.editEntry(7, { id: 1, description: "note", expected: { description: "" } })).toEqual({ success: true });
+			});
+		});
+
+		describe("legacy entries with more than 100 tags", () => {
+			const legacyTags = Array.from({ length: 105 }, (_, i) => i + 1);
+			const legacyRows = legacyTags.map((tag_id, index) => ({ id: index + 1, entry_id: 1, tag_id }));
+
+			it("allows resubmitting an unchanged stored tag set above 100 without querying getTagsByIds or rewriting tags", async () => {
+				vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
+				vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue(legacyRows);
+
+				const result = await service.editEntry(7, {
+					id: 1,
+					description: "edited",
+					newTags: [...legacyTags].reverse(),
+				});
+
+				expect(result).toEqual({ success: true });
+				expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+				expect(tagRepository.deleteEntryTagsByEntryId).not.toHaveBeenCalled();
+				expect(tagRepository.createEntryTags).not.toHaveBeenCalled();
+				expect(entryRepository.updateEntry).toHaveBeenCalled();
+			});
+
+			it("refuses a changed tag set above 100 without calling getTagsByIds or updating the entry", async () => {
+				vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
+				vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue(legacyRows);
+
+				const result = await service.editEntry(7, {
+					id: 1,
+					newTags: [...legacyTags, 999],
+				});
+
+				expect(result).toEqual({ success: false, reason: "invalid" });
+				expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+				expect(entryRepository.updateEntry).not.toHaveBeenCalled();
+			});
+
+			it("allows reducing a >100-tag entry to <=100 tags when expectedTags matches the stored set", async () => {
+				vi.mocked(entryRepository.getEntryByIdUnscoped).mockResolvedValue(repoEntry());
+				vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue(legacyRows);
+				vi.mocked(tagRepository.getTagsByIds).mockResolvedValue([
+					{ id: 1, user_id: 7, name: "A", code: "A", color: "#fff", deleted: false },
+					{ id: 2, user_id: 7, name: "B", code: "B", color: "#fff", deleted: false },
+				]);
+
+				const result = await service.editEntry(7, {
+					id: 1,
+					newTags: [1, 2],
+					expected: { tagIds: legacyTags },
+				});
+
+				expect(result).toEqual({ success: true });
+				expect(tagRepository.deleteEntryTagsByEntryId).toHaveBeenCalledWith(1);
+				expect(tagRepository.createEntryTags).toHaveBeenCalledWith(1, [1, 2]);
 			});
 		});
 	});

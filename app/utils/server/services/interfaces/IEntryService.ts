@@ -8,10 +8,10 @@ import type { EntryMatchRule } from "~~/shared/types/entryMatchRule";
 
 /** Query parameters for the entry summary endpoint (any may be absent at runtime). */
 export type SummaryEntriesInput = {
-  startTime: number;
-  endTime: number;
-  minimumDuration: number;
-  date: string;
+  startTime?: number;
+  endTime?: number;
+  minimumDuration?: number;
+  date?: string;
   /**
    * Every entry that overlaps the range, including one that started before it
    * or runs on past it, instead of every entry that ends in it (what the day

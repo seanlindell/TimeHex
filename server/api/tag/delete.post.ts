@@ -1,5 +1,7 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
+import { parsePositiveInt32 } from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -35,11 +37,15 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
     const user = await authorizeRequest(event);
-    const { id } = await readBody(event);
+    const body = await readJsonObject(event);
+    const tagId = parsePositiveInt32(body?.id);
+    if (tagId == null) {
+        return new ActionResult<null>(false, "Tag not found or not authorized", null);
+    }
 
     const tagService = resolve(event, "tagService");
 
-    const deleted = await tagService.deleteTag(Number(id), user.id);
+    const deleted = await tagService.deleteTag(tagId, user.id);
 
     return new ActionResult<null>(
         deleted,

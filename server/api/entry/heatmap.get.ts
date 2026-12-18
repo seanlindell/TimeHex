@@ -1,6 +1,6 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import type { HourlyHeatmapView } from "~~/shared/types/view/HourlyHeatmapView";
-import isIsoDate from "~~/shared/utils/isIsoDate";
+import { parseIsoDateParam } from "~~/shared/utils/inputValidation";
 
 const emptyHeatmap: HourlyHeatmapView = {
   Buckets: [],
@@ -85,10 +85,10 @@ export default defineEventHandler(async (event): Promise<HourlyHeatmapView> => {
   const user = await authorizeRequest(event);
   const query = getQuery(event);
 
-  const start = query.startDate?.toString();
-  const end = query.endDate?.toString();
+  const start = parseIsoDateParam(query.startDate);
+  const end = parseIsoDateParam(query.endDate);
 
-  if (!isIsoDate(start) || !isIsoDate(end)) {
+  if (start == null || end == null) {
     return emptyHeatmap;
   }
 

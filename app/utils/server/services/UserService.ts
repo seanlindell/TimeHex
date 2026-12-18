@@ -39,6 +39,7 @@ import type { IRateLimitService } from "./interfaces/IRateLimitService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
 import { normalizeEmail, sameEmail } from "~~/shared/utils/email";
+import { parseBoundedString, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 
 interface UserServiceDependencies {
@@ -154,14 +155,14 @@ export class UserService implements IUserService {
 
     async getUserByEmail(email: string): Promise<User | null> {
         const normalized = normalizeEmail(email);
-        if (normalized.length === 0) return null;
+        if (normalized.length === 0 || normalized.includes("\u0000") || [...normalized].length > VARCHAR_MAX_LENGTH) return null;
         const user = await this.userRepository.getUserByEmail(normalized);
         return user == null ? null : this.toServiceModel(user);
     }
 
     async getUsersByEmail(email: string): Promise<User[]> {
         const normalized = normalizeEmail(email);
-        if (normalized.length === 0) return [];
+        if (normalized.length === 0 || normalized.includes("\u0000") || [...normalized].length > VARCHAR_MAX_LENGTH) return [];
         const matched = await this.userRepository.getUsersByEmail(normalized);
         return matched.map((user) => this.toServiceModel(user));
     }
@@ -228,8 +229,14 @@ export class UserService implements IUserService {
         // Clients detect the device zone automatically. A newer device zone
         // may be unknown to the server, so keep signup open and let users
         // adjust the saved zone after signing in.
-        const requestedTimezone = typeof input.timezone === "string" ? input.timezone.trim() : "";
-        const matchedTimezone = requestedTimezone ? await this.timezoneRepository.getTimezoneByName(requestedTimezone) : null;
+        const requestedTimezone = parseBoundedString(input.timezone, {
+            minLength: 1,
+            maxLength: VARCHAR_MAX_LENGTH,
+            trim: true,
+        });
+        const matchedTimezone = requestedTimezone != null
+            ? await this.timezoneRepository.getTimezoneByName(requestedTimezone)
+            : null;
         const timezone = matchedTimezone ?? await this.timezoneRepository.getTimezoneByName(DEFAULT_TIMEZONE_NAME);
 
         if (timezone == null) {
@@ -554,8 +561,8 @@ export class UserService implements IUserService {
 
         // Apple only sends the name on first authorization; fall back to the
         // email's local part (which for relay addresses is an opaque handle).
-        const providedName = fullName?.trim() ?? "";
-        const username = providedName.length > 0 ? providedName : normalizedEmail.split("@")[0]!;
+        const providedName = parseBoundedString(fullName, { minLength: 1, maxLength: VARCHAR_MAX_LENGTH, trim: true });
+        const username = providedName ?? normalizedEmail.split("@")[0]!;
 
         let userId: number;
         try {

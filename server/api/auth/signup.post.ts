@@ -6,6 +6,8 @@ import { passwordError } from "~~/shared/utils/password";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 import { emailError, normalizeEmail } from "~~/shared/utils/email";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
+import { parseApiKeyName, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 
 // Account creation for both clients.
 //
@@ -26,7 +28,8 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Not accepting signups right now.", null);
 	}
 
-	const { username, email, password, retypePassword, timezone, turnstileToken, deviceName } = (await readBody(event)) ?? {}; // invitationCode
+	const body = await readJsonObject(event);
+	const { username, email, password, retypePassword, timezone, turnstileToken, deviceName } = body ?? {}; // invitationCode
 
 	if (!username || !email || !password) {
 		return new ActionResult<null>(false, "Username, email, and password are required", null);
@@ -43,7 +46,13 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Rate limit exceeded (signupIp)", null);
 	}
 
-	const isNativeClient = typeof deviceName === "string" && deviceName.trim().length > 0;
+	const hasDeviceName = deviceName !== undefined && deviceName !== null && deviceName !== "";
+	const validatedDeviceName = hasDeviceName ? parseApiKeyName(deviceName) : null;
+	if (hasDeviceName && validatedDeviceName == null) {
+		return new ActionResult<null>(false, `deviceName must contain 1–${VARCHAR_MAX_LENGTH} characters`, null);
+	}
+
+	const isNativeClient = validatedDeviceName != null;
 
 	// Passes when Turnstile is not configured — an instance without Cloudflare
 	// keys must still be able to accept signups.
@@ -57,6 +66,10 @@ export default defineEventHandler(async (event) => {
 
 	if (typeof username !== "string" || typeof password !== "string") {
 		return new ActionResult<null>(false, "Username, email, and password are required", null);
+	}
+
+	if (!username.trim() || [...username].length > VARCHAR_MAX_LENGTH || username.includes("\u0000")) {
+		return new ActionResult<null>(false, `Username must contain 1–${VARCHAR_MAX_LENGTH} characters`, null);
 	}
 
 	const emailValidationError = emailError(email);
@@ -126,13 +139,13 @@ export default defineEventHandler(async (event) => {
 		console.warn(`signup: email delivery is not configured, user ${userId} created without a verification email`);
 	}
 
-	if (isNativeClient) {
+	if (validatedDeviceName != null) {
 		const apiKeyService = resolve(event, "apiKeyService");
 		// A new account starts at session version 0 (#287). A reset landing
 		// in the moments since it was created supersedes it.
 		let newKey;
 		try {
-			newKey = await apiKeyService.createApiKey(userId, String(deviceName).trim(), "edit", 0);
+			newKey = await apiKeyService.createApiKey(userId, validatedDeviceName, "edit", 0);
 		} catch (error) {
 			if (error instanceof CredentialSupersededError) {
 				return new ActionResult<null>(false, "Your sign-ins were just ended by a password reset. Sign in again.", null);

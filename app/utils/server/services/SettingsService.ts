@@ -25,6 +25,7 @@ import { isForgottenTimerHours } from "~~/shared/utils/forgottenTimer";
 import { emailError, normalizeEmail, sameEmail } from "~~/shared/utils/email";
 import { sameTimezone } from "~~/shared/utils/timezoneNames";
 import { EMAIL_CHANGE_LIFETIME_SECONDS } from "~~/shared/utils/emailChange";
+import { parseBoundedString, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 
 /**
  * How recently a browser session must have signed in to change the email of
@@ -405,9 +406,18 @@ export class SettingsService implements ISettingsService {
     }
 
     async updateTimezoneByName(userId: number, username: string, timezoneName: string): Promise<TimezoneUpdateResult> {
-        const timezone = await this.timezoneRepository.getTimezoneByName(timezoneName);
+        const normalizedTimezoneName = parseBoundedString(timezoneName, {
+            minLength: 1,
+            maxLength: VARCHAR_MAX_LENGTH,
+            trim: true,
+        });
+        if (normalizedTimezoneName == null) {
+            return { Success: false, Message: "A valid timezone name is required" };
+        }
+
+        const timezone = await this.timezoneRepository.getTimezoneByName(normalizedTimezoneName);
         if (timezone == null) {
-            return { Success: false, Message: `Unknown timezone: ${timezoneName}` };
+            return { Success: false, Message: `Unknown timezone: ${normalizedTimezoneName}` };
         }
 
         return await this.dayCacheService.read(userId, async () => {

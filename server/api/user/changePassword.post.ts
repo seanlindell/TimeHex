@@ -1,6 +1,7 @@
 import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import { passwordError } from "~~/shared/utils/password";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
 
 // Change the password from the settings page (#287, ACC-4), without email:
 // the emailed reset was the only way, so on an instance with no email
@@ -24,15 +25,16 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Changing the password needs a signed-in browser session, not an API key", null);
 	}
 
-	const { currentPassword, newPassword, retypePassword } = (await readBody(event)) ?? {};
+	const body = await readJsonObject(event);
+	const { currentPassword, newPassword, retypePassword } = body ?? {};
 
 	if (typeof currentPassword !== "string" || currentPassword.length === 0) {
 		return new ActionResult<null>(false, "Current password is required", null);
 	}
 
 	const newPasswordError = passwordError(newPassword);
-	if (newPasswordError != null) {
-		return new ActionResult<null>(false, newPasswordError, null);
+	if (newPasswordError != null || typeof newPassword !== "string") {
+		return new ActionResult<null>(false, newPasswordError ?? "Password is required", null);
 	}
 
 	if (newPassword !== retypePassword) {

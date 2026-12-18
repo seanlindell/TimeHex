@@ -42,8 +42,10 @@ describe("ApiKeyService", () => {
 	});
 
 	describe("createApiKey", () => {
-		it("returns null and does not hit the repository when the name is empty", async () => {
-			expect(await service.createApiKey(7, "", "edit", 0)).toBeNull();
+		it("returns null and does not hit the repository when the name is invalid", async () => {
+			for (const badName of ["", "   ", "k".repeat(256), "bad\u0000name", 123, { a: 1 }]) {
+				expect(await service.createApiKey(7, badName as unknown as string, "edit", 0)).toBeNull();
+			}
 			expect(apiKeyRepository.createApiKey).not.toHaveBeenCalled();
 		});
 
@@ -109,8 +111,10 @@ describe("ApiKeyService", () => {
 	});
 
 	describe("deleteApiKey", () => {
-		it("returns false and does not hit the repository when the id is falsy", async () => {
-			expect(await service.deleteApiKey(7, 0)).toBe(false);
+		it("returns false and does not hit the repository for invalid ids", async () => {
+			for (const badId of [0, -1, 1.5, Number.NaN, 2_147_483_648]) {
+				expect(await service.deleteApiKey(7, badId)).toBe(false);
+			}
 			expect(apiKeyRepository.deleteApiKey).not.toHaveBeenCalled();
 		});
 

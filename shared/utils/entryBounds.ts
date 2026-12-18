@@ -30,8 +30,8 @@ export function entryIntervalProblem(
 	nowSeconds: number,
 	longestAllowed: number = MAX_ENTRY_DURATION_SECONDS,
 ): string | null {
-	if (typeof start !== "number" || typeof end !== "number" || !Number.isFinite(start) || !Number.isFinite(end)) {
-		return "Start and end must be timestamps";
+	if (typeof start !== "number" || typeof end !== "number" || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+		return "Start and end must be whole Unix seconds";
 	}
 	if (!(start < end)) return "Start time must be before end time";
 	if (start < EARLIEST_ENTRY_TIME) return "Entries cannot start before the year 2000";
@@ -71,5 +71,5 @@ export function quickEntryIntervalProblem(start: number, end: number, nowSeconds
  * banks it as an entry.
  */
 export function isFlowStartAllowed(start: number, nowSeconds: number): boolean {
-	return Number.isFinite(start) && start >= EARLIEST_ENTRY_TIME && nowSeconds - start <= MAX_ENTRY_DURATION_SECONDS;
+	return Number.isSafeInteger(start) && start >= EARLIEST_ENTRY_TIME && nowSeconds - start <= MAX_ENTRY_DURATION_SECONDS;
 }

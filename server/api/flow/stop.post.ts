@@ -1,5 +1,7 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { readOptionalJsonObject } from "~~/server/utils/readJsonObject";
+import { parseSafeInteger } from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -47,15 +49,36 @@ export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
 	// The body is optional: older clients post none.
-	const body: { expectedStartTime?: number | null; endTime?: number | null } | undefined = await readBody(event);
+	const body = await readOptionalJsonObject(event);
+	if (body == null) {
+		return new ActionResult<null>(false, "Request body must be a JSON object", null);
+	}
+
+	const expectedStartTime = body.expectedStartTime === undefined
+		? undefined
+		: body.expectedStartTime === null
+			? null
+			: parseSafeInteger(body.expectedStartTime);
+	const endTime = body.endTime === undefined
+		? undefined
+		: body.endTime === null
+			? null
+			: parseSafeInteger(body.endTime);
+
+	const refusal = body.endTime != null
+		? "The timer wasn't stopped: it changed, or the end time isn't between its start and now"
+		: "No flows found";
+
+	if (
+		(body.expectedStartTime !== undefined && body.expectedStartTime !== null && expectedStartTime == null)
+		|| (body.endTime !== undefined && body.endTime !== null && endTime == null)
+	) {
+		return new ActionResult<null>(false, refusal, null);
+	}
 
 	const flowService = resolve(event, "flowService");
 
-	const success = await flowService.stopFlow(user.id, { expectedStartTime: body?.expectedStartTime, endTime: body?.endTime });
-
-	const refusal = body?.endTime != null
-		? "The timer wasn't stopped: it changed, or the end time isn't between its start and now"
-		: "No flows found";
+	const success = await flowService.stopFlow(user.id, { expectedStartTime, endTime });
 
 	return new ActionResult<null>(
 		success,

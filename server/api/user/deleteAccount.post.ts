@@ -4,6 +4,7 @@ import {
 	AccountStillSubscribedError,
 	InvalidAccountDeletionTokenError,
 } from "~/utils/server/services/interfaces/IUserService";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
 
 // Permanently deletes the signed-in user's account and all of their data.
 // Accepts session or device-token auth (App Store guideline 5.1.1(v) requires
@@ -13,7 +14,8 @@ import {
 // lives in the ResponseObject; Message stays developer/debug focused.
 export default defineEventHandler(async (event) => {
 	const sessionUser = await authorizeRequest(event);
-	const { password, token } = (await readBody(event)) ?? {};
+	const body = await readJsonObject(event);
+	const { password, token } = body ?? {};
 
 	const userService = resolve(event, "userService");
 

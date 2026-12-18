@@ -1,4 +1,5 @@
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
 
 /**
  * Follow the confirmation link mailed to the new address of a pending email
@@ -7,7 +8,7 @@ import { ActionResult } from "~~/shared/types/view/ActionResult";
  * the link changes nothing by itself.
  */
 export default defineEventHandler(async (event) => {
-	const { token } = (await readBody(event)) ?? {};
+	const { token } = (await readJsonObject(event)) ?? {};
 
 	// An unauthenticated token lookup; a person follows their link once or
 	// twice. The same budget as the verification link (#286, SEC2-4).

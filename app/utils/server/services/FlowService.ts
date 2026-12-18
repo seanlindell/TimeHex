@@ -12,6 +12,14 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import formatDuration from "../../formatDuration";
 import { sameIdSet } from "~~/shared/utils/sameIdSet";
 import { isFlowStartAllowed } from "~~/shared/utils/entryBounds";
+import {
+    MAX_TAGS_PER_ENTRY,
+    parseBoundedString,
+    parseOptionalBoundedString,
+    parsePositiveInt32,
+    parsePositiveInt32Array,
+    parseSafeInteger,
+} from "~~/shared/utils/inputValidation";
 
 interface FlowServiceDependencies {
   dayCacheService: DayCacheService;
@@ -174,9 +182,22 @@ export class FlowService implements IFlowService {
     // lock included.
     async newFlow(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
+        if (input.timeBucketId != null && parsePositiveInt32(input.timeBucketId) == null) return false;
+        if (input.code != null && parseBoundedString(input.code, { minLength: 1 }) == null) return false;
+        if (input.startTime != null && parseSafeInteger(input.startTime) == null) return false;
+        const description = parseOptionalBoundedString(input.description);
+        if (!description.ok) return false;
+        const newTags = input.newTags == null ? undefined : parsePositiveInt32Array(input.newTags);
+        if (input.newTags != null && newTags == null) return false;
         if (!this.isExpectationValid(input)) return false;
+
+        const normalizedInput: FlowInput & ExpectedFlow = {
+            ...input,
+            description: description.value ?? undefined,
+            newTags: newTags ?? undefined,
+        };
         try {
-            return await this.dayCacheService.mutate(userId, async () => this.newFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+            return await this.dayCacheService.mutate(userId, async () => this.newFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
         } catch (error) {
             // Nothing exists to lock when no flow is running, so two starts can
             // still both reach the insert; the unique constraint refuses the
@@ -242,9 +263,22 @@ export class FlowService implements IFlowService {
 
     async replaceFlow(userId: number, input: ReplaceFlowInput): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
+        if (input.timeBucketId != null && parsePositiveInt32(input.timeBucketId) == null) return false;
+        if (input.code != null && parseBoundedString(input.code, { minLength: 1 }) == null) return false;
+        if (input.startTime != null && parseSafeInteger(input.startTime) == null) return false;
+        const description = parseOptionalBoundedString(input.description);
+        if (!description.ok) return false;
+        const newTags = input.newTags == null ? undefined : parsePositiveInt32Array(input.newTags, Number.MAX_SAFE_INTEGER);
+        if (input.newTags != null && newTags == null) return false;
         const expected = input.expectedFlowId;
-        if (expected !== undefined && (!Number.isInteger(expected) || expected < 1 || expected > 2147483647)) return false;
-        return await this.dayCacheService.mutate(userId, async () => this.replaceFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+        if (expected !== undefined && parsePositiveInt32(expected) == null) return false;
+
+        const normalizedInput: ReplaceFlowInput = {
+            ...input,
+            description: description.value ?? undefined,
+            newTags: newTags ?? undefined,
+        };
+        return await this.dayCacheService.mutate(userId, async () => this.replaceFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
     }
 
     private async replaceFlowLocked(userId: number, input: ReplaceFlowInput): Promise<boolean> {
@@ -265,22 +299,33 @@ export class FlowService implements IFlowService {
 
         // A provided list replaces the whole tag set; an omitted field leaves it
         // alone. Normalize to a distinct set first: a repeated id would fail the
-        // ownership count and, unchecked, write duplicate flow-tag rows.
+        // ownership count and, unchecked, write duplicate flow-tag rows. When a
+        // legacy flow already holds more than MAX_TAGS_PER_ENTRY tags,
+        // resubmitting that exact tag set unchanged is allowed under the row
+        // lock below without running an oversized `IN (...)` query.
         const newTags = input.newTags != null ? [...new Set(input.newTags)] : null;
+        const tagsNeedMatch = newTags != null && newTags.length > MAX_TAGS_PER_ENTRY;
 
-        if (!(await this.ownsAllTags(userId, newTags))) return false;
+        if (!tagsNeedMatch && !(await this.ownsAllTags(userId, newTags))) return false;
 
         return await this.transactionManager.run(async () => {
             // The update alone claims the timer unless we need to compare the
-            // bucket or start with the running segment first.
+            // bucket, start, or an oversized tag set with the running segment first.
             let startTime = input.startTime;
-            if (startNeedsMatch || bucket.deleted) {
+            let tagsToWrite = newTags;
+            if (startNeedsMatch || bucket.deleted || tagsNeedMatch) {
                 const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
                 if (currentFlow == null) return false;
                 if (bucket.deleted && currentFlow.time_bucket_id !== bucket.id) return false;
                 if (startNeedsMatch) {
                     if (currentFlow.start_time !== startTime) return false;
                     startTime = undefined;
+                }
+                if (tagsNeedMatch) {
+                    const existingIds = (await this.tagRepository.getFlowTagsByFlowId(currentFlow.id))
+                        .map((flowTag) => flowTag.tag_id);
+                    if (!sameIdSet(existingIds, newTags!)) return false;
+                    tagsToWrite = null;
                 }
             }
 
@@ -296,7 +341,7 @@ export class FlowService implements IFlowService {
             // list clears the tags, and omitting the field leaves them alone.
             // When the set is unchanged (a reorder, or the same tags resubmitted)
             // the rows are left untouched rather than deleted and rewritten.
-            if (newTags != null) {
+            if (tagsToWrite != null) {
                 const existingIds = (await this.tagRepository.getFlowTagsByFlowId(updatedFlowId))
                     .map((flowTag) => flowTag.tag_id);
 
@@ -306,13 +351,13 @@ export class FlowService implements IFlowService {
                 // locked the timer, since `flow_tags` has no unique
                 // `(flow_id, tag_id)` constraint) has more rows than the
                 // distinct `newTags`, so it is rewritten and repaired here.
-                const alreadyStored = existingIds.length === newTags.length && sameIdSet(existingIds, newTags);
+                const alreadyStored = existingIds.length === tagsToWrite.length && sameIdSet(existingIds, tagsToWrite);
 
                 if (!alreadyStored) {
                     await this.tagRepository.deleteFlowTagsByFlowId(updatedFlowId);
 
-                    if (newTags.length > 0) {
-                        await this.tagRepository.createFlowTags(updatedFlowId, newTags);
+                    if (tagsToWrite.length > 0) {
+                        await this.tagRepository.createFlowTags(updatedFlowId, tagsToWrite);
                     }
                 }
             }
@@ -324,9 +369,25 @@ export class FlowService implements IFlowService {
     async splitFlow(userId: number, input: SplitFlowInput): Promise<boolean> {
         if (!this.isExpectationValid(input)) return false;
         // Request bodies are untrusted even though the service interface is typed.
-        if (input.newTags != null && (!Array.isArray(input.newTags) ||
-            !input.newTags.every((id: unknown) => typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 2147483647))) return false;
-        return await this.dayCacheService.mutate(userId, async () => this.splitFlowLocked(userId, input), async () => this.cacheIntervals(userId, input));
+        if (input.timeBucketId != null && parsePositiveInt32(input.timeBucketId) == null) return false;
+        if (input.code != null && parseBoundedString(input.code) == null) return false;
+        const description = parseOptionalBoundedString(input.description);
+        if (!description.ok) return false;
+        const newTags = input.newTags == null ? undefined : parsePositiveInt32Array(input.newTags);
+        if (input.newTags != null && newTags == null) return false;
+        if (input.splitTimestamp != null && input.splitTimeAgo != null) return false;
+        if (input.splitTimestamp != null && parseSafeInteger(input.splitTimestamp) == null) return false;
+        if (input.splitTimeAgo != null) {
+            const ago = parseSafeInteger(input.splitTimeAgo);
+            if (ago == null || ago < 0) return false;
+        }
+
+        const normalizedInput: SplitFlowInput = {
+            ...input,
+            description: description.value ?? undefined,
+            newTags: newTags ?? undefined,
+        };
+        return await this.dayCacheService.mutate(userId, async () => this.splitFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
     }
 
     private async splitFlowLocked(userId: number, input: SplitFlowInput): Promise<boolean> {
@@ -403,6 +464,8 @@ export class FlowService implements IFlowService {
 
     async addTagToCurrentFlow(userId: number, input: FlowTagInput): Promise<boolean> {
         if (input.tagId == null && input.code == null) return false;
+        if (input.tagId != null && parsePositiveInt32(input.tagId) == null) return false;
+        if (input.code != null && parseBoundedString(input.code, { minLength: 1 }) == null) return false;
 
         const tag = input.tagId != null
             ? await this.tagRepository.getTagById(input.tagId, userId)

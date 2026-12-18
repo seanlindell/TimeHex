@@ -1,6 +1,13 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import { entryIntervalProblem, quickEntryIntervalProblem } from "~~/shared/utils/entryBounds";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
+import {
+	parseOptionalBoundedString,
+	parsePositiveInt32,
+	parsePositiveInt32Array,
+	parseSafeInteger,
+} from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -23,6 +30,8 @@ defineRouteMeta({
 						properties: {
 							timeBucketId: {
 								type: "integer",
+								minimum: 1,
+								maximum: 2147483647,
 							},
 							startTime: {
 								type: "integer",
@@ -34,13 +43,16 @@ defineRouteMeta({
 							},
 							description: {
 								type: "string",
+								description: "At most 255 characters",
 							},
 							newTags: {
 								type: "array",
 								items: {
 									type: "integer",
+									minimum: 1,
+									maximum: 2147483647,
 								},
-								description: "Tag IDs",
+								description: "Tag IDs (at most 100)",
 							},
 							quickEntry: {
 								type: "boolean",
@@ -85,28 +97,41 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const body = await readBody(event);
+	const body = await readJsonObject(event);
+	if (body == null) {
+		return new ActionResult<number | null>(false, "Could not create entry", null);
+	}
 	const { timeBucketId, startTime, endTime, description, newTags } = body;
 	const quickEntry = body.quickEntry === true;
 
-	const input = {
-		timeBucketId: Number(timeBucketId),
-		startTime: Number(startTime),
-		endTime: Number(endTime),
-	};
+	const parsedBucketId = parsePositiveInt32(timeBucketId);
+	const parsedStartTime = parseSafeInteger(startTime);
+	const parsedEndTime = parseSafeInteger(endTime);
+	const parsedDescription = parseOptionalBoundedString(description);
+	const parsedTags = newTags == null ? [] : parsePositiveInt32Array(newTags);
+
+	if (parsedStartTime == null || parsedEndTime == null) {
+		return new ActionResult<number | null>(false, "Start and end must be whole Unix seconds", null);
+	}
 
 	// The service refuses these too; checking here first says which bound, as
 	// the entry form does, instead of the generic refusal below.
 	const validateInterval = quickEntry ? quickEntryIntervalProblem : entryIntervalProblem;
-	const problem = validateInterval(input.startTime, input.endTime, Math.floor(Date.now() / 1000));
+	const problem = validateInterval(parsedStartTime, parsedEndTime, Math.floor(Date.now() / 1000));
 	if (problem != null) return new ActionResult<number | null>(false, problem, null);
+
+	if (parsedBucketId == null || !parsedDescription.ok || parsedTags == null) {
+		return new ActionResult<number | null>(false, "Could not create entry", null);
+	}
 
 	const entryService = resolve(event, "entryService");
 
 	const newEntryId = await entryService.createEntry(user.id, {
-		...input,
-		description,
-		newTags: newTags ?? [],
+		timeBucketId: parsedBucketId,
+		startTime: parsedStartTime,
+		endTime: parsedEndTime,
+		description: parsedDescription.value,
+		newTags: parsedTags,
 		quickEntry,
 	});
 

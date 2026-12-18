@@ -130,6 +130,14 @@ describe("FlowService", () => {
 			expect(flowRepository.createFlow).not.toHaveBeenCalled();
 		});
 
+		it("refuses more than 100 tags without calling getTagsByIds", async () => {
+			const tooManyTags = Array.from({ length: 101 }, (_, i) => i + 1);
+
+			expect(await service.newFlow(7, { timeBucketId: 10, newTags: tooManyTags })).toBe(false);
+			expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+			expect(flowRepository.createFlow).not.toHaveBeenCalled();
+		});
+
 		it("creates a brand new flow (with tags) when none is running", async () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 			vi.mocked(flowRepository.createFlow).mockResolvedValue(77);
@@ -423,6 +431,40 @@ describe("FlowService", () => {
 			expect(await service.replaceFlow(7, { timeBucketId: 10, newTags: [9, 9] })).toBe(false);
 			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
 		});
+
+		it("allows resubmitting an unchanged stored tag set above 100 without querying getTagsByIds or rewriting tags", async () => {
+			const legacyTags = Array.from({ length: 105 }, (_, i) => i + 1);
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 5 }));
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue(
+				legacyTags.map((tag_id, index) => ({ id: index + 1, flow_id: 5, tag_id })),
+			);
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(5);
+
+			expect(await service.replaceFlow(7, {
+				timeBucketId: 10,
+				description: "still going",
+				newTags: [...legacyTags].reverse(),
+			})).toBe(true);
+			expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
+			expect(tagRepository.createFlowTags).not.toHaveBeenCalled();
+			expect(flowRepository.updateCurrentFlow).toHaveBeenCalled();
+		});
+
+		it("refuses a changed tag set above 100 without querying getTagsByIds or updating the flow", async () => {
+			const legacyTags = Array.from({ length: 105 }, (_, i) => i + 1);
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 5 }));
+			vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue(
+				legacyTags.map((tag_id, index) => ({ id: index + 1, flow_id: 5, tag_id })),
+			);
+
+			expect(await service.replaceFlow(7, {
+				timeBucketId: 10,
+				newTags: [...legacyTags, 999],
+			})).toBe(false);
+			expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+			expect(flowRepository.updateCurrentFlow).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("splitFlow", () => {
@@ -435,6 +477,14 @@ describe("FlowService", () => {
                 expect(entryRepository.createEntry).not.toHaveBeenCalled();
             },
         );
+
+		it("refuses more than 100 tags without calling getTagsByIds", async () => {
+			const tooManyTags = Array.from({ length: 101 }, (_, i) => i + 1);
+
+			expect(await service.splitFlow(7, { splitTimeAgo: 60, newTags: tooManyTags })).toBe(false);
+			expect(tagRepository.getTagsByIds).not.toHaveBeenCalled();
+			expect(flowRepository.getCurrentFlowForUpdate).not.toHaveBeenCalled();
+		});
 		it("returns false and does nothing when there is no current flow", async () => {
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
 
@@ -555,6 +605,24 @@ describe("FlowService", () => {
 			);
 			// No new bucket resolved → keep the existing one.
 			expect(flowRepository.restartFlow).toHaveBeenCalledWith(1, expect.objectContaining({ time_bucket_id: 5, start_time: NOW_S - 300 }));
+		});
+
+		it("rejects fractional timestamps, NaN/non-integer splitTimeAgo, and providing both splitTimestamp and splitTimeAgo (#282)", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: 1000 }));
+			for (const bad of [
+				{ splitTimestamp: 2000.5 },
+				{ splitTimestamp: "abc" as unknown as number },
+				{ splitTimeAgo: "abc" as unknown as number },
+				{ splitTimeAgo: 30.5 },
+				{ splitTimeAgo: -5 },
+				{ splitTimestamp: 2000, splitTimeAgo: 300 },
+				{ splitTimestamp: 2000, description: "a".repeat(256) },
+				{ splitTimestamp: 2000, description: "hi\u0000x" },
+			]) {
+				expect(await service.splitFlow(7, bad)).toBe(false);
+			}
+			expect(entryRepository.createEntry).not.toHaveBeenCalled();
+			expect(flowRepository.restartFlow).not.toHaveBeenCalled();
 		});
 	});
 

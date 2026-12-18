@@ -1,4 +1,5 @@
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
 
 /**
  * Follow the cancel link in the notice mailed to the old address of a pending
@@ -8,7 +9,7 @@ import { ActionResult } from "~~/shared/types/view/ActionResult";
  * cannot sign the owner out.
  */
 export default defineEventHandler(async (event) => {
-	const { token } = (await readBody(event)) ?? {};
+	const { token } = (await readJsonObject(event)) ?? {};
 
 	const limit = await resolve(event, "rateLimitService").consume("completeVerificationIp", getClientIp(event));
 	if (!limit.Allowed) {

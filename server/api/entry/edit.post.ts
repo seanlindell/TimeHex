@@ -1,6 +1,13 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import type { EditEntryExpectation } from "~/utils/server/services/interfaces/IEntryService";
+import { readJsonObject } from "~~/server/utils/readJsonObject";
+import {
+	parseOptionalBoundedString,
+	parsePositiveInt32,
+	parsePositiveInt32Array,
+	parseSafeInteger,
+} from "~~/shared/utils/inputValidation";
 
 defineRouteMeta({
 	openAPI: {
@@ -21,12 +28,17 @@ defineRouteMeta({
 						properties: {
 							id: {
 								type: "integer",
+								minimum: 1,
+								maximum: 2147483647,
 							},
 							description: {
 								type: "string",
+								description: "At most 255 characters",
 							},
 							timeBucketId: {
 								type: "integer",
+								minimum: 1,
+								maximum: 2147483647,
 							},
 							startTime: {
 								type: "integer",
@@ -40,8 +52,10 @@ defineRouteMeta({
 								type: "array",
 								items: {
 									type: "integer",
+									minimum: 1,
+									maximum: 2147483647,
 								},
-								description: "Tag IDs; replaces all existing tags. Omit to keep them.",
+								description: "Tag IDs (at most 100; a stored set larger than 100 may be resubmitted unchanged); replaces all existing tags. Omit to keep them.",
 							},
 							expectedDescription: {
 								type: "string",
@@ -87,23 +101,43 @@ const CONFLICT_MESSAGE = "This entry was changed on another device since you ope
 
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
-	const body = await readBody(event);
-	const { id, description, timeBucketId, startTime, endTime, newTags } = body ?? {};
+	const body = await readJsonObject(event);
+	if (body == null) {
+		return new ActionResult<null>(false, "Could not update entry", null);
+	}
+	const { id, description, timeBucketId, startTime, endTime, newTags } = body;
 
+	const entryId = parsePositiveInt32(id);
+	const parsedBucketId = timeBucketId == null ? undefined : parsePositiveInt32(timeBucketId);
+	const parsedStartTime = startTime == null ? undefined : parseSafeInteger(startTime);
+	const parsedEndTime = endTime == null ? undefined : parseSafeInteger(endTime);
+	const parsedDescription = parseOptionalBoundedString(description);
+	// Allow > MAX_TAGS_PER_ENTRY through endpoint parsing so `EntryService` can
+	// exempt a legacy entry's stored tag set when resubmitted unchanged.
+	const parsedNewTags = newTags === undefined ? undefined : parsePositiveInt32Array(newTags, Number.MAX_SAFE_INTEGER);
 	const expected = readExpectation(body);
-	if (expected === "invalid" || (newTags !== undefined && !isIdList(newTags))) {
+
+	if (
+		entryId == null
+		|| (timeBucketId != null && parsedBucketId == null)
+		|| (startTime != null && parsedStartTime == null)
+		|| (endTime != null && parsedEndTime == null)
+		|| !parsedDescription.ok
+		|| (newTags !== undefined && parsedNewTags == null)
+		|| expected === "invalid"
+	) {
 		return new ActionResult<null>(false, "Could not update entry", null);
 	}
 
 	const entryService = resolve(event, "entryService");
 
 	const result = await entryService.editEntry(user.id, {
-		id: Number(id),
-		description,
-		timeBucketId,
-		startTime,
-		endTime,
-		newTags,
+		id: entryId,
+		description: parsedDescription.value,
+		timeBucketId: parsedBucketId ?? undefined,
+		startTime: parsedStartTime ?? undefined,
+		endTime: parsedEndTime ?? undefined,
+		newTags: parsedNewTags ?? undefined,
 		expected,
 	});
 
@@ -113,10 +147,6 @@ export default defineEventHandler(async (event) => {
 		null,
 	);
 });
-
-function isIdList(value: unknown): value is number[] {
-	return Array.isArray(value) && value.every((item) => Number.isInteger(item));
-}
 
 /** The `expected*` fields sent, `undefined` when none were, or "invalid" for one of the wrong type. */
 function readExpectation(body: Record<string, unknown> | null | undefined): EditEntryExpectation | undefined | "invalid" {
@@ -130,7 +160,7 @@ function readExpectation(body: Record<string, unknown> | null | undefined): Edit
 	for (const [field, key] of integerFields) {
 		const value = body[field];
 		if (value === undefined) continue;
-		if (!Number.isInteger(value)) return "invalid";
+		if (!Number.isSafeInteger(value)) return "invalid";
 		expected[key] = value as number;
 	}
 	if (body.expectedDescription !== undefined) {
@@ -138,8 +168,11 @@ function readExpectation(body: Record<string, unknown> | null | undefined): Edit
 		expected.description = body.expectedDescription;
 	}
 	if (body.expectedTags !== undefined) {
-		if (!isIdList(body.expectedTags)) return "invalid";
-		expected.tagIds = body.expectedTags;
+		// Compared in memory via `sameIdSet` (never sent to SQL `IN (...)`), so
+		// legacy entries with > 100 tags can still submit their read tag list.
+		const expectedTags = parsePositiveInt32Array(body.expectedTags, Number.MAX_SAFE_INTEGER);
+		if (expectedTags == null) return "invalid";
+		expected.tagIds = expectedTags;
 	}
 	return Object.keys(expected).length === 0 ? undefined : expected;
 }
