@@ -292,13 +292,12 @@ final class TrackingStore {
     // MARK: - Entry actions
 
     /// Adds a completed entry by hand.
-    func createEntry(_ draft: EntryDraft) async {
+    func createEntry(_ draft: EntryDraft) async -> ActionOutcome {
         guard let bucketId = draft.bucketId, draft.isValid else {
-            actionError = Self.invalidDraftMessage
-            return
+            return ActionOutcome(success: false, message: draft.intervalProblem() ?? "Choose a bucket.")
         }
 
-        let created = await run(fallback: "Couldn't create the entry.") {
+        let created = await perform(fallback: "Couldn't create the entry.") {
             try await self.client.createEntry(
                 bucketId: bucketId,
                 start: draft.start,
@@ -308,9 +307,15 @@ final class TrackingStore {
             ).outcome
         }
 
-        if created {
+        if created.isUnconfirmed {
+            // Refresh for users who close the editor to check before retrying.
+            await refresh()
+            return .unconfirmedCreate
+        }
+        if created.success {
             recents.record(bucketId)
         }
+        return created
     }
 
     /// Saves `draft` over `entry`, the entry as it was when the editor opened.
@@ -318,29 +323,23 @@ final class TrackingStore {
     /// Only the fields the user changed are sent, each with the value `entry`
     /// held, so the server keeps every other field as stored and refuses the
     /// edit if one of these was changed on another device meanwhile (#316).
-    /// That refusal goes through `run` like any other: its message is shown and
-    /// the entries are re-read, so the list shows the entry as it is now.
-    func updateEntry(_ entry: Entry, to draft: EntryDraft) async {
+    /// That refusal comes back like any other: the editor shows its message
+    /// and the entries are re-read, so the list shows the entry as it is now.
+    func updateEntry(_ entry: Entry, to draft: EntryDraft) async -> ActionOutcome {
         guard draft.bucketId != nil, draft.isValid else {
-            actionError = Self.invalidDraftMessage
-            return
+            return ActionOutcome(success: false, message: draft.intervalProblem() ?? "Choose a bucket.")
         }
 
         let edit = draft.edit(from: entry)
-        guard !edit.isEmpty else { return }
+        guard !edit.isEmpty else { return ActionOutcome(success: true, message: "") }
 
-        await run(fallback: "Couldn't save the entry.") {
+        return await perform(fallback: "Couldn't save the entry.") {
             try await self.client.editEntry(id: entry.id, edit).outcome
         }
     }
 
-    /// Backstop for a draft that reached the store despite `EntryDraft.isValid`
-    /// gating the form — the server would reject it with a developer-facing
-    /// message, so this says the same thing in the user's terms.
-    private static let invalidDraftMessage = "An entry needs a bucket and an end time after its start time."
-
-    func deleteEntry(id: Int) async {
-        await run(fallback: "Couldn't delete the entry.") {
+    func deleteEntry(id: Int) async -> ActionOutcome {
+        await perform(fallback: "Couldn't delete the entry.") {
             try await self.client.deleteEntry(id: id).outcome
         }
     }
@@ -351,19 +350,27 @@ final class TrackingStore {
             try await self.client.splitEntry(id: id, at: splitPoint).outcome
         }
     }
+}
 
-    // MARK: - Plumbing
-
+private extension TrackingStore {
     /// Runs a mutation and normalizes every way it can go wrong.
     ///
     /// `ActionResult.Message` is developer-facing on most endpoints, but it is
     /// the only validation detail the API returns, so it is preferred over the
     /// generic fallback when the server bothered to send one.
     @discardableResult
-    private func run(fallback: String, _ action: @escaping () async throws -> ActionOutcome) async -> Bool {
+    func run(fallback: String, _ action: @escaping () async throws -> ActionOutcome) async -> Bool {
+        let result = await perform(fallback: fallback, action)
+        if !result.success {
+            actionError = result.message
+        }
+        return result.success
+    }
+
+    /// The entry editor presents failures inline, independently of the Track alert.
+    func perform(fallback: String, _ action: () async throws -> ActionOutcome) async -> ActionOutcome {
         guard connectivity.isOnline else {
-            actionError = "You're offline. TimeHex can't save changes until you're back online."
-            return false
+            return ActionOutcome(success: false, message: "You're offline. TimeHex can't save changes until you're back online.")
         }
 
         isMutating = true
@@ -372,19 +379,14 @@ final class TrackingStore {
         do {
             let outcome = try await action()
             guard outcome.success else {
-                actionError = outcome.message.isEmpty ? fallback : outcome.message
                 // A refusal is often the server knowing better: the timer was
                 // stopped or switched on the web, and splitting or stopping it
                 // here is refused. Re-read, so the screen stops showing it.
                 await refresh()
-                return false
+                return ActionOutcome(success: false, message: outcome.message.isEmpty ? fallback : outcome.message)
             }
-        } catch let error as APIError {
-            actionError = error.userMessage
-            return false
         } catch {
-            actionError = fallback
-            return false
+            return .failure(error, fallback: fallback)
         }
 
         changeCount += 1
@@ -392,6 +394,6 @@ final class TrackingStore {
         // change more than they were asked to (starting a flow also creates an
         // entry), and the server is the only thing that knows the result.
         await refresh()
-        return true
+        return ActionOutcome(success: true, message: "")
     }
 }

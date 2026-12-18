@@ -122,8 +122,9 @@ struct TodayEntryTests {
 
         var draft = EntryDraft.newEntry(previousEnd: nil, now: Date(timeIntervalSince1970: 1_770_003_600))
         draft.bucketId = 1
-        await harness.store.createEntry(draft)
+        let result = await harness.store.createEntry(draft)
 
+        #expect(result.success)
         let create = try #require(harness.requests(to: "/api/entry/create").first)
         #expect(try #require(create.jsonBody)["endTime"] as? Int == 1_770_003_600)
     }
@@ -135,16 +136,17 @@ struct TodayEntryTests {
 
         // No bucket chosen — `entry/create` answers this with a developer-facing
         // "Could not create entry", so the store says it better itself.
-        await harness.store.createEntry(.newEntry(previousEnd: nil))
+        let result = await harness.store.createEntry(.newEntry(previousEnd: nil))
 
         #expect(harness.api.requestCount == 0)
-        #expect(harness.store.actionError != nil)
+        #expect(!result.success)
+        #expect(result.message == "Choose a bucket.")
     }
 
     @Test("#78: a validation failure from the server reaches the user")
     func surfacesCreateRejection() async {
-        let harness = TrackingHarness { request, _ in
-            request.stubPath == "/api/entry/create"
+        let harness = TrackingHarness { request, attempt in
+            request.stubPath == "/api/entry/create" && attempt == 0
                 ? TrackingStub.rejection("Could not create entry")
                 : TrackingStub.read(request, flowJSON: Fixtures.currentFlowIdle)
         }
@@ -152,9 +154,81 @@ struct TodayEntryTests {
 
         var draft = EntryDraft.newEntry(previousEnd: nil)
         draft.bucketId = 1
-        await harness.store.createEntry(draft)
+        let result = await harness.store.createEntry(draft)
 
-        #expect(harness.store.actionError == "Could not create entry")
+        #expect(!result.success)
+        #expect(!result.isUnconfirmed)
+        #expect(result.message == "Could not create entry")
+        #expect(harness.store.actionError == nil)
+
+        draft.description = "Corrected"
+        let retry = await harness.store.createEntry(draft)
+        #expect(retry.success)
+        #expect(harness.requests(to: "/api/entry/create").last?.jsonBody?["description"] as? String == "Corrected")
+    }
+
+    @Test("Connection setup failures allow direct retry", arguments: [
+        URLError.Code.cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .notConnectedToInternet,
+        .dataNotAllowed, .secureConnectionFailed, .serverCertificateUntrusted,
+    ])
+    func createConnectionFailure(code: URLError.Code) async {
+        let harness = TrackingHarness { _, _ in throw URLError(code) }
+        defer { harness.finish() }
+        var draft = EntryDraft.newEntry(previousEnd: nil)
+        draft.bucketId = 1
+        let result = await harness.store.createEntry(draft)
+        #expect(!result.success)
+        #expect(!result.isUnconfirmed)
+        #expect(result.message == APIError.transport(code: code).userMessage)
+        #expect(harness.api.requestCount == 1)
+    }
+
+    @Test("A lost create response requires confirmation before retrying, unlike a local offline refusal")
+    func unconfirmedCreate() async {
+        let harness = TrackingHarness(online: false) { request, _ in
+            if request.stubPath == "/api/entry/create" {
+                throw URLError(.timedOut)
+            }
+            return TrackingStub.read(request, flowJSON: Fixtures.currentFlowIdle)
+        }
+        defer { harness.finish() }
+        var draft = EntryDraft.newEntry(previousEnd: nil)
+        draft.bucketId = 1
+        let offline = await harness.store.createEntry(draft)
+        #expect(!offline.success)
+        #expect(!offline.isUnconfirmed)
+        #expect(harness.api.requestCount == 0)
+
+        harness.connectivity.isOnline = true
+        let timeout = await harness.store.createEntry(draft)
+        #expect(!timeout.success)
+        #expect(timeout.isUnconfirmed)
+        #expect(timeout.message.contains("couldn't confirm"))
+        #expect(harness.requests(to: "/api/entry/create").count == 1)
+        #expect(harness.requestPaths.contains("/api/entry/today"))
+    }
+
+    @Test("Edit and delete failures stay in the editor, with a fallback for an empty message")
+    func entryRefusals() async {
+        let harness = TrackingHarness { request, _ in
+            switch request.stubPath {
+            case "/api/entry/edit": TrackingStub.rejection("Entry changed")
+            case "/api/entry/delete": TrackingStub.rejection("")
+            default: TrackingStub.read(request, flowJSON: Fixtures.currentFlowIdle)
+            }
+        }
+        defer { harness.finish() }
+        await harness.store.load()
+        let entry = harness.store.entries[0]
+        var draft = EntryDraft(entry: entry)
+        draft.description = "Edited"
+        let edit = await harness.store.updateEntry(entry, to: draft)
+        #expect(!edit.success)
+        #expect(edit.message == "Entry changed")
+        let deletion = await harness.store.deleteEntry(id: entry.id)
+        #expect(!deletion.success)
+        #expect(deletion.message == "Couldn't delete the entry.")
+        #expect(harness.store.actionError == nil)
     }
 
     @Test("#77: editing, splitting, and deleting hit their endpoints")
@@ -167,9 +241,11 @@ struct TodayEntryTests {
 
         var draft = EntryDraft(entry: entry)
         draft.description = "Edited"
-        await harness.store.updateEntry(entry, to: draft)
+        let edit = await harness.store.updateEntry(entry, to: draft)
+        #expect(edit.success)
         await harness.store.splitEntry(id: entry.id, at: entry.startDate.addingTimeInterval(60))
-        await harness.store.deleteEntry(id: entry.id)
+        let deletion = await harness.store.deleteEntry(id: entry.id)
+        #expect(deletion.success)
 
         #expect(Set(harness.requestPaths).isSuperset(of: [
             "/api/entry/edit",
@@ -187,7 +263,7 @@ struct TodayEntryTests {
         let entry = harness.store.entries[0]
         var draft = EntryDraft(entry: entry)
         draft.tagIds = [3, 9]
-        await harness.store.updateEntry(entry, to: draft)
+        _ = await harness.store.updateEntry(entry, to: draft)
 
         let edit = try #require(harness.requests(to: "/api/entry/edit").first)
         let body = try #require(edit.jsonBody)
@@ -203,8 +279,9 @@ struct TodayEntryTests {
 
         await harness.store.load()
         let entry = harness.store.entries[0]
-        await harness.store.updateEntry(entry, to: EntryDraft(entry: entry))
+        let edit = await harness.store.updateEntry(entry, to: EntryDraft(entry: entry))
 
+        #expect(edit.success)
         #expect(harness.requests(to: "/api/entry/edit").isEmpty)
         #expect(harness.store.actionError == nil)
     }
@@ -224,9 +301,12 @@ struct TodayEntryTests {
         let readsBefore = harness.requests(to: "/api/entry/today").count
         var draft = EntryDraft(entry: entry)
         draft.description = "Edited here"
-        await harness.store.updateEntry(entry, to: draft)
+        let edit = await harness.store.updateEntry(entry, to: draft)
 
-        #expect(harness.store.actionError == message)
+        // The editor shows the refusal inline (#268), not the Track alert.
+        #expect(!edit.success)
+        #expect(edit.message == message)
+        #expect(harness.store.actionError == nil)
         #expect(harness.requests(to: "/api/entry/today").count > readsBefore)
     }
 

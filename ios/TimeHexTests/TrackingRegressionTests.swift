@@ -74,7 +74,7 @@ final class TrackingRegressionTests: XCTestCase {
         let displayedEntry = try XCTUnwrap(harness.store.entries.first)
         var draft = EntryDraft(entry: displayedEntry)
         draft.description = "Corrected description"
-        await harness.store.updateEntry(displayedEntry, to: draft)
+        _ = await harness.store.updateEntry(displayedEntry, to: draft)
 
         let request = try XCTUnwrap(harness.requests(to: "/api/entry/edit").first)
         let body = try XCTUnwrap(request.jsonBody)
