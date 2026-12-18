@@ -160,7 +160,7 @@ struct BucketManagementView: View {
             BucketEditorSheet(
                 bucket: bucket,
                 onSave: { name, code, colorHex in
-                    await store.update(id: bucket.id, name: name, code: code, colorHex: colorHex)
+                    await store.update(bucket, name: name, code: code, colorHex: colorHex)
                 },
                 onDelete: { Task { await store.delete(id: bucket.id) } }
             )

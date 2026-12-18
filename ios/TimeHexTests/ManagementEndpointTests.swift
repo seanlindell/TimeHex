@@ -41,7 +41,7 @@ struct ManagementEndpointTests {
         #expect(body["id"] == nil)
     }
 
-    @Test("bucket/edit identifies the bucket and rewrites every field")
+    @Test("bucket/edit identifies the bucket and sends the fields it is given")
     func editBucket() async throws {
         let api = stub()
         defer { api.finish() }
@@ -52,6 +52,17 @@ struct ManagementEndpointTests {
         #expect(api.requests.first?.stubPath == "/api/bucket/edit")
         #expect(body["id"] as? Int == 4)
         #expect(body["code"] as? String == "DEEP")
+    }
+
+    @Test("bucket/edit leaves out a nil field, which the server keeps (#316)")
+    func editBucketPartially() async throws {
+        let api = stub()
+        defer { api.finish() }
+
+        _ = try await api.client.editBucket(id: 4, name: "Deep Work")
+
+        let body = try #require(api.requests.first?.jsonBody)
+        #expect(body.keys.sorted() == ["id", "name"])
     }
 
     @Test("the bucket lifecycle endpoints take a bare id")

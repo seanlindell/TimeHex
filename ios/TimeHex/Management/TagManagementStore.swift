@@ -63,10 +63,25 @@ final class TagManagementStore: CatalogMutating {
         }
     }
 
+    /// Saves the editor's fields over `tag`, the tag as it was when the editor
+    /// opened, sending only the fields that differ; see
+    /// `BucketManagementStore.update`.
     @discardableResult
-    func update(id: Int, name: String, code: String, colorHex: String) async -> Bool {
-        await perform(fallback: "Couldn't save the tag.") {
-            try await self.client.editTag(id: id, name: name, code: code, color: colorHex).outcome
+    func update(_ tag: Tag, name: String, code: String, colorHex: String) async -> Bool {
+        let changes = CatalogFieldChanges(
+            name: name,
+            code: code,
+            color: colorHex,
+            opened: tag
+        )
+        guard !changes.isEmpty else { return true }
+        return await perform(fallback: "Couldn't save the tag.") {
+            try await self.client.editTag(
+                id: tag.id,
+                name: changes.name,
+                code: changes.code,
+                color: changes.color
+            ).outcome
         }
     }
 

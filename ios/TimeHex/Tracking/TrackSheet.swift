@@ -141,7 +141,7 @@ extension TrackView {
             tagStore: tagStore,
             onSave: { draft in
                 if let entry {
-                    Task { await store.updateEntry(id: entry.id, to: draft) }
+                    Task { await store.updateEntry(entry, to: draft) }
                 } else {
                     Task { await store.createEntry(draft) }
                 }
