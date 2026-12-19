@@ -5,7 +5,19 @@ import type { DataExportFile } from "~/utils/server/services/interfaces/IDataExp
 // A build holds a snapshot and then materializes the full account in
 // memory. JSON and CSV share the same process budget.
 let activeBuilds = 0;
-const MAX_EXPORT_BUILDS = 2;
+export const MAX_EXPORT_BUILDS = 2;
+const EXPORT_RETRY_SECONDS = 30;
+
+function checkExportCapacity(event: H3Event) {
+	if (activeBuilds >= MAX_EXPORT_BUILDS) {
+		setResponseHeader(event, "Retry-After", EXPORT_RETRY_SECONDS);
+		throw createError({
+			statusCode: 503,
+			statusMessage: "Export busy. Try again shortly.",
+			data: { code: "export_busy", retryAfterSeconds: EXPORT_RETRY_SECONDS },
+		});
+	}
+}
 
 /**
  * The shared tail of the two export routes: spend one point of the account's
@@ -18,29 +30,24 @@ export async function sendDataExport(
 	user: User,
 	build: (userId: number) => Promise<DataExportFile>,
 ): Promise<string | Uint8Array> {
-	// Check before charging the hourly budget so a busy response is retryable.
-	if (activeBuilds >= MAX_EXPORT_BUILDS) {
-		setResponseHeader(event, "Retry-After", 30);
+	// Avoid charging a request when the process is already full.
+	checkExportCapacity(event);
+	const rateLimitService = resolve(event, "rateLimitService");
+	const limit = await rateLimitService.consume("dataExport", String(user.id), getClientIp(event));
+	if (!limit.Allowed) {
+		setResponseHeader(event, "Retry-After", limit.RetryAfterSeconds);
 		throw createError({
-			statusCode: 503,
-			statusMessage: "Export busy. Try again shortly.",
-			data: { code: "export_busy", retryAfterSeconds: 30 },
+			statusCode: 429,
+			statusMessage: "Too many exports; try again later",
+			data: { code: "rate_limited", retryAfterSeconds: limit.RetryAfterSeconds },
 		});
 	}
 
+	// Other builds can start during the hourly check. Take a slot only
+	// after it succeeds, with no await between checking and incrementing.
+	checkExportCapacity(event);
 	activeBuilds++;
 	try {
-		const rateLimitService = resolve(event, "rateLimitService");
-		const limit = await rateLimitService.consume("dataExport", String(user.id), getClientIp(event));
-		if (!limit.Allowed) {
-			setResponseHeader(event, "Retry-After", limit.RetryAfterSeconds);
-			throw createError({
-				statusCode: 429,
-				statusMessage: "Too many exports; try again later",
-				data: { code: "rate_limited", retryAfterSeconds: limit.RetryAfterSeconds },
-			});
-		}
-
 		const file = await build(user.id);
 
 		setResponseHeaders(event, {

@@ -18,18 +18,18 @@ defineRouteMeta({
 					},
 				},
 			},
-			503: {
-				$ref: "#/components/responses/ExportBusy",
-			},
 			429: {
 				$ref: "#/components/responses/ExportRateLimited",
+			},
+			503: {
+				$ref: "#/components/responses/ExportBusy",
 			},
 		},
 		$global: {
 			components: {
 				responses: {
 					ExportBusy: {
-						description: "Both server export slots are busy (`data.code` is `export_busy`). Retry after the number of seconds in Retry-After. This does not use an hourly export.",
+						description: "This process is at its export build limit (`data.code` is `export_busy`). Retry after the number of seconds in Retry-After. If capacity fills during the hourly limit check, this attempt counts toward that limit.",
 					},
 					ExportRateLimited: {
 						description: "More than 20 exports (JSON and CSV together) in the past hour. `Retry-After` gives the seconds to wait.",

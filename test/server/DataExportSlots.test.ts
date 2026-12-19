@@ -2,7 +2,7 @@ import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { createError, createEvent, setResponseHeader, setResponseHeaders } from "h3";
 import { expect, it, vi } from "vitest";
-import { sendDataExport } from "../../server/utils/sendDataExport";
+import { MAX_EXPORT_BUILDS, sendDataExport } from "../../server/utils/sendDataExport";
 
 vi.stubGlobal("getClientIp", () => "127.0.0.1");
 vi.stubGlobal("createError", createError);
@@ -32,8 +32,8 @@ it("admits at most two concurrent builds across accounts", async () => {
 	await Promise.resolve();
 	finish();
 	const settled = await results;
-	expect(build).toHaveBeenCalledTimes(2);
-	expect(settled.filter(result => result.status === "fulfilled")).toHaveLength(2);
+	expect(build).toHaveBeenCalledTimes(MAX_EXPORT_BUILDS);
+	expect(settled.filter(result => result.status === "fulfilled")).toHaveLength(MAX_EXPORT_BUILDS);
 	for (const [index, result] of settled.entries()) {
 		if (result.status === "rejected") {
 			expect(result.reason).toMatchObject({ statusCode: 503, data: { code: "export_busy", retryAfterSeconds: 30 } });
@@ -56,6 +56,7 @@ it("holds the build slot through a disconnect and releases it on failure", async
 		await held;
 		return file;
 	});
+	await Promise.resolve();
 	const other = event();
 	const consume = vi.fn();
 	other.context.container = { resolve: () => ({ consume }) };
@@ -87,4 +88,29 @@ it("allows one account to download JSON and CSV together", async () => {
 		sendDataExport(event(), user(1), async () => zip),
 	]);
 	expect(downloads).toEqual([file.Body, zip.Body]);
+});
+
+it("keeps both build slots free while hourly refusals are pending", async () => {
+	let finish!: () => void;
+	const held = new Promise<void>((done) => { finish = done; });
+	const build = vi.fn(async () => file);
+	const refused = Promise.allSettled([1, 2].map((id) => {
+		const request = event();
+		request.context.container = { resolve: () => ({
+			consume: async () => {
+				await held;
+				return { Allowed: false, RetryAfterSeconds: 75 };
+			},
+		}) };
+		return sendDataExport(request, user(id), build);
+	}));
+	try {
+		await Promise.all([3, 4].map(id => sendDataExport(event(), user(id), build)));
+		expect(build).toHaveBeenCalledTimes(2);
+	} finally {
+		finish();
+		for (const result of await refused) {
+			expect(result).toMatchObject({ status: "rejected", reason: { statusCode: 429 } });
+		}
+	}
 });
