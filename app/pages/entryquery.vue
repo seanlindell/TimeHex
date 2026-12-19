@@ -107,7 +107,7 @@
 					</div>
 				</div>
 				<CollapsibleTitle v-model:open="entriesPanelOpen">All Entries in Query</CollapsibleTitle>
-				<UCollapsible :open="entriesPanelOpen" :unmount-on-hide="false">
+				<UCollapsible :open="entriesPanelOpen">
 					<template #content>
 						<div class="flex flex-wrap items-center gap-x-10 gap-y-4 mx-4 mb-2">
 							<UFormField label="Sort By" size="xl">
@@ -125,9 +125,14 @@
 								</div>
 							</UFormField>
 						</div>
+						<nav v-if="pageCount > 1" aria-label="Entry pages" class="flex flex-wrap items-center justify-center gap-3 my-4">
+							<UButton variant="outline" :disabled="entryPage === 1" @click="entryPage--">Previous</UButton>
+							<span aria-live="polite">Page {{ entryPage }} of {{ pageCount }}</span>
+							<UButton variant="outline" :disabled="entryPage === pageCount" @click="entryPage++">Next</UButton>
+						</nav>
 						<div class="flex flex-wrap gap-4 justify-center">
 							<NuxtLink
-								v-for="entry in sortedEntries"
+								v-for="entry in pageEntries"
 								:key="entry.Id"
 								:to="`/entry/${entry.Id}`"
 								:style="{borderColor: entry.TimeBucketColor ?? undefined}"
@@ -197,7 +202,7 @@ const buckets = computed(() => {
 const activeBuckets = ref<Bucket[]>([]);
 const deletedBuckets = ref<Bucket[]>([]);
 const activeTags = ref<Tag[]>([]);
-const queryResults = ref<QueryResultView | null>(null);
+const queryResults = shallowRef<QueryResultView | null>(null);
 
 const submitting = ref(false);
 const resetting = ref(false);
@@ -226,6 +231,9 @@ const isMd = useMediaQuery("(min-width: 48rem)");
 const barChartHeight = computed(() => (isMd.value ? 325 : 150));
 
 const entriesPanelOpen = ref(false);
+const entriesPerPage = 50;
+const entryPage = ref(1);
+const pageCount = computed(() => Math.ceil((queryResults.value?.Query.length ?? 0) / entriesPerPage));
 
 const sortOptions = [
 	{ label: "Start Time Descending", value: "start_desc" },
@@ -249,6 +257,7 @@ const displayOptions = reactive({
 });
 
 watch(sortBy, (newValue: string) => {
+	entryPage.value = 1;
 	localStorage.setItem("entryQuerySortBy", newValue);
 });
 
@@ -268,6 +277,11 @@ const sortedEntries = computed<EntryView[]>(() => {
 		case "description": return entries.sort((a, b) => (a.Description ?? "").localeCompare(b.Description ?? ""));
 		default: return entries.sort((a, b) => a.StartTime - b.StartTime);
 	}
+});
+
+const pageEntries = computed(() => {
+	const start = (entryPage.value - 1) * entriesPerPage;
+	return sortedEntries.value.slice(start, start + entriesPerPage);
 });
 
 function formatEntryTimestamp(seconds: number, withDate: boolean, withTime: boolean) {
@@ -422,6 +436,7 @@ async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> 
 	// The filters are remembered with the results they produced: a failed
 	// query leaves the last results on screen, and a refresh reruns those.
 	if (!response) return "failed";
+	entryPage.value = 1;
 	queryResults.value = response;
 	shownQuery = params;
 	return "shown";
