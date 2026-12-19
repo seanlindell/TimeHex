@@ -19,6 +19,9 @@ defineRouteMeta({
 					},
 				},
 			},
+			503: {
+				$ref: "#/components/responses/ExportBusy",
+			},
 			429: {
 				$ref: "#/components/responses/ExportRateLimited",
 			},
