@@ -54,12 +54,17 @@ export function getDb(): DbExecutor {
  * if `work` throws. If a transaction is already open on this call stack, the
  * existing one is reused rather than nesting a savepoint.
  */
-export async function runInTransaction<T>(work: () => Promise<T>): Promise<T> {
+export async function runInTransaction<T>(work: () => Promise<T>, cacheUserId?: number): Promise<T> {
 	if (transactionStorage.getStore() != null) {
 		return await work();
 	}
 
-	return await db.transaction((tx) => transactionStorage.run(tx, work));
+	const run = () => db.transaction((tx) => transactionStorage.run(tx, work));
+	if (cacheUserId === undefined) return await run();
+
+	// Nested calls above already own a connection and must never queue
+	// behind another transaction waiting on their advisory lock.
+	return await withCacheSlot(cacheUserId, run);
 }
 
 /**
@@ -82,4 +87,43 @@ export async function runInReadOnlySnapshot<T>(work: () => Promise<T>): Promise<
 		isolationLevel: "repeatable read",
 		accessMode: "read only",
 	});
+}
+
+// Let PostgreSQL serialize one holder and one successor per account. Extra
+// callers wait here, leaving the rest of the pool available for other users.
+// The advisory lock remains authoritative across server processes.
+type CacheQueue = { active: number; waiting: Set<() => void> };
+const cacheQueues = new Map<number, CacheQueue>();
+
+async function withCacheSlot<T>(userId: number, run: () => Promise<T>): Promise<T> {
+	const queue = cacheQueues.get(userId) ?? { active: 0, waiting: new Set<() => void>() };
+	cacheQueues.set(userId, queue);
+	if (queue.active < 2) {
+		queue.active++;
+	} else {
+		await new Promise<void>((resolve, reject) => {
+			const resume = () => {
+				clearTimeout(timer);
+				resolve();
+			};
+			const timer = setTimeout(() => {
+				queue.waiting.delete(resume);
+				reject(new Error("Timed out waiting for a day cache transaction"));
+			}, connectionTimeoutMillis());
+			queue.waiting.add(resume);
+		});
+	}
+
+	try {
+		return await run();
+	} finally {
+		// Transfer the slot directly so a new arrival cannot jump the queue.
+		const next = queue.waiting.values().next().value;
+		if (next) {
+			queue.waiting.delete(next);
+			next();
+		} else if (--queue.active === 0) {
+			cacheQueues.delete(userId);
+		}
+	}
 }
