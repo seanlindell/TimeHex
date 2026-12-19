@@ -71,9 +71,7 @@ export class GoalOverrideService implements IGoalOverrideService {
      * (`GoalService.updateGoal`), which keeps future overrides applying.
      *
      * The day is the account's day as its time zone history draws it, the same
-     * bounds the cached day records use. The live day view and Goal Progress
-     * still draw "today" in the settings zone (#271), so for some hours after a
-     * westward zone change the two can disagree about which version scores it.
+     * bounds the cached day records, the live day view and Goal Progress use.
      */
     private async validateInput(
         userId: number,
