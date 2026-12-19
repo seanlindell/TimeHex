@@ -47,12 +47,18 @@ test.describe("signed out", () => {
 
 	test("an instance with signups closed offers none", async ({ page, nav }) => {
 		// Answered in the browser, so reach the page by a client-side navigation.
-		await page.route("**/api/auth/signup", (route) => route.fulfill({ json: { Enabled: false } }));
+		let requests = 0;
+		await page.route("**/api/auth/signup", (route) => {
+			requests++;
+			return route.fulfill({ json: { Enabled: false } });
+		});
 		await nav.open("/login");
 		await page.evaluate(() => (window as unknown as { useNuxtApp: () => { $router: { push: (path: string) => Promise<void> } } }).useNuxtApp().$router.push("/pricing"));
 		await expect(page.getByText("New sign-ups are closed right now.")).toBeVisible();
 		await expect(page.getByRole("link", { name: /sign up|create an account/i })).toHaveCount(0);
 		await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
+		// The header and the call to action share one request.
+		expect(requests).toBe(1);
 	});
 });
 

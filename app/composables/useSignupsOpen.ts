@@ -4,6 +4,10 @@
  * authority; a failed check reads as open and leaves the answer to it.
  */
 export function useSignupsOpen() {
-	const { data } = useFetch<{ Enabled: boolean }>("/api/auth/signup", { key: "signups-open" });
+	const { data } = useFetch<{ Enabled: boolean }>("/api/auth/signup", {
+		key: "signups-open",
+		// The header and each call to action ask at once; they share one request.
+		dedupe: "defer",
+	});
 	return computed(() => data.value?.Enabled ?? true);
 }
