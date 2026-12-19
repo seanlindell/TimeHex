@@ -18,6 +18,7 @@ import type { IEntryRepository } from "~~/app/utils/server/repositories/interfac
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
+import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { Entry as RepositoryEntry } from "~~/shared/types/repository/Entry";
 import type { Settings } from "~~/shared/types/repository/Settings";
@@ -36,6 +37,7 @@ describe("EntryService", () => {
 	let settingsRepository: ISettingsRepository;
 	let transactionManager: ITransactionManager;
 	let dayRecordRepository: IDayRecordRepository;
+	let timezoneService: ITimezoneService;
 	let service: EntryService;
 
 	const NOW_MS = Date.parse("2026-06-13T17:00:00.000Z");
@@ -51,12 +53,10 @@ describe("EntryService", () => {
 		settingsRepository = mockSettingsRepository();
 		transactionManager = mockTransactionManager();
 		dayRecordRepository = mockDayRecordRepository();
-		const timezoneService = mockTimezoneService();
+		timezoneService = mockTimezoneService();
 		vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], "UTC"));
 		const dayCacheService = new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService });
-		service = new EntryService({ dayCacheService, entryRepository, tagRepository, bucketRepository, settingsRepository, transactionManager });
-
-		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
+		service = new EntryService({ dayCacheService, entryRepository, tagRepository, bucketRepository, settingsRepository, timezoneService, transactionManager });
 	});
 
 	afterEach(() => {
@@ -190,6 +190,10 @@ describe("EntryService", () => {
 		// Exclusive: the first instant of tomorrow, so an entry ending at 23:59:59 is still today's.
 		const nextDayStart = Math.floor(DateTime.fromMillis(NOW_MS).setZone(ZONE).startOf("day").plus({ days: 1 }).toSeconds());
 
+		beforeEach(() => {
+			vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], ZONE));
+		});
+
 		// The bug: these queries were bounded below only, so "today" meant
 		// everything from this morning onwards and a future-dated entry stayed
 		// in the list permanently.
@@ -253,7 +257,11 @@ describe("EntryService", () => {
 	});
 
 	describe("getSummaryEntries", () => {
-		it("returns mapped entries with an explicit range and no running flow", async () => {
+		beforeEach(() => {
+			vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], ZONE));
+		});
+
+		it("returns mapped entries with an explicit range and no running flow without reading timezone history", async () => {
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
 				buildEntryWithBucket({ id: 1, start_time: 10, end_time: 70, time_bucket_id: 5 }),
 			]);
@@ -268,6 +276,32 @@ describe("EntryService", () => {
 			expect(result.map((entry) => entry.Id)).toEqual([1]);
 			// The "longer than" rule runs in SQL, on the whole entry.
 			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, 0, 1000, 30);
+			expect(timezoneService.getTimeline).not.toHaveBeenCalled();
+		});
+
+		it("bounds a requested historical date by the account's timezone history", async () => {
+			const timeline = new TimezoneTimeline([
+				{ ChangedAt: 0, Zone: "Asia/Tokyo" },
+				{ ChangedAt: DateTime.fromISO("2026-06-01T00:00:00Z").toSeconds(), Zone: ZONE },
+			], ZONE);
+			vi.mocked(timezoneService.getTimeline).mockResolvedValue(timeline);
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
+
+			await service.getSummaryEntries(7, { date: "2026-03-10" });
+
+			const { dayStart, nextDayStart } = timeline.bounds("2026-03-10");
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, dayStart, nextDayStart, 0);
+		});
+
+		it("returns empty without querying entries for a skipped date", async () => {
+			const timeline = new TimezoneTimeline([
+				{ ChangedAt: 0, Zone: "Pacific/Pago_Pago" },
+				{ ChangedAt: DateTime.fromISO("2026-11-10T10:30:00Z").toSeconds(), Zone: "Pacific/Kiritimati" },
+			], "Pacific/Kiritimati");
+			vi.mocked(timezoneService.getTimeline).mockResolvedValue(timeline);
+
+			expect(await service.getSummaryEntries(7, { date: "2026-11-10" })).toEqual([]);
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).not.toHaveBeenCalled();
 		});
 
 		// Without `overlapping`, the range lists what it owns under the

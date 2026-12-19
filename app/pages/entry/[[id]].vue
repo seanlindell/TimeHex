@@ -66,9 +66,8 @@
 
 <script lang="ts" setup>
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
-import { DateTime, IANAZone } from "luxon";
-import singleDayTimeStamps from "~/utils/singleDayTimeStamps";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
+import type { DayBoundsView } from "~~/shared/types/view/DayBoundsView";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { EditEntryView } from "~~/shared/types/view/EditEntryView";
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
@@ -309,23 +308,15 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 		return { startTime: now - 3600, endTime: now };
 	}
 
-	// The day is the account's, never the device's, and the zone is asked for
-	// afresh: it may have changed in another tab or on another device since this
-	// visit loaded it, and the server places the day in the current one. A
-	// failed request leaves no zone to use, and Retry asks again.
+	// Refresh the account's current timezone so InputTimestamp formats in it
+	// even if the zone changed in another tab or device since this visit loaded.
+	// A failed request leaves no zone to use, and Retry asks again.
 	await refreshTimezone();
-	const accountZone = timezone.value;
-	if (accountZone == null) throw new Error("The account's time zone did not load");
-	// A zone newer than this browser's time-zone data can't be placed here, and
-	// would turn every time into NaN. The device's zone stands in for it, as it
-	// does everywhere the app works with the account's zone (useAccountTimezone).
-	const zone = IANAZone.isValidZone(accountZone) ? accountZone : DateTime.local().zoneName;
+	if (timezone.value == null) throw new Error("The account's time zone did not load");
 
-	// The day's bounds exactly as the server works them out for the day's list
-	// (EntryService.getSummaryEntries), so a day whose midnight a clock change
-	// skips or repeats starts and ends at the same instants in both.
-	const { year, month, day } = requestedDate.value;
-	const bounds = singleDayTimeStamps(DateTime.fromObject({ year, month, day }, { zone }), zone);
+	// The day's bounds come from the server's timezone history, so historical
+	// days, DST transitions and skipped midnights match the day views and reports.
+	const bounds = await $fetch<DayBoundsView>("/api/user/day-bounds", { query: { date: requestedDate.value.iso } });
 
 	// The day's list leaves out the running timer, which holds time of its own.
 	// The timer is read first: one stopped on another device in between is then
@@ -336,9 +327,9 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 	const entries = await $fetch<EntryView[]>("/api/entry/summary", { query: { date: requestedDate.value.iso, overlapping: "true" } });
 
 	return newEntryRange({
-		dayStart: bounds.dayStart,
-		dayEnd: bounds.nextDayStart,
-		morning: Math.floor(DateTime.fromObject({ year, month, day, hour: 9 }, { zone }).toSeconds()),
+		dayStart: bounds.DayStart,
+		dayEnd: bounds.NextDayStart,
+		morning: bounds.Morning,
 		now,
 		entries: entries.map((entry) => ({ startTime: entry.StartTime, endTime: entry.EndTime })),
 		runningSince: flow.IsRunning ? flow.StartTime : null,

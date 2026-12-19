@@ -215,6 +215,31 @@ test.describe("adding an entry from a day", () => {
 		}
 	});
 
+	test("asks the server for the day's bounds and retries if that fails", async ({ page, nav }) => {
+		const { date } = pastDay(15);
+		let failing = true;
+		await page.route("**/api/user/day-bounds**", (route) =>
+			failing ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : route.continue(),
+		);
+		try {
+			await nav.open(`/entry?date=${date}`);
+			await expect(page.getByRole("alert").filter({ hasText: "Couldn't work out the day" })).toBeVisible();
+			await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+
+			failing = false;
+			const boundsRequest = page.waitForRequest(
+				(request) => request.url().includes(`/api/user/day-bounds?date=${date}`),
+				{ timeout: 5_000 },
+			);
+			await page.getByRole("button", { name: "Retry" }).click();
+			await boundsRequest;
+			await expect(page.getByText("Duration: 1 h", { exact: true })).toBeVisible();
+			await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+		} finally {
+			await page.unroute("**/api/user/day-bounds**");
+		}
+	});
+
 	test("Cancel leaves the form without saving", async ({ page, nav }) => {
 		const { date } = pastDay(5);
 

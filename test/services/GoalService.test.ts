@@ -2,6 +2,7 @@ import { mockDayCacheService } from "~~/test/helpers/dayCache";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { GoalService } from "~~/app/utils/server/services/GoalService";
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
 import {
 	mockGoalRepository,
 	mockGoalOverrideRepository,
@@ -19,6 +20,7 @@ import type { IBucketRepository } from "~~/app/utils/server/repositories/interfa
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
+import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { Goal as RepositoryGoal } from "~~/shared/types/repository/Goal";
 import type { GoalInput } from "~~/app/utils/server/services/interfaces/IGoalService";
@@ -30,6 +32,7 @@ describe("GoalService", () => {
 	let entryRepository: IEntryRepository;
 	let flowRepository: IFlowRepository;
 	let settingsRepository: ISettingsRepository;
+	let timezoneService: ITimezoneService;
 	let transactionManager: ITransactionManager;
 	let service: GoalService;
 
@@ -45,8 +48,9 @@ describe("GoalService", () => {
 		entryRepository = mockEntryRepository();
 		flowRepository = mockFlowRepository();
 		settingsRepository = mockSettingsRepository();
+		timezoneService = mockTimezoneService();
 		transactionManager = mockTransactionManager();
-		service = new GoalService({ dayCacheService: mockDayCacheService(), goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, timezoneService: mockTimezoneService(), transactionManager });
+		service = new GoalService({ dayCacheService: mockDayCacheService(), goalRepository, goalOverrideRepository, bucketRepository, entryRepository, flowRepository, settingsRepository, timezoneService, transactionManager });
 		// Bucket ownership passes by default; individual tests override to exercise rejection.
 		vi.mocked(bucketRepository.getBucketsByIds).mockImplementation(async (bucketIds: number[]) =>
 			bucketIds.map((id) => ({ id, name: "Work", code: "WRK", color: "#0f0", user_id: 7, deleted: false })));
@@ -94,10 +98,7 @@ describe("GoalService", () => {
 
 	describe("getProgress", () => {
 		beforeEach(() => {
-			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({
-				timezoneId: 1,
-				timezoneName: "America/New_York",
-			});
+			vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], "America/New_York"));
 			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
 			vi.mocked(goalRepository.getActiveGoalIds).mockResolvedValue([1]);
 		});

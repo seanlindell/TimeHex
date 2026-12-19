@@ -4,7 +4,6 @@ import { sql } from "drizzle-orm";
 import { query } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import { createBucket, createUser } from "../helpers/factories";
-import singleDayTimeStamps from "~~/app/utils/singleDayTimeStamps";
 
 /**
  * Bug hunt 2026-11-30 (TST-2): a one-off goal override is stored against the
@@ -54,7 +53,7 @@ describe("goal overrides survive a goal edit (TST-2)", () => {
 
 		expect((await goalService.updateGoal(user.id, original!.Id, { ...input, color: "#993366" })).success).toBe(true);
 
-		const { dayStart, nextDayStart } = singleDayTimeStamps(tomorrow, ZONE);
+		const { dayStart, nextDayStart } = (await resolve("timezoneService").getTimeline(user.id)).bounds(tomorrow.toISODate()!);
 		const { goalStatuses } = await percentageService.calculateDayPercentageFromRange(user.id, tomorrow, dayStart, nextDayStart, false);
 
 		expect(goalStatuses).toHaveLength(1);

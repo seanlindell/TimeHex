@@ -38,6 +38,67 @@ describe("TimezoneService", () => {
         expect(timezoneRepository.getTimezoneHistory).toHaveBeenCalledExactlyOnceWith(7);
         expect(settingsRepository.getUserTimezone).toHaveBeenCalledExactlyOnceWith(7);
     });
+
+    describe("getDayBounds", () => {
+        it("returns null for an invalid date without querying the repository", async () => {
+            expect(await service.getDayBounds(7, "not-a-date")).toBeNull();
+            expect(await service.getDayBounds(7, "2026-02-30")).toBeNull();
+            expect(timezoneRepository.getTimezoneHistory).not.toHaveBeenCalled();
+        });
+
+        it("returns historical bounds and 09:00 morning in the day's opening zone", async () => {
+            vi.mocked(timezoneRepository.getTimezoneHistory).mockResolvedValue([
+                { changed_at: 0, zone: "Asia/Tokyo" },
+                { changed_at: seconds("2026-06-01T00:00:00Z"), zone: "America/New_York" },
+            ]);
+
+            expect(await service.getDayBounds(7, "2026-03-10")).toEqual({
+                DayStart: seconds("2026-03-09T15:00:00Z"),
+                NextDayStart: seconds("2026-03-10T15:00:00Z"),
+                Morning: seconds("2026-03-10T00:00:00Z"),
+            });
+        });
+
+        it("ends a skipped-midnight day at 00:00 the next day (#265)", async () => {
+            vi.mocked(timezoneRepository.getTimezoneHistory).mockResolvedValue([
+                { changed_at: 0, zone: "America/Santiago" },
+            ]);
+
+            expect(await service.getDayBounds(7, "2026-09-06")).toEqual({
+                DayStart: seconds("2026-09-06T04:00:00Z"),
+                NextDayStart: seconds("2026-09-07T03:00:00Z"),
+                Morning: seconds("2026-09-06T12:00:00Z"),
+            });
+        });
+
+        it("clamps morning into the day when an eastward jump opens the day after 09:00", async () => {
+            // LA -> Tokyo at 07:00Z (16:00 Tokyo on Nov 10): Nov 10 starts at 07:00Z, after 09:00 Tokyo (00:00Z).
+            vi.mocked(timezoneRepository.getTimezoneHistory).mockResolvedValue([
+                { changed_at: 0, zone: "America/Los_Angeles" },
+                { changed_at: seconds("2026-11-10T07:00:00Z"), zone: "Asia/Tokyo" },
+            ]);
+
+            expect(await service.getDayBounds(7, "2026-11-10")).toEqual({
+                DayStart: seconds("2026-11-10T07:00:00Z"),
+                NextDayStart: seconds("2026-11-10T15:00:00Z"),
+                Morning: seconds("2026-11-10T07:00:00Z"),
+            });
+        });
+
+        it("returns equal bounds for a skipped date", async () => {
+            const jump = seconds("2026-11-10T10:30:00Z");
+            vi.mocked(timezoneRepository.getTimezoneHistory).mockResolvedValue([
+                { changed_at: 0, zone: "Pacific/Pago_Pago" },
+                { changed_at: jump, zone: "Pacific/Kiritimati" },
+            ]);
+
+            expect(await service.getDayBounds(7, "2026-11-10")).toEqual({
+                DayStart: jump,
+                NextDayStart: jump,
+                Morning: jump,
+            });
+        });
+    });
 });
 
 describe("historical civil-day boundaries", () => {

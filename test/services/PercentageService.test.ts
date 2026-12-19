@@ -1,13 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { PercentageService } from "~~/app/utils/server/services/PercentageService";
-import { mockGoalService, mockSettingsRepository, mockEntryRepository, mockFlowRepository, mockGoalOverrideRepository, mockTransactionManager } from "../helpers/mocks";
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
+import { mockGoalService, mockSettingsRepository, mockEntryRepository, mockFlowRepository, mockGoalOverrideRepository, mockTimezoneService, mockTransactionManager } from "../helpers/mocks";
 import { buildFullTimeGoal, buildEntryWithBucket, buildGoalOverride } from "../helpers/fixtures";
 import type { IGoalService } from "~~/app/utils/server/services/interfaces/IGoalService";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IGoalOverrideRepository } from "~~/app/utils/server/repositories/interfaces/IGoalOverrideRepository";
+import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
 import type { Settings } from "~~/shared/types/repository/Settings";
 import formatDuration from "~~/app/utils/formatDuration";
 
@@ -19,6 +21,7 @@ describe("PercentageService", () => {
 	let entryRepository: IEntryRepository;
 	let flowRepository: IFlowRepository;
 	let goalOverrideRepository: IGoalOverrideRepository;
+	let timezoneService: ITimezoneService;
 	let service: PercentageService;
 
 	beforeEach(() => {
@@ -29,7 +32,9 @@ describe("PercentageService", () => {
 		entryRepository = mockEntryRepository();
 		flowRepository = mockFlowRepository();
 		goalOverrideRepository = mockGoalOverrideRepository();
-		service = new PercentageService({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository, transactionManager: mockTransactionManager() });
+		timezoneService = mockTimezoneService();
+		vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], ZONE));
+		service = new PercentageService({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository, timezoneService, transactionManager: mockTransactionManager() });
 	});
 
 	afterEach(() => {
@@ -321,8 +326,7 @@ describe("PercentageService", () => {
 	});
 
 	describe("calculateDayPercentage", () => {
-		it("resolves the day range and flags incomplete-as-fail for a past day", async () => {
-			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
+		it("resolves the day range from timezone history and flags incomplete-as-fail for a past day", async () => {
 			const fromRange = vi
 				.spyOn(service, "calculateDayPercentageFromRange")
 				.mockResolvedValue({ totalPercentage: 88, goalStatuses: [] });
@@ -337,7 +341,6 @@ describe("PercentageService", () => {
 		});
 
 		it("does not flag incomplete-as-fail for the current day", async () => {
-			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 			const fromRange = vi
 				.spyOn(service, "calculateDayPercentageFromRange")
 				.mockResolvedValue({ totalPercentage: 10, goalStatuses: [] });
@@ -347,24 +350,32 @@ describe("PercentageService", () => {
 
 			expect(fromRange.mock.calls[0]![4]).toBe(false);
 		});
+
+		it("returns 0 with empty statuses for a skipped date", async () => {
+			const result = await service.calculateDayPercentageFromRange(7, DateTime.fromISO("2026-11-10", { zone: "utc" }), 1000, 1000, true);
+			expect(result).toEqual({ totalPercentage: 0, goalStatuses: [] });
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("getTodayPercentage", () => {
-		it("delegates to calculateDayPercentage with the current day in the user's timezone", async () => {
-			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
-			const calc = vi.spyOn(service, "calculateDayPercentage").mockResolvedValue(63);
+		it("computes today's percentage from the account's timezone timeline in one timeline read", async () => {
+			const fromRange = vi
+				.spyOn(service, "calculateDayPercentageFromRange")
+				.mockResolvedValue({ totalPercentage: 63, goalStatuses: [] });
 
 			const result = await service.getTodayPercentage(7);
 
 			expect(result).toBe(63);
-			expect(calc).toHaveBeenCalledTimes(1);
-			expect(calc.mock.calls[0]![1].toFormat("yyyy-MM-dd")).toBe(DateTime.now().setZone(ZONE).toFormat("yyyy-MM-dd"));
+			expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
+			expect(fromRange).toHaveBeenCalledTimes(1);
+			expect(fromRange.mock.calls[0]![1].toISODate()).toBe("2026-06-13");
+			expect(fromRange.mock.calls[0]![4]).toBe(false);
 		});
 	});
 
 	describe("getTodayGoalStatuses", () => {
 		it("returns the current day's goal breakdown, leaving incomplete goals unfailed", async () => {
-			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith("weight_per_goal"));
 			// 09:00 to 09:00:50 today in New York (system time is 13:00 there).
 			const nine = DateTime.fromObject({ year: 2026, month: 6, day: 13, hour: 9 }, { zone: ZONE }).toSeconds();
@@ -396,7 +407,6 @@ describe("PercentageService", () => {
 			series.find((p) => p.Time === time)!;
 
 		beforeEach(() => {
-			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith("weight_per_goal"));
 		});
 
@@ -504,7 +514,6 @@ describe("PercentageService", () => {
 			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue({ id: 1, user_id: 7, time_bucket_id: 3, description: null, start_time });
 
 		beforeEach(() => {
-			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsFor("end_time"));
 		});
 
@@ -551,7 +560,7 @@ describe("PercentageService", () => {
 					inSnapshot = true;
 					try { return await work(); } finally { inSnapshot = false; }
 				});
-				service = new PercentageService({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository, transactionManager });
+				service = new PercentageService({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository, timezoneService, transactionManager });
 				const readInSnapshot: boolean[] = [];
 				const entries = vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).getMockImplementation()!;
 				const flow = vi.mocked(flowRepository.getCurrentFlow).getMockImplementation()!;
@@ -614,17 +623,40 @@ describe("PercentageService", () => {
 	});
 
 	describe("getRecentDayPercentages", () => {
-		it("returns seven formatted day percentages ending with today", async () => {
-			vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
-			const calc = vi.spyOn(service, "calculateDayPercentage").mockResolvedValue(42.7);
+		it("returns seven formatted day percentages ending with today using one timeline read", async () => {
+			const fromRange = vi
+				.spyOn(service, "calculateDayPercentageFromRange")
+				.mockResolvedValue({ totalPercentage: 42.7, goalStatuses: [] });
 
 			const result = await service.getRecentDayPercentages(7);
 
 			expect(result).toHaveLength(7);
-			expect(calc).toHaveBeenCalledTimes(7);
+			expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
+			expect(fromRange).toHaveBeenCalledTimes(7);
 			expect(result.every((d) => d.percentage === "43%")).toBe(true);
 			expect(result[6]).toMatchObject({ date: "06/13", day: "Sat" });
 			expect(result[0]).toMatchObject({ date: "06/07" });
+		});
+
+		it("bounds each of the seven days in the timezone active on that day", async () => {
+			const changeAt = DateTime.fromISO("2026-06-11T12:00:00Z").toSeconds();
+			const timeline = new TimezoneTimeline([
+				{ ChangedAt: 0, Zone: "Asia/Tokyo" },
+				{ ChangedAt: changeAt, Zone: ZONE },
+			], ZONE);
+			vi.mocked(timezoneService.getTimeline).mockResolvedValue(timeline);
+			const fromRange = vi
+				.spyOn(service, "calculateDayPercentageFromRange")
+				.mockResolvedValue({ totalPercentage: 100, goalStatuses: [] });
+
+			await service.getRecentDayPercentages(7);
+
+			expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
+			// 2026-06-07 (Tokyo) vs 2026-06-13 (New York)
+			const firstBounds = timeline.bounds("2026-06-07");
+			const lastBounds = timeline.bounds("2026-06-13");
+			expect(fromRange.mock.calls[0]!.slice(2, 5)).toEqual([firstBounds.dayStart, firstBounds.nextDayStart, true]);
+			expect(fromRange.mock.calls[6]!.slice(2, 5)).toEqual([lastBounds.dayStart, lastBounds.nextDayStart, false]);
 		});
 	});
 });
