@@ -13,6 +13,9 @@ it("leaves pool capacity for other accounts while a cache lock is held elsewhere
 	try {
 		await blocker.query("BEGIN");
 		await blocker.query("SELECT pg_advisory_xact_lock(1145133394, $1)", [id]);
+		// The pool is already configured. A queued caller must not start a
+		// second connection deadline while waiting for its account's turn.
+		vi.stubEnv("TIMEHEX_DB_CONNECT_TIMEOUT_MS", "1");
 		for (let i = 0; i < 12; i++) {
 			reads.push(cache.read(id, async () => i));
 		}
@@ -23,11 +26,12 @@ it("leaves pool capacity for other accounts while a cache lock is held elsewhere
 				[id],
 			);
 			expect(Number(locks.rows[0].count)).toBe(2);
-		});
+		}, { timeout: 10_000 });
 		expect(db.$client.waitingCount).toBe(0);
 		await resolve("healthRepository").ping();
 		expect(await cache.read(other.id, async () => true)).toBe(true);
 	} finally {
+		vi.unstubAllEnvs();
 		await blocker.end();
 		await Promise.allSettled(reads);
 	}

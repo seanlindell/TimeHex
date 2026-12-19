@@ -101,17 +101,9 @@ async function withCacheSlot<T>(userId: number, run: () => Promise<T>): Promise<
 	if (queue.active < 2) {
 		queue.active++;
 	} else {
-		await new Promise<void>((resolve, reject) => {
-			const resume = () => {
-				clearTimeout(timer);
-				resolve();
-			};
-			const timer = setTimeout(() => {
-				queue.waiting.delete(resume);
-				reject(new Error("Timed out waiting for a day cache transaction"));
-			}, connectionTimeoutMillis());
-			queue.waiting.add(resume);
-		});
+		// This is lock contention, not connection acquisition. A long import
+		// can legitimately hold the lock beyond the pool's connect timeout.
+		await new Promise<void>((resolve) => queue.waiting.add(resolve));
 	}
 
 	try {
