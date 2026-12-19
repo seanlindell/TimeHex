@@ -48,6 +48,16 @@ describe("entry query search bounds, escaping, and deduplication", () => {
 		bucketId = await createBucket(user.id);
 	});
 
+	it("loads tags beyond the PostgreSQL bind limit without duplicating repeated ids", async () => {
+		const entryId = await createEntry(user.id, { bucketId, startTime: 100, endTime: 200 });
+		const tagId = await createTag(user.id);
+		await tagRepository.createEntryTags(entryId, [tagId]);
+
+		const ids = Array.from({ length: 65_535 }, (_, i) => -i - 1);
+		const rows = await tagRepository.getTagDetailsForEntryIds([...ids, entryId, entryId]);
+		expect(rows).toEqual([expect.objectContaining({ entry_id: entryId, tag_id: tagId })]);
+	});
+
 	describe("duration and time bounds (GOAL-4, TST-3, COR-4)", () => {
 		it("GOAL-4: an entry lasting exactly the minimum duration matches 'Min Duration'", async () => {
 			await createEntry(user.id, { bucketId, startTime: ny("2026-11-10T09:00"), endTime: ny("2026-11-10T10:00") });

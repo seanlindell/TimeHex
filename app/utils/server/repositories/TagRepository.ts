@@ -1,4 +1,4 @@
-import { eq, and, inArray } from "drizzle-orm";
+import { eq, and, inArray, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { tags, entryTags, flowTags, timeEntries, timeFlows } from "~~/shared/db/schema";
 import type { ITagRepository, EntryTagDetail } from "./interfaces/ITagRepository";
@@ -111,7 +111,8 @@ export class TagRepository implements ITagRepository {
             })
             .from(entryTags)
             .innerJoin(tags, eq(entryTags.tag_id, tags.id))
-            .where(inArray(entryTags.entry_id, entryIds));
+            // One array parameter even for imports beyond PostgreSQL's 65,535 bind limit.
+            .where(sql`${entryTags.entry_id} = ANY(${sql.param(entryIds)}::integer[])`);
     }
 
     async createEntryTags(entryId: number, tagIds: number[]): Promise<boolean> {
