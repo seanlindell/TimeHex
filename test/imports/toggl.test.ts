@@ -137,6 +137,21 @@ describe("Toggl parser/normalizer", () => {
         expect(normalizeToggl(long, "utc", options).errors[0]).toContain('255-character');
         expect(() => parseCsv('x'.repeat(16 * 1024 * 1024 + 1))).toThrow('16 MiB');
     });
+    it("preserves receipt fingerprints and date errors when reusing dates across rows", () => {
+        const source = [
+            "User,Email,Client,Project,Task,Description,Billable,Start date,Start time,End date,End time,Duration,Tags,Amount ()",
+            'Perf User,perf@timehex.test,,Deep Work,,Imported task #0,No,2015-01-05,08:00:00,2015-01-05,08:20:00,00:20:00,"focus, client",',
+            "Perf User,,,,,Overnight,No,2015-01-05,23:00,2015-01-06,01:00,,,",
+            "Perf User,,,,,Bad date,No,2015-01-06,08:00,2015-02-30,10:00,,,",
+            "Perf User,,,,,Bad again,No,2015-02-30,08:00,2015-01-06,10:00,,,",
+            "Perf User,,,,,Valid again,No,2015-01-06,08:00,2015-01-06,10:00,,,",
+        ].join("\n");
+        const result = normalizeToggl(source, "America/New_York", options);
+        expect(result.entries.map(entry => entry.Row)).toEqual([2, 3, 6]);
+        expect(result.errorCount).toBe(2);
+        expect(result.entries[0]!.Fingerprint).toBe("923575790c6fe6c66124ad01f98de82a49b1c708473e81a6a29775b9ac83257a");
+        expect(result.entries[1]!.EndTime - result.entries[1]!.StartTime).toBe(7200);
+    });
     it("yields to the event loop while normalizing a large file, with the same result", async () => {
         const source = 'Description,Start date,Start time,End date,End time\n' + Array.from({ length: 3000 }, (_, i) => `${i},2024-01-01,09:00,2024-01-01,10:00`).join('\n');
         // A check scheduled before it starts runs before it finishes.
