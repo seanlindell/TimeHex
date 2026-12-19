@@ -24,6 +24,10 @@ export interface IDayRecordRepository {
     lockUserCache(userId: number): Promise<void>;
     invalidateCache(userId: number, dates?: string[]): Promise<void>;
 
+    getDayRecordsByDates(userId: number, dates: string[]): Promise<DayRecord[]>;
+
+    getGoalInstancesForRecords(ids: number[]): Promise<(DayRecordGoalInstanceWithGoal & { day_record_id: number })[]>;
+
     getDayRecordByDate(userId: number, date: string): Promise<DayRecord | null>;
 
     createDayRecord(record: Omit<DayRecord, "id">): Promise<number>;

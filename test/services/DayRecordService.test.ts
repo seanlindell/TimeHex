@@ -248,7 +248,7 @@ describe("DayRecordService", () => {
 		// Under the other Entry Day Ownership settings the day the entry
 		// started owns all of it (start_time) or its first part (split_time).
 		it.each(["start_time", "split_time"] as const)("reports the day an overnight first entry started on under %s", async (entry_fill_type) => {
-			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue({ id: 1, user_id: 7, timezone_id: 1, entry_fill_type, goal_percentage_calculation_type: "weight_per_goal" });
+			vi.mocked(settingsRepository.getSettingsByUserIdForUpdate).mockResolvedValue({ id: 1, user_id: 7, timezone_id: 1, entry_fill_type, goal_percentage_calculation_type: "weight_per_goal" });
 			// 23:00 on the 9th to 00:30 on the 10th.
 			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue({
 				start: day("2026-06-09").plus({ hours: 23 }).toSeconds(),
@@ -303,9 +303,13 @@ describe("DayRecordService", () => {
 	});
 
 	describe("getDayRecordsForRange", () => {
+		function mockCachedDates() {
+			vi.mocked(dayRecordRepository.getDayRecordsByDates).mockImplementation(async (_, dates) =>
+				dates.map((date, id) => dayRecord({ date, id })));
+		}
+
 		it("returns one record per day, inclusive of both ends", async () => {
-			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
-			vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([]);
+			mockCachedDates();
 
 			const results = await service.getDayRecordsForRange(7, "2026-06-08", "2026-06-12");
 
@@ -314,8 +318,7 @@ describe("DayRecordService", () => {
 
 		it("blanks the days before the first entry and reports the rest", async () => {
 			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(day("2026-06-10").plus({ hours: 9 }).toSeconds()));
-			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
-			vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([]);
+			mockCachedDates();
 
 			const results = await service.getDayRecordsForRange(7, "2026-06-08", "2026-06-12");
 
@@ -329,20 +332,18 @@ describe("DayRecordService", () => {
 			expect(await service.getDayRecordsForRange(7, "2026-01-01", "2026-03-04")).toEqual([]); // 63 days
 			expect(await service.getDayRecordsForRange(7, "2026-06-12", "2026-06-08")).toEqual([]);
 
-			expect(dayRecordRepository.getDayRecordByDate).not.toHaveBeenCalled();
+			expect(dayRecordRepository.getDayRecordsByDates).not.toHaveBeenCalled();
 			expect(timezoneService.getTimeline).not.toHaveBeenCalled();
 		});
 
 		it("answers a range exactly as long as the cap", async () => {
-			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
-			vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([]);
+			mockCachedDates();
 
 			expect(await service.getDayRecordsForRange(7, "2026-01-01", "2026-03-03")).toHaveLength(MAX_RECORD_RANGE_DAYS);
 		});
 
 		it("looks the cutoff up once for the whole range rather than once per day", async () => {
-			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
-			vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([]);
+			mockCachedDates();
 
 			await service.getDayRecordsForRange(7, "2026-06-08", "2026-06-12");
 
@@ -352,8 +353,7 @@ describe("DayRecordService", () => {
 
 		describe("one record per calendar date (#250)", () => {
 			beforeEach(() => {
-				vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(dayRecord());
-				vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([]);
+				mockCachedDates();
 			});
 
             function zoneHistory(before: string, after: string, switchDate: string) {
@@ -372,8 +372,8 @@ describe("DayRecordService", () => {
 				return dates;
 			}
 
-			/** The dates the service read, in the order it read them — one read per day. */
-			const datesRead = () => vi.mocked(dayRecordRepository.getDayRecordByDate).mock.calls.map(([, date]) => date);
+			/** The dates the service read, in calendar order. */
+			const datesRead = () => vi.mocked(dayRecordRepository.getDayRecordsByDates).mock.calls.flatMap(([, dates]) => dates);
 
 			it("returns 26 records for 2026-10-21 through 2026-11-15 after a move east", async () => {
 				// The reported query, run the morning after. The range opens in
@@ -459,7 +459,7 @@ describe("DayRecordService historical range decisions", () => {
             { ChangedAt: Date.parse("2026-11-10T02:00Z") / 1000, Zone: "America/Los_Angeles" },
         ], "America/Los_Angeles"));
         vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(Date.parse("2026-11-08T12:00Z") / 1000));
-        vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
+        vi.mocked(dayRecordRepository.getDayRecordsByDates).mockResolvedValue([]);
         vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue({ totalPercentage: 50, goalStatuses: [] });
         const service = new DayRecordService({ dayCacheService: mockDayCacheService(), settingsRepository: mockSettingsRepository(), timezoneService, entryRepository, dayRecordRepository, percentageService });
         const records = await service.getDayRecordsForRange(7, "2026-11-08", "2026-11-10");
@@ -470,8 +470,8 @@ describe("DayRecordService historical range decisions", () => {
 
         // Once closed and cached, a goal added after NY midnight is still a Nov 9 update.
         vi.setSystemTime(new Date("2026-11-11T12:00Z"));
-        vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue({ id: 99, user_id: 7, date: "2026-11-09", cached_percentage: "50", last_updated: "2026-11-11" });
-        vi.mocked(dayRecordRepository.getDayRecordGoalInstancesWithGoal).mockResolvedValue([{
+        vi.mocked(dayRecordRepository.getDayRecordsByDates).mockResolvedValue([{ id: 99, user_id: 7, date: "2026-11-09", cached_percentage: "50", last_updated: "2026-11-11" }]);
+        vi.mocked(dayRecordRepository.getGoalInstancesForRecords).mockResolvedValue([{ day_record_id: 99,
             goal_id: 1, name: "G", code: "G", color: "#ffffff", weight: "1", min: 0, max: null, duration: 0,
             override_id: null, override_reason: null, period_start: Date.parse("2026-11-10T06:00Z") / 1000,
         }]);

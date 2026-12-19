@@ -23,6 +23,11 @@ export class DayRecordRepository implements IDayRecordRepository {
         ));
     }
 
+    async getDayRecordsByDates(userId: number, dates: string[]): Promise<DayRecord[]> {
+        return await getDb().select().from(dayRecords)
+            .where(and(eq(dayRecords.user_id, userId), inArray(dayRecords.date, dates)));
+    }
+
     async getDayRecordByDate(userId: number, date: string): Promise<DayRecord | null> {
         const result = await getDb()
             .select()
@@ -60,8 +65,14 @@ export class DayRecordRepository implements IDayRecordRepository {
     }
 
     async getDayRecordGoalInstancesWithGoal(dayRecordId: number): Promise<DayRecordGoalInstanceWithGoal[]> {
+        return await this.getGoalInstancesForRecords([dayRecordId]);
+    }
+
+    async getGoalInstancesForRecords(ids: number[]) {
+        if (ids.length === 0) return [];
         return await getDb()
             .select({
+                day_record_id: dayRecordGoalInstances.day_record_id,
                 goal_id: dayRecordGoalInstances.time_goal_id,
                 name: timeGoals.name,
                 code: timeGoals.code,
@@ -87,7 +98,8 @@ export class DayRecordRepository implements IDayRecordRepository {
             // Each goal row has exactly one period (creating/updating a goal makes a new
             // goal row + period), so this join is 1:1 and gives the added/updated day.
             .leftJoin(timeGoalPeriods, eq(timeGoalPeriods.time_goal_id, dayRecordGoalInstances.time_goal_id))
-            .where(eq(dayRecordGoalInstances.day_record_id, dayRecordId));
+            .where(inArray(dayRecordGoalInstances.day_record_id, ids))
+            .orderBy(dayRecordGoalInstances.id);
     }
 
     async createDayRecordGoalInstances(instances: Omit<DayRecordGoalInstance, "id">[]): Promise<boolean> {
