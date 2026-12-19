@@ -6,7 +6,7 @@ defineRouteMeta({
 			"Entries",
 		],
 		summary: "Get today's completed entries",
-		description: "Bounded to the current day in your timezone setting — entries dated in the future are not included. Which entries belong to today comes from your Entry Day Ownership setting: `end_time` and `start_time` match on that end, while `split_time` returns anything overlapping today. `StartTime`/`EndTime` are always the stored times; `OwnedStartTime`/`OwnedEndTime` are the part today counts, clamped to the day under `split_time`. Does not include the running flow.",
+		description: "Bounded to the current reporting day following your timezone history — entries dated in the future are not included. Which entries belong to today comes from your Entry Day Ownership setting: `end_time` and `start_time` match on that end, while `split_time` returns anything overlapping today. `StartTime`/`EndTime` are always the stored times; `OwnedStartTime`/`OwnedEndTime` are the part today counts, clamped to the day under `split_time`. Does not include the running flow.",
 		responses: {
 			200: {
 				description: "OK",

@@ -5,7 +5,7 @@ defineRouteMeta({
 		tags: [
 			"Composite",
 		],
-		summary: "Get today's per-goal statuses (in the user's timezone)",
+		summary: "Get today's per-goal statuses (following your timezone history)",
 		description: "The running timer counts as the entry it becomes if stopped now, filed by your Entry Day Ownership setting like any entry (all of it under `end_time`, none of it under `start_time` when it started yesterday, today's part under `split_time`), so stopping it does not change the number.",
 		responses: {
 			200: {

@@ -53,6 +53,13 @@
 		<h1 class="text-2xl">Entry not found</h1>
 		<UButton to="/entryquery" variant="subtle" color="neutral">Back to entry query</UButton>
 	</div>
+	<div v-else-if="loadState === 'skipped'" class="m-4 space-y-4">
+		<h1 class="text-2xl">Create Entry</h1>
+		<div role="alert" class="text-error">
+			That date was skipped when your time zone changed, so no entry can be logged on it.
+		</div>
+		<UButton size="xl" color="neutral" variant="subtle" class="cursor-pointer" @click="leave">Back</UButton>
+	</div>
 	<div v-else-if="loadState === 'error'" class="m-4 space-y-4">
 		<h1 class="text-2xl">{{ isExistingEntry ? 'Edit Entry' : 'Create Entry' }}</h1>
 		<div role="alert" class="text-error">
@@ -76,7 +83,7 @@ import type { Bucket } from "~~/shared/types/service/Bucket";
 import { MAX_ENTRY_END_AHEAD_SECONDS, editableDuration, entryIntervalProblem } from "~~/shared/utils/entryBounds";
 import { sameIdSet } from "~~/shared/utils/sameIdSet";
 
-const loadState = ref<"loading" | "ready" | "missing" | "error">("loading");
+const loadState = ref<"loading" | "ready" | "missing" | "skipped" | "error">("loading");
 const submitting = ref(false);
 // From a Save or Delete until the form has left, or the write has failed. A
 // Cancel in between would leave first, and the write's own leave would then
@@ -266,6 +273,7 @@ async function load() {
 
 		if (!isExistingEntry.value) {
 			const range = await rangeForNewEntry();
+			if (range == null) return "skipped";
 			formState.startTime = range.startTime;
 			formState.endTime = range.endTime;
 			return "ready";
@@ -302,7 +310,7 @@ onMounted(load);
  * lands on that day, after the day's last entry and clear of a running timer
  * (see `newEntryRange`); otherwise it is the hour up to now.
  */
-async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number }> {
+async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number } | null> {
 	const now = Math.floor(Date.now() / 1000);
 	if (requestedDate.value == null) {
 		return { startTime: now - 3600, endTime: now };
@@ -317,14 +325,17 @@ async function rangeForNewEntry(): Promise<{ startTime: number; endTime: number 
 	// The day's bounds come from the server's timezone history, so historical
 	// days, DST transitions and skipped midnights match the day views and reports.
 	const bounds = await $fetch<DayBoundsView>("/api/user/day-bounds", { query: { date: requestedDate.value.iso } });
+	if (!(bounds.DayStart < bounds.NextDayStart)) return null;
 
 	// The day's list leaves out the running timer, which holds time of its own.
 	// The timer is read first: one stopped on another device in between is then
 	// either still the limit or, banked, already in the list, never neither.
 	const flow = await $fetch<CurrentFlowView>("/api/flow/current");
-	// Every entry touching the day, not just those ending in it as the day's
-	// page lists them: one running on past midnight still covers its time here.
-	const entries = await $fetch<EntryView[]>("/api/entry/summary", { query: { date: requestedDate.value.iso, overlapping: "true" } });
+	// Query the exact interval from `day-bounds` so both share one boundary
+	// even if the timezone changes in between, and to avoid a second history read.
+	const entries = await $fetch<EntryView[]>("/api/entry/summary", {
+		query: { startTime: bounds.DayStart, endTime: bounds.NextDayStart, overlapping: "true" },
+	});
 
 	return newEntryRange({
 		dayStart: bounds.DayStart,

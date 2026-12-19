@@ -215,11 +215,18 @@ test.describe("adding an entry from a day", () => {
 		}
 	});
 
-	test("asks the server for the day's bounds and retries if that fails", async ({ page, nav }) => {
-		const { date } = pastDay(15);
+	test("asks the server for the day's bounds, uses them for the form and summary query, and retries if that fails", async ({ page, nav, api }) => {
+		const { date, at, nextDayAt } = pastDay(15);
+		const bucket = await api.createBucket();
+		const added = `Server bounds ${uniqueSuffix()}`;
 		let failing = true;
+		// Distinctive 11:15 AM morning so the test proves the form uses the
+		// server's bounds rather than computing 9:00 AM locally.
+		const stubBounds = { DayStart: at(0), NextDayStart: nextDayAt(0), Morning: at(11, 15) };
 		await page.route("**/api/user/day-bounds**", (route) =>
-			failing ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : route.continue(),
+			failing
+				? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
+				: route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(stubBounds) }),
 		);
 		try {
 			await nav.open(`/entry?date=${date}`);
@@ -231,10 +238,45 @@ test.describe("adding an entry from a day", () => {
 				(request) => request.url().includes(`/api/user/day-bounds?date=${date}`),
 				{ timeout: 5_000 },
 			);
+			const summaryRequest = page.waitForRequest(
+				(request) => request.url().includes(`/api/entry/summary`)
+					&& request.url().includes(`startTime=${stubBounds.DayStart}`)
+					&& request.url().includes(`endTime=${stubBounds.NextDayStart}`)
+					&& request.url().includes("overlapping=true"),
+				{ timeout: 5_000 },
+			);
 			await page.getByRole("button", { name: "Retry" }).click();
 			await boundsRequest;
+			await summaryRequest;
 			await expect(page.getByText("Duration: 1 h", { exact: true })).toBeVisible();
-			await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+
+			await page.getByRole("combobox", { name: "Bucket" }).click();
+			await page.getByRole("option", { name: bucket.Name }).click();
+			await page.getByLabel("Description").fill(added);
+			const createRequest = page.waitForRequest((request) => request.url().endsWith("/api/entry/create"));
+			await page.getByRole("button", { name: "Save" }).click();
+			const payload = (await createRequest).postDataJSON() as { startTime: number; endTime: number };
+			expect(payload.startTime).toBe(stubBounds.Morning);
+			expect(payload.endTime).toBe(stubBounds.Morning + 3600);
+		} finally {
+			await page.unroute("**/api/user/day-bounds**");
+		}
+	});
+
+	test("refuses to open a zero-length form for a skipped date", async ({ page, nav }) => {
+		const { date, at } = pastDay(16);
+		const instant = at(0);
+		await page.route("**/api/user/day-bounds**", (route) =>
+			route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify({ DayStart: instant, NextDayStart: instant, Morning: instant }),
+			}),
+		);
+		try {
+			await nav.open(`/entry?date=${date}`);
+			await expect(page.getByRole("alert").filter({ hasText: "That date was skipped" })).toBeVisible();
+			await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
 		} finally {
 			await page.unroute("**/api/user/day-bounds**");
 		}

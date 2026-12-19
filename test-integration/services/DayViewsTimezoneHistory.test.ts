@@ -197,6 +197,79 @@ describe("day views and today's views follow timezone history (#270)", () => {
 		expect(composite.entries.map((entry) => entry.description)).toEqual(["Early NY morning"]);
 	});
 
+	it("keeps all server today views on the open reporting date after a westward date-line crossing", async () => {
+		// Account starts in Asia/Tokyo (UTC+9), then switches to America/Los_Angeles (UTC-7 PDT) at 2026-03-10T16:00:00Z.
+		// At 16:00Z, Tokyo is already 2026-03-11 01:00 JST (so March 11 opened at 2026-03-10T15:00:00Z),
+		// while Los Angeles is 2026-03-10 09:00 PDT. Under first-crossing, March 11 stays open for 40h
+		// until 2026-03-12 00:00 PDT (2026-03-12T07:00:00Z).
+		// Now is 2026-03-10T18:00:00Z (2026-03-10 11:00 PDT in LA, reporting date 2026-03-11).
+		vi.useFakeTimers({ toFake: ["Date"], now: sec("2026-03-10T18:00:00Z") * 1000 });
+
+		const user = await createUser({ timezone: "America/Los_Angeles", percentageCalculationType: "weight_per_minute" });
+		await getDb().insert(userTimezoneHistory).values([
+			{ user_id: user.id, timezone_id: await timezoneIdFor("Asia/Tokyo"), changed_at: 0, changed_by: "signup" },
+			{ user_id: user.id, timezone_id: user.timezoneId, changed_at: sec("2026-03-10T16:00:00Z"), changed_by: "travel" },
+		]);
+
+		const bucketId = await createBucket(user.id);
+		await createGoal(user.id, {
+			bucketIds: [bucketId],
+			ranges: [{ minimum: 4 * HOUR, maximum: null }],
+			periodStart: sec("2026-03-01T00:00:00Z"),
+		});
+		// Entry logged on March 10 in Tokyo before March 10 closed (2026-03-10 12:00–13:00 JST = 03:00Z–04:00Z).
+		await createEntry(user.id, {
+			bucketId,
+			startTime: sec("2026-03-10T03:00:00Z"),
+			endTime: sec("2026-03-10T04:00:00Z"),
+			description: "Tokyo March 10",
+		});
+		// Entry logged after landing in LA (2026-03-10T16:30Z–17:30Z): filed under open reporting date 2026-03-11.
+		await createEntry(user.id, {
+			bucketId,
+			startTime: sec("2026-03-10T16:30:00Z"),
+			endTime: sec("2026-03-10T17:30:00Z"),
+			description: "LA post-landing",
+		});
+		// Running timer since 17:30Z (30 min elapsed): counts on 2026-03-11.
+		await createFlow(user.id, { bucketId, startTime: sec("2026-03-10T17:30:00Z") });
+
+		const records = await dayRecordService.getDayRecordsForRange(user.id, "2026-03-10", "2026-03-11");
+		const mar11Composite = await compositeService.getDayComposite(user.id, "2026-03-11");
+		const todayPct = await percentageService.getTodayPercentage(user.id);
+		const todayGoals = await percentageService.getTodayGoalStatuses(user.id);
+		const series = await percentageService.getTodayGoalCompletionSeries(user.id);
+		const recent = await percentageService.getRecentDayPercentages(user.id);
+		const goalProgress = await goalService.getProgress(user.id);
+		const todayEntries = await entryService.getTodayEntries(user.id);
+		const summaryEntries = await entryService.getSummaryEntries(user.id, {});
+		const whatNext = await suggestionService.getWhatNext(user.id, 30);
+
+		const expectedDuration = 5400; // 1h stored + 30m running timer
+		const expectedPct = (expectedDuration / (4 * HOUR)) * 100; // 37.5%
+
+		// March 10 (closed in Tokyo) has 1h (25%); March 11 (open 40h day) has 1.5h (37.5%).
+		expect(records[0]!.goalStatuses[0]!.duration).toBe(HOUR);
+		expect(records[1]!.goalStatuses[0]!.duration).toBe(expectedDuration);
+		expect(mar11Composite.goalStatuses[0]!.duration).toBe(expectedDuration);
+		expect(todayGoals[0]!.duration).toBe(expectedDuration);
+		expect(goalProgress[0]!.Duration).toBe(expectedDuration);
+		expect(whatNext.Goals[0]!.Duration).toBe(expectedDuration);
+
+		expect(mar11Composite.dayPercentage).toBeCloseTo(expectedPct, 6);
+		expect(todayPct).toBeCloseTo(expectedPct, 6);
+		expect(series.at(-1)!.Completion).toBeCloseTo(expectedPct, 2);
+		expect(whatNext.CurrentPercentage).toBeCloseTo(expectedPct, 2);
+
+		// Watch 7-day list ends on reporting date 03/11 (38%) with closed 03/10 before it (25%).
+		expect(recent.at(-2)).toMatchObject({ date: "03/10", percentage: "25%" });
+		expect(recent.at(-1)).toMatchObject({ date: "03/11", percentage: "38%" });
+
+		expect(todayEntries.map((entry) => entry.Description)).toEqual(["LA post-landing"]);
+		expect(summaryEntries.map((entry) => entry.Description)).toEqual(["LA post-landing"]);
+		expect(mar11Composite.entries.map((entry) => entry.description)).toEqual(["LA post-landing"]);
+	});
+
 	it("handles DST spring-forward (23h) and fall-back (25h) consistently across all day views", async () => {
 		const user = await createUser({ timezone: "America/New_York", percentageCalculationType: "weight_per_minute" });
 		const bucketId = await createBucket(user.id);
