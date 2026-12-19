@@ -5,11 +5,14 @@ import type { DataExportFile } from "~/utils/server/services/interfaces/IDataExp
 // A build holds a snapshot and then materializes the full account in
 // memory. JSON and CSV share the same process budget.
 let activeBuilds = 0;
-export const MAX_EXPORT_BUILDS = 2;
-const EXPORT_RETRY_SECONDS = 30;
+// Allow both formats together without one account taking every slot.
+const buildsByAccount = new Map<number, number>();
+const MAX_ACCOUNT_BUILDS = 2;
+export const MAX_EXPORT_BUILDS = 3;
+export const EXPORT_RETRY_SECONDS = 30;
 
-function checkExportCapacity(event: H3Event) {
-	if (activeBuilds >= MAX_EXPORT_BUILDS) {
+function checkExportCapacity(event: H3Event, userId: number) {
+	if (activeBuilds >= MAX_EXPORT_BUILDS || (buildsByAccount.get(userId) ?? 0) >= MAX_ACCOUNT_BUILDS) {
 		setResponseHeader(event, "Retry-After", EXPORT_RETRY_SECONDS);
 		throw createError({
 			statusCode: 503,
@@ -31,7 +34,7 @@ export async function sendDataExport(
 	build: (userId: number) => Promise<DataExportFile>,
 ): Promise<string | Uint8Array> {
 	// Avoid charging a request when the process is already full.
-	checkExportCapacity(event);
+	checkExportCapacity(event, user.id);
 	const rateLimitService = resolve(event, "rateLimitService");
 	const limit = await rateLimitService.consume("dataExport", String(user.id), getClientIp(event));
 	if (!limit.Allowed) {
@@ -45,7 +48,8 @@ export async function sendDataExport(
 
 	// Other builds can start during the hourly check. Take a slot only
 	// after it succeeds, with no await between checking and incrementing.
-	checkExportCapacity(event);
+	checkExportCapacity(event, user.id);
+	buildsByAccount.set(user.id, (buildsByAccount.get(user.id) ?? 0) + 1);
 	activeBuilds++;
 	try {
 		const file = await build(user.id);
@@ -61,5 +65,8 @@ export async function sendDataExport(
 	} finally {
 		// Disconnecting does not stop a snapshot or compression in progress.
 		activeBuilds--;
+		const remaining = buildsByAccount.get(user.id)! - 1;
+		if (remaining) buildsByAccount.set(user.id, remaining);
+		else buildsByAccount.delete(user.id);
 	}
 }

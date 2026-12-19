@@ -189,7 +189,7 @@
 			<UButton to="/import-toggl" icon="i-lucide-upload">Import from Toggl</UButton>
 			<div class="text-3xl">Export Your Data</div>
 			<div class="text-sm max-w-lg">
-				Download everything in your account — every entry since you started, your buckets (deleted ones included), tags, goals, settings and dashboard layout. JSON is one file for programs and backups; CSV is a ZIP of spreadsheet-ready tables. The same exports are available through the
+				Download everything in your account — every entry since you started, your buckets (deleted ones included), tags, goals, settings and dashboard layout. JSON is one file for programs and backups; CSV is a ZIP of spreadsheet-ready tables. If a download doesn’t start, wait 30 seconds and try again. The same exports are available through the
 				<ULink href="/apidocumentation#export" class="underline">API</ULink>.
 			</div>
 			<!-- Plain links rather than fetches: the browser streams the file

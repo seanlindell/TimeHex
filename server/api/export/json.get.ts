@@ -29,7 +29,7 @@ defineRouteMeta({
 			components: {
 				responses: {
 					ExportBusy: {
-						description: "This process is at its export build limit (`data.code` is `export_busy`). Retry after the number of seconds in Retry-After. If capacity fills during the hourly limit check, this attempt counts toward that limit.",
+						description: "The account or process is at its export build limit (`data.code` is `export_busy`). Retry after the number of seconds in Retry-After. If capacity fills during the hourly limit check, this attempt counts toward that limit.",
 					},
 					ExportRateLimited: {
 						description: "More than 20 exports (JSON and CSV together) in the past hour. `Retry-After` gives the seconds to wait.",
