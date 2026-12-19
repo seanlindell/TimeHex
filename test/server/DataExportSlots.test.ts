@@ -19,7 +19,7 @@ function event() {
 const file = { Body: "{}", FileName: "export.json", ContentType: "application/json" };
 const user = (id: number) => ({ id }) as Parameters<typeof sendDataExport>[1];
 
-it("admits at most two concurrent builds across formats, one per account", async () => {
+it("admits at most two concurrent builds across accounts", async () => {
 	let finish!: () => void;
 	const held = new Promise<void>((done) => { finish = done; });
 	const build = vi.fn(async () => {
@@ -36,13 +36,13 @@ it("admits at most two concurrent builds across formats, one per account", async
 	expect(settled.filter(result => result.status === "fulfilled")).toHaveLength(2);
 	for (const [index, result] of settled.entries()) {
 		if (result.status === "rejected") {
-			expect(result.reason).toMatchObject({ statusCode: 503 });
+			expect(result.reason).toMatchObject({ statusCode: 503, data: { code: "export_busy", retryAfterSeconds: 30 } });
 			expect(events[index]!.node.res.getHeader("Retry-After")).toBe(30);
 		}
 	}
 });
 
-it("holds the account slot through a disconnect and releases it on failure", async () => {
+it("holds the build slot through a disconnect and releases it on failure", async () => {
 	const request = event();
 	let finish!: () => void;
 	const held = new Promise<void>((done) => { finish = done; });
@@ -52,15 +52,19 @@ it("holds the account slot through a disconnect and releases it on failure", asy
 	});
 	await Promise.resolve();
 	request.node.res.emit("close");
+	const second = sendDataExport(event(), user(2), async () => {
+		await held;
+		return file;
+	});
 	const other = event();
 	const consume = vi.fn();
 	other.context.container = { resolve: () => ({ consume }) };
 	try {
-		await expect(sendDataExport(other, user(1), async () => file)).rejects.toMatchObject({ statusCode: 503 });
+		await expect(sendDataExport(other, user(1), async () => file)).rejects.toMatchObject({ statusCode: 503, data: { code: "export_busy", retryAfterSeconds: 30 } });
 		expect(consume).not.toHaveBeenCalled();
-		expect(await sendDataExport(event(), user(2), async () => file)).toBe(file.Body);
 	} finally {
 		finish();
+		await second;
 		await expect(running).rejects.toThrow("compression failed");
 	}
 	expect(await sendDataExport(event(), user(1), async () => file)).toBe(file.Body);
@@ -74,4 +78,13 @@ it("releases the slot after an hourly refusal and preserves the rate limit respo
 	expect(request.node.res.getHeader("Retry-After")).toBe(75);
 	expect(build).not.toHaveBeenCalled();
 	expect(await sendDataExport(event(), user(1), build)).toBe(file.Body);
+});
+
+it("allows one account to download JSON and CSV together", async () => {
+	const zip = { Body: new Uint8Array([80, 75]), FileName: "export.zip", ContentType: "application/zip" };
+	const downloads = await Promise.all([
+		sendDataExport(event(), user(1), async () => file),
+		sendDataExport(event(), user(1), async () => zip),
+	]);
+	expect(downloads).toEqual([file.Body, zip.Body]);
 });

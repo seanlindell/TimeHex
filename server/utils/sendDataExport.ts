@@ -4,7 +4,7 @@ import type { DataExportFile } from "~/utils/server/services/interfaces/IDataExp
 
 // A build holds a snapshot and then materializes the full account in
 // memory. JSON and CSV share the same process budget.
-const accountsExporting = new Set<number>();
+let activeBuilds = 0;
 const MAX_EXPORT_BUILDS = 2;
 
 /**
@@ -19,12 +19,16 @@ export async function sendDataExport(
 	build: (userId: number) => Promise<DataExportFile>,
 ): Promise<string | Uint8Array> {
 	// Check before charging the hourly budget so a busy response is retryable.
-	if (accountsExporting.has(user.id) || accountsExporting.size >= MAX_EXPORT_BUILDS) {
+	if (activeBuilds >= MAX_EXPORT_BUILDS) {
 		setResponseHeader(event, "Retry-After", 30);
-		throw createError({ statusCode: 503, statusMessage: "Export busy. Try again shortly." });
+		throw createError({
+			statusCode: 503,
+			statusMessage: "Export busy. Try again shortly.",
+			data: { code: "export_busy", retryAfterSeconds: 30 },
+		});
 	}
 
-	accountsExporting.add(user.id);
+	activeBuilds++;
 	try {
 		const rateLimitService = resolve(event, "rateLimitService");
 		const limit = await rateLimitService.consume("dataExport", String(user.id), getClientIp(event));
@@ -49,6 +53,6 @@ export async function sendDataExport(
 		return file.Body;
 	} finally {
 		// Disconnecting does not stop a snapshot or compression in progress.
-		accountsExporting.delete(user.id);
+		activeBuilds--;
 	}
 }

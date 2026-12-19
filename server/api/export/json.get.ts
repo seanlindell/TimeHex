@@ -29,7 +29,7 @@ defineRouteMeta({
 			components: {
 				responses: {
 					ExportBusy: {
-						description: "An export for this account is already being prepared, or both server export slots are busy. Retry after the number of seconds in Retry-After. This does not use an hourly export.",
+						description: "Both server export slots are busy (`data.code` is `export_busy`). Retry after the number of seconds in Retry-After. This does not use an hourly export.",
 					},
 					ExportRateLimited: {
 						description: "More than 20 exports (JSON and CSV together) in the past hour. `Retry-After` gives the seconds to wait.",
