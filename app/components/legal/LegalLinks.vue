@@ -14,6 +14,6 @@
 </template>
 
 <script lang="ts" setup>
-// The footer links to the public legal pages. The landing and pricing pages
-// (#123) are meant to reuse it, so the routes stay in one list (`legalPages`).
+// The footer links to the public legal pages. PublicFooter shows it
+// on every public page, so the routes stay in one list (`legalPages`).
 </script>

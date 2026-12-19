@@ -87,6 +87,10 @@ test.describe("nuxt dev", () => {
 	test.describe("signed out", () => {
 		test.use({ storageState: { cookies: [], origins: [] } });
 
+		test("the landing and pricing pages hydrate without a mismatch @mobile", async ({ page }) => {
+			for (const path of ["/", "/pricing"]) await expectHydrated(page, path);
+		});
+
 		test("the login and signup pages hydrate", async ({ page }) => {
 			await expectHydrated(page, "/login");
 			await page.getByRole("link", { name: /Sign Up/ }).click();

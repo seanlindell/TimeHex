@@ -107,6 +107,17 @@ test.describe("signed out", () => {
 		await expectNoViolations(page, "/apidocumentation");
 	});
 
+	test("the landing and pricing pages scan clean in light and dark mode @mobile", async ({ page, nav }) => {
+		for (const path of ["/", "/pricing"]) {
+			await page.emulateMedia({ colorScheme: "light" });
+			await nav.open(path);
+			await expectNoViolations(page, path);
+			await page.emulateMedia({ colorScheme: "dark" });
+			await expect(page.locator("html")).toHaveClass(/dark/);
+			await expectNoViolations(page, `${path} in dark mode`);
+		}
+	});
+
 	test("the legal pages scan clean in light and dark mode @mobile", async ({ page, nav }) => {
 		for (const path of ["/terms", "/privacy", "/refund", "/contact"]) {
 			await nav.open(path);

@@ -50,6 +50,7 @@ describe("resolveCacheDirective (SEC2-6)", () => {
 
 	it("varies anonymous public pages by Cookie and keeps static/public docs cacheable", () => {
 		expect(resolveCacheDirective("/", false)).toBe("vary-cookie");
+		expect(resolveCacheDirective("/pricing", false)).toBe("vary-cookie");
 		expect(resolveCacheDirective("/terms", false)).toBe("vary-cookie");
 		expect(resolveCacheDirective("/apidocumentation", false)).toBe("vary-cookie");
 		expect(resolveCacheDirective("/openapi.json", false)).toBe("none");

@@ -48,6 +48,7 @@ const TOKEN_PAGE_PATHS = new Set([
  */
 const ANONYMOUS_PUBLIC_PAGES = new Set([
 	"/",
+	"/pricing",
 	"/terms",
 	"/privacy",
 	"/refund",
