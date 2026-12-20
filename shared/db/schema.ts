@@ -91,6 +91,16 @@ export const users = pgTable("users", {
 	// a different subscription takes the account over only when that one was
 	// created later, so an old subscription's events cannot unseat the new one.
 	billing_subscription_created_at: bigint({ mode: "number" }),
+	// Written by the checkout (#133), not by the webhook. The provider's
+	// customer for this account's verified address, claimed when the owner
+	// first opened a checkout. The portal opens for this customer only:
+	// `billing_customer_id` is whatever customer the payment ended up under.
+	billing_checkout_customer_id: varchar({ length: 255 }),
+	// The last checkout transaction opened for the account. It can still be
+	// paid until it is paid or canceled, and a paid one may not have reached
+	// the webhook yet, so the next checkout and the account's deletion ask the
+	// provider about it.
+	billing_checkout_transaction_id: varchar({ length: 255 }),
 	// Epoch ms a cancellation the provider has accepted takes effect, or null
 	// when none is scheduled. The status stays live until then, but no
 	// further charge is due, which is what the account-deletion guard asks.
@@ -130,6 +140,8 @@ export const users = pgTable("users", {
 	// The webhook looks an account up by the subscription it names, and a
 	// subscription belongs to one account only.
 	uniqueIndex("users_billing_subscription_id_idx").on(table.billing_subscription_id),
+	// One account per claimed customer, or two accounts would share a portal.
+	uniqueIndex("users_billing_checkout_customer_id_idx").on(table.billing_checkout_customer_id),
 	// A comp is granted with a reason and may have an end; neither exists
 	// without the grant, and an end before the grant would be a comp that
 	// never applied.

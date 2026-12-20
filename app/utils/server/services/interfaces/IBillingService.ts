@@ -1,4 +1,5 @@
 import type { SubscriptionView } from "~~/shared/types/view/SubscriptionView";
+import type { BillingConfigView } from "~~/shared/types/view/BillingConfigView";
 
 /**
  * What handling one webhook delivery came to.
@@ -41,6 +42,63 @@ export type ComplimentaryGrantOutcome =
 /** What removing a complimentary plan came to. */
 export type ComplimentaryRevokeOutcome = "revoked" | "not_complimentary" | "not_found";
 
+/**
+ * Why a checkout was not opened.
+ *
+ * - `not_configured`: this instance sells nothing.
+ * - `complimentary`: a comp that never ends already covers the account.
+ * - `email_unverified`: the owner has not proved the address the provider
+ *   would file the payment under.
+ * - `already_subscribed`: the stored state or the provider has a
+ *   subscription that is not canceled, so a second one would overlap it.
+ * - `payment_processing`: a checkout was just paid and the provider has not
+ *   finished with it.
+ * - `customer_taken`: another account claimed the provider's customer for
+ *   this address, before changing its own.
+ * - `provider_unavailable`: the provider did not give a usable answer.
+ */
+export type CheckoutRefusal =
+    | "not_configured"
+    | "not_found"
+    | "complimentary"
+    | "email_unverified"
+    | "already_subscribed"
+    | "payment_processing"
+    | "customer_taken"
+    | "provider_unavailable";
+
+/** What asking for a checkout came to. */
+export type CheckoutOutcome =
+    | { Status: "open"; TransactionId: string }
+    | { Status: "refused"; Reason: CheckoutRefusal };
+
+/** What asking for the customer portal came to. */
+export type PortalOutcome =
+    | { Status: "open"; Url: string }
+    | { Status: "refused"; Reason: "not_configured" | "no_customer" | "provider_unavailable" };
+
+/**
+ * The stored billing state a deletion was cleared against. Opaque to
+ * callers: hand it back to `isClearanceCurrent`.
+ */
+export type BillingSnapshot = {
+    CustomerId: string | null;
+    SubscriptionId: string | null;
+    CheckoutCustomerId: string | null;
+    CheckoutTransactionId: string | null;
+    UpdatedAt: number | null;
+};
+
+/**
+ * Whether an account can be deleted without leaving anybody charged.
+ * `unconfirmed` means the provider may still charge and could not be asked,
+ * or has a payment in progress.
+ */
+export type DeletionClearance =
+    | { Status: "clear"; Snapshot: BillingSnapshot | null }
+    | { Status: "still_billing" }
+    | { Status: "unconfirmed" };
+
 /** The longest reason a comp can carry (`users.complimentary_reason`). */
 export const COMPLIMENTARY_REASON_MAX_LENGTH = 255;
 
@@ -52,6 +110,37 @@ export const COMPLIMENTARY_REASON_MAX_LENGTH = 255;
 export interface IBillingService {
     /** Whether this instance has the provider's credentials. */
     isConfigured(): boolean;
+
+    /** What billing offers here, for the pages to show. */
+    getConfig(): BillingConfigView;
+
+    /**
+     * The transaction to open a checkout for, creating the provider's
+     * customer and the transaction as needed. Asks the provider first, so
+     * neither a subscription no webhook has reported yet nor a second browser
+     * tab leads to a second subscription: an account has one payable
+     * transaction at a time, and asking again returns the same one.
+     */
+    openCheckout(userId: number): Promise<CheckoutOutcome>;
+
+    /** A fresh link to the provider's portal for the account's customer. */
+    openPortal(userId: number): Promise<PortalOutcome>;
+
+    /**
+     * Ask the provider whether deleting the account would leave a
+     * subscription charging, and cancel a checkout that could still be paid.
+     * An account that never opened a checkout and has no subscription is
+     * cleared without asking. Without the provider's API credentials the
+     * stored state decides, as `isStillBilling` does.
+     */
+    clearForDeletion(userId: number): Promise<DeletionClearance>;
+
+    /**
+     * Whether nothing about the account's billing changed since the
+     * clearance. Locks the account's row, so call it inside the deleting
+     * transaction, right before the row goes.
+     */
+    isClearanceCurrent(userId: number, snapshot: BillingSnapshot | null): Promise<boolean>;
 
     /** The account's subscription, as the clients read it. */
     getSubscription(userId: number): Promise<SubscriptionView>;

@@ -1,6 +1,7 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import {
+	AccountBillingUnconfirmedError,
 	AccountStillSubscribedError,
 	InvalidAccountDeletionTokenError,
 } from "~/utils/server/services/interfaces/IUserService";
@@ -83,6 +84,13 @@ export default defineEventHandler(async (event) => {
 				false,
 				"Account still subscribed",
 				"Your subscription is still active. Cancel it first, then delete your account.",
+			);
+		}
+		if (error instanceof AccountBillingUnconfirmedError) {
+			return new ActionResult<string>(
+				false,
+				"Billing state unconfirmed",
+				"We couldn't confirm with Paddle, our payment provider, that you won't be charged again, so nothing was deleted. Please try again in a few minutes.",
 			);
 		}
 		if (error instanceof InvalidAccountDeletionTokenError) {

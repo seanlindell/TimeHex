@@ -47,6 +47,7 @@ To run TimeHex rather than develop it, skip both and see
    | Google OAuth | The "Sign in with Google" buttons are hidden. |
    | Apple (`APPLE_CLIENT_IDS`, `NUXT_OAUTH_APPLE_*`) | The "Sign in with Apple" buttons are hidden; `/api/auth/apple` rejects native identity tokens. |
    | `PADDLE_WEBHOOK_SECRET` | Billing is off: the Paddle webhook endpoint answers 404, every account reads as never subscribed, and every account is entitled to everything. Only the hosted instance needs it. |
+   | `PADDLE_API_KEY`, `PADDLE_CLIENT_TOKEN`, `PADDLE_PRICE_ID` | Nothing can be bought: the pricing page says subscriptions aren't open and the settings page offers no checkout. The API key by itself enables the customer portal and the check with Paddle before an account is deleted. All of them also need `PADDLE_WEBHOOK_SECRET`. |
 
    Accounts already linked to Google or Apple keep their unlink button even if the
    provider is later unconfigured.

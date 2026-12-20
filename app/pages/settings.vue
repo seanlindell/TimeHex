@@ -84,6 +84,7 @@
 				</div>
 			</UForm>
 		</div>
+		<BillingSettings class="m-4" />
 		<div class="m-4 space-y-4">
 			<div class="text-3xl">Theme</div>
 			<div class="flex gap-2 items-center">

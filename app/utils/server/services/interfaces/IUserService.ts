@@ -42,6 +42,19 @@ export class AccountStillSubscribedError extends Error {
 }
 
 /**
+ * Thrown by `deleteAccount` when the billing provider could not confirm that
+ * nothing will be charged once the account is gone: it did not answer, has a
+ * payment in progress, or the account's billing changed meanwhile. Nothing is
+ * deleted; trying again later is the remedy.
+ */
+export class AccountBillingUnconfirmedError extends Error {
+  constructor() {
+    super("The billing provider could not confirm the account is not billed.");
+    this.name = "AccountBillingUnconfirmedError";
+  }
+}
+
+/**
  * Thrown by `deleteAccount` when a confirmation code was required for an
  * OAuth-only account and the code is missing, invalidated (for example by an
  * overlapping email change), or expired once the deletion locks are held.
@@ -213,7 +226,8 @@ export interface IUserService {
   /**
    * Permanently deletes the user and every row they own, in one transaction.
    * Throws `AccountStillSubscribedError` while the billing provider still
-   * bills the account (see `IBillingService.getSubscription`), or
+   * bills the account, `AccountBillingUnconfirmedError` when that could not
+   * be established (see `IBillingService.clearForDeletion`), or
    * `InvalidAccountDeletionTokenError` when `options.deletionToken` is passed
    * and no longer valid once the transaction holds the account locks.
    * Removes the violation-log rows keyed on the account's id or email with

@@ -412,6 +412,44 @@ export class UserRepository implements IUserRepository {
         return false;
     }
 
+    async claimCheckoutCustomer(userId: number, customerId: string, email: string): Promise<boolean> {
+        try {
+            const result = await getDb()
+                .update(users)
+                .set({ billing_checkout_customer_id: customerId })
+                .where(
+                    and(
+                        eq(users.id, userId),
+                        or(isNull(users.billing_checkout_customer_id), eq(users.billing_checkout_customer_id, customerId)),
+                        ...stillVerifiedAs(email),
+                    ),
+                )
+                .returning({ id: users.id });
+
+            return result.length > 0;
+        } catch (error) {
+            if (isUniqueViolation(error)) return false;
+            throw error;
+        }
+    }
+
+    async replaceCheckoutTransaction(userId: number, previous: string | null, next: string): Promise<boolean> {
+        const result = await getDb()
+            .update(users)
+            .set({ billing_checkout_transaction_id: next })
+            .where(
+                and(
+                    eq(users.id, userId),
+                    previous === null
+                        ? isNull(users.billing_checkout_transaction_id)
+                        : eq(users.billing_checkout_transaction_id, previous),
+                ),
+            )
+            .returning({ id: users.id });
+
+        return result.length > 0;
+    }
+
     async setComplimentary(userId: number, grant: ComplimentaryGrant): Promise<boolean> {
         const updated = await getDb()
             .update(users)

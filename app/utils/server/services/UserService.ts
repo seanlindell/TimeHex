@@ -16,6 +16,7 @@ import type { IUserRepository } from "../repositories/interfaces/IUserRepository
 import { UserIdentityConflictError } from "../repositories/interfaces/IUserRepository";
 import {
     SignupsClosedError,
+    AccountBillingUnconfirmedError,
     AccountStillSubscribedError,
     InvalidAccountDeletionTokenError,
 } from "./interfaces/IUserService";
@@ -608,13 +609,14 @@ export class UserService implements IUserService {
     async deleteAccount(userId: number, options?: DeleteAccountOptions): Promise<boolean> {
         // Deleting the account does not tell the billing provider anything, so
         // a subscription it will charge again would go on billing a customer
-        // who no longer exists here. The customer cancels first. This reads
-        // what the webhooks have stored; a subscription whose first event has
-        // not landed yet is invisible to it, and confirming with the provider
-        // needs its API credentials, which arrive with the checkout (#133).
-        if (await this.billingService.isStillBilling(userId)) {
-            throw new AccountStillSubscribedError();
-        }
+        // who no longer exists here. The customer cancels first. The provider
+        // itself is asked, because what the webhooks stored can miss a payment
+        // made a moment ago or a second subscription (#133). When it can't
+        // answer, the deletion waits: trying again costs a few minutes, while
+        // a charge with no account behind it has nobody here to stop it.
+        const clearance = await this.billingService.clearForDeletion(userId);
+        if (clearance.Status === "still_billing") throw new AccountStillSubscribedError();
+        if (clearance.Status === "unconfirmed") throw new AccountBillingUnconfirmedError();
 
         // Every row the user owns must disappear together — one transaction,
         // deleting children before their parents to satisfy FK constraints.
@@ -677,6 +679,12 @@ export class UserService implements IUserService {
             const user = await this.userRepository.getUserById(userId);
             if (user != null) {
                 await this.rateLimitService.deleteAccountViolations(userId, user.email);
+            }
+            // A checkout opened, or a webhook applied, since the provider was
+            // asked. Last, because it locks the user row, which comes after
+            // every other per-account lock.
+            if (!(await this.billingService.isClearanceCurrent(userId, clearance.Snapshot))) {
+                throw new AccountBillingUnconfirmedError();
             }
             await this.userRepository.deleteUserById(userId);
             return user?.email ?? null;

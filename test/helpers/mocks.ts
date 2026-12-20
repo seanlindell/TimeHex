@@ -1,5 +1,6 @@
 import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
 import { vi } from "vitest";
+import type { IPaddleApiService } from "~~/app/utils/server/services/interfaces/IPaddleApiService";
 import type { IBillingService } from "~~/app/utils/server/services/interfaces/IBillingService";
 import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfaces/IApiKeyRepository";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
@@ -286,6 +287,8 @@ export function mockUserRepository(): IUserRepository {
 		deleteUserById: vi.fn(),
 		getUserByBillingSubscriptionId: vi.fn(),
 		applySubscriptionEvent: vi.fn(),
+		claimCheckoutCustomer: vi.fn().mockResolvedValue(true),
+		replaceCheckoutTransaction: vi.fn().mockResolvedValue(true),
 		setComplimentary: vi.fn(),
 		clearComplimentary: vi.fn(),
 		grantOpenEndedComplimentaryToAll: vi.fn(),
@@ -297,6 +300,18 @@ export function mockRateLimitService(): IRateLimitService {
 		consume: vi.fn().mockResolvedValue({ Allowed: true, RetryAfterSeconds: 0 }),
 		deleteAccountViolations: vi.fn().mockResolvedValue(undefined),
 		clearAccountLimits: vi.fn().mockResolvedValue(undefined),
+	};
+}
+
+export function mockPaddleApiService(): IPaddleApiService {
+	return {
+		listOpenSubscriptions: vi.fn().mockResolvedValue([]),
+		getSubscription: vi.fn().mockResolvedValue(null),
+		getTransaction: vi.fn().mockResolvedValue(null),
+		createTransaction: vi.fn(),
+		cancelTransaction: vi.fn().mockResolvedValue(undefined),
+		findOrCreateCustomer: vi.fn(),
+		createPortalSession: vi.fn(),
 	};
 }
 
@@ -312,6 +327,11 @@ export function mockBillingService(): IBillingService {
 			ComplimentaryUntil: null,
 			Entitled: true,
 		}),
+		getConfig: vi.fn(),
+		openCheckout: vi.fn(),
+		openPortal: vi.fn(),
+		clearForDeletion: vi.fn().mockResolvedValue({ Status: "clear", Snapshot: null }),
+		isClearanceCurrent: vi.fn().mockResolvedValue(true),
 		isStillBilling: vi.fn().mockResolvedValue(false),
 		isEntitled: vi.fn().mockResolvedValue(true),
 		grantComplimentary: vi.fn(),

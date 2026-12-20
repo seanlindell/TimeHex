@@ -85,6 +85,9 @@ const LIMITS: Record<
     // A Toggl import preview or commit parses up to 16 MiB of CSV; a commit
     // writes up to 100,000 entries in one transaction.
     dataImport: { keyPrefix: "import", keyType: "user", points: 60, duration: 60 * 60 },
+    // Opening a checkout or the customer portal (#133). Each one makes a few
+    // calls to Paddle, whose own limit is shared by the whole instance.
+    billingSession: { keyPrefix: "bill", keyType: "user", points: 30, duration: 60 * 60 },
     // The current password an email change re-enters. Per account, because
     // the caller is already authorized (possibly by a leaked API key) and
     // this is the one place it could guess the password.

@@ -24,11 +24,19 @@
 			</ul>
 			<p class="font-semibold">30-day money-back guarantee on every payment.</p>
 			<div class="space-y-4 border-t border-default pt-6">
-				<p>
+				<p v-if="billing.CheckoutOpen && loggedIn">Subscribe from your account settings. Payment is handled by Paddle.</p>
+				<p v-else-if="billing.CheckoutOpen">
+					Create an account, then subscribe from its settings. Creating an account doesn't ask for a card.
+				</p>
+				<p v-else>
 					<strong>Subscriptions aren't open yet.</strong> You can't buy the plan today, and creating an account
 					doesn't ask for a card.
 				</p>
-				<PublicSignupCta />
+				<PublicSignupCta>
+					<UButton v-if="billing.CheckoutOpen && loggedIn" to="/settings#subscription" size="xl" color="neutral" variant="outline">
+						Go to subscription settings
+					</UButton>
+				</PublicSignupCta>
 			</div>
 		</section>
 
@@ -80,11 +88,15 @@
 <script setup lang="ts">
 // Public, and open to a signed-in user too, so there is no guest middleware.
 // Paddle's domain review reads this page (#123): the payment answers restate
-// /terms and /refund and have to change with them. There is no checkout to link
-// to until #133, which replaces the "aren't open yet" note.
+// /terms and /refund and have to change with them. Whether subscriptions are
+// open depends on the instance (#133): only one with Paddle's checkout
+// configured says so.
 definePageMeta({
 	layout: "public",
 });
+
+const { billing } = useBillingConfig();
+const { loggedIn } = useUserSession();
 
 useSeoMeta({
 	title: "Pricing · TimeHex",

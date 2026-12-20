@@ -36,7 +36,8 @@
 				</li>
 				<li>
 					<strong>Subscription details:</strong> if you buy a paid plan, the status of your subscription, the date
-					it is paid through, and the customer and subscription identifiers Paddle assigns. Your card or other
+					it is paid through, and the customer, checkout and subscription identifiers Paddle assigns. The customer
+					and checkout identifiers are stored from the moment you open a checkout. Your card or other
 					payment details go to Paddle and never reach us.
 				</li>
 				<li>
@@ -72,7 +73,8 @@
 				The website sets one cookie of its own: an encrypted session cookie that keeps you signed in. When you sign
 				in with Google or Apple, a short-lived cookie holds the sign-in attempt for up to ten minutes. Your browser
 				also remembers your light or dark mode preference. Where the sign-up and sign-in forms show Cloudflare
-				Turnstile, Cloudflare may set cookies needed for its bot check. None of these are used for advertising or
+				Turnstile, Cloudflare may set cookies needed for its bot check. The checkout page loads Paddle's payment
+				form, and Paddle may set cookies needed to take the payment. None of these are used for advertising or
 				tracking.
 			</p>
 			<p>
@@ -91,8 +93,10 @@
 				</li>
 				<li>
 					<strong>Paddle</strong> is our reseller and Merchant of Record. It processes payments, invoices and
-					refunds, and receives the details you give at checkout. Paddle's own privacy policy covers what it does
-					with them.
+					refunds. When you open a checkout we send it your email address and your account number, and it receives
+					the details you give there. When you delete an account that has opened a checkout, we ask Paddle
+					whether a subscription is still running. Paddle's own privacy policy covers what it does with your
+					details.
 				</li>
 				<li>
 					<strong>Resend</strong> delivers the service's emails, so it receives your email address and the content
@@ -153,7 +157,8 @@
 				<strong>Delete Account</strong>, confirming with your password or, for an account without one, a code we
 				email you. Deleting your account permanently removes your account and every item of
 				data stored with it, at once and in one step. If you have a subscription that will renew, cancel it first,
-				because deleting the account does not stop Paddle from charging you. If you cannot sign in, email
+				because deleting the account does not stop Paddle from charging you. We check with Paddle first, and if
+				it can't be reached the deletion has to wait until it can. If you cannot sign in, email
 				<a :href="`mailto:${legalDetails.supportEmail}`">{{ legalDetails.supportEmail }}</a> from the address on the
 				account and we will delete it for you.
 			</p>

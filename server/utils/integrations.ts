@@ -11,6 +11,7 @@
 // of this should ever reach the browser.
 
 import type { H3Event } from "h3";
+import { isPaddleConfigured } from "~/utils/server/paddleConfig";
 import { logServerError } from "~~/shared/server/errorLog";
 
 /** True when a Resend API key is present, so transactional email can be sent. */
@@ -45,11 +46,12 @@ export function isAppleWebOAuthConfigured(): boolean {
  */
 /**
  * The billing provider's webhook secret is set, so `/api/billing/webhook`
- * accepts signed deliveries. `PaddleBillingService` guards on the same value
- * internally; this is the endpoint-side check.
+ * accepts signed deliveries. `PaddleBillingService` guards on the same check
+ * internally. What else is configured (the portal, the checkout) the pages learn
+ * from `GET /api/billing/config`, which the service answers.
  */
 export function isBillingConfigured(): boolean {
-	return (process.env.PADDLE_WEBHOOK_SECRET ?? "").trim().length > 0;
+	return isPaddleConfigured();
 }
 
 const warnedNonStringTurnstileKeys = new Set<string>();
