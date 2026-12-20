@@ -3,33 +3,36 @@
 		<!-- No items-start: grid items stretch, so paired small widgets share a row height. -->
 		<div v-for="widget in widgets" :key="widget.uid" :class="cellClass(widget.widgetType)">
 			<div class="border border-default rounded-lg p-4 relative h-full">
-				<!-- Edit controls sit in the corner (absolute) so they don't push the centered title off-centre. -->
-				<div v-if="editMode" class="absolute top-2 right-2 flex items-center gap-1 z-10">
+				<!-- Edit controls sit in their own top row so they never overlap the widget title on narrow screens, stay >= 24px (WCAG 2.5.8), and separate Remove from the drag handle (MOB-10, DASH-4). -->
+				<div v-if="editMode" class="flex items-center justify-end gap-1.5 mb-2">
 					<UButton
 						v-if="registry[widget.widgetType].configComponent"
 						icon="i-lucide-settings"
 						color="neutral"
 						variant="ghost"
-						size="xs"
-						class="cursor-pointer"
-						aria-label="Widget settings"
+						size="sm"
+						square
+						class="cursor-pointer min-w-7 min-h-7"
+						:aria-label="`${registry[widget.widgetType].title} settings`"
 						@click="openConfig(widget.uid)"
 					/>
 					<UButton
-						class="widget-drag-handle cursor-grab active:cursor-grabbing"
+						class="widget-drag-handle cursor-grab active:cursor-grabbing min-w-7 min-h-7"
 						icon="i-lucide-grip-vertical"
 						color="neutral"
 						variant="ghost"
-						size="xs"
-						aria-label="Drag to reorder"
+						size="sm"
+						square
+						:aria-label="`Drag ${registry[widget.widgetType].title} to reorder`"
 					/>
 					<UButton
 						icon="i-lucide-x"
 						color="error"
 						variant="ghost"
-						size="xs"
-						class="cursor-pointer"
-						aria-label="Remove widget"
+						size="sm"
+						square
+						class="cursor-pointer ml-1.5 min-w-7 min-h-7"
+						:aria-label="`Remove ${registry[widget.widgetType].title} widget`"
 						@click="emit('remove', widget.uid)"
 					/>
 				</div>

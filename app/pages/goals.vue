@@ -7,3 +7,7 @@
     <GoalsList />
   </div>
 </template>
+
+<script setup lang="ts">
+useHead({ title: "Goals" });
+</script>

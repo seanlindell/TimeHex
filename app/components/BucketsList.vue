@@ -1,6 +1,6 @@
 <template>
 	<div class="flex gap-2 flex-wrap justify-center">
-		<div v-for="bucket in buckets" :key="bucket.Id">
+		<div v-for="bucket in buckets" :key="bucket.Id" class="max-w-full min-w-0">
 			<BucketBlock :bucket-block="bucket" />
 		</div>
 	</div>

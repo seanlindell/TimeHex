@@ -11,17 +11,17 @@
 			<p v-if="data.EndsAtMidnight" class="text-sm">This estimate stops at midnight.</p>
 			<ol class="space-y-3" aria-label="Suggested buckets">
 				<li v-for="item in data.Suggestions.slice(0, 5)" :key="item.BucketId">
-					<div class="flex justify-between gap-2">
-						<span><strong>{{ item.Code }}</strong> {{ item.Name }}<span v-if="item.IsRunning"> · running</span></span>
-						<strong>{{ item.Gain > 0 ? '+' : '' }}{{ item.Gain }}%</strong>
+					<div class="flex justify-between gap-2 min-w-0">
+						<span class="min-w-0 wrap-anywhere"><strong>{{ item.Code }}</strong> {{ item.Name }}<span v-if="item.IsRunning"> · running</span></span>
+						<strong class="shrink-0">{{ item.Gain > 0 ? '+' : '' }}{{ item.Gain }}%</strong>
 					</div>
-					<p v-for="goal in item.Goals" :key="goal.GoalId" class="text-sm text-muted">
+					<p v-for="goal in item.Goals" :key="goal.GoalId" class="text-sm text-muted wrap-anywhere">
 						{{ goal.Name }}: {{ goal.Gain > 0 ? '+' : '' }}{{ goal.Gain }} points<span v-if="goal.OverMaximumAfter"> · would exceed maximum</span>
 					</p>
 				</li>
 			</ol>
 			<ul class="text-sm text-muted space-y-1">
-				<li v-for="goal in data.Goals" :key="goal.GoalId">
+				<li v-for="goal in data.Goals" :key="goal.GoalId" class="wrap-anywhere">
 					{{ goal.Name }}: {{ goal.RemainingToMinimum == null ? 'no minimum' : formatDuration(goal.RemainingToMinimum) + ' to minimum' }};
 					{{ goal.RoomBeforeMaximum == null ? 'no maximum' : formatDuration(goal.RoomBeforeMaximum) + ' before maximum' }}.
 					<span v-if="!goal.MinimumReachableToday">Minimum cannot be reached today.</span>

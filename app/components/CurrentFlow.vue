@@ -23,7 +23,7 @@
 						<button
 							v-if="flowTags.length"
 							type="button"
-							class="flex flex-wrap items-center gap-1 mt-0.5 cursor-pointer"
+							class="flex flex-wrap items-center gap-1 mt-0.5 min-h-6 py-1 rounded-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 							:aria-label="tagsLabel"
 							:disabled="pending"
 							@click="adjustOpen = true"

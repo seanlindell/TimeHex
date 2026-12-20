@@ -2,8 +2,12 @@
 	<UModal v-model:open="open" :title="title" :description="hint">
 		<template #body>
 			<div class="flex flex-col gap-3.5">
-				<UInput v-model="description" size="xl" placeholder="Description" />
-				<USelect v-if="tags != null && tags.length > 0" v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" />
+				<UFormField label="Description" size="xl">
+					<UInput v-model="description" size="xl" placeholder="Description" class="w-full" />
+				</UFormField>
+				<UFormField v-if="tags != null && tags.length > 0" label="Tags" size="xl">
+					<USelect v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-full" />
+				</UFormField>
 				<BucketSelector :buckets="rankedBuckets" :annotations="annotations" :loading="loadingSuggestions" @bucket-selected="(bucketId: number | undefined) => start(bucketId)" />
 			</div>
 		</template>

@@ -53,6 +53,8 @@ definePageMeta({
 	layout: "auth"
 });
 
+useHead({ title: "Log in" });
+
 const route = useRoute();
 const query = route.query;
 

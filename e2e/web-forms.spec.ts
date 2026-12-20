@@ -118,7 +118,7 @@ test.describe("web forms", () => {
 		await nav.open("/dashboard");
 		await nav.to("Goals");
 		await page.getByRole("link", { name: "Create goal" }).click();
-		await expect(page.getByText("Create Goal")).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Create Goal" })).toBeVisible();
 
 		await page.getByLabel("Goal Name", { exact: true }).fill(`Goal ${uniqueSuffix()}`);
 		await page.getByLabel("Code", { exact: true }).fill(code);

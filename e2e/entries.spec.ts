@@ -9,7 +9,7 @@ test.describe("manual entries and the entry query", () => {
 		await nav.open("/dashboard");
 		await nav.to("Entry Query");
 		await page.getByRole("button", { name: "Create Manual Entry" }).click();
-		await expect(page.getByText("Create Entry")).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Create Entry" })).toBeVisible();
 
 		// The form opens on the last hour, which is all this entry needs.
 		await page.getByRole("combobox", { name: "Bucket" }).click();
@@ -33,7 +33,7 @@ test.describe("manual entries and the entry query", () => {
 		await expect(result).toBeVisible();
 
 		await result.click();
-		await expect(page.getByText("Edit Entry")).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Edit Entry" })).toBeVisible();
 		await expect(page.getByLabel("Description")).toHaveValue(description);
 		await page.getByLabel("Description").fill(`${description} edited`);
 		// A description-only edit leaves the times out, so it cannot put back
