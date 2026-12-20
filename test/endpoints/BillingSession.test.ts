@@ -25,7 +25,7 @@ beforeEach(() => {
 });
 
 describe.each([
-	{ name: "checkout", handler: checkout, open: billingService.openCheckout, payload: { TransactionId: "txn_1" } },
+	{ name: "checkout", handler: checkout, open: billingService.openCheckout, payload: { TransactionId: "txn_1", Refusal: null } },
 	{ name: "portal", handler: portal, open: billingService.openPortal, payload: { Url: "https://portal.example/x" } },
 ])("POST /api/billing/$name", ({ handler, open, payload }) => {
 	it("answers the signed-in account's own", async () => {
@@ -48,6 +48,6 @@ describe.each([
 
 	it("says what went wrong when the provider is down", async () => {
 		open.mockResolvedValue({ Status: "refused", Reason: "provider_unavailable" });
-		expect(await handler(event)).toMatchObject({ Success: false, Message: expect.stringContaining("can't be reached"), ResponseObject: null });
+		expect(await handler(event)).toMatchObject({ Success: false, Message: expect.stringContaining("can't be reached") });
 	});
 });

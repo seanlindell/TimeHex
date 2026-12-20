@@ -1,4 +1,5 @@
 import type { SubscriptionView } from "~~/shared/types/view/SubscriptionView";
+import type { CheckoutRefusal } from "~~/shared/types/view/CheckoutView";
 import type { BillingConfigView } from "~~/shared/types/view/BillingConfigView";
 
 /**
@@ -41,31 +42,6 @@ export type ComplimentaryGrantOutcome =
 
 /** What removing a complimentary plan came to. */
 export type ComplimentaryRevokeOutcome = "revoked" | "not_complimentary" | "not_found";
-
-/**
- * Why a checkout was not opened.
- *
- * - `not_configured`: this instance sells nothing.
- * - `complimentary`: a comp that never ends already covers the account.
- * - `email_unverified`: the owner has not proved the address the provider
- *   would file the payment under.
- * - `already_subscribed`: the stored state or the provider has a
- *   subscription that is not canceled, so a second one would overlap it.
- * - `payment_processing`: a checkout was just paid and the provider has not
- *   finished with it.
- * - `customer_taken`: another account claimed the provider's customer for
- *   this address, before changing its own.
- * - `provider_unavailable`: the provider did not give a usable answer.
- */
-export type CheckoutRefusal =
-    | "not_configured"
-    | "not_found"
-    | "complimentary"
-    | "email_unverified"
-    | "already_subscribed"
-    | "payment_processing"
-    | "customer_taken"
-    | "provider_unavailable";
 
 /** What asking for a checkout came to. */
 export type CheckoutOutcome =

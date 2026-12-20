@@ -5,7 +5,6 @@ import {
     type ComplimentaryRevokeOutcome,
     type BillingSnapshot,
     type CheckoutOutcome,
-    type CheckoutRefusal,
     type DeletionClearance,
     type PortalOutcome,
     type IBillingService,
@@ -14,6 +13,7 @@ import {
 import { PaddleApiError, type IPaddleApiService, type PaddleTransaction } from "./interfaces/IPaddleApiService";
 import type { IUserRepository, SubscriptionEventState } from "../repositories/interfaces/IUserRepository";
 import type { SubscriptionView } from "~~/shared/types/view/SubscriptionView";
+import type { CheckoutRefusal } from "~~/shared/types/view/CheckoutView";
 import type { BillingConfigView } from "~~/shared/types/view/BillingConfigView";
 import type { User } from "~~/shared/types/repository/User";
 import { logServerError } from "~~/shared/server/errorLog";
@@ -112,12 +112,14 @@ export class PaddleBillingService implements IBillingService {
     }
 
     private async openCheckoutWithProvider(user: User): Promise<CheckoutOutcome> {
-        const { transaction, subscriptions } = await this.askProvider(user);
-        if (subscriptions.length > 0) return refused("already_subscribed");
-        if (transaction !== null && isSettling(transaction)) return refused("payment_processing");
-
+        // The customer first: it may have existed before this account, with a
+        // subscription of its own for the next question to find.
         const customerId = user.billing_checkout_customer_id ?? await this.claimCustomer(user);
         if (customerId === null) return refused("customer_taken");
+
+        const { transaction, subscriptions } = await this.askProvider({ ...user, billing_checkout_customer_id: customerId });
+        if (subscriptions.length > 0) return refused("already_subscribed");
+        if (transaction !== null && isSettling(transaction)) return refused("payment_processing");
 
         const { priceId } = paddleConfig();
         if (transaction !== null && isPayable(transaction)) {

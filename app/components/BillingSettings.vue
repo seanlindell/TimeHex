@@ -37,7 +37,7 @@
 				<UButton size="xl" class="cursor-pointer" :loading="opening" @click="subscribe">Subscribe</UButton>
 			</div>
 
-			<div v-if="billing.PortalOpen && subscription.Status !== null" class="space-y-2">
+			<div v-if="billing.PortalOpen && (subscription.Status !== null || subscribedElsewhere)" class="space-y-2">
 				<p class="text-sm max-w-lg">
 					Payment methods, invoices and cancellation are in Paddle's customer portal.
 				</p>
@@ -50,6 +50,7 @@
 </template>
 
 <script lang="ts" setup>
+import type { CheckoutView } from "~~/shared/types/view/CheckoutView";
 import type { SubscriptionView } from "~~/shared/types/view/SubscriptionView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
@@ -64,6 +65,8 @@ const subscription = ref<SubscriptionView | null>(null);
 const loadFailed = ref(false);
 const opening = ref(false);
 const actionError = ref<string | null>(null);
+// Paddle has a subscription this account has no record of (yet).
+const subscribedElsewhere = ref(false);
 const section = useTemplateRef<HTMLElement>("section");
 
 const formatDate = (instant: number) => new Date(instant).toLocaleDateString(undefined, { dateStyle: "long" });
@@ -139,12 +142,13 @@ watch(() => billing.value.Enabled, async (enabled) => {
 async function subscribe() {
 	actionError.value = null;
 	const response = await run(
-		() => $fetch<IActionResult<{ TransactionId: string } | null>>("/api/billing/checkout", { method: "POST" }),
+		() => $fetch<IActionResult<CheckoutView | null>>("/api/billing/checkout", { method: "POST" }),
 		{ pending: opening, errorTitle: "Couldn't open the checkout" },
 	);
 	if (!response) return;
-	if (!response.Success || !response.ResponseObject) {
+	if (!response.ResponseObject?.TransactionId) {
 		actionError.value = response.Message;
+		subscribedElsewhere.value = response.ResponseObject?.Refusal === "already_subscribed";
 		return;
 	}
 	// A full page load, so that Paddle's script only ever runs on /checkout.

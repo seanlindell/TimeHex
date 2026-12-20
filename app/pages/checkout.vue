@@ -121,6 +121,15 @@ onMounted(() => {
 	}, { immediate: true });
 });
 
+// The header and footer links navigate inside the app, which would take
+// Paddle's script along. Once it has been loaded, they load a page instead.
+const router = useRouter();
+onBeforeRouteLeave((to) => {
+	if (!started) return;
+	window.location.assign(router.resolve(to).href);
+	return false;
+});
+
 function reopen() {
 	state.value = "opening";
 	paddle()?.Checkout.open({ transactionId: transactionId.value });

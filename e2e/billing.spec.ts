@@ -99,6 +99,11 @@ test.describe("with Paddle configured", () => {
 		await page.evaluate(() => (window as unknown as { paddleEvent: (name: string) => void }).paddleEvent("checkout.closed"));
 		await page.getByRole("button", { name: "Open checkout again" }).click();
 		expect(await paddleGlobal(page, "paddleOpened")).toEqual(["txn_1", "txn_1"]);
+
+		// Leaving by any link loads a new page, without Paddle's script.
+		await page.getByRole("navigation", { name: "Legal" }).getByRole("link", { name: "Contact" }).click();
+		await page.waitForURL("**/contact");
+		expect(await paddleGlobal(page, "Paddle")).toBeUndefined();
 	});
 
 	test("a checkout that can't load says so", async ({ page, nav }) => {
@@ -120,6 +125,18 @@ test.describe("with Paddle configured", () => {
 		await page.route("**/api/billing/subscription", (route) => route.fulfill({ json: ACTIVE }));
 		await expect(section.getByRole("status")).toContainText("Your subscription is set up.");
 		await expect(section).toContainText("Paid through December 15, 2027");
+	});
+
+	test("a subscription this account has no record of leads to the portal", async ({ page, nav }) => {
+		await configureBilling(page, NOT_SUBSCRIBED);
+		await page.route("**/api/billing/checkout", (route) =>
+			route.fulfill({ json: { Success: false, Message: "There is already a subscription.", ResponseObject: { TransactionId: null, Refusal: "already_subscribed" } } }));
+		await nav.open("/dashboard");
+		await nav.to("Settings");
+		const section = page.getByRole("region", { name: "Subscription" });
+		await section.getByRole("button", { name: "Subscribe" }).click();
+		await expect(section.getByRole("alert")).toContainText("There is already a subscription.");
+		await expect(section.getByRole("button", { name: "Manage Subscription" })).toBeVisible();
 	});
 
 	test("a subscriber manages the plan in Paddle's portal, and a refusal is shown", async ({ page, nav }) => {

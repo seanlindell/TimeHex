@@ -124,6 +124,13 @@ describe("PaddleBillingService with Paddle's API", () => {
 			expect(await service.openCheckout(7)).toEqual({ Status: "refused", Reason: "already_subscribed" });
 		});
 
+		it("finds the subscription of a customer that existed before the account", async () => {
+			vi.mocked(paddle.listOpenSubscriptions).mockResolvedValue([subscription({ status: "paused", custom_data: { user_id: 3 } })]);
+			expect(await service.openCheckout(7)).toEqual({ Status: "refused", Reason: "already_subscribed" });
+			expect(paddle.listOpenSubscriptions).toHaveBeenCalledWith(["ctm_1"]);
+			expect(paddle.createTransaction).not.toHaveBeenCalled();
+		});
+
 		it("refuses while the last payment is being processed", async () => {
 			given({ billing_checkout_customer_id: "ctm_1", billing_checkout_transaction_id: "txn_1" });
 			vi.mocked(paddle.getTransaction).mockResolvedValue(transaction({ Status: "paid" }));
