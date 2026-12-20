@@ -84,7 +84,7 @@ export async function createUser(
 			username,
 			email,
 			email_verified: options.emailVerified ?? true,
-			password: options.password ?? "not-a-real-hash",
+			password: options.password === undefined ? "not-a-real-hash" : options.password,
 			google_id: options.googleId ?? null,
 			apple_id: options.appleId ?? null,
 		})

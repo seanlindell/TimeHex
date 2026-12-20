@@ -1,7 +1,7 @@
 <template>
 	<div class="min-h-screen flex flex-col items-center justify-center p-4">
     <h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
-    <ULink class="text-xl mb-8 text-center max-w-2xl" href="/login">
+    <ULink class="text-xl mb-8 text-center max-w-2xl" :to="destination">
       {{ message }}
     </ULink>
   </div>
@@ -18,13 +18,16 @@ const message = ref("");
 const route = useRoute();
 
 const { run } = useApi();
+const { loggedIn } = useUserSession();
+const destination = computed(() => loggedIn.value ? "/dashboard" : "/login");
+const actionPrompt = computed(() => loggedIn.value ? "Go to dashboard." : "Click here to sign in.");
 
 onMounted(async () => {
 	const rawToken = route.query.token;
 	const token = typeof rawToken === "string" ? rawToken.trim() : "";
 
 	if (!token) {
-		message.value = "Invalid verification link. Click here to sign in.";
+		message.value = `Invalid verification link. ${actionPrompt.value}`;
 		return;
 	}
 
@@ -36,12 +39,19 @@ onMounted(async () => {
 	);
 
 	if (!response) {
-		message.value = "There was an error verifying your email. Click here to try signing in.";
+		message.value = loggedIn.value
+			? "There was an error verifying your email. Go to dashboard."
+			: "There was an error verifying your email. Click here to try signing in.";
 		return;
 	}
 
 	if (response.Success) {
-		message.value = "Your email has been verified. Click here to sign in.";
+		if (response.Message === "This email is already verified") {
+			message.value = `This email is already verified. ${actionPrompt.value}`;
+		}
+		else {
+			message.value = `Your email has been verified. ${actionPrompt.value}`;
+		}
 	}
 	else {
 		message.value = "There was an error verifying your email: " + response.Message;

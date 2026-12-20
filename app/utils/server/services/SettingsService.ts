@@ -42,6 +42,7 @@ export const RECENT_SIGN_IN_MS = 10 * 60 * 1000;
 export const SIGN_IN_CLOCK_SKEW_MS = 30 * 1000;
 
 export const EMAIL_CHANGE_NEEDS_PASSWORD = "Enter your current password to change your email address";
+export const EMAIL_CHANGE_WRONG_PASSWORD = "Current password is incorrect";
 // States the requirement only. Whether signing out and back in is safe
 // depends on which sign-in providers this server has enabled, which the
 // settings page knows and words its own advice by; an account whose provider
@@ -380,7 +381,8 @@ export class SettingsService implements ISettingsService {
      */
     private emailChangeRefusal(account: RepositoryUser, credentials: SettingsCredentials): string | null {
         if (account.password != null) {
-            return credentials.VerifiedPasswordHash === account.password ? null : EMAIL_CHANGE_NEEDS_PASSWORD;
+            if (credentials.VerifiedPasswordHash === account.password) return null;
+            return credentials.PasswordProvided ? EMAIL_CHANGE_WRONG_PASSWORD : EMAIL_CHANGE_NEEDS_PASSWORD;
         }
 
         const signedInAt = credentials.BrowserSignedInAt;

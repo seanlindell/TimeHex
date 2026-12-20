@@ -190,4 +190,45 @@ test.describe("email signup, login and logout", () => {
 		await page.getByRole("button", { name: "Login" }).click();
 		await page.waitForURL("**/dashboard");
 	});
+
+	test("ACC-12: password reset confirms success with no Unauthorized toasts, and signed-out client navigation to protected pages redirects cleanly", async ({ page, nav }) => {
+		await page.route("**/api/email/completeResetPassword", (route) =>
+			route.fulfill({ json: { Success: true, Message: "Password reset successfully", ResponseObject: null } }),
+		);
+
+		await nav.open("/resetpassword?token=00000000-0000-4000-8000-000000000000");
+		await page.getByLabel("New Password").fill("a-new-password-1");
+		await page.getByLabel("Retype Password").fill("a-new-password-1");
+		await page.getByRole("button", { name: "Password Reset" }).click();
+
+		await page.waitForURL("**/login?notice=password_reset");
+		await expect(page.getByText(/Your password has been reset/)).toBeVisible();
+		await expect(page.getByText("Unauthorized")).toHaveCount(0);
+
+		// A signed-out client-side navigation to a protected page must bounce
+		// in route middleware before mounting the dashboard or header fetches.
+		const apiCalls: string[] = [];
+		page.on("request", (req) => {
+			if (new URL(req.url()).pathname.startsWith("/api/dashboard") || new URL(req.url()).pathname.startsWith("/api/flow")) {
+				apiCalls.push(req.url());
+			}
+		});
+		await page.evaluate(() => {
+			const root = document.getElementById("__nuxt") as (HTMLElement & { __vue_app__?: { config: { globalProperties: { $router?: { push: (to: string) => Promise<void> } } } } }) | null;
+			return root?.__vue_app__?.config.globalProperties.$router?.push("/dashboard");
+		});
+		await page.waitForURL("**/login");
+		await expect(page.getByText("Unauthorized")).toHaveCount(0);
+		expect(apiCalls).toEqual([]);
+	});
+
+	test("ACC-10: verifyemail shows already-verified cleanly without claiming a bad link", async ({ page }) => {
+		await page.route("**/api/email/completeVerification*", (route) =>
+			route.fulfill({ json: { Success: true, Message: "This email is already verified", ResponseObject: null } }),
+		);
+
+		await page.goto("/verifyemail?token=00000000-0000-4000-8000-000000000000");
+		await expect(page.getByRole("link", { name: "This email is already verified. Click here to sign in." })).toBeVisible();
+		await expect(page.getByText("There was an error")).toHaveCount(0);
+	});
 });

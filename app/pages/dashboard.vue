@@ -63,10 +63,7 @@ import { WIDGET_CATALOG, WIDGET_TYPES, type WidgetType } from "~~/shared/widgets
 import type { DashboardWidgetView } from "~~/shared/types/view/DashboardWidgetView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
-const { loggedIn, user } = useUserSession();
-if (!loggedIn.value) {
-	navigateTo("/login");
-}
+const { user } = useUserSession();
 
 const { run, watchFetchError } = useApi();
 

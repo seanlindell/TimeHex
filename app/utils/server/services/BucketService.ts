@@ -210,12 +210,20 @@ export class BucketService implements IBucketService {
 
     async getDeleteImpact(bucketId: number, userId: number): Promise<BucketDeleteImpactView | null> {
         if (parsePositiveInt32(bucketId) == null) return null;
-        const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
-        if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return null;
+        return await this.transactionManager.runReadOnlySnapshot(async () => {
+            const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
+            if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return null;
 
-        return {
-            EntryCount: await this.entryRepository.countEntriesByBucketId(bucketId, userId),
-        };
+            const [entryCount, currentFlow] = await Promise.all([
+                this.entryRepository.countEntriesByBucketId(bucketId, userId),
+                this.flowRepository.getCurrentFlow(userId),
+            ]);
+
+            return {
+                EntryCount: entryCount,
+                HasRunningTimer: currentFlow?.time_bucket_id === bucketId,
+            };
+        });
     }
 
     // Only soft-deleted buckets can be permanently deleted; everything that

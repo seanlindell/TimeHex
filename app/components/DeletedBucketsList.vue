@@ -13,7 +13,7 @@
 									<UButton icon="i-lucide-archive-restore" aria-label="Restore bucket" size="xl" class="cursor-pointer" variant="outline" color="neutral" />
 								</ConfirmationPopup>
 								<ConfirmationPopup :title="'Permanently Delete Bucket'" :body="permanentDeleteBody(bucket.Id)" @confirm="async () => await permanentlyDeleteBucket(bucket.Id)">
-									<UButton icon="i-lucide-trash-2" aria-label="Permanently delete bucket" size="xl" class="cursor-pointer" variant="outline" color="error" :disabled="entryCounts[bucket.Id] == undefined" />
+									<UButton icon="i-lucide-trash-2" aria-label="Permanently delete bucket" size="xl" class="cursor-pointer" variant="outline" color="error" :disabled="deleteImpacts[bucket.Id] == undefined" />
 								</ConfirmationPopup>
 							</div>
 						</div>
@@ -32,16 +32,16 @@ import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResul
 const { run, watchFetchError } = useApi();
 
 const deletedOpen = ref(false);
-const entryCounts = ref<Record<number, number>>({});
+const deleteImpacts = ref<Record<number, BucketDeleteImpactView>>({});
 
 const { data: deletedBuckets, error: deletedBucketsError } = useFetch<Bucket[]>("/api/bucket/alldeleted");
 watchFetchError(deletedBucketsError, "Couldn't load deleted buckets");
 
-// The permanent-delete warning must state how many entries go with the bucket,
-// so the counts are fetched up front and the delete button stays disabled for
-// a bucket until its count is known.
+// The permanent-delete warning must state how many entries (and any active
+// timer) go with the bucket, so the impacts are fetched up front and the
+// delete button stays disabled for a bucket until its impact is known.
 watch(deletedBuckets, async (buckets, _, onCleanup) => {
-	entryCounts.value = {};
+	deleteImpacts.value = {};
 	if (!buckets?.length) return;
 
 	let current = true;
@@ -53,13 +53,17 @@ watch(deletedBuckets, async (buckets, _, onCleanup) => {
 			{ errorTitle: "Couldn't load deleted bucket details" },
 		);
 		// A concurrent restore can make the impact disappear before this fetch.
-		if (current && impact != null) entryCounts.value[bucket.Id] = impact.EntryCount;
+		if (current && impact != null) deleteImpacts.value[bucket.Id] = impact;
 	}));
 }, { immediate: true });
 
 function permanentDeleteBody(bucketId: number) {
-	const count = entryCounts.value[bucketId];
+	const impact = deleteImpacts.value[bucketId];
+	const count = impact?.EntryCount;
 	const entries = count === 1 ? "1 entry" : `${count ?? "?"} entries`;
+	if (impact?.HasRunningTimer) {
+		return `Are you sure you want to permanently delete this bucket? This cannot be undone. A timer is currently running on this bucket and will be permanently deleted without saving an entry. Everything else that relies on it will be deleted too including ${entries}.`;
+	}
 	return `Are you sure you want to permanently delete this bucket? This cannot be undone. Everything that relies on it will be deleted too including ${entries}.`;
 }
 

@@ -314,3 +314,75 @@ describe("UserService provider sign-in by email", () => {
 		expect(row!.google_id).toBe(`g-${owner.id}`);
 	});
 });
+
+/**
+ * Unlinking an OAuth provider must never leave an account with zero sign-in
+ * methods (#298, ACC-15). When Google and Apple are both unlinked at the same
+ * instant on a passwordless account, PostgreSQL serializes the two conditional
+ * UPDATEs on the user row so exactly one succeeds and the other sees the
+ * remaining provider gone.
+ */
+describe("concurrent provider unlinks keep at least one sign-in method (ACC-15)", () => {
+	it("lets only one unlink win when Google and Apple are unlinked concurrently on a passwordless account", async () => {
+		const userService = resolve("userService");
+
+		// Repeat across several fresh accounts so both commit orderings get exercised.
+		for (let round = 0; round < 6; round++) {
+			const account = await createUser({ password: null });
+			await getDb()
+				.update(users)
+				.set({ google_id: `g-race-${account.id}`, apple_id: `a-race-${account.id}` })
+				.where(eq(users.id, account.id));
+
+			const outcomes = await Promise.all([
+				userService.unlinkGoogleAccount(account.id),
+				userService.unlinkAppleAccount(account.id),
+			]);
+
+			expect(outcomes.sort()).toEqual(["only_method", "unlinked"]);
+
+			const [row] = await getDb().select().from(users).where(eq(users.id, account.id));
+			const remainingProviders = [row!.google_id, row!.apple_id].filter((id) => id != null);
+			expect(remainingProviders).toHaveLength(1);
+			expect(row!.password).toBeNull();
+		}
+	});
+
+	it("allows unlinking both Google and Apple concurrently when a password is set", async () => {
+		const userService = resolve("userService");
+		const account = await createUser({ password: "hashed-password" });
+		await getDb()
+			.update(users)
+			.set({ google_id: `g-pw-${account.id}`, apple_id: `a-pw-${account.id}` })
+			.where(eq(users.id, account.id));
+
+		const outcomes = await Promise.all([
+			userService.unlinkGoogleAccount(account.id),
+			userService.unlinkAppleAccount(account.id),
+		]);
+
+		expect(outcomes).toEqual(["unlinked", "unlinked"]);
+		const [row] = await getDb().select().from(users).where(eq(users.id, account.id));
+		expect(row!.google_id).toBeNull();
+		expect(row!.apple_id).toBeNull();
+		expect(row!.password).toBe("hashed-password");
+	});
+
+	it("handles duplicate concurrent unlinks of the same provider idempotently", async () => {
+		const userService = resolve("userService");
+		const account = await createUser({ password: "hashed-password" });
+		await getDb()
+			.update(users)
+			.set({ google_id: `g-dup-${account.id}` })
+			.where(eq(users.id, account.id));
+
+		const outcomes = await Promise.all([
+			userService.unlinkGoogleAccount(account.id),
+			userService.unlinkGoogleAccount(account.id),
+		]);
+
+		expect(outcomes.sort()).toEqual(["already_unlinked", "unlinked"]);
+		const [row] = await getDb().select().from(users).where(eq(users.id, account.id));
+		expect(row!.google_id).toBeNull();
+	});
+});

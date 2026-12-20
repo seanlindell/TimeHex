@@ -5,24 +5,16 @@ export default defineEventHandler(async (event) => {
     const currentLoggedInUser = await authorizeRequest(event);
 
     const userService = resolve(event, "userService");
-    const databaseUser = await userService.getUserById(currentLoggedInUser.id);
+    const outcome = await userService.unlinkGoogleAccount(currentLoggedInUser.id);
 
-    if (databaseUser == null) {
-        return new ActionResult<null>(false, "User not found", null);
+    switch (outcome) {
+        case "unlinked":
+            return new ActionResult<null>(true, "Google account unlinked", null);
+        case "already_unlinked":
+            return new ActionResult<null>(true, "Google account already unlinked", null);
+        case "only_method":
+            return new ActionResult<null>(false, "Cannot unlink only login method", null);
+        case "not_found":
+            return new ActionResult<null>(false, "User not found", null);
     }
-
-    if (databaseUser.GoogleId == null) {
-        return new ActionResult<null>(true, "Google account already unlinked", null);
-    }
-
-    if (databaseUser.Password == null && databaseUser.AppleId == null) {
-        return new ActionResult<null>(false, "Cannot unlink only login method", null);
-    }
-
-    const unlinked = await userService.unlinkGoogleAccount(currentLoggedInUser.id);
-    if (!unlinked) {
-        return new ActionResult<null>(false, "Google account could not be unlinked", null);
-    }
-
-    return new ActionResult<null>(true, "Google account unlinked", null);
 });

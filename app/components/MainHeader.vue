@@ -72,12 +72,8 @@ router.beforeEach(() => {
 
 const logout = async () => {
 	await clear();
-	navigateTo("/login");
+	await navigateTo("/login");
 };
-
-if (!loggedIn.value) {
-	navigateTo("/login");
-}
 
 </script>
 

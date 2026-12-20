@@ -21,7 +21,7 @@
 
 				<div class="text-xs font-semibold uppercase tracking-wide text-muted">Keep tracking as</div>
 				<UFormField label="Bucket" size="xl">
-					<USelect v-model="bucketId" :items="buckets" value-key="Id" label-key="Name" size="xl" placeholder="Choose a bucket" class="w-full" />
+					<USelect v-model="bucketId" :items="bucketOptions" value-key="Id" label-key="Name" size="xl" placeholder="Choose a bucket" class="w-full" />
 				</UFormField>
 				<UFormField label="Description" size="xl">
 					<UInput v-model="description" size="xl" placeholder="What are you working on now?" class="w-full" />
@@ -101,6 +101,20 @@ const splitError = computed(() => {
 });
 
 const canSplit = computed(() => splitError.value == null && bucketId.value != null);
+
+// Include the running timer's soft-deleted bucket so the select displays its
+// name rather than a raw numeric ID (USE-14).
+const bucketOptions = computed(() => {
+	const active = props.buckets.map((bucket) => ({ Id: bucket.Id, Name: bucket.Name }));
+	const currentBucketId = props.flow.TimeBucketId;
+	if (currentBucketId == null || active.some((bucket) => bucket.Id === currentBucketId)) {
+		return active;
+	}
+	const fallbackName = props.flow.TimeBucketName
+		? `${props.flow.TimeBucketName} (deleted)`
+		: `Bucket #${currentBucketId} (deleted)`;
+	return [{ Id: currentBucketId, Name: fallbackName }, ...active];
+});
 
 const preview = computed(() => {
 	if (splitError.value != null) return "";

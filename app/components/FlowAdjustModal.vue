@@ -3,7 +3,7 @@
 		<template #body>
 			<div class="flex flex-col gap-4">
 				<UFormField label="Bucket" size="xl">
-					<USelect v-model="bucketId" :items="buckets" value-key="Id" label-key="Name" size="xl" placeholder="Choose a bucket" class="w-full" />
+					<USelect v-model="bucketId" :items="bucketOptions" value-key="Id" label-key="Name" size="xl" placeholder="Choose a bucket" class="w-full" />
 				</UFormField>
 				<UFormField label="Start time" size="xl" :error="startError">
 					<InputTimestamp v-model="startTime" />
@@ -104,6 +104,21 @@ const startError = computed(() => {
 	return undefined;
 });
 const canSave = computed(() => bucketId.value != null && !startInFuture.value && !startTooEarly.value);
+
+// A timer started before its bucket was soft-deleted still references that
+// bucket; include it as a labelled option so the select does not show its raw
+// numeric ID (USE-14). `FlowService.replaceFlow` keeps accepting it unchanged.
+const bucketOptions = computed(() => {
+	const active = props.buckets.map((bucket) => ({ Id: bucket.Id, Name: bucket.Name }));
+	const currentBucketId = props.flow.TimeBucketId;
+	if (currentBucketId == null || active.some((bucket) => bucket.Id === currentBucketId)) {
+		return active;
+	}
+	const fallbackName = props.flow.TimeBucketName
+		? `${props.flow.TimeBucketName} (deleted)`
+		: `Bucket #${currentBucketId} (deleted)`;
+	return [{ Id: currentBucketId, Name: fallbackName }, ...active];
+});
 
 useDroppedTags(() => props.tagRead, open, tagIds, openedTags);
 

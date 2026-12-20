@@ -4,6 +4,7 @@ import {
 	SettingsService,
 	ACCOUNT_CHANGED_WHILE_SAVING,
 	EMAIL_CHANGE_NEEDS_PASSWORD,
+	EMAIL_CHANGE_WRONG_PASSWORD,
 	EMAIL_CHANGE_NEEDS_RECENT_SIGN_IN,
 	RECENT_SIGN_IN_MS,
 	SIGN_IN_CLOCK_SKEW_MS,
@@ -454,6 +455,20 @@ describe("SettingsService", () => {
 				const result = await service.updateUserSettings(currentUser, change, noProof);
 
 				expect(result).toEqual({ Success: false, Message: EMAIL_CHANGE_NEEDS_PASSWORD, MarkEmailVerified: false });
+				expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
+				expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
+			});
+
+			it("reports an incorrect password instead of asking for one when a wrong password was supplied (ACC-8)", async () => {
+				vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+
+				const result = await service.updateUserSettings(currentUser, change, {
+					VerifiedPasswordHash: null,
+					PasswordProvided: true,
+					BrowserSignedInAt: Date.now(),
+				});
+
+				expect(result).toEqual({ Success: false, Message: EMAIL_CHANGE_WRONG_PASSWORD, MarkEmailVerified: false });
 				expect(userRepository.updateUserProfile).not.toHaveBeenCalled();
 				expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
 			});

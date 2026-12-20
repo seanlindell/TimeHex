@@ -32,6 +32,9 @@ const googleStartHandler = (await import("~~/server/api/auth/googlestart.get")).
 const googleUnlinkHandler = (await import("~~/server/api/auth/googleunlink.post")).default as unknown as (
 	event: { context: { container: { resolve: () => unknown } } },
 ) => Promise<{ Success: boolean; Message: string }>;
+const appleUnlinkHandler = (await import("~~/server/api/auth/appleunlink.post")).default as unknown as (
+	event: { context: { container: { resolve: () => unknown } } },
+) => Promise<{ Success: boolean; Message: string }>;
 
 describe("Google auth state-changing endpoints", () => {
 	beforeEach(() => {
@@ -98,55 +101,69 @@ describe("Google auth state-changing endpoints", () => {
 	it("refuses to unlink Google when it is the account's only login method", async () => {
 		authorizeRequest.mockResolvedValue({ id: 7 });
 		const userService = {
-			getUserById: vi.fn().mockResolvedValue({ Password: null, AppleId: null, GoogleId: "g-1" }),
-			unlinkGoogleAccount: vi.fn(),
+			unlinkGoogleAccount: vi.fn().mockResolvedValue("only_method"),
 		};
 		const event = { context: { container: { resolve: () => userService } } };
 
 		const result = await googleUnlinkHandler(event);
 
 		expect(result).toMatchObject({ Success: false, Message: "Cannot unlink only login method" });
-		expect(userService.unlinkGoogleAccount).not.toHaveBeenCalled();
+		expect(userService.unlinkGoogleAccount).toHaveBeenCalledWith(7);
 	});
 
 	it("unlinks Google through POST when another login method remains", async () => {
 		authorizeRequest.mockResolvedValue({ id: 7 });
 		const userService = {
-			getUserById: vi.fn().mockResolvedValue({ Password: "hash", AppleId: null, GoogleId: "g-1" }),
-			unlinkGoogleAccount: vi.fn().mockResolvedValue(true),
+			unlinkGoogleAccount: vi.fn().mockResolvedValue("unlinked"),
 		};
 		const event = { context: { container: { resolve: () => userService } } };
 
 		const result = await googleUnlinkHandler(event);
 
-		expect(result).toMatchObject({ Success: true });
+		expect(result).toMatchObject({ Success: true, Message: "Google account unlinked" });
 		expect(userService.unlinkGoogleAccount).toHaveBeenCalledWith(7);
 	});
 
 	it("treats an already-unlinked Google account as an idempotent success", async () => {
 		authorizeRequest.mockResolvedValue({ id: 7 });
 		const userService = {
-			getUserById: vi.fn().mockResolvedValue({ Password: null, AppleId: null, GoogleId: null }),
-			unlinkGoogleAccount: vi.fn(),
+			unlinkGoogleAccount: vi.fn().mockResolvedValue("already_unlinked"),
 		};
 		const event = { context: { container: { resolve: () => userService } } };
 
 		const result = await googleUnlinkHandler(event);
 
 		expect(result).toMatchObject({ Success: true, Message: "Google account already unlinked" });
-		expect(userService.unlinkGoogleAccount).not.toHaveBeenCalled();
+		expect(userService.unlinkGoogleAccount).toHaveBeenCalledWith(7);
 	});
 
-	it("reports when the Google unlink update loses a deletion race", async () => {
+	it("reports when the Google unlink target account is missing", async () => {
 		authorizeRequest.mockResolvedValue({ id: 7 });
 		const userService = {
-			getUserById: vi.fn().mockResolvedValue({ Password: "hash", AppleId: null, GoogleId: "g-1" }),
-			unlinkGoogleAccount: vi.fn().mockResolvedValue(false),
+			unlinkGoogleAccount: vi.fn().mockResolvedValue("not_found"),
 		};
 		const event = { context: { container: { resolve: () => userService } } };
 
 		const result = await googleUnlinkHandler(event);
 
-		expect(result).toMatchObject({ Success: false, Message: "Google account could not be unlinked" });
+		expect(result).toMatchObject({ Success: false, Message: "User not found" });
+	});
+
+	it.each([
+		["unlinked", true, "Apple account unlinked"],
+		["already_unlinked", true, "Apple account already unlinked"],
+		["only_method", false, "Cannot unlink only login method"],
+		["not_found", false, "User not found"],
+	] as const)("maps Apple unlink outcome %s to an ActionResult", async (outcome, success, message) => {
+		authorizeRequest.mockResolvedValue({ id: 7 });
+		const userService = {
+			unlinkAppleAccount: vi.fn().mockResolvedValue(outcome),
+		};
+		const event = { context: { container: { resolve: () => userService } } };
+
+		const result = await appleUnlinkHandler(event);
+
+		expect(result).toMatchObject({ Success: success, Message: message });
+		expect(userService.unlinkAppleAccount).toHaveBeenCalledWith(7);
 	});
 });

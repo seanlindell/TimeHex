@@ -21,6 +21,6 @@ const props = defineProps<{
     onConfirm: () => void
 }>();
 
-const open = ref(false);
+const open = defineModel<boolean>("open", { default: false });
 
 </script>

@@ -349,12 +349,36 @@ describe("BucketService", () => {
 			expect(await service.getDeleteImpact(1, 7)).toBeNull();
 		});
 
-		it("returns the entry count for a deleted bucket owned by the user", async () => {
+		it("returns the entry count and running-timer flag for a deleted bucket owned by the user", async () => {
 			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
 			vi.mocked(entryRepository.countEntriesByBucketId).mockResolvedValue(42);
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue(null);
 
-			expect(await service.getDeleteImpact(1, 7)).toEqual({ EntryCount: 42 });
+			expect(await service.getDeleteImpact(1, 7)).toEqual({ EntryCount: 42, HasRunningTimer: false });
 			expect(entryRepository.countEntriesByBucketId).toHaveBeenCalledWith(1, 7);
+		});
+
+		it("reports HasRunningTimer true only when the active flow uses that bucket", async () => {
+			vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue({ ...repoBucket(1), deleted: true });
+			vi.mocked(entryRepository.countEntriesByBucketId).mockResolvedValue(0);
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue({
+				id: 55,
+				user_id: 7,
+				time_bucket_id: 1,
+				description: null,
+				start_time: 1000,
+			});
+
+			expect(await service.getDeleteImpact(1, 7)).toEqual({ EntryCount: 0, HasRunningTimer: true });
+
+			vi.mocked(flowRepository.getCurrentFlow).mockResolvedValue({
+				id: 55,
+				user_id: 7,
+				time_bucket_id: 2,
+				description: null,
+				start_time: 1000,
+			});
+			expect(await service.getDeleteImpact(1, 7)).toEqual({ EntryCount: 0, HasRunningTimer: false });
 		});
 	});
 
