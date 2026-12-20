@@ -83,7 +83,7 @@ const props = defineProps<{
   year: number
 }>();
 
-const { todayDateString } = useAccountTimezone();
+const { todayDateString, timezone } = useAccountTimezone();
 const { run } = useApi();
 const loading = ref(false);
 const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -100,6 +100,8 @@ const dates = computed(() => {
 const refreshed = useDataRefreshSignal();
 const dayRecords = computedAsync(async () => {
   void refreshed.value;
+  // A move can change the day bounds without changing today’s label.
+  void timezone.value;
   const range = dates.value;
   const results = await run(
     () => $fetch<dayRecordType[]>("/api/record/days", {

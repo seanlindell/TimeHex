@@ -17,12 +17,9 @@ const ACCOUNT_TIMEZONE_KEY = "account-timezone";
  * The fetch is keyed, so components sharing a page issue one request between
  * them. When the SSR pass renders these components the value arrives in the
  * payload and the first paint is already correct; otherwise it is fetched once
- * on the client and the helpers fall back to the browser's zone until it lands.
- *
- * If the timezone is unknown — logged out, not yet loaded, or the request
- * failed — the helpers fall back to the browser's zone, which is the current
- * behaviour and the closest available guess. Failures stay silent: this is
- * background context for other components, not an action the user took.
+ * on the client. Until the zone loads, display helpers use the device clock.
+ * Typed times stay invalid until the account zone is known. If the browser
+ * cannot interpret that zone, both paths use the device clock (#266).
  */
 export function useAccountTimezone() {
 	const { loggedIn } = useUserSession();

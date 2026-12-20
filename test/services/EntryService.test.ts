@@ -194,6 +194,21 @@ describe("EntryService", () => {
 			vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], ZONE));
 		});
 
+		it("shows the same historical clock on the dashboard and day page after a move", async () => {
+			const move = Date.parse("2026-06-13T14:00:00Z") / 1000;
+			vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([
+				{ ChangedAt: 0, Zone: "America/New_York" },
+				{ ChangedAt: move, Zone: "Europe/London" },
+			], "Europe/London"));
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+				buildEntryWithBucket({ start_time: move - 3600, end_time: move }),
+			]);
+
+			const today = await service.getTodayEntries(7);
+			expect(today[0]).toMatchObject({ OwnedStartZone: "America/New_York", OwnedEndZone: "America/New_York" });
+			expect(today).toEqual(await service.getSummaryEntries(7, { date: "2026-06-13" }));
+		});
+
 		// The bug: these queries were bounded below only, so "today" meant
 		// everything from this morning onwards and a future-dated entry stayed
 		// in the list permanently.

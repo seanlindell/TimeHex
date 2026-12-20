@@ -1,5 +1,5 @@
 import { accountNow } from "./support/data";
-import { expect, test } from "./support/fixtures";
+import { expect, test, type Page } from "./support/fixtures";
 
 test.use({ timezoneId: "Pacific/Apia" });
 
@@ -85,6 +85,26 @@ test("TZ-5: fixing the heatmap's Today preset preserves the account's date", asy
 	}
 });
 
+async function simulateZoneChange(page: Page) {
+	// Simulate the phone changing settings without changing the worker's shared history.
+	await page.route("**/api/user/settings", async route => {
+		const response = await route.fetch();
+		await route.fulfill({ response, json: { ...await response.json(), TimezoneId: 9876 } });
+	});
+	await page.route("**/api/user/timezone", route => route.fulfill({ json: { TimezoneId: 9876, TimezoneName: "Europe/London" } }));
+}
+
+test("an open calendar reloads records after a same-day account zone change", async ({ page, nav }) => {
+	await page.clock.setFixedTime(new Date("2026-01-15T17:00:00Z"));
+	const initial = page.waitForResponse("**/api/record/days?*");
+	await nav.open("/monthreport");
+	await initial;
+	await simulateZoneChange(page);
+	const refreshed = page.waitForResponse("**/api/record/days?*");
+	await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+	await refreshed;
+});
+
 test("USE2-1: a same-day zone change reloads the day and preserves historical times", async ({ page, nav, api }) => {
 	const bucket = await api.createBucket();
 	const startTime = Date.parse("2025-11-30T22:00:00-05:00") / 1000;
@@ -93,12 +113,7 @@ test("USE2-1: a same-day zone change reloads the day and preserves historical ti
 	await nav.open("/day/2025-11-30");
 	await expect(page.getByText("Late NY work")).toBeVisible();
 
-	// Simulate the phone changing settings without changing the worker's shared history.
-	await page.route("**/api/user/settings", async route => {
-		const response = await route.fetch();
-		await route.fulfill({ response, json: { ...await response.json(), TimezoneId: 9876 } });
-	});
-	await page.route("**/api/user/timezone", route => route.fulfill({ json: { TimezoneId: 9876, TimezoneName: "Europe/London" } }));
+	await simulateZoneChange(page);
 	const day = page.waitForResponse("**/api/composite/day?date=2025-11-30");
 	const entries = page.waitForResponse("**/api/entry/summary?date=2025-11-30");
 	await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

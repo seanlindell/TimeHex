@@ -68,8 +68,8 @@ export class EntryService implements IEntryService {
      * (`entryOwnership.ownedPart`); the stored times are kept as they are, so
      * a client that edits from a list never writes a clipped interval back.
      */
-    private toEntryView(entry: EntryWithBucket, tags: EntryTagView[] = [], owned: { start_time: number; end_time: number } = entry): EntryView {
-        return {
+    private toEntryView(entry: EntryWithBucket, tags: EntryTagView[] = [], owned: { start_time: number; end_time: number } = entry, timeline?: TimezoneTimeline): EntryView {
+        const view: EntryView = {
             Id: entry.id,
             StartTime: entry.start_time,
             EndTime: entry.end_time,
@@ -82,6 +82,13 @@ export class EntryService implements IEntryService {
             TimeBucketColor: entry.time_bucket_color,
             Tags: tags,
         };
+        // Today and dated lists use the same historical clock. An end
+        // exactly at a move closes the interval in the old zone.
+        if (timeline) {
+            view.OwnedStartZone = timeline.zoneAt(owned.start_time);
+            view.OwnedEndZone = timeline.zoneAt(owned.end_time - 1);
+        }
+        return view;
     }
 
     /** Fetches the tags for a set of entries and groups them by entry id for display. */
@@ -151,7 +158,7 @@ export class EntryService implements IEntryService {
         );
 
         const tagsByEntryId = await this.getTagsByEntryId(owned.map(({ entry }) => entry.id));
-        return owned.map(({ entry, part }) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? [], part));
+        return owned.map(({ entry, part }) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? [], part, timeline));
     }
 
     async getSummaryEntries(userId: number, input: SummaryEntriesInput): Promise<EntryView[]> {
@@ -202,16 +209,7 @@ export class EntryService implements IEntryService {
         // Real entries only. The running flow is deliberately not appended here: its id is a
         // flow id, and callers treat every Id in this list as an entry id (entry/edit,
         // entry/delete, entry/split). Clients that want to show it fetch flow/current.
-        return owned.map(({ entry, part }) => {
-            const view = this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? [], part);
-            // Display the same historical clock that determined membership.
-            // An end exactly at a move closes the interval in the old zone.
-            if (timeline) {
-                view.OwnedStartZone = timeline.zoneAt(part.start_time);
-                view.OwnedEndZone = timeline.zoneAt(part.end_time - 1);
-            }
-            return view;
-        });
+        return owned.map(({ entry, part }) => this.toEntryView(entry, tagsByEntryId.get(entry.id) ?? [], part, timeline));
     }
 
     async searchEntries(userId: number, filters: EntrySearchInput): Promise<QueryResultView> {

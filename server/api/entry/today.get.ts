@@ -49,11 +49,11 @@ defineRouteMeta({
 							},
 							OwnedStartZone: {
 								type: "string",
-								description: "Account IANA zone at OwnedStartTime for a date-based summary.",
+								description: "Account IANA zone at OwnedStartTime for today's list or a date-based summary.",
 							},
 							OwnedEndZone: {
 								type: "string",
-								description: "Account IANA zone just before the exclusive OwnedEndTime for a date-based summary.",
+								description: "Account IANA zone just before the exclusive OwnedEndTime for today's list or a date-based summary.",
 							},
 							Description: {
 								type: [
