@@ -33,6 +33,37 @@ describe("day-record cache invalidation", () => {
 	const dayRecordService = resolve("dayRecordService");
 	const entryService = resolve("entryService");
 
+	it("loads mixed cached and missing dates in calendar order without per-day cache reads", async () => {
+		const user = await createUser({ timezone: NY });
+		const bucketId = await createBucket(user.id);
+		await createGoal(user.id, { bucketIds: [bucketId], ranges: [{ minimum: HOUR, maximum: null }] });
+		for (const date of ["2024-03-05", "2024-03-07"]) {
+			await createEntry(user.id, { bucketId, startTime: at(date, "09:00"), endTime: at(date, "10:00") });
+		}
+		const read = () => dayRecordService.getDayRecordsForRange(user.id, "2024-03-05", "2024-03-08");
+		const cold = await read();
+		const repo = resolve("dayRecordRepository");
+		await repo.invalidateCache(user.id, ["2024-03-06"]);
+		const single = vi.spyOn(repo, "getDayRecordByDate");
+		const parents = vi.spyOn(repo, "getDayRecordsByDates");
+		const children = vi.spyOn(repo, "getGoalInstancesForRecords");
+		try {
+			const mixed = await read();
+			expect(mixed[1]).toEqual(cold[1]);
+			const warm = await read();
+			expect(warm.map(record => record.totalPercentage)).toEqual([100, 0, 100, 0]);
+			expect(warm.map(record => record.goalStatuses[0]?.duration)).toEqual([HOUR, 0, HOUR, 0]);
+			expect(mixed[0]).toEqual(warm[0]);
+			expect(single).not.toHaveBeenCalled();
+			expect(parents).toHaveBeenCalledTimes(2);
+			expect(children).toHaveBeenCalledTimes(2);
+		} finally {
+			single.mockRestore();
+			parents.mockRestore();
+			children.mockRestore();
+		}
+	});
+
 	it("keeps historical cache rows when a settings save is refused", async () => {
 		const user = await createUser({ timezone: NY });
 		const bucketId = await createBucket(user.id);

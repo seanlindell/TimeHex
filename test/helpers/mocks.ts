@@ -74,6 +74,8 @@ export function mockDayRecordRepository(): IDayRecordRepository {
 	return {
 		lockUserCache: vi.fn(),
         invalidateCache: vi.fn(),
+        getDayRecordsByDates: vi.fn().mockResolvedValue([]),
+        getGoalInstancesForRecords: vi.fn().mockResolvedValue([]),
         getDayRecordByDate: vi.fn(),
 		createDayRecord: vi.fn(),
 		deleteDayRecord: vi.fn(),
