@@ -1,5 +1,5 @@
 <template>
-	<section v-if="billing.Enabled" id="subscription" ref="section" aria-labelledby="subscription-title" class="space-y-4">
+	<section v-if="billing.Enabled" id="subscription" ref="section" aria-labelledby="subscription-title" class="scroll-mt-20 space-y-4">
 		<h2 id="subscription-title" class="text-3xl">Subscription</h2>
 
 		<div v-if="confirming" role="status" class="text-sm text-primary">
