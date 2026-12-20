@@ -134,10 +134,16 @@ export class EntryRepository implements IEntryRepository {
         const uniqueTagIds = [...new Set(filters.tagIds)];
         let tagCondition: SQL | undefined;
         if (uniqueTagIds.length > 0) {
-            const matchingTagCount = sql`(SELECT COUNT(DISTINCT ${entryTags.tag_id}) FROM ${entryTags} WHERE ${entryTags.entry_id} = ${timeEntries.id} AND ${inArray(entryTags.tag_id, uniqueTagIds)})`;
-            tagCondition = filters.matchRule === "bucket_or_any_tags" || filters.matchRule === "bucket_and_any_tags"
-                ? sql`${matchingTagCount} > 0`
-                : sql`${matchingTagCount} = ${uniqueTagIds.length}`;
+            // Find the matching entry ids once, including when a bucket can
+            // satisfy the rule independently. Duplicate links count only once.
+            const matches = getDb()
+                .select({ entryId: entryTags.entry_id })
+                .from(entryTags)
+                .where(inArray(entryTags.tag_id, uniqueTagIds));
+            const anyTag = filters.matchRule === "bucket_or_any_tags" || filters.matchRule === "bucket_and_any_tags";
+            tagCondition = inArray(timeEntries.id, anyTag || uniqueTagIds.length === 1
+                ? matches
+                : matches.groupBy(entryTags.entry_id).having(sql`COUNT(DISTINCT ${entryTags.tag_id}) = ${uniqueTagIds.length}`));
         }
 
         // An empty bucket or tag list drops its side of the rule entirely.

@@ -212,6 +212,8 @@ export const timeEntries = pgTable("time_entries", {
 	end_time: bigint({ mode: "number" }).notNull(),
 	description: varchar({ length: 255 }),
 }, (table) => [
+	index("time_entries_user_id_start_time_id_idx").on(table.user_id, table.start_time, table.id),
+	index("time_entries_user_id_time_bucket_id_idx").on(table.user_id, table.time_bucket_id),
 	// Nearly every read of this table is "one user's entries, by end time": the
 	// per-day percentage ranges, the bucket totals, and the earliest-entry
 	// lookup behind the calendar's first-entry cutoff. Postgres does not index
@@ -258,6 +260,7 @@ export const timeGoalBuckets = pgTable("time_goal_buckets", {
 		.references(() => timeBuckets.id)
 		.notNull(),
 }, (table) => [
+	index("time_goal_buckets_time_bucket_id_idx").on(table.time_bucket_id),
 	// Loaded per goal by getGoalsWithRelationsByIds on every uncached day, and
 	// joined onto the goal list. Unique: a bucket counts towards a goal once,
 	// and a repeated link summed every entry in that bucket once per link
@@ -384,6 +387,7 @@ export const dayRecordGoalInstances = pgTable("day_record_goal_instances", {
 	cached_time_minimum: bigint({ mode: "number" }),
 	cached_time_maximum: bigint({ mode: "number" }),
 }, (table) => [
+	index("day_record_goal_instances_time_goal_id_idx").on(table.time_goal_id),
 	// getDayRecordGoalInstancesWithGoal fetches by day_record_id once per cached
 	// day on the grid. This is the fastest-growing table (goals x days), so the
 	// FK scan it replaces degrades faster than any other here.
@@ -402,7 +406,11 @@ export const emailVerificationTokens = pgTable("email_verification_tokens", {
 	// activated only after delivery is accepted, so a failed send whose
 	// cleanup delete also fails never leaves a redeemable token behind.
 	active: boolean().notNull().default(true),
-});
+}, (table) => [
+	index("email_verification_tokens_token_idx").on(table.token),
+	index("email_verification_tokens_user_id_idx").on(table.user_id),
+	index("email_verification_tokens_expires_at_idx").on(table.expires_at),
+]);
 
 export const passwordResetTokens = pgTable("password_reset_tokens", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -412,7 +420,11 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
 	token: varchar({ length: 255 }).notNull(),
 	expires_at: bigint({ mode: "number" }).notNull(),
 	active: boolean().notNull().default(true),
-});
+}, (table) => [
+	index("password_reset_tokens_token_idx").on(table.token),
+	index("password_reset_tokens_user_id_idx").on(table.user_id),
+	index("password_reset_tokens_expires_at_idx").on(table.expires_at),
+]);
 
 // An email change waiting for the new address to confirm it (#319). The
 // account keeps `old_email` until `token` (mailed to `new_email`) is used;
@@ -448,7 +460,10 @@ export const accountDeletionTokens = pgTable("account_deletion_tokens", {
 	token: varchar({ length: 255 }).notNull(),
 	expires_at: bigint({ mode: "number" }).notNull(),
 	active: boolean().notNull().default(true),
-});
+}, (table) => [
+	index("account_deletion_tokens_token_idx").on(table.token),
+	index("account_deletion_tokens_user_id_idx").on(table.user_id),
+]);
 
 // Storage table for rate-limiter-flexible (RateLimiterPostgres). The library
 // reads and writes this table directly, so it is NOT accessed through the
@@ -544,7 +559,10 @@ export const flowTags = pgTable("flow_tags", {
 	tag_id: integer()
 		.references(() => tags.id)
 		.notNull(),
-});
+}, (table) => [
+	index("flow_tags_flow_id_idx").on(table.flow_id),
+	index("flow_tags_tag_id_idx").on(table.tag_id),
+]);
 
 // One row per widget placed on a user's dashboard. `widget_type` is a key into
 // the shared widget catalog (validated in the service, not a pg enum, so adding
