@@ -23,10 +23,10 @@
 						color: entry.TimeBucketColor ?? '#000000',
 						description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
 						duration: formatDuration(entry.OwnedEndTime - entry.OwnedStartTime) ?? '',
-						start: fromSeconds(entry.OwnedStartTime)
+						start: displayTime(entry.OwnedStartTime, entry.OwnedStartZone)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
-						end: fromSeconds(entry.OwnedEndTime)
+						end: displayTime(entry.OwnedEndTime, entry.OwnedEndZone)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
 						tags: entry.Tags.map((tag) => ({ id: tag.Id, code: tag.Code, color: tag.Color })),
@@ -48,11 +48,17 @@ const { date = undefined } = defineProps<{ date?: string }>();
 // server grouped them into — see useAccountTimezone. They are the Owned*
 // times: the part of each entry this day counts under the account's Entry
 // Day Ownership setting (the stored times differ only under split_time).
-const { fromSeconds } = useAccountTimezone();
+const { fromSeconds, timezone } = useAccountTimezone();
+
+function displayTime(seconds: number, zone?: string) {
+	const current = fromSeconds(seconds);
+	const historical = zone ? current.setZone(zone) : current;
+	return historical.isValid ? historical : current;
+}
 
 const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";
 const { watchFetchError } = useApi();
-const { data: entries, error: entriesError } = useFetch<EntryView[]>(apiUrl);
+const { data: entries, error: entriesError } = useFetch<EntryView[]>(apiUrl, { watch: [timezone] });
 watchFetchError(entriesError, "Couldn't load entries");
 
 const storedMinimum = localStorage.getItem("minimumMiniutes");

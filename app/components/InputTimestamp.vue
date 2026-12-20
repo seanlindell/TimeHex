@@ -3,12 +3,26 @@
         <div class="flex flex-wrap gap-2 min-w-0">
             <div class="min-w-0">
                  <!-- @vue-ignore -->
-                 <UInputDate v-model="calendarValue" :size="fieldSize" />
+                 <UInputDate :model-value="calendarValue" :size="fieldSize" @update:model-value="setDate" />
              </div>
              <div class="min-w-0">
                  <!-- @vue-ignore -->
-                 <UInputTime v-model="timeValue" granularity="second" :size="fieldSize" />
+                 <UInputTime :model-value="timeValue" granularity="second" :size="fieldSize" @update:model-value="setTime" />
              </div>
+        </div>
+        <p v-if="invalid" role="alert" class="text-sm text-error mt-1">
+            {{ timezone ? "This time does not exist in " + timezone + ". Choose another time." : "Waiting for the account timezone." }}
+        </p>
+        <div v-else-if="occurrences.length > 1" class="flex flex-wrap gap-2 mt-2" role="group" aria-label="Repeated time">
+            <UButton
+                v-for="(option, index) in occurrences"
+                :key="option.offset"
+                type="button"
+                size="sm"
+                :variant="option.toSeconds() === timestamp ? 'solid' : 'outline'"
+                :aria-pressed="option.toSeconds() === timestamp"
+                @click="chooseOccurrence(option.offset)"
+            >{{ index === 0 ? 'First' : 'Second' }} (UTC{{ option.toFormat('ZZ') }})</UButton>
         </div>
         <div v-if="zoneLabel" class="text-xs text-muted mt-1">{{ zoneLabel }}</div>
 	</div>
@@ -34,69 +48,65 @@ const timestamp = defineModel<number>({ required: true });
 // edited entry by the offset between the two.
 const { fromSeconds, fromObject, timezone } = useAccountTimezone();
 
-const calendarValue = ref<CalendarDate>(new CalendarDate(1970, 1, 1));
-const timeValue = ref<Time>(new Time(0, 0, 0));
+const invalid = defineModel<boolean>("invalid", { required: true });
+const calendarValue = shallowRef<CalendarDate>();
+const timeValue = shallowRef<Time>();
+// Keep the loaded or explicitly chosen offset even across intermediate
+// keystrokes outside the repeated hour (for example while retyping 01).
+const preferredOffset = ref<number>();
 
-// Set while the fields are being filled in from `timestamp`, so the watcher
-// below doesn't echo them straight back. It matters when the zone resolves
-// late: the fields legitimately change to a different wall clock for the same
-// instant, and rewriting the model from them would shift the instant instead.
-let showingTimestamp = false;
-
-/** Renders the current instant into the two fields, in the account's zone. */
 function showTimestamp() {
 	const dateTime = fromSeconds(timestamp.value);
-
-	showingTimestamp = true;
+	preferredOffset.value = dateTime.offset;
 	calendarValue.value = new CalendarDate(dateTime.year, dateTime.month, dateTime.day);
 	timeValue.value = new Time(dateTime.hour, dateTime.minute, dateTime.second);
-	nextTick(() => { showingTimestamp = false; });
 }
 
 showTimestamp();
-
-// The zone is usually known before this mounts (it comes from the SSR payload),
-// but a client-side navigation with nothing cached can resolve it afterwards.
 watch(timezone, showTimestamp);
 
-// The value the fields last wrote into the model, pending its echo. Skipping
-// that one echo stops a field being typed into from re-rendering underneath the
-// cursor from its own round-tripped value.
-let emittedTimestamp: number | null = null;
+const reading = computed(() => {
+	const date = calendarValue.value;
+	const time = timeValue.value;
+	if (!date || !time) return null;
+	return fromObject({
+		year: date.year, month: date.month, day: date.day,
+		hour: time.hour, minute: time.minute, second: time.second,
+	}, preferredOffset.value);
+});
+const occurrences = computed(() => reading.value?.isValid
+	? reading.value.getPossibleOffsets().sort((a, b) => a.toMillis() - b.toMillis())
+	: []);
 
-// The parent can also move the model itself (a "15 minutes ago" button, say),
-// and the fields have to follow.
+// A field edit must not re-render the segments underneath the cursor. A
+// parent change (such as "15m ago") must replace both fields and the offset.
 watch(timestamp, (value) => {
-	// Cleared as it is consumed: held indefinitely, it would also swallow a
-	// later, legitimate move back to the same instant, leaving the fields
-	// showing something the model no longer says.
-	if (value === emittedTimestamp) {
-		emittedTimestamp = null;
-		return;
-	}
-
-	showTimestamp();
+	if (value !== reading.value?.toSeconds()) showTimestamp();
 });
 
-watch([calendarValue, timeValue], () => {
-	if (showingTimestamp) return;
+watch(reading, (value) => { invalid.value = !value?.isValid; }, { immediate: true });
 
-	// The instant being edited settles which side of a fall-back transition its
-	// wall clock means, so an edit inside the repeated hour keeps its offset
-	// instead of silently jumping an hour.
-	const editedOffset = fromSeconds(timestamp.value).offset;
+// Only user input writes an instant. Rendering a loaded timestamp or a
+// refreshed account timezone must never echo a conversion back to the form.
+function applyEdit() {
+	const value = reading.value;
+	if (value?.isValid) timestamp.value = value.toSeconds();
+}
 
-	emittedTimestamp = fromObject({
-        year: calendarValue.value.year,
-        month: calendarValue.value.month,
-        day: calendarValue.value.day,
-        hour: timeValue.value.hour,
-        minute: timeValue.value.minute,
-        second: timeValue.value.second },
-        editedOffset)
-        .toSeconds();
-	timestamp.value = emittedTimestamp;
-});
+function setDate(date?: CalendarDate) {
+	calendarValue.value = date;
+	applyEdit();
+}
+
+function setTime(time?: Time) {
+	timeValue.value = time;
+	applyEdit();
+}
+
+function chooseOccurrence(offset: number) {
+	preferredOffset.value = offset;
+	applyEdit();
+}
 
 // Only worth saying when the two disagree: with the account zone applied the
 // fields deliberately stop matching the device clock, and a picker showing a

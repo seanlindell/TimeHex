@@ -133,3 +133,12 @@ test.describe("nuxt dev", () => {
 		await expect(page.getByText(goal.Name)).toBeVisible();
 	});
 });
+
+test.describe("day heading in a different browser locale", () => {
+	test.use({ locale: "fr-FR", failOnHydrationMismatch: true });
+
+	test("FE-4: the day heading hydrates in the same language as the server", async ({ page }) => {
+		await expectHydrated(page, "/day/2026-11-01");
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sunday, November 1, 2026");
+	});
+});

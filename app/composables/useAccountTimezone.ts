@@ -98,10 +98,13 @@ export function useAccountTimezone() {
 	 * `fromObjectInZone`.
 	 */
 	function fromObject(values: DateObjectUnits, preferredOffset?: number): DateTime {
-		if (timezone.value == null) return DateTime.fromObject(values);
-
+		if (timezone.value == null) return DateTime.invalid("unknown account timezone");
+		// Match the read fallback for a zone this browser cannot use (#266).
+		// A skipped wall time in a supported zone must stay invalid.
 		const zoned = fromObjectInZone(values, timezone.value, preferredOffset);
-		return zoned.isValid ? zoned : DateTime.fromObject(values);
+		return zoned.invalidReason === "unsupported zone"
+			? fromObjectInZone(values, "local", preferredOffset)
+			: zoned;
 	}
 
 	/**

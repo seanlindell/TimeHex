@@ -285,11 +285,13 @@ describe("EntryService", () => {
 				{ ChangedAt: DateTime.fromISO("2026-06-01T00:00:00Z").toSeconds(), Zone: ZONE },
 			], ZONE);
 			vi.mocked(timezoneService.getTimeline).mockResolvedValue(timeline);
-			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
-
-			await service.getSummaryEntries(7, { date: "2026-03-10" });
-
 			const { dayStart, nextDayStart } = timeline.bounds("2026-03-10");
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+				buildEntryWithBucket({ start_time: dayStart + 60, end_time: dayStart + 600 }),
+			]);
+
+			const entries = await service.getSummaryEntries(7, { date: "2026-03-10" });
+			expect(entries[0]).toMatchObject({ OwnedStartZone: "Asia/Tokyo", OwnedEndZone: "Asia/Tokyo" });
 			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, dayStart, nextDayStart, 0);
 		});
 

@@ -24,8 +24,8 @@
     <div class="grid md:grid-cols-7 grid-cols-2 gap-1">
       <NuxtLink
         v-for="date in calendarDays"
-        :key="`${date.month}-${date.day}`"
-        :to="`/day/${formatDateString(date)}`"
+        :key="date.iso"
+        :to="`/day/${date.iso}`"
         :class="[
           'relative overflow-hidden block min-h-40 p-2 border-3 rounded-lg transition-all motion-reduce:transition-none hover:bg-elevated cursor-pointer duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           {
@@ -78,114 +78,50 @@ function cellChromeStyle(percentage: number | null | undefined): Record<string, 
   return {};
 }
 
-type dayDataType = {
-  date: DateTime;
-  day: number;
-  month: number;
-  year: number;
-  isCurrentMonth: boolean;
-  isToday: boolean;
-  dayRecord?: dayRecordType;
-}
-
 const props = defineProps<{
   month: number,
   year: number
 }>();
 
-// Reactive state
-// Computed, not a one-off const: the account timezone resolves asynchronously,
-// so "today" has to re-evaluate once it lands or the highlight sticks to
-// whatever the device clock said first.
-const { now } = useAccountTimezone();
-const today = computed(() => now());
-
+const { todayDateString } = useAccountTimezone();
 const { run } = useApi();
-
 const loading = ref(false);
-
-const startDate = computed(() => {
-  const firstOfMonth = DateTime.fromObject({ year: props.year, month: props.month, day: 1 });
-  const dayOfWeek = firstOfMonth.weekday;
-  const daysToSubtract = dayOfWeek === 7 ? 0 : dayOfWeek;
-  return firstOfMonth.minus({ days: daysToSubtract });
-});
-
-const totalDays = computed(() => {
-  const daysInMonth = DateTime.fromObject({ year: props.year, month: props.month, day: 1 }).daysInMonth;
-  const startDayOfWeek = (DateTime.fromObject({ year: props.year, month: props.month, day: 1 }).weekday) % 7;
-
-  return Math.ceil(((daysInMonth ?? 31) + startDayOfWeek) / 7) * 7;
-});
-
-const endDate = computed(() => {
-  return startDate.value.plus({ days: totalDays.value });
-});
-
 const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-const formatDateString = (dateObj: dayDataType) => {
-  return `${dateObj.year}-${String(dateObj.month).padStart(2, '0')}-${String(dateObj.day).padStart(2, '0')}`;
-};
+// The range API returns one record per Gregorian label, including skipped
+// dates. Walk those labels in UTC so a browser transition cannot omit a cell.
+const dates = computed(() => {
+  const first = DateTime.utc(props.year, props.month, 1);
+  const leading = first.weekday % 7;
+  const count = Math.ceil(((first.daysInMonth ?? 31) + leading) / 7) * 7;
+  return Array.from({ length: count }, (_, index) => first.plus({ days: index - leading }));
+});
 
 const refreshed = useDataRefreshSignal();
-
 const dayRecords = computedAsync(async () => {
-  // Read before the request so a write over the page reruns it.
   void refreshed.value;
-  const start = startDate.value.toISODate();
-  const end = endDate.value.toISODate();
-
+  const range = dates.value;
   const results = await run(
-    () => $fetch<dayRecordType[]>("/api/record/days?startDate=" + start + "&endDate=" + end),
+    () => $fetch<dayRecordType[]>("/api/record/days", {
+      query: { startDate: range[0]!.toISODate(), endDate: range.at(-1)!.toISODate() },
+    }),
     { errorTitle: "Couldn't load calendar" },
   );
 
-  return results ?? new Array<dayRecordType>(42);
-},
-new Array<dayRecordType>(42),
-// VueUse 14 made `sync` the default flush, which would fetch once per prop when
-// a month step changes both year and month; `pre` batches them into one fetch.
-{ evaluating: loading, flush: 'pre' });
+  // Bind the positional response to its requested dates before rendering.
+  if (results?.length !== range.length) return new Map<string, dayRecordType>();
+  return new Map(range.map((date, index) => [date.toISODate()!, results[index]!]));
+}, new Map<string, dayRecordType>(), { evaluating: loading, flush: 'pre' });
 
-// Computed properties
-const calendarDays = computed(() => {
-  const year = props.year;
-  const month = props.month;
-  
-  // First day of the month
-  // const firstDay = new Date(year, month, 1);
-  
-  // // Start from the Sunday before the first day of the month
-  // const startDate = new Date(firstDay);
-  // startDate.setDate(startDate.getDate() - firstDay.getDay());
-  
-  const days = new Array<dayDataType>();
-  let currentDate = startDate.value;
-
-  const currentDayRecords = dayRecords.value;
-  
-  for (let i = 0; i < totalDays.value; i++) {
-    const isCurrentMonth = currentDate.get('month') === month && currentDate.get('year') === year;
-    const isToday = isSameDay(currentDate, today.value);
-    
-    const dayRecord = currentDayRecords != null && ((currentDayRecords.length ?? -1) >= i) ? currentDayRecords[i] : undefined
-
-    days.push({
-      date: DateTime.fromObject({ year: currentDate.get('year'), month: currentDate.get('month'), day: currentDate.get('day') }),
-      day: currentDate.get('day'),
-      month: currentDate.get('month'),
-      year: currentDate.get('year'),
-      dayRecord: dayRecord,
-      isCurrentMonth,
-      isToday,
-    });
-    
-    currentDate = currentDate.plus({ days: 1 });
-  }
-  
-  return days;
-})
+const calendarDays = computed(() => dates.value.map(date => {
+  const iso = date.toISODate()!;
+  return {
+    date, iso, day: date.day, month: date.month,
+    dayRecord: dayRecords.value.get(iso),
+    isCurrentMonth: date.month === props.month,
+    isToday: iso === todayDateString.value,
+  };
+}));
 
 // Today's partial score stays out until the day closes (#290).
 const averagePercentage = computed(() => {
@@ -193,9 +129,4 @@ const averagePercentage = computed(() => {
   return monthAveragePercentage(calendarDays.value, props.month);
 });
 
-const isSameDay = (date1: DateTime, date2: DateTime) => {
-  return date1.get('day') === date2.get('day') &&
-         date1.get('month') === date2.get('month') &&
-         date1.get('year') === date2.get('year');
-};
 </script>
