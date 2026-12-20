@@ -1,14 +1,6 @@
 <template>
 	<div class="min-h-screen flex flex-col">
-		<header class="px-6 py-4 border-b border-gray-200 dark:border-gray-800">
-			<NuxtLink
-				to="/"
-				class="text-2xl font-bold rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-				aria-label="TimeHex home"
-			>
-				<span class="text-primary">Time</span>Hex
-			</NuxtLink>
-		</header>
+		<PublicHeader />
 
 		<article class="legal-body flex-1 w-full max-w-3xl mx-auto px-6 py-10 space-y-6">
 			<div class="space-y-2">
@@ -18,20 +10,15 @@
 			<slot />
 		</article>
 
-		<footer class="px-6 py-8 border-t border-gray-200 dark:border-gray-800 space-y-3">
-			<LegalLinks />
-			<p class="text-center text-sm text-gray-600 dark:text-gray-400">
-				TimeHex is operated by {{ legalDetails.operator }}.
-			</p>
-		</footer>
+		<PublicFooter />
 	</div>
 </template>
 
 <script lang="ts" setup>
 // The shell every public legal page shares: a heading, the date the policies
 // last changed, the page's sections, and the legal links. Reachable without
-// signing in, so it never touches the session (the default layout's header
-// would send a guest to /login).
+// signing in, so it uses the public header (the default layout's header would
+// send a guest to /login).
 const props = defineProps<{ title: string }>();
 
 useHead({ title: `${props.title} · TimeHex` });
