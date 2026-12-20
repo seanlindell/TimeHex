@@ -29,7 +29,7 @@ export class DayCacheService {
         return await this.dependencies.transactionManager.run(async () => {
             await this.dependencies.dayRecordRepository.lockUserCache(userId);
             return await work();
-        });
+        }, userId);
     }
 
     async mutate<T>(userId: number, work: () => Promise<T>, scope?: () => Promise<CacheInterval[]>): Promise<T> {

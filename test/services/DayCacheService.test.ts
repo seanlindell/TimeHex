@@ -35,6 +35,7 @@ describe("DayCacheService", () => {
         vi.mocked(repository.invalidateCache).mockImplementation(async () => { order.push("invalidate"); });
         const cache = new DayCacheService({ transactionManager, dayRecordRepository: repository, timezoneService: mockTimezoneService() });
         await cache.mutate(1, async () => { order.push("write"); });
+        expect(transactionManager.run).toHaveBeenCalledWith(expect.any(Function), 1);
         expect(order).toEqual(["begin", "lock", "write", "invalidate", "commit"]);
     });
 });

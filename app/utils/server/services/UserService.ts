@@ -680,7 +680,7 @@ export class UserService implements IUserService {
             }
             await this.userRepository.deleteUserById(userId);
             return user?.email ?? null;
-        });
+        }, userId);
 
         // The limiters' counters live outside the transaction (the limiter
         // has its own connection), so they are cleared once the account is

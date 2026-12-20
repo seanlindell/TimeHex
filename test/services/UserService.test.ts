@@ -516,6 +516,7 @@ describe("UserService", () => {
 			vi.mocked(rateLimitService.clearAccountLimits).mockImplementation(async () => { order.push("counters"); });
 
 			expect(await service.deleteAccount(7)).toBe(true);
+			expect(transactionManager.run).toHaveBeenCalledWith(expect.any(Function), 7);
 
 			expect(rateLimitService.deleteAccountViolations).toHaveBeenCalledWith(7, "sean@example.com");
 			expect(rateLimitService.clearAccountLimits).toHaveBeenCalledWith(7, "sean@example.com");
