@@ -63,6 +63,20 @@ describe("EntryService", () => {
 		vi.useRealTimers();
 	});
 
+    it("yields during a long heatmap entry without losing any hours", async () => {
+        vi.useRealTimers();
+        const from = Date.parse("2026-01-01T00:00Z") / 1000;
+        const to = from + 30 * 86400;
+        vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([
+            buildEntryWithBucket({ time_bucket_id: 5, start_time: from, end_time: to }),
+        ]);
+        let ran = false;
+        setImmediate(() => { ran = true; });
+        const result = await service.getHourlyBucketHeatmap(7, from, to, new TimezoneTimeline([], "UTC"));
+        expect(ran).toBe(true);
+        expect(result.Weekly.flat()).toEqual(Array(168).fill(5));
+    });
+
     it("splits heatmap hours at a mid-hour timezone change and traverses repeated DST hours", async () => {
         const from = Date.parse("2026-11-01T05:00Z") / 1000;
         const to = Date.parse("2026-11-01T08:00Z") / 1000;

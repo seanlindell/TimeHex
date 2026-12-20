@@ -400,6 +400,22 @@ describe("PercentageService", () => {
 			vi.mocked(settingsRepository.getSettingsByUserId).mockResolvedValue(settingsWith("weight_per_goal"));
 		});
 
+		it("lets other requests run during sampling and keeps the original end time", async () => {
+			vi.useRealTimers();
+			vi.useFakeTimers({ toFake: ["Date"] });
+			vi.setSystemTime(new Date("2026-06-13T17:00:00Z"));
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([]);
+			let ran = false;
+			setImmediate(() => {
+				ran = true;
+				vi.setSystemTime(new Date("2026-06-13T17:01:00Z"));
+			});
+			const series = await service.getTodayGoalCompletionSeries(7);
+			expect(ran).toBe(true);
+			expect(series.at(-1)!.Time).toBe("13:00");
+		});
+
 		it("samples from the start of the day to now, one point per minute", async () => {
 			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
 			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([]);

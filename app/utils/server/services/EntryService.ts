@@ -1,3 +1,4 @@
+import { scheduler } from "node:timers/promises";
 import type { DayCacheService } from "./DayCacheService";
 import type { TimezoneTimeline } from "./timezoneTimeline";
 import { DateTime } from "luxon";
@@ -550,6 +551,7 @@ export class EntryService implements IEntryService {
             Array.from({ length: 24 }, () => new Map<number, number>()),
         );
         const bucketMeta = new Map<number, HourlyHeatmapBucket>();
+        let slices = 0;
 
         for (const entry of entries) {
             if (entry.time_bucket_id == null) continue;
@@ -574,6 +576,9 @@ export class EntryService implements IEntryService {
 
             let timestamp = segmentStart;
             while (timestamp < segmentEnd) {
+                // Count clock slices, not entries: even one legacy timer can
+                // span years. Let other requests run between batches.
+                if (++slices % 512 === 0) await scheduler.yield();
                 const currentZone = zone.zoneAt(timestamp);
                 const cursor = DateTime.fromSeconds(timestamp, { zone: currentZone });
                 // The next hour mark on the clock in force now. Not

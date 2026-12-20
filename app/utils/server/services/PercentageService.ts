@@ -1,3 +1,4 @@
+import { scheduler } from "node:timers/promises";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { DateTime } from "luxon";
 import type { IPercentageService, WatchDayPercentage, CalculatedDayPercentage } from "./interfaces/IPercentageService";
@@ -246,6 +247,9 @@ export class PercentageService implements IPercentageService {
         const points: GoalCompletionPointView[] = [];
         for (let t = dayStart; t < endSec; t += SAMPLE_SECONDS) {
             points.push(this.completionPoint(goals, t, finalTimeZone, calculationType));
+            // The snapshot is closed. Yield between batches of samples so
+            // other requests can run without changing the captured "now".
+            if (points.length % 30 === 0) await scheduler.yield();
         }
         // Always finish exactly at "now" so the line reaches the current moment even
         // when it doesn't fall on a minute boundary.
