@@ -258,3 +258,30 @@ test.describe("entry query regressions (GOAL-4, TST-3, USE-7, USE-9, FE-8, COR-9
 		expect(sent.get("start")).toBe(String(november.StartTime));
 	});
 });
+
+test("large results mount only the selected page of entry cards @mobile", async ({ page, nav }) => {
+	const entries = Array.from({ length: 1131 }, (_, i) => ({
+		Id: 900000 + i, StartTime: november.StartTime + i * 120, EndTime: november.StartTime + i * 120 + 60,
+		TimeBucketId: 1, TimeBucketCode: "T", TimeBucketName: "Test", TimeBucketColor: "#336699",
+		Description: "Test entry", Tags: [],
+	}));
+	await page.route("**/api/query/custom?*", route => route.fulfill({
+		json: { Query: entries, EntryCount: entries.length, TotalDuration: 67860, FormattedDuration: "18:51:00" },
+	}));
+	await nav.open("/entryquery");
+	await submitQuery(page);
+	await expect(page.getByText("Total Entries:")).toContainText("1131");
+	const cards = page.locator('a[href^="/entry/9"]');
+	const toggle = page.getByRole("button", { name: "All Entries in Query" });
+	await expect(cards).toHaveCount(0);
+	await toggle.click();
+	await expect(cards).toHaveCount(50);
+	const pages = page.getByRole("navigation", { name: "Entry pages" });
+	await expect(pages).toContainText("Page 1 of 23");
+	await pages.getByRole("button", { name: "Next" }).click();
+	await expect(cards.first()).toHaveAttribute("href", "/entry/900050");
+	await pages.getByRole("button", { name: "Previous" }).click();
+	await expect(cards.first()).toHaveAttribute("href", "/entry/900000");
+	await toggle.click();
+	await expect(cards).toHaveCount(0);
+});
