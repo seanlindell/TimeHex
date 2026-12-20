@@ -4,13 +4,14 @@ import { DateTime } from "luxon";
 import type { IPercentageService, WatchDayPercentage, CalculatedDayPercentage } from "./interfaces/IPercentageService";
 import type { GoalCompletionPointView } from "~~/shared/types/view/GoalCompletionPointView";
 import type { IGoalService } from "./interfaces/IGoalService";
+import type { ITimezoneService } from "./interfaces/ITimezoneService";
+import type { TimezoneTimeline } from "./timezoneTimeline";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { IGoalOverrideRepository } from "../repositories/interfaces/IGoalOverrideRepository";
 import type { GoalOverride } from "~~/shared/types/repository/GoalOverride";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
-import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
 import { entryFillTypeOf, ownedEntries, ownedRunningFlow, type CountedEntry } from "./entryOwnership";
@@ -23,6 +24,7 @@ interface PercentageServiceDependencies {
   entryRepository: IEntryRepository;
   flowRepository: IFlowRepository;
   goalOverrideRepository: IGoalOverrideRepository;
+  timezoneService: ITimezoneService;
   transactionManager: ITransactionManager;
 }
 
@@ -33,14 +35,16 @@ export class PercentageService implements IPercentageService {
     private entryRepository: IEntryRepository;
     private flowRepository: IFlowRepository;
     private goalOverrideRepository: IGoalOverrideRepository;
+    private timezoneService: ITimezoneService;
     private transactionManager: ITransactionManager;
 
-    constructor({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository, transactionManager }: PercentageServiceDependencies) {
+    constructor({ goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository, timezoneService, transactionManager }: PercentageServiceDependencies) {
         this.goalService = goalService;
         this.settingsRepository = settingsRepository;
         this.entryRepository = entryRepository;
         this.flowRepository = flowRepository;
         this.goalOverrideRepository = goalOverrideRepository;
+        this.timezoneService = timezoneService;
         this.transactionManager = transactionManager;
     }
 
@@ -80,17 +84,31 @@ export class PercentageService implements IPercentageService {
         return entries;
     }
 
-    async calculateDayPercentage(userId: number, date: DateTime): Promise<number> {
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-        const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
-
-        const { dayStart, nextDayStart } = singleDayTimeStamps(date, finalTimeZone);
-
-        const markIncompleteAsFail =
-            DateTime.now().setZone(finalTimeZone).startOf("day").toSeconds() > date.startOf("day").toSeconds();
-
-        const result = await this.calculateDayPercentageFromRange(userId, date, dayStart, nextDayStart, markIncompleteAsFail);
+    private async calculateDayPercentageWithTimeline(
+        userId: number,
+        timeline: TimezoneTimeline,
+        isoDate: string,
+        now: number,
+    ): Promise<number> {
+        const { dayStart, nextDayStart } = timeline.bounds(isoDate);
+        const result = await this.calculateDayPercentageFromRange(
+            userId,
+            DateTime.fromISO(isoDate, { zone: "utc" }),
+            dayStart,
+            nextDayStart,
+            now >= nextDayStart,
+        );
         return result.totalPercentage;
+    }
+
+    async calculateDayPercentage(userId: number, date: DateTime): Promise<number> {
+        const isoDate = date.toISODate();
+        if (isoDate == null) return 0;
+
+        return await this.transactionManager.runReadOnlySnapshot(async () => {
+            const timeline = await this.timezoneService.getTimeline(userId);
+            return await this.calculateDayPercentageWithTimeline(userId, timeline, isoDate, Math.floor(DateTime.now().toSeconds()));
+        });
     }
 
     async calculateDayPercentageFromRange(
@@ -100,6 +118,10 @@ export class PercentageService implements IPercentageService {
         nextDayStart: number,
         markIncompleteAsFail: boolean,
     ): Promise<CalculatedDayPercentage> {
+        // A skipped date has equal boundaries and holds no entries or goals.
+        if (!(dayStart < nextDayStart)) {
+            return { totalPercentage: 0, goalStatuses: [] };
+        }
         // One snapshot for the setting, the entries, the running timer and
         // the goals: a timer stopped between the entry read and the timer read
         // would otherwise drop out of the day, or count twice. It joins the
@@ -164,21 +186,28 @@ export class PercentageService implements IPercentageService {
     }
 
     async getTodayPercentage(userId: number): Promise<number> {
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-        const dt = DateTime.now().setZone(userTimezone?.timezoneName ?? "America/New_York");
-
-        return await this.calculateDayPercentage(userId, dt);
+        return await this.transactionManager.runReadOnlySnapshot(async () => {
+            const timeline = await this.timezoneService.getTimeline(userId);
+            const now = Math.floor(DateTime.now().toSeconds());
+            return await this.calculateDayPercentageWithTimeline(userId, timeline, timeline.dateAt(now), now);
+        });
     }
 
     async getTodayGoalStatuses(userId: number): Promise<dataGoalStatusType[]> {
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-        const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
-        const date = DateTime.now().setZone(finalTimeZone);
-
-        const { dayStart, nextDayStart } = singleDayTimeStamps(date, finalTimeZone);
-
-        // The day is still in progress, so incomplete goals stay incomplete (not failed).
-        const { goalStatuses } = await this.calculateDayPercentageFromRange(userId, date, dayStart, nextDayStart, false);
+        const { goalStatuses } = await this.transactionManager.runReadOnlySnapshot(async () => {
+            const timeline = await this.timezoneService.getTimeline(userId);
+            const now = Math.floor(DateTime.now().toSeconds());
+            const todayIso = timeline.dateAt(now);
+            const { dayStart, nextDayStart } = timeline.bounds(todayIso);
+            // The day is still in progress, so incomplete goals stay incomplete (not failed).
+            return await this.calculateDayPercentageFromRange(
+                userId,
+                DateTime.fromISO(todayIso, { zone: "utc" }),
+                dayStart,
+                nextDayStart,
+                false,
+            );
+        });
 
         return goalStatuses.map((goal) => ({
             goalId: goal.goalId,
@@ -198,22 +227,23 @@ export class PercentageService implements IPercentageService {
     }
 
     async getTodayGoalCompletionSeries(userId: number): Promise<GoalCompletionPointView[]> {
-        const { finalTimeZone, date, dayStart, nextDayStart, entries, timeGoalData, userSettings, overridesByGoalId } =
+        const { timeline, date, nowSec, dayStart, nextDayStart, entries, timeGoalData, userSettings, overridesByGoalId } =
             await this.transactionManager.runReadOnlySnapshot(async () => {
-                const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-                const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
-                const date = DateTime.now().setZone(finalTimeZone);
-                const { dayStart, nextDayStart } = singleDayTimeStamps(date, finalTimeZone);
+                const timeline = await this.timezoneService.getTimeline(userId);
+                const nowSec = Math.floor(DateTime.now().toSeconds());
+                const todayIso = timeline.dateAt(nowSec);
+                const date = DateTime.fromISO(todayIso, { zone: "utc" });
+                const { dayStart, nextDayStart } = timeline.bounds(todayIso);
                 const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
                 // The running timer is among the entries, as the entry it
                 // becomes if stopped now, and only the part today will own. It
                 // ramps up to "now" like any entry, so the line climbs through
                 // the session and ends where the Goal Progress ring stands.
-                const entries = await this.getCountedEntries(userId, userSettings, dayStart, nextDayStart, Math.floor(date.toSeconds()));
+                const entries = await this.getCountedEntries(userId, userSettings, dayStart, nextDayStart, nowSec);
                 const timeGoalData = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
                 const overridesByGoalId = await this.getOverridesByGoalId(timeGoalData.map((goal) => goal.id), date);
 
-                return { finalTimeZone, date, dayStart, nextDayStart, entries, timeGoalData, userSettings, overridesByGoalId };
+                return { timeline, date, nowSec, dayStart, nextDayStart, entries, timeGoalData, userSettings, overridesByGoalId };
             });
 
         // Sample once per minute from the start of the day up to "now". Because the
@@ -221,7 +251,6 @@ export class PercentageService implements IPercentageService {
         // proportional time-of-day axis, and a one-minute drop renders as the sharp
         // "spike down" we want when a capped goal goes overtime.
         const SAMPLE_SECONDS = 60;
-        const nowSec = Math.floor(date.toSeconds());
         const endSec = Math.min(nowSec, nextDayStart);
 
         const calculationType = userSettings?.goal_percentage_calculation_type ?? null;
@@ -246,14 +275,14 @@ export class PercentageService implements IPercentageService {
 
         const points: GoalCompletionPointView[] = [];
         for (let t = dayStart; t < endSec; t += SAMPLE_SECONDS) {
-            points.push(this.completionPoint(goals, t, finalTimeZone, calculationType));
+            points.push(this.completionPoint(goals, t, timeline.zoneAt(t), calculationType));
             // The snapshot is closed. Yield between batches of samples so
             // other requests can run without changing the captured "now".
             if (points.length % 30 === 0) await scheduler.yield();
         }
         // Always finish exactly at "now" so the line reaches the current moment even
         // when it doesn't fall on a minute boundary.
-        points.push(this.completionPoint(goals, endSec, finalTimeZone, calculationType));
+        points.push(this.completionPoint(goals, endSec, timeline.zoneAt(endSec), calculationType));
 
         return points;
     }
@@ -271,24 +300,24 @@ export class PercentageService implements IPercentageService {
     }
 
     async getRecentDayPercentages(userId: number): Promise<WatchDayPercentage[]> {
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-        const today = DateTime.now().setZone(userTimezone?.timezoneName ?? "America/New_York");
+        return await this.transactionManager.runReadOnlySnapshot(async () => {
+            const timeline = await this.timezoneService.getTimeline(userId);
+            const now = Math.floor(DateTime.now().toSeconds());
+            const today = DateTime.fromISO(timeline.dateAt(now), { zone: "utc" });
 
-        const last7Days = [];
-        for (let i = 6; i >= 0; i--) {
-            last7Days.push(today.minus({ days: i }));
-        }
+            const dayPercentages: WatchDayPercentage[] = [];
+            for (let i = 6; i >= 0; i--) {
+                const day = today.minus({ days: i });
+                const totalPercentage = await this.calculateDayPercentageWithTimeline(userId, timeline, day.toISODate()!, now);
+                dayPercentages.push({
+                    date: day.toFormat("MM/dd"),
+                    day: day.toFormat("ccc"),
+                    percentage: totalPercentage.toFixed(0) + "%",
+                });
+            }
 
-        const dayPercentages: WatchDayPercentage[] = [];
-        for (const day of last7Days) {
-            dayPercentages.push({
-                date: day.toFormat("MM/dd"),
-                day: day.toFormat("ccc"),
-                percentage: (await this.calculateDayPercentage(userId, day)).toFixed(0) + "%",
-            });
-        }
-
-        return dayPercentages;
+            return dayPercentages;
+        });
     }
 }
 

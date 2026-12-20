@@ -1,18 +1,19 @@
 import { DateTime } from "luxon";
 import type { ICompositeService, DayCompositeView } from "./interfaces/ICompositeService";
 import type { IPercentageService } from "./interfaces/IPercentageService";
+import type { ITimezoneService } from "./interfaces/ITimezoneService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
-import singleDayTimeStamps from "../../singleDayTimeStamps";
 import { entryFillTypeOf, ownedParts } from "./entryOwnership";
 
 interface CompositeServiceDependencies {
   percentageService: IPercentageService;
   settingsRepository: ISettingsRepository;
   entryRepository: IEntryRepository;
+  timezoneService: ITimezoneService;
   transactionManager: ITransactionManager;
 }
 
@@ -21,31 +22,38 @@ export class CompositeService implements ICompositeService {
     private percentageService: IPercentageService;
     private settingsRepository: ISettingsRepository;
     private entryRepository: IEntryRepository;
+    private timezoneService: ITimezoneService;
     private transactionManager: ITransactionManager;
 
-    constructor({ percentageService, settingsRepository, entryRepository, transactionManager }: CompositeServiceDependencies) {
+    constructor({ percentageService, settingsRepository, entryRepository, timezoneService, transactionManager }: CompositeServiceDependencies) {
         this.percentageService = percentageService;
         this.settingsRepository = settingsRepository;
         this.entryRepository = entryRepository;
+        this.timezoneService = timezoneService;
         this.transactionManager = transactionManager;
     }
 
     async getDayComposite(userId: number, date: string): Promise<DayCompositeView> {
-        // One snapshot for the entry list and the scorer: each reads the
-        // Entry Day Ownership setting and the entries, and a settings save or
-        // an edit committing between them would otherwise answer one day
-        // under two rules.
+        // One snapshot for the timezone history, entry list and scorer: each
+        // reads the Entry Day Ownership setting and the entries, and a settings
+        // save or an edit committing between them would otherwise answer one
+        // day under two rules.
         return await this.transactionManager.runReadOnlySnapshot(async () => this.getDayCompositeInSnapshot(userId, date));
     }
 
     private async getDayCompositeInSnapshot(userId: number, date: string): Promise<DayCompositeView> {
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-        const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
+        const timeline = await this.timezoneService.getTimeline(userId);
+        const { dayStart, nextDayStart } = timeline.bounds(date);
+        if (!(dayStart < nextDayStart)) {
+            return {
+                entries: [],
+                goalStatuses: [],
+                dayPercentage: 0,
+            };
+        }
 
-        const [year, month, day] = date.split("-").map(Number);
-        const dt = DateTime.fromObject({ year, month, day }, { zone: finalTimeZone });
-
-        const { dayStart, nextDayStart } = singleDayTimeStamps(dt, finalTimeZone);
+        // Calendar label in UTC (matching DayRecordService); bounds carry the historical civil clock.
+        const dt = DateTime.fromISO(date, { zone: "utc" });
 
         // The day's entries under the account's "Entry Day Ownership"
         // setting, with the stored times and the part the day counts (the
@@ -71,8 +79,8 @@ export class CompositeService implements ICompositeService {
             formatted_duration: null,
         }));
 
-        const markIncompleteAsFail =
-            DateTime.now().setZone(finalTimeZone).startOf("day").toSeconds() > dt.startOf("day").toSeconds();
+        // Only a day that has closed should mark an unmet goal as failed.
+        const markIncompleteAsFail = Math.floor(DateTime.now().toSeconds()) >= nextDayStart;
 
         const dayPercentage = await this.percentageService.calculateDayPercentageFromRange(
             userId,

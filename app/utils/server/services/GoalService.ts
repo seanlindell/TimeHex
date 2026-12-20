@@ -26,7 +26,6 @@ import {
 import type { CatalogIdentity, GoalRangeInput } from "~~/shared/utils/catalogValidation";
 import formatDuration from "../../formatDuration";
 import resolveGoalRange from "../resolveGoalRange";
-import singleDayTimeStamps from "../../singleDayTimeStamps";
 import { entryFillTypeOf, ownedEntries, ownedRunningFlow, type CountedEntry } from "./entryOwnership";
 import { parsePositiveInt32 } from "~~/shared/utils/inputValidation";
 
@@ -147,10 +146,11 @@ export class GoalService implements IGoalService {
         // Resolve the reporting day, duration sources and goal definitions in one snapshot.
         const { dt, dayStart, nextDayStart, userTimeEntries, timeGoalData, overridesByGoalId } =
             await this.transactionManager.runReadOnlySnapshot(async () => {
-                const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-                const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
-                const dt = DateTime.now().setZone(finalTimeZone);
-                const { dayStart, nextDayStart } = singleDayTimeStamps(dt, finalTimeZone);
+                const timeline = await this.timezoneService.getTimeline(userId);
+                const now = Math.floor(DateTime.now().toSeconds());
+                const todayIso = timeline.dateAt(now);
+                const dt = DateTime.fromISO(todayIso, { zone: "utc" });
+                const { dayStart, nextDayStart } = timeline.bounds(todayIso);
                 const today = { start: dayStart, end: nextDayStart };
                 const fillType = entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId));
 
@@ -166,14 +166,14 @@ export class GoalService implements IGoalService {
                     await this.flowRepository.getCurrentFlow(userId),
                     today,
                     fillType,
-                    Math.floor(dt.toSeconds()),
+                    now,
                 );
                 if (timeFlow != null) userTimeEntries.push(timeFlow);
 
                 const timeGoalData = await this.getActiveGoalsWithRelations(userId);
                 const overrides = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate(
                     timeGoalData.map((goal) => goal.id),
-                    dt.toISODate() ?? "",
+                    todayIso,
                 );
                 const overridesByGoalId = new Map(overrides.map((override) => [override.time_goal_id, override]));
 

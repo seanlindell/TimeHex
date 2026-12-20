@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DateTime } from "luxon";
 import { SuggestionService } from "~~/app/utils/server/services/SuggestionService";
-import { mockTransactionManager, mockBucketRepository, mockEntryRepository, mockFlowRepository, mockGoalOverrideRepository, mockGoalService, mockSettingsRepository } from "../helpers/mocks";
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
+import { mockTransactionManager, mockBucketRepository, mockEntryRepository, mockFlowRepository, mockGoalOverrideRepository, mockGoalService, mockSettingsRepository, mockTimezoneService } from "../helpers/mocks";
 import { buildEntryWithBucket, buildFullTimeGoal, buildGoalOverride } from "../helpers/fixtures";
 import { parseWhatNextMinutes } from "~~/shared/utils/whatNextMinutes";
 
@@ -20,8 +21,9 @@ function setup() {
 		flowRepository: mockFlowRepository(),
 		goalOverrideRepository: mockGoalOverrideRepository(),
 		bucketRepository: mockBucketRepository(),
+		timezoneService: mockTimezoneService(),
 	};
-	vi.mocked(deps.settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: "America/New_York" });
+	vi.mocked(deps.timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], "America/New_York"));
 	vi.mocked(deps.settingsRepository.getSettingsByUserId).mockResolvedValue({
 		id: 1, user_id: USER, timezone_id: 1, entry_fill_type: "end_time", goal_percentage_calculation_type: "weight_per_goal",
 	});
@@ -156,6 +158,17 @@ describe("SuggestionService", () => {
 		const r = await d.service.getWhatNext(USER, 720);
 		const local = DateTime.fromISO(now).setZone("America/New_York");
 		expect(r.SecondsLeftToday).toBe(local.plus({ days: 1 }).startOf("day").toSeconds() - local.toSeconds());
+	});
+
+	it("ends a skipped-midnight day at the next day's 00:00 (#265)", async () => {
+		const d = setup();
+		vi.mocked(d.timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], "America/Santiago"));
+		// 2026-09-06 23:45 -03 = 2026-09-07T02:45:00Z: 15 minutes until Sep 7 00:00 -03.
+		vi.setSystemTime(new Date("2026-09-07T02:45:00Z"));
+		const r = await d.service.getWhatNext(USER, 30);
+		expect(r.SecondsLeftToday).toBe(900);
+		expect(r.WindowSeconds).toBe(900);
+		expect(r.EndsAtMidnight).toBe(true);
 	});
 
 	it("uses weekday ranges and an override replaces both bounds", async () => {

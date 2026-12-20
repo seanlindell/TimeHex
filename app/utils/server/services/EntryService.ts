@@ -14,8 +14,8 @@ import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { IBucketRepository } from "../repositories/interfaces/IBucketRepository";
 import type { EntryTagView } from "~~/shared/types/view/EntryTagView";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
+import type { ITimezoneService } from "./interfaces/ITimezoneService";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
-import singleDayTimeStamps from "../../singleDayTimeStamps";
 import formatDuration from "../../formatDuration";
 import { editableDuration, entryIntervalProblem, quickEntryIntervalProblem } from "~~/shared/utils/entryBounds";
 import { entryFillTypeOf, ownedParts } from "./entryOwnership";
@@ -36,6 +36,7 @@ interface EntryServiceDependencies {
   tagRepository: ITagRepository;
   bucketRepository: IBucketRepository;
   settingsRepository: ISettingsRepository;
+  timezoneService: ITimezoneService;
 
   transactionManager: ITransactionManager;
 }
@@ -46,17 +47,19 @@ export class EntryService implements IEntryService {
     private tagRepository: ITagRepository;
     private bucketRepository: IBucketRepository;
     private settingsRepository: ISettingsRepository;
+    private timezoneService: ITimezoneService;
 
     private transactionManager: ITransactionManager;
 
     private dayCacheService: DayCacheService;
 
-    constructor({ dayCacheService, entryRepository, tagRepository, bucketRepository, settingsRepository, transactionManager }: EntryServiceDependencies) {
+    constructor({ dayCacheService, entryRepository, tagRepository, bucketRepository, settingsRepository, timezoneService, transactionManager }: EntryServiceDependencies) {
         this.dayCacheService = dayCacheService;
         this.entryRepository = entryRepository;
         this.tagRepository = tagRepository;
         this.bucketRepository = bucketRepository;
         this.settingsRepository = settingsRepository;
+        this.timezoneService = timezoneService;
         this.transactionManager = transactionManager;
     }
 
@@ -129,11 +132,11 @@ export class EntryService implements IEntryService {
     }
 
     async getTodayEntries(userId: number): Promise<EntryView[]> {
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
+        const timeline = await this.timezoneService.getTimeline(userId);
         const userSettings = await this.settingsRepository.getSettingsByUserId(userId);
 
-        const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
-        const { dayStart, nextDayStart } = singleDayTimeStamps(DateTime.now().setZone(finalTimeZone), finalTimeZone);
+        const now = Math.floor(DateTime.now().toSeconds());
+        const { dayStart, nextDayStart } = timeline.bounds(timeline.dateAt(now));
 
         // Bounded at both ends. These queries used to have a lower bound only,
         // so "today" meant every entry from this morning onwards — a manually
@@ -163,24 +166,13 @@ export class EntryService implements IEntryService {
             minimumDuration = parsedMin;
         }
 
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-        const finalTimeZone = userTimezone?.timezoneName ?? "America/New_York";
-
         let rangeStart: number;
         let rangeEnd: number;
 
         if (input.startTime == null) {
-            let baseDate: DateTime;
-            if (input.date !== undefined) {
-                const [year, month, day] = input.date.split("-").map(Number);
-                baseDate = DateTime.fromObject({ year, month, day }, { zone: finalTimeZone });
-            } else {
-                baseDate = DateTime.now().setZone(finalTimeZone);
-            }
-            const dayBoundaries = singleDayTimeStamps(
-                baseDate.isValid ? baseDate.setZone(finalTimeZone) : DateTime.now().setZone(finalTimeZone),
-                finalTimeZone,
-            );
+            const timeline = await this.timezoneService.getTimeline(userId);
+            const targetDate = input.date ?? timeline.dateAt(Math.floor(DateTime.now().toSeconds()));
+            const dayBoundaries = timeline.bounds(targetDate);
             rangeStart = dayBoundaries.dayStart;
             rangeEnd = dayBoundaries.nextDayStart;
         } else {

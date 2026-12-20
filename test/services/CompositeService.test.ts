@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { CompositeService } from "~~/app/utils/server/services/CompositeService";
-import { mockPercentageService, mockSettingsRepository, mockEntryRepository, mockTransactionManager } from "../helpers/mocks";
+import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
+import { mockPercentageService, mockSettingsRepository, mockEntryRepository, mockTimezoneService, mockTransactionManager } from "../helpers/mocks";
 import { buildEntryWithBucket } from "../helpers/fixtures";
 import type { IPercentageService, CalculatedDayPercentage } from "~~/app/utils/server/services/interfaces/IPercentageService";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
 
 const ZONE = "America/New_York";
 /** 09:00 on Saturday 2026-06-13 in New York, the day the tests' clock is on. */
@@ -16,6 +18,7 @@ describe("CompositeService", () => {
 	let percentageService: IPercentageService;
 	let settingsRepository: ISettingsRepository;
 	let entryRepository: IEntryRepository;
+	let timezoneService: ITimezoneService;
 	let service: CompositeService;
 
 	const calcResult: CalculatedDayPercentage = {
@@ -46,9 +49,10 @@ describe("CompositeService", () => {
 		percentageService = mockPercentageService();
 		settingsRepository = mockSettingsRepository();
 		entryRepository = mockEntryRepository();
-		service = new CompositeService({ percentageService, settingsRepository, entryRepository, transactionManager: mockTransactionManager() });
+		timezoneService = mockTimezoneService();
+		service = new CompositeService({ percentageService, settingsRepository, entryRepository, timezoneService, transactionManager: mockTransactionManager() });
 
-		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: ZONE });
+		vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], ZONE));
 		vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
 	});
 
@@ -106,7 +110,7 @@ describe("CompositeService", () => {
 		]);
 		expect(result.dayPercentage).toBe(77);
 
-		expect(settingsRepository.getUserTimezone).toHaveBeenCalledTimes(1);
+		expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
 		expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledTimes(1);
 		expect(percentageService.calculateDayPercentageFromRange).toHaveBeenCalledTimes(1);
 	});
@@ -127,14 +131,40 @@ describe("CompositeService", () => {
 		expect(vi.mocked(percentageService.calculateDayPercentageFromRange).mock.calls[0]![4]).toBe(false);
 	});
 
-	it("falls back to America/New_York and still computes when the user has no timezone", async () => {
-		vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue(null);
+	it("uses the historical timezone from the account timeline rather than the current zone", async () => {
+		const changeAt = DateTime.fromISO("2026-06-01T00:00:00Z").toSeconds();
+		const timeline = new TimezoneTimeline([
+			{ ChangedAt: 0, Zone: "Asia/Tokyo" },
+			{ ChangedAt: changeAt, Zone: ZONE },
+		], ZONE);
+		vi.mocked(timezoneService.getTimeline).mockResolvedValue(timeline);
 		vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue([]);
-		vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue({ totalPercentage: 77, goalStatuses: [] });
 
-		const result = await service.getDayComposite(7, "2026-06-13");
+		await service.getDayComposite(7, "2026-03-10");
 
-		expect(result).toEqual({ entries: [], goalStatuses: [], dayPercentage: 77 });
+		const { dayStart, nextDayStart } = timeline.bounds("2026-03-10");
+		expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, dayStart, nextDayStart);
+		expect(percentageService.calculateDayPercentageFromRange).toHaveBeenCalledWith(
+			7,
+			DateTime.fromISO("2026-03-10", { zone: "utc" }),
+			dayStart,
+			nextDayStart,
+			true,
+		);
+	});
+
+	it("returns an empty day without querying entries or goals for a skipped date", async () => {
+		const changeAt = DateTime.fromISO("2026-11-10T10:30:00Z").toSeconds();
+		vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([
+			{ ChangedAt: 0, Zone: "Pacific/Pago_Pago" },
+			{ ChangedAt: changeAt, Zone: "Pacific/Kiritimati" },
+		], "Pacific/Kiritimati"));
+
+		const result = await service.getDayComposite(7, "2026-11-10");
+
+		expect(result).toEqual({ entries: [], goalStatuses: [], dayPercentage: 0 });
+		expect(entryRepository.getEntriesWithBucketOverlappingRange).not.toHaveBeenCalled();
+		expect(percentageService.calculateDayPercentageFromRange).not.toHaveBeenCalled();
 	});
 
 	describe("Entry Day Ownership", () => {

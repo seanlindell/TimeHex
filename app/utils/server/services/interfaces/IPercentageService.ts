@@ -43,7 +43,7 @@ export interface IPercentageService {
    * should be marked as failed.
    *
    * The range is half-open, `[dayStart, nextDayStart)`, as
-   * `singleDayTimeStamps` returns it.
+   * `TimezoneTimeline.bounds` returns it.
    */
   calculateDayPercentageFromRange(
     userId: number,

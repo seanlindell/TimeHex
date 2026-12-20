@@ -31,7 +31,8 @@ export function nextCalendarDate(date: string): string {
  * Los Angeles on the evening of the 10th) has already crossed into the 11th,
  * so reports file new time under the 11th until the new clock reaches it,
  * about 17 hours there and up to a day for the widest pair of zones. The
- * app's "today" still follows the settings zone meanwhile (#271).
+ * server's today views follow this rule too; the client's "today" label and
+ * links still use the settings zone meanwhile (#271).
  *
  * Before recorded history we extend its initial zone backwards, so current
  * settings cannot rewrite the account's initial days. With no history we use

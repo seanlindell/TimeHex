@@ -75,7 +75,7 @@ export function newEntryRange(day: NewEntryDay): { startTime: number; endTime: n
 	const logged = day.entries.filter((entry) => entry.endTime > day.dayStart && entry.startTime < day.dayEnd);
 	if (logged.length === 0) {
 		const isToday = begun && day.now < day.dayEnd;
-		return !isToday && day.morning + HOUR <= latest
+		return !isToday && day.morning >= day.dayStart && day.morning + HOUR <= latest
 			? { startTime: day.morning, endTime: day.morning + HOUR }
 			: hourUpToLatest;
 	}

@@ -358,6 +358,7 @@ export function mockTimezoneService(): ITimezoneService {
 	return {
 		getAllTimezones: vi.fn(),
 		getTimeline: vi.fn().mockResolvedValue(new TimezoneTimeline([], "America/New_York")),
+		getDayBounds: vi.fn(),
 	};
 }
 

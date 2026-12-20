@@ -55,6 +55,10 @@ describe("newEntryRange", () => {
 		it("ignores an entry that ended exactly at midnight, the previous day's", () => {
 			expect(newEntryRange({ dayStart, dayEnd, morning, now, entries: ended(dayStart) })).toEqual({ startTime: morning, endTime: morning + HOUR });
 		});
+
+		it("never places an entry before dayStart if morning falls earlier", () => {
+			expect(newEntryRange({ dayStart, dayEnd, morning: dayStart - HOUR, now, entries: [] })).toEqual({ startTime: dayEnd - HOUR, endTime: dayEnd });
+		});
 	});
 
 	describe("today", () => {

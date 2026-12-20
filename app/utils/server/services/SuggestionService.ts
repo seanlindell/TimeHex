@@ -2,6 +2,7 @@ import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import { DateTime } from "luxon";
 import type { ISuggestionService } from "./interfaces/ISuggestionService";
 import type { IGoalService } from "./interfaces/IGoalService";
+import type { ITimezoneService } from "./interfaces/ITimezoneService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
@@ -27,8 +28,6 @@ import {
 } from "../dayPercentageMath";
 import resolveGoalRange from "../resolveGoalRange";
 import { entryFillTypeOf, ownedEntries, runningFlowEntry, type CountedEntry } from "./entryOwnership";
-import singleDayTimeStamps from "../../singleDayTimeStamps";
-import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 import { WHAT_NEXT_DEFAULT_MINUTES } from "~~/shared/utils/whatNextMinutes";
 
 interface SuggestionServiceDependencies {
@@ -39,6 +38,7 @@ interface SuggestionServiceDependencies {
   flowRepository: IFlowRepository;
   goalOverrideRepository: IGoalOverrideRepository;
   bucketRepository: IBucketRepository;
+  timezoneService: ITimezoneService;
 }
 
 /** A goal counted today, resolved once: who it is, which buckets feed it, and its range. */
@@ -71,8 +71,9 @@ export class SuggestionService implements ISuggestionService {
     private flowRepository: IFlowRepository;
     private goalOverrideRepository: IGoalOverrideRepository;
     private bucketRepository: IBucketRepository;
+    private timezoneService: ITimezoneService;
 
-    constructor({ transactionManager, goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository, bucketRepository }: SuggestionServiceDependencies) {
+    constructor({ transactionManager, goalService, settingsRepository, entryRepository, flowRepository, goalOverrideRepository, bucketRepository, timezoneService }: SuggestionServiceDependencies) {
         this.transactionManager = transactionManager;
         this.goalService = goalService;
         this.settingsRepository = settingsRepository;
@@ -80,6 +81,7 @@ export class SuggestionService implements ISuggestionService {
         this.flowRepository = flowRepository;
         this.goalOverrideRepository = goalOverrideRepository;
         this.bucketRepository = bucketRepository;
+        this.timezoneService = timezoneService;
     }
 
     async getWhatNext(userId: number, minutes: number): Promise<WhatNextView> {
@@ -89,11 +91,11 @@ export class SuggestionService implements ISuggestionService {
     }
 
     private async getWhatNextSnapshot(userId: number, minutes: number): Promise<WhatNextView> {
-        const userTimezone = await this.settingsRepository.getUserTimezone(userId);
-        const zone = userTimezone?.timezoneName ?? DEFAULT_TIMEZONE_NAME;
-        const now = DateTime.now().setZone(zone);
-        const nowSeconds = Math.floor(now.toSeconds());
-        const { dayStart, nextDayStart } = singleDayTimeStamps(now, zone);
+        const timeline = await this.timezoneService.getTimeline(userId);
+        const nowSeconds = Math.floor(DateTime.now().toSeconds());
+        const todayIso = timeline.dateAt(nowSeconds);
+        const todayDate = DateTime.fromISO(todayIso, { zone: "utc" });
+        const { dayStart, nextDayStart } = timeline.bounds(todayIso);
 
         const requestedSeconds = (Number.isSafeInteger(minutes) && minutes > 0 ? minutes : WHAT_NEXT_DEFAULT_MINUTES) * 60;
         const secondsLeftToday = Math.max(0, nextDayStart - nowSeconds);
@@ -113,7 +115,7 @@ export class SuggestionService implements ISuggestionService {
         const activeGoals = await this.goalService.getActiveGoalsWithRelations(userId, nextDayStart - 1);
         const overrides = await this.goalOverrideRepository.getOverridesByGoalIdsAndDate(
             activeGoals.map((goal) => goal.id),
-            now.toISODate() ?? "",
+            todayIso,
         );
         const overridesByGoalId = new Map(overrides.map((override) => [override.time_goal_id, override]));
         const storedCalculationType = settings?.goal_percentage_calculation_type;
@@ -130,7 +132,7 @@ export class SuggestionService implements ISuggestionService {
         const countedEntries: CountedEntry[] = [...entries, ...owned(runningFlow == null ? [] : [runningFlow])];
 
         const goals: TodayGoal[] = activeGoals.map((goal) => {
-            const { minimum, maximum } = resolveGoalRange(goal, now.weekday, overridesByGoalId.get(goal.id));
+            const { minimum, maximum } = resolveGoalRange(goal, todayDate.weekday, overridesByGoalId.get(goal.id));
             return {
                 id: goal.id,
                 name: goal.name,
