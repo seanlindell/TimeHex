@@ -105,8 +105,19 @@ function parseDuration(text: string): { seconds: number; tolerance: number } | n
     return null;
 }
 
-function localTime(date: string, time: string, zone: string, options: ImportOptions): { seconds: number; occurrence: string | null } {
-    const datePart = DateTime.fromFormat(date.trim(), DATE_PATTERNS[options.DateFormat], { zone: "utc", locale: "en-US" });
+// Consecutive rows in a Detailed export usually share a calendar date.
+// Keep just the last parse within this file, including invalid dates.
+function dateParser(format: ImportOptions["DateFormat"]) {
+    let last: { text: string; date: DateTime } | undefined;
+    return (text: string) => {
+        if (last?.text !== text) {
+            last = { text, date: DateTime.fromFormat(text, DATE_PATTERNS[format], { zone: "utc", locale: "en-US" }) };
+        }
+        return last.date;
+    };
+}
+
+function localTime(datePart: DateTime, time: string, zone: string, options: ImportOptions) {
     const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i.exec(time.trim());
     if (!datePart.isValid || datePart.year < 1900 || datePart.year > 2100 || !match) throw new ImportValidationError("Invalid date/time for the selected format (years 1900–2100).");
     let hour = Number(match[1]);
@@ -119,14 +130,16 @@ function localTime(date: string, time: string, zone: string, options: ImportOpti
         throw new ImportValidationError("Nonexistent local time in a DST gap. Correct the source time before importing.");
     const offsets = dt.getPossibleOffsets().sort((a, b) => a.toSeconds() - b.toSeconds());
     if (offsets.length > 1 && options.Overlap === "reject") throw new ImportValidationError("Ambiguous DST time. Select earlier or later occurrence and review again.");
+    const chosen = options.Overlap === "later" ? offsets.at(-1)! : offsets[0]!;
     return {
-        seconds: (options.Overlap === "later" ? offsets.at(-1)! : offsets[0]!).toSeconds(),
+        wall: chosen.toFormat("yyyy-MM-dd HH:mm:ss"),
+        seconds: chosen.toSeconds(),
         occurrence: offsets.length > 1 ? options.Overlap : null,
     };
 }
 
 /** Records normalized between yields to the event loop in `normalizeTogglYielding`. */
-const RECORDS_PER_SLICE = 1000;
+const RECORDS_PER_SLICE = 250;
 
 /**
  * Adapter output is source-neutral. Further adapters can feed the same
@@ -163,6 +176,8 @@ function* normalizeSteps(csv: string, zone: string, options: ImportOptions, nowS
     if (new Set(headers).size !== headers.length) throw new ImportValidationError("CSV contains duplicate column names.");
     for (const required of ["start date", "start time", "end date", "end time"])
         if (!headers.includes(required)) throw new ImportValidationError(`Missing required column: ${required}. Use Toggl's Detailed CSV export.`);
+    const columns = new Map(headers.map((name, index) => [name, index]));
+    const parseDate = dateParser(options.DateFormat);
     const entries: ImportEntry[] = [], errors: string[] = [];
     let errorCount = 0;
     const seen = new Set<string>();
@@ -173,9 +188,9 @@ function* normalizeSteps(csv: string, zone: string, options: ImportOptions, nowS
         rows++;
         try {
             if (record.length !== headers.length) throw new ImportValidationError("Column count does not match the header.");
-            const get = (name: string) => record[headers.indexOf(name)]?.trim() ?? "";
-            const startLocal = localTime(get("start date"), get("start time"), zone, options);
-            const endLocal = localTime(get("end date"), get("end time"), zone, options);
+            const get = (name: string) => record[columns.get(name) ?? -1]?.trim() ?? "";
+            const startLocal = localTime(parseDate(get("start date")), get("start time"), zone, options);
+            const endLocal = localTime(parseDate(get("end date")), get("end time"), zone, options);
             const start = startLocal.seconds, end = endLocal.seconds;
             // One file-wide earlier/later choice cannot place an entry that runs
             // from one occurrence of a repeated hour into the other (01:15 EDT to
@@ -193,13 +208,12 @@ function* normalizeSteps(csv: string, zone: string, options: ImportOptions, nowS
             // The same limits as an entry saved any other way (2000 onwards, at most 31 days, ending at most 7 days ahead).
             const problem = entryIntervalProblem(start, end, nowSeconds);
             if (problem) throw new ImportValidationError(`${problem}.`);
-            const description = record[headers.indexOf("description")] ?? "";
+            const description = record[columns.get("description") ?? -1] ?? "";
             if ([...description].length > 255) throw new ImportValidationError("Description exceeds TimeHex's 255-character limit; shorten it in the CSV.");
             const tags = [...new Set(get("tags").split(/[,;]/).map((s) => s.trim()).filter(Boolean))].sort();
             if (tags.length > 100) throw new ImportValidationError("An entry may have at most 100 tags.");
             const project = get("project"), client = get("client");
-            const wall = (seconds: number) => DateTime.fromSeconds(seconds, { zone }).toFormat("yyyy-MM-dd HH:mm:ss");
-            const fingerprint = digest(["toggl-v1", get("user"), get("email"), client, project, get("task"), description, [wall(start), startLocal.occurrence], [wall(end), endLocal.occurrence], tags]);
+            const fingerprint = digest(["toggl-v1", get("user"), get("email"), client, project, get("task"), description, [startLocal.wall, startLocal.occurrence], [endLocal.wall, endLocal.occurrence], tags]);
             if (seen.has(fingerprint)) { duplicates++; continue; }
             seen.add(fingerprint);
             // JSON tuple keys cannot collide when names themselves contain slashes.
