@@ -63,7 +63,7 @@ test("TZ-5: fixing the heatmap's Today preset preserves the account's date", asy
 		await page.clock.setFixedTime(new Date("2026-01-16T02:00:00Z"));
 		await nav.open("/dashboard");
 		await page.getByRole("button", { name: "Customize" }).click();
-		await page.getByRole("button", { name: "Widget settings" }).click();
+		await page.getByRole("button", { name: "Hourly Heatmap settings" }).click();
 
 		const dialog = page.getByRole("dialog", { name: "Hourly Heatmap settings" });
 		const start = dialog.getByRole("combobox").first();

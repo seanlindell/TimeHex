@@ -24,7 +24,7 @@ test.describe("buckets", () => {
 		await nav.open("/dashboard");
 		await nav.to("Buckets");
 		await page.getByRole("link", { name: "Create bucket" }).click();
-		await expect(page.getByText("Create Bucket")).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Create Bucket" })).toBeVisible();
 		// Nothing exists to delete until the bucket has been saved.
 		await expect(deleteButton(page)).toHaveCount(0);
 
@@ -39,7 +39,7 @@ test.describe("buckets", () => {
 		await expect(page.getByText(`Bucket ${suffix}`)).toBeVisible();
 
 		await card.click();
-		await expect(page.getByText("Edit Bucket")).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Edit Bucket" })).toBeVisible();
 		await expect(page.getByLabel("Code", { exact: true })).toHaveValue(code);
 		await cancelDelete(page, "Delete Bucket");
 		await page.getByLabel("Name", { exact: true }).fill(`Renamed ${suffix}`);
@@ -72,7 +72,7 @@ test.describe("tags", () => {
 		await nav.open("/dashboard");
 		await nav.to("Tags");
 		await page.getByRole("link", { name: "Create tag" }).click();
-		await expect(page.getByText("Create Tag")).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Create Tag" })).toBeVisible();
 		await expect(deleteButton(page)).toHaveCount(0);
 
 		await page.getByLabel("Name", { exact: true }).fill(`Tag ${suffix}`);
@@ -82,7 +82,7 @@ test.describe("tags", () => {
 
 		await page.waitForURL("**/tags");
 		await page.getByText(code, { exact: true }).click();
-		await expect(page.getByText("Edit Tag")).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Edit Tag" })).toBeVisible();
 		// The confirmation once said "Delete Bucket" here.
 		await cancelDelete(page, "Delete Tag");
 		await page.getByLabel("Name", { exact: true }).fill(`Renamed ${suffix}`);
@@ -102,7 +102,7 @@ test.describe("goals", () => {
 		await nav.open("/dashboard");
 		await nav.to("Goals");
 		await page.getByRole("link", { name: "Create goal" }).click();
-		await expect(page.getByText("Create Goal")).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Create Goal" })).toBeVisible();
 		// The create form once offered Delete, which posted an undefined id.
 		await expect(deleteButton(page)).toHaveCount(0);
 
@@ -121,7 +121,7 @@ test.describe("goals", () => {
 
 		await page.waitForURL("**/goals");
 		await page.getByText(code, { exact: true }).click();
-		await expect(page.getByText("Edit Goal")).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Edit Goal" })).toBeVisible();
 		await expect(page.getByLabel("Goal Name", { exact: true })).toHaveValue(`Goal ${suffix}`);
 		await cancelDelete(page, "Delete Goal");
 		await page.getByLabel("Goal Name", { exact: true }).fill(`Renamed ${suffix}`);

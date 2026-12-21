@@ -32,7 +32,7 @@ test("the Goals widget, the day summary and today's calendar cell count the runn
 
 		await nav.open("/dashboard");
 		await nav.to("Month Report");
-		await expect(page.getByText(accountNow().toFormat("LLLL yyyy"))).toBeVisible();
+		await expect(page.getByRole("heading", { level: 2, name: accountNow().toFormat("LLLL yyyy") })).toBeVisible();
 		const todayCell = page.getByRole("link").filter({ hasText: accountNow().toFormat("cccc, LLLL d, yyyy") });
 		await expect(todayCell.getByText(new RegExp(`^${met.Code} - 1:0[1-9]:\\d\\d: ✅`))).toBeVisible();
 		await expect(todayCell.getByText(new RegExp(`^${open.Code} - 00:00: —`))).toBeVisible();

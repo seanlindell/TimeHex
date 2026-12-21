@@ -1,7 +1,6 @@
 <template>
 	<div class="flex flex-col gap-4">
-		<div v-for="bound in bounds" :key="bound.key" class="flex flex-col gap-1.5">
-			<p class="text-sm font-medium">{{ bound.label }}</p>
+		<UFormField v-for="bound in bounds" :key="bound.key" :label="bound.label">
 			<div class="flex flex-wrap items-center gap-2">
 				<USelect
 					:model-value="modeFor(bound.key)"
@@ -9,17 +8,19 @@
 					:disabled="timezone == null"
 					value-key="value"
 					label-key="label"
-					class="min-w-64"
+					:aria-label="bound.label"
+					class="w-full sm:w-auto sm:min-w-64"
 					@update:model-value="(value: string) => setMode(bound.key, value)"
 				/>
 				<!-- @vue-ignore -->
 				<UInputDate
 					v-if="modeFor(bound.key) === FIXED"
 					:model-value="calendarFor(bound.key)"
+					:aria-label="`${bound.label} date`"
 					@update:model-value="(value: CalendarDate | null) => setFixed(bound.key, value)"
 				/>
 			</div>
-		</div>
+		</UFormField>
 	</div>
 </template>
 

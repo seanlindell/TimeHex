@@ -176,7 +176,7 @@ definePageMeta({
 	layout: "auth"
 });
 
-useHead({ title: "API Documentation · TimeHex" });
+useHead({ title: "API Documentation" });
 
 // The chips set their own colour: inside muted paragraphs, gray-500 on gray-100 is below 4.5:1.
 const codeClass = "text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono";

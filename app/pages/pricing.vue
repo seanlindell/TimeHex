@@ -87,7 +87,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-	title: "Pricing · TimeHex",
+	title: "Pricing",
 	description: `The hosted TimeHex plan costs ${hostedPlan.price} per ${hostedPlan.period}, with every feature and a 30-day money-back guarantee.`,
 });
 

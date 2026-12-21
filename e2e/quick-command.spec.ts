@@ -758,7 +758,7 @@ test("removing a widget saves even when it brings back the layout last loaded", 
 		await page
 			.locator("div.rounded-lg")
 			.filter({ has: bucketTotals })
-			.getByRole("button", { name: "Remove widget" })
+			.getByRole("button", { name: "Remove Bucket Totals widget" })
 			.click();
 		await expect(bucketTotals).toHaveCount(0);
 		await save;

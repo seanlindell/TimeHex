@@ -33,7 +33,7 @@
 			<UPopover>
 					<UButton class="cursor-pointer" label="Calendar" size="xl" color="neutral" variant="subtle" icon="i-lucide-calendar" />
 					<template #content>
-						<div class="w-80 p-5">
+						<div class="w-[min(20rem,calc(100vw-1rem))] p-3 sm:p-5">
 							<!-- @vue-ignore -->
 							<UCalendar v-model="calendar" prevent-deselect />
 						</div>
@@ -183,6 +183,10 @@ watch(calendar, (newCalendar) => {
 });
 
 const formattedDate = currentDay.setLocale("en-US").toLocaleString(DateTime.DATE_HUGE);
+
+useHead({
+	title: () => (parsedDay ? `Day Summary — ${currentDay.setLocale("en-US").toLocaleString(DateTime.DATE_MED)}` : "Day Summary"),
+});
 
 const previousDay = () => goToDay(currentDay.minus({ days: 1 }));
 const nextDay = () => goToDay(currentDay.plus({ days: 1 }));

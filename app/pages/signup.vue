@@ -57,6 +57,8 @@ definePageMeta({
 	layout: "auth"
 });
 
+useHead({ title: "Sign up" });
+
 const username = ref("");
 const email = ref("");
 const password = ref("");

@@ -16,7 +16,7 @@
 							<UPopover>
 								<UButton class="cursor-pointer" :label="formattedDate" size="xl" color="neutral" variant="subtle" icon="i-lucide-calendar" />
 								<template #content>
-									<div class="w-80 p-5">
+									<div class="w-[min(20rem,calc(100vw-1rem))] p-3 sm:p-5">
 										<!-- @vue-ignore -->
 										<UCalendar v-model="calendarDate" />
 									</div>
@@ -77,6 +77,10 @@ const { run, notifyError } = useApi();
 
 const route = useRoute();
 const returnFromForm = useFormReturn();
+
+useHead({
+	title: () => (route.params.id ? "Edit Goal Override" : "Create Goal Override"),
+});
 
 const goalOptions = ref<{ Id: number; Name: string }[]>([]);
 

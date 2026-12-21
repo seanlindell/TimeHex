@@ -5,8 +5,8 @@
 				<h1 class="text-2xl">{{ formState.id ? "Edit Entry" : "Create Entry" }}</h1>
 
 				<div class="flex flex-wrap gap-10">
-					<UFormField label="Bucket" name="bucket" size="xl">
-						<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-75" />
+					<UFormField label="Bucket" name="bucket" size="xl" class="w-full sm:w-auto">
+						<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-full sm:w-75" />
 					</UFormField>
 					<UFormField label="Include Deleted Buckets" size="xl">
 						<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
@@ -24,8 +24,8 @@
 				<UFormField label="Description" name="description" size="xl">
 					<UInput v-model="formState.description" />
 				</UFormField>
-				<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl">
-					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" class="w-75" />
+				<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl" class="w-full sm:w-auto">
+					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" class="w-full sm:w-75" />
 
 					<div class="flex gap-3 mt-4 flex-wrap">
 						<span v-for="tag in formState.tags" :key="tag">
@@ -119,6 +119,10 @@ const route = useRoute();
 const returnFromForm = useFormReturn();
 
 const isExistingEntry = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
+
+useHead({
+	title: () => (loadState.value === "missing" ? "Entry not found" : isExistingEntry.value ? "Edit Entry" : "Create Entry"),
+});
 
 // `?date=yyyy-MM-dd`: the day page's "Add entry" opens the form on that day.
 const requestedDate = computed(() => (isExistingEntry.value ? null : requestedDay(route.query.date)));

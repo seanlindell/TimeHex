@@ -44,6 +44,8 @@ definePageMeta({
 	layout: "auth"
 });
 
+useHead({ title: "Confirm Email Change" });
+
 const route = useRoute();
 const rawToken = route.query.token;
 const token = typeof rawToken === "string" ? rawToken.trim() : "";
