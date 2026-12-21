@@ -11,7 +11,7 @@
 			
 			<!-- Smaller below md: at 48px "Wednesday," plus the two arrows is wider than a phone, and the row cannot wrap a word. -->
 			<h1 class="text-3xl md:text-5xl font-semibold flex items-center flex-col text-center">
-				{{ fomattedDate }}
+				{{ formattedDate }}
 			</h1>
 			
 			<button 
@@ -182,11 +182,12 @@ watch(calendar, (newCalendar) => {
 	goToDay(DateTime.fromObject({ year: newCalendar.year, month: newCalendar.month, day: newCalendar.day }, { zone: "utc" }));
 });
 
-const fomattedDate = currentDay.toLocaleString(DateTime.DATE_HUGE);
+const formattedDate = currentDay.setLocale("en-US").toLocaleString(DateTime.DATE_HUGE);
 
 const previousDay = () => goToDay(currentDay.minus({ days: 1 }));
 const nextDay = () => goToDay(currentDay.plus({ days: 1 }));
 
+const { timezone } = useAccountTimezone();
 const { watchFetchError } = useApi();
 const {
 	data: data,
@@ -201,6 +202,7 @@ const {
 		date: isoDate,
 	},
 	immediate: parsedDay != null,
+	watch: [timezone],
 });
 watchFetchError(dayError, "Couldn't load day");
 

@@ -13,14 +13,14 @@
                 <UModal v-model:open="open" title="Stop timer at…" description="Choose when this session actually ended. Time after that will be discarded.">
                     <UButton color="neutral" variant="outline" :disabled="pending" @click="prepareStop">Stop at…</UButton>
                     <template #body>
-                        <form class="space-y-4" @submit.prevent="stopAt(endTime, target?.start)">
+                        <form class="space-y-4" @submit.prevent="!invalidTime && stopAt(endTime, target?.start)">
                             <p>{{ suggestionReason }}</p>
                             <p class="text-sm">Started {{ target != null ? fromSeconds(target.start).toFormat('MMM d, HH:mm:ss') : '' }}.</p>
                             <UFormField label="End time" size="xl">
-                                <InputTimestamp v-model="endTime" />
+                                <InputTimestamp v-model:invalid="invalidTime" v-model="endTime" />
                             </UFormField>
                             <p v-if="error" role="alert" class="text-error">{{ error }}</p>
-                            <UButton type="submit" :loading="pending">Stop at chosen time</UButton>
+                            <UButton type="submit" :disabled="invalidTime" :loading="pending">Stop at chosen time</UButton>
                         </form>
                     </template>
                 </UModal>
@@ -75,6 +75,7 @@ watch(flow, (view) => {
 const open = ref(false);
 const pending = ref(false);
 const error = ref("");
+const invalidTime = ref(false);
 const endTime = ref(0);
 const suggestionReason = ref("");
 // The timer the dialog was opened for. Its start goes with the stop as

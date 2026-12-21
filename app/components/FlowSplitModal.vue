@@ -3,7 +3,7 @@
 		<template #body>
 			<div class="flex flex-col gap-4">
 				<UFormField label="Split at" size="xl" :error="splitError">
-					<InputTimestamp v-model="splitPoint" />
+					<InputTimestamp v-model:invalid="invalidTime" v-model="splitPoint" />
 					<div v-if="quickOffsets.length > 0" class="flex flex-wrap gap-2 mt-2">
 						<UButton
 							v-for="minutes in quickOffsets"
@@ -67,6 +67,7 @@ const { run } = useApi();
 // "5m ago" mean five minutes before the modal opened, and would reject a split
 // point the user picked after opening it as being "in the future".
 const now = useNowSeconds(open);
+const invalidTime = ref(false);
 const splitPoint = ref(0);
 const bucketId = ref<number | undefined>(undefined);
 const description = ref("");
@@ -100,10 +101,10 @@ const splitError = computed(() => {
 	return undefined;
 });
 
-const canSplit = computed(() => splitError.value == null && bucketId.value != null);
+const canSplit = computed(() => !invalidTime.value && splitError.value == null && bucketId.value != null);
 
 const preview = computed(() => {
-	if (splitError.value != null) return "";
+	if (invalidTime.value || splitError.value != null) return "";
 
 	const banked = formatFlowDuration(splitPoint.value * 1000, start.value);
 	return `Saves ${banked} as an entry in ${props.flow.TimeBucketName ?? "this bucket"}, then keeps the timer running.`;

@@ -6,6 +6,7 @@
 				<USelect
 					:model-value="modeFor(bound.key)"
 					:items="modeItems"
+					:disabled="timezone == null"
 					value-key="value"
 					label-key="label"
 					class="min-w-64"
@@ -23,7 +24,7 @@
 </template>
 
 <script setup lang="ts">
-import { getLocalTimeZone, parseDate, today, type CalendarDate } from "@internationalized/date";
+import { parseDate, type CalendarDate } from "@internationalized/date";
 import {
 	DATE_RANGE_PRESETS,
 	DATE_RANGE_PRESET_LABELS,
@@ -37,6 +38,7 @@ import {
  * the relative presets plus "Specific date"; choosing the latter reveals a date
  * input. Widget-agnostic — any config-bearing widget can embed this.
  */
+const { todayDateString, timezone } = useAccountTimezone();
 const model = defineModel<DateRangeConfig>({ required: true });
 
 // Sentinel for the "pick a specific date" select option (distinct from presets).
@@ -67,7 +69,7 @@ function calendarFor(key: BoundKey): CalendarDate {
 			// Malformed stored date → fall back to today rather than crashing the picker.
 		}
 	}
-	return today(getLocalTimeZone());
+	return parseDate(todayDateString.value);
 }
 
 function update(key: BoundKey, bound: DateBound) {

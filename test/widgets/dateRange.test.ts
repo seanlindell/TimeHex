@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DateTime } from "luxon";
+import { DateTime, Settings } from "luxon";
 import {
 	DEFAULT_DATE_RANGE,
 	formatDateRange,
@@ -26,6 +26,21 @@ describe("resolveDateRange", () => {
 		const { start, end } = resolveDateRange(config, now);
 		expect(start.toISODate()).toBe("2026-06-23");
 		expect(end.toISODate()).toBe("2026-07-15");
+	});
+
+	it("TZ-7: fixed widget dates keep their literal labels in browsers that skipped the date", () => {
+		const previousZone = Settings.defaultZone;
+		Settings.defaultZone = "Pacific/Apia";
+		try {
+			const config: DateRangeConfig = {
+				start: { kind: "fixed", date: "2011-12-30" },
+				end: { kind: "fixed", date: "2011-12-30" },
+			};
+			const { start, end } = resolveDateRange(config, now.setZone("America/New_York"));
+			expect([start.toISODate(), end.toISODate()]).toEqual(["2011-12-30", "2011-12-30"]);
+		} finally {
+			Settings.defaultZone = previousZone;
+		}
 	});
 
 	it("resolves year presets relative to now", () => {
