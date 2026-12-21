@@ -11,12 +11,12 @@
 			@keydown.backspace.capture="invalidatePendingReset"
 			@submit="onSubmit"
 		>
-			<div class="flex flex-wrap gap-10">
+			<div :key="rangeRevision" class="flex flex-wrap gap-10">
 				<UFormField label="Start Time" name="startTime" size="xl">
-					<InputTimestamp :model-value="formState.startTime" @update:model-value="editRangeBound('startTime', $event)" />
+					<InputTimestamp v-model:invalid="startInvalid" :model-value="formState.startTime" @update:model-value="editRangeBound('startTime', $event)" />
 				</UFormField>
 				<UFormField label="End Time" name="endTime" size="xl">
-					<InputTimestamp :model-value="formState.endTime" @update:model-value="editRangeBound('endTime', $event)" />
+					<InputTimestamp v-model:invalid="endInvalid" :model-value="formState.endTime" @update:model-value="editRangeBound('endTime', $event)" />
 				</UFormField>
 			</div>
 			<div class="flex flex-wrap gap-10">
@@ -68,7 +68,7 @@
 				</UFormField>
 			</div>
 			<div class="flex flex-wrap gap-3">
-				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="i-lucide-search">Query</UButton>
+				<UButton :loading="submitting" size="xl" class="cursor-pointer" :disabled="invalidTimes" type="submit" icon="i-lucide-search">Query</UButton>
 				<UButton :loading="resetting" size="xl" variant="outline" color="neutral" class="cursor-pointer" type="button" icon="i-lucide-rotate-ccw" @click="resetFilters">Reset</UButton>
 			</div>
 		</UForm>
@@ -337,7 +337,9 @@ async function fetchDefaultRange() {
 	}
 }
 
+const rangeRevision = ref(0);
 function applyDefaultRange({ range, isFallback }: Awaited<ReturnType<typeof fetchDefaultRange>>) {
+	rangeRevision.value++;
 	fallbackBounds.clear();
 	if (isFallback) {
 		fallbackBounds.add("startTime");
@@ -396,6 +398,10 @@ async function resetFilters() {
 	}
 }
 
+const startInvalid = ref(false);
+const endInvalid = ref(false);
+const invalidTimes = computed(() => startInvalid.value || endInvalid.value);
+
 type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
@@ -444,6 +450,7 @@ async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> 
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	if (invalidTimes.value) return;
 	invalidatePendingReset();
 	entriesPanelOpen.value = false;
 

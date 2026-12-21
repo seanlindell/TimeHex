@@ -146,7 +146,7 @@ export default defineEventHandler(async (event) => {
     return null;
   }
 
-  const day = DateTime.fromISO(dayParam);
+  const day = DateTime.fromISO(dayParam, { zone: "utc" });
 
   const dayRecordService = resolve(event, "dayRecordService");
 

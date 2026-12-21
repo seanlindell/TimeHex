@@ -1,32 +1,6 @@
 import { DateTime, type DateObjectUnits } from "luxon";
 
 /**
- * Every instant in `zone` whose wall clock reads exactly like `dateTime`,
- * earliest first — two of them in the hour a zone repeats when its clocks go
- * back, one the rest of the year, and none for a wall clock the zone skips.
- */
-function candidatesFor(dateTime: DateTime, zone: string): DateTime[] {
-	// An instant is its local clock reading minus its offset, so the reading is
-	// recoverable from either side of that identity.
-	const localMillis = dateTime.toMillis() + dateTime.offset * 60 * 1000;
-
-	// A transition moves the offset between two values, and both sit within a day
-	// of the reading in question — no other offset could have been meant.
-	const offsets = new Set([
-		dateTime.offset,
-		dateTime.minus({ days: 1 }).offset,
-		dateTime.plus({ days: 1 }).offset,
-	]);
-
-	return [...offsets]
-		.map((offset) => DateTime.fromMillis(localMillis - offset * 60 * 1000, { zone }))
-		// Keep only the readings the zone agrees with: an offset the zone was not
-		// actually on names an instant whose clock reads as something else.
-		.filter((candidate) => candidate.toMillis() + candidate.offset * 60 * 1000 === localMillis)
-		.sort((a, b) => a.toMillis() - b.toMillis());
-}
-
-/**
  * Reads wall-clock units — year/month/day/hour/… — as a time in `zone`.
  *
  * The hour a zone repeats when its clocks go back names two instants, and
@@ -52,15 +26,12 @@ export default function fromObjectInZone(
 	const dateTime = DateTime.fromObject(values, { zone });
 	if (!dateTime.isValid) return dateTime;
 
-	const candidates = candidatesFor(dateTime, zone);
-
-	if (preferredOffset != null) {
-		const preferred = candidates.find((candidate) => candidate.offset === preferredOffset);
-		if (preferred != null) return preferred;
+	// Luxon normalizes a skipped time forward. Never submit that different
+	// reading on behalf of someone typing a wall clock.
+	if (Object.entries(values).some(([unit, value]) => dateTime.get(unit as keyof DateObjectUnits) !== value)) {
+		return DateTime.invalid("nonexistent local time");
 	}
 
-	// No candidates at all means the zone skips this wall clock entirely (the
-	// spring-forward gap); Luxon's own shifted reading is as good an answer as
-	// any, and is what the app did before.
-	return candidates[0] ?? dateTime;
+	const candidates = dateTime.getPossibleOffsets().sort((a, b) => a.toMillis() - b.toMillis());
+	return candidates.find(candidate => candidate.offset === preferredOffset) ?? candidates[0]!;
 }

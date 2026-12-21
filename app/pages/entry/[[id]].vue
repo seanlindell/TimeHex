@@ -13,13 +13,13 @@
 					</UFormField>
 				</div>
 				<UFormField label="Start Time" name="startTime" size="xl">
-					<InputTimestamp v-model="formState.startTime" />
+					<InputTimestamp v-model="formState.startTime" v-model:invalid="startInvalid" />
 				</UFormField>
 				<UFormField label="End Time" name="endTime" size="xl">
-					<InputTimestamp v-model="formState.endTime" />
+					<InputTimestamp v-model="formState.endTime" v-model:invalid="endInvalid" />
 				</UFormField>
 				<p class="text-lg" aria-live="polite">
-					<span class="text-muted">Duration:</span> {{ entryLength ?? "—" }}
+					<span class="text-muted">Duration:</span> {{ (invalidTimes ? null : entryLength) ?? "—" }}
 				</p>
 				<UFormField label="Description" name="description" size="xl">
 					<UInput v-model="formState.description" />
@@ -39,7 +39,7 @@
 
 				<div class="flex justify-between">
 					<div class="flex gap-3">
-						<UButton :loading="submitting" :disabled="writing" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+						<UButton :loading="submitting" :disabled="writing || invalidTimes" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 						<UButton :disabled="writing" size="xl" color="neutral" variant="subtle" class="cursor-pointer" @click="leave">Cancel</UButton>
 					</div>
 					<ConfirmationPopup :title="'Delete Entry'" :body="'Are you sure you want to delete this entry?'" @confirm="async () => await deleteEntry()">
@@ -156,6 +156,10 @@ const formState = reactive<{
 
 const entryLength = computed(() => describeEntryLength(formState.startTime, formState.endTime));
 
+const startInvalid = ref(false);
+const endInvalid = ref(false);
+const invalidTimes = computed(() => startInvalid.value || endInvalid.value);
+
 type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
@@ -179,6 +183,7 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	if (invalidTimes.value) return;
 	if (writing.value) return;
 	writing.value = true;
 	const response = await run(async () => {

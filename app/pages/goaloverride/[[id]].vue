@@ -69,6 +69,7 @@ import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 
+const { now, whenLoaded, todayDateString, timezone } = useAccountTimezone();
 const loading = ref(true);
 const submitting = ref(false);
 
@@ -107,7 +108,7 @@ const formState = reactive<{
 const calendarDate = computed({
 	get: () => {
 		const dt = DateTime.fromISO(formState.date, { zone: "utc" });
-		const fallback = DateTime.now();
+		const fallback = now();
 		const { year, month, day } = dt.isValid ? dt : fallback;
 		return new CalendarDate(year, month, day);
 	},
@@ -222,7 +223,13 @@ onMounted(() => run(async () => {
 		if (goalIdParam > 0) formState.timeGoalId = goalIdParam;
 
 		const dateParam = route.query.date?.toString() ?? "";
-		formState.date = isIsoDate(dateParam) ? dateParam : (DateTime.now().toISODate() ?? "");
+		if (isIsoDate(dateParam)) {
+			formState.date = dateParam;
+		} else {
+			await whenLoaded();
+			if (timezone.value == null) throw new Error("The account's time zone did not load");
+			formState.date = todayDateString.value;
+		}
 		goalOptions.value = await goalsForDate(formState.date);
 		if (!goalOptions.value.some((goal) => goal.Id === formState.timeGoalId)) formState.timeGoalId = undefined;
 		optionsReady.value = true;
