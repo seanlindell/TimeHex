@@ -1,16 +1,20 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { TagService } from "~~/app/utils/server/services/TagService";
-import { mockTagRepository, mockTransactionManager } from "../helpers/mocks";
+import { DayCacheService } from "~~/app/utils/server/services/DayCacheService";
+import { mockDayRecordRepository, mockFlowRepository, mockTimezoneService, mockTagRepository, mockTransactionManager } from "../helpers/mocks";
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
 import type { Tag as RepositoryTag } from "~~/shared/types/repository/Tag";
 
 describe("TagService", () => {
 	let tagRepository: ITagRepository;
 	let service: TagService;
+	const flowRepository = mockFlowRepository();
+	const dayRecordRepository = mockDayRecordRepository();
 
 	beforeEach(() => {
 		tagRepository = mockTagRepository();
-		service = new TagService({ tagRepository, transactionManager: mockTransactionManager() });
+		const dayCacheService = new DayCacheService({ dayRecordRepository, transactionManager: mockTransactionManager(), timezoneService: mockTimezoneService() });
+		service = new TagService({ tagRepository, flowRepository, dayCacheService });
 	});
 
 	const repoTag = (id: number): RepositoryTag => ({
@@ -177,6 +181,9 @@ describe("TagService", () => {
 			const result = await service.deleteTag(1, 7);
 
 			expect(result).toBe(true);
+			expect(dayRecordRepository.lockUserCache).toHaveBeenCalledWith(7);
+			expect(flowRepository.getCurrentFlowForUpdate).toHaveBeenCalledWith(7);
+			expect(dayRecordRepository.invalidateCache).not.toHaveBeenCalled();
 			expect(tagRepository.deleteEntryTagsByTagId).toHaveBeenCalledTimes(1);
 			expect(tagRepository.deleteEntryTagsByTagId).toHaveBeenCalledWith(1);
 			expect(tagRepository.deleteFlowTagsByTagId).toHaveBeenCalledTimes(1);
