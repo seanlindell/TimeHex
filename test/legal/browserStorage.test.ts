@@ -45,8 +45,9 @@ const KEPT_BY_DEPENDENCIES: Record<string, RegExp> = {
 	"localStorage:nuxt-color-mode": /light or dark mode/,
 	// vue-router
 	"sessionStorage:vue-router:scroll": /how far you had scrolled/,
-	// Nuxt, when a page's script is gone after a deploy; the state holds the session's user
-	"sessionStorage:nuxt:reload": /reload itself after an update, also the page you were on/,
+	// Nuxt's reloadNuxtApp: a time zone change, or a page's script gone after a
+	// deploy, which also saves the state, the session's user included
+	"sessionStorage:nuxt:reload": /When the site reloads itself, also the page you were on/,
 	"sessionStorage:nuxt:reload:state": /a copy of your sign-in details, such as your name and email address/,
 };
 
@@ -61,7 +62,13 @@ const KEEPING_CALLS: Record<string, { kind: string; argument: number }> = {
 };
 const STORAGE_METHODS = new Set(["getItem", "setItem", "removeItem"]);
 /** Ways to keep something that the scan can't read a name from. */
-const UNREADABLE = new Set(["indexedDB", "caches", "cookieStore", "useStorage", "useStorageAsync", "useIDBKeyval", "useDark"]);
+const UNREADABLE = new Set([
+	"indexedDB", "caches", "cookieStore",
+	// VueUse
+	"useStorage", "useStorageAsync", "useIDBKeyval", "useCookies", "useDark",
+	// h3 (a session is a cookie) and nuxt-auth-utils
+	"useSession", "getSession", "updateSession", "openInPopup",
+]);
 
 interface SourceFile {
 	name: string;
@@ -93,24 +100,38 @@ function visit(node: ts.Node, callback: (node: ts.Node) => void) {
 	ts.forEachChild(node, (child) => visit(child, callback));
 }
 
+/** The text of `const NAME = "…"` or `const NAME = "…" as const`. */
+function constantText(node: ts.Node): string | undefined {
+	if (!ts.isVariableDeclaration(node) || (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) === 0) return undefined;
+	const value = node.initializer != null && ts.isAsExpression(node.initializer) ? node.initializer.expression : node.initializer;
+	return value != null && ts.isStringLiteralLike(value) ? value.text : undefined;
+}
+
 /** The names a set of files keeps, and the uses whose name could not be read. */
 function scan(files: SourceFile[]): { kept: string[]; unreadable: string[] } {
 	const parsed = files.map(parseSource);
 	const kept = new Set<string>();
 	const unreadable: string[] = [];
 
-	// `const KEY = "…"`, by file and across files (a shared cookie name).
-	const constants = new Map<ts.SourceFile, Map<string, string>>();
-	const shared = new Map<string, Set<string>>();
+	// What each name declared in a file can hold: the text of a
+	// `const KEY = "…"`, or undefined for anything else (a `let`, a parameter).
+	// An exported constant can also be used, or auto-imported, by other files.
+	const declared = new Map<ts.SourceFile, Map<string, (string | undefined)[]>>();
+	const exported = new Map<string, string[]>();
 	for (const file of parsed) {
-		const own = new Map<string, string>();
+		const own = new Map<string, (string | undefined)[]>();
 		visit(file, (node) => {
-			if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || node.initializer == null) return;
-			if (!ts.isStringLiteralLike(node.initializer)) return;
-			own.set(node.name.text, node.initializer.text);
-			shared.set(node.name.text, (shared.get(node.name.text) ?? new Set()).add(node.initializer.text));
+			if (!(ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) || !ts.isIdentifier(node.name)) return;
+			const name = node.name.text;
+			const value = constantText(node);
+			own.set(name, [...(own.get(name) ?? []), value]);
+			const statement = node.parent.parent;
+			if (
+				value != null && ts.isVariableStatement(statement)
+				&& statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+			) exported.set(name, [...(exported.get(name) ?? []), value]);
 		});
-		constants.set(file, own);
+		declared.set(file, own);
 	}
 
 	for (const file of parsed) {
@@ -122,8 +143,8 @@ function scan(files: SourceFile[]): { kept: string[]; unreadable: string[] } {
 			let name: string | undefined;
 			if (argument != null && ts.isStringLiteralLike(argument)) name = argument.text;
 			else if (argument != null && ts.isIdentifier(argument)) {
-				const elsewhere = [...(shared.get(argument.text) ?? [])];
-				name = constants.get(file)!.get(argument.text) ?? (elsewhere.length === 1 ? elsewhere[0] : undefined);
+				const values = declared.get(file)!.get(argument.text) ?? exported.get(argument.text) ?? [];
+				if (values.length === 1) name = values[0];
 			}
 			if (name == null) report(node);
 			else kept.add(`${kind}:${name}`);
@@ -134,7 +155,7 @@ function scan(files: SourceFile[]): { kept: string[]; unreadable: string[] } {
 			if (!ts.isIdentifier(node)) return;
 			if (ts.isImportSpecifier(node.parent)) {
 				// A renamed import would hide the call from the checks below.
-				if (node.parent.propertyName === node && (node.text in KEEPING_CALLS || UNREADABLE.has(node.text))) report(node);
+				if (node.parent.propertyName === node && (Object.hasOwn(KEEPING_CALLS, node.text) || UNREADABLE.has(node.text))) report(node);
 				return;
 			}
 			const { parent } = node;
@@ -143,6 +164,7 @@ function scan(files: SourceFile[]): { kept: string[]; unreadable: string[] } {
 				// `localStorage`, or the whole of `window.localStorage`.
 				const storage = ts.isPropertyAccessExpression(parent) && parent.name === node ? parent : node;
 				const access = storage.parent;
+				if (ts.isTypeOfExpression(access)) return;
 				if (
 					ts.isPropertyAccessExpression(access) && access.expression === storage && STORAGE_METHODS.has(access.name.text)
 					&& ts.isCallExpression(access.parent) && access.parent.expression === access
@@ -204,7 +226,8 @@ describe("the scan", () => {
 
 	it("follows a constant from another file", () => {
 		const files = [
-			{ name: "names.ts", text: "export const OTHER = \"b\";" },
+			{ name: "names.ts", text: "export const OTHER = \"b\" as const;" },
+			{ name: "private.ts", text: "const OTHER = \"c\";" },
 			{ name: "page.vue", text: "<script setup lang=\"ts\">useCookie(OTHER)</script>" },
 		];
 		expect(scan(files)).toEqual({ kept: ["cookie:b"], unreadable: [] });
@@ -215,6 +238,9 @@ describe("the scan", () => {
 		"localStorage.a = \"1\"",
 		"localStorage[\"a\"] = \"1\"",
 		"const store = localStorage",
+		"const KEY = \"a\"; function keep(KEY: string) { localStorage.setItem(KEY, \"1\") }",
+		"let key = \"a\"; localStorage.setItem(key, \"1\")",
+		"useSession(event, { name: \"a\", password })",
 		"document.cookie = \"a=1\"",
 		"appendResponseHeader(event, \"Set-Cookie\", \"a=1\")",
 		"indexedDB.open(\"a\")",
@@ -223,7 +249,16 @@ describe("the scan", () => {
 		expect(scanText(text).unreadable).toHaveLength(1);
 	});
 
-	it("ignores comments", () => {
+	it("does not take another file's private constant for a parameter", () => {
+		const files = [
+			{ name: "private.ts", text: "const COOKIE = \"a\";" },
+			{ name: "write.ts", text: "function write(event, COOKIE) { setCookie(event, COOKIE, \"1\") }" },
+		];
+		expect(scan(files).unreadable).toHaveLength(1);
+	});
+
+	it("ignores comments and typeof guards", () => {
+		expect(scanText("if (typeof localStorage !== \"undefined\") run()")).toEqual({ kept: [], unreadable: [] });
 		expect(scanText("// localStorage.setItem(\"a\", \"1\")")).toEqual({ kept: [], unreadable: [] });
 	});
 });

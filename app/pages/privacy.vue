@@ -71,9 +71,9 @@
 			<p>The website sets these cookies of its own:</p>
 			<ul>
 				<li>
-					<strong>The session cookie:</strong> an encrypted cookie that keeps you signed in. It is set when you first
-					open the site, before you sign in, and ends when you close your browser. It lasts up to a year if you
-					choose "Remember me", and up to 100 days if you sign in with Google or Apple.
+					<strong>The session cookie:</strong> an encrypted cookie that keeps you signed in. It is set when you sign
+					in or sign up, and ends when you sign out or close your browser. It outlasts the browser, for up to a
+					year, if you choose "Remember me", and for up to 100 days if you sign in with Google or Apple.
 				</li>
 				<li>
 					<strong>Google and Apple cookies:</strong> when you sign in or sign up with Google or Apple, or link either
@@ -104,9 +104,9 @@
 					filters of your last entry query, including any words you searched for.
 				</li>
 				<li>
-					<strong>Your place on the site:</strong> how far you had scrolled on the pages you visited. If the site
-					has to reload itself after an update, also the page you were on and a copy of your sign-in details, such
-					as your name and email address.
+					<strong>Your place on the site:</strong> how far you had scrolled on the pages you visited. When the
+					site reloads itself, also the page you were on and, if the reload is for an update of the site, a copy of
+					your sign-in details, such as your name and email address.
 				</li>
 			</ul>
 			<p>
