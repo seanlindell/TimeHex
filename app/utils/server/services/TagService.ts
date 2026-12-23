@@ -1,24 +1,28 @@
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ITagService } from "./interfaces/ITagService";
-import type { ITransactionManager } from "../interfaces/ITransactionManager";
+import type { DayCacheService } from "./DayCacheService";
+import type { IFlowRepository } from "../repositories/interfaces/IFlowRepository";
 import type { WriteResult } from "./interfaces/WriteResult";
 import { validateCatalogIdentity } from "~~/shared/utils/catalogValidation";
 import { parsePositiveInt32 } from "~~/shared/utils/inputValidation";
 
 interface TagServiceDependencies {
   tagRepository: ITagRepository;
-  transactionManager: ITransactionManager;
+  dayCacheService: DayCacheService;
+  flowRepository: IFlowRepository;
 }
 
 export class TagService implements ITagService {
 
     private tagRepository: ITagRepository;
-    private transactionManager: ITransactionManager;
+    private dayCacheService: DayCacheService;
+    private flowRepository: IFlowRepository;
 
-    constructor({ tagRepository, transactionManager }: TagServiceDependencies) {
+    constructor({ tagRepository, dayCacheService, flowRepository }: TagServiceDependencies) {
         this.tagRepository = tagRepository;
-        this.transactionManager = transactionManager;
+        this.dayCacheService = dayCacheService;
+        this.flowRepository = flowRepository;
     }
 
     async getAllTags(userId: number): Promise<Tag[]> {
@@ -94,7 +98,10 @@ export class TagService implements ITagService {
         const existingTag = await this.tagRepository.getTagByIdUnscoped(tagId);
         if (existingTag == null || existingTag.user_id !== userId) return false;
 
-        await this.transactionManager.run(async () => {
+        // Serialize with entry writes, then with timer-only tag changes. Tags
+        // do not affect scores, so no cache invalidation is needed.
+        await this.dayCacheService.read(userId, async () => {
+            await this.flowRepository.getCurrentFlowForUpdate(userId);
             await this.tagRepository.deleteEntryTagsByTagId(tagId);
             await this.tagRepository.deleteFlowTagsByTagId(tagId);
             await this.tagRepository.deleteTagById(tagId);

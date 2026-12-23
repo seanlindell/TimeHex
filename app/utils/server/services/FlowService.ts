@@ -467,12 +467,6 @@ export class FlowService implements IFlowService {
         if (input.tagId != null && parsePositiveInt32(input.tagId) == null) return false;
         if (input.code != null && parseBoundedString(input.code, { minLength: 1 }) == null) return false;
 
-        const tag = input.tagId != null
-            ? await this.tagRepository.getTagById(input.tagId, userId)
-            : await this.tagRepository.getTagByCode(userId, input.code!);
-
-        if (tag == null) return false;
-
         // Locks the timer the way a stop or a switch does. Two additions of
         // one tag then can't both pass the existence check, and an addition
         // can't write to a timer that a stop has just banked and deleted.
@@ -480,6 +474,14 @@ export class FlowService implements IFlowService {
         return await this.transactionManager.run(async () => {
             const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
             if (currentFlow == null) return false;
+
+            // A tag deletion takes this same timer lock before removing links.
+            // Resolve after waiting so a deletion that won returns a refusal.
+            const tag = input.tagId != null
+                ? await this.tagRepository.getTagById(input.tagId, userId)
+                : await this.tagRepository.getTagByCode(userId, input.code!);
+
+            if (tag == null) return false;
 
             const existingFlowTags = await this.tagRepository.getFlowTagsByFlowId(currentFlow.id);
             if (existingFlowTags.some((flowTag) => flowTag.tag_id === tag.id)) return true;
