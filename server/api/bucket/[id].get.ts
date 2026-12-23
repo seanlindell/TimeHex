@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Buckets",
 		],
 		summary: "Get a single bucket by ID",
-		description: "Returns `null` when the bucket does not exist or is not yours.",
+		description: "Returns HTTP 204 No Content when the bucket does not exist, is not yours, or the ID is invalid.",
 		parameters: [
 			{
 				name: "id",
@@ -27,21 +27,13 @@ defineRouteMeta({
 				content: {
 					"application/json": {
 						schema: {
-							type: [
-							"object",
-							"null",
-						],
-						oneOf: [
-								{
-									$ref: "#/components/schemas/Bucket",
-								},
-								{
-									type: "null",
-								},
-							],
+							$ref: "#/components/schemas/Bucket",
 						},
 					},
 				},
+			},
+			204: {
+				description: "No Content — the bucket does not exist, is not yours, or the ID is invalid.",
 			},
 		},
 	},

@@ -83,9 +83,6 @@ the policy; that file records where this particular machine keeps things.
 5. **A production build** — `pnpm build`, then `node .output/server/index.mjs`.
    Only when dev and production genuinely differ, because this costs minutes
    where the dev server costs seconds. The cases that actually require it:
-   - **Turnstile.** `@nuxtjs/turnstile` substitutes Cloudflare's always-pass
-     test keys whenever `nuxt.options.dev` is true, so no CAPTCHA behaviour is
-     real under `pnpm dev` — including the unconfigured-instance path.
    - Anything gated on `import.meta.dev`, and anything about the Nitro output
      itself: the boot-time migration plugin, the preset, tree-shaken code.
 
@@ -168,10 +165,8 @@ variable, and it never touches anything anybody else is using:
    the OS just said was free, pointed at that empty database, with
    `SIGNUPS_ENABLED=true` and every optional integration off. The app applies
    the migration chain itself at boot, so every run is also a test of a
-   fresh-database boot. It is the built server rather than `pnpm dev` because
-   `@nuxtjs/turnstile` injects always-pass CAPTCHA keys under `pnpm dev`,
-   which would put a real Cloudflare widget on the signup page — the
-   unconfigured path only exists in a build.
+   fresh-database boot. It runs the built server rather than `pnpm dev` so the
+   suite exercises the real Nitro build output.
 3. Each test worker signs up one account through `/api/auth/signup` and reuses
    its session; tests that are about signing in start without one. Every
    browser context declares `America/New_York` as its timezone — that is the

@@ -4,14 +4,14 @@
 	"type": "module",
 	"packageManager": "pnpm@9.12.2",
 	"engines": {
-		"node": ">=22"
+		"node": "^22.22.3 || ^24.15.0 || >=26.0.0"
 	},
 	"scripts": {
 		"build": "nuxt build",
 		"dev": "nuxt dev",
 		"ssl-dev": "nuxt dev --https --ssl-cert localhost.pem --ssl-key localhost-key.pem",
 		"generate": "nuxt generate",
-		"preview": "nuxt preview",
+		"preview": "node scripts/preview.mjs",
 		"postinstall": "nuxt prepare",
 		"lint": "eslint . --max-warnings 0",
 		"lint:fix": "eslint . --fix --max-warnings 0",

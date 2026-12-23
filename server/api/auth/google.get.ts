@@ -1,5 +1,6 @@
 import { logServerError } from "~~/shared/server/errorLog";
 import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
+import { withServerBaseUrl } from "~~/server/utils/appBaseUrl";
 import { takeOAuthSignupTimezone } from "~~/server/utils/oauthSignupTimezone";
 import { normalizeEmail } from "~~/shared/utils/email";
 
@@ -10,7 +11,7 @@ export default defineOAuthGoogleEventHandler({
     // fallback for an existing, not-yet-linked account.
     const normalizedEmail = typeof user.email === "string" ? normalizeEmail(user.email) : "";
     if (typeof user.sub !== "string" || normalizedEmail.length === 0) {
-      return sendRedirect(event, "/login?error=google_oauth_failed");
+      return sendRedirect(event, withServerBaseUrl(event, "/login?error=google_oauth_failed"));
     }
 
     const identity = {
@@ -40,7 +41,7 @@ export default defineOAuthGoogleEventHandler({
 
     if (linkAttempt) {
       if (!expectedLinkState || !linkUserToken || expectedSigninState != null) {
-        return sendRedirect(event, "/settings?autherror=google_link_expired");
+        return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=google_link_expired"));
       }
 
       const appleAuthService = resolve(event, "appleAuthService");
@@ -48,10 +49,10 @@ export default defineOAuthGoogleEventHandler({
         ? null
         : await appleAuthService.verifyLinkToken(linkUserToken);
       if (currentLoggedInUser == null) {
-        return sendRedirect(event, "/login?error=google_link_expired");
+        return sendRedirect(event, withServerBaseUrl(event, "/login?error=google_link_expired"));
       }
       if (linkUserId !== currentLoggedInUser.id) {
-        return sendRedirect(event, "/settings?autherror=google_link_expired");
+        return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=google_link_expired"));
       }
 
       const outcome = await userService.tryLinkGoogleAccount(linkUserId, identity, currentSessionVersion);
@@ -59,14 +60,14 @@ export default defineOAuthGoogleEventHandler({
       // Do not replace the active session during linking. In particular, the
       // provider email may belong to a different local account.
       return outcome === "linked"
-        ? sendRedirect(event, "/settings")
-        : sendRedirect(event, "/settings?autherror=link_conflict");
+        ? sendRedirect(event, withServerBaseUrl(event, "/settings"))
+        : sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=link_conflict"));
     }
 
     if (!expectedSigninState) {
       return currentLoggedInUser == null
-        ? sendRedirect(event, "/login?error=google_oauth_failed")
-        : sendRedirect(event, "/settings?autherror=google_link_expired");
+        ? sendRedirect(event, withServerBaseUrl(event, "/login?error=google_oauth_failed"))
+        : sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=google_link_expired"));
     }
 
     const loginOutcome = await userService.findOrCreateGoogleUser(
@@ -76,15 +77,15 @@ export default defineOAuthGoogleEventHandler({
     );
 
     if (loginOutcome.Status === "signups_disabled") {
-      return sendRedirect(event, "/login?error=signups_disabled");
+      return sendRedirect(event, withServerBaseUrl(event, "/login?error=signups_disabled"));
     }
 
     if (loginOutcome.Status === "identity_conflict") {
-      return sendRedirect(event, "/login?error=google_oauth_failed");
+      return sendRedirect(event, withServerBaseUrl(event, "/login?error=google_oauth_failed"));
     }
 
     if (loginOutcome.Status === "unverified_account") {
-      return sendRedirect(event, "/login?error=google_unverified_account");
+      return sendRedirect(event, withServerBaseUrl(event, "/login?error=google_unverified_account"));
     }
 
     // Replaced, not merged into a session the browser still has (login.post.ts).
@@ -114,7 +115,7 @@ export default defineOAuthGoogleEventHandler({
       },
     );
 
-    return sendRedirect(event, "/dashboard");
+    return sendRedirect(event, withServerBaseUrl(event, "/dashboard"));
   },
 
   async onError(event, error) {
@@ -123,6 +124,6 @@ export default defineOAuthGoogleEventHandler({
     deleteCookie(event, "google_link_user", { path: "/" });
     deleteCookie(event, "google_signin_state", { path: "/" });
     logServerError("Google OAuth failed", error, event);
-    return sendRedirect(event, "/login?error=google_oauth_failed");
+    return sendRedirect(event, withServerBaseUrl(event, "/login?error=google_oauth_failed"));
   },
 });

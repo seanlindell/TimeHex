@@ -11,7 +11,19 @@
 				<div class="flex justify-center gap-3 mb-6">
 					<h2 class="text-4xl font-bold">Sign Up</h2>
 				</div>
-				<form method="post" class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
+				<div v-if="!signupsOpen" class="flex flex-col gap-4">
+					<UAlert
+						title="Signups Closed"
+						icon="i-lucide-lock"
+						description="This instance is not accepting signups right now."
+						color="neutral"
+						variant="subtle"
+					/>
+					<div class="text-center text-sm">
+						<ULink block class="cursor-pointer" to="/login">Already have an account? Sign In</ULink>
+					</div>
+				</div>
+				<form v-else method="post" class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
 					<UFormField label="Name" name="username">
 						<UInput v-model="username" class="w-full" type="text" autocomplete="name" />
 					</UFormField>
@@ -71,6 +83,7 @@ const signupError = ref<string | null>(null);
 // The CAPTCHA and the OAuth buttons are only rendered when this instance has
 // them configured; the server skips the checks behind them to match.
 const { providers } = useAuthProviders();
+const signupsOpen = useSignupsOpen();
 
 const { run } = useApi();
 const { fetch: refreshSession } = useUserSession();
