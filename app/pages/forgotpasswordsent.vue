@@ -29,4 +29,6 @@ definePageMeta({
 	layout: "auth"
 });
 
+useHead({ title: "Password Reset Email Sent" });
+
 </script>

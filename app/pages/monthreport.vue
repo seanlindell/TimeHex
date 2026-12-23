@@ -87,6 +87,10 @@ const monthNames = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
+useHead({
+  title: () => (reportReady.value ? `Month Report — ${monthNames[currentMonth.value - 1]} ${currentYear.value}` : "Month Report"),
+});
+
 watch(currentMonth, (newValue: number) => {
 	sessionStorage.setItem("monthlyReportCurrentMonth", newValue.toString());
 });

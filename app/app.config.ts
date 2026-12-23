@@ -13,5 +13,17 @@ export default defineAppConfig({
 				{ color: "warning", variant: "solid", class: "hover:bg-warning-900 active:bg-warning-900 dark:hover:bg-warning-300 dark:active:bg-warning-300" },
 			],
 		},
+		// Nuxt UI defaults select placeholders to `text-dimmed`, which falls
+		// below 4.5:1 contrast in light mode and dark mode (MOB-9).
+		select: {
+			slots: {
+				placeholder: "truncate text-muted",
+			},
+		},
+		selectMenu: {
+			slots: {
+				placeholder: "truncate text-muted",
+			},
+		},
 	},
 });

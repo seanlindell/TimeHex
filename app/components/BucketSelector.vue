@@ -4,6 +4,7 @@
       ref="searchInputRef"
       v-model="searchInput" 
       autofocus 
+      aria-label="Search buckets"
       placeholder="Search Buckets" 
       icon="i-lucide-search"
       @keydown="handleSearchKeydown"
@@ -25,7 +26,7 @@
         <CompactBucketBlock 
           :bucket-block="bucket" 
 
-        />
+        />{{ " " }}
         <span v-if="annotations?.[bucket.Id]" class="block px-3 pb-2 text-sm text-muted">{{ annotations[bucket.Id] }}</span>
       </button>
     </div>
@@ -86,9 +87,9 @@ const handleSearchKeydown = (event: KeyboardEvent) => {
     return;
   }
   if (props.loading) return;
-  if (event.key === 'ArrowDown' || event.key === 'Tab' && !event.shiftKey) {
-    event.preventDefault();
+  if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
     if (bucketSearchList.value.length > 0) {
+      event.preventDefault();
       focusedIndex.value = 0;
       nextTick(() => {
         bucketRefs.value[0]?.focus();
@@ -150,10 +151,3 @@ const handleBucketKeydown = (event: KeyboardEvent, bucketId: number | undefined)
   }
 };
 </script>
-
-<style>
-/* Optional: Add smooth focus transitions */
-[tabindex="0"] {
-  transition: all 0.15s ease;
-}
-</style>

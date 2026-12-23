@@ -5,27 +5,27 @@
 				<h1 class="text-2xl">{{ formState.id ? "Edit Entry" : "Create Entry" }}</h1>
 
 				<div class="flex flex-wrap gap-10">
-					<UFormField label="Bucket" name="bucket" size="xl">
-						<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-75" />
+					<UFormField label="Bucket" name="bucket" size="xl" class="w-full sm:w-auto">
+						<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-full sm:w-75" />
 					</UFormField>
 					<UFormField label="Include Deleted Buckets" size="xl">
 						<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
 					</UFormField>
 				</div>
 				<UFormField label="Start Time" name="startTime" size="xl">
-					<InputTimestamp v-model="formState.startTime" />
+					<InputTimestamp v-model="formState.startTime" v-model:invalid="startInvalid" />
 				</UFormField>
 				<UFormField label="End Time" name="endTime" size="xl">
-					<InputTimestamp v-model="formState.endTime" />
+					<InputTimestamp v-model="formState.endTime" v-model:invalid="endInvalid" />
 				</UFormField>
 				<p class="text-lg" aria-live="polite">
-					<span class="text-muted">Duration:</span> {{ entryLength ?? "—" }}
+					<span class="text-muted">Duration:</span> {{ (invalidTimes ? null : entryLength) ?? "—" }}
 				</p>
 				<UFormField label="Description" name="description" size="xl">
 					<UInput v-model="formState.description" />
 				</UFormField>
-				<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl">
-					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" class="w-75" />
+				<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl" class="w-full sm:w-auto">
+					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" class="w-full sm:w-75" />
 
 					<div class="flex gap-3 mt-4 flex-wrap">
 						<span v-for="tag in formState.tags" :key="tag">
@@ -39,7 +39,7 @@
 
 				<div class="flex justify-between">
 					<div class="flex gap-3">
-						<UButton :loading="submitting" :disabled="writing" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+						<UButton :loading="submitting" :disabled="writing || invalidTimes" size="xl" class="cursor-pointer" type="submit">Save</UButton>
 						<UButton :disabled="writing" size="xl" color="neutral" variant="subtle" class="cursor-pointer" @click="leave">Cancel</UButton>
 					</div>
 					<ConfirmationPopup :title="'Delete Entry'" :body="'Are you sure you want to delete this entry?'" @confirm="async () => await deleteEntry()">
@@ -120,6 +120,10 @@ const returnFromForm = useFormReturn();
 
 const isExistingEntry = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
 
+useHead({
+	title: () => (loadState.value === "missing" ? "Entry not found" : isExistingEntry.value ? "Edit Entry" : "Create Entry"),
+});
+
 // `?date=yyyy-MM-dd`: the day page's "Add entry" opens the form on that day.
 const requestedDate = computed(() => (isExistingEntry.value ? null : requestedDay(route.query.date)));
 
@@ -152,6 +156,10 @@ const formState = reactive<{
 
 const entryLength = computed(() => describeEntryLength(formState.startTime, formState.endTime));
 
+const startInvalid = ref(false);
+const endInvalid = ref(false);
+const invalidTimes = computed(() => startInvalid.value || endInvalid.value);
+
 type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
@@ -175,6 +183,7 @@ function validate(state: Partial<Schema>): FormError[] {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	if (invalidTimes.value) return;
 	if (writing.value) return;
 	writing.value = true;
 	const response = await run(async () => {

@@ -15,6 +15,9 @@ export type EntryView = {
      */
     OwnedStartTime: number;
     OwnedEndTime: number;
+    /** Day summaries carry the account zones at the owned endpoints. */
+    OwnedStartZone?: string;
+    OwnedEndZone?: string;
     Description: string | null;
     TimeBucketId: number | null;
     TimeBucketName: string | null;

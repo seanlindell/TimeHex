@@ -24,7 +24,7 @@
         </UButton>
 
         <template #content>
-          <div class="flex flex-col gap-2 p-5 min-w-80">
+          <div class="flex flex-col gap-2 p-5 w-[min(20rem,calc(100vw-1rem))]">
             <div class="text-lg text-center">{{ user?.username }}</div>
             <nav aria-label="Main" class="md:hidden flex flex-col gap-3">
               <UButton block size="xl" class="cursor-pointer" to="/dashboard" icon="i-lucide-layout-dashboard">Dashboard</UButton>

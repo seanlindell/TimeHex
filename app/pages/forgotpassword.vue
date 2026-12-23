@@ -47,6 +47,8 @@ definePageMeta({
 	layout: "auth"
 });
 
+useHead({ title: "Forgot Password" });
+
 const forgotError = ref<string | null>(null);
 const turnstileToken = ref("");
 

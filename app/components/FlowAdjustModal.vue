@@ -6,7 +6,7 @@
 					<USelect v-model="bucketId" :items="buckets" value-key="Id" label-key="Name" size="xl" placeholder="Choose a bucket" class="w-full" />
 				</UFormField>
 				<UFormField label="Start time" size="xl" :error="startError">
-					<InputTimestamp v-model="startTime" />
+					<InputTimestamp v-model:invalid="invalidTime" v-model="startTime" />
 				</UFormField>
 				<UFormField label="Description" size="xl">
 					<UInput v-model="description" size="xl" placeholder="What are you working on?" class="w-full" />
@@ -59,6 +59,7 @@ const { run } = useApi();
 const bucketId = ref<number | undefined>(undefined);
 const description = ref("");
 const tagIds = ref<number[]>([]);
+const invalidTime = ref(false);
 const startTime = ref(0);
 const pending = ref(false);
 // The timer the dialog was opened for. Its id goes with the save
@@ -103,7 +104,7 @@ const startError = computed(() => {
 	if (startTooEarly.value) return "The start time cannot be more than 31 days ago.";
 	return undefined;
 });
-const canSave = computed(() => bucketId.value != null && !startInFuture.value && !startTooEarly.value);
+const canSave = computed(() => !invalidTime.value && bucketId.value != null && !startInFuture.value && !startTooEarly.value);
 
 useDroppedTags(() => props.tagRead, open, tagIds, openedTags);
 

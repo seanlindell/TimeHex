@@ -550,7 +550,7 @@ describe("Endpoint input validation (#282)", () => {
 
 			dayRecordService.getDayRecord.mockResolvedValue({ totalPercentage: 100, goalStatuses: [] });
 			await routes.recordDay(makeEvent({ day: "2026-11-30" }));
-			expect(dayRecordService.getDayRecord).toHaveBeenCalledWith(7, DateTime.fromISO("2026-11-30"));
+			expect(dayRecordService.getDayRecord).toHaveBeenCalledWith(7, DateTime.utc(2026, 11, 30));
 		});
 
 		it("GET /api/entry/summary returns [] for invalid date, repeated params, partial range, or non-integer numbers", async () => {

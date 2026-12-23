@@ -20,7 +20,7 @@ export type MonthRange = { startDate: string; endDate: string };
  * only, so zone-independent.
  */
 export function monthRange(year: number, month: number): MonthRange {
-	const start = DateTime.fromObject({ year, month, day: 1 });
+	const start = DateTime.utc(year, month, 1);
 	return {
 		startDate: start.toISODate() ?? "",
 		endDate: start.endOf("month").toISODate() ?? "",
@@ -44,5 +44,5 @@ export function monthFromNow(now: DateTime, monthsAgo = 0): { year: number; mont
  */
 export function elapsedDaysInMonth(year: number, month: number, now: DateTime): number {
 	if (now.year === year && now.month === month) return now.day;
-	return DateTime.fromObject({ year, month, day: 1 }).daysInMonth ?? 30;
+	return DateTime.utc(year, month, 1).daysInMonth ?? 30;
 }

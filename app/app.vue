@@ -1,5 +1,4 @@
 <template>
-	<Title>TimeHex</Title>
 	<UApp>
 		<NuxtRouteAnnouncer />
 		<NuxtLoadingIndicator />
@@ -12,6 +11,11 @@
 
 <script setup lang="ts">
 import { useEventListener } from "@vueuse/core";
+
+useHead({
+	titleTemplate: (title) => (title ? `${title} · TimeHex` : "TimeHex"),
+});
+
 const { loggedIn } = useUserSession();
 const { open, show } = useQuickCommand();
 // Accept both modifiers explicitly. Do not steal editor, IME or browser variants.

@@ -1,29 +1,31 @@
 <template>
 	<div class="flex flex-col gap-4">
-		<div v-for="bound in bounds" :key="bound.key" class="flex flex-col gap-1.5">
-			<p class="text-sm font-medium">{{ bound.label }}</p>
+		<UFormField v-for="bound in bounds" :key="bound.key" :label="bound.label">
 			<div class="flex flex-wrap items-center gap-2">
 				<USelect
 					:model-value="modeFor(bound.key)"
 					:items="modeItems"
+					:disabled="timezone == null"
 					value-key="value"
 					label-key="label"
-					class="min-w-64"
+					:aria-label="bound.label"
+					class="w-full sm:w-auto sm:min-w-64"
 					@update:model-value="(value: string) => setMode(bound.key, value)"
 				/>
 				<!-- @vue-ignore -->
 				<UInputDate
 					v-if="modeFor(bound.key) === FIXED"
 					:model-value="calendarFor(bound.key)"
+					:aria-label="`${bound.label} date`"
 					@update:model-value="(value: CalendarDate | null) => setFixed(bound.key, value)"
 				/>
 			</div>
-		</div>
+		</UFormField>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { getLocalTimeZone, parseDate, today, type CalendarDate } from "@internationalized/date";
+import { parseDate, type CalendarDate } from "@internationalized/date";
 import {
 	DATE_RANGE_PRESETS,
 	DATE_RANGE_PRESET_LABELS,
@@ -37,6 +39,7 @@ import {
  * the relative presets plus "Specific date"; choosing the latter reveals a date
  * input. Widget-agnostic — any config-bearing widget can embed this.
  */
+const { todayDateString, timezone } = useAccountTimezone();
 const model = defineModel<DateRangeConfig>({ required: true });
 
 // Sentinel for the "pick a specific date" select option (distinct from presets).
@@ -67,7 +70,7 @@ function calendarFor(key: BoundKey): CalendarDate {
 			// Malformed stored date → fall back to today rather than crashing the picker.
 		}
 	}
-	return today(getLocalTimeZone());
+	return parseDate(todayDateString.value);
 }
 
 function update(key: BoundKey, bound: DateBound) {

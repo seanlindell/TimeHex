@@ -127,7 +127,7 @@ test.describe("the day summary and the month report", () => {
 
 		// Everything on this page is client-only and waits for the account
 		// timezone, so the month heading is the first sign it is ready.
-		await expect(page.getByText(accountNow().toFormat("LLLL yyyy"))).toBeVisible();
+		await expect(page.getByRole("heading", { level: 2, name: accountNow().toFormat("LLLL yyyy") })).toBeVisible();
 		await expect(page.getByText("Bucket Summaries")).toBeVisible();
 		await expect(page.getByText(bucket.Name)).toBeVisible();
 		await expect(page.getByText("Hours Total").first()).toBeVisible();
@@ -136,7 +136,7 @@ test.describe("the day summary and the month report", () => {
 
 		// The calendar links each day to its summary.
 		await page.getByRole("button", { name: "Previous month" }).click();
-		await expect(page.getByText(accountNow().minus({ months: 1 }).toFormat("LLLL yyyy"))).toBeVisible();
+		await expect(page.getByRole("heading", { level: 2, name: accountNow().minus({ months: 1 }).toFormat("LLLL yyyy") })).toBeVisible();
 		await expect(page.getByText(/Average Goal Completion: \d+\.\d\d%/)).toBeVisible();
 	});
 
