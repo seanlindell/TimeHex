@@ -11,11 +11,16 @@
 // of this should ever reach the browser.
 
 import type { H3Event } from "h3";
+import { isEmailConfigured } from "~~/shared/server/emailConfig";
 import { logServerError } from "~~/shared/server/errorLog";
 
-/** True when a Resend API key is present, so transactional email can be sent. */
+/**
+ * True when transactional email can be sent: a Resend API key is present and
+ * `APP_URL`, if set, is a usable address for the links. The mail services
+ * guard on the same check (`shared/server/emailConfig.ts`).
+ */
 export function isEmailDeliveryConfigured(): boolean {
-	return (process.env.RESEND_API_KEY ?? "").trim().length > 0;
+	return isEmailConfigured();
 }
 
 /** True when Google OAuth credentials are present. */

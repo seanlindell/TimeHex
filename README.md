@@ -48,6 +48,12 @@ To run TimeHex rather than develop it, skip both and see
    | Apple (`APPLE_CLIENT_IDS`, `NUXT_OAUTH_APPLE_*`) | The "Sign in with Apple" buttons are hidden; `/api/auth/apple` rejects native identity tokens. |
    | `PADDLE_WEBHOOK_SECRET` | Billing is off: the Paddle webhook endpoint answers 404, every account reads as never subscribed, and every account is entitled to everything. Only the hosted instance needs it. |
 
+   To send email from your own instance, set `APP_URL` (its public address, which
+   the links in emails open) and `EMAIL_FROM` (a sender on a domain verified in
+   your Resend account) together with `RESEND_API_KEY`. Unset, they default to the
+   hosted service's values: Resend refuses that sender for your key, and the links
+   would open timehex.net.
+
    Accounts already linked to Google or Apple keep their unlink button even if the
    provider is later unconfigured.
 

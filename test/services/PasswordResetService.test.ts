@@ -290,4 +290,27 @@ describe("PasswordResetService", () => {
 			expect((await service.completePasswordReset("abc", "newhash")).Success).toBe(true);
 		});
 	});
+
+	it("links to the configured instance and sends from the configured sender", async () => {
+		vi.stubEnv("APP_URL", "https://time.example.org/");
+		vi.stubEnv("EMAIL_FROM", "TimeHex <time@example.org>");
+		vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
+		vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+
+		await service.sendPasswordResetEmail("sean@example.com");
+
+		const mail = sendMock.mock.calls[0]![0] as { from: string; html: string };
+		expect(mail.html).toContain('href="https://time.example.org/resetpassword?token=');
+		expect(mail.html).not.toContain("timehex.net");
+		expect(mail.from).toBe("TimeHex <time@example.org>");
+	});
+
+	it("sends nothing and stores no link when APP_URL is unusable", async () => {
+		vi.stubEnv("APP_URL", "time.example.org");
+		vi.mocked(userRepository.getUserByEmail).mockResolvedValue(repoUser());
+
+		expect(await service.sendPasswordResetEmail("sean@example.com")).toBe(false);
+		expect(tokenRepository.createToken).not.toHaveBeenCalled();
+		expect(sendMock).not.toHaveBeenCalled();
+	});
 });

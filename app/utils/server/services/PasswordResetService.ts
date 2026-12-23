@@ -1,4 +1,5 @@
 import { logServerError } from "~~/shared/server/errorLog";
+import { getAppUrl, getEmailFrom, isEmailConfigured } from "~~/shared/server/emailConfig";
 import { Resend } from "resend";
 import type { IPasswordResetService, PasswordResetResult } from "./interfaces/IPasswordResetService";
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
@@ -46,19 +47,12 @@ export class PasswordResetService implements IPasswordResetService {
      * check the same condition (isEmailDeliveryConfigured) to explain it.
      */
     private createResendClient(): Resend | null {
-        if ((process.env.RESEND_API_KEY ?? "").trim().length === 0) {
-            console.warn("PasswordResetService: RESEND_API_KEY is not configured, no email will be sent");
+        if (!isEmailConfigured()) {
+            console.warn("PasswordResetService: email is not configured (RESEND_API_KEY, APP_URL), no email will be sent");
             return null;
         }
 
         return new Resend(process.env.RESEND_API_KEY);
-    }
-
-    private getAppDomain(): string {
-        if (process.env.NODE_ENV === "development") {
-            return "https://localhost:3000";
-        }
-        return "https://timehex.net";
     }
 
     // Unverified accounts are sent a link too (#287, ACC-5). The link goes to
@@ -93,7 +87,7 @@ export class PasswordResetService implements IPasswordResetService {
     }
 
     private async issueAndSendPasswordReset(resend: Resend, initial: RepositoryUser): Promise<boolean> {
-        const appDomain = this.getAppDomain();
+        const appUrl = getAppUrl();
         const token = crypto.randomUUID();
 
         // Serialize token creation with concurrent email changes on the same
@@ -125,14 +119,14 @@ export class PasswordResetService implements IPasswordResetService {
         let delivered = false;
         try {
             const response = await resend.emails.send({
-                from: "TimeHex <timehex@notifications.timehex.net>",
+                from: getEmailFrom(),
                 to: [recipientEmail],
                 subject: "TimeHex.net Password Reset",
                 html:
                     "<p>Please reset your password by clicking the link below:</p>" +
-                    `<p><a href="${appDomain}/resetpassword?token=${token}">Reset Password</a></p>` +
+                    `<p><a href="${appUrl}/resetpassword?token=${token}">Reset Password</a></p>` +
                     "<p>or by pasting the following link into your browser:</p>" +
-                    `<p>${appDomain}/resetpassword?token=${token}</p>` +
+                    `<p>${appUrl}/resetpassword?token=${token}</p>` +
                     "<p>This link will expire in 1 hour.</p>",
             });
             if (response.error) {
