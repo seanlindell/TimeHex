@@ -11,11 +11,8 @@
 					<UInput v-model="formState.code" />
 				</UFormField>
 				<UFormField label="Color" name="color" size="xl">
-					<UColorPicker v-model="formState.color" />
+					<CatalogColorField v-model="formState.color" />
 				</UFormField>
-				<div class="pb-8">
-					<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
-				</div>
 
 				<div class="flex justify-between">
 					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
@@ -37,7 +34,6 @@
 import type { Tag } from '~~/shared/types/service/Tag';
 import type { IActionResult } from '~~/shared/types/view/interfaces/IActionResult';
 import type { FormError, FormSubmitEvent } from '@nuxt/ui'
-import { UColorPicker, UFormField } from '#components'
 import { isHexColor, normalizeHexColor, randomHexColor } from '~~/shared/utils/color'
 import { catalogIdentityErrors } from '~~/shared/utils/catalogValidation'
 import type { CatalogIdentity } from '~~/shared/utils/catalogValidation'
@@ -52,6 +48,10 @@ const route = useRoute();
 const returnFromForm = useFormReturn();
 
 const isExistingTag = computed(() => route.params.id != undefined && route.params.id != null && route.params.id !== "");
+
+useHead({
+	title: () => (loadState.value === "missing" ? "Tag not found" : isExistingTag.value ? "Edit Tag" : "Create Tag"),
+});
 
 const formState = reactive<{
 	id: number | undefined;
@@ -118,10 +118,6 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		// how a client learns which field the server refused.
 		notifyError(response.Message || "Please try again.", "Couldn't save tag");
 	}
-}
-
-function setRandomColor() {
-	formState.color = randomHexColor();
 }
 
 async function deleteTag() {

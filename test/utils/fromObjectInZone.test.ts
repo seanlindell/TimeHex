@@ -83,11 +83,10 @@ describe("fromObjectInZone", () => {
 	});
 
 	// 2026-03-08 02:30 never happens in New York; the clocks jump 02:00 to 03:00.
-	it("shifts a wall clock the zone skips forward past the gap", () => {
+	it("rejects a wall clock the zone skips", () => {
 		const values = { year: 2026, month: 3, day: 8, hour: 2, minute: 30, second: 0 };
 
-		expect(fromObjectInZone(values, "America/New_York").toISO())
-			.toBe("2026-03-08T03:30:00.000-04:00");
+		expect(fromObjectInZone(values, "America/New_York", -300).isValid).toBe(false);
 	});
 
 	it("reports an unusable zone as an invalid DateTime rather than guessing", () => {

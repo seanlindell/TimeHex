@@ -6,7 +6,7 @@
 
       <div class="flex flex-col gap-1 flex-1 min-w-0 md:contents">
         <div class="flex flex-col gap-1 md:gap-2 min-w-0 md:col-span-5">
-          <div class="text-lg md:text-2xl font-bold wrap-break-word">{{ props.entryBlock.description }}</div>
+          <div class="text-lg md:text-2xl font-bold wrap-anywhere">{{ props.entryBlock.description }}</div>
           <div class="text-lg md:text-3xl font-bold">{{ props.entryBlock.duration }}</div>
           <div v-if="props.entryBlock.tags.length" class="flex flex-wrap items-center gap-1">
             <span

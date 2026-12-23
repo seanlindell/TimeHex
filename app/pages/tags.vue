@@ -7,3 +7,7 @@
     <TagList />
   </div>
 </template>
+
+<script setup lang="ts">
+useHead({ title: "Tags" });
+</script>

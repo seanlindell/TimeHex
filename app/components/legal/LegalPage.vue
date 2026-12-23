@@ -21,7 +21,7 @@
 // send a guest to /login).
 const props = defineProps<{ title: string }>();
 
-useHead({ title: `${props.title} · TimeHex` });
+useHead({ title: () => props.title });
 </script>
 
 <style scoped>

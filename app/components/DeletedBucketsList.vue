@@ -4,10 +4,10 @@
 		<UCollapsible :open="deletedOpen" :unmount-on-hide="false">
 			<template #content>
 				<div class="flex gap-2 flex-wrap justify-center py-2">
-					<div v-for="bucket in deletedBuckets" :key="bucket.Id" :style="{ borderColor: bucket.Color }" class="md:p-2 rounded-xl border-4 md:m-3 opacity-60">
-						<div class="flex flex-col gap-4 p-3 md:min-w-40 min-w-27">
-							<div class="md:text-5xl text-4xl font-bold text-center" :style="'color: ' + bucket.Color">{{ bucket.Code }}</div>
-							<div class="lg:text-2xl md:text-xl text-sm font-bold text-center">{{ bucket.Name }}</div>
+					<div v-for="bucket in deletedBuckets" :key="bucket.Id" :style="{ borderColor: bucket.Color }" class="max-w-full min-w-0 md:p-2 rounded-xl border-4 md:m-3 opacity-60">
+						<div class="flex flex-col gap-4 p-3 md:min-w-40 min-w-27 max-w-full min-w-0">
+							<div class="md:text-5xl text-4xl font-bold text-center wrap-anywhere" :style="'color: ' + bucket.Color">{{ bucket.Code }}</div>
+							<div class="lg:text-2xl md:text-xl text-sm font-bold text-center wrap-anywhere">{{ bucket.Name }}</div>
 							<div class="flex justify-center gap-4">
 								<ConfirmationPopup :title="'Restore Bucket'" :body="'Are you sure you want to restore this bucket? You will be able to start new timers with it again.'" @confirm="async () => await restoreBucket(bucket.Id)">
 									<UButton icon="i-lucide-archive-restore" aria-label="Restore bucket" size="xl" class="cursor-pointer" variant="outline" color="neutral" />

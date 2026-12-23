@@ -14,6 +14,8 @@ definePageMeta({
 	layout: "auth"
 });
 
+useHead({ title: "Verify Email" });
+
 const message = ref("");
 const route = useRoute();
 

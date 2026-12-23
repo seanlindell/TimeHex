@@ -11,12 +11,12 @@
 			@keydown.backspace.capture="invalidatePendingReset"
 			@submit="onSubmit"
 		>
-			<div class="flex flex-wrap gap-10">
+			<div :key="rangeRevision" class="flex flex-wrap gap-10">
 				<UFormField label="Start Time" name="startTime" size="xl">
-					<InputTimestamp :model-value="formState.startTime" @update:model-value="editRangeBound('startTime', $event)" />
+					<InputTimestamp v-model:invalid="startInvalid" :model-value="formState.startTime" @update:model-value="editRangeBound('startTime', $event)" />
 				</UFormField>
 				<UFormField label="End Time" name="endTime" size="xl">
-					<InputTimestamp :model-value="formState.endTime" @update:model-value="editRangeBound('endTime', $event)" />
+					<InputTimestamp v-model:invalid="endInvalid" :model-value="formState.endTime" @update:model-value="editRangeBound('endTime', $event)" />
 				</UFormField>
 			</div>
 			<div class="flex flex-wrap gap-10">
@@ -47,37 +47,37 @@
 						>No maximum</UButton>
 					</div>
 				</UFormField>
-				<UFormField label="Description" name="description" size="xl">
-					<UInput v-model="formState.description" class="w-75"/>
+				<UFormField label="Description" name="description" size="xl" class="w-full sm:w-auto">
+					<UInput v-model="formState.description" class="w-full sm:w-75"/>
 				</UFormField>
 			</div>
 			<div class="flex flex-wrap gap-10">
-				<UFormField label="Buckets" name="buckets" size="xl">
-					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" class="md:w-125 w-80" />
+				<UFormField label="Buckets" name="buckets" size="xl" class="w-full md:w-auto">
+					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" class="w-full md:w-125" />
 				</UFormField>
 				<UFormField label="Include Deleted Buckets" size="xl">
 					<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
 				</UFormField>
 			</div>
 			<div v-if="activeTags.length > 0" class="flex flex-wrap gap-10">
-				<UFormField label="Tags" name="tags" size="xl">
-					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-80" />
+				<UFormField label="Tags" name="tags" size="xl" class="w-full sm:w-auto">
+					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-full sm:w-80" />
 				</UFormField>
-				<UFormField label="Matching Rules" name="matchRule" size="xl">
-					<USelect v-model="formState.matchRule" :items="matchRuleOptions" class="w-75" />
+				<UFormField label="Matching Rules" name="matchRule" size="xl" class="w-full sm:w-auto">
+					<USelect v-model="formState.matchRule" :items="matchRuleOptions" class="w-full sm:w-75" />
 				</UFormField>
 			</div>
 			<div class="flex flex-wrap gap-3">
-				<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit" icon="i-lucide-search">Query</UButton>
+				<UButton :loading="submitting" size="xl" class="cursor-pointer" :disabled="invalidTimes" type="submit" icon="i-lucide-search">Query</UButton>
 				<UButton :loading="resetting" size="xl" variant="outline" color="neutral" class="cursor-pointer" type="button" icon="i-lucide-rotate-ccw" @click="resetFilters">Reset</UButton>
 			</div>
 		</UForm>
 
 		<div v-if="queryResults != null">
-			<div :style="{'borderColor': customColor as string}" class="p-2 rounded-xl border-6 m-3 space-y-3">
-				<div class="text-6xl font-bold text-center" :style="{'color': customColor as string}">Query Results</div>
-				<div class="text-4xl text-center">Total Entries: <span class="font-bold">{{ queryResults.EntryCount }}</span></div>
-				<div class="text-4xl text-center">Total Duration: <span class="font-bold">{{ queryResults.FormattedDuration }}</span></div>
+			<div :style="{'borderColor': customColor as string}" class="p-2 rounded-xl border-6 m-1 sm:m-3 space-y-3">
+				<div class="text-4xl md:text-6xl font-bold text-center" :style="{'color': customColor as string}">Query Results</div>
+				<div class="text-2xl md:text-4xl text-center">Total Entries: <span class="font-bold">{{ queryResults.EntryCount }}</span></div>
+				<div class="text-2xl md:text-4xl text-center">Total Duration: <span class="font-bold">{{ queryResults.FormattedDuration }}</span></div>
 				<div v-if="queryResults.Query.length > 0" class="flex flex-wrap justify-center gap-x-10 gap-y-4">
 					<UFormField label="Chart Type" size="xl">
 						<USelect v-model="chartType" :items="chartTypeOptions" class="w-50" />
@@ -109,9 +109,9 @@
 				<CollapsibleTitle v-model:open="entriesPanelOpen">All Entries in Query</CollapsibleTitle>
 				<UCollapsible :open="entriesPanelOpen">
 					<template #content>
-						<div class="flex flex-wrap items-center gap-x-10 gap-y-4 mx-4 mb-2">
-							<UFormField label="Sort By" size="xl">
-								<USelect v-model="sortBy" :items="sortOptions" class="w-75" />
+						<div class="flex flex-wrap items-center gap-x-10 gap-y-4 mx-2 sm:mx-4 mb-2">
+							<UFormField label="Sort By" size="xl" class="w-full sm:w-auto min-w-0">
+								<USelect v-model="sortBy" :items="sortOptions" class="w-full sm:w-75" />
 							</UFormField>
 							<UFormField label="Show" size="xl">
 								<div class="flex flex-wrap gap-x-6 gap-y-2">
@@ -136,11 +136,11 @@
 								:key="entry.Id"
 								:to="`/entry/${entry.Id}`"
 								:style="{borderColor: entry.TimeBucketColor ?? undefined}"
-								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-elevated cursor-pointer max-w-120 flex flex-col justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-elevated cursor-pointer w-full sm:w-auto max-w-full sm:max-w-120 min-w-0 flex flex-col justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 							>
-								<div class="md:text-5xl text-lg font-bold" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketCode }}: {{ formatDuration(entry.EndTime - entry.StartTime) }}</div>
-								<div v-if="displayOptions.bucketName && entry.TimeBucketName" class="md:text-2xl text-sm font-bold" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketName }}</div>
-								<div v-if="displayOptions.description && entry.Description" class="md:text-2xl text-sm font-bold wrap-break-word">{{ entry.Description }}</div>
+								<div class="md:text-5xl text-lg font-bold wrap-anywhere" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketCode }}: {{ formatDuration(entry.EndTime - entry.StartTime) }}</div>
+								<div v-if="displayOptions.bucketName && entry.TimeBucketName" class="md:text-2xl text-sm font-bold wrap-anywhere" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketName }}</div>
+								<div v-if="displayOptions.description && entry.Description" class="md:text-2xl text-sm font-bold wrap-anywhere">{{ entry.Description }}</div>
 								<div v-if="entryTimesLine(entry)" class="md:text-2xl text-sm font-bold">{{ entryTimesLine(entry) }}</div>
 								<div v-if="displayOptions.tags && entry.Tags.length" class="flex flex-wrap justify-center gap-1 mt-1">
 									<span
@@ -181,6 +181,7 @@ import {
 } from "~/utils/entryQueryDefaults";
 
 const includeDeletedBuckets = ref(false);
+useHead({ title: "Entry Query" });
 watch(includeDeletedBuckets, (newValue: boolean) => {
 	if (loading.value) return;
 	invalidatePendingReset();
@@ -336,7 +337,9 @@ async function fetchDefaultRange() {
 	}
 }
 
+const rangeRevision = ref(0);
 function applyDefaultRange({ range, isFallback }: Awaited<ReturnType<typeof fetchDefaultRange>>) {
+	rangeRevision.value++;
 	fallbackBounds.clear();
 	if (isFallback) {
 		fallbackBounds.add("startTime");
@@ -395,6 +398,10 @@ async function resetFilters() {
 	}
 }
 
+const startInvalid = ref(false);
+const endInvalid = ref(false);
+const invalidTimes = computed(() => startInvalid.value || endInvalid.value);
+
 type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
@@ -443,6 +450,7 @@ async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> 
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+	if (invalidTimes.value) return;
 	invalidatePendingReset();
 	entriesPanelOpen.value = false;
 

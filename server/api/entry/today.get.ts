@@ -47,6 +47,14 @@ defineRouteMeta({
 								type: "integer",
 								description: "Unix timestamp (seconds). The end of the part of the entry the requested day or range counts, as for `OwnedStartTime`. Equals `EndTime` unless the setting is `split_time` and the entry runs past the range.",
 							},
+							OwnedStartZone: {
+								type: "string",
+								description: "Account IANA zone at OwnedStartTime for today's list or a date-based summary.",
+							},
+							OwnedEndZone: {
+								type: "string",
+								description: "Account IANA zone just before the exclusive OwnedEndTime for today's list or a date-based summary.",
+							},
 							Description: {
 								type: [
 									"string",

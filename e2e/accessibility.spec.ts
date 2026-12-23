@@ -203,6 +203,85 @@ test.describe("signed in", () => {
 		await expect(page.locator("html")).not.toHaveClass(/dark/);
 	});
 
+	test("the dashboard edit mode and widget settings dialogs scan clean @mobile", async ({ page, nav, api }) => {
+		const previousWidgets = await api.getWidgets();
+		await api.setWidgets([{ widgetType: "hourly-heatmap" }, { widgetType: "goal-completion-today" }]);
+
+		try {
+			await nav.open("/dashboard");
+			await page.getByRole("button", { name: "Customize" }).click();
+			await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
+
+			// Edit-mode buttons carry widget-specific labels rather than generic duplicates (DASH-4).
+			await expect(page.getByRole("button", { name: "Hourly Heatmap settings" })).toBeVisible();
+			await expect(page.getByRole("button", { name: "Drag Hourly Heatmap to reorder" })).toBeVisible();
+			await expect(page.getByRole("button", { name: "Remove Hourly Heatmap widget" })).toBeVisible();
+			await expect(page.getByRole("button", { name: "Goal Completion Today settings" })).toBeVisible();
+
+			await expectNoViolations(page, "/dashboard in edit mode", "main");
+
+			await page.getByRole("button", { name: "Hourly Heatmap settings" }).click();
+			const heatmapDialog = page.getByRole("dialog", { name: "Hourly Heatmap settings" });
+			await expect(heatmapDialog).toBeVisible();
+			await expect(heatmapDialog.getByRole("combobox", { name: "Start" })).toBeVisible();
+			await expect(heatmapDialog.getByRole("combobox", { name: "End" })).toBeVisible();
+			await expectNoViolations(page, "Hourly Heatmap settings dialog", '[role="dialog"]');
+
+			// Switch Start to Specific date so the fixed date input is scanned too.
+			await heatmapDialog.getByRole("combobox", { name: "Start" }).click();
+			await page.getByRole("option", { name: "Specific date" }).click();
+			await expect(heatmapDialog.getByLabel("Start date")).toBeVisible();
+			await expectNoViolations(page, "Hourly Heatmap settings dialog with specific date", '[role="dialog"]');
+			await page.keyboard.press("Escape");
+			await expect(heatmapDialog).toBeHidden();
+
+			await page.getByRole("button", { name: "Goal Completion Today settings" }).click();
+			const completionDialog = page.getByRole("dialog", { name: "Goal Completion Today settings" });
+			await expect(completionDialog).toBeVisible();
+			await expectNoViolations(page, "Goal Completion Today settings dialog", '[role="dialog"]');
+			await page.keyboard.press("Escape");
+			await expect(completionDialog).toBeHidden();
+		} finally {
+			await api.setWidgets(previousWidgets);
+		}
+	});
+
+	test("the timer dialogs with tags scan clean @mobile", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket({ name: `TimerDlg ${uniqueSuffix()}` });
+		const tag = await api.createTag({ name: `TimerTag ${uniqueSuffix()}` });
+
+		await nav.open("/dashboard");
+		await page.getByRole("button", { name: "Start", exact: true }).click();
+		const startDialog = page.getByRole("dialog", { name: "Start tracking" });
+		await expect(startDialog).toBeVisible();
+		await expect(startDialog.getByRole("textbox", { name: "Description" })).toBeVisible();
+		await expect(startDialog.getByRole("combobox", { name: "Tags" })).toBeVisible();
+		await expect(startDialog.getByRole("textbox", { name: "Search buckets" })).toBeVisible();
+		await expectNoViolations(page, "Start tracking dialog with tags", '[role="dialog"]');
+
+		await page.emulateMedia({ colorScheme: "dark" });
+		await expect(page.locator("html")).toHaveClass(/dark/);
+		await expectNoViolations(page, "Start tracking dialog with tags in dark mode", '[role="dialog"]');
+		await page.emulateMedia({ colorScheme: "light" });
+		await expect(page.locator("html")).not.toHaveClass(/dark/);
+		await page.keyboard.press("Escape");
+		await expect(startDialog).toBeHidden();
+
+		await api.startFlow({ bucketId: bucket.Id, startTime: Math.floor(Date.now() / 1000) - 600, description: "Adjust scan", tagIds: [tag.Id] });
+		try {
+			await nav.open("/dashboard");
+			await page.locator("header").getByRole("button", { name: "More timer actions" }).click();
+			await page.getByRole("menuitem", { name: "Adjust timer…" }).click();
+			const adjustDialog = page.getByRole("dialog", { name: "Adjust timer" });
+			await expect(adjustDialog).toBeVisible();
+			await expectNoViolations(page, "Adjust timer dialog with tags", '[role="dialog"]');
+			await page.keyboard.press("Escape");
+			await expect(adjustDialog).toBeHidden();
+		} finally {
+			await api.discardFlow(bucket.Id);
+		}
+	});
+
 	test("the timer scans clean, idle, running and hovered @mobile", async ({ page, nav, api }) => {
 		const suffix = uniqueSuffix();
 		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });

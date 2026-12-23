@@ -12,14 +12,9 @@
 						<UFormField label="Code" name="code" placeholder="3/4 Character Identifier for Goal" size="xl">
 							<UInput v-model="formState.code" />
 						</UFormField>
-						<div class="flex flex-col gap-2">
-							<UFormField label="Color" name="color" size="xl">
-								<UColorPicker v-model="formState.color" />
-							</UFormField>
-							<div>
-								<UButton size="xs" variant="soft" color="neutral" @click="setRandomColor()">Random Color</UButton>
-							</div>
-						</div>
+						<UFormField label="Color" name="color" size="xl">
+							<CatalogColorField v-model="formState.color" />
+						</UFormField>
 					</div>
 					<div class="space-y-8 md:mt-0 mt-4">
 						<UFormField label="Weight" name="weight" size="xl">
@@ -58,8 +53,8 @@
 					</div>
 				</UFormField>
 				<div class="flex flex-wrap gap-10">
-					<UFormField label="Goal Buckets" name="buckets" size="xl">
-						<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="Id" label-key="Name" class="md:w-150 w-full" />
+					<UFormField label="Goal Buckets" name="buckets" size="xl" class="w-full max-w-150">
+						<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="Id" label-key="Name" class="w-full" />
 	
 						<div class="flex gap-3 mt-4 flex-wrap">
 							<span v-for="bucket in formState.buckets" :key="bucket">
@@ -109,6 +104,10 @@ const { run, notifyError } = useApi();
 
 const route = useRoute();
 const returnFromForm = useFormReturn();
+
+useHead({
+	title: () => (loadState.value === "missing" ? "Goal not found" : route.params.id ? "Edit Goal" : "Create Goal"),
+});
 
 const includeDeletedBuckets = ref(false);
 watch(includeDeletedBuckets, (newValue: boolean) => {
@@ -300,10 +299,6 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 			break;
 	}
 });
-
-function setRandomColor() {
-	formState.color = randomHexColor();
-}
 
 async function deleteGoal() {
 	if (submitting.value) return;

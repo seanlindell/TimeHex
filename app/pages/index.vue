@@ -151,6 +151,10 @@ definePageMeta({
 	layout: "public",
 });
 
+useHead({
+	titleTemplate: null,
+});
+
 useSeoMeta({
 	title: "TimeHex: time tracking built around goals",
 	description: "Log where your hours go, set daily goals for the things that matter, and see how close every day came.",

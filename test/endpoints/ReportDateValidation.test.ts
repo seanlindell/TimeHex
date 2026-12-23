@@ -1,3 +1,4 @@
+import { Settings, type DateTime } from "luxon";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const authorizeRequest = vi.fn();
@@ -11,6 +12,9 @@ vi.stubGlobal("getQuery", getQuery);
 const daysHandler = (await import("~~/server/api/record/days.get")).default as unknown as (
 	event: unknown,
 ) => Promise<unknown[]>;
+const dayHandler = (await import("~~/server/api/record/[day].get")).default as unknown as (
+	event: unknown,
+) => Promise<unknown>;
 const totalsHandler = (await import("~~/server/api/bucket/totals.get")).default as unknown as (
 	event: unknown,
 ) => Promise<unknown[]>;
@@ -18,7 +22,7 @@ const heatmapHandler = (await import("~~/server/api/entry/heatmap.get")).default
 	event: unknown,
 ) => Promise<{ Buckets: unknown[] }>;
 
-const dayRecordService = { getDayRecordsForRange: vi.fn() };
+const dayRecordService = { getDayRecord: vi.fn(), getDayRecordsForRange: vi.fn() };
 const reportService = { getBucketTotals: vi.fn(), getHourlyHeatmap: vi.fn() };
 
 const event = {
@@ -49,6 +53,18 @@ describe("report endpoint date validation", () => {
 	it("does not look up timezones for invalid heatmap dates", async () => {
 		expect((await heatmapHandler(event)).Buckets).toEqual([]);
 		expect(reportService.getHourlyHeatmap).not.toHaveBeenCalled();
+	});
+
+	it("TZ-6: the single-day record preserves the date label even if the server timezone skipped it", async () => {
+		const previousZone = Settings.defaultZone;
+		Settings.defaultZone = "Pacific/Apia";
+		dayRecordService.getDayRecord.mockImplementation((_userId: number, date: DateTime) => date.toISODate());
+		try {
+			const dayEvent = { context: { ...event.context, params: { day: "2011-12-30" } } };
+			expect(await dayHandler(dayEvent)).toBe("2011-12-30");
+		} finally {
+			Settings.defaultZone = previousZone;
+		}
 	});
 
 	it("allows valid dates through to the report services", async () => {

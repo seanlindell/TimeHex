@@ -64,6 +64,7 @@ import type { DashboardWidgetView } from "~~/shared/types/view/DashboardWidgetVi
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
 const { user } = useUserSession();
+useHead({ title: "Dashboard" });
 
 const { run, watchFetchError } = useApi();
 
