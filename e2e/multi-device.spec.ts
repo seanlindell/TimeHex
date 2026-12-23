@@ -70,6 +70,45 @@ test.describe("multi-device consistency", () => {
 		await expect(page.getByText(/was deleted/).first()).toBeVisible();
 	});
 
+	test("#318: a goal on a bucket another device archived meanwhile is refused", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+
+		await nav.open("/goal");
+		await page.getByLabel("Goal Name").fill("Late goal");
+		await page.getByLabel("Code").fill("LATE");
+		await page.getByRole("combobox", { name: "Goal Buckets" }).click();
+		await page.getByRole("option", { name: bucket.Name }).click();
+		await page.keyboard.press("Escape");
+
+		await api.deleteBucket(bucket.Id);
+
+		const saved = page.waitForResponse((response) => response.url().endsWith("/api/goal/create"));
+		await page.getByRole("button", { name: "Save" }).click();
+		expect(((await (await saved).json()) as IActionResult<null>).Success).toBe(false);
+		await expect(page.getByText(/was deleted/).first()).toBeVisible();
+	});
+
+	test("#318: a goal keeps the deleted bucket it has, and offers no other", async ({ page, nav, api }) => {
+		const linked = await api.createBucket();
+		const other = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [linked.Id], minimumSeconds: 3600 });
+		await api.deleteBucket(linked.Id);
+		await api.deleteBucket(other.Id);
+
+		await nav.open("/goals");
+		await nav.open(`/goal/${goal.Id}`);
+		await expect(page.getByRole("checkbox", { name: "Include Deleted Buckets" })).toBeChecked();
+		await page.getByRole("combobox", { name: "Goal Buckets" }).click();
+		await expect(page.getByRole("option", { name: linked.Name })).toBeVisible();
+		await expect(page.getByRole("option", { name: other.Name })).toHaveCount(0);
+		await page.keyboard.press("Escape");
+
+		await page.getByLabel("Goal Name").fill("Renamed goal");
+		const saved = page.waitForResponse((response) => response.url().endsWith("/api/goal/edit"));
+		await page.getByRole("button", { name: "Save" }).click();
+		expect(((await (await saved).json()) as IActionResult<null>).Success).toBe(true);
+	});
+
 	test("USE2-7 / DASH-3: a timer stopped on another device shows up in today's widgets", async ({ page, nav, api }) => {
 		const widgets = await api.getWidgets();
 		const bucket = await api.createBucket();

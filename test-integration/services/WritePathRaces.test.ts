@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { resolve } from "../helpers/container";
 import { openSeparateConnection, query, waitForBlockedStatement } from "../helpers/database";
-import { createBucket, createEntry, createFlow, createTag, createUser } from "../helpers/factories";
+import { createBucket, createEntry, createFlow, createGoal, createTag, createUser } from "../helpers/factories";
 
 function deferred() {
 	let release!: () => void;
@@ -137,6 +137,32 @@ describe("write path races", () => {
 
 		expect((await resolve("flowService").getCurrentFlow(user.id)).TimeBucketId).toBe(live);
 	});
+
+	// #318: the goal form was open while another device archived the bucket.
+	for (const edit of [false, true]) {
+		it(`${edit ? "a goal edit adding" : "a goal created on"} a bucket queues behind its archive and is refused`, async () => {
+			const user = await createUser();
+			const kept = await createBucket(user.id);
+			const archived = await createBucket(user.id);
+			const goalId = edit ? await createGoal(user.id, { bucketIds: [kept] }) : null;
+			const input = {
+				name: "Focus", code: "FOC", color: "#4f46e5", weight: 1, favorite: false,
+				buckets: [kept, archived],
+				goalRanges: [{ Minimum: 3600, Maximum: null, TimeType: "all_days" }],
+			};
+			const goalService = resolve("goalService");
+
+			const [deleted, saved] = await queueBehind<unknown>(
+				() => resolve("bucketService").deleteBucket(archived, user.id),
+				() => goalId == null ? goalService.createGoal(user.id, input) : goalService.updateGoal(user.id, goalId, input),
+			);
+
+			expect(deleted).toBe(true);
+			expect(saved).toEqual({ success: false, error: expect.stringContaining("was deleted") });
+			expect(await query(sql`SELECT * FROM time_goal_buckets WHERE time_bucket_id = ${archived}`)).toHaveLength(0);
+			expect((await goalService.getActiveGoals(user.id)).map((goal) => goal.Id)).toEqual(goalId == null ? [] : [goalId]);
+		});
+	}
 
 	it("a stop and a switch bank the running stretch once", async () => {
 		const user = await createUser();
