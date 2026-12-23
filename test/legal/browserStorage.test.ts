@@ -117,7 +117,7 @@ function scan(files: SourceFile[]): { kept: string[]; unreadable: string[] } {
 	// `const KEY = "…"`, or undefined for anything else (a `let`, a parameter).
 	// An exported constant can also be used, or auto-imported, by other files.
 	const declared = new Map<ts.SourceFile, Map<string, (string | undefined)[]>>();
-	const exported = new Map<string, string[]>();
+	const exported = new Map<string, (string | undefined)[]>();
 	for (const file of parsed) {
 		const own = new Map<string, (string | undefined)[]>();
 		visit(file, (node) => {
@@ -127,7 +127,7 @@ function scan(files: SourceFile[]): { kept: string[]; unreadable: string[] } {
 			own.set(name, [...(own.get(name) ?? []), value]);
 			const statement = node.parent.parent;
 			if (
-				value != null && ts.isVariableStatement(statement)
+				ts.isVariableStatement(statement)
 				&& statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
 			) exported.set(name, [...(exported.get(name) ?? []), value]);
 		});
@@ -253,6 +253,15 @@ describe("the scan", () => {
 		const files = [
 			{ name: "private.ts", text: "const COOKIE = \"a\";" },
 			{ name: "write.ts", text: "function write(event, COOKIE) { setCookie(event, COOKIE, \"1\") }" },
+		];
+		expect(scan(files).unreadable).toHaveLength(1);
+	});
+
+	it("does not take one export for another of the same name", () => {
+		const files = [
+			{ name: "one.ts", text: "export const KEY = \"a\";" },
+			{ name: "two.ts", text: "export const KEY = `a-${id}`;" },
+			{ name: "page.ts", text: "localStorage.setItem(KEY, \"1\")" },
 		];
 		expect(scan(files).unreadable).toHaveLength(1);
 	});

@@ -73,7 +73,8 @@
 				<li>
 					<strong>The session cookie:</strong> an encrypted cookie that keeps you signed in. It is set when you sign
 					in or sign up, and ends when you sign out or close your browser. It outlasts the browser, for up to a
-					year, if you choose "Remember me", and for up to 100 days if you sign in with Google or Apple.
+					year, if you choose "Remember me", and for up to 100 days if you sign in or sign up
+					with Google or Apple.
 				</li>
 				<li>
 					<strong>Google and Apple cookies:</strong> when you sign in or sign up with Google or Apple, or link either
