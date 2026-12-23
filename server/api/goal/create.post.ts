@@ -49,7 +49,7 @@ defineRouteMeta({
 								items: {
 									type: "integer",
 								},
-								description: "Bucket IDs you own, each at most 2147483647. A bucket listed more than once is stored once.",
+								description: "Bucket IDs you own, each at most 2147483647. A bucket listed more than once is stored once. A deleted (archived) bucket is refused; restore it first.",
 							},
 							goalRanges: {
 								type: "array",

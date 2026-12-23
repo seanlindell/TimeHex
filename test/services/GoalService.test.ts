@@ -411,6 +411,22 @@ describe("GoalService", () => {
 		],
 	];
 
+	const archivedError = "The bucket \"Bucket 11\" was deleted, perhaps on another device. Restore it before adding it to a goal.";
+
+	/** Every requested bucket is the user's, and the ones in `archivedIds` are archived. */
+	function archive(...archivedIds: number[]) {
+		vi.mocked(bucketRepository.getBucketsByIds).mockImplementation(async (bucketIds: number[]) =>
+			bucketIds.map((id) => ({ id, name: `Bucket ${id}`, code: "WRK", color: "#0f0", user_id: 7, deleted: archivedIds.includes(id) })));
+	}
+
+	/** Goal 1 as stored, linked to these buckets. */
+	function storeGoalLinkedTo(...bucketIds: number[]) {
+		vi.mocked(goalRepository.getGoalByIdUnscoped).mockResolvedValue(repoGoal());
+		vi.mocked(goalRepository.getGoalWithBucketsById).mockResolvedValue(
+			bucketIds.map((id) => ({ goal: repoGoal(), bucket: { id, name: `Bucket ${id}`, code: "WRK", color: "#0f0", user_id: 7, deleted: false } })));
+		vi.mocked(goalRepository.createGoal).mockResolvedValue(60);
+	}
+
 	describe("createGoal", () => {
 		it("rejects the goal when some requested buckets do not belong to the user", async () => {
 			vi.mocked(bucketRepository.getBucketsByIds).mockResolvedValue([]); // requested [10, 11] but none resolved
@@ -420,6 +436,13 @@ describe("GoalService", () => {
 				error: "One or more of the selected buckets don't exist.",
 			});
 			expect(bucketRepository.getBucketsByIds).toHaveBeenCalledWith([10, 11], 7);
+			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+		});
+
+		it("rejects an archived bucket by name (#318)", async () => {
+			archive(11);
+
+			expect(await service.createGoal(7, goalInput)).toEqual({ success: false, error: archivedError });
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
 		});
 
@@ -513,6 +536,31 @@ describe("GoalService", () => {
 			});
 			expect(goalRepository.createGoal).not.toHaveBeenCalled();
 			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
+		});
+
+		it("rejects adding an archived bucket (#318)", async () => {
+			storeGoalLinkedTo(10);
+			archive(11);
+
+			expect(await service.updateGoal(7, 1, goalInput)).toEqual({ success: false, error: archivedError });
+			expect(goalRepository.endGoalPeriods).not.toHaveBeenCalled();
+			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+		});
+
+		it("rejects swapping a linked archived bucket for another archived one (#318)", async () => {
+			storeGoalLinkedTo(10);
+			archive(10, 11);
+
+			expect(await service.updateGoal(7, 1, { ...goalInput, buckets: [11] })).toEqual({ success: false, error: archivedError });
+			expect(goalRepository.createGoal).not.toHaveBeenCalled();
+		});
+
+		it("keeps an archived bucket the goal already links to (#318)", async () => {
+			storeGoalLinkedTo(11);
+			archive(11);
+
+			expect(await service.updateGoal(7, 1, goalInput)).toEqual({ success: true, error: null });
+			expect(goalRepository.createGoalBuckets).toHaveBeenCalledWith(60, [10, 11]);
 		});
 
 		it("rejects a goal that belongs to another user", async () => {
