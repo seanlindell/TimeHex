@@ -13,7 +13,7 @@
 				</UFormField>
 				<UFormField label="Email" name="email" size="xl">
 					<div class="flex gap-4">
-						<UInput v-model="formState.email" class="w-full sm:w-auto sm:min-w-80" />
+						<UInput v-model="formState.email" type="email" autocomplete="email" class="w-full sm:w-auto sm:min-w-80" />
 					</div>
 					<div v-if="!emailVerified && !providers.Email" class="text-sm text-warning">
 						This server has no email provider configured, so your email can't be verified and password reset is unavailable.
@@ -23,6 +23,9 @@
 					</div>
 					<div v-if="emailVerificationSent" class="text-sm text-warning">
 						You have been sent a verification email. Please check your inbox and spam folder.
+					</div>
+					<div v-if="emailVerificationError !== null" class="mt-2" role="alert">
+						<UAlert title="Verification Email Error" icon="i-lucide-triangle-alert" :description="emailVerificationError" color="error" variant="subtle" />
 					</div>
 					<div v-if="!emailVerificationSent && emailVerified" class="text-sm text-green-500">
 						Email is verified.
@@ -75,6 +78,7 @@
 					<UButton
 						v-if="!emailVerified && providers.Email"
 						:disabled="emailVerificationSent || emailChanged"
+						:loading="sendingVerification"
 						class="cursor-pointer" 
 						color="secondary" 
 						@click="startEmailVerification"
@@ -159,6 +163,9 @@
 
 			<div class="space-y-2">
 				<h3 class="text-xl">Create New Key</h3>
+				<div v-if="apiKeyError !== null" role="alert">
+					<UAlert title="API Key Error" icon="i-lucide-triangle-alert" :description="apiKeyError" color="error" variant="subtle" />
+				</div>
 				<div class="flex gap-2 items-end flex-wrap">
 					<UFormField label="Name" class="w-full sm:w-auto">
 						<UInput v-model="newKeyName" placeholder="e.g. Home Server" class="w-full sm:w-auto sm:min-w-48" />
@@ -166,7 +173,7 @@
 					<UFormField label="Permission" class="w-full sm:w-auto">
 						<USelect v-model="newKeyPermission" :items="permissionOptions" value-key="value" label-key="label" class="w-full sm:w-auto sm:min-w-40" />
 					</UFormField>
-					<UButton class="cursor-pointer" :disabled="!newKeyName" @click="createApiKey">Create</UButton>
+					<UButton class="cursor-pointer" :disabled="!newKeyName.trim()" @click="createApiKey">Create</UButton>
 				</div>
 			</div>
 
@@ -213,22 +220,20 @@
 			<div v-if="deleteError !== null" class="my-4" role="alert">
 				<UAlert title="Delete Account Error" icon="i-lucide-triangle-alert" :description="deleteError ?? ''" color="error" variant="subtle" />
 			</div>
-			<div v-if="loginMethods.password" class="space-y-4">
+			<form v-if="loginMethods.password" method="post" class="space-y-4" novalidate @submit.prevent="openPasswordDeleteConfirm">
 				<UFormField label="Confirm your password" size="xl">
-					<UInput v-model="deletePassword" type="password" class="w-full sm:w-auto sm:min-w-80" />
+					<UInput v-model="deletePassword" type="password" autocomplete="current-password" class="w-full sm:w-auto sm:min-w-80" />
 				</UFormField>
-				<ConfirmationPopup title="Delete Account" body="Are you sure you want to permanently delete your account and all of its data?" @confirm="deleteAccount">
-					<UButton color="error" size="xl" class="cursor-pointer" :disabled="!deletePassword" :loading="deleting">Delete Account</UButton>
-				</ConfirmationPopup>
-			</div>
+				<UButton color="error" size="xl" class="cursor-pointer" type="submit" :disabled="!deletePassword" :loading="deleting">Delete Account</UButton>
+			</form>
 			<!-- A password-less account is confirmed by an emailed code, so
 			     without an email provider there is nothing to offer here. -->
 			<div v-else-if="!providers.Email" class="text-sm text-warning">
 				Deleting an account that has no password is confirmed with an emailed code, and this server has no email provider configured. Ask its administrator to remove the account.
 			</div>
-			<div v-else class="space-y-4">
+			<form v-else method="post" class="space-y-4" novalidate @submit.prevent="openTokenDeleteConfirm">
 				<div>
-					<UButton color="secondary" class="cursor-pointer" :disabled="deletionEmailSent" @click="startAccountDeletion">Email Me a Confirmation Code</UButton>
+					<UButton type="button" color="secondary" class="cursor-pointer" :disabled="deletionEmailSent" @click="startAccountDeletion">Email Me a Confirmation Code</UButton>
 				</div>
 				<div v-if="deletionEmailSent" class="text-sm text-warning">
 					A confirmation code has been sent to your email. Paste it below to delete your account.
@@ -236,10 +241,9 @@
 				<UFormField label="Confirmation code" size="xl">
 					<UInput v-model="deleteToken" class="w-full sm:w-auto sm:min-w-80" />
 				</UFormField>
-				<ConfirmationPopup title="Delete Account" body="Are you sure you want to permanently delete your account and all of its data?" @confirm="deleteAccount">
-					<UButton color="error" size="xl" class="cursor-pointer" :disabled="!deleteToken" :loading="deleting">Delete Account</UButton>
-				</ConfirmationPopup>
-			</div>
+				<UButton color="error" size="xl" class="cursor-pointer" type="submit" :disabled="!deleteToken" :loading="deleting">Delete Account</UButton>
+			</form>
+			<ConfirmationPopup v-model:open="deleteConfirmOpen" title="Delete Account" body="Are you sure you want to permanently delete your account and all of its data?" @confirm="deleteAccount" />
 		</div>
 	</div>
 </template>
@@ -248,6 +252,7 @@
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
 import type { Timezone } from "~~/shared/types/service/Timezone";
 import { emailError, sameEmail } from "~~/shared/utils/email";
+import { VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 import { PASSWORD_MIN_LENGTH, passwordError } from "~~/shared/utils/password";
 import { EMAIL_CHANGE_LIFETIME_TEXT } from "~~/shared/utils/emailChange";
 import type { SettingsSaveView } from "~~/shared/types/view/SettingsSaveView";
@@ -288,6 +293,8 @@ const pendingEmailExpiry = computed(() => pendingEmailExpiresAt.value == null
 	? `in ${EMAIL_CHANGE_LIFETIME_TEXT}`
 	: `at ${new Date(pendingEmailExpiresAt.value * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`);
 const emailVerificationSent = ref(false);
+const sendingVerification = ref(false);
+const emailVerificationError = ref<string | null>(null);
 const saveError = ref<string | null>(null);
 const originalEmail = ref("");
 const originalSettings = shallowRef<SettingsView>();
@@ -383,6 +390,12 @@ type Schema = typeof formState
 
 function validate(state: Partial<Schema>): FormError[] {
   const errors = []
+  if (state.username !== originalSettings.value?.Username) {
+    const username = state.username ?? "";
+    if (!username.trim() || [...username].length > VARCHAR_MAX_LENGTH || username.includes("\u0000")) {
+      errors.push({ name: 'username', message: `Username must contain 1–${VARCHAR_MAX_LENGTH} characters` })
+    }
+  }
   if (emailChanged.value) {
     const err = emailError(state.email)
     if (err) errors.push({ name: 'email', message: err })
@@ -419,9 +432,9 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	if (!response) return;
 
 	if (response.Success) {
-		// The saved timezone is cached app-wide and survives this client-side
-		// navigation, so re-read it before leaving — otherwise the dashboard
-		// renders the old zone until a full reload.
+		// Refresh both the cached timezone and the client session so the header
+		// account menu shows a renamed username immediately without a hard reload (USE-10).
+		await refreshSession();
 		await refreshAccountTimezone();
 		await refreshNuxtData("forgotten-timer-settings");
 		const pending = response.ResponseObject?.PendingEmail;
@@ -431,7 +444,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				`We sent a link to ${pending}. Your email stays ${initial.Email} until you follow it within ${EMAIL_CHANGE_LIFETIME_TEXT}.`,
 			);
 		}
-		navigateTo("/dashboard");
+		await navigateTo("/dashboard");
 	}
 	else {
 		saveError.value = response.Message;
@@ -443,6 +456,7 @@ const timeZoneOptions = ref<Timezone[]>([{ Id: 0, Name: "Select a Timezone" }]);
 const newKeyValue = ref("");
 const newKeyName = ref("");
 const newKeyPermission = ref<"read_only" | "edit">("read_only");
+const apiKeyError = ref<string | null>(null);
 const permissionOptions = [
 	{ label: "Read Only", value: "read_only" },
 	{ label: "Full Access", value: "edit" },
@@ -491,12 +505,19 @@ onMounted(() => run(async () => {
 }, { pending: loading, errorTitle: "Couldn't load settings" }));
 
 async function createApiKey() {
+	if (!newKeyName.value.trim()) return;
 	await run(async () => {
 		const response = await $fetch<IActionResult<NewApiKeyView | null>>(`/api/user/newApiKey`, {
 			method: "POST",
 			body: { name: newKeyName.value, permission: newKeyPermission.value },
 		});
 
+		if (!response.Success) {
+			apiKeyError.value = response.Message || "Couldn't create API key.";
+			return;
+		}
+
+		apiKeyError.value = null;
 		newKeyValue.value = response.ResponseObject?.Key ?? "";
 		newKeyName.value = "";
 		newKeyPermission.value = "read_only";
@@ -538,21 +559,38 @@ async function startEmailVerification() {
 		() => $fetch<IActionResult<string | null>>(`/api/email/startVerification`, {
 			method: "POST",
 		}),
-		{ errorTitle: "Couldn't send verification email" }
+		{ pending: sendingVerification, errorTitle: "Couldn't send verification email" }
 	);
 
-	if (response?.Success) {
+	if (!response) return;
+
+	if (response.Success) {
 		emailVerificationSent.value = true;
+		emailVerificationError.value = null;
+	}
+	else {
+		emailVerificationError.value = response.ResponseObject || response.Message || "Something went wrong sending the email. Please try again.";
 	}
 }
 
-const { clear } = useUserSession();
+const { clear, fetch: refreshSession } = useUserSession();
 
 const deleting = ref(false);
+const deleteConfirmOpen = ref(false);
 const deletePassword = ref("");
 const deleteToken = ref("");
 const deletionEmailSent = ref(false);
 const deleteError = ref<string | null>(null);
+
+function openPasswordDeleteConfirm() {
+	if (!deletePassword.value || deleting.value) return;
+	deleteConfirmOpen.value = true;
+}
+
+function openTokenDeleteConfirm() {
+	if (!deleteToken.value || deleting.value) return;
+	deleteConfirmOpen.value = true;
+}
 
 async function startAccountDeletion() {
 	const response = await run(
@@ -588,7 +626,7 @@ async function deleteAccount() {
 
 	if (response.Success) {
 		await clear();
-		navigateTo("/login");
+		await navigateTo("/login");
 	}
 	else {
 		deleteError.value = response.ResponseObject ?? response.Message;

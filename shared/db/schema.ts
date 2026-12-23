@@ -406,6 +406,10 @@ export const emailVerificationTokens = pgTable("email_verification_tokens", {
 	// activated only after delivery is accepted, so a failed send whose
 	// cleanup delete also fails never leaves a redeemable token behind.
 	active: boolean().notNull().default(true),
+	// Epoch seconds the link verified the account, or null while unused.
+	// Consumed rows stay until `expires_at` so reopening a used link reports
+	// that the email is already verified instead of claiming a typo (ACC-10).
+	used_at: bigint({ mode: "number" }),
 }, (table) => [
 	index("email_verification_tokens_token_idx").on(table.token),
 	index("email_verification_tokens_user_id_idx").on(table.user_id),

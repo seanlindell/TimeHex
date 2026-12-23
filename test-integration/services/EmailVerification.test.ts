@@ -70,14 +70,40 @@ function pauseAfter<T extends object, K extends keyof T>(target: T, method: K) {
 describe("email verification is bound to the address it was sent to", () => {
 	afterEach(() => vi.restoreAllMocks());
 
-	it("verifies the account when its email is still the address the link went to", async () => {
+	it("verifies the account when its email is still the address the link went to, and recognizes a second open (ACC-10)", async () => {
 		const user = await createUser({ emailVerified: false });
 		const token = await issueToken(user);
 
 		expect(await resolve("emailService").completeVerification(token)).toEqual({ Success: true, Message: "Email verified" });
 
 		expect((await storedUser(user.id)).email_verified).toBe(true);
-		expect(await countRows(sql`SELECT COUNT(*) AS count FROM email_verification_tokens WHERE token = ${hashOneTimeToken(token)}`)).toBe(0);
+		// Kept with `used_at` set until expiry so reopening the same link does not claim it was copied wrong.
+		const [row] = await query<{ used_at: string | null }>(
+			sql`SELECT used_at FROM email_verification_tokens WHERE token = ${hashOneTimeToken(token)}`,
+		);
+		expect(row?.used_at).not.toBeNull();
+
+		expect(await resolve("emailService").completeVerification(token)).toEqual({
+			Success: true,
+			Message: "This email is already verified",
+		});
+	});
+
+	it("handles two concurrent opens of the same verification link cleanly (ACC-10)", async () => {
+		const user = await createUser({ emailVerified: false });
+		const token = await issueToken(user);
+
+		const results = await Promise.all([
+			resolve("emailService").completeVerification(token),
+			resolve("emailService").completeVerification(token),
+		]);
+
+		expect(results.every((result) => result.Success)).toBe(true);
+		expect(results.map((result) => result.Message).sort()).toEqual([
+			"Email verified",
+			"This email is already verified",
+		]);
+		expect((await storedUser(user.id)).email_verified).toBe(true);
 	});
 
 	it("honors a verification link after a settings save trims the same email address", async () => {

@@ -22,6 +22,8 @@ export type GoogleIdentity = {
 
 export type ProviderLinkOutcome = "linked" | "conflict";
 
+export type ProviderUnlinkOutcome = "unlinked" | "already_unlinked" | "only_method" | "not_found";
+
 /** Thrown by `createUser` when the instance is not accepting a new account. */
 export class SignupsClosedError extends Error {
   constructor() {
@@ -175,9 +177,17 @@ export interface IUserService {
     sessionVersion: number,
   ): Promise<ProviderLinkOutcome>;
 
-  unlinkGoogleAccount(userId: number): Promise<boolean>;
+  /**
+   * Unlink Google from the account only while another sign-in method
+   * (password or Apple) remains, in one atomic conditional update (ACC-15).
+   */
+  unlinkGoogleAccount(userId: number): Promise<ProviderUnlinkOutcome>;
 
-  unlinkAppleAccount(userId: number): Promise<boolean>;
+  /**
+   * Unlink Apple from the account only while another sign-in method
+   * (password or Google) remains, in one atomic conditional update (ACC-15).
+   */
+  unlinkAppleAccount(userId: number): Promise<ProviderUnlinkOutcome>;
 
   /**
    * Link an Apple identity with the same provider-id and verified-email

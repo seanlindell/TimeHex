@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { hashOneTimeToken } from "./oneTimeToken";
 import { emailVerificationTokens } from "~~/shared/db/schema";
@@ -24,14 +24,14 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
         return true;
     }
 
-    async deleteExpiredOrById(tokenId: number, currentTime: number): Promise<boolean> {
+    async deleteExpired(currentTime: number): Promise<boolean> {
         // Bounded, id-ordered SKIP LOCKED sweep so background housekeeping
         // never blocks on or deadlocks with foreground verification or email change.
         await getDb().execute(sql`
             DELETE FROM email_verification_tokens
             WHERE id IN (
                 SELECT id FROM email_verification_tokens
-                WHERE expires_at <= ${currentTime} OR id = ${tokenId}
+                WHERE expires_at <= ${currentTime}
                 ORDER BY id ASC
                 LIMIT 100
                 FOR UPDATE SKIP LOCKED
@@ -42,18 +42,20 @@ export class EmailVerificationTokenRepository implements IEmailVerificationToken
     }
 
     async consumeToken(tokenId: number, currentTime: number): Promise<boolean> {
-        const deleted = await getDb()
-            .delete(emailVerificationTokens)
+        const updated = await getDb()
+            .update(emailVerificationTokens)
+            .set({ used_at: currentTime })
             .where(
                 and(
                     eq(emailVerificationTokens.id, tokenId),
                     eq(emailVerificationTokens.active, true),
+                    isNull(emailVerificationTokens.used_at),
                     gt(emailVerificationTokens.expires_at, currentTime),
                 ),
             )
             .returning({ id: emailVerificationTokens.id });
 
-        return deleted.length > 0;
+        return updated.length > 0;
     }
 
     async deleteTokensByUserId(userId: number): Promise<boolean> {

@@ -18,9 +18,10 @@ export default defineEventHandler(async (event) => {
 
 	// Checking a password is crypto, which stays in the endpoint; whether this
 	// save needs one (only an email change does) is the service's decision.
+	const passwordProvided = typeof currentPassword === "string" && currentPassword.length > 0;
 	let verifiedPasswordHash: string | null = null;
 	const settingsService = resolve(event, "settingsService");
-	if (typeof currentPassword === "string" && currentPassword.length > 0 && await settingsService.isEmailChange(user.id, email)) {
+	if (passwordProvided && await settingsService.isEmailChange(user.id, email)) {
 		// Only an account that has a password spends an attempt: one without
 		// (Google or Apple only) has nothing to check, and the recent sign-in
 		// rule decides for it.
@@ -50,7 +51,11 @@ export default defineEventHandler(async (event) => {
 			dayCompletionStyle,
 			forgottenTimerHours,
 		} as UpdateSettingsInput,
-		{ VerifiedPasswordHash: verifiedPasswordHash, BrowserSignedInAt: via === "session" ? signedInAt : null },
+		{
+			VerifiedPasswordHash: verifiedPasswordHash,
+			PasswordProvided: passwordProvided,
+			BrowserSignedInAt: via === "session" ? signedInAt : null,
+		},
 		// An email change waits for the new address to confirm it (#319),
 		// which takes an email provider to mail the link; without one it
 		// applies at once, as no reset link could reach either address.

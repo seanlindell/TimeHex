@@ -86,7 +86,11 @@ describe("POST /api/user/settings", () => {
 		expect(requireUserSession).not.toHaveBeenCalled();
 		expect(setUserSession).not.toHaveBeenCalled();
 		// ...and tells the service the request proved nothing beyond the key.
-		expect(updateUserSettings.mock.calls[0]![2]).toEqual({ VerifiedPasswordHash: null, BrowserSignedInAt: null });
+		expect(updateUserSettings.mock.calls[0]![2]).toEqual({
+			VerifiedPasswordHash: null,
+			PasswordProvided: false,
+			BrowserSignedInAt: null,
+		});
 	});
 
 	it("refreshes the profile in an existing browser session, keeping its sign-in time", async () => {
@@ -101,6 +105,7 @@ describe("POST /api/user/settings", () => {
 
 		expect(updateUserSettings.mock.calls[0]![2]).toEqual({
 			VerifiedPasswordHash: null,
+			PasswordProvided: false,
 			BrowserSignedInAt: signedInAt,
 		});
 		expect(setUserSession).toHaveBeenCalledTimes(1);
@@ -136,7 +141,26 @@ describe("POST /api/user/settings", () => {
 		expect(consume).toHaveBeenCalledWith("emailChangePassword", "7", "203.0.113.9");
 		expect(verifyPassword).toHaveBeenCalledWith("stored-hash", "hunter2");
 		// The hash it matched, so the save can insist the account still has it.
-		expect(updateUserSettings.mock.calls[0]![2]).toEqual({ VerifiedPasswordHash: "stored-hash", BrowserSignedInAt: null });
+		expect(updateUserSettings.mock.calls[0]![2]).toEqual({
+			VerifiedPasswordHash: "stored-hash",
+			PasswordProvided: true,
+			BrowserSignedInAt: null,
+		});
+	});
+
+	it("marks PasswordProvided true without a verified hash when the submitted current password is wrong (ACC-8)", async () => {
+		readBody.mockResolvedValue({ ...body, email: "new@example.com", currentPassword: "wrong-password" });
+		verifyPassword.mockResolvedValue(false);
+
+		await settingsHandler(eventWith({ Authorization: "key" }));
+
+		expect(consume).toHaveBeenCalledWith("emailChangePassword", "7", "203.0.113.9");
+		expect(verifyPassword).toHaveBeenCalledWith("stored-hash", "wrong-password");
+		expect(updateUserSettings.mock.calls[0]![2]).toEqual({
+			VerifiedPasswordHash: null,
+			PasswordProvided: true,
+			BrowserSignedInAt: null,
+		});
 	});
 
 	it("puts what the save stored into the session, not what was posted", async () => {
@@ -171,7 +195,11 @@ describe("POST /api/user/settings", () => {
 
 		await settingsHandler(eventWith({}));
 
-		expect(updateUserSettings.mock.calls[0]![2]).toEqual({ VerifiedPasswordHash: null, BrowserSignedInAt: null });
+		expect(updateUserSettings.mock.calls[0]![2]).toEqual({
+			VerifiedPasswordHash: null,
+			PasswordProvided: false,
+			BrowserSignedInAt: null,
+		});
 	});
 
 	it("spends no password attempt on a save that keeps the email", async () => {

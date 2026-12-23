@@ -15,14 +15,16 @@ test.describe("account settings", () => {
 		await page.getByRole("option", { name: "The day the entry starts during" }).click();
 		await page.getByRole("button", { name: "Save" }).click();
 
-		// A successful save leaves for the dashboard. The session was re-issued
-		// with the new name, which a full page load reads back into the header.
+		// A successful save leaves for the dashboard and refreshes the client
+		// session so the header account menu shows the new name immediately
+		// without a full reload (USE-10).
 		await page.waitForURL("**/dashboard");
-		await nav.open("/settings");
-		await expect(page.getByLabel("Username")).toHaveValue(username);
 		await nav.openAccountMenu();
 		await expect(page.getByText(username)).toBeVisible();
 		await page.keyboard.press("Escape");
+
+		await nav.open("/settings");
+		await expect(page.getByLabel("Username")).toHaveValue(username);
 		await expect(page.getByRole("combobox", { name: "Entry Day Ownership" })).toHaveText("The day the entry starts during");
 
 		// Put the ownership rule back so the account behaves the same for the
@@ -123,7 +125,7 @@ test.describe("account settings", () => {
 		await currentPassword.fill("not-the-password");
 		await page.getByRole("button", { name: "Save" }).click();
 		await expect(
-			page.getByRole("alert").filter({ hasText: "Enter your current password to change your email address" }),
+			page.getByRole("alert").filter({ hasText: "Current password is incorrect" }),
 		).toBeVisible();
 		await expect(page).toHaveURL(/\/settings/);
 
@@ -153,6 +155,9 @@ test.describe("account settings", () => {
 		await expect(page.getByText("API Access")).toBeVisible();
 
 		const create = page.getByRole("button", { name: "Create", exact: true });
+		await expect(create).toBeDisabled();
+		// Whitespace-only API key names stay disabled (USE-15).
+		await page.getByPlaceholder("e.g. Home Server").fill("   ");
 		await expect(create).toBeDisabled();
 		await page.getByPlaceholder("e.g. Home Server").fill(name);
 		await page.getByRole("combobox", { name: "Permission" }).click();
@@ -231,5 +236,61 @@ test.describe("account settings", () => {
 		const archive = await readFile((await csv.path())!);
 		// "PK\x03\x04": what every ZIP archive starts with.
 		expect([...archive.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
+	});
+
+	test("ACC-3: Verify Email shows feedback when the mail is not sent or rate-limited", async ({ page, nav }) => {
+		await page.route("**/api/auth/providers", (route) =>
+			route.fulfill({ json: { Google: false, Apple: false, Email: true, Turnstile: false } }),
+		);
+		await page.route("**/api/email/startVerification", (route) =>
+			route.fulfill({
+				json: {
+					Success: false,
+					Message: "Error sending verification email",
+					ResponseObject: "Something went wrong sending the email. Please try again.",
+				},
+			}),
+		);
+
+		await nav.open("/dashboard");
+		await nav.to("Settings");
+		await page.getByRole("button", { name: "Verify Email" }).click();
+
+		await expect(
+			page.getByRole("alert").filter({ hasText: "Something went wrong sending the email. Please try again." }),
+		).toBeVisible();
+	});
+
+	test("ACC-7 & ACC-14: validates username length and marks email and delete-account password for autofill", async ({ page, nav }) => {
+		await nav.open("/dashboard");
+		await nav.to("Settings");
+
+		// ACC-14: email and delete-account password autofill attributes + real <form> with Enter-to-submit.
+		const emailInput = page.getByLabel("Email", { exact: true });
+		await expect(emailInput).toHaveAttribute("type", "email");
+		await expect(emailInput).toHaveAttribute("autocomplete", "email");
+
+		const deletePassword = page.getByLabel("Confirm your password");
+		await expect(deletePassword).toHaveAttribute("autocomplete", "current-password");
+		await expect(deletePassword.locator("xpath=ancestor::form")).toHaveCount(1);
+
+		await deletePassword.fill("some-password");
+		await deletePassword.press("Enter");
+		const deleteDialog = page.getByRole("dialog", { name: "Delete Account" });
+		await expect(deleteDialog).toBeVisible();
+		await deleteDialog.getByRole("button", { name: "No" }).click();
+		await expect(deleteDialog).toBeHidden();
+
+		// ACC-7: blank and >255-character usernames are rejected on the form.
+		const usernameInput = page.getByLabel("Username");
+		await usernameInput.fill("   ");
+		await page.getByRole("button", { name: "Save" }).click();
+		await expect(page.getByText("Username must contain 1–255 characters")).toBeVisible();
+		await expect(page).toHaveURL(/\/settings/);
+
+		await usernameInput.fill("A".repeat(256));
+		await page.getByRole("button", { name: "Save" }).click();
+		await expect(page.getByText("Username must contain 1–255 characters")).toBeVisible();
+		await expect(page).toHaveURL(/\/settings/);
 	});
 });
