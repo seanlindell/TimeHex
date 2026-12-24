@@ -1,15 +1,17 @@
 name: CI
 
-# iOS changes are covered by ios-ci.yml instead; an iOS-only PR skips these
-# web checks entirely.
+# iOS and Android changes are covered by ios-ci.yml and android-ci.yml instead;
+# a PR that only touches one of the apps skips these web checks entirely.
 on:
   push:
     branches: [main]
     paths-ignore:
       - "ios/**"
+      - "android/**"
   pull_request:
     paths-ignore:
       - "ios/**"
+      - "android/**"
 
 # Cancel superseded runs on the same branch/PR.
 concurrency:

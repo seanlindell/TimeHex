@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext is allowed at the platform level because TimeHex is self-hostable
+  and a home server is often plain HTTP on the LAN. The app itself refuses
+  http:// for anything but a loopback or private-network host
+  (ServerAddress.normalize), the same rule the iOS app's ATS exception enforces.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

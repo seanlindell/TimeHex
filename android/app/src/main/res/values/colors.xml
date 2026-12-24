@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- emerald-600, the favicon's stroke colour -->
+    <color name="brand">#FF059669</color>
+    <color name="window_background">#FFFFFFFF</color>
+    <color name="widget_text_primary">#FF0F172A</color>
+</resources>

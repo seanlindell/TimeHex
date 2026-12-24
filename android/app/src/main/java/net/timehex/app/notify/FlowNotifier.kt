@@ -1,0 +1,183 @@
+package net.timehex.app.notify
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import net.timehex.app.MainActivity
+import net.timehex.app.R
+import net.timehex.app.format.HexColor
+import net.timehex.app.graph
+import net.timehex.app.shortcut.BucketShortcuts
+import net.timehex.app.sync.TrackingSnapshot
+import net.timehex.app.sync.TrackingSurfaces
+import net.timehex.app.widget.WidgetState
+import net.timehex.app.widget.Widgets
+
+/**
+ * The running flow as an ongoing notification: bucket, description, a
+ * system-advanced timer, Stop and Refresh. Android's counterpart to the iOS
+ * Live Activity, and promoted to a status-bar chip on Android 16 where the
+ * system allows it.
+ *
+ * Stateless like the iOS controller: `sync` is idempotent, so calling it after
+ * any read of the flow leaves the notification matching the server.
+ */
+class FlowNotifier(private val context: Context) {
+    private val prefs = context.getSharedPreferences("timehex.notify", Context.MODE_PRIVATE)
+
+    fun createChannel() {
+        val channel = NotificationChannel(
+            CHANNEL,
+            context.getString(R.string.channel_flow_name),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = context.getString(R.string.channel_flow_description)
+            setShowBadge(false)
+        }
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    val canPost: Boolean
+        get() = (
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            ) && NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    fun sync(flow: TrackingSnapshot.Flow?) {
+        val manager = NotificationManagerCompat.from(context)
+        if (flow == null) {
+            manager.cancel(NOTIFICATION_ID)
+            prefs.edit { remove(DISMISSED) }
+            return
+        }
+        // Swiped away: stays away for this flow, and comes back for the next one.
+        if (prefs.getLong(DISMISSED, -1) == flow.startedAtMillis) return
+        if (!canPost) return
+        try {
+            manager.notify(NOTIFICATION_ID, build(flow))
+        } catch (_: SecurityException) {
+            // Permission revoked between the check and the post.
+        }
+    }
+
+    private fun build(flow: TrackingSnapshot.Flow) = NotificationCompat.Builder(context, CHANNEL)
+        .setSmallIcon(R.drawable.ic_timehex_mark)
+        .setContentTitle(flow.bucketName)
+        .setContentText(flow.description)
+        .setWhen(flow.startedAtMillis)
+        .setShowWhen(true)
+        .setUsesChronometer(true)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setSilent(true)
+        .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .setColor(HexColor.parse(flow.colorHex) ?: context.getColor(R.color.brand))
+        .setRequestPromotedOngoing(true)
+        .setContentIntent(openApp())
+        .setDeleteIntent(action(ACTION_DISMISSED, flow.startedAtMillis))
+        .addAction(0, "Stop", action(ACTION_STOP))
+        .addAction(0, "Refresh", action(ACTION_REFRESH))
+        .build()
+
+    private fun openApp(): PendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
+            .setData("timehex://track".toUri())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun action(action: String, startedAt: Long = 0): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        action.hashCode(),
+        Intent(context, FlowActionReceiver::class.java).setAction(action).putExtra(EXTRA_STARTED_AT, startedAt),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    internal fun dismissed(startedAt: Long) = prefs.edit { putLong(DISMISSED, startedAt) }
+
+    companion object {
+        const val CHANNEL = "flow"
+        private const val NOTIFICATION_ID = 1
+        private const val DISMISSED = "dismissedFlowStart"
+        const val ACTION_STOP = "net.timehex.app.notify.STOP"
+        const val ACTION_REFRESH = "net.timehex.app.notify.REFRESH"
+        const val ACTION_DISMISSED = "net.timehex.app.notify.DISMISSED"
+        const val EXTRA_STARTED_AT = "startedAt"
+    }
+}
+
+/** The notification's buttons. Runs the request off the main thread and toasts the outcome. */
+class FlowActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val graph = context.graph
+        when (intent.action) {
+            FlowNotifier.ACTION_DISMISSED -> {
+                graph.surfaces.notifier.dismissed(intent.getLongExtra(FlowNotifier.EXTRA_STARTED_AT, -1))
+                return
+            }
+            FlowNotifier.ACTION_STOP, FlowNotifier.ACTION_REFRESH -> Unit
+            else -> return
+        }
+        val pending = goAsync()
+        BackgroundScope.launch {
+            try {
+                val outcome = if (intent.action == FlowNotifier.ACTION_STOP) graph.actions.stop() else graph.actions.refresh()
+                toast(context, outcome.message)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+/** For work a receiver or widget hands off; each piece of work bounds itself with its own timeouts. */
+val BackgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+suspend fun toast(context: Context, message: String) = withContext(Dispatchers.Main) {
+    Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+}
+
+/** The production surfaces: the notification, the widgets, the offline flag widgets badge. */
+class AndroidTrackingSurfaces(private val context: Context) : TrackingSurfaces {
+    val notifier = FlowNotifier(context)
+    private val prefs = context.getSharedPreferences("timehex.widgets", Context.MODE_PRIVATE)
+
+    fun createChannels() = notifier.createChannel()
+
+    override suspend fun showFlow(flow: TrackingSnapshot.Flow?) = notifier.sync(flow)
+
+    /** The widgets, and the launcher shortcuts that offer the same quick-start buckets. */
+    override suspend fun reloadWidgets() {
+        Widgets.updateAll(context)
+        val state = WidgetState.read(context)
+        BucketShortcuts.sync(context, state.snapshot.quickStartBuckets, signedIn = !state.isSignedOut)
+    }
+
+    override fun setOffline(offline: Boolean) = prefs.edit { putBoolean(OFFLINE, offline) }
+
+    val isOffline: Boolean get() = prefs.getBoolean(OFFLINE, false)
+
+    private companion object {
+        const val OFFLINE = "offline"
+    }
+}
