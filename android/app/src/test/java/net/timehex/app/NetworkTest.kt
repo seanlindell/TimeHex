@@ -4,9 +4,11 @@ import kotlinx.coroutines.test.runTest
 import net.timehex.app.api.ApiClient
 import net.timehex.app.api.ApiEnvironment
 import net.timehex.app.api.ApiError
+import net.timehex.app.api.HttpRequest
 import net.timehex.app.api.RetryPolicy
 import net.timehex.app.api.TimeHexJson
 import net.timehex.app.api.TransportFailure
+import net.timehex.app.api.UrlConnectionTransport
 import net.timehex.app.api.buckets
 import net.timehex.app.api.currentFlow
 import net.timehex.app.api.dayRecords
@@ -25,6 +27,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class ModelDecodingTest {
     @Test
@@ -196,6 +203,27 @@ class ApiClientTest {
         } catch (error: ApiError) {
             assertEquals(ApiError.Transport(TransportFailure.NotConnected), error)
             assertTrue(error.isOffline)
+        }
+    }
+}
+
+class UrlConnectionTransportTest {
+    @Test
+    fun anEmptyPostStillSendsItsLength() = runTest {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            val headers = CompletableFuture<List<String>>()
+            thread {
+                server.accept().use { socket ->
+                    val reader = socket.getInputStream().bufferedReader()
+                    headers.complete(generateSequence { reader.readLine() }.takeWhile { it.isNotEmpty() }.toList())
+                    socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".toByteArray())
+                }
+            }
+            val response = UrlConnectionTransport().execute(
+                HttpRequest("http://127.0.0.1:${server.localPort}/api/flow/stop", "POST", emptyMap()),
+            )
+            assertEquals(200, response.status)
+            assertTrue(headers.get(5, TimeUnit.SECONDS).any { it.equals("Content-Length: 0", ignoreCase = true) })
         }
     }
 }

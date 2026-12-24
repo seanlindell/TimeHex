@@ -49,7 +49,9 @@ class UrlConnectionTransport(
                 request.headers.forEach { (name, value) -> setRequestProperty(name, value) }
             }
             try {
-                request.body?.let { body ->
+                // A POST with nothing to send still says so: without a Content-Length a strict proxy answers 411.
+                val body = request.body ?: ByteArray(0).takeIf { request.method == "POST" }
+                body?.let { body ->
                     connection.doOutput = true
                     connection.setFixedLengthStreamingMode(body.size)
                     connection.outputStream.use { it.write(body) }
