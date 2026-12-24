@@ -637,4 +637,50 @@ describe("EmailService", () => {
 			});
 		});
 	});
+
+	describe("instance address and sender", () => {
+		const mails = () => sendMock.mock.calls.map((call) => call[0] as { from: string; html: string });
+
+		const sendEveryEmail = async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			vi.mocked(emailChangeRequestRepository.activateByToken).mockResolvedValue(true);
+			await service.sendVerificationEmail(7, "sean@example.com");
+			await service.sendEmailChangeConfirmation({
+				Token: "confirm-token",
+				CancelToken: "cancel-token",
+				OldEmail: "sean@example.com",
+				NewEmail: "new@example.com",
+			});
+			await service.sendAccountDeletionEmail(7);
+			expect(mails()).toHaveLength(4);
+		};
+
+		it("uses the configured address and sender in every email", async () => {
+			vi.stubEnv("APP_URL", "https://time.example.org");
+			vi.stubEnv("EMAIL_FROM", "TimeHex <time@example.org>");
+
+			await sendEveryEmail();
+
+			const [verification, confirmation, notice] = mails();
+			expect(verification!.html).toContain('href="https://time.example.org/verifyemail?token=');
+			expect(confirmation!.html).toContain('href="https://time.example.org/confirmemailchange?token=confirm-token"');
+			expect(notice!.html).toContain('href="https://time.example.org/cancelemailchange?token=cancel-token"');
+			for (const mail of mails()) {
+				expect(mail.from).toBe("TimeHex <time@example.org>");
+				expect(mail.html).not.toContain("timehex.net");
+			}
+		});
+
+		it("keeps the hosted instance's values when they are unset", async () => {
+			vi.stubEnv("APP_URL", "");
+			vi.stubEnv("EMAIL_FROM", "");
+
+			await sendEveryEmail();
+
+			expect(mails()[0]!.html).toContain('href="https://timehex.net/verifyemail?token=');
+			for (const mail of mails()) {
+				expect(mail.from).toBe("TimeHex <timehex@notifications.timehex.net>");
+			}
+		});
+	});
 });

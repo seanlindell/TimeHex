@@ -60,6 +60,8 @@ function appEnvironment(databaseUrl: string): NodeJS.ProcessEnv {
 		TRUSTED_PROXIES: "loopback",
 		TRUSTED_PROXY_HEADER: "",
 		RESEND_API_KEY: "",
+		APP_URL: "",
+		EMAIL_FROM: "",
 		INVITATION_CODE: "",
 		NUXT_PUBLIC_TURNSTILE_SITE_KEY: "",
 		NUXT_TURNSTILE_SECRET_KEY: "",

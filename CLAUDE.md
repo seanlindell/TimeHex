@@ -578,6 +578,8 @@ integrations* after the table. Database timeouts accept positive integers up to
 | `TIMEHEX_DB_IDLE_TRANSACTION_TIMEOUT_MS` | Time PostgreSQL lets a pooled session sit idle inside an open transaction in milliseconds. Defaults to 60000 |
 | `NUXT_SESSION_PASSWORD` | Session encryption key (required). A production server refuses to boot when it is missing, under 32 characters, the `.env.example` placeholder, has fewer than 8 distinct characters or is one short sequence repeated (`server/utils/sessionSecret.ts`). It checks the value nuxt-auth-utils will use: `NUXT_SESSION_PASSWORD` whenever it is set, even empty, and the runtime config only when it is unset; `nuxt dev` only warns |
 | `RESEND_API_KEY` | Transactional email |
+| `APP_URL` | Public address of this instance, used for the links in emails. Defaults to `https://timehex.net` (`https://localhost:3000` in development). Set to anything but an absolute http(s) URL, email counts as unconfigured |
+| `EMAIL_FROM` | Sender of every email, on a domain the Resend account owns. Defaults to `TimeHex <timehex@notifications.timehex.net>` |
 | `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them. An instance with no account accepts the first signup regardless (`areSignupsOpen`, `server/utils/signups.ts`), so a fresh database never needs it |
 | `TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs/presets (`loopback`, `linklocal`, `uniquelocal`, `private`) whose `X-Forwarded-For` is believed for client-IP resolution, or `*`/`all` to trust the single nearest hop (a sole-ingress load balancer of unknown IP). Unset ⇒ only the socket peer is trusted (safe for a direct deployment) |
 | `TRUSTED_PROXY_HEADER` | Header carrying the client IP; defaults to `x-forwarded-for`. Set to a single-value provider header (`cf-connecting-ip`, `x-real-ip`) behind such a proxy; honoured only when the peer is trusted |
@@ -602,6 +604,10 @@ them when a new optional integration is added.
   and return an `ActionResult` explaining that email isn't configured; the two
   mail services also guard internally, because Resend's constructor throws
   without a key. Signup still succeeds, leaving the account unverified.
+  `shared/server/emailConfig.ts` reads the key, `APP_URL` and `EMAIL_FROM` for
+  both; build an emailed link from its `getAppUrl()` and send from
+  `getEmailFrom()`, never a literal address. `server/plugins/04.emailConfig.ts`
+  warns at boot when only one of the two is set or `APP_URL` is unusable.
 - **Turnstile** — treated as configured only when *both* keys are present.
   Endpoints call `verifyTurnstileIfConfigured()`, which passes when it isn't,
   so the forms stay submittable. Turnstile is an advisory filter; the rate

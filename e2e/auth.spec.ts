@@ -232,3 +232,15 @@ test.describe("email signup, login and logout", () => {
 		await expect(page.getByText("There was an error")).toHaveCount(0);
 	});
 });
+
+test.describe("password reset without an email provider", () => {
+	test("the bare reset page explains itself, while an issued link still shows the form", async ({ page, nav }) => {
+		await nav.open("/resetpassword");
+		await expect(page.getByText("Password reset unavailable")).toBeVisible();
+		await expect(page.getByLabel("New Password")).toHaveCount(0);
+
+		await nav.open("/resetpassword?token=issued-earlier");
+		await expect(page.getByLabel("New Password")).toBeVisible();
+		await expect(page.getByText("Password reset unavailable")).toHaveCount(0);
+	});
+});

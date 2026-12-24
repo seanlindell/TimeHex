@@ -1,4 +1,5 @@
 import { logServerError } from "~~/shared/server/errorLog";
+import { getAppUrl, getEmailFrom, isEmailConfigured } from "~~/shared/server/emailConfig";
 import { Resend } from "resend";
 import type { IEmailService, EmailResult } from "./interfaces/IEmailService";
 import type { PendingEmailChange } from "./interfaces/ISettingsService";
@@ -72,8 +73,8 @@ export class EmailService implements IEmailService {
      * condition (isEmailDeliveryConfigured) to explain it to the user.
      */
     private createResendClient(): Resend | null {
-        if ((process.env.RESEND_API_KEY ?? "").trim().length === 0) {
-            console.warn("EmailService: RESEND_API_KEY is not configured, no email will be sent");
+        if (!isEmailConfigured()) {
+            console.warn("EmailService: email is not configured (RESEND_API_KEY, APP_URL), no email will be sent");
             return null;
         }
 
@@ -111,13 +112,6 @@ export class EmailService implements IEmailService {
         }
     }
 
-    private getAppDomain(): string {
-        if (process.env.NODE_ENV === "development") {
-            return "https://localhost:3000";
-        }
-        return "https://timehex.net";
-    }
-
     async sendVerificationEmail(userId: number, email: string): Promise<boolean> {
         // Checked before the token row is written so an unconfigured instance
         // doesn't accumulate tokens that can never be delivered.
@@ -150,17 +144,17 @@ export class EmailService implements IEmailService {
 
         if (recipientEmail == null) return false;
 
-        const appDomain = this.getAppDomain();
+        const appUrl = getAppUrl();
 
         const delivered = await this.deliver(resend, {
-            from: "TimeHex <timehex@notifications.timehex.net>",
+            from: getEmailFrom(),
             to: [recipientEmail],
             subject: "TimeHex.net Email Verification",
             html:
                 "<p>Please verify your email by clicking the link below:</p>" +
-                `<p><a href="${appDomain}/verifyemail?token=${token}">Verify Email</a></p>` +
+                `<p><a href="${appUrl}/verifyemail?token=${token}">Verify Email</a></p>` +
                 "<p>or by pasting the following link into your browser:</p>" +
-                `<p>${appDomain}/verifyemail?token=${token}</p>` +
+                `<p>${appUrl}/verifyemail?token=${token}</p>` +
                 "<p>This link will expire in 6 hours.</p>" +
                 "<p>If you did not request this email, please ignore this message.</p>",
         }, "Could not send verification email");
@@ -265,13 +259,13 @@ export class EmailService implements IEmailService {
             return false;
         }
 
-        const appDomain = this.getAppDomain();
+        const appUrl = getAppUrl();
         const newEmail = escapeHtml(change.NewEmail);
         const oldEmail = escapeHtml(change.OldEmail);
-        const confirmUrl = `${appDomain}/confirmemailchange?token=${change.Token}`;
+        const confirmUrl = `${appUrl}/confirmemailchange?token=${change.Token}`;
 
         const delivered = await this.deliver(resend, {
-            from: "TimeHex <timehex@notifications.timehex.net>",
+            from: getEmailFrom(),
             to: [change.NewEmail],
             subject: "Confirm your new TimeHex email address",
             html:
@@ -306,9 +300,9 @@ export class EmailService implements IEmailService {
         // failure here must not undo the request the owner just made. A legacy
         // address that is not a valid one is not written to.
         if (emailError(change.OldEmail) == null) {
-            const cancelUrl = `${appDomain}/cancelemailchange?token=${change.CancelToken}`;
+            const cancelUrl = `${appUrl}/cancelemailchange?token=${change.CancelToken}`;
             await this.deliver(resend, {
-                from: "TimeHex <timehex@notifications.timehex.net>",
+                from: getEmailFrom(),
                 to: [change.OldEmail],
                 subject: "Your TimeHex email address is being changed",
                 html:
@@ -478,7 +472,7 @@ export class EmailService implements IEmailService {
         // The code is pasted back into the settings page rather than followed as
         // a link, so the deletion is confirmed where it was started.
         const delivered = await this.deliver(resend, {
-            from: "TimeHex <timehex@notifications.timehex.net>",
+            from: getEmailFrom(),
             to: [recipientEmail],
             subject: "TimeHex.net Account Deletion Confirmation",
             html:
