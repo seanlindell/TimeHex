@@ -118,11 +118,12 @@ abstract class CatalogStore(
                 actionError = outcome.message.ifEmpty { fallback }
                 return false
             }
+            // Still mutating while the catalog is re-read: the form's Save stays disabled until it closes.
+            load()
+            catalog.bump()
         } finally {
             isMutating = false
         }
-        load()
-        catalog.bump()
         return true
     }
 }
