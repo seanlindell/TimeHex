@@ -131,6 +131,12 @@ test.describe("signed out", () => {
 		await expectNoViolations(page, "/privacy in dark mode");
 	});
 
+	test("the browser extension's sign-in prompt scans clean @mobile", async ({ page, nav }) => {
+		await nav.open(`/connect?challenge=${"c".repeat(43)}&state=${"s".repeat(16)}&client=TimeHex%20extension`);
+		await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+		await expectNoViolations(page, "/connect signed out");
+	});
+
 	test("the 404 error page has a main landmark and scans clean in light and dark mode @mobile", async ({ page }) => {
 		const response = await page.goto("/no-such-page-accessibility");
 		expect(response?.status()).toBe(404);
@@ -158,6 +164,17 @@ test.describe("signed in", () => {
 		await expect(dialog.getByRole("alert")).toBeVisible();
 		await expectNoViolations(page, "quick entry error", '[role="dialog"]');
 		await page.keyboard.press("Escape");
+	});
+
+	test("the browser extension's approval and hand-over pages scan clean @mobile", async ({ page, nav }) => {
+		await nav.open(`/connect?challenge=${"c".repeat(43)}&state=${"s".repeat(16)}&client=TimeHex%20extension`);
+		await expect(page.getByRole("button", { name: "Connect" })).toBeVisible();
+		await expectNoViolations(page, "/connect");
+		// No approval is spent: the hand-over page only reads its fragment.
+		await nav.open(`/connect/done#code=${"k".repeat(43)}&state=${"s".repeat(16)}`);
+		await page.getByRole("button", { name: "The extension didn't sign in?" }).click();
+		await expect(page.getByRole("textbox", { name: "Sign-in code" })).toBeVisible();
+		await expectNoViolations(page, "/connect/done");
 	});
 
 	// Three tests rather than one: thirteen scans in a single body took 27 to

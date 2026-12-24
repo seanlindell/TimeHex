@@ -24,8 +24,8 @@
 							<template #content>
 								<div class="flex flex-col gap-2 text-sm">
 									<p>
-										Open the extension's settings, choose <strong>Enter a code</strong>, and paste this code within
-										five minutes. It only works in the browser that asked for it.
+										Paste this code into the extension's settings page, under <strong>Or paste the sign-in code the
+										page shows</strong>, within five minutes. It only works in the browser that asked for it.
 									</p>
 									<p class="font-semibold">
 										Never give this code to anyone, including someone who says they are from TimeHex: it signs
