@@ -256,6 +256,8 @@ private struct SettingsTab: View {
                     )
                 }
 
+                SafariExtensionSection()
+
                 Section("Account") {
                     switch accountStatus {
                     case let .loaded(email, false):

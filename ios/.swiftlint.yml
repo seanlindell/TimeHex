@@ -6,6 +6,8 @@ included:
   - TimeHex
   - TimeHexShared
   - TimeHexWidgets
+  - TimeHexSafari
+  - TimeHexMac
   - TimeHexTests
   - TimeHexUITests
 

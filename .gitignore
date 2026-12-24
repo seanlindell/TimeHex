@@ -30,6 +30,8 @@ keys
 
 # Deploy Scripts
 *.sh
+# …but the iOS build's own scripts are part of the build.
+!ios/Scripts/*.sh
 *.tar.gz
 
 
