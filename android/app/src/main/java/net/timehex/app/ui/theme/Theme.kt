@@ -22,6 +22,8 @@ data class TimeHexColors(
     val success: Color,
     val over: Color,
     val danger: Color,
+    /** Text and icons on a `danger` fill: white on the light theme's red, dark red on the dark theme's lighter one. */
+    val onDanger: Color,
     val unassignedBucket: Color,
 )
 
@@ -30,6 +32,7 @@ private val LightTimeHex = TimeHexColors(
     success = Color(0xFF16A34A),
     over = Color(0xFFEA580C),
     danger = Color(0xFFDC2626),
+    onDanger = Color.White,
     unassignedBucket = Color(0xFF94A3B8),
 )
 
@@ -38,6 +41,7 @@ private val DarkTimeHex = TimeHexColors(
     success = Color(0xFF4ADE80),
     over = Color(0xFFFB923C),
     danger = Color(0xFFF87171),
+    onDanger = Color(0xFF450A0A),
     unassignedBucket = Color(0xFF64748B),
 )
 

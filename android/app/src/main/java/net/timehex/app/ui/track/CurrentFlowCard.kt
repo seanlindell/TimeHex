@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,6 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -147,6 +150,43 @@ private fun TagRow(tags: List<Tag>, canEdit: Boolean, onEditTags: () -> Unit) {
     }
 }
 
+/** Material's 24dp sides leave two buttons and a menu too little room on a narrow phone; iOS's bordered buttons use about this. */
+private val CompactButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
+/**
+ * An icon and a one-line label that gives up the icon, never the word, when
+ * both don't fit: a narrow phone or a large font size otherwise broke "Switch"
+ * across two lines.
+ */
+@Composable
+private fun IconLabel(icon: ImageVector, text: String) {
+    Layout(
+        content = {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        },
+    ) { measurables, constraints ->
+        val (iconMeasurable, textMeasurable) = measurables
+        val gap = 6.dp.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val iconSlot = iconMeasurable.maxIntrinsicWidth(constraints.maxHeight) + gap
+        val showIcon = iconSlot + textMeasurable.maxIntrinsicWidth(constraints.maxHeight) <= constraints.maxWidth
+        val iconPlaceable = if (showIcon) iconMeasurable.measure(loose) else null
+        val textPlaceable = textMeasurable.measure(
+            loose.copy(maxWidth = if (showIcon) constraints.maxWidth - iconSlot else constraints.maxWidth),
+        )
+        val textX = iconPlaceable?.let { it.width + gap } ?: 0
+        val contentWidth = textX + textPlaceable.width
+        val width = contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = maxOf(iconPlaceable?.height ?: 0, textPlaceable.height).coerceIn(constraints.minHeight, constraints.maxHeight)
+        val startX = (width - contentWidth) / 2
+        layout(width, height) {
+            iconPlaceable?.placeRelative(startX, (height - iconPlaceable.height) / 2)
+            textPlaceable.placeRelative(startX + textX, (height - textPlaceable.height) / 2)
+        }
+    }
+}
+
 @Composable
 private fun RunningControls(
     canEdit: Boolean,
@@ -161,15 +201,15 @@ private fun RunningControls(
         Button(
             onClick = onStop,
             enabled = canEdit,
-            colors = ButtonDefaults.buttonColors(containerColor = TimeHexTheme.colors.danger),
+            // Without its own content colour the button takes the theme's onPrimary: green on red in dark mode.
+            colors = ButtonDefaults.buttonColors(containerColor = TimeHexTheme.colors.danger, contentColor = TimeHexTheme.colors.onDanger),
+            contentPadding = CompactButtonPadding,
             modifier = Modifier.weight(1f),
         ) {
-            Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Stop", modifier = Modifier.padding(start = 6.dp))
+            IconLabel(Icons.Default.Stop, "Stop")
         }
-        OutlinedButton(onClick = onSwitch, enabled = canEdit, modifier = Modifier.weight(1f)) {
-            Icon(Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Switch", modifier = Modifier.padding(start = 6.dp))
+        OutlinedButton(onClick = onSwitch, enabled = canEdit, contentPadding = CompactButtonPadding, modifier = Modifier.weight(1f)) {
+            IconLabel(Icons.AutoMirrored.Filled.CompareArrows, "Switch")
         }
         Box {
             IconButton(onClick = { menu = true }, enabled = canEdit) {
