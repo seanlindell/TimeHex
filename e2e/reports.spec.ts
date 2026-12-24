@@ -1,3 +1,4 @@
+import type { Goal } from "../shared/types/service/Goal";
 import { accountNow, accountTime, accountToday, uniqueSuffix } from "./support/data";
 import { expect, test } from "./support/fixtures";
 
@@ -162,6 +163,30 @@ test.describe("the day summary and the month report", () => {
 		await nav.open("/monthreport");
 		await expect(page.getByRole("heading", { level: 2, name: "September 2026" })).toBeVisible();
 		await fitsTheViewport();
+	});
+
+	test("a day with many goals fits the window beside the sidebar", async ({ page, nav, api }) => {
+		// The goal legend once sat on one line that could not wrap, so a few
+		// goals pushed the page sideways, most easily at 768px, the narrowest
+		// width with the sidebar. The long name has no space to break at.
+		const bucket = await api.createBucket();
+		const goals: Goal[] = [];
+		try {
+			for (let i = 0; i < 8; i++) {
+				goals.push(await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, name: `Learning${i} ${uniqueSuffix()}` }));
+			}
+			goals.push(await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, name: `Un${"broken".repeat(6)}${uniqueSuffix()}` }));
+
+			for (const width of [768, 1024, 1280]) {
+				await page.setViewportSize({ width, height: 800 });
+				await nav.open(`/day/${accountToday()}`);
+				await expect(page.getByText("Time Tracked:")).toBeVisible();
+				await expect(page.getByText("Learning7", { exact: true })).toBeVisible();
+				expect(await page.evaluate(() => document.documentElement.scrollWidth), `the page at ${width}px`).toBeLessThanOrEqual(width);
+			}
+		} finally {
+			for (const goal of goals) await api.deleteGoal(goal.Id);
+		}
 	});
 
 	// Tailwind's md is 48rem, and in a media query a rem is the browser's
