@@ -166,20 +166,23 @@ async function change(action: () => Promise<ActionResult<null>>): Promise<void> 
 	if (current == null) return;
 	busy.value = true;
 	message.value = null;
+	let failure: string | null = null;
 	try {
 		const result = await action();
-		if (!result.Success) message.value = "The timer changed somewhere else. This shows it as it is now.";
+		if (!result.Success) failure = "The timer changed somewhere else. This shows it as it is now.";
 		const api = apiFor(current);
 		const fresh = await api.getCurrentFlow();
 		await storeFlow(fresh);
 		panel.value = null;
 	} catch (error) {
 		if (error instanceof SignedOutError) await forgetAccount();
-		message.value = describeError(error);
+		failure = describeError(error);
 	} finally {
 		busy.value = false;
 	}
 	await refresh();
+	// The refresh shows its own problem, if any; why the click did nothing matters more.
+	if (failure != null) message.value = failure;
 }
 
 function apiNow() {
