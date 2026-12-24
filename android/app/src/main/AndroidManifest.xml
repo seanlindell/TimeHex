@@ -48,10 +48,11 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Not exported: the launcher starts shortcuts as this app, and no other app may stop or start a flow. -->
         <activity
             android:name=".shortcut.ShortcutActionActivity"
             android:excludeFromRecents="true"
-            android:exported="true"
+            android:exported="false"
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.TimeHex.Invisible" />
