@@ -205,12 +205,15 @@ async function loadLists() {
 }
 
 async function loadCatalog() {
+	const wasSignedIn = account.value != null;
 	account.value = await currentAccount();
 	if (account.value == null) {
 		Object.assign(catalog, { buckets: [], tags: [], goals: [] });
 		importScope.value = "local";
 		return;
 	}
+	// Signing in on this page: imports go where new triggers go, as they would had the page opened signed in.
+	if (!wasSignedIn) importScope.value = settings.defaultScope;
 	const cache = await readCache(account.value);
 	catalog.buckets = cache.buckets;
 	catalog.tags = cache.tags;

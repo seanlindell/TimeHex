@@ -77,6 +77,11 @@ test.describe("the browser extension", () => {
 				}, { timeout: 20_000 }).toBe(true);
 				await expect.poll(() => context.pages().some((page) => page.url().includes("/connect/done"))).toBe(false);
 				expect((await api.apiKeyNames()).some((name) => name.startsWith("TimeHex extension (Chrome"))).toBe(true);
+
+				// The settings page opened signed out now imports into the account, as a new trigger would go.
+				await expect(options.getByText("Signed in to")).toBeVisible();
+				await options.getByRole("link", { name: "Triggers", exact: true }).click();
+				await expect(options.getByLabel("Imported triggers go")).toHaveValue("synced");
 			});
 
 			await test.step("a trigger starts a timer and redirects the tab", async () => {
