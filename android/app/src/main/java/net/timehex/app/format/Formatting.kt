@@ -94,6 +94,16 @@ object CompletionGradient {
  * colour rather than showing black.
  */
 object HexColor {
+    /**
+     * Whether a typed colour is one the server will store: six hex digits or
+     * the three-digit shorthand it expands (`normalizeHexColor`), `#` optional.
+     * [parse] reads more (the alpha forms) because it draws stored colours.
+     */
+    fun isWritable(text: String): Boolean {
+        val digits = text.trim().removePrefix("#")
+        return (digits.length == 6 || digits.length == 3) && digits.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
+    }
+
     fun parse(hex: String?): Int? {
         var value = hex?.trim() ?: return null
         if (value.startsWith("#")) value = value.substring(1)

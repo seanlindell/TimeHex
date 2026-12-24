@@ -4,6 +4,7 @@ import net.timehex.app.format.CompletionGradient
 import net.timehex.app.format.DurationFormatter
 import net.timehex.app.format.HexColor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,6 +57,13 @@ class FormattingTest {
         assertEquals(0xFF22C55E.toInt(), HexColor.parse("22C55E"))
         assertEquals(0xFFFFAA00.toInt(), HexColor.parse("#fa0"))
         assertEquals(0x88FFAA00.toInt(), HexColor.parse("#fa08"))
+        // Drawn, but not written: the server stores six digits and expands three.
+        assertTrue(HexColor.isWritable("#22c55e"))
+        assertTrue(HexColor.isWritable("22C55E"))
+        assertTrue(HexColor.isWritable("#fa0"))
+        assertFalse(HexColor.isWritable("#fa08"))
+        assertFalse(HexColor.isWritable("#22c55e80"))
+        assertFalse(HexColor.isWritable("#12345"))
         assertEquals(0x8022C55E.toInt(), HexColor.parse("#22c55e80"))
         assertNull(HexColor.parse("green"))
         assertNull(HexColor.parse("#12345"))

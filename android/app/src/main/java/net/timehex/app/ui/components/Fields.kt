@@ -180,11 +180,11 @@ fun ColorField(colorHex: String, onChange: (String) -> Unit) {
                 value = text,
                 onValueChange = {
                     text = it.trim()
-                    if (HexColor.parse(text) != null) onChange(text.lowercase().let { v -> if (v.startsWith("#")) v else "#$v" })
+                    if (HexColor.isWritable(text)) onChange(text.lowercase().let { v -> if (v.startsWith("#")) v else "#$v" })
                 },
                 label = { Text("Colour") },
                 singleLine = true,
-                isError = HexColor.parse(text) == null,
+                isError = !HexColor.isWritable(text),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                 modifier = Modifier.weight(1f),
             )
