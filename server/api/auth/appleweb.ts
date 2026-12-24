@@ -5,13 +5,14 @@ import type {
 } from "~~/app/utils/server/services/interfaces/IAppleAuthService";
 import { logServerError } from "~~/shared/server/errorLog";
 import { normalizeEmail } from "~~/shared/utils/email";
+import { withServerBaseUrl } from "~~/server/utils/appBaseUrl";
 import {
 	APPLE_FLOW_COOKIE,
-	APPLE_FLOW_COOKIE_OPTIONS,
 	APPLE_LINK_FINISH_PATH,
 	APPLE_LINK_PENDING_COOKIE,
-	APPLE_LINK_PENDING_COOKIE_OPTIONS,
 	APPLE_LINK_PENDING_MAX_AGE_SECONDS,
+	appleFlowCookieOptions,
+	appleLinkPendingCookieOptions,
 	getAppleSigningSecret,
 	resolveAppleWebConfig,
 } from "~~/server/utils/appleLinkCookies";
@@ -49,7 +50,7 @@ export const appleOAuthHandlers = {
 		// payload holds the verified id_token claims; `user` is Apple's
 		// first-authorization-only form field with the chosen name.
 		if (typeof payload.sub !== "string" || payload.sub.length === 0) {
-			return sendRedirect(event, "/login?error=apple_oauth_failed");
+			return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_oauth_failed"));
 		}
 
 		// nuxt-auth-utils / Apple may encode these claims as booleans or "true"/"false".
@@ -72,7 +73,7 @@ export const appleOAuthHandlers = {
 		// binding to the same-site finish route.
 		if (flow.Intent === "link") {
 			if (await userService.getActiveSuspension(flow.UserId) !== null) {
-				return sendRedirect(event, "/settings?autherror=account_suspended");
+				return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=account_suspended"));
 			}
 
 			const pendingToken = await appleAuthService.createPendingLinkToken(
@@ -83,14 +84,14 @@ export const appleOAuthHandlers = {
 				signingSecret,
 			);
 			if (pendingToken == null) {
-				return sendRedirect(event, "/settings?autherror=apple_link_expired");
+				return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=apple_link_expired"));
 			}
 			setCookie(event, APPLE_LINK_PENDING_COOKIE, pendingToken, {
-				...APPLE_LINK_PENDING_COOKIE_OPTIONS,
+				...appleLinkPendingCookieOptions(event),
 				maxAge: APPLE_LINK_PENDING_MAX_AGE_SECONDS,
 			});
 
-			return sendRedirect(event, `${APPLE_LINK_FINISH_PATH}?state=${encodeURIComponent(flow.State)}`);
+			return sendRedirect(event, withServerBaseUrl(event, `${APPLE_LINK_FINISH_PATH}?state=${encodeURIComponent(flow.State)}`));
 		}
 
 		// Sign-in / sign-up: reached only with verified `signin` intent.
@@ -112,19 +113,19 @@ export const appleOAuthHandlers = {
 		);
 
 		if (loginOutcome.Status === "signups_disabled") {
-			return sendRedirect(event, "/login?error=signups_disabled");
+			return sendRedirect(event, withServerBaseUrl(event, "/login?error=signups_disabled"));
 		}
 
 		if (loginOutcome.Status === "email_missing") {
-			return sendRedirect(event, "/login?error=apple_email_missing");
+			return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_email_missing"));
 		}
 
 		if (loginOutcome.Status === "identity_conflict") {
-			return sendRedirect(event, "/login?error=apple_oauth_failed");
+			return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_oauth_failed"));
 		}
 
 		if (loginOutcome.Status === "unverified_account") {
-			return sendRedirect(event, "/login?error=apple_unverified_account");
+			return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_unverified_account"));
 		}
 
 		// Replaced, not merged into a session the browser still has (login.post.ts).
@@ -154,20 +155,20 @@ export const appleOAuthHandlers = {
 			},
 		);
 
-		return sendRedirect(event, "/dashboard");
+		return sendRedirect(event, withServerBaseUrl(event, "/dashboard"));
 	},
 
 	async onError(event: H3Event, error: unknown) {
-		deleteCookie(event, APPLE_FLOW_COOKIE, APPLE_FLOW_COOKIE_OPTIONS);
+		deleteCookie(event, APPLE_FLOW_COOKIE, appleFlowCookieOptions(event));
 		logServerError("Apple OAuth failed", error, event);
-		return sendRedirect(event, "/login?error=apple_oauth_failed");
+		return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_oauth_failed"));
 	},
 };
 
 export default defineEventHandler(async (event) => {
 	const method = (event.method ?? "GET").toUpperCase();
 	if (method !== "POST") {
-		return sendRedirect(event, "/login?error=apple_oauth_failed");
+		return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_oauth_failed"));
 	}
 
 	// Reject unsupported content types before inspecting the body (H3's
@@ -175,7 +176,7 @@ export default defineEventHandler(async (event) => {
 	// active attempt's cookie.
 	const contentType = getRequestHeader(event, "content-type") ?? "";
 	if (contentType !== "application/x-www-form-urlencoded") {
-		return sendRedirect(event, "/login?error=apple_oauth_failed");
+		return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_oauth_failed"));
 	}
 
 	const body = asFormObject(await readBody(event).catch(() => null));
@@ -183,7 +184,7 @@ export default defineEventHandler(async (event) => {
 	const flowToken = getCookie(event, APPLE_FLOW_COOKIE);
 
 	if (!flowToken || submittedState.length === 0) {
-		return sendRedirect(event, "/login?error=apple_oauth_failed");
+		return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_oauth_failed"));
 	}
 
 	const appleAuthService = resolve(event, "appleAuthService");
@@ -194,18 +195,18 @@ export default defineEventHandler(async (event) => {
 	// start, or an expired/tampered cookie): refuse without deleting the
 	// current cookie so a newer attempt stays intact.
 	if (flow == null) {
-		return sendRedirect(event, "/login?error=apple_oauth_failed");
+		return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_oauth_failed"));
 	}
 
 	// Consume the flow cookie now that this callback owns the matching state.
-	deleteCookie(event, APPLE_FLOW_COOKIE, APPLE_FLOW_COOKIE_OPTIONS);
+	deleteCookie(event, APPLE_FLOW_COOKIE, appleFlowCookieOptions(event));
 
 	const hasCode = typeof body?.code === "string" && body.code.length > 0;
 	const hasError = body != null && Object.prototype.hasOwnProperty.call(body, "error") && Boolean(body.error);
 	if (hasError || !hasCode) {
 		return sendRedirect(
 			event,
-			flow.Intent === "link" ? "/settings?autherror=apple_link_cancelled" : "/login?error=apple_oauth_failed",
+			withServerBaseUrl(event, flow.Intent === "link" ? "/settings?autherror=apple_link_cancelled" : "/login?error=apple_oauth_failed"),
 		);
 	}
 
@@ -213,7 +214,7 @@ export default defineEventHandler(async (event) => {
 	if (appleConfig == null) {
 		return sendRedirect(
 			event,
-			flow.Intent === "link" ? "/settings?autherror=apple_not_configured" : "/login?error=apple_oauth_failed",
+			withServerBaseUrl(event, flow.Intent === "link" ? "/settings?autherror=apple_not_configured" : "/login?error=apple_oauth_failed"),
 		);
 	}
 

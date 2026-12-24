@@ -6,6 +6,7 @@ import type {
 	OpenApiParameter,
 	OpenApiTag,
 } from "~~/shared/types/openApi";
+import { openApiServerUrl } from "~~/shared/utils/appUrl";
 
 /**
  * Builds the public API spec (`GET /openapi.json`, rendered by
@@ -230,6 +231,7 @@ function compareOperations(
 
 export function buildPublicApiSpec(
 	handlers: readonly HandlerMetaEntry[],
+	options?: { baseURL?: string },
 ): OpenApiDocument {
 	const components: OpenApiComponents = structuredClone(COMMON_COMPONENTS);
 	const operations: {
@@ -300,6 +302,8 @@ export function buildPublicApiSpec(
 		if (!tags.some((tag) => tag.name === name)) tags.push({ name });
 	}
 
+	const serverUrl = openApiServerUrl(options?.baseURL);
+
 	return {
 		openapi: "3.1.0",
 		info: {
@@ -308,6 +312,7 @@ export function buildPublicApiSpec(
 			description:
 				"The TimeHex public API. Authenticate with an API key in the Authorization header. Response objects use PascalCase field names, except the reporting endpoints that say otherwise; POST request bodies use camelCase.",
 		},
+		...(serverUrl != null ? { servers: [{ url: serverUrl }] } : {}),
 		security: [{ apiKey: [] }],
 		tags,
 		paths,

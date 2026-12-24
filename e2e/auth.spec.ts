@@ -191,6 +191,27 @@ test.describe("email signup, login and logout", () => {
 		await page.waitForURL("**/dashboard");
 	});
 
+	// PLAT-8 / ACC-11: when signups are closed, login hides the Sign Up link
+	// and direct visits to /signup explain that signups are closed without
+	// showing a submittable form.
+	test("hides the signup link on login and shows a closed notice on /signup when signups are disabled", async ({ page, nav }) => {
+		// Answered in the browser, so start on a signed-out page that does not
+		// call `useSignupsOpen()` on SSR and navigate client-side.
+		await page.route("**/api/auth/signup", (route) =>
+			route.request().method() === "GET" ? route.fulfill({ json: { Enabled: false } }) : route.continue(),
+		);
+
+		await nav.open("/apidocumentation");
+		await page.evaluate(() => (window as unknown as { useNuxtApp: () => { $router: { push: (path: string) => Promise<void> } } }).useNuxtApp().$router.push("/login"));
+		await expect(page.getByRole("heading", { name: "Login" })).toBeVisible();
+		await expect(page.getByRole("link", { name: "Don't have an account? Sign Up" })).toBeHidden();
+
+		await page.evaluate(() => (window as unknown as { useNuxtApp: () => { $router: { push: (path: string) => Promise<void> } } }).useNuxtApp().$router.push("/signup"));
+		await expect(page.getByText(/not accepting signups/i)).toBeVisible();
+		await expect(page.getByRole("button", { name: "Sign Up" })).toBeHidden();
+		await expect(page.getByRole("link", { name: "Already have an account? Sign In" })).toBeVisible();
+	});
+
 	test("ACC-12: password reset confirms success with no Unauthorized toasts, and signed-out client navigation to protected pages redirects cleanly", async ({ page, nav }) => {
 		await page.route("**/api/email/completeResetPassword", (route) =>
 			route.fulfill({ json: { Success: true, Message: "Password reset successfully", ResponseObject: null } }),

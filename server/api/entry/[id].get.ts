@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Entries",
 		],
 		summary: "Get a single entry by ID",
-		description: "Returns `null` when the entry does not exist or is not yours.",
+		description: "Returns HTTP 204 No Content when the entry does not exist, is not yours, or the ID is invalid.",
 		parameters: [
 			{
 				name: "id",
@@ -27,53 +27,45 @@ defineRouteMeta({
 				content: {
 					"application/json": {
 						schema: {
-							type: [
-							"object",
-							"null",
-						],
-						oneOf: [
-								{
-									type: "object",
-									properties: {
-										Id: {
-											type: "integer",
-										},
-										StartTime: {
-											type: "integer",
-											description: "Unix timestamp (seconds)",
-										},
-										EndTime: {
-											type: "integer",
-											description: "Unix timestamp (seconds)",
-										},
-										Description: {
-											type: [
-												"string",
-												"null",
-											],
-										},
-										TimeBucketId: {
-											type: [
-												"integer",
-												"null",
-											],
-										},
-										TagIds: {
-											type: "array",
-											items: {
-												type: "integer",
-											},
-											description: "Tag IDs",
-										},
+							type: "object",
+							properties: {
+								Id: {
+									type: "integer",
+								},
+								StartTime: {
+									type: "integer",
+									description: "Unix timestamp (seconds)",
+								},
+								EndTime: {
+									type: "integer",
+									description: "Unix timestamp (seconds)",
+								},
+								Description: {
+									type: [
+										"string",
+										"null",
+									],
+								},
+								TimeBucketId: {
+									type: [
+										"integer",
+										"null",
+									],
+								},
+								TagIds: {
+									type: "array",
+									items: {
+										type: "integer",
 									},
+									description: "Tag IDs",
 								},
-								{
-									type: "null",
-								},
-							],
+							},
 						},
 					},
 				},
+			},
+			204: {
+				description: "No Content — the entry does not exist, is not yours, or the ID is invalid.",
 			},
 		},
 	},

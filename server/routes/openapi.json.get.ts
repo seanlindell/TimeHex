@@ -4,11 +4,14 @@
 // serves the public subset of it, in production too.
 import { handlersMeta } from "#nitro-internal-virtual/server-handlers-meta";
 import type { OpenApiDocument } from "~~/shared/types/openApi";
+import { getAppBaseUrl } from "~~/server/utils/appBaseUrl";
+import { openApiServerUrl } from "~~/shared/utils/appUrl";
 
-/** The handler list is fixed at build time, so the document is built once. */
+/** The handler list is fixed at build time, so the base document is built once. */
 let spec: OpenApiDocument | undefined;
 
-export default defineEventHandler((): OpenApiDocument => {
+export default defineEventHandler((event): OpenApiDocument => {
 	spec ??= buildPublicApiSpec(handlersMeta);
-	return spec;
+	const serverUrl = openApiServerUrl(getAppBaseUrl(event));
+	return serverUrl == null ? spec : { ...spec, servers: [{ url: serverUrl }] };
 });

@@ -6,7 +6,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import errorHandler from "../../server/error-handler.mjs";
 
 const nuxtRenderer = vi.hoisted(() => vi.fn());
+const useRuntimeConfig = vi.hoisted(() => vi.fn(() => ({ app: { baseURL: "/" } })));
 vi.mock("#timehex-nuxt-error-handler", () => ({ default: nuxtRenderer }));
+vi.mock("nitropack/runtime", () => ({ useRuntimeConfig }));
 
 function makeEvent() {
 	const req = new IncomingMessage(new Socket());
@@ -18,6 +20,8 @@ function makeEvent() {
 afterEach(() => {
 	vi.restoreAllMocks();
 	nuxtRenderer.mockReset();
+	useRuntimeConfig.mockReset();
+	useRuntimeConfig.mockReturnValue({ app: { baseURL: "/" } });
 });
 
 it("uses the quiet Nitro renderer when Nuxt delegates an API error response", async () => {
@@ -80,4 +84,59 @@ it("correlates an unhandled error with its response and logs only the registered
 		code: 500,
 		requestId,
 	}]]);
+});
+
+it("redirects 404s outside the runtime baseURL to the runtime prefix, not a stale build-time prefix (PLAT-10)", async () => {
+	useRuntimeConfig.mockReturnValue({ app: { baseURL: "/runtime-canary/" } });
+	const { event, res } = makeEvent();
+	event.node.req.url = "/openapi.json?v=1";
+	event.node.req.headers.host = "localhost:3000";
+	const error = createError({ statusCode: 404, statusMessage: "Not Found" });
+	// Simulate Nitro's build-time defaultHandler baked with `/build-canary/`.
+	const defaultHandler = vi.fn().mockReturnValue({
+		status: 302,
+		statusText: "Found",
+		headers: { location: "/build-canary/openapi.json?v=1" },
+		body: "Redirecting...",
+	});
+
+	await errorHandler(error, event, { defaultHandler });
+
+	expect(res.statusCode).toBe(302);
+	expect(res.getHeader("location")).toBe("/runtime-canary/openapi.json?v=1");
+});
+
+it("redirects a bare runtime prefix to its trailing-slash path instead of duplicating it (PLAT-10)", async () => {
+	useRuntimeConfig.mockReturnValue({ app: { baseURL: "/runtime-canary/" } });
+	const { event, res } = makeEvent();
+	event.node.req.url = "/runtime-canary";
+	event.node.req.headers.host = "localhost:3000";
+	const error = createError({ statusCode: 404, statusMessage: "Not Found" });
+	const defaultHandler = vi.fn();
+
+	await errorHandler(error, event, { defaultHandler });
+
+	expect(res.statusCode).toBe(302);
+	expect(res.getHeader("location")).toBe("/runtime-canary/");
+});
+
+it("suppresses a stale build-time 302 when a 404 already falls under the runtime baseURL (PLAT-10)", async () => {
+	useRuntimeConfig.mockReturnValue({ app: { baseURL: "/runtime-canary/" } });
+	const { event, res, send } = makeEvent();
+	event.node.req.url = "/runtime-canary/missing";
+	event.node.req.headers.host = "localhost:3000";
+	const error = createError({ statusCode: 404, statusMessage: "Not Found" });
+	// Nitro baked with `/build-canary/` would try to redirect `/runtime-canary/missing` to `/build-canary/...`.
+	const defaultHandler = vi.fn().mockReturnValue({
+		status: 302,
+		statusText: "Found",
+		headers: { location: "/build-canary/runtime-canary/missing" },
+		body: "Redirecting...",
+	});
+
+	await errorHandler(error, event, { defaultHandler });
+
+	expect(res.statusCode).toBe(404);
+	expect(res.getHeader("location")).toBeUndefined();
+	expect(send).toHaveBeenCalledWith(expect.stringContaining('"statusCode": 404'));
 });

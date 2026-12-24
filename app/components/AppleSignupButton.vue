@@ -12,6 +12,7 @@
 </template>
 
 <script setup lang="ts">
+import { withAppBaseUrl } from "~~/shared/utils/appUrl";
 
 const props = defineProps<{
     buttonText: string,
@@ -22,8 +23,12 @@ const props = defineProps<{
     linkUrl?: string | null
 }>();
 
+const baseUrl = useRuntimeConfig().app.baseURL;
 const signupUrl = useSignupTimezoneUrl("/api/auth/applestart");
-const destination = computed(() => props.linkUrl === undefined ? signupUrl.value : props.linkUrl);
+const destination = computed(() => {
+    const raw = props.linkUrl === undefined ? signupUrl.value : props.linkUrl;
+    return raw ? withAppBaseUrl(raw, baseUrl) : null;
+});
 
 const emit = defineEmits<{ click: [] }>();
 

@@ -132,7 +132,7 @@ export class EntryService implements IEntryService {
             Id: entry.id,
             StartTime: entry.start_time,
             EndTime: entry.end_time,
-            Description: entry.description ?? undefined,
+            Description: entry.description,
             TimeBucketId: entry.time_bucket_id,
             TagIds: entryTags.map((tag) => tag.tag_id)
         }
