@@ -85,8 +85,12 @@ async function exchange(request: ConnectRequest, code: string): Promise<void> {
 		clientName: request.clientName,
 		connectedAt: Date.now(),
 	});
-	if (previous != null) await revokeQuietly(previous.server, previous.apiKey, previous.keyId);
-	await Promise.all([syncTriggers(), refreshCache({ flow: true, whatNext: true, catalog: true, force: true })]);
+	// Not awaited: the sign-in is done once the key is stored, and the pages
+	// pick these up from storage as they land.
+	void (async () => {
+		if (previous != null) await revokeQuietly(previous.server, previous.apiKey, previous.keyId);
+		await Promise.all([syncTriggers(), refreshCache({ flow: true, whatNext: true, catalog: true, force: true })]);
+	})();
 }
 
 /**
@@ -143,7 +147,7 @@ export async function connectWithApiKey(serverInput: string, keyInput: string): 
 	await forgetAccount();
 	// The id isn't known for a pasted key, so signing out leaves it in place.
 	await accountItem.setValue({ server, apiKey, keyId: null, clientName: "API key", connectedAt: Date.now() });
-	await Promise.all([syncTriggers(), refreshCache({ flow: true, whatNext: true, catalog: true, force: true })]);
+	void Promise.all([syncTriggers(), refreshCache({ flow: true, whatNext: true, catalog: true, force: true })]);
 }
 
 async function revokeQuietly(server: string, apiKey: string, keyId: number | null): Promise<void> {

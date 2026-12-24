@@ -53,6 +53,44 @@ jobs:
       - name: Test
         run: pnpm test
 
+  # The browser extension is its own package (extension/, its own lockfile).
+  # The root `pnpm lint` already covers its sources; this job typechecks,
+  # tests and builds it for every browser it ships to.
+  extension:
+    name: Browser extension
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: extension/pnpm-lock.yaml
+
+      # `postinstall` runs `wxt prepare`, which generates the .wxt types that
+      # `typecheck` depends on.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      # Chrome (and every Chromium browser), Firefox and Safari.
+      - name: Build
+        run: pnpm build
+
   integration:
     name: Integration tests (PostgreSQL)
     runs-on: ubuntu-latest
@@ -136,6 +174,14 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # e2e/extension.spec.ts loads the Chrome build of the extension into
+      # Chromium and signs it in against the app; in CI it fails rather than
+      # skips when this build is missing.
+      - name: Build the browser extension
+        run: |
+          pnpm --dir extension install --frozen-lockfile
+          pnpm --dir extension build:chrome
 
       # The browser download is ~100MB; keep it between runs of the same
       # Playwright version. `install` skips a browser that is already there.
