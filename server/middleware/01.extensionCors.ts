@@ -1,3 +1,4 @@
+import { appendResponseHeader, defineEventHandler, getRequestHeader, setResponseHeader, setResponseStatus } from "h3";
 import { isApiPath, isBrowserExtensionOrigin, normalizeRequestPath } from "../utils/requestSecurity";
 
 /**

@@ -296,7 +296,7 @@ function normalizeCondition(value: unknown, depth: number, budget: ConditionBudg
 
 	switch (type) {
 		case "group": {
-			if (depth >= MAX_CONDITION_DEPTH) fail(`Groups can be nested at most ${MAX_CONDITION_DEPTH} deep.`);
+			if (depth > MAX_CONDITION_DEPTH) fail(`Groups can be nested at most ${MAX_CONDITION_DEPTH} deep.`);
 			const match = readEnum(condition.match, GROUP_MATCHES, "A group's match");
 			const children = condition.conditions ?? [];
 			if (!Array.isArray(children)) fail("A group's conditions must be a list.");

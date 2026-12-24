@@ -27,6 +27,10 @@
 										Open the extension's settings, choose <strong>Enter a code</strong>, and paste this code within
 										five minutes. It only works in the browser that asked for it.
 									</p>
+									<p class="font-semibold">
+										Never give this code to anyone, including someone who says they are from TimeHex: it signs
+										their extension in to your account.
+									</p>
 									<UFormField label="Sign-in code">
 										<UInput :model-value="code" readonly class="w-full font-mono" @focus="selectAll" />
 									</UFormField>
@@ -49,7 +53,10 @@
 // extension reads from the tab's address and the server never sees. Without
 // the PKCE verifier the extension holds, the code is worth nothing, so the
 // page can show it for pasting when the automatic hand-over did not happen
-// (a browser that does not report the address to extensions).
+// (a browser that does not report the address to extensions). The verifier
+// belongs to whoever opened /connect, though: someone who sent the person a
+// link of their own holds it, which is why the page warns against handing
+// the code over.
 definePageMeta({
 	layout: "auth",
 });
