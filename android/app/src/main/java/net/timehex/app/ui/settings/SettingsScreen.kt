@@ -71,6 +71,9 @@ private sealed interface AccountStatus {
 /** The management screens, the timezone, the server and the account. */
 class SettingsScreen(private val model: SignedInModel) : Screen() {
     private var accountStatus by mutableStateOf<AccountStatus>(AccountStatus.Loading)
+
+    /** The verification revision already reflected here; it outlives a sign-out. */
+    private var seenVerificationRevision = model.session.emailVerificationRevision
     private var timezoneFailed by mutableStateOf(false)
     private var isSigningOut by mutableStateOf(false)
 
@@ -94,7 +97,10 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
         val timeZones = model.timeZones
         LaunchedEffect(Unit) { if (accountStatus !is AccountStatus.Loaded) loadAccountStatus() }
         LaunchedEffect(session.emailVerificationRevision) {
-            if (session.emailVerificationRevision == 0 || model.isVerificationScreenVisible) return@LaunchedEffect
+            // Also runs each time Settings comes back on screen, so only a revision not yet applied counts.
+            val revision = session.emailVerificationRevision
+            if (revision == seenVerificationRevision || model.isVerificationScreenVisible) return@LaunchedEffect
+            seenVerificationRevision = revision
             when (val status = accountStatus) {
                 is AccountStatus.Loaded -> accountStatus = status.copy(isVerified = true)
                 else -> loadAccountStatus()
