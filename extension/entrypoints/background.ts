@@ -180,7 +180,6 @@ export default defineBackground(() => {
 		// creating one that exists only resets its schedule.
 		if ((await browser.alarms.get(REFRESH_ALARM)) == null) await browser.alarms.create(REFRESH_ALARM, { periodInMinutes: 1 });
 		if ((await browser.alarms.get(SYNC_ALARM)) == null) await browser.alarms.create(SYNC_ALARM, { periodInMinutes: 15 });
-		await writeTracker(await readTracker());
 		await updateBadge(await cacheItem.getValue(), await getSettings());
 		// A Manifest V3 background starts many times a day; sync on start
 		// only when the copy is old, and leave the rest to the alarm.
