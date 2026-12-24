@@ -215,11 +215,17 @@ export class UserRepository implements IUserRepository {
         }
     }
 
-    async updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean> {
+    async unlinkGoogleIdIfOtherMethodExists(userId: number): Promise<boolean> {
         const updated = await getDb()
             .update(users)
-            .set({ google_id: googleId })
-            .where(eq(users.id, userId))
+            .set({ google_id: null })
+            .where(
+                and(
+                    eq(users.id, userId),
+                    isNotNull(users.google_id),
+                    or(isNotNull(users.password), isNotNull(users.apple_id)),
+                ),
+            )
             .returning({ id: users.id });
 
         return updated.length > 0;
@@ -246,11 +252,17 @@ export class UserRepository implements IUserRepository {
         }
     }
 
-    async updateUserAppleId(userId: number, appleId: string | null): Promise<boolean> {
+    async unlinkAppleIdIfOtherMethodExists(userId: number): Promise<boolean> {
         const updated = await getDb()
             .update(users)
-            .set({ apple_id: appleId })
-            .where(eq(users.id, userId))
+            .set({ apple_id: null })
+            .where(
+                and(
+                    eq(users.id, userId),
+                    isNotNull(users.apple_id),
+                    or(isNotNull(users.password), isNotNull(users.google_id)),
+                ),
+            )
             .returning({ id: users.id });
 
         return updated.length > 0;

@@ -1,4 +1,4 @@
-import { eq, and, or, gt, lte, isNull, inArray } from "drizzle-orm";
+import { exists, eq, and, or, gt, lte, isNull, inArray } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { timeGoals, timeGoalBuckets, timeGoalRanges, timeGoalPeriods, timeBuckets } from "~~/shared/db/schema";
 import type { IGoalRepository, GoalWithBucket, GoalRangeInput } from "./interfaces/IGoalRepository";
@@ -28,18 +28,17 @@ export class GoalRepository implements IGoalRepository {
     }
 
     async getGoalsWithActivePeriod(userId: number): Promise<Goal[]> {
-        const rows = await getDb()
+        return await getDb()
             .select()
             .from(timeGoals)
-            .where(
-                and(
-                    eq(timeGoals.user_id, userId),
+            .where(and(
+                eq(timeGoals.user_id, userId),
+                exists(getDb().select({ id: timeGoalPeriods.id }).from(timeGoalPeriods).where(and(
+                    eq(timeGoalPeriods.time_goal_id, timeGoals.id),
+                    eq(timeGoalPeriods.user_id, userId),
                     isNull(timeGoalPeriods.end_time),
-                ),
-            )
-            .leftJoin(timeGoalPeriods, eq(timeGoals.id, timeGoalPeriods.time_goal_id));
-
-        return rows.map((row) => row.time_goals);
+                ))),
+            ));
     }
 
     async getGoalWithBucketsById(goalId: number, userId: number): Promise<GoalWithBucket[]> {

@@ -253,6 +253,13 @@
       "when": 1797649682519,
       "tag": "0038_scale_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797755064079,
+      "tag": "0039_email_verification_token_used_at",
+      "breakpoints": true
     }
   ]
 }

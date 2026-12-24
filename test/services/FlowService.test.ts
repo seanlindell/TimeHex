@@ -793,6 +793,7 @@ describe("FlowService", () => {
 		});
 
 		it("returns false when the tag id does not resolve to a tag", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow());
 			vi.mocked(tagRepository.getTagById).mockResolvedValue(null);
 
 			expect(await service.addTagToCurrentFlow(7, { tagId: 9 })).toBe(false);
@@ -801,6 +802,7 @@ describe("FlowService", () => {
 		});
 
 		it("returns false when the code does not resolve to a tag", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow());
 			vi.mocked(tagRepository.getTagByCode).mockResolvedValue(null);
 
 			expect(await service.addTagToCurrentFlow(7, { code: "ZZZ" })).toBe(false);

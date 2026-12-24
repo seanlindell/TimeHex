@@ -65,7 +65,7 @@
 						</div>
 	
 					</UFormField>
-					<UFormField label="Include Deleted Buckets" size="xl">
+					<UFormField v-if="deletedBuckets.length > 0" label="Include Deleted Buckets" size="xl">
 						<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
 					</UFormField>
 				</div>
@@ -126,6 +126,8 @@ const allBuckets = computed(() => {
 });
 
 const activeBuckets = ref<Bucket[]>([]);
+// Only the deleted buckets this goal already links to: the server refuses to
+// add any other, so they are not offered.
 const deletedBuckets = ref<Bucket[]>([]);
 
 const goalType = ref("default");
@@ -324,7 +326,6 @@ onMounted(async () => {
 
 async function loadForm(): Promise<"ready" | "missing"> {
 	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
-	deletedBuckets.value = await $fetch<Bucket[]>("/api/bucket/alldeleted");
 
 	if (!route.params.id) {
 		goalType.value = "alldays";
@@ -356,6 +357,8 @@ async function loadForm(): Promise<"ready" | "missing"> {
 	formState.weight = currentGoal.Weight;
 	formState.favorite = currentGoal.Favorite;
 	formState.buckets = currentGoal.Buckets;
+	deletedBuckets.value = (await $fetch<Bucket[]>("/api/bucket/alldeleted"))
+		.filter((bucket) => currentGoal.Buckets.includes(bucket.Id));
 
 	formState.timeGoalRanges = await $fetch<GoalRange[]>(`/api/goal/ranges/${route.params.id}`);
 	if (formState.timeGoalRanges.length > 0) {
@@ -379,14 +382,7 @@ async function loadForm(): Promise<"ready" | "missing"> {
 		});
 	}
 
-	let includesDeletedBucket = false;
-	formState.buckets.forEach(bucket => {
-		if (deletedBuckets.value.find((deletedBucket) => deletedBucket.Id === bucket)) {
-			includesDeletedBucket = true;
-		}
-	});
-
-	if (includesDeletedBucket) {
+	if (deletedBuckets.value.length > 0) {
 		includeDeletedBuckets.value = true;
 	}
 	return "ready";

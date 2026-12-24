@@ -32,6 +32,9 @@ defineRouteMeta({
 								EntryCount: {
 									type: "integer",
 								},
+								HasRunningTimer: {
+									type: "boolean",
+								},
 							},
 						},
 					},

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { resolve } from "../helpers/container";
 import { openSeparateConnection, query, waitForBlockedStatement } from "../helpers/database";
-import { createBucket, createEntry, createFlow, createTag, createUser } from "../helpers/factories";
+import { createBucket, createEntry, createFlow, createGoal, createTag, createUser } from "../helpers/factories";
 
 function deferred() {
 	let release!: () => void;
@@ -31,16 +31,22 @@ function holdCacheLockOnce() {
  * Pauses the first call of a repository method until `release`, after the
  * write that made it has taken whatever locks it took before that call.
  */
-function pauseOnce<R extends "tagRepository">(repository: R, method: "getFlowTagsByFlowId" | "deleteFlowTagsByFlowId") {
-	const repo = resolve(repository);
-	const original = (repo[method] as (flowId: number) => Promise<unknown>).bind(repo);
+function pauseTagWrite(method: "getFlowTagsByFlowId" | "deleteFlowTagsByFlowId" | "deleteTagById") {
+	const repo = resolve("tagRepository");
 	const reached = deferred();
 	const proceed = deferred();
-	vi.spyOn(repo, method).mockImplementationOnce((async (flowId: number) => {
-		reached.release();
-		await proceed.promise;
-		return await original(flowId);
-	}) as never);
+	function paused<T>(original: (id: number) => Promise<T>) {
+		return async (id: number) => {
+			reached.release();
+			await proceed.promise;
+			return await original(id);
+		};
+	}
+	// Keep the read's array return type separate from the deletes' booleans.
+	const implementation = method === "getFlowTagsByFlowId"
+		? paused(repo.getFlowTagsByFlowId.bind(repo))
+		: paused(repo[method].bind(repo));
+	vi.spyOn(repo, method).mockImplementationOnce(implementation);
 	return { reached: reached.promise, release: proceed.release };
 }
 
@@ -138,6 +144,32 @@ describe("write path races", () => {
 		expect((await resolve("flowService").getCurrentFlow(user.id)).TimeBucketId).toBe(live);
 	});
 
+	// #318: the goal form was open while another device archived the bucket.
+	for (const edit of [false, true]) {
+		it(`${edit ? "a goal edit adding" : "a goal created on"} a bucket queues behind its archive and is refused`, async () => {
+			const user = await createUser();
+			const kept = await createBucket(user.id);
+			const archived = await createBucket(user.id);
+			const goalId = edit ? await createGoal(user.id, { bucketIds: [kept] }) : null;
+			const input = {
+				name: "Focus", code: "FOC", color: "#4f46e5", weight: 1, favorite: false,
+				buckets: [kept, archived],
+				goalRanges: [{ Minimum: 3600, Maximum: null, TimeType: "all_days" }],
+			};
+			const goalService = resolve("goalService");
+
+			const [deleted, saved] = await queueBehind<unknown>(
+				() => resolve("bucketService").deleteBucket(archived, user.id),
+				() => goalId == null ? goalService.createGoal(user.id, input) : goalService.updateGoal(user.id, goalId, input),
+			);
+
+			expect(deleted).toBe(true);
+			expect(saved).toEqual({ success: false, error: expect.stringContaining("was deleted") });
+			expect(await query(sql`SELECT * FROM time_goal_buckets WHERE time_bucket_id = ${archived}`)).toHaveLength(0);
+			expect((await goalService.getActiveGoals(user.id)).map((goal) => goal.Id)).toEqual(goalId == null ? [] : [goalId]);
+		});
+	}
+
 	it("a stop and a switch bank the running stretch once", async () => {
 		const user = await createUser();
 		const bucket = await createBucket(user.id);
@@ -165,7 +197,7 @@ describe("write path races", () => {
 
 		// Pause the first addition after it has found the running flow, and
 		// check that the second waits for it rather than reading alongside.
-		const resume = pauseOnce("tagRepository", "getFlowTagsByFlowId");
+		const resume = pauseTagWrite("getFlowTagsByFlowId");
 		const first = resolve("flowService").addTagToCurrentFlow(user.id, { tagId: tag });
 		let second: Promise<boolean> | undefined;
 		try {
@@ -183,6 +215,31 @@ describe("write path races", () => {
 		expect(await query(sql`SELECT * FROM entry_tags WHERE tag_id = ${tag}`)).toHaveLength(1);
 	});
 
+	for (const deleteFirst of [true, false]) {
+		it(`tag deletion and timer tagging serialize (deletion ${deleteFirst ? "first" : "second"})`, async () => {
+			const user = await createUser();
+			const bucket = await createBucket(user.id);
+			const tag = await createTag(user.id);
+			await createFlow(user.id, { bucketId: bucket, startTime: Math.floor(Date.now() / 1000) - 60 });
+			const add = () => resolve("flowService").addTagToCurrentFlow(user.id, { tagId: tag });
+			const remove = () => resolve("tagService").deleteTag(tag, user.id);
+			const resume = pauseTagWrite(deleteFirst ? "deleteTagById" : "getFlowTagsByFlowId");
+			const first = deleteFirst ? remove() : add();
+			let second: Promise<boolean> | undefined;
+			try {
+				await resume.reached;
+				second = deleteFirst ? add() : remove();
+				await waitForBlockedStatement("time_flows");
+			} finally {
+				resume.release();
+				await Promise.allSettled([first, second]);
+			}
+			expect(await Promise.all([first, second])).toEqual([true, !deleteFirst]);
+			expect(await resolve("tagRepository").getTagById(tag, user.id)).toBeNull();
+			expect(await query(sql`SELECT * FROM flow_tags WHERE tag_id = ${tag}`)).toHaveLength(0);
+		});
+	}
+
 	// Clearing a timer's tags locks the timer, then deletes its tag rows. A
 	// delete that took them the other way round would deadlock with it.
 	for (const [name, remove] of [
@@ -196,7 +253,7 @@ describe("write path races", () => {
 			const flow = await createFlow(user.id, { bucketId: bucket, startTime: Math.floor(Date.now() / 1000) - 3600 });
 			await resolve("tagRepository").createFlowTags(flow, [tag]);
 
-			const resume = pauseOnce("tagRepository", "deleteFlowTagsByFlowId");
+			const resume = pauseTagWrite("deleteFlowTagsByFlowId");
 			const clearing = resolve("flowService").clearCurrentFlowTags(user.id);
 			let removing: Promise<boolean> | undefined;
 			try {
@@ -220,7 +277,7 @@ describe("write path races", () => {
 		const tag = await createTag(user.id);
 		await createFlow(user.id, { bucketId: bucket, startTime: Math.floor(Date.now() / 1000) - 3600 });
 
-		const resume = pauseOnce("tagRepository", "getFlowTagsByFlowId");
+		const resume = pauseTagWrite("getFlowTagsByFlowId");
 		const adding = resolve("flowService").addTagToCurrentFlow(user.id, { tagId: tag });
 		let removing: Promise<boolean> | undefined;
 		try {
@@ -262,7 +319,7 @@ describe("write path races", () => {
 		await createFlow(user.id, { bucketId: bucket, startTime: Math.floor(Date.now() / 1000) - 3600 });
 
 		// Pause the tag addition after it has found the running flow.
-		const resume = pauseOnce("tagRepository", "getFlowTagsByFlowId");
+		const resume = pauseTagWrite("getFlowTagsByFlowId");
 		const adding = resolve("flowService").addTagToCurrentFlow(user.id, { tagId: tag });
 		let stopping: Promise<boolean> | undefined;
 		try {

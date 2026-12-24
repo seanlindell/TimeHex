@@ -9,7 +9,7 @@ defineRouteMeta({
 			"Flow",
 		],
 		summary: "Add a tag to the current flow",
-		description: "Identify the tag by `tagId` or `code`. Fails if no flow is running or the tag isn't found; a no-op if the tag is already on the flow.",
+		description: "Identify the tag by `tagId` or a unique `code`. If several tags share a code, use `tagId`. Fails if no flow is running or the tag isn't found; a no-op if the tag is already on the flow.",
 		requestBody: {
 			required: true,
 			content: {
