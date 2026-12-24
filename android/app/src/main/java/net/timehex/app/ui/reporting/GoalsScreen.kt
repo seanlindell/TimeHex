@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.timehex.app.model.GoalProgress
 import net.timehex.app.ui.SignedInModel
@@ -70,6 +71,26 @@ class GoalsScreen(private val model: SignedInModel) : Screen() {
         }
         val reconnects = model.network.reconnectCount
         LaunchedEffect(reconnects) { if (reconnects > 0) store.load() }
+        // Reload at each account midnight and on a zone change while shown, as Track does,
+        // so the progress and "today's override" are about the same day.
+        val boundary = model.boundary
+        var shownZone by remember { mutableStateOf(boundary.zone) }
+        LaunchedEffect(boundary.zone) {
+            if (boundary.zone != shownZone) {
+                shownZone = boundary.zone
+                store.load()
+            }
+            var day = boundary.startOfDay(Instant.now())
+            while (true) {
+                val now = Instant.now()
+                delay((boundary.startOfNextDay(now).toEpochMilli() - now.toEpochMilli()).coerceAtLeast(1000))
+                val today = boundary.startOfDay(Instant.now())
+                if (today != day) {
+                    day = today
+                    store.load()
+                }
+            }
+        }
 
         Scaffold(
             topBar = {
