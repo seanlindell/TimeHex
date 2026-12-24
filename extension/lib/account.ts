@@ -1,0 +1,157 @@
+import {
+	describeError,
+	SignedOutError,
+	TimeHexApi,
+	type Bucket,
+	type BucketTotalView,
+	type CurrentFlow,
+	type Tag,
+	type WhatNextView,
+} from "./api";
+import { accountItem, cacheItem, syncedTriggersItem, type Account, type AccountCache } from "./storage";
+
+/** How old each part of the cache may be before it is fetched again. */
+export const FLOW_MAX_AGE_MS = 30_000;
+export const WHAT_NEXT_MAX_AGE_MS = 60_000;
+export const CATALOG_MAX_AGE_MS = 10 * 60_000;
+
+export async function currentAccount(): Promise<Account | null> {
+	return await accountItem.getValue();
+}
+
+export function apiFor(account: Account): TimeHexApi {
+	return new TimeHexApi({ server: account.server, apiKey: account.apiKey });
+}
+
+function emptyCache(server: string): AccountCache {
+	return {
+		server,
+		flow: null,
+		flowAt: 0,
+		whatNext: null,
+		whatNextAt: 0,
+		buckets: [],
+		tags: [],
+		catalogAt: 0,
+		timezone: null,
+		error: null,
+	};
+}
+
+/** The cache for this account's server; a cache left by another server is discarded. */
+export async function readCache(account: Account): Promise<AccountCache> {
+	const cache = await cacheItem.getValue();
+	return cache != null && cache.server === account.server ? cache : emptyCache(account.server);
+}
+
+/**
+ * Forgets the account: the key, the cache and the synced triggers, which
+ * belong to it. This browser's own triggers stay.
+ */
+export async function forgetAccount(): Promise<void> {
+	await accountItem.setValue(null);
+	await cacheItem.setValue(null);
+	await syncedTriggersItem.setValue(null);
+}
+
+export type RefreshParts = { flow?: boolean; whatNext?: boolean; catalog?: boolean; force?: boolean };
+
+/**
+ * Brings the cache up to date: each requested part is fetched when it is
+ * older than its limit (or always, with `force`). A key the server no longer
+ * accepts signs the extension out. Failures are recorded in `error` rather
+ * than thrown, so the popup can keep showing what it last knew.
+ */
+export async function refreshCache(parts: RefreshParts = { flow: true, whatNext: true, catalog: true }): Promise<AccountCache | null> {
+	const account = await currentAccount();
+	if (account == null) return null;
+	const api = apiFor(account);
+	const cache = await readCache(account);
+	const now = Date.now();
+	const stale = (at: number, maxAge: number) => parts.force === true || now - at > maxAge;
+
+	try {
+		const [flow, whatNext, buckets, tags, timezone] = await Promise.all([
+			parts.flow && stale(cache.flowAt, FLOW_MAX_AGE_MS) ? api.getCurrentFlow() : null,
+			parts.whatNext && stale(cache.whatNextAt, WHAT_NEXT_MAX_AGE_MS) ? api.getWhatNext() : null,
+			parts.catalog && stale(cache.catalogAt, CATALOG_MAX_AGE_MS) ? api.getBuckets() : null,
+			parts.catalog && stale(cache.catalogAt, CATALOG_MAX_AGE_MS) ? api.getTags() : null,
+			parts.catalog && stale(cache.catalogAt, CATALOG_MAX_AGE_MS) ? api.getTimezone() : null,
+		]);
+		const fetchedAt = Date.now();
+		if (flow != null) Object.assign(cache, { flow, flowAt: fetchedAt });
+		if (whatNext != null) Object.assign(cache, { whatNext, whatNextAt: fetchedAt });
+		if (buckets != null && tags != null) {
+			Object.assign(cache, {
+				buckets: buckets.filter((bucket) => !bucket.Deleted),
+				tags,
+				timezone: timezone?.TimezoneName ?? null,
+				catalogAt: fetchedAt,
+			});
+		}
+		cache.error = null;
+	} catch (error) {
+		if (error instanceof SignedOutError) {
+			await forgetAccount();
+			return null;
+		}
+		cache.error = describeError(error);
+	}
+
+	// Signed out (or switched server) while the requests ran: keep nothing.
+	const latest = await currentAccount();
+	if (latest == null || latest.server !== account.server || latest.apiKey !== account.apiKey) return null;
+	await cacheItem.setValue(cache);
+	return cache;
+}
+
+/** Records a timer the caller has just read or changed, so the badge and popup follow at once. */
+export async function storeFlow(flow: CurrentFlow): Promise<void> {
+	const account = await currentAccount();
+	if (account == null) return;
+	const cache = await readCache(account);
+	await cacheItem.setValue({ ...cache, flow, flowAt: Date.now(), whatNextAt: 0 });
+}
+
+/** Today's date (`YYYY-MM-DD`) in the account's timezone, or the browser's when it is not known. */
+export function todayIn(timezone: string | null, now = new Date()): string {
+	const format = (zone: string | undefined) => new Intl.DateTimeFormat("en-CA", {
+		timeZone: zone,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+	}).format(now);
+	try {
+		return format(timezone ?? undefined);
+	} catch {
+		return format(undefined);
+	}
+}
+
+/**
+ * Seconds in each bucket today: the logged entries, plus the running timer's
+ * time since the day began (or since it started, if later).
+ */
+export function bucketSecondsToday(
+	totals: readonly BucketTotalView[],
+	flow: CurrentFlow | null,
+	dayStart: number,
+	serverNowSeconds: number,
+): Map<number, number> {
+	const seconds = new Map<number, number>();
+	for (const total of totals) seconds.set(total.TimeBucketId, (seconds.get(total.TimeBucketId) ?? 0) + total.TotalDuration);
+	if (flow?.IsRunning && flow.TimeBucketId != null && flow.StartTime != null) {
+		const running = Math.max(0, serverNowSeconds - Math.max(flow.StartTime, dayStart));
+		seconds.set(flow.TimeBucketId, (seconds.get(flow.TimeBucketId) ?? 0) + running);
+	}
+	return seconds;
+}
+
+/** The server's clock now, from the `ServerTime` of the last timer read; the browser's when unknown. */
+export function serverNowSeconds(cache: AccountCache | null, now = Date.now()): number {
+	const flow = cache?.flow;
+	if (flow?.ServerTime == null || cache == null) return Math.floor(now / 1000);
+	return Math.floor(flow.ServerTime + (now - cache.flowAt) / 1000);
+}
+
+export type { Bucket, Tag, WhatNextView, CurrentFlow };
