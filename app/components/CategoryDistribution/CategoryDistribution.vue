@@ -93,18 +93,18 @@ const formatLegendLabel = (label: string): string | undefined => {
       <!-- Legend -->
       <div
         :class="legendClass"
-        class="text-muted relative flex gap-4 text-sm"
+        class="text-muted relative flex flex-wrap gap-x-4 gap-y-1 text-sm"
       >
         <div
           v-for="(category, index) in categories"
           :key="`legend-${index}`"
-          class="flex cursor-pointer items-center gap-1.5"
+          class="flex min-w-0 cursor-pointer items-center gap-1.5"
         >
           <span
-            class="h-2 w-2 rounded-full"
+            class="h-2 w-2 shrink-0 rounded-full"
             :style="{ backgroundColor: category.color }"
           />
-          <span class="whitespace-nowrap">
+          <span class="min-w-0 wrap-anywhere">
             {{ formatLegendLabel(category.label) }}
           </span>
         </div>
