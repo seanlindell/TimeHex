@@ -74,6 +74,21 @@ describe("triggers kept in the account", () => {
 		expect((await listTriggers()).synced[0]).toMatchObject({ id, scope: "synced", pausedHere: false });
 	});
 
+	it("keeps a save's answer out of the copy of an account signed in meanwhile", async () => {
+		const server = fakeServer();
+		await signIn("key-1");
+		const answer = server.fetchMock.getMockImplementation()!;
+		server.fetchMock.mockImplementationOnce(async (input, init) => {
+			const response = await answer(input, init);
+			await signIn("key-2");
+			return response;
+		});
+
+		await saveTrigger({ name: "Old account's", enabled: true, scope: "synced", definition: definition() }, null);
+
+		expect(await syncedTriggersItem.getValue()).toBeNull();
+	});
+
 	it("edits against the version it loaded, and shows the other version on a conflict", async () => {
 		const server = fakeServer();
 		await signIn();

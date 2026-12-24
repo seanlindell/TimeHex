@@ -90,7 +90,14 @@ async function onServer<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
+/** Whether the browser is still signed in with `account`: an answer for one account must not land in another's copy. */
+async function stillSignedInAs(account: Account): Promise<boolean> {
+	const latest = await currentAccount();
+	return latest?.server === account.server && latest.apiKey === account.apiKey;
+}
+
 async function writeSynced(account: Account, update: (triggers: BrowserTriggerView[]) => BrowserTriggerView[]): Promise<void> {
+	if (!(await stillSignedInAs(account))) return;
 	const current = await syncedFor(account);
 	await syncedTriggersItem.setValue({ server: account.server, triggers: update(current), fetchedAt: Date.now() });
 }
@@ -105,8 +112,7 @@ export async function syncTriggers(): Promise<boolean> {
 	if (account == null) return false;
 	try {
 		const triggers = await apiFor(account).getTriggers();
-		const latest = await currentAccount();
-		if (latest?.server !== account.server || latest.apiKey !== account.apiKey) return false;
+		if (!(await stillSignedInAs(account))) return false;
 		await syncedTriggersItem.setValue({ server: account.server, triggers, fetchedAt: Date.now() });
 		return true;
 	} catch (error) {
