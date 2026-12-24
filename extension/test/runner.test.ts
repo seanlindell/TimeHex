@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { runTriggers } from "../lib/runner";
-import { accountItem, localTriggersItem, runtimeItem } from "../lib/storage";
+import { accountItem, activityItem, localTriggersItem, runtimeItem } from "../lib/storage";
 import type { TriggerDefinition } from "../../shared/triggers/definition";
 import { definition, flow } from "./helpers";
 import { fakeServer } from "./fakeServer";
@@ -143,6 +143,30 @@ describe("runTriggers", () => {
 		await runtimeItem.setValue({ lastFired: {}, snoozes: [], lastStarted: null });
 		await runTriggers([leave]);
 		expect(server.calls.find((call) => call.path === "/api/flow/stop")?.body).toEqual({ expectedStartTime: 1234 });
+	});
+
+	it("logs what fired, what failed and what was held back, newest first", async () => {
+		await keepLocally(
+			{ id: "away", definition: definition({ actions: [{ type: "redirect", url: "https://timehex.net/" }] }) },
+			{
+				id: "goals",
+				definition: definition({
+					conditions: { type: "group", match: "all", conditions: [{ type: "dayCompletion", compare: "under", percent: 100 }] },
+					actions: [{ type: "closeTab" }],
+				}),
+			},
+		);
+		await runTriggers([open("away", 11), open("goals", 12)]);
+
+		await keepLocally({ id: "broken", definition: definition({ actions: [{ type: "redirect", url: "https://timehex.net/" }] }) });
+		vi.mocked(fakeBrowser.tabs.update).mockRejectedValueOnce(new Error("No tab with id 13."));
+		await runTriggers([open("broken", 13)]);
+
+		expect((await activityItem.getValue()).map(({ trigger, host, outcome, detail }) => ({ trigger, host, outcome, detail }))).toEqual([
+			{ trigger: "broken", host: "www.youtube.com", outcome: "failed", detail: expect.stringContaining("No tab with id 13.") },
+			{ trigger: "away", host: "www.youtube.com", outcome: "fired", detail: null },
+			{ trigger: "goals", host: "www.youtube.com", outcome: "unknown", detail: "Not signed in to TimeHex." },
+		]);
 	});
 
 	it("stops two triggers bouncing a tab between them", async () => {

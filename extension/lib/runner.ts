@@ -1,5 +1,5 @@
 import { browser } from "wxt/browser";
-import { describeError, SignedOutError, type CurrentFlow, type TimeHexApi } from "./api";
+import { describeError, describeErrorInDetail, SignedOutError, type CurrentFlow, type TimeHexApi } from "./api";
 import {
 	apiFor,
 	bucketSecondsToday,
@@ -12,9 +12,9 @@ import {
 	todayIn,
 } from "./account";
 import { conditionNeeds, evaluateCondition, mergeNeeds, type ConditionContext } from "./engine/conditions";
-import { candidatesFor, planActions, runnableTriggers, type PlannedAction, type RunnableTrigger } from "./engine/plan";
+import { candidatesFor, hostOf, planActions, runnableTriggers, type PlannedAction, type RunnableTrigger } from "./engine/plan";
 import type { TrackerEvent } from "./engine/tracker";
-import { getSettings, localTriggersItem, pausedHereItem, runtimeItem, type RuntimeState } from "./storage";
+import { getSettings, localTriggersItem, pausedHereItem, recordActivity, runtimeItem, type ActivityEntry, type RuntimeState } from "./storage";
 import { syncedFor } from "./triggers";
 import { flagOnBadge } from "./badge";
 import { TIMER_ACTIONS } from "../../shared/triggers/definition";
@@ -25,17 +25,22 @@ export async function loadRunnableTriggers(): Promise<RunnableTrigger[]> {
 	return runnableTriggers(await syncedFor(account), await localTriggersItem.getValue(), await pausedHereItem.getValue());
 }
 
-/** Builds what conditions are judged against, asking the server only for what they need. */
-async function conditionContext(triggers: readonly RunnableTrigger[], forTimer: boolean): Promise<ConditionContext> {
+/**
+ * Builds what conditions are judged against, asking the server only for what
+ * they need. `problem` says why the account's side is unknown, when it is.
+ */
+async function conditionContext(triggers: readonly RunnableTrigger[], forTimer: boolean): Promise<{ context: ConditionContext; problem: string | null }> {
 	const needs = mergeNeeds(triggers.map((trigger) => conditionNeeds(trigger.definition.conditions)));
 	const account = await currentAccount();
 	const now = new Date();
 	const unknown: ConditionContext = { now, serverNowSeconds: Math.floor(now.getTime() / 1000), flow: undefined, whatNext: undefined, bucketSeconds: () => undefined };
-	if (account == null || (!needs.flow && !needs.whatNext && !needs.bucketTotals && !forTimer)) return unknown;
+	if (!needs.flow && !needs.whatNext && !needs.bucketTotals && !forTimer) return { context: unknown, problem: null };
+	if (account == null) return { context: unknown, problem: "Not signed in to TimeHex." };
 
 	const cache = await refreshCache({ flow: needs.flow || forTimer, whatNext: needs.whatNext, catalog: needs.bucketTotals });
 	// A refresh that failed leaves the old values in place; trust them only when it worked.
-	if (cache == null || cache.error != null) return unknown;
+	if (cache == null) return { context: unknown, problem: "Not signed in to TimeHex." };
+	if (cache.error != null) return { context: unknown, problem: cache.error };
 
 	const serverNow = serverNowSeconds(cache);
 	let bucketSeconds: ConditionContext["bucketSeconds"] = () => undefined;
@@ -52,11 +57,14 @@ async function conditionContext(triggers: readonly RunnableTrigger[], forTimer: 
 	}
 
 	return {
-		now,
-		serverNowSeconds: serverNow,
-		flow: cache.flow ?? undefined,
-		whatNext: cache.whatNext ?? undefined,
-		bucketSeconds,
+		context: {
+			now,
+			serverNowSeconds: serverNow,
+			flow: cache.flow ?? undefined,
+			whatNext: cache.whatNext ?? undefined,
+			bucketSeconds,
+		},
+		problem: null,
 	};
 }
 
@@ -89,9 +97,22 @@ export async function runTriggers(events: readonly TrackerEvent[]): Promise<RunR
 	if (candidates.length === 0) return report;
 
 	const hasTimerAction = candidates.some(({ trigger }) => trigger.definition.actions.some((action) => TIMER_ACTIONS.includes(action.type)));
-	const context = await conditionContext(candidates.map(({ trigger }) => trigger), hasTimerAction);
-	const firing = candidates.filter(({ trigger }) => evaluateCondition(trigger.definition.conditions, context) === true);
-	if (firing.length === 0) return report;
+	const { context, problem } = await conditionContext(candidates.map(({ trigger }) => trigger), hasTimerAction);
+	const judged = candidates.map((candidate) => ({ candidate, verdict: evaluateCondition(candidate.trigger.definition.conditions, context) }));
+	const firing = judged.filter(({ verdict }) => verdict === true).map(({ candidate }) => candidate);
+	const activity: ActivityEntry[] = judged
+		.filter(({ verdict }) => verdict !== true)
+		.map(({ candidate, verdict }) => ({
+			at: Date.now(),
+			trigger: candidate.trigger.name,
+			host: hostOf(candidate.event.url) || null,
+			outcome: verdict === false ? "notMet" : "unknown",
+			detail: verdict === false ? null : problem,
+		}));
+	if (firing.length === 0) {
+		await recordActivity(activity);
+		return report;
+	}
 
 	const now = Date.now();
 	const latest = await runtimeItem.getValue();
@@ -101,6 +122,7 @@ export async function runTriggers(events: readonly TrackerEvent[]): Promise<RunR
 
 	const plan = planActions(firing);
 	report.fired = [...new Set(firing.map(({ trigger }) => trigger.name))];
+	const failures = new Map<string, string>();
 	for (const step of plan) {
 		try {
 			const done = await perform(step);
@@ -108,8 +130,14 @@ export async function runTriggers(events: readonly TrackerEvent[]): Promise<RunR
 		} catch (error) {
 			if (error instanceof SignedOutError) await forgetAccount();
 			report.errors.push(`${step.trigger.name}: ${describeError(error)}`);
+			if (!failures.has(step.trigger.id)) failures.set(step.trigger.id, describeErrorInDetail(error));
 		}
 	}
+	for (const { trigger, event } of firing) {
+		const failure = failures.get(trigger.id);
+		activity.push({ at: Date.now(), trigger: trigger.name, host: hostOf(event.url) || null, outcome: failure == null ? "fired" : "failed", detail: failure ?? null });
+	}
+	await recordActivity(activity);
 	if (report.errors.length > 0) await notify("A trigger couldn't finish", report.errors[0]!);
 	return report;
 }

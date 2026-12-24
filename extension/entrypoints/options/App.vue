@@ -78,6 +78,8 @@
 						@remove="remove"
 					/>
 
+					<ActivityList />
+
 					<section class="card flex flex-col gap-3" aria-labelledby="transfer-heading">
 						<h3 id="transfer-heading" class="font-semibold">Import and export</h3>
 						<div class="flex flex-wrap gap-2">
@@ -128,6 +130,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { Download, Plus, Upload } from "@lucide/vue";
 import AccountPanel from "../../components/AccountPanel.vue";
+import ActivityList from "../../components/ActivityList.vue";
 import TriggerEditor from "../../components/TriggerEditor.vue";
 import TriggerList from "../../components/TriggerList.vue";
 import { apiFor, currentAccount, readCache } from "../../lib/account";

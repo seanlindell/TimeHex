@@ -202,3 +202,14 @@ export function describeError(error: unknown): string {
 	}
 	return "Something went wrong talking to TimeHex.";
 }
+
+/**
+ * `describeError`, plus the underlying message when that hides it: for the
+ * activity list, where the person is asking why something did not happen.
+ */
+export function describeErrorInDetail(error: unknown): string {
+	const described = describeError(error);
+	return error instanceof Error && error.message.length > 0 && error.message !== described
+		? `${described} (${error.message})`
+		: described;
+}

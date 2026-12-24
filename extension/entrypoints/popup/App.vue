@@ -90,6 +90,7 @@ import { apiFor, currentAccount, forgetAccount, readCache, refreshCache, serverN
 import { describeError, SignedOutError, type ActionResult } from "../../lib/api";
 import { formatClock } from "../../lib/format";
 import { loadRunnableTriggers } from "../../lib/runner";
+import { syncTriggers } from "../../lib/triggers";
 import { accountItem, cacheItem, type Account, type AccountCache } from "../../lib/storage";
 
 const loaded = ref(false);
@@ -137,14 +138,23 @@ async function load(): Promise<void> {
 	loaded.value = true;
 }
 
+/**
+ * Reads the timer, goals and catalog again. Pressing Refresh (`force`) also
+ * fetches the account's triggers, so one just added in another browser runs
+ * here without waiting for the next scheduled sync.
+ */
 async function refresh(force = false): Promise<void> {
 	if (account.value == null) return;
 	busy.value = true;
 	try {
-		const fresh = await refreshCache({ flow: true, whatNext: true, catalog: true, force });
+		const [fresh] = await Promise.all([
+			refreshCache({ flow: true, whatNext: true, catalog: true, force }),
+			force ? syncTriggers() : Promise.resolve(false),
+		]);
 		account.value = await currentAccount();
 		cache.value = fresh;
 		message.value = fresh?.error ?? null;
+		if (force) triggerCount.value = (await loadRunnableTriggers()).length;
 	} finally {
 		busy.value = false;
 	}

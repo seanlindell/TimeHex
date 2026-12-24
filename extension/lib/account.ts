@@ -1,5 +1,5 @@
 import {
-	describeError,
+	describeErrorInDetail,
 	SignedOutError,
 	TimeHexApi,
 	type Bucket,
@@ -95,7 +95,7 @@ export async function refreshCache(parts: RefreshParts = { flow: true, whatNext:
 			await forgetAccount();
 			return null;
 		}
-		cache.error = describeError(error);
+		cache.error = describeErrorInDetail(error);
 	}
 
 	// Signed out (or switched server) while the requests ran: keep nothing.

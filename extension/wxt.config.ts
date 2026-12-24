@@ -16,7 +16,8 @@ import tailwindcss from "@tailwindcss/vite";
  *   the person has allowed it, so it asks for every site; the person grants
  *   that in Safari's settings. It runs the background as a non-persistent
  *   page, which is what Safari on iOS requires, and has no notifications API.
- *   `safari/` wraps the Safari build in the app Safari extensions ship inside.
+ *   The iOS app and a Mac app in `ios/` carry the Safari build, since Safari
+ *   extensions only ship inside an app (docs/browser-extension.md).
  */
 export default defineConfig({
 	modules: ["@wxt-dev/module-vue"],

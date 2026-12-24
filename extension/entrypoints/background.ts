@@ -3,9 +3,19 @@ import { defineBackground } from "wxt/utils/define-background";
 import { currentAccount, refreshCache } from "../lib/account";
 import { updateBadge } from "../lib/badge";
 import { finishConnectFromTab } from "../lib/connect";
-import { emptyTrackerState, observe, seedTrackerState, type Observation, type TrackerState } from "../lib/engine/tracker";
+import {
+	emptyTrackerState,
+	observe,
+	REPLACEMENT_WINDOW_MS,
+	seedTrackerState,
+	vanishedTabs,
+	type Observation,
+	type TrackerEvent,
+	type TrackerState,
+} from "../lib/engine/tracker";
 import { loadRunnableTriggers, runTriggers } from "../lib/runner";
-import { cacheItem, connectOutcomeItem, getSettings, settingsItem, syncedTriggersItem } from "../lib/storage";
+import { cacheItem, connectOutcomeItem, getSettings, recordActivity, settingsItem, syncedTriggersItem } from "../lib/storage";
+import { describeErrorInDetail } from "../lib/api";
 import { syncTriggers } from "../lib/triggers";
 
 const REFRESH_ALARM = "refresh";
@@ -56,21 +66,35 @@ async function seedFromBrowser(): Promise<TrackerState> {
 /** Observations are handled one at a time, in order: each reads and writes the tracker's state. */
 let queue: Promise<void> = Promise.resolve();
 
-function enqueue(observation: () => Promise<Observation | null>): void {
+function enqueue(observation: () => Promise<Observation | Observation[] | null>): void {
 	queue = queue.then(async () => {
 		try {
 			const next = await observation();
 			if (next == null) return;
+			const observations = Array.isArray(next) ? next : [next];
+			if (observations.length === 0) return;
 			const triggers = await loadRunnableTriggers();
 			const tracked = triggers.map((trigger) => ({ id: trigger.id, match: trigger.definition.match }));
-			const { state, events } = observe(await readTracker(), next, tracked);
+			let state = await readTracker();
+			const heldBefore = state.heldClose ?? null;
+			const events: TrackerEvent[] = [];
+			for (const each of observations) {
+				const result = observe(state, each, tracked);
+				state = result.state;
+				events.push(...result.events);
+			}
 			await writeTracker(state);
+			const held = state.heldClose ?? null;
+			if (held != null && (held.tabId !== heldBefore?.tabId || held.at !== heldBefore.at)) {
+				setTimeout(() => enqueue(async () => ({ kind: "settle", tabId: held.tabId })), REPLACEMENT_WINDOW_MS);
+			}
 			if (events.length > 0) {
 				const report = await runTriggers(events);
 				if (report.fired.length > 0) console.info("TimeHex triggers fired:", report);
 			}
 		} catch (error) {
 			console.error("TimeHex: handling a tab change failed", error);
+			await recordActivity([{ at: Date.now(), trigger: null, host: null, outcome: "failed", detail: describeErrorInDetail(error) }]).catch(() => undefined);
 		}
 	});
 }
@@ -120,17 +144,23 @@ export default defineBackground(() => {
 		enqueue(async () => ({ kind: "close", tabId }));
 	});
 
-	// A prerendered page swapped in for a tab: the same page under a new id.
+	// A prerendered page swapped in for a tab: the same tab under a new id.
 	browser.tabs.onReplaced?.addListener((addedTabId, removedTabId) => {
-		queue = queue.then(async () => {
-			const state = await readTracker();
-			const tabs = Object.fromEntries(Object.entries(state.tabs).filter(([tabId]) => tabId !== String(removedTabId)));
-			tabs[String(addedTabId)] = state.tabs[String(removedTabId)] ?? null;
-			await writeTracker({
-				tabs,
-				focusedTabId: state.focusedTabId === removedTabId ? addedTabId : state.focusedTabId,
-			});
-		}).catch(() => undefined);
+		enqueue(async () => {
+			const tab = await browser.tabs.get(addedTabId).catch(() => null);
+			return { kind: "replace", removedTabId, addedTabId, url: tab == null ? undefined : tab.url ?? null };
+		});
+	});
+
+	// First, before any event that woke the background: keep a state seeded
+	// from the open tabs, and close the tabs a stored one remembers that are
+	// gone, so a stale tab never keeps a site "open".
+	enqueue(async () => {
+		const state = await readTracker();
+		await writeTracker(state);
+		const open = await browser.tabs.query({}).catch(() => null);
+		if (open == null) return null;
+		return vanishedTabs(state, open.flatMap((tab) => (tab.id == null ? [] : [tab.id])));
 	});
 
 	browser.alarms.onAlarm.addListener((alarm) => {

@@ -92,6 +92,30 @@ export const runtimeItem = storage.defineItem<RuntimeState>("local:runtime", {
 	fallback: { lastFired: {}, snoozes: [], lastStarted: null },
 });
 export const cacheItem = storage.defineItem<AccountCache | null>("local:cache", { fallback: null });
+
+/**
+ * One line of "Recent activity" on the settings page: what a trigger did when
+ * its page came up, or why it did nothing. It names the trigger and the site
+ * and stays in this browser, like the rest of this storage.
+ */
+export type ActivityEntry = {
+	at: number;
+	/** Null for a failure before any trigger was picked. */
+	trigger: string | null;
+	host: string | null;
+	outcome: "fired" | "notMet" | "unknown" | "failed";
+	detail: string | null;
+};
+export const ACTIVITY_LIMIT = 30;
+export const activityItem = storage.defineItem<ActivityEntry[]>("local:activity", { fallback: [] });
+
+/** Adds entries to the top of the activity list, newest first, keeping the last `ACTIVITY_LIMIT`. */
+export async function recordActivity(entries: readonly ActivityEntry[]): Promise<void> {
+	if (entries.length === 0) return;
+	const current = await activityItem.getValue();
+	await activityItem.setValue([...[...entries].reverse(), ...current].slice(0, ACTIVITY_LIMIT));
+}
+
 /** How the last browser sign-in ended, for the settings page to show; cleared when it is read. */
 export const connectOutcomeItem = storage.defineItem<{ ok: boolean; message: string; at: number } | null>("local:connectOutcome", {
 	fallback: null,
