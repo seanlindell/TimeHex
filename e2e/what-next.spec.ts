@@ -4,6 +4,14 @@ import { expect, test } from "./support/fixtures";
 test("adds the What next widget and shows ranked bucket estimates @mobile", async ({ page, nav, api }) => {
 	// More than five buckets makes the top-five boundary explicit.
 	for (let i = 0; i < 6; i++) await api.createBucket();
+	// The real API answer, with only its window replaced: the server cuts the
+	// window short at midnight, so the real one depends on the time of day.
+	let shown: Pick<WhatNextView, "WindowSeconds" | "EndsAtMidnight"> = { WindowSeconds: 1800, EndsAtMidnight: false };
+	await page.route("**/api/goal/whatnext", async (route) => {
+		const response = await route.fetch();
+		const estimate = await response.json() as WhatNextView;
+		await route.fulfill({ response, json: { ...estimate, ...shown } });
+	});
 	await nav.open("/dashboard");
 	await page.getByRole("button", { name: "Customize", exact: true }).click();
 	await page.getByRole("button", { name: "Add widget", exact: true }).click();
@@ -20,12 +28,7 @@ test("adds the What next widget and shows ranked bucket estimates @mobile", asyn
 		await expect(suggested.getByText(bucket.Name, { exact: false })).toBeVisible();
 	}
 	// Midnight can leave a positive estimate shorter than half a minute.
-	// Exercise the real API shape with only its window clipped for display.
-	await page.route("**/api/goal/whatnext", async (route) => {
-		const response = await route.fetch();
-		const estimate = await response.json() as WhatNextView;
-		await route.fulfill({ response, json: { ...estimate, WindowSeconds: 20, EndsAtMidnight: true } });
-	});
+	shown = { WindowSeconds: 20, EndsAtMidnight: true };
 	await page.getByRole("button", { name: "Refresh suggestions" }).click();
 	await expect(page.getByText("Next 20 seconds · percentage points")).toBeVisible();
 	await page.getByRole("button", { name: /^(Start|Switch bucket)$/ }).first().click();
