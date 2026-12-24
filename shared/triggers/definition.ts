@@ -81,6 +81,11 @@ export type UrlPatternKind = (typeof URL_PATTERN_KINDS)[number];
 
 export type UrlPattern = { kind: UrlPatternKind; value: string };
 
+/** Kinds whose test takes time in proportion to the address, whatever the pattern says. */
+function matchesInLinearTime(pattern: UrlPattern): boolean {
+	return pattern.kind === "domain" || pattern.kind === "prefix" || pattern.kind === "contains";
+}
+
 export type TriggerUrlMatch = {
 	/** Pages the trigger applies to: any one of these. */
 	include: UrlPattern[];
@@ -456,9 +461,17 @@ export function normalizeTriggerDefinition(value: unknown): TriggerDefinition {
 	}
 
 	const urlMatch = { include, exclude };
-	for (const action of actions) {
-		if (action.type === "redirect" && matchesTriggerUrl(urlMatch, action.url)) {
-			fail("The redirect address matches this trigger's own websites, so it would redirect forever.");
+	// A redirect back into the trigger's own websites would loop. Only the
+	// patterns that match in linear time are tried, because this also runs on
+	// the server, where a regular expression or a wildcard pattern written to
+	// backtrack would stall every request. A loop through one of those is
+	// stopped as it runs: the extension acts on a tab only a few times a minute.
+	if (exclude.every(matchesInLinearTime)) {
+		const checkable = { include: include.filter(matchesInLinearTime), exclude };
+		for (const action of actions) {
+			if (action.type === "redirect" && matchesTriggerUrl(checkable, action.url)) {
+				fail("The redirect address matches this trigger's own websites, so it would redirect forever.");
+			}
 		}
 	}
 

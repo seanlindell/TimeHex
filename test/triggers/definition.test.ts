@@ -134,6 +134,26 @@ describe("normalizeTriggerDefinition", () => {
 		expect(refusal(value)).toContain(message);
 	});
 
+	it("never runs a regular expression or a wildcard pattern to check a redirect", () => {
+		// Each would take minutes against this address if it were tried.
+		const slow = "a".repeat(2000) + "!";
+		const redirect = { type: "redirect", url: `https://example.com/${slow}` };
+		for (const pattern of [{ kind: "regex", value: "(a+)+$" }, { kind: "wildcard", value: "*a*a*a*a*a*a*a*a*a*a*a*a*b" }]) {
+			const started = Date.now();
+			expect(() => normalizeTriggerDefinition(definition({ match: { include: [pattern] }, actions: [redirect] }))).not.toThrow();
+			expect(() => normalizeTriggerDefinition(definition({
+				match: { include: [{ kind: "domain", value: "example.com" }], exclude: [pattern] },
+				actions: [redirect],
+			}))).not.toThrow();
+			expect(Date.now() - started).toBeLessThan(1000);
+		}
+		// The linear kinds are still checked.
+		expect(refusal(definition({
+			match: { include: [{ kind: "regex", value: "(a+)+$" }, { kind: "prefix", value: "https://example.com/" }] },
+			actions: [redirect],
+		}))).toContain("redirect forever");
+	});
+
 	it("caps nesting and the number of conditions", () => {
 		const nested = (depth: number): Record<string, unknown> =>
 			depth === 0 ? { type: "timerRunning", running: true } : { type: "group", match: "all", conditions: [nested(depth - 1)] };
