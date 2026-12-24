@@ -73,7 +73,7 @@ describe("BrowserTriggerService", () => {
 
 	describe("createTrigger", () => {
 		beforeEach(() => {
-			vi.mocked(repository.getTrigger).mockResolvedValue(undefined);
+			vi.mocked(repository.getTrigger).mockResolvedValue(null);
 			vi.mocked(repository.countTriggersByUserId).mockResolvedValue(2);
 			vi.mocked(repository.getMaxPosition).mockResolvedValue(4);
 			vi.mocked(repository.insertTrigger).mockImplementation(async (values) => ({ id: 9, ...values }));
@@ -190,7 +190,7 @@ describe("BrowserTriggerService", () => {
 		});
 
 		it("refuses an unknown trigger", async () => {
-			vi.mocked(repository.getTrigger).mockResolvedValue(undefined);
+			vi.mocked(repository.getTrigger).mockResolvedValue(null);
 
 			const result = await service.editTrigger(USER, { id: ID, name: "Video" });
 

@@ -135,7 +135,7 @@ describe("ClientAuthorizationService", () => {
 		});
 
 		it("refuses a code that was already used or never existed", async () => {
-			vi.mocked(codes.consumeCode).mockResolvedValue(undefined);
+			vi.mocked(codes.consumeCode).mockResolvedValue(null);
 
 			expect((await service.exchangeCode(CODE, VERIFIER)).Success).toBe(false);
 		});

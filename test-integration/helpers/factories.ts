@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import {
 	apiKeys,
+	browserTriggers,
 	dashboardWidgets,
 	dayRecordGoalInstances,
 	dayRecords,
@@ -19,6 +20,7 @@ import {
 	timeZones,
 	users,
 } from "~~/shared/db/schema";
+import { normalizeTriggerDefinition, type TriggerDefinition } from "~~/shared/triggers/definition";
 
 /**
  * Rows for tests to work against.
@@ -320,4 +322,35 @@ export async function createDashboardWidget(userId: number, position = 0): Promi
 		.returning({ id: dashboardWidgets.id });
 
 	return inserted[0]!.id;
+}
+
+/** A valid rule: open YouTube, start the timer on `bucketId`. */
+export function triggerDefinition(bucketId = 1): TriggerDefinition {
+	return normalizeTriggerDefinition({
+		version: 1,
+		event: "open",
+		match: { include: [{ kind: "domain", value: "youtube.com" }] },
+		actions: [{ type: "startTimer", bucketId }],
+	});
+}
+
+export async function createBrowserTrigger(
+	userId: number,
+	options: { uuid?: string; name?: string; position?: number; definition?: unknown } = {},
+): Promise<string> {
+	const uuid = options.uuid ?? crypto.randomUUID();
+	await getDb()
+		.insert(browserTriggers)
+		.values({
+			user_id: userId,
+			uuid,
+			name: options.name ?? unique("trigger"),
+			enabled: true,
+			position: options.position ?? 0,
+			definition: (options.definition ?? triggerDefinition()) as TriggerDefinition,
+			created_at: Date.now(),
+			updated_at: Date.now(),
+		});
+
+	return uuid;
 }

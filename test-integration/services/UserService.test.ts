@@ -3,10 +3,12 @@ import { eq, sql } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import { accountDeletionTokens, emailVerificationTokens, passwordResetTokens, userTimezoneHistory, users } from "~~/shared/db/schema";
 import { SignupsClosedError } from "~~/app/utils/server/services/interfaces/IUserService";
+import { s256Challenge } from "~~/app/utils/server/services/ClientAuthorizationService";
 import { countRows } from "../helpers/database";
 import { resolve } from "../helpers/container";
 import {
 	createApiKey,
+	createBrowserTrigger,
 	createBucket,
 	createDashboardWidget,
 	createDayRecord,
@@ -60,6 +62,8 @@ const USER_OWNED_TABLE_COUNTS: Record<string, string> = {
 	password_reset_tokens: "SELECT COUNT(*) AS count FROM password_reset_tokens WHERE user_id = :user",
 	account_deletion_tokens: "SELECT COUNT(*) AS count FROM account_deletion_tokens WHERE user_id = :user",
 	dashboard_widgets: "SELECT COUNT(*) AS count FROM dashboard_widgets WHERE user_id = :user",
+	browser_triggers: "SELECT COUNT(*) AS count FROM browser_triggers WHERE user_id = :user",
+	client_authorization_codes: "SELECT COUNT(*) AS count FROM client_authorization_codes WHERE user_id = :user",
 	users: "SELECT COUNT(*) AS count FROM users WHERE id = :user",
 };
 
@@ -100,6 +104,8 @@ async function createFullyPopulatedAccount(): Promise<{
 	const dayRecordId = await createDayRecord(user.id, { date: "2023-11-14", goalId, duration: 3600 });
 	await createApiKey(user.id);
 	await createDashboardWidget(user.id);
+	await createBrowserTrigger(user.id);
+	await resolve("clientAuthorizationService").authorizeClient(user.id, 0, s256Challenge("v".repeat(43)), "Firefox");
 
 	await getDb().insert(userTimezoneHistory).values({
 		user_id: user.id,
