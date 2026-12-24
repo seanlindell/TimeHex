@@ -18,6 +18,7 @@ import { getSettings, localTriggersItem, pausedHereItem, recordActivity, runtime
 import { syncedFor } from "./triggers";
 import { flagOnBadge } from "./badge";
 import { TIMER_ACTIONS } from "../../shared/triggers/definition";
+import { matchesTriggerUrl } from "../../shared/triggers/match";
 
 /** The triggers this browser runs right now. */
 export async function loadRunnableTriggers(): Promise<RunnableTrigger[]> {
@@ -78,6 +79,16 @@ function allowTabAction(tabId: number, now: number): boolean {
 	if (recent.length >= TAB_ACTION_LIMIT) return false;
 	recentTabActions.set(tabId, [...recent, now]);
 	return true;
+}
+
+/**
+ * Whether the tab still shows a page the trigger is for. Its conditions and
+ * timer actions can take a moment (they may ask the server), and a tab
+ * action must not land on a page the person has moved on to since.
+ */
+async function stillOnTriggerPage(trigger: RunnableTrigger, tabId: number): Promise<boolean> {
+	const tab = await browser.tabs.get(tabId).catch(() => null);
+	return tab != null && matchesTriggerUrl(trigger.definition.match, tab.url);
 }
 
 export type RunReport = { fired: string[]; skipped: string[]; errors: string[] };
@@ -162,12 +173,12 @@ async function setLastStarted(update: RuntimeState["lastStarted"]): Promise<void
 async function perform({ trigger, action, tabId, url, from }: PlannedAction): Promise<boolean> {
 	switch (action.type) {
 		case "redirect":
-			if (!allowTabAction(tabId, Date.now())) return false;
+			if (!(await stillOnTriggerPage(trigger, tabId)) || !allowTabAction(tabId, Date.now())) return false;
 			await browser.tabs.update(tabId, { url: action.url });
 			return true;
 
 		case "pause": {
-			if (!allowTabAction(tabId, Date.now())) return false;
+			if (!(await stillOnTriggerPage(trigger, tabId)) || !allowTabAction(tabId, Date.now())) return false;
 			const query = new URLSearchParams({ trigger: trigger.id, name: trigger.name, url, continue: String(action.continueMinutes) });
 			if (from != null) query.set("from", from);
 			await browser.tabs.update(tabId, { url: `${browser.runtime.getURL("/pause.html")}?${query.toString()}` });
@@ -175,7 +186,7 @@ async function perform({ trigger, action, tabId, url, from }: PlannedAction): Pr
 		}
 
 		case "closeTab":
-			if (!allowTabAction(tabId, Date.now())) return false;
+			if (!(await stillOnTriggerPage(trigger, tabId)) || !allowTabAction(tabId, Date.now())) return false;
 			await browser.tabs.remove(tabId);
 			return true;
 

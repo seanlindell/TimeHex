@@ -31,6 +31,15 @@ describe("runTriggers", () => {
 	beforeEach(() => {
 		vi.spyOn(fakeBrowser.tabs, "update").mockResolvedValue({} as never);
 		vi.spyOn(fakeBrowser.tabs, "remove").mockResolvedValue();
+		vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async (tabId) => ({ id: tabId, url: "https://www.youtube.com/watch?v=1" }) as never);
+	});
+
+	it("leaves a tab alone once it has moved to a page the trigger is not for", async () => {
+		await keepLocally({ id: "close", definition: definition({ actions: [{ type: "closeTab" }] }) });
+		vi.mocked(fakeBrowser.tabs.get).mockResolvedValue({ id: 21, url: "https://example.org/form" } as never);
+
+		expect((await runTriggers([open("close", 21)])).skipped).toEqual(["close: closeTab"]);
+		expect(fakeBrowser.tabs.remove).not.toHaveBeenCalled();
 	});
 
 	it("redirects without an account, and skips its timer action", async () => {
