@@ -463,7 +463,10 @@ data class HeatmapBucket(
 )
 
 @Serializable
-data class SignupAvailability(@SerialName("Enabled") val enabled: Boolean = false)
+data class SignupAvailability(
+    /** Required, as on iOS: the server probe takes a body without it as "not TimeHex". */
+    @SerialName("Enabled") val enabled: Boolean,
+)
 
 /** `auth/providers`, as far as the app cares: whether the server can send email. */
 @Serializable
