@@ -360,7 +360,12 @@ class SessionStore(
     // Lifecycle
 
     /** Resolves launch-time state from storage without a round trip; a revoked token surfaces as a 401. */
+    /**
+     * Once per process: the store outlives the activity, and a recreated one
+     * mustn't turn "verify your email" back into signed in.
+     */
     fun restore() {
+        if (state != State.Restoring) return
         state = if (tokenStore.token(environment.credentialScope) == null) State.SignedOut else State.SignedIn
     }
 
