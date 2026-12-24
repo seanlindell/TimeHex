@@ -11,9 +11,15 @@ import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.RetryPolicy
 import net.timehex.app.model.CurrentFlow
 import net.timehex.app.sync.BucketRecents
+import net.timehex.app.sync.TrackingSnapshot
 import net.timehex.app.sync.TrackingSnapshotLoader
+import net.timehex.app.sync.TrackingSnapshotStore
+import net.timehex.app.sync.TrackingSurfaces
+import net.timehex.app.sync.TrackingSync
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -39,5 +45,28 @@ class TrackingSnapshotLoaderTest {
         }
         assertNotNull("The stopped flow should still reach the surfaces", partial)
         assertEquals(false, partial?.isRunning)
+    }
+}
+
+class TrackingSyncTest {
+    private val prefs = FakeSharedPreferences()
+    private var owner: String? = "https://timehex.example.com#1"
+    private val store = TrackingSnapshotStore(prefs) { owner }
+    private val surfaces = object : TrackingSurfaces {
+        override suspend fun showFlow(flow: TrackingSnapshot.Flow?) = Unit
+        override suspend fun reloadWidgets() = Unit
+    }
+    private val sync = TrackingSync(store, BucketRecents(prefs), surfaces)
+
+    @Test
+    fun aRefusedTokenReadsAsSignedOutUntilTheNextSignIn() = runTest {
+        assertTrue(sync.credentialRejected(store.claim()))
+        assertTrue(store.isRejected)
+        // A new sign-in is a new key, so a new owner.
+        owner = "https://timehex.example.com#2"
+        assertFalse(store.isRejected)
+        owner = "https://timehex.example.com#1"
+        sync.signOut()
+        assertFalse(store.isRejected)
     }
 }

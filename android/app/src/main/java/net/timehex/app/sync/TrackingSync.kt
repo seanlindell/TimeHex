@@ -152,12 +152,13 @@ class TrackingSync(
     /**
      * The server refused the stored token. Nothing these surfaces show can be
      * confirmed with it, so they're taken down rather than left ticking behind
-     * an offline badge. The token stays: clearing it is the app's job. Does
-     * nothing when `claim` has lapsed.
+     * an offline badge, and the widgets ask for a sign-in. The token stays:
+     * clearing it is the app's job. Does nothing when `claim` has lapsed.
      */
     suspend fun credentialRejected(claim: TrackingSnapshotStore.Claim): Boolean {
         if (!store.isCurrent(claim)) return false
         store.clear()
+        store.markRejected()
         surfaces.setOffline(false)
         surfaces.showFlow(null)
         surfaces.reloadWidgets()

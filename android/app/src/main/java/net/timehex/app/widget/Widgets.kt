@@ -73,7 +73,7 @@ data class WidgetState(
     companion object {
         fun read(context: Context): WidgetState {
             val graph = context.graph
-            val signedOut = !graph.isSignedIn
+            val signedOut = !graph.isSignedIn || graph.snapshots.isRejected
             return WidgetState(
                 snapshot = if (signedOut) TrackingSnapshot.Empty else graph.snapshots.load() ?: TrackingSnapshot.Empty,
                 isSignedOut = signedOut,

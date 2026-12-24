@@ -23,7 +23,8 @@ import java.util.concurrent.TimeUnit
 class FlowRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val graph = applicationContext.graph
-        val client = graph.backgroundClient() ?: run {
+        // A refused token stays refused; the poll resumes once the app signs in again.
+        val client = graph.backgroundClient()?.takeUnless { graph.snapshots.isRejected } ?: run {
             graph.refreshScheduler.cancel()
             return Result.success()
         }

@@ -205,11 +205,27 @@ class TrackingSnapshotStore(
         prefs.edit(commit = true) {
             remove(KEY)
             remove(OWNER_KEY)
+            remove(REJECTED_OWNER_KEY)
         }
     }
+
+    /**
+     * The server refused this sign-in's token outside the app. The token stays
+     * until the app signs out on its own next request, so widgets ask this to
+     * show "sign in" as iOS's do, and the background poll stops.
+     */
+    @Synchronized
+    fun markRejected() {
+        val owner = currentOwner() ?: return
+        prefs.edit(commit = true) { putString(REJECTED_OWNER_KEY, owner) }
+    }
+
+    val isRejected: Boolean
+        @Synchronized get() = currentOwner()?.let { it == prefs.getString(REJECTED_OWNER_KEY, null) } == true
 
     private companion object {
         const val KEY = "timehex.trackingSnapshot"
         const val OWNER_KEY = "timehex.trackingSnapshotOwner"
+        const val REJECTED_OWNER_KEY = "timehex.trackingSnapshotRejectedOwner"
     }
 }
