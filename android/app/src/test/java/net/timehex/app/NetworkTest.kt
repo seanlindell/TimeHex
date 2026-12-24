@@ -209,7 +209,7 @@ class ApiClientTest {
 
 class UrlConnectionTransportTest {
     @Test
-    fun anEmptyPostStillSendsItsLength() = runTest {
+    fun anEmptyPostStillSendsItsLengthAsJson() = runTest {
         ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
             val headers = CompletableFuture<List<String>>()
             thread {
@@ -223,7 +223,13 @@ class UrlConnectionTransportTest {
                 HttpRequest("http://127.0.0.1:${server.localPort}/api/flow/stop", "POST", emptyMap()),
             )
             assertEquals(200, response.status)
-            assertTrue(headers.get(5, TimeUnit.SECONDS).any { it.equals("Content-Length: 0", ignoreCase = true) })
+            val sent = headers.get(5, TimeUnit.SECONDS)
+            assertTrue(sent.any { it.equals("Content-Length: 0", ignoreCase = true) })
+            // Left unlabelled, HttpURLConnection calls it a form post, which the server refuses with a 415.
+            assertEquals(
+                listOf("application/json"),
+                sent.filter { it.startsWith("Content-Type:", ignoreCase = true) }.map { it.substringAfter(':').trim() },
+            )
         }
     }
 }

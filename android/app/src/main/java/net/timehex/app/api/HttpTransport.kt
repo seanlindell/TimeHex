@@ -50,7 +50,12 @@ class UrlConnectionTransport(
             }
             try {
                 // A POST with nothing to send still says so: without a Content-Length a strict proxy answers 411.
-                val body = request.body ?: ByteArray(0).takeIf { request.method == "POST" }
+                // Unlabelled, HttpURLConnection sends that empty body as a form post, which the server refuses (415).
+                val body = request.body ?: ByteArray(0).takeIf { request.method == "POST" }?.also {
+                    if (request.headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
+                        connection.setRequestProperty("Content-Type", "application/json")
+                    }
+                }
                 body?.let { body ->
                     connection.doOutput = true
                     connection.setFixedLengthStreamingMode(body.size)
