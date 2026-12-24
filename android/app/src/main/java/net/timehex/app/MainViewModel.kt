@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -55,7 +56,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun signedInModel(client: ApiClient): SignedInModel {
         model?.takeIf { it.client === client }?.let { return it }
         discardModel()
-        val scope = viewModelScope + SupervisorJob()
+        // A child of viewModelScope's job, so clearing the view model cancels it too.
+        val scope = viewModelScope + SupervisorJob(viewModelScope.coroutineContext[Job])
         modelScope = scope
         return SignedInModel(graph, client, scope).also { model = it }
     }
