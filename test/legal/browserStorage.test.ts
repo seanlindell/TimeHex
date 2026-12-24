@@ -59,6 +59,7 @@ const HELPERS = new Map([
 	["useLocalStorage", { kind: "localStorage", argument: 0 }],
 	["useSessionStorage", { kind: "sessionStorage", argument: 0 }],
 ]);
+const BROWSER_NAMES = new Set([...HELPERS.keys(), "localStorage", "sessionStorage", "window", "globalThis"]);
 const HELPER_MODULES = new Set(["h3", "#imports", "#app", "nuxt/app", "@vueuse/core"]);
 
 interface SourceFile {
@@ -92,32 +93,40 @@ function visit(node: ts.Node, callback: (node: ts.Node) => void) {
 }
 
 /**
- * Every name a file declares, with the text of a `const NAME = "…"` and
- * undefined for anything else. A helper imported from its own module is not a
- * declaration: it is still that helper.
+ * Every name a file declares or imports, with the text of a `const NAME = "…"`
+ * and undefined for anything else. Two imports are left out: a helper from its
+ * own module is still that helper, and a constant is found among the exports.
  */
 function declarations(file: ts.SourceFile) {
 	const own = new Map<string, (string | undefined)[]>();
 	const exported = new Map<string, (string | undefined)[]>();
 	visit(file, (node) => {
-		if (!(ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)
-			|| ts.isFunctionDeclaration(node) || ts.isImportSpecifier(node) || ts.isImportClause(node))) return;
-		if (node.name == null || !ts.isIdentifier(node.name)) return;
-		if (ts.isImportSpecifier(node) && node.propertyName == null) {
-			const from = node.parent.parent.parent.moduleSpecifier;
-			// An imported constant is looked up among the exports instead.
-			if (!HELPERS.has(node.name.text) || (ts.isStringLiteral(from) && HELPER_MODULES.has(from.text))) return;
+		if (!ts.isIdentifier(node)) return;
+		const parent = node.parent as ts.NamedDeclaration;
+		// `other.name` and the keys of objects, classes and types declare nothing.
+		if (parent.name !== node || ts.isPropertyAccessExpression(parent)) return;
+		if (ts.isObjectLiteralElement(parent) || ts.isClassElement(parent) || ts.isTypeElement(parent)) return;
+		if (ts.isImportSpecifier(parent) && parent.propertyName == null) {
+			const from = parent.parent.parent.parent.moduleSpecifier;
+			if (!BROWSER_NAMES.has(node.text) || (ts.isStringLiteral(from) && HELPER_MODULES.has(from.text))) return;
 		}
 		let value: string | undefined;
-		if (ts.isVariableDeclaration(node) && ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const && node.initializer != null) {
-			const initializer = ts.isAsExpression(node.initializer) ? node.initializer.expression : node.initializer;
+		if (ts.isVariableDeclaration(parent) && ts.getCombinedNodeFlags(parent) & ts.NodeFlags.Const && parent.initializer != null) {
+			const initializer = ts.isAsExpression(parent.initializer) ? parent.initializer.expression : parent.initializer;
 			if (ts.isStringLiteralLike(initializer)) value = initializer.text;
 		}
-		const name = node.name.text;
-		own.set(name, [...(own.get(name) ?? []), value]);
-		if (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) exported.set(name, [...(exported.get(name) ?? []), value]);
+		const isExported = ts.isExportSpecifier(parent) || ts.getCombinedModifierFlags(parent) & ts.ModifierFlags.Export;
+		for (const names of isExported ? [own, exported] : [own]) names.set(node.text, [...(names.get(node.text) ?? []), value]);
 	});
 	return { own, exported };
+}
+
+/** Whether a helper call only reads or clears: a read-only `useCookie`, an emptied cookie. */
+function keepsNothing(name: string, args: readonly ts.Expression[]): boolean {
+	if (name === "setCookie") return args[2] != null && ts.isStringLiteralLike(args[2]) && args[2].text === "";
+	if (name !== "useCookie" || args[1] == null) return false;
+	return !ts.isObjectLiteralExpression(args[1])
+		|| args[1].properties.some((property) => !ts.isPropertyAssignment(property) || property.name.getText() === "readonly");
 }
 
 /** The cookies and storage keys a set of files writes. */
@@ -145,7 +154,8 @@ function scan(files: SourceFile[]): string[] {
 			const called = node.expression;
 			if (ts.isIdentifier(called)) {
 				const helper = HELPERS.get(called.text);
-				if (helper != null && !isOurs(called.text)) keep(helper.kind, node.arguments[helper.argument]);
+				if (helper == null || isOurs(called.text) || keepsNothing(called.text, node.arguments)) return;
+				keep(helper.kind, node.arguments[helper.argument]);
 			} else if (ts.isPropertyAccessExpression(called) && called.name.text === "setItem") {
 				const storage = /^(?:(window|globalThis)\??\.)?(localStorage|sessionStorage)$/.exec(called.expression.getText());
 				if (storage != null && !isOurs(storage[1] ?? storage[2]!)) keep(storage[2]!, node.arguments[0]);
@@ -179,6 +189,7 @@ describe("the scan", () => {
 		["import { useSessionStorage } from \"@vueuse/core\"; useSessionStorage<string>(\"a\", \"\")", "sessionStorage:a"],
 		["useCookie(\"a\")", "cookie:a"],
 		["setCookie(event, \"a\", \"1\")", "cookie:a"],
+		["useCookie(\"a\", { maxAge: 60 })", "cookie:a"],
 	])("finds the write in %s", (text, name) => {
 		expect(scanText(text)).toEqual([name]);
 	});
@@ -205,9 +216,13 @@ describe("the scan", () => {
 		"import { put as useCookie } from \"h3\"; useCookie(\"a\")",
 		"function save(localStorage: Cart) { localStorage.setItem(\"a\", 1) }",
 		"const { useLocalStorage } = tools; useLocalStorage(\"a\")",
+		"import * as localStorage from \"./memory\"; localStorage.setItem(\"a\", \"1\")",
+		"import { localStorage } from \"./memory\"; localStorage.setItem(\"a\", \"1\")",
+		"class sessionStorage { static setItem() {} } sessionStorage.setItem(\"a\", \"1\")",
 		// Uses that keep nothing new, or whose name can't be read.
 		"if (typeof localStorage !== \"undefined\" && window.localStorage) run()",
 		"localStorage.getItem(\"a\"); localStorage.removeItem(\"a\"); deleteCookie(event, \"a\")",
+		"useCookie(\"a\", { readonly: true }); useCookie(\"a\", options); setCookie(event, \"a\", \"\", { maxAge: 0 })",
 		"function save(key: string) { localStorage.setItem(key, \"1\") }",
 		"// localStorage.setItem(\"a\", \"1\")\nconst text = \"document.cookie\"",
 	])("passes over %s", (text) => {
@@ -216,6 +231,7 @@ describe("the scan", () => {
 
 	it("passes over names another file gives a different meaning", () => {
 		expect(scanText("export function useCookie(name) {}", "useCookie(\"a\")")).toEqual([]);
+		expect(scanText("function setCookie(jar, name) {} export { setCookie };", "setCookie(jar, \"a\")")).toEqual([]);
 		expect(scanText("export const KEY = \"a\";", "function save(KEY) { localStorage.setItem(KEY, \"1\") }")).toEqual([]);
 	});
 });
