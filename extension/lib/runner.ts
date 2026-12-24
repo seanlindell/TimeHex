@@ -204,7 +204,9 @@ async function perform({ trigger, action, tabId, url, from }: PlannedAction): Pr
 			});
 			if (!result.Success) throw new Error(result.Message);
 			const started = await freshFlow(api);
-			if (started.IsRunning && started.StartTime != null) {
+			// Only a timer in this bucket can be the one just started; another
+			// client may have switched it in between, and that one is theirs.
+			if (started.IsRunning && started.StartTime != null && started.TimeBucketId === action.bucketId) {
 				await setLastStarted({
 					triggerId: trigger.id,
 					startedStartTime: started.StartTime,
@@ -231,9 +233,13 @@ async function perform({ trigger, action, tabId, url, from }: PlannedAction): Pr
 			const { lastStarted } = await runtimeItem.getValue();
 			if (lastStarted == null) return false;
 			const flow = await freshFlow(api);
-			await setLastStarted(null);
 			// Changed by hand (or on another device) since the trigger started it: leave it alone.
-			if (!flow.IsRunning || flow.StartTime !== lastStarted.startedStartTime) return false;
+			if (!flow.IsRunning || flow.StartTime !== lastStarted.startedStartTime) {
+				await setLastStarted(null);
+				return false;
+			}
+			// Kept until the server has answered, so a request lost on the way
+			// (offline, say) leaves the next restore able to try again.
 			const result = lastStarted.previous == null
 				? await api.stopFlow({ expectedStartTime: flow.StartTime })
 				: await api.startFlow({
@@ -242,6 +248,7 @@ async function perform({ trigger, action, tabId, url, from }: PlannedAction): Pr
 					description: lastStarted.previous.description ?? undefined,
 					expectedStartTime: flow.StartTime,
 				});
+			await setLastStarted(null);
 			if (!result.Success) return false;
 			await freshFlow(api);
 			return true;

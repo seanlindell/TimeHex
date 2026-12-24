@@ -105,6 +105,44 @@ describe("runTriggers", () => {
 		expect((await runtimeItem.getValue()).lastStarted).toBeNull();
 	});
 
+	it("does not take a timer another client switched to for the one it started", async () => {
+		const server = fakeServer({ flow: flow({ TimeBucketId: 8 }) });
+		await accountItem.setValue({ server: SERVER, apiKey: "key", keyId: 1, clientName: "Test", connectedAt: 0 });
+		await keepLocally({ id: "start", definition: definition() });
+		const answer = server.fetchMock.getMockImplementation()!;
+		server.fetchMock.mockImplementation(async (input, init) => {
+			const response = await answer(input, init);
+			if (new URL(String(input)).pathname === "/api/flow/new") server.state.flow = flow({ TimeBucketId: 9, StartTime: 1_900_000_000 });
+			return response;
+		});
+
+		expect((await runTriggers([open("start")])).fired).toEqual(["start"]);
+		expect((await runtimeItem.getValue()).lastStarted).toBeNull();
+	});
+
+	it("keeps what to restore when the restore request is lost", async () => {
+		const server = fakeServer({ flow: flow({ TimeBucketId: 3, StartTime: 1234 }) });
+		await accountItem.setValue({ server: SERVER, apiKey: "key", keyId: 1, clientName: "Test", connectedAt: 0 });
+		await keepLocally({ id: "back", definition: definition({ event: "close", actions: [{ type: "restoreTimer" }] }) });
+		const lastStarted = { triggerId: "x", startedStartTime: 1234, previous: null, at: 0 };
+		await runtimeItem.setValue({ lastFired: {}, snoozes: [], lastStarted });
+		const answer = server.fetchMock.getMockImplementation()!;
+		server.fetchMock.mockImplementation(async (input, init) => {
+			if (new URL(String(input)).pathname === "/api/flow/stop") throw new TypeError("Failed to fetch");
+			return answer(input, init);
+		});
+		const close = { triggerId: "back", event: "close" as const, tabId: 1, url: "https://youtube.com/" };
+
+		expect((await runTriggers([close])).errors).toHaveLength(1);
+		expect((await runtimeItem.getValue()).lastStarted).toEqual(lastStarted);
+
+		server.fetchMock.mockImplementation(answer);
+		await runtimeItem.setValue({ ...(await runtimeItem.getValue()), lastFired: {} });
+		await runTriggers([close]);
+		expect(server.state.flow.IsRunning).toBe(false);
+		expect((await runtimeItem.getValue()).lastStarted).toBeNull();
+	});
+
 	it("leaves a timer alone once it was changed by hand", async () => {
 		const server = fakeServer();
 		await accountItem.setValue({ server: SERVER, apiKey: "key", keyId: 1, clientName: "Test", connectedAt: 0 });
