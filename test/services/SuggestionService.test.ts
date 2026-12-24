@@ -45,6 +45,7 @@ describe("SuggestionService", () => {
 		const d = setup();
 		vi.mocked(d.goalService.getActiveGoalsWithRelations).mockResolvedValue([goal(1, [10], 3600, null, "3"), goal(2, [20])]);
 		const result = await d.service.getWhatNext(USER, 30);
+		expect(result).toMatchObject({ WindowSeconds: 1800, EndsAtMidnight: false });
 		expect(result.CurrentPercentage).toBe(0);
 		expect(result.Suggestions.map(x => [x.BucketId, x.Gain])).toEqual([[10, 37.5], [20, 12.5], [30, 0]]);
 		expect(result.Goals[0]).toMatchObject({ RemainingToMinimum: 3600, MinimumReachableToday: true });
