@@ -107,8 +107,12 @@ async function main() {
 	const results = join(RESULTS, `${new Date().toISOString().replace(/[:.]/g, "-")}-${sha.slice(0, 8)}`);
 	mkdirSync(results, { recursive: true });
 
+	/** Jobs shown as pending on GitHub, which need a result however the run ends. @type {Set<string>} */
+	const unfinished = new Set();
+
 	/** @param {string} job @param {"success" | "failure"} state @param {string} description */
 	const report = (job, state, description) => {
+		unfinished.delete(job);
 		console.info(`${state === "success" ? "PASS" : "FAIL"}  ${job}: ${description}`);
 		if (posting) post(sha, `Local ${job}`, state, description);
 	};
@@ -136,6 +140,12 @@ async function main() {
 		const { JOBS, jobsFor } = await import(pathToFileURL(join(CHECKOUT, "scripts/ci-jobs.mjs")).href);
 		const files = git("-C", CHECKOUT, "diff", "--name-only", `${main}...${sha}`).split("\n").filter(Boolean);
 		const jobs = options.all ? JOBS : jobsFor(files);
+
+		// Replaces the results of an earlier run of this commit, perhaps against an older main.
+		for (const job of jobs) {
+			unfinished.add(job.name);
+			if (posting) post(sha, `Local ${job.name}`, "pending", `Running with ${against}`);
+		}
 
 		let installed = null;
 		for (const job of jobs) {
@@ -174,11 +184,12 @@ async function main() {
 			}
 		}
 	} finally {
+		if (posting) for (const job of unfinished) post(sha, `Local ${job}`, "error", `Did not finish, with ${against}`);
 		cleanUp();
 		for (const old of readdirSync(RESULTS).sort().slice(0, -KEPT_RESULTS)) rmSync(join(RESULTS, old), { recursive: true, force: true });
 	}
 
-	if (cancelled) console.error("Cancelled. Jobs that had not finished were not posted.");
+	if (cancelled) console.error("Cancelled before every job had finished.");
 	console.info(`Logs: ${results}`);
 	if (cancelled || failed) process.exitCode = 1;
 }

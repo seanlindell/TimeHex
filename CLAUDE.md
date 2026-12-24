@@ -271,8 +271,8 @@ longer with the iOS job, so run it in the background. While it is in use,
 - It runs the jobs the changed files call for, or all of them with `--all`.
 - It posts each job on the commit as a GitHub status named `Local CI / …`,
   which the pull request lists with its checks. The commit must be pushed
-  first. A pull request without those statuses on its latest commit has not
-  been tested.
+  first. A pull request without those statuses on its latest commit, or with
+  one still pending or in error, has not been tested.
 - One run at a time per machine; a second one waits for the first. Don't work
   around the lock: suites that compete for the machine fail on timeouts.
 - Logs, and Playwright's traces when a job fails, are under
