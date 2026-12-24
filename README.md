@@ -104,7 +104,7 @@ pnpm test:watch   # Run Vitest in watch mode
 pnpm prettier . --write  # Format all files
 ```
 
-CI runs `pnpm lint`, `pnpm typecheck`, and `pnpm test` — run them before opening a PR.
+Run `pnpm lint`, `pnpm typecheck`, and `pnpm test` before opening a PR. `pnpm ci:local` runs the whole CI suite on your machine.
 
 ## Database
 
