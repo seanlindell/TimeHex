@@ -275,7 +275,7 @@ longer with the iOS job, so run it in the background. While it is in use,
   one still pending or in error, has not been tested.
 - One run at a time per machine; a second one waits for the first. Don't work
   around the lock: suites that compete for the machine fail on timeouts.
-- Logs, and Playwright's traces when a job fails, are under
+- Logs, and Playwright's traces when a test fails or is flaky, are under
   `~/.timehex-ci/results/`. A status that says `flaky` passed only on a retry:
   find out why instead of ignoring it.
 

@@ -172,11 +172,13 @@ async function main() {
 			if (cancelled) break;
 
 			const time = duration(Date.now() - started);
-			if (failure != null) {
-				failed = true;
+			if (failure != null || flaky > 0) {
 				for (const folder of ["playwright-report", "test-results"]) {
 					if (existsSync(join(CHECKOUT, folder))) cpSync(join(CHECKOUT, folder), join(results, folder), { recursive: true });
 				}
+			}
+			if (failure != null) {
+				failed = true;
 				report(job.name, "failure", `${failure} failed after ${time}, with ${against}`);
 			} else {
 				const retried = flaky > 0 ? `, but ${flaky} flaky (passed on retry)` : "";
