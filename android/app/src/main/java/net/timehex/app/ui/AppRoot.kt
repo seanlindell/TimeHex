@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,13 +93,15 @@ private fun SignedInShell(model: SignedInModel, viewModel: MainViewModel) {
     val session = model.session
     val holder = rememberSaveableStateHolder()
     val visibleHistoryRevision = if (nav.tab == Tab.History) model.tracking.changeCount else null
+    // The resume effect below is registered once, so it reads this rather than a stale capture.
+    val currentHistoryRevision by rememberUpdatedState(visibleHistoryRevision)
 
     BackHandler(enabled = nav.canPop) { nav.pop() }
 
     // History re-reads when the app returns or the network does, but only while it shows.
     var hasResumed by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
-        if (hasResumed) model.launch { model.history.refreshIfVisible(visibleHistoryRevision) }
+        if (hasResumed) model.launch { model.history.refreshIfVisible(currentHistoryRevision) }
         hasResumed = true
         onPauseOrDispose { }
     }

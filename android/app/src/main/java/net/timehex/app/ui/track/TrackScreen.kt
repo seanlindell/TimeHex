@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,9 +98,11 @@ class TrackScreen(private val model: SignedInModel) : Screen() {
             }
         }
         var resumed by remember { mutableStateOf(false) }
+        // Registered once, so it reads the zone the day loop above is using, not the first one.
+        val currentBoundary by rememberUpdatedState(boundary)
         LifecycleResumeEffect(Unit) {
             // The first resume is the initial load above; later ones are a return to the app.
-            if (resumed) scope.launch { store.loadDay(boundary.startOfDay(Instant.now())) }
+            if (resumed) scope.launch { store.loadDay(currentBoundary.startOfDay(Instant.now())) }
             resumed = true
             onPauseOrDispose { }
         }
