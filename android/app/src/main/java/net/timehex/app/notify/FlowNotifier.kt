@@ -18,8 +18,10 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import net.timehex.app.MainActivity
 import net.timehex.app.R
 import net.timehex.app.format.HexColor
@@ -140,13 +142,21 @@ class FlowActionReceiver : BroadcastReceiver() {
         }
         val pending = goAsync()
         BackgroundScope.launch {
+            val action = async { if (intent.action == FlowNotifier.ACTION_STOP) graph.actions.stop() else graph.actions.refresh() }
+            // goAsync() lends the receiver less time than a hung connection's
+            // timeouts and retries can take, so the receiver lets go at the
+            // budget and the request finishes on its own.
             try {
-                val outcome = if (intent.action == FlowNotifier.ACTION_STOP) graph.actions.stop() else graph.actions.refresh()
-                toast(context, outcome.message)
+                withTimeoutOrNull(RECEIVER_BUDGET_MILLIS) { action.join() }
             } finally {
                 pending.finish()
             }
+            toast(context, action.await().message)
         }
+    }
+
+    private companion object {
+        const val RECEIVER_BUDGET_MILLIS = 8_000L
     }
 }
 
