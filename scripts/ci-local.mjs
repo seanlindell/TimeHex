@@ -115,6 +115,8 @@ async function main() {
 			process.exitCode = 1;
 			return;
 		}
+		// Posted every time, so that it replaces a failure from an earlier run of this commit.
+		report("CI / Merge with main", "success", `Merges with ${against}`);
 
 		const { JOBS, jobsFor } = await import(pathToFileURL(join(CHECKOUT, "scripts/ci-jobs.mjs")).href);
 		const files = git("-C", CHECKOUT, "diff", "--name-only", `${main}...${sha}`).split("\n").filter(Boolean);
