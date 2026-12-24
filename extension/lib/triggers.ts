@@ -110,10 +110,14 @@ function upsert(triggers: BrowserTriggerView[], trigger: BrowserTriggerView): Br
 export async function syncTriggers(): Promise<boolean> {
 	const account = await currentAccount();
 	if (account == null) return false;
+	const askedAt = Date.now();
 	try {
 		const triggers = await apiFor(account).getTriggers();
 		if (!(await stillSignedInAs(account))) return false;
-		await syncedTriggersItem.setValue({ server: account.server, triggers, fetchedAt: Date.now() });
+		// A save written while the list was on its way is newer than the list.
+		const copy = await syncedTriggersItem.getValue();
+		if (copy != null && copy.server === account.server && copy.fetchedAt > askedAt) return false;
+		await syncedTriggersItem.setValue({ server: account.server, triggers, fetchedAt: askedAt });
 		return true;
 	} catch (error) {
 		if (error instanceof SignedOutError) await forgetAccount();

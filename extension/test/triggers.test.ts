@@ -89,6 +89,29 @@ describe("triggers kept in the account", () => {
 		expect(await syncedTriggersItem.getValue()).toBeNull();
 	});
 
+	it("keeps a delete made while a sync was on its way", async () => {
+		const server = fakeServer();
+		await signIn();
+		const id = await saveTrigger({ name: "Doomed", enabled: true, scope: "synced", definition: definition() }, null);
+		const answer = server.fetchMock.getMockImplementation()!;
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		server.fetchMock.mockImplementationOnce(async (input, init) => {
+			const response = await answer(input, init);
+			await held;
+			return response;
+		});
+
+		const sync = syncTriggers();
+		await vi.waitFor(() => expect(server.calls.at(-1)?.path).toBe("/api/trigger/all"));
+		await new Promise((resolve) => setTimeout(resolve, 2));
+		await deleteTrigger((await listTriggers()).synced[0]!);
+		release();
+
+		expect(await sync).toBe(false);
+		expect((await listTriggers()).synced.map((trigger) => trigger.id)).not.toContain(id);
+	});
+
 	it("edits against the version it loaded, and shows the other version on a conflict", async () => {
 		const server = fakeServer();
 		await signIn();
