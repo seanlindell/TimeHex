@@ -19,11 +19,13 @@ import { parseArgs } from "node:util";
 const HOME = join(homedir(), ".timehex-ci");
 const CHECKOUT = join(HOME, "checkout");
 const RESULTS = join(HOME, "results");
+/** The steps' TMPDIR, where the suites put their throwaway PostgreSQL clusters. */
+const TEMPORARY = join(HOME, "tmp");
 const KEPT_RESULTS = 20;
 
 /** All that a step sees of the caller's environment, so that no DATABASE_URL or API key reaches the tests. */
 const PASSED_ON = [
-	"PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "PNPM_HOME",
+	"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "PNPM_HOME",
 	"DEVELOPER_DIR", "JAVA_HOME", "ANDROID_HOME", "TIMEHEX_TEST_POSTGRES_BIN", "TIMEHEX_TEST_POSTGRES_URL",
 ];
 
@@ -49,6 +51,9 @@ if (options.help) {
 /** @param {string[]} args */
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 
+/** Stops the step that is running, if there is one. @type {(() => void) | undefined} */
+let stopStep;
+
 if (options.locked) await main();
 else runLocked();
 
@@ -60,11 +65,15 @@ function runLocked() {
 	const child = spawn(
 		lock[0],
 		[...lock.slice(1), join(HOME, "lock"), process.execPath, fileURLToPath(import.meta.url), "--locked", ...process.argv.slice(2)],
-		// Its own process group, so that a signal can be passed to all of it.
+		// Its own process group, so that Ctrl-C reaches it only through the handler below.
 		{ stdio: ["ignore", "inherit", "inherit"], detached: true },
 	);
-	for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"])) {
-		process.on(signal, () => process.kill(-child.pid, signal));
+	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+		process.on(signal, () => {
+			// The run, once it has the lock, or else the lock command that is still waiting.
+			const run = Number(spawnSync("pgrep", ["-P", String(child.pid)], { encoding: "utf8" }).stdout);
+			process.kill(run || /** @type {number} */ (child.pid), "SIGTERM");
+		});
 	}
 	child.on("error", (error) => {
 		console.error(`Could not run ${lock[0]}: ${error.message}`);
@@ -75,7 +84,12 @@ function runLocked() {
 
 async function main() {
 	let cancelled = false;
-	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => { cancelled = true; });
+	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+		process.on(signal, () => {
+			cancelled = true;
+			stopStep?.();
+		});
+	}
 
 	git("fetch", "--quiet", "origin", "main");
 	const sha = git("rev-parse", "--verify", `${positionals[0] ?? "HEAD"}^{commit}`);
@@ -101,7 +115,8 @@ async function main() {
 
 	let failed = false;
 	try {
-		rmSync(CHECKOUT, { recursive: true, force: true });
+		cleanUp();
+		mkdirSync(TEMPORARY);
 		git("clone", "--quiet", "--shared", "--no-checkout", git("rev-parse", "--path-format=absolute", "--git-common-dir"), CHECKOUT);
 		git("-C", CHECKOUT, "checkout", "--quiet", "--detach", sha);
 		const merge = spawnSync(
@@ -159,7 +174,7 @@ async function main() {
 			}
 		}
 	} finally {
-		rmSync(CHECKOUT, { recursive: true, force: true });
+		cleanUp();
 		for (const old of readdirSync(RESULTS).sort().slice(0, -KEPT_RESULTS)) rmSync(join(RESULTS, old), { recursive: true, force: true });
 	}
 
@@ -180,16 +195,57 @@ function runStep(step, log) {
 	return new Promise((done) => {
 		const child = spawn("bash", ["-o", "pipefail", "-c", step.run], {
 			cwd: join(CHECKOUT, step.cwd ?? "."),
-			env: { ...env, CI: "true", ...step.env },
+			env: { ...env, TMPDIR: TEMPORARY, CI: "true", ...step.env },
 			stdio: ["ignore", "pipe", "pipe"],
+			detached: true,
 		});
+		// An interrupt, because that is what makes Playwright stop its app server
+		// and database; whatever is still running later is killed.
+		/** @param {NodeJS.Signals} signal */
+		const signalAll = (signal) => {
+			try {
+				process.kill(-(/** @type {number} */ (child.pid)), signal);
+			} catch {
+				// Already gone.
+			}
+		};
+		/** @type {NodeJS.Timeout | undefined} */
+		let forceStop;
+		let stopped = false;
+		stopStep = () => {
+			stopped = true;
+			signalAll("SIGINT");
+			forceStop ??= setTimeout(() => signalAll("SIGKILL"), 30_000);
+		};
 		child.stdout.pipe(output, { end: false });
 		child.stderr.pipe(output, { end: false });
 		child.on("close", (code) => {
-			console.info(`  ${code === 0 ? "ok    " : "FAILED"} ${step.name} (${duration(Date.now() - started)})`);
+			clearTimeout(forceStop);
+			stopStep = undefined;
+			console.info(`  ${stopped ? "stopped" : code === 0 ? "ok    " : "FAILED"} ${step.name} (${duration(Date.now() - started)})`);
 			output.end(() => done(code === 0));
 		});
 	});
+}
+
+/**
+ * Removes the checkout and the temporary files, this run's or those of one
+ * that was killed, and stops any database left running in them: the
+ * integration suite does not stop its own when it is interrupted.
+ */
+function cleanUp() {
+	for (const folder of existsSync(TEMPORARY) ? readdirSync(TEMPORARY) : []) {
+		const pidFile = join(TEMPORARY, folder, "data", "postmaster.pid");
+		if (!existsSync(pidFile)) continue;
+		const pid = readFileSync(pidFile, "utf8").split("\n")[0];
+		// The pid may have been reused since a crash, so check what it is running.
+		if (spawnSync("ps", ["-o", "command=", "-p", pid], { encoding: "utf8" }).stdout.includes(join(TEMPORARY, folder))) {
+			process.kill(Number(pid), "SIGQUIT");
+		}
+	}
+	const removal = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+	rmSync(CHECKOUT, removal);
+	rmSync(TEMPORARY, removal);
 }
 
 /** @param {number} ms */
