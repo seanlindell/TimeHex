@@ -92,8 +92,7 @@ class TrackingSync(
      * swallowed: this runs after the user's action already succeeded. A
      * rejected credential clears the whole snapshot.
      */
-    suspend fun refresh(client: ApiClient): TrackingSnapshot? {
-        val claim = store.claim()
+    suspend fun refresh(client: ApiClient, claim: TrackingSnapshotStore.Claim = store.claim()): TrackingSnapshot? {
         val snapshot = try {
             TrackingSnapshotLoader(client, recents).fetch { flow -> publishFlow(TrackingSnapshot.Flow.of(flow), claim) }
         } catch (cancelled: CancellationException) {

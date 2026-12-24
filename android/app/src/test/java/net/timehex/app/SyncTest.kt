@@ -11,6 +11,7 @@ import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.RetryPolicy
 import net.timehex.app.model.CurrentFlow
 import net.timehex.app.sync.BucketRecents
+import net.timehex.app.sync.FlowActions
 import net.timehex.app.sync.TrackingSnapshot
 import net.timehex.app.sync.TrackingSnapshotLoader
 import net.timehex.app.sync.TrackingSnapshotStore
@@ -67,6 +68,23 @@ class TrackingSyncTest {
         assertFalse(store.isRejected)
         owner = "https://timehex.example.com#1"
         sync.signOut()
+        assertFalse(store.isRejected)
+    }
+
+    @Test
+    fun anActionThatOutlivesItsSignInCantRefuseTheNextOne() = runTest {
+        val routes = FakeTransport()
+        routes.respond("flow/current", """{"Id":null,"StartTime":null,"IsRunning":false,"Tags":[]}""")
+        listOf("goal/progress", "bucket/all", "composite/percentage").forEach { routes.respond(it, "{}", status = 401) }
+        // Signed out and into another account while the action's first request was out.
+        val transport = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                if (request.path == "flow/current") owner = "https://other.example.com#9"
+                return routes.execute(request)
+            }
+        }
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), transport, RetryPolicy.None, tokenProvider = { "old-token" })
+        FlowActions(sync, BucketRecents(prefs)) { api }.stop()
         assertFalse(store.isRejected)
     }
 }

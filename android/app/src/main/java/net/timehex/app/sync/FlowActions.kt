@@ -22,37 +22,36 @@ class FlowActions(
 ) {
     class Outcome(val message: String, val succeeded: Boolean)
 
-    suspend fun start(bucketId: Int, bucketName: String): Outcome = run { client ->
+    suspend fun start(bucketId: Int, bucketName: String): Outcome = run { client, claim ->
         val result = client.startFlow(bucketId = bucketId)
         if (!result.success) {
-            sync.refresh(client)
+            sync.refresh(client, claim)
             return@run failure(result)
         }
-        recents.record(bucketId)
-        sync.refresh(client)
+        if (sync.snapshots.isCurrent(claim)) recents.record(bucketId)
+        sync.refresh(client, claim)
         Outcome("Tracking $bucketName.", true)
     }
 
-    suspend fun stop(): Outcome = run { client ->
+    suspend fun stop(): Outcome = run { client, claim ->
         val flow = client.currentFlow()
         if (!flow.isRunning) {
-            sync.refresh(client)
+            sync.refresh(client, claim)
             return@run Outcome("Nothing is running.", true)
         }
         // Guarded by the start time: a flow switched elsewhere meanwhile isn't stopped by mistake.
         val result = client.stopFlow(expectedStartTime = flow.startSeconds)
-        sync.refresh(client)
+        sync.refresh(client, claim)
         if (!result.success) return@run failure(result)
         val bucket = flow.timeBucketName ?: "your flow"
         val elapsed = flow.elapsed()?.let(DurationFormatter::compact)
         Outcome(if (elapsed != null) "Stopped $bucket after $elapsed." else "Stopped $bucket.", true)
     }
 
-    suspend fun refresh(): Outcome = run { client ->
-        val claim = sync.snapshots.claim()
+    suspend fun refresh(): Outcome = run { client, claim ->
         val flow = client.currentFlow()
         sync.publishFlow(TrackingSnapshot.Flow.of(flow), claim)
-        sync.refresh(client)
+        sync.refresh(client, claim)
         val elapsed = flow.elapsed()
         Outcome(
             when {
@@ -64,11 +63,16 @@ class FlowActions(
         )
     }
 
-    private suspend fun run(body: suspend (ApiClient) -> Outcome): Outcome {
+    /**
+     * One claim, taken with the client, covers the whole action: one that
+     * finishes after a sign-out or a server switch writes nothing, and its 401
+     * can't mark the next sign-in as refused.
+     */
+    private suspend fun run(body: suspend (ApiClient, TrackingSnapshotStore.Claim) -> Outcome): Outcome {
         val client = clientProvider() ?: return Outcome("Open TimeHex and sign in first.", false)
         val claim = sync.snapshots.claim()
         return try {
-            body(client)
+            body(client, claim)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: ApiError) {
