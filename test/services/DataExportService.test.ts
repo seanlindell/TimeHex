@@ -13,6 +13,15 @@ const NOW = NOW_MS / 1000;
 /** A CSV file's rows, without its byte-order mark and final line break. */
 const rowsOf = (csv: string): string[] => csv.slice(1, -2).split("\r\n");
 
+const TRIGGER_DEFINITION = {
+	version: 1,
+	event: "focus",
+	match: { include: [{ kind: "domain", value: "youtube.com" }], exclude: [] },
+	conditions: { type: "group", match: "all", conditions: [] },
+	actions: [{ type: "startTimer", bucketId: 1, tagIds: [], description: "", whenRunning: "switch" }],
+	cooldownMinutes: 0,
+} as const;
+
 describe("DataExportService", () => {
 	let exportRepository: IExportRepository;
 	let transactionManager: ITransactionManager;
@@ -76,6 +85,19 @@ describe("DataExportService", () => {
 		vi.mocked(exportRepository.getDashboardWidgets).mockResolvedValue([
 			{ id: 30, user_id: 7, widget_type: "time-activity-today", position: 0, config: null },
 			{ id: 31, user_id: 7, widget_type: "bucket-totals", position: 1, config: { type: "bucket-totals", monthsAgo: 2 } },
+		]);
+		vi.mocked(exportRepository.getBrowserTriggers).mockResolvedValue([
+			{
+				id: 40,
+				user_id: 7,
+				uuid: "6f1c2f9e-5a43-4c1e-9d3a-2b7c8e9f0a11",
+				name: "YouTube is leisure",
+				enabled: true,
+				position: 0,
+				definition: structuredClone(TRIGGER_DEFINITION) as never,
+				created_at: 1_763_000_000_000,
+				updated_at: 1_763_000_500_000,
+			},
 		]);
 	});
 
@@ -166,6 +188,17 @@ describe("DataExportService", () => {
 					{ Id: 30, WidgetType: "time-activity-today", Position: 0, Config: null },
 					{ Id: 31, WidgetType: "bucket-totals", Position: 1, Config: { type: "bucket-totals", monthsAgo: 2 } },
 				],
+				BrowserTriggers: [
+					{
+						Id: "6f1c2f9e-5a43-4c1e-9d3a-2b7c8e9f0a11",
+						Name: "YouTube is leisure",
+						Enabled: true,
+						Position: 0,
+						Definition: TRIGGER_DEFINITION,
+						CreatedAt: 1_763_000_000_000,
+						UpdatedAt: 1_763_000_500_000,
+					},
+				],
 			});
 		});
 
@@ -185,6 +218,7 @@ describe("DataExportService", () => {
 				Entries: [],
 				Goals: [],
 				DashboardWidgets: [],
+				BrowserTriggers: [],
 			});
 		});
 
@@ -255,6 +289,7 @@ describe("DataExportService", () => {
 			const folder = "timehex-export-2026-11-14/";
 			expect(Object.keys(archive).filter((name) => !name.endsWith("/")).sort()).toEqual([
 				"README.txt",
+				"browser_triggers.csv",
 				"buckets.csv",
 				"dashboard_widgets.csv",
 				"entries.csv",
@@ -322,6 +357,17 @@ describe("buildCsvFiles", () => {
 			{ Id: 30, WidgetType: "time-activity-today", Position: 0, Config: null },
 			{ Id: 31, WidgetType: "bucket-totals", Position: 1, Config: { type: "bucket-totals", monthsAgo: 2 } },
 		],
+		BrowserTriggers: [
+			{
+				Id: "6f1c2f9e-5a43-4c1e-9d3a-2b7c8e9f0a11",
+				Name: "=YouTube",
+				Enabled: false,
+				Position: 0,
+				Definition: TRIGGER_DEFINITION,
+				CreatedAt: 1_763_000_000_000,
+				UpdatedAt: 1_763_000_500_000,
+			},
+		],
 	};
 
 	const rows = (csv: string): string[] => {
@@ -382,6 +428,13 @@ describe("buildCsvFiles", () => {
 			"30,0,time-activity-today,",
 			"31,1,bucket-totals,\"{\"\"type\"\":\"\"bucket-totals\"\",\"\"monthsAgo\"\":2}\"",
 		]);
+		const triggerRows = rows(files["browser_triggers.csv"]!);
+		expect(triggerRows[0]).toBe("id,position,name,enabled,event,created_unix_ms,updated_unix_ms,definition_json");
+		// The name is user text, so it is guarded like any other; the rule
+		// is JSON that reads back as the definition.
+		expect(triggerRows[1]).toMatch(/^6f1c2f9e-5a43-4c1e-9d3a-2b7c8e9f0a11,0,'=YouTube,false,focus,1763000000000,1763000500000,"/);
+		const json = triggerRows[1]!.slice(triggerRows[1]!.indexOf(",\"{") + 2, -1).replaceAll("\"\"", "\"");
+		expect(JSON.parse(json)).toEqual(TRIGGER_DEFINITION);
 	});
 
 	it("writes header-only files for an empty account", () => {
@@ -395,6 +448,7 @@ describe("buildCsvFiles", () => {
 			Entries: [],
 			Goals: [],
 			DashboardWidgets: [],
+			BrowserTriggers: [],
 		});
 
 		for (const content of Object.values(files)) {

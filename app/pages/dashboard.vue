@@ -66,6 +66,14 @@ import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResul
 const { user } = useUserSession();
 useHead({ title: "Dashboard" });
 
+// Every sign-in lands here; a page that sent the person to sign in (the
+// browser extension's /connect) asked to be returned to afterwards.
+const signInReturn = useSignInReturn();
+onMounted(() => {
+	const target = signInReturn.take();
+	if (target != null) void navigateTo(target, { replace: true });
+});
+
 const { run, watchFetchError } = useApi();
 
 const items = ref<DashboardWidgetItem[]>([]);
