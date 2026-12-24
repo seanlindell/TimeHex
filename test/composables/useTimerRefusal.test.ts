@@ -66,6 +66,23 @@ describe("useTimerRefusal", () => {
 		expect(notifyError).toHaveBeenLastCalledWith("Could not split flow", "Couldn't split timer");
 	});
 
+	// The dialog that was refused ignores its button until the report is done,
+	// so waiting for the page would drop a retry without a word.
+	it("does not wait for the page's refresh, so a retry is taken at once", async () => {
+		vi.stubGlobal("$fetch", vi.fn(async () => flow(1, 100)));
+		const refresh = vi.fn(() => new Promise<void>(() => {}));
+		vi.stubGlobal("refreshNuxtData", refresh);
+		try {
+			const report = useTimerRefusal(useTimerReads())(null, "Couldn't start timer", "Could not start flow", "none");
+			const outcome = await Promise.race([report.then(() => "reported"), new Promise((resolve) => { setTimeout(resolve, 50, "still waiting"); })]);
+
+			expect(outcome).toBe("reported");
+			expect(refresh).toHaveBeenCalledOnce();
+		} finally {
+			vi.stubGlobal("refreshNuxtData", vi.fn(async () => {}));
+		}
+	});
+
 	it("says the timer changed when a guarded action's timer was replaced", async () => {
 		vi.stubGlobal("$fetch", vi.fn(async () => flow(2, 200)));
 		const timer = useTimerReads();

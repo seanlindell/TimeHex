@@ -60,8 +60,10 @@ export function useTimerRefusal(timer: TimerReads): ReportRefusal {
 
 		// The rest of the page (today's entries, goal progress, the catalog). The
 		// header's own read in it is sequenced too: a failure leaves the header
-		// as it is, and a success is a newer answer than the one above.
-		await refreshNuxtData();
+		// as it is, and a success is a newer answer than the one above. Not
+		// waited for: the caller holds its control until this returns, and a
+		// retry made while the page catches up would be ignored.
+		void refreshNuxtData();
 	};
 }
 
