@@ -180,7 +180,12 @@ class AndroidTrackingSurfaces(private val context: Context) : TrackingSurfaces {
     override suspend fun reloadWidgets() {
         Widgets.updateAll(context)
         val state = WidgetState.read(context)
-        BucketShortcuts.sync(context, state.snapshot.quickStartBuckets, signedIn = !state.isSignedOut)
+        BucketShortcuts.sync(
+            context,
+            state.snapshot.quickStartBuckets,
+            signedIn = !state.isSignedOut,
+            server = context.graph.serverSelection.environment.credentialScope,
+        )
     }
 
     override fun setOffline(offline: Boolean) = prefs.edit { putBoolean(OFFLINE, offline) }

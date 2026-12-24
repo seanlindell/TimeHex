@@ -33,17 +33,21 @@ object BucketShortcuts {
     private const val PUBLISHED = "published"
     private const val ID_PREFIX = "bucket-"
 
-    /** Signed out, they are removed: they would start flows on the account that just left. */
-    fun sync(context: Context, buckets: List<TrackingSnapshot.QuickStartBucket>, signedIn: Boolean) {
+    /**
+     * Signed out, they are removed: they would start flows on the account that
+     * just left. A copy pinned to the home screen can't be removed, so each one
+     * names its server and [ShortcutActionActivity] refuses it on another.
+     */
+    fun sync(context: Context, buckets: List<TrackingSnapshot.QuickStartBucket>, signedIn: Boolean, server: String) {
         val shown = if (signedIn) buckets.take(LIMIT) else emptyList()
-        val key = shown.joinToString("|") { "${it.id}:${it.name}:${it.code}:${it.colorHex}" }
+        val key = server + "|" + shown.joinToString("|") { "${it.id}:${it.name}:${it.code}:${it.colorHex}" }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString(PUBLISHED, null) == key) return
         val published = if (shown.isEmpty()) {
             ShortcutManagerCompat.removeAllDynamicShortcuts(context)
             true
         } else {
-            ShortcutManagerCompat.setDynamicShortcuts(context, shown.mapIndexed { rank, bucket -> shortcut(context, bucket, rank) })
+            ShortcutManagerCompat.setDynamicShortcuts(context, shown.mapIndexed { rank, bucket -> shortcut(context, bucket, rank, server) })
         }
         // A refused update (rate limited) is retried on the next redraw.
         if (published) prefs.edit { putString(PUBLISHED, key) }
@@ -52,11 +56,12 @@ object BucketShortcuts {
     /** Tells the launcher a bucket's shortcut ran, so it can rank the shortcuts it shows. */
     fun reportUsed(context: Context, bucketId: Int) = ShortcutManagerCompat.reportShortcutUsed(context, "$ID_PREFIX$bucketId")
 
-    private fun shortcut(context: Context, bucket: TrackingSnapshot.QuickStartBucket, rank: Int): ShortcutInfoCompat {
+    private fun shortcut(context: Context, bucket: TrackingSnapshot.QuickStartBucket, rank: Int, server: String): ShortcutInfoCompat {
         val intent = Intent(context, ShortcutActionActivity::class.java)
             .setAction(ShortcutActionActivity.ACTION_START_FLOW)
             .putExtra(ShortcutActionActivity.EXTRA_BUCKET_ID, bucket.id)
             .putExtra(ShortcutActionActivity.EXTRA_BUCKET_NAME, bucket.name)
+            .putExtra(ShortcutActionActivity.EXTRA_SERVER, server)
         return ShortcutInfoCompat.Builder(context, "$ID_PREFIX${bucket.id}")
             .setShortLabel(bucket.name)
             .setLongLabel("Start ${bucket.name}")

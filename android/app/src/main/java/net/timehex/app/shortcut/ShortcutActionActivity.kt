@@ -23,7 +23,10 @@ class ShortcutActionActivity : Activity() {
                 ShortcutManagerCompat.reportShortcutUsed(context, STOP_SHORTCUT_ID)
                 BackgroundScope.launch { toast(context, graph.actions.stop().message) }
             }
-            ACTION_START_FLOW -> if (bucketId > 0) {
+            // A pinned copy outlives sign-out; on another server its bucket id names someone else's bucket.
+            ACTION_START_FLOW -> if (intent.getStringExtra(EXTRA_SERVER) != graph.serverSelection.environment.credentialScope) {
+                BackgroundScope.launch { toast(context, "That shortcut is for another TimeHex server.") }
+            } else if (bucketId > 0) {
                 BucketShortcuts.reportUsed(context, bucketId)
                 BackgroundScope.launch { toast(context, graph.actions.start(bucketId, intent.getStringExtra(EXTRA_BUCKET_NAME).orEmpty()).message) }
             }
@@ -36,6 +39,7 @@ class ShortcutActionActivity : Activity() {
         const val ACTION_START_FLOW = "net.timehex.app.action.START_FLOW"
         const val EXTRA_BUCKET_ID = "bucketId"
         const val EXTRA_BUCKET_NAME = "bucketName"
+        const val EXTRA_SERVER = "server"
 
         /** The static shortcut's id in `res/xml/shortcuts.xml`. */
         private const val STOP_SHORTCUT_ID = "stop"
