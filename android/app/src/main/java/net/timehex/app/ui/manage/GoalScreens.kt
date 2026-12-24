@@ -36,9 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -274,10 +272,8 @@ class GoalEditorScreen(private val model: SignedInModel, private val goalId: Int
     private fun WeightStepper(weight: Double, onChange: (Double) -> Unit) {
         fun step(by: Int) = onChange(((weight * 20).roundToLong() + by).coerceIn(1, 200) / 20.0)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clearAndSetSemantics {
-                contentDescription = "Weight"
-                stateDescription = weightText(weight)
-            },
+            // Merges the label and the value into one "Weight, 100%" node; the buttons keep their own.
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Weight", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
