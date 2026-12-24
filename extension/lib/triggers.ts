@@ -7,7 +7,7 @@ import {
 	type TriggerDefinition,
 } from "../../shared/triggers/definition";
 import { describeError, SignedOutError, type BrowserTriggerView } from "./api";
-import { apiFor, currentAccount, forgetAccount } from "./account";
+import { apiFor, currentAccount, forgetAccount, stillSignedInAs } from "./account";
 import { localTriggersItem, pausedHereItem, syncedTriggersItem, type Account, type LocalTrigger } from "./storage";
 
 /**
@@ -79,21 +79,15 @@ async function requireAccount(): Promise<Account> {
 	return account;
 }
 
-/** Runs a call to the server, turning its failures into a message for the settings page. */
-async function onServer<T>(work: () => Promise<T>): Promise<T> {
+/** Runs a call to the server for `account`, turning its failures into a message for the settings page. */
+async function onServer<T>(account: Account, work: () => Promise<T>): Promise<T> {
 	try {
 		return await work();
 	} catch (error) {
 		if (error instanceof TriggerSaveError) throw error;
-		if (error instanceof SignedOutError) await forgetAccount();
+		if (error instanceof SignedOutError) await forgetAccount(account);
 		throw new TriggerSaveError(describeError(error));
 	}
-}
-
-/** Whether the browser is still signed in with `account`: an answer for one account must not land in another's copy. */
-async function stillSignedInAs(account: Account): Promise<boolean> {
-	const latest = await currentAccount();
-	return latest?.server === account.server && latest.apiKey === account.apiKey;
 }
 
 async function writeSynced(account: Account, update: (triggers: BrowserTriggerView[]) => BrowserTriggerView[]): Promise<void> {
@@ -120,7 +114,7 @@ export async function syncTriggers(): Promise<boolean> {
 		await syncedTriggersItem.setValue({ server: account.server, triggers, fetchedAt: askedAt });
 		return true;
 	} catch (error) {
-		if (error instanceof SignedOutError) await forgetAccount();
+		if (error instanceof SignedOutError) await forgetAccount(account);
 		return false;
 	}
 }
@@ -160,7 +154,7 @@ async function saveLocal(id: string, name: string, enabled: boolean, definition:
 }
 
 async function createSynced(account: Account, id: string, name: string, enabled: boolean, definition: TriggerDefinition): Promise<void> {
-	const result = await onServer(() => apiFor(account).createTrigger({ id, name, enabled, definition }));
+	const result = await onServer(account, () => apiFor(account).createTrigger({ id, name, enabled, definition }));
 	if (!result.Success || result.ResponseObject.Trigger == null) {
 		throw new TriggerSaveError(result.ResponseObject?.Refusal === "limit"
 			? `Your account can keep at most ${MAX_SYNCED_TRIGGERS} triggers. Keep this one in this browser instead.`
@@ -171,7 +165,7 @@ async function createSynced(account: Account, id: string, name: string, enabled:
 }
 
 async function deleteSynced(account: Account, id: string): Promise<void> {
-	const result = await onServer(() => apiFor(account).deleteTrigger(id));
+	const result = await onServer(account, () => apiFor(account).deleteTrigger(id));
 	// Already gone from the account is as good as deleted.
 	if (!result.Success && !/no trigger/i.test(result.Message)) throw new TriggerSaveError(result.Message);
 	await writeSynced(account, (triggers) => triggers.filter((trigger) => trigger.Id !== id));
@@ -196,7 +190,7 @@ export async function saveTrigger(draft: TriggerDraft, original: TriggerItem | n
 
 	const account = await requireAccount();
 	if (original?.scope === "synced") {
-		const result = await onServer(() => apiFor(account).editTrigger({
+		const result = await onServer(account, () => apiFor(account).editTrigger({
 			id,
 			name,
 			enabled: draft.enabled,
@@ -254,7 +248,7 @@ export async function moveTrigger(item: TriggerItem, direction: -1 | 1): Promise
 	}
 
 	const account = await requireAccount();
-	const result = await onServer(() => apiFor(account).reorderTriggers(order));
+	const result = await onServer(account, () => apiFor(account).reorderTriggers(order));
 	if (!result.Success) {
 		await syncTriggers();
 		throw new TriggerSaveError("The list changed in another browser. It has been refreshed; try again.");

@@ -175,7 +175,7 @@ async function change(action: () => Promise<ActionResult<null>>): Promise<void> 
 		await storeFlow(fresh);
 		panel.value = null;
 	} catch (error) {
-		if (error instanceof SignedOutError) await forgetAccount();
+		if (error instanceof SignedOutError) await forgetAccount(current);
 		failure = describeError(error);
 	} finally {
 		busy.value = false;

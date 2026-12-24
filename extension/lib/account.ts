@@ -44,11 +44,20 @@ export async function readCache(account: Account): Promise<AccountCache> {
 	return cache != null && cache.server === account.server ? cache : emptyCache(account.server);
 }
 
+/** Whether the browser is still signed in with `account`: an answer for one account must not land in another's state. */
+export async function stillSignedInAs(account: Account): Promise<boolean> {
+	const latest = await currentAccount();
+	return latest?.server === account.server && latest.apiKey === account.apiKey;
+}
+
 /**
  * Forgets the account: the key, the cache and the synced triggers, which
- * belong to it. This browser's own triggers stay.
+ * belong to it. This browser's own triggers stay. Given the account a
+ * request was made for, only while the browser is still signed in with it:
+ * a late 401 for an old key leaves the account that replaced it alone.
  */
-export async function forgetAccount(): Promise<void> {
+export async function forgetAccount(expected?: Account): Promise<void> {
+	if (expected != null && !(await stillSignedInAs(expected))) return;
 	await accountItem.setValue(null);
 	await cacheItem.setValue(null);
 	await syncedTriggersItem.setValue(null);
@@ -66,41 +75,51 @@ export async function refreshCache(parts: RefreshParts = { flow: true, whatNext:
 	const account = await currentAccount();
 	if (account == null) return null;
 	const api = apiFor(account);
-	const cache = await readCache(account);
-	const now = Date.now();
-	const stale = (at: number, maxAge: number) => parts.force === true || now - at > maxAge;
+	const before = await readCache(account);
+	const askedAt = Date.now();
+	const stale = (at: number, maxAge: number) => parts.force === true || askedAt - at > maxAge;
 
+	const ask = () => Promise.all([
+		parts.flow && stale(before.flowAt, FLOW_MAX_AGE_MS) ? api.getCurrentFlow() : null,
+		parts.whatNext && stale(before.whatNextAt, WHAT_NEXT_MAX_AGE_MS) ? api.getWhatNext() : null,
+		parts.catalog && stale(before.catalogAt, CATALOG_MAX_AGE_MS) ? api.getBuckets() : null,
+		parts.catalog && stale(before.catalogAt, CATALOG_MAX_AGE_MS) ? api.getTags() : null,
+		parts.catalog && stale(before.catalogAt, CATALOG_MAX_AGE_MS) ? api.getTimezone() : null,
+	]);
+	let answers: Awaited<ReturnType<typeof ask>> | null = null;
+	let error: string | null = null;
 	try {
-		const [flow, whatNext, buckets, tags, timezone] = await Promise.all([
-			parts.flow && stale(cache.flowAt, FLOW_MAX_AGE_MS) ? api.getCurrentFlow() : null,
-			parts.whatNext && stale(cache.whatNextAt, WHAT_NEXT_MAX_AGE_MS) ? api.getWhatNext() : null,
-			parts.catalog && stale(cache.catalogAt, CATALOG_MAX_AGE_MS) ? api.getBuckets() : null,
-			parts.catalog && stale(cache.catalogAt, CATALOG_MAX_AGE_MS) ? api.getTags() : null,
-			parts.catalog && stale(cache.catalogAt, CATALOG_MAX_AGE_MS) ? api.getTimezone() : null,
-		]);
-		const fetchedAt = Date.now();
-		if (flow != null) Object.assign(cache, { flow, flowAt: fetchedAt });
-		if (whatNext != null) Object.assign(cache, { whatNext, whatNextAt: fetchedAt });
-		if (buckets != null && tags != null) {
-			Object.assign(cache, {
-				buckets: buckets.filter((bucket) => !bucket.Deleted),
-				tags,
-				timezone: timezone?.TimezoneName ?? null,
-				catalogAt: fetchedAt,
-			});
-		}
-		cache.error = null;
-	} catch (error) {
-		if (error instanceof SignedOutError) {
-			await forgetAccount();
+		answers = await ask();
+	} catch (failure) {
+		if (failure instanceof SignedOutError) {
+			await forgetAccount(account);
 			return null;
 		}
-		cache.error = describeErrorInDetail(error);
+		error = describeErrorInDetail(failure);
 	}
 
 	// Signed out (or switched server) while the requests ran: keep nothing.
-	const latest = await currentAccount();
-	if (latest == null || latest.server !== account.server || latest.apiKey !== account.apiKey) return null;
+	if (!(await stillSignedInAs(account))) return null;
+
+	// Merge into the cache as it is now, not as it was when the requests left:
+	// a timer change stored meanwhile (`storeFlow`) or another refresh that
+	// landed first is newer than these answers, and so is everything that
+	// follows from the timer.
+	const [flow, whatNext, buckets, tags, timezone] = answers ?? [null, null, null, null, null];
+	const cache = await readCache(account);
+	const fetchedAt = Date.now();
+	const timerMovedOn = cache.flowAt > askedAt;
+	if (flow != null && !timerMovedOn) Object.assign(cache, { flow, flowAt: fetchedAt });
+	if (whatNext != null && !timerMovedOn && cache.whatNextAt <= askedAt) Object.assign(cache, { whatNext, whatNextAt: fetchedAt });
+	if (buckets != null && tags != null && cache.catalogAt <= askedAt) {
+		Object.assign(cache, {
+			buckets: buckets.filter((bucket) => !bucket.Deleted),
+			tags,
+			timezone: timezone?.TimezoneName ?? null,
+			catalogAt: fetchedAt,
+		});
+	}
+	cache.error = error;
 	await cacheItem.setValue(cache);
 	return cache;
 }

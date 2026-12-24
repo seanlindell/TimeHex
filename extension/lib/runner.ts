@@ -14,7 +14,7 @@ import {
 import { conditionNeeds, evaluateCondition, mergeNeeds, type ConditionContext } from "./engine/conditions";
 import { candidatesFor, hostOf, planActions, runnableTriggers, type PlannedAction, type RunnableTrigger } from "./engine/plan";
 import type { TrackerEvent } from "./engine/tracker";
-import { getSettings, localTriggersItem, pausedHereItem, recordActivity, runtimeItem, type ActivityEntry, type RuntimeState } from "./storage";
+import { getSettings, localTriggersItem, pausedHereItem, recordActivity, runtimeItem, type Account, type ActivityEntry, type RuntimeState } from "./storage";
 import { syncedFor } from "./triggers";
 import { flagOnBadge } from "./badge";
 import { TIMER_ACTIONS } from "../../shared/triggers/definition";
@@ -134,12 +134,13 @@ export async function runTriggers(events: readonly TrackerEvent[]): Promise<RunR
 	const plan = planActions(firing);
 	report.fired = [...new Set(firing.map(({ trigger }) => trigger.name))];
 	const failures = new Map<string, string>();
+	const account = await currentAccount();
 	for (const step of plan) {
 		try {
-			const done = await perform(step);
+			const done = await perform(step, account);
 			if (!done) report.skipped.push(`${step.trigger.name}: ${step.action.type}`);
 		} catch (error) {
-			if (error instanceof SignedOutError) await forgetAccount();
+			if (error instanceof SignedOutError && account != null) await forgetAccount(account);
 			report.errors.push(`${step.trigger.name}: ${describeError(error)}`);
 			if (!failures.has(step.trigger.id)) failures.set(step.trigger.id, describeErrorInDetail(error));
 		}
@@ -170,7 +171,7 @@ async function setLastStarted(update: RuntimeState["lastStarted"]): Promise<void
 }
 
 /** Carries out one action. Returns false when there was nothing to do (or no account to do it with). */
-async function perform({ trigger, action, tabId, url, from }: PlannedAction): Promise<boolean> {
+async function perform({ trigger, action, tabId, url, from }: PlannedAction, account: Account | null): Promise<boolean> {
 	switch (action.type) {
 		case "redirect":
 			if (!(await stillOnTriggerPage(trigger, tabId)) || !allowTabAction(tabId, Date.now())) return false;
@@ -198,7 +199,6 @@ async function perform({ trigger, action, tabId, url, from }: PlannedAction): Pr
 			break;
 	}
 
-	const account = await currentAccount();
 	if (account == null) return false;
 	const api = apiFor(account);
 
