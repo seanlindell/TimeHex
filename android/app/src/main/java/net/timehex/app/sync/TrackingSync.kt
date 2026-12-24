@@ -2,7 +2,7 @@ package net.timehex.app.sync
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.supervisorScope
 import net.timehex.app.api.ApiClient
 import net.timehex.app.api.ApiError
 import net.timehex.app.api.buckets
@@ -31,9 +31,12 @@ class TrackingSnapshotLoader(private val client: ApiClient, private val recents:
     /**
      * Throws if the flow or goals request fails. The overall percentage is
      * best-effort: one number on one widget shouldn't cost the flow.
+     *
+     * Supervised, so a failed goals or buckets request can't cancel the flow
+     * request: the flow is still awaited and handed to `onPartialFlow`.
      */
     suspend fun fetch(now: Instant = Instant.now(), onPartialFlow: suspend (CurrentFlow) -> Unit = {}): TrackingSnapshot =
-        coroutineScope {
+        supervisorScope {
             val flowRequest = async { client.currentFlow() }
             val goalsRequest = async { client.goalProgress() }
             val bucketsRequest = async { client.buckets() }

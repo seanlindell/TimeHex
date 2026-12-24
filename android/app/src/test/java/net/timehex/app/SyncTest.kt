@@ -1,0 +1,43 @@
+package net.timehex.app
+
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import net.timehex.app.api.ApiClient
+import net.timehex.app.api.ApiEnvironment
+import net.timehex.app.api.ApiError
+import net.timehex.app.api.HttpRequest
+import net.timehex.app.api.HttpResponse
+import net.timehex.app.api.HttpTransport
+import net.timehex.app.api.RetryPolicy
+import net.timehex.app.model.CurrentFlow
+import net.timehex.app.sync.BucketRecents
+import net.timehex.app.sync.TrackingSnapshotLoader
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.fail
+import org.junit.Test
+
+class TrackingSnapshotLoaderTest {
+    @Test
+    fun aFailedReportStillHandsOverAFlowThatAnswersLater() = runTest {
+        val routes = FakeTransport()
+        routes.respond("flow/current", """{"Id":null,"StartTime":null,"IsRunning":false,"Tags":[]}""")
+        routes.respond("bucket/all", "[]")
+        // goal/progress has no route, so it fails at once, while the flow is still on its way.
+        val transport = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                if (request.path == "flow/current") delay(1_000)
+                return routes.execute(request)
+            }
+        }
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), transport, RetryPolicy.None, tokenProvider = { "token" })
+        var partial: CurrentFlow? = null
+        try {
+            TrackingSnapshotLoader(api, BucketRecents(FakeSharedPreferences())).fetch { partial = it }
+            fail("A failed goals request should fail the snapshot")
+        } catch (_: ApiError) {
+        }
+        assertNotNull("The stopped flow should still reach the surfaces", partial)
+        assertEquals(false, partial?.isRunning)
+    }
+}
