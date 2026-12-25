@@ -81,8 +81,9 @@ test("entry query starts without the chart engine and loads it before a query ne
 });
 
 test("entry query keeps the chart's place while the chart engine is on its way", async ({ page, nav, api }) => {
-	const bucket = await api.createBucket({ name: `Late ${uniqueSuffix()}` });
-	await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0) });
+	const description = `Late ${uniqueSuffix()}`;
+	const bucket = await api.createBucket({ name: description });
+	await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0), description });
 
 	let release = () => {};
 	const released = new Promise<void>((done) => (release = done));
@@ -91,6 +92,8 @@ test("entry query keeps the chart's place while the chart engine is on its way",
 		await route.continue();
 	});
 	await nav.open("/entryquery");
+	// Only this entry: the tests of a worker share an account, and more buckets make a taller legend.
+	await page.getByLabel("Description").fill(description);
 	await page.getByRole("button", { name: "Query" }).click();
 	await expect(page.getByText("Total Entries:")).toBeVisible();
 
@@ -120,6 +123,8 @@ test("entry query says so when the chart cannot be loaded, and still lists the e
 
 	await page.route(`**${await chartEnginePath()}`, (route) => route.abort());
 	await nav.open("/entryquery");
+	// Only this entry: with more than a page of them it might not be on the first.
+	await page.getByLabel("Description").fill(description);
 	await page.getByRole("button", { name: "Query" }).click();
 	await expect(page.getByRole("alert").filter({ hasText: "Couldn't load the chart" })).toBeVisible();
 
