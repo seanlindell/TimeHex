@@ -24,7 +24,7 @@ describe("the local CI jobs", () => {
 		expect(text).toContain("\n    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'\n");
 	});
 
-	const web = ["CI / Lint, typecheck & test", "CI / Integration tests (PostgreSQL)", "CI / Browser tests (Playwright)"];
+	const web = ["CI / Lint, typecheck & test", "CI / Browser extension", "CI / Integration tests (PostgreSQL)", "CI / Browser tests (Playwright)"];
 	const ios = "iOS CI / Lint, build & test";
 
 	it.each([
@@ -32,6 +32,9 @@ describe("the local CI jobs", () => {
 		{ files: ["ios/TimeHex/App.swift"], expected: [ios] },
 		{ files: ["ios/TimeHex/App.swift", "README.md"], expected: [...web, ios] },
 		{ files: ["shared/utils/timezoneAliases.json"], expected: [...web, ios] },
+		// The iOS and Mac apps carry the Safari build of the extension.
+		{ files: ["extension/lib/runner.ts"], expected: [...web, ios] },
+		{ files: ["shared/triggers/definition.ts"], expected: [...web, ios] },
 		{ files: [], expected: [...web, ios] },
 	])("for a change to $files", ({ files, expected }) => {
 		expect(jobsFor(files).map((job) => job.name)).toEqual(expected);

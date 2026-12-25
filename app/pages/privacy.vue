@@ -2,8 +2,8 @@
 	<LegalPage title="Privacy Policy">
 		<p>
 			This policy explains what the hosted TimeHex service at {{ legalDetails.domain }} collects about you, why, who
-			else handles it, how long it is kept, and how to delete it. It covers the website, the API and the TimeHex iOS
-			app. TimeHex is operated by {{ legalDetails.operator }}, which is responsible for your data
+			else handles it, how long it is kept, and how to delete it. It covers the website, the API, the TimeHex iOS
+			app and the TimeHex browser extension. TimeHex is operated by {{ legalDetails.operator }}, which is responsible for your data
 			(the "data controller").
 		</p>
 		<p>
@@ -31,8 +31,15 @@
 					user, email, client, project, task, description, times and tags; the row cannot be read back from it.
 				</li>
 				<li>
-					<strong>API keys:</strong> the name and permission of each key you create. The key itself is stored only
-					as a hash.
+					<strong>Browser triggers:</strong> if you sync triggers from the browser extension to your account, each
+					trigger's name and rule: the website addresses or patterns it watches, its conditions and its actions.
+					The extension never sends us the pages you visit; it only acts on your timer, the way you could by hand.
+				</li>
+				<li>
+					<strong>API keys:</strong> the name and permission of each key you create, and of each key the iOS app or
+					the browser extension creates when you sign in to it. The key itself is stored only as a hash. Connecting
+					the browser extension also stores, for at most five minutes, a one-time code (as a hash) and the name of
+					the browser it is for.
 				</li>
 				<li>
 					<strong>Subscription details:</strong> if you buy a paid plan, the status of your subscription, the date
@@ -110,6 +117,10 @@
 					site reloads itself, also the page you were on and, if the reload is for an update of the site, a copy of
 					your sign-in details, such as your name and email address.
 				</li>
+				<li>
+					<strong>Where to return after signing in:</strong> when the browser extension sends you to sign in, the
+					address of the page that connects it, for up to 15 minutes.
+				</li>
 			</ul>
 			<p>
 				The website uses the items in the last two lists to set up its own pages. Unlike cookies, they are not sent to
@@ -118,12 +129,24 @@
 			</p>
 			<p>
 				Where the sign-up and password reset forms show Cloudflare Turnstile, Cloudflare may set cookies needed for
-				its bot check. The checkout page loads Paddle's payment
-				form, and Paddle may set cookies or keep items in your browser that it needs to take the payment. None of the cookies or stored items described here are used for advertising or tracking.
+				its bot check. The checkout page loads Paddle's payment form, and Paddle may set cookies or keep items in
+				your browser that it needs to take the payment. None of the cookies or stored items described here are used
+				for advertising or tracking.
 			</p>
 			<p>
 				The iOS app keeps its sign-in key in the device keychain, and a small copy of your running timer and buckets
 				on the device so its widgets and Live Activities can show them.
+			</p>
+			<p>
+				The browser extension keeps, in your browser's extension storage, the address of your TimeHex server, its
+				sign-in key, its settings, the triggers you keep in that browser only, a copy of your synced triggers, and a
+				short-lived copy of your running timer, buckets, tags and today's goals so triggers can decide quickly. It
+				also keeps when each trigger last ran, the sites you chose to continue to from its pause page (for the minutes
+				you chose), a list of the last 30 things your triggers did with the site each happened on, and, while you
+				sign in, the one-time values that tie the sign-in to it. Until you close the browser, it keeps the address
+				of each open tab, so it can tell when you open, leave or close a page a trigger watches. None of this is sent
+				to us: the extension reads the address of the pages you open only to compare it with your triggers, inside
+				your browser.
 			</p>
 		</section>
 

@@ -21,7 +21,9 @@ export type RateLimitAction =
   | "accountDeletionProof"
   | "passwordChange"
   | "dataImport"
-  | "billingSession";
+  | "billingSession"
+  | "clientAuthorize"
+  | "clientTokenIp";
 
 /** The outcome of attempting to consume a point against a rate limit. */
 export type RateLimitOutcome = {

@@ -27,7 +27,17 @@ pnpm db:migrate           # Manually apply pending migrations (rarely needed; th
 pnpm db:seed              # Fill a scratch database with sample data (see Testing and local environments)
 pnpm db:audit             # Report bucket/tag/goal rows that break the validation rules (read-only)
 pnpm billing:comp         # Grant, show or revoke complimentary plans, or grandfather every account (see Optional integrations → Billing)
+
+pnpm --dir extension install    # The browser extension is its own package, with its own lockfile
+pnpm --dir extension typecheck  # vue-tsc over the extension
+pnpm --dir extension test       # Its Vitest suite (the trigger engine, the runner, sign-in)
+pnpm --dir extension build      # Chrome, Firefox and Safari builds, into extension/.output/
 ```
+
+When a change touches `extension/` or `shared/triggers/`, run the extension's
+`typecheck` and `test` as well; CI runs them, and all three builds, in its
+*Browser extension* job. The root `pnpm lint` already covers `extension/`. See
+*Browser extension* under Architecture.
 
 `docker compose up -d --build` is the self-host path: `Dockerfile` builds the
 app into a runtime image holding only `.output/`, `drizzle/` and
@@ -204,6 +214,11 @@ Things worth knowing when a spec misbehaves:
 - In this sandbox, starting a local cluster fails with `shmget: Operation not
   permitted`, exactly as it does for the integration suite; point
   `TIMEHEX_TEST_POSTGRES_URL` at a running server or run outside the sandbox.
+- `e2e/extension.spec.ts` loads the Chrome build of the browser extension, so
+  run `pnpm --dir extension build:chrome` first (locally it skips itself
+  without one; CI builds it). It clears `extraHTTPHeaders`: the worker's
+  `X-Forwarded-For` would reach the extension's own requests, and the
+  server's CORS answer to an extension allows no such header.
 
 **What belongs in this suite**: whether the pieces are connected — a page
 renders, a form posts, the session sticks, the database answers. Not whether
@@ -532,6 +547,38 @@ What stays in the app, and why:
 - `test/` — the fast Vitest suite, with every repository mocked (`pnpm test`)
 - `test-integration/` — the PostgreSQL-backed suite (`pnpm test:integration`); `setup/` brings the database up and down, `helpers/` holds the row factories and the direct-SQL assertions
 - `e2e/` — the Playwright browser suite (`pnpm test:e2e`); `global-setup.ts` brings the database and the built app up and down, `support/` holds the fixtures, the API-assisted setup and the navigation helper; `playwright.config.ts` at the root
+- `extension/` — the browser extension (WXT, Vue), a separate package; `shared/triggers/` holds the trigger rules it shares with the server
+- `ios/` — the native iOS app, which also carries the Safari build of the extension, plus the Mac app that carries it to Safari on macOS (`ios/README.md`)
+
+### Browser extension
+
+`extension/` is TimeHex for Chromium browsers, Firefox and Safari: the running
+timer, today's goals, and triggers (rules that act on the sites you visit). The
+user-facing description and the developer guide are in
+`docs/browser-extension.md`. What the rest of the repository has to keep in step
+with it:
+
+- **`shared/triggers/`** — the trigger definition and its validation
+  (`normalizeTriggerDefinition`). The server calls it on every write to
+  `browser_triggers`, and the extension's editor calls it before saving, so it
+  must import nothing outside `shared/triggers/` (the extension bundles it by
+  relative path). The definition is versioned; change its shape by adding a
+  version, not by reinterpreting stored rows.
+- **Sign-in** — `/connect` and `/connect/done` (pages) with
+  `POST /api/auth/clientauthorize` and `POST /api/auth/clienttoken`
+  (`ClientAuthorizationService`): a PKCE exchange that ends in an API key named
+  for the browser. Any client can use it, so keep it free of extension-only
+  assumptions.
+- **CORS** — `server/middleware/01.extensionCors.ts` answers extension origins
+  only (`isBrowserExtensionOrigin`), on `/api` only, never with credentials;
+  the CSRF check lets the same origins through. The extension holds no host
+  permission in Chrome or Firefox, which is what lets it talk to any
+  self-hosted server without a prompt.
+- **Safari** — the iOS app and the Mac app in `ios/` copy
+  `extension/.output/safari-mv3` into their extension bundles at build time,
+  and `ios-ci.yml` builds it first. Safari on iOS replaces a tab when an
+  address is typed into it; the tracker (`extension/lib/engine/tracker.ts`)
+  reads that as one tab moving, and its tests cover it.
 
 ### Database
 

@@ -5,12 +5,22 @@ Native SwiftUI client for TimeHex. Roadmap: [docs/ios-roadmap.md](../docs/ios-ro
 ## Requirements
 
 - Xcode 26 or later (Swift Testing support)
-- iOS 17.0 deployment target — runs on any iOS 17+ simulator or device
+- iOS 17.0 deployment target — runs on any iOS 17+ simulator or device; the Mac app (*TimeHex for Safari*) targets macOS 14
+- Node.js and pnpm, for the Safari extension the app carries (see *Building*)
 - No third-party dependencies, and that's deliberate: URLSession, Keychain Services, and Swift Charts cover the roadmap. Think hard before adding a package.
 
 ## Building
 
-Open `TimeHex.xcodeproj` in Xcode and run (⌘R), or from the command line:
+The app carries the TimeHex Safari extension, which is built from the browser
+extension's source in `extension/`. Build that first, from the repository root,
+and again whenever the extension changes:
+
+```bash
+pnpm --dir extension install
+pnpm --dir extension build:safari
+```
+
+Then open `TimeHex.xcodeproj` in Xcode and run (⌘R), or from the command line:
 
 ```bash
 cd ios
@@ -19,6 +29,20 @@ xcodebuild -project TimeHex.xcodeproj -scheme TimeHex \
 ```
 
 Swap the destination for any simulator you have installed (`xcrun simctl list devices available`).
+
+The `TimeHexMac` scheme builds *TimeHex for Safari*, the Mac app that carries
+the same extension to Safari on macOS:
+
+```bash
+xcodebuild -project TimeHex.xcodeproj -scheme TimeHexMac \
+  -destination 'platform=macOS' build
+```
+
+`Scripts/embed-web-extension.sh` copies `extension/.output/safari-mv3` into
+each extension bundle. It fails the build when that folder is missing, and
+warns when it is older than the extension's sources. Turning the extension on,
+and the rest of how it works, is in
+[docs/browser-extension.md](../docs/browser-extension.md).
 
 ## Testing
 
@@ -45,8 +69,9 @@ swiftformat .      # format in place
 
 ## Layout
 
-Three source folders, two products: the app, and a widget extension that ships
-inside it.
+Five source folders, five products: the app, with a widget extension and a
+Safari extension inside it, and a Mac app with the same Safari extension inside
+it.
 
 ```
 TimeHex/                 the app target
@@ -81,10 +106,18 @@ TimeHexShared/           compiled into BOTH targets
 TimeHexWidgets/          the widget extension target
                  The two Home Screen widgets, the Live Activity views, and the
                  timeline provider that feeds them
+
+TimeHexSafari/           the Safari extension targets, TimeHexSafari (iOS) and
+                 TimeHexSafariMac (macOS): a native handler that does nothing,
+                 around the web extension the build copies in from extension/
+
+TimeHexMac/              the Mac app target (TimeHexMac, product "TimeHex for
+                 Safari"): one window that says whether the extension is on
+                 and opens Safari's settings for it
 ```
 
 The Xcode project uses file-system-synchronized groups, so new `.swift` files
-under any of the three are picked up automatically — no `project.pbxproj` edits
+under any of them are picked up automatically — no `project.pbxproj` edits
 needed. A file in `TimeHexShared/` is compiled into both modules, so it must not
 depend on anything app-only.
 
@@ -154,8 +187,9 @@ cp Config/Local.xcconfig.example Config/Local.xcconfig
 
 `Config/Local.xcconfig` is gitignored and is included at the end of
 `TimeHex.xcconfig`, so its assignments win without touching a tracked file. The
-widget extension, both test targets, the App Group, and the keychain access
-group are all derived from those two values — nothing else needs editing.
+widget extension, the Safari extension, the Mac app, both test targets, the App
+Group, and the keychain access group are all derived from those two values —
+nothing else needs editing.
 
 A fork pointing the app at its own server also wants `TIMEHEX_ASSOCIATED_DOMAIN`
 (see "Choosing a server" above for the runtime half of that).
@@ -166,6 +200,12 @@ Every identifier below is derived from the two xcconfig values; the defaults are
 
 - Bundle ID: `net.timehex.app` (registered in the Apple Developer portal; never change it for the shipping app)
 - Widget extension bundle ID: `net.timehex.app.widgets`
+- Safari extension bundle ID: `net.timehex.app.safari`, on iOS and macOS alike
+- Mac app bundle ID: `net.timehex.app`, the same as the iOS app's, as Apple's
+  Safari extension template sets it up: one App Store record (universal
+  purchase) and one extension across a person's devices. The Swift code finds
+  the extension by appending `.safari` to the app's identifier, so keep that
+  suffix.
 - App Group: `group.net.timehex.app` — the widgets' cached snapshot and the bucket recents
 - Keychain access group: `$(AppIdentifierPrefix)net.timehex.app` — the device token, so the widget can authenticate as the same device
 - Associated Domain: `applinks:timehex.net` — opens `/verifyemail` links from signup emails in the app
@@ -207,7 +247,7 @@ or token for simulator testing.
 
 ## Conventions
 
-- The shared `TimeHex` scheme is checked in (`xcshareddata`); per-user `xcuserdata` is gitignored.
+- The shared `TimeHex` and `TimeHexMac` schemes are checked in (`xcshareddata`); per-user `xcuserdata` is gitignored.
 - Backend API shapes are documented on the web app's `/apidocumentation` page — most models use PascalCase members (`Id`, `TimeBucketId`), and POST responses use the `ActionResult` envelope (`Success`/`Message`/`ResponseObject`).
 - The `Authorization` header carries the **raw** API key — no `Bearer` prefix.
 - Wire timestamps decode as `Double`, never `Int`: they are epoch seconds

@@ -22,6 +22,8 @@ import {
 
 	mockBillingService,
 	mockRateLimitService,
+	mockBrowserTriggerRepository,
+	mockClientAuthorizationCodeRepository,
 } from "../helpers/mocks";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import { UserIdentityConflictError } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
@@ -67,6 +69,8 @@ describe("UserService", () => {
 	let passwordResetTokenRepository: IPasswordResetTokenRepository;
 	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
 	let emailChangeRequestRepository: ReturnType<typeof mockEmailChangeRequestRepository>;
+	let browserTriggerRepository: ReturnType<typeof mockBrowserTriggerRepository>;
+	let clientAuthorizationCodeRepository: ReturnType<typeof mockClientAuthorizationCodeRepository>;
 	let billingService: IBillingService;
 	let rateLimitService: IRateLimitService;
 	let transactionManager: ITransactionManager;
@@ -96,6 +100,8 @@ describe("UserService", () => {
 		passwordResetTokenRepository = mockPasswordResetTokenRepository();
 		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
 		emailChangeRequestRepository = mockEmailChangeRequestRepository();
+		browserTriggerRepository = mockBrowserTriggerRepository();
+		clientAuthorizationCodeRepository = mockClientAuthorizationCodeRepository();
 		billingService = mockBillingService();
 		rateLimitService = mockRateLimitService();
 		transactionManager = mockTransactionManager();
@@ -116,6 +122,8 @@ describe("UserService", () => {
 			passwordResetTokenRepository,
 			accountDeletionTokenRepository,
 			emailChangeRequestRepository,
+			browserTriggerRepository,
+			clientAuthorizationCodeRepository,
 			billingService,
 			rateLimitService,
 			transactionManager,
@@ -497,6 +505,9 @@ describe("UserService", () => {
 			expect(emailChangeRequestRepository.deleteRequestsByUserId).toHaveBeenCalledWith(7);
 			expect(accountDeletionTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
 			expect(dashboardWidgetRepository.deleteWidgetsByUserId).toHaveBeenCalledWith(7);
+			// Synced browser triggers and pending extension sign-in codes.
+			expect(browserTriggerRepository.deleteTriggersByUserId).toHaveBeenCalledWith(7);
+			expect(clientAuthorizationCodeRepository.deleteCodesByUserId).toHaveBeenCalledWith(7);
 			// Finally the user row itself.
 			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);
 		});
@@ -544,6 +555,18 @@ describe("UserService", () => {
 
 			expect(dashboardWidgetRepository.lockUserDashboard).toHaveBeenCalledWith(7);
 			expect(order).toEqual(["lock", "widgets"]);
+		});
+
+		// A synced-trigger create inserts under this lock, for the same reason.
+		it("takes the trigger lock before deleting the triggers", async () => {
+			const order: string[] = [];
+			vi.mocked(browserTriggerRepository.lockUserTriggers).mockImplementation(async () => { order.push("lock"); });
+			vi.mocked(browserTriggerRepository.deleteTriggersByUserId).mockImplementation(async () => { order.push("triggers"); });
+
+			await service.deleteAccount(7);
+
+			expect(browserTriggerRepository.lockUserTriggers).toHaveBeenCalledWith(7);
+			expect(order).toEqual(["lock", "triggers"]);
 		});
 
 		it("refuses while the billing provider will charge the account again", async () => {

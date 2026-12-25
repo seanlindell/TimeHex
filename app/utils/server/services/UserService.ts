@@ -43,6 +43,8 @@ import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
 import { normalizeEmail, sameEmail } from "~~/shared/utils/email";
 import { parseBoundedString, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
+import type { IBrowserTriggerRepository } from "../repositories/interfaces/IBrowserTriggerRepository";
+import type { IClientAuthorizationCodeRepository } from "../repositories/interfaces/IClientAuthorizationCodeRepository";
 
 interface UserServiceDependencies {
   userRepository: IUserRepository;
@@ -61,6 +63,8 @@ interface UserServiceDependencies {
   passwordResetTokenRepository: IPasswordResetTokenRepository;
   accountDeletionTokenRepository: IAccountDeletionTokenRepository;
   emailChangeRequestRepository: IEmailChangeRequestRepository;
+  browserTriggerRepository: IBrowserTriggerRepository;
+  clientAuthorizationCodeRepository: IClientAuthorizationCodeRepository;
   billingService: IBillingService;
   rateLimitService: IRateLimitService;
   transactionManager: ITransactionManager;
@@ -84,6 +88,8 @@ export class UserService implements IUserService {
     private passwordResetTokenRepository: IPasswordResetTokenRepository;
     private accountDeletionTokenRepository: IAccountDeletionTokenRepository;
     private emailChangeRequestRepository: IEmailChangeRequestRepository;
+    private browserTriggerRepository: IBrowserTriggerRepository;
+    private clientAuthorizationCodeRepository: IClientAuthorizationCodeRepository;
     private billingService: IBillingService;
     private rateLimitService: IRateLimitService;
     private transactionManager: ITransactionManager;
@@ -105,6 +111,8 @@ export class UserService implements IUserService {
         passwordResetTokenRepository,
         accountDeletionTokenRepository,
         emailChangeRequestRepository,
+        browserTriggerRepository,
+        clientAuthorizationCodeRepository,
         billingService,
         rateLimitService,
         transactionManager,
@@ -125,6 +133,8 @@ export class UserService implements IUserService {
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.accountDeletionTokenRepository = accountDeletionTokenRepository;
         this.emailChangeRequestRepository = emailChangeRequestRepository;
+        this.browserTriggerRepository = browserTriggerRepository;
+        this.clientAuthorizationCodeRepository = clientAuthorizationCodeRepository;
         this.billingService = billingService;
         this.rateLimitService = rateLimitService;
         this.transactionManager = transactionManager;
@@ -649,6 +659,8 @@ export class UserService implements IUserService {
             // transaction ran would hold rows this delete cannot see, and the
             // user row's delete below would fail on their foreign key.
             await this.dashboardWidgetRepository.lockUserDashboard(userId);
+            // Likewise a synced-trigger create, which inserts under this lock.
+            await this.browserTriggerRepository.lockUserTriggers(userId);
 
             if (options?.deletionToken !== undefined) {
                 const token = typeof options.deletionToken === "string" ? options.deletionToken.trim() : "";
@@ -682,6 +694,8 @@ export class UserService implements IUserService {
             await this.accountDeletionTokenRepository.deleteTokensByUserId(userId);
             await this.emailChangeRequestRepository.deleteRequestsByUserId(userId);
             await this.dashboardWidgetRepository.deleteWidgetsByUserId(userId);
+            await this.browserTriggerRepository.deleteTriggersByUserId(userId);
+            await this.clientAuthorizationCodeRepository.deleteCodesByUserId(userId);
             // The violation log is not linked to `users`, so nothing cascades
             // to it: its rows that name this account (by id or by email) go
             // here, with the account, as the privacy policy says. The email

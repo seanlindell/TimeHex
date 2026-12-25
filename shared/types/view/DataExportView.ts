@@ -1,6 +1,7 @@
 import type { DayCompletionStyle } from "../../utils/dayCompletionStyle";
 import type { GoalRange } from "../repository/GoalRange";
 import type { DashboardWidgetConfig } from "../../widgets/config";
+import type { TriggerDefinition } from "../../triggers/definition";
 
 /**
  * Everything an account owns, as `GET /api/export/json` hands it back (#138).
@@ -28,6 +29,22 @@ export type DataExportView = {
     Goals: DataExportGoalView[];
     /** The dashboard layout, in display order. */
     DashboardWidgets: DataExportDashboardWidgetView[];
+    /** The browser triggers the account syncs, in run order. Triggers kept in one browser are not on the server. */
+    BrowserTriggers: DataExportBrowserTriggerView[];
+};
+
+export type DataExportBrowserTriggerView = {
+    /** The trigger's UUID. */
+    Id: string;
+    Name: string;
+    Enabled: boolean;
+    Position: number;
+    /** The rule, as `shared/triggers/definition.ts` describes it. */
+    Definition: TriggerDefinition;
+    /** Epoch milliseconds. */
+    CreatedAt: number;
+    /** Epoch milliseconds. */
+    UpdatedAt: number;
 };
 
 export type DataExportDashboardWidgetView = {

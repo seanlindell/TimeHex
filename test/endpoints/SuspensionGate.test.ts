@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppleAuthService } from "~~/app/utils/server/services/AppleAuthService";
 
-// The three endpoints that authenticate with `requireUserSession` directly
+// The endpoints that authenticate with `requireUserSession` directly
 // rather than through `authorizeRequest` — session-only by design, so the
 // suspension gate has to be applied by hand and is easy to forget. These tests
 // exist so that "suspension stops every request" stays true of them.
@@ -73,13 +73,18 @@ const googleLinkHandler = (await import("~~/server/api/auth/googlelink.get")).de
 	event: unknown,
 ) => Promise<string>;
 const appleWebHandler = (await import("~~/server/api/auth/appleweb")).appleOAuthHandlers;
+const clientAuthorizeHandler = (await import("~~/server/api/auth/clientauthorize.post")).default as unknown as (
+	event: unknown,
+) => Promise<{ Success: boolean }>;
 
 const appleAuthService = { createLinkToken: vi.fn(), createFlowToken: vi.fn() };
 const apiKeyService = { createApiKey: vi.fn() };
+const clientAuthorizationService = { authorizeClient: vi.fn() };
+const rateLimitService = { consume: vi.fn() };
 
 function eventFor(suspendedUntil: number | null) {
 	const userService = { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: suspendedUntil, SessionVersion: 0 }) };
-	const services: Record<string, unknown> = { userService, appleAuthService, apiKeyService };
+	const services: Record<string, unknown> = { userService, appleAuthService, apiKeyService, clientAuthorizationService, rateLimitService };
 
 	return { context: { container: { resolve: (name: string) => services[name] } } };
 }
@@ -95,6 +100,8 @@ describe("the suspension gate on session-only endpoints", () => {
 		appleAuthService.createLinkToken.mockResolvedValue("signed-user-7");
 		appleAuthService.createFlowToken.mockResolvedValue("signed-flow-7");
 		apiKeyService.createApiKey.mockResolvedValue({ Id: 1, Key: "k" });
+		clientAuthorizationService.authorizeClient.mockResolvedValue({ Success: true, Message: "Client approved", Authorization: { Code: "c", ExpiresAt: 1 } });
+		rateLimitService.consume.mockResolvedValue({ Allowed: true });
 	});
 
 	afterEach(() => {
@@ -146,6 +153,16 @@ describe("the suspension gate on session-only endpoints", () => {
 		expect(apiKeyService.createApiKey).not.toHaveBeenCalled();
 	});
 
+	// An approval on /connect mints a key just the same, once the extension
+	// exchanges it.
+	it("stops a suspended user approving a browser extension", async () => {
+		const error = await clientAuthorizeHandler(eventFor(Date.now() + 60_000)).catch((e: MockHttpError) => e);
+
+		expect(error).toBeInstanceOf(MockHttpError);
+		expect((error as MockHttpError).statusCode).toBe(403);
+		expect(clientAuthorizationService.authorizeClient).not.toHaveBeenCalled();
+	});
+
 	it("stops a suspended user starting a Google account link", async () => {
 		const error = await googleLinkHandler(eventFor(Date.now() + 60_000)).catch((e: MockHttpError) => e);
 
@@ -166,7 +183,7 @@ describe("the suspension gate on session-only endpoints", () => {
 
 	// A deleted account's other sessions keep their sealed cookie; the gate is
 	// what stops them minting a key or linking a provider to a missing row.
-	it("stops a deleted account's session on all three, clearing its cookie", async () => {
+	it("stops a deleted account's session on each of them, clearing its cookie", async () => {
 		const deleted = () => ({
 			context: {
 				container: {
@@ -179,19 +196,21 @@ describe("the suspension gate on session-only endpoints", () => {
 			},
 		});
 
-		for (const handler of [newApiKeyHandler, googleLinkHandler, appleLinkHandler] as Array<(event: unknown) => Promise<unknown>>) {
+		const handlers = [newApiKeyHandler, googleLinkHandler, appleLinkHandler, clientAuthorizeHandler] as Array<(event: unknown) => Promise<unknown>>;
+		for (const handler of handlers) {
 			const error = await handler(deleted()).catch((e: MockHttpError) => e);
 			expect(error).toBeInstanceOf(MockHttpError);
 			expect((error as MockHttpError).statusCode).toBe(401);
 			expect((error as MockHttpError).data).toMatchObject({ code: "account_deleted" });
 		}
-		expect(clearUserSession).toHaveBeenCalledTimes(3);
+		expect(clearUserSession).toHaveBeenCalledTimes(handlers.length);
 		expect(apiKeyService.createApiKey).not.toHaveBeenCalled();
+		expect(clientAuthorizationService.authorizeClient).not.toHaveBeenCalled();
 		expect(appleAuthService.createLinkToken).not.toHaveBeenCalled();
 		expect(appleAuthService.createFlowToken).not.toHaveBeenCalled();
 	});
 
-	it("lets an unsuspended user through all three", async () => {
+	it("lets an unsuspended user through each of them", async () => {
 		expect(await newApiKeyHandler(eventFor(null))).toMatchObject({ Success: true });
 		expect(apiKeyService.createApiKey).toHaveBeenCalledWith(7, "laptop", "edit", 0);
 
@@ -205,6 +224,10 @@ describe("the suspension gate on session-only endpoints", () => {
 
 		await googleLinkHandler(eventFor(null));
 		expect(appleAuthService.createLinkToken).toHaveBeenCalledTimes(1);
+
+		readBody.mockResolvedValue({ codeChallenge: "challenge", clientName: "Firefox" });
+		expect(await clientAuthorizeHandler(eventFor(null))).toMatchObject({ Success: true });
+		expect(clientAuthorizationService.authorizeClient).toHaveBeenCalledWith(7, 0, "challenge", "Firefox");
 	});
 
 	// The link token is good for five minutes, so a suspension can land after the

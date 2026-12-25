@@ -102,6 +102,13 @@ const LIMITS: Record<
     // The current password an in-app password change re-enters (#287). Its
     // own budget, for the same reason as the deletion proof's.
     passwordChange: { keyPrefix: "pwc", keyType: "user", points: 10, duration: 60 * 60, failClosed: true },
+    // Approving a client (the browser extension's sign-in) writes a code row;
+    // a person connects a handful of browsers, not dozens an hour.
+    clientAuthorize: { keyPrefix: "ca", keyType: "user", points: 20, duration: 60 * 60 },
+    // Trading a code for an API key is unauthenticated. A code is 256 random
+    // bits and spent by its first attempt, so this bounds load, not guessing;
+    // it fails closed like the other credential endpoints.
+    clientTokenIp: { keyPrefix: "ct_ip", keyType: "ip", points: 30, duration: 60 * 60, failClosed: true },
 };
 
 /**

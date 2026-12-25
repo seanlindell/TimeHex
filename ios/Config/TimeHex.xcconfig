@@ -15,11 +15,21 @@ TIMEHEX_DEVELOPMENT_TEAM = 37M9PR6SUF
 // bundle IDs are globally unique, so a fork needs its own.
 TIMEHEX_BUNDLE_ID_PREFIX = net.timehex
 
-// Derived from the prefix — overriding it above renames all four at once.
+// Derived from the prefix — overriding it above renames all of them at once.
 TIMEHEX_APP_BUNDLE_ID = $(TIMEHEX_BUNDLE_ID_PREFIX).app
 TIMEHEX_WIDGETS_BUNDLE_ID = $(TIMEHEX_APP_BUNDLE_ID).widgets
 TIMEHEX_TESTS_BUNDLE_ID = $(TIMEHEX_BUNDLE_ID_PREFIX).TimeHexTests
 TIMEHEX_UI_TESTS_BUNDLE_ID = $(TIMEHEX_BUNDLE_ID_PREFIX).TimeHexUITests
+
+// The Safari web extension: TimeHexSafari inside the iOS app, and
+// TimeHexSafariMac inside TimeHexMac, the Mac app that only carries it. Both
+// platforms use the same identifiers, as Apple's Safari extension template
+// does: one App Store record (universal purchase) and one extension, which is
+// what lets Safari offer to turn it on across a person's devices. Swift
+// derives the extension's identifier from the app's by appending `.safari`
+// (SafariExtensionSection, SafariExtensionStatusView), so keep that suffix.
+TIMEHEX_MAC_APP_BUNDLE_ID = $(TIMEHEX_APP_BUNDLE_ID)
+TIMEHEX_SAFARI_EXTENSION_BUNDLE_ID = $(TIMEHEX_APP_BUNDLE_ID).safari
 
 // The two shared containers the app and the widget extension both reach into:
 // the App Group holds the cached snapshot, the keychain access group holds the

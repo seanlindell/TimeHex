@@ -264,8 +264,15 @@
     {
       "idx": 40,
       "version": "7",
-      "when": 1798156981242,
-      "tag": "0040_checkout_references",
+      "when": 1798085945049,
+      "tag": "0040_browser_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798161999838,
+      "tag": "0041_checkout_references",
       "breakpoints": true
     }
   ]

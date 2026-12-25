@@ -32,6 +32,7 @@ const KEPT_BY_THE_APP: Record<string, RegExp> = {
 	"sessionStorage:includeDeletedBucketsInCustomQuery": /entry query/,
 	"sessionStorage:monthlyReportCurrentMonth": /month report/,
 	"sessionStorage:monthlyReportCurrentYear": /month report/,
+	"sessionStorage:timehex.signInReturn": /return after signing in/,
 };
 
 /** Written by dependencies, so not found by the scan. Kept by hand. */

@@ -91,6 +91,14 @@ import { PaddleBillingService } from "../app/utils/server/services/PaddleBilling
 import { DataExportService } from "../app/utils/server/services/DataExportService";
 import { SuggestionService } from "../app/utils/server/services/SuggestionService";
 import { TransactionManager } from "../app/utils/server/TransactionManager";
+import type { IBrowserTriggerRepository } from "../app/utils/server/repositories/interfaces/IBrowserTriggerRepository";
+import type { IClientAuthorizationCodeRepository } from "../app/utils/server/repositories/interfaces/IClientAuthorizationCodeRepository";
+import type { IBrowserTriggerService } from "../app/utils/server/services/interfaces/IBrowserTriggerService";
+import type { IClientAuthorizationService } from "../app/utils/server/services/interfaces/IClientAuthorizationService";
+import { BrowserTriggerRepository } from "../app/utils/server/repositories/BrowserTriggerRepository";
+import { ClientAuthorizationCodeRepository } from "../app/utils/server/repositories/ClientAuthorizationCodeRepository";
+import { BrowserTriggerService } from "../app/utils/server/services/BrowserTriggerService";
+import { ClientAuthorizationService } from "../app/utils/server/services/ClientAuthorizationService";
 
 /**
  * Every registration the app resolves, by name. `resolve(event, name)`
@@ -119,6 +127,8 @@ export interface AppContainer {
   rateLimitViolationRepository: IRateLimitViolationRepository;
   healthRepository: IHealthRepository;
   exportRepository: IExportRepository;
+  browserTriggerRepository: IBrowserTriggerRepository;
+  clientAuthorizationCodeRepository: IClientAuthorizationCodeRepository;
   apiKeyService: IApiKeyService;
   bucketService: IBucketService;
   flowService: IFlowService;
@@ -140,6 +150,8 @@ export interface AppContainer {
   dashboardWidgetService: IDashboardWidgetService;
   dataExportService: IDataExportService;
   suggestionService: ISuggestionService;
+  browserTriggerService: IBrowserTriggerService;
+  clientAuthorizationService: IClientAuthorizationService;
   // Bound to one provider here; the rest of the app only sees IBillingService.
   billingService: IBillingService;
   paddleApiService: IPaddleApiService;
@@ -177,6 +189,8 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     rateLimitViolationRepository: service(RateLimitViolationRepository),
     healthRepository: service(HealthRepository),
     exportRepository: service(ExportRepository),
+    browserTriggerRepository: service(BrowserTriggerRepository),
+    clientAuthorizationCodeRepository: service(ClientAuthorizationCodeRepository),
     apiKeyService: service(ApiKeyService),
     bucketService: service(BucketService),
     flowService: service(FlowService),
@@ -198,6 +212,8 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     dashboardWidgetService: service(DashboardWidgetService),
     dataExportService: service(DataExportService),
     suggestionService: service(SuggestionService),
+    browserTriggerService: service(BrowserTriggerService),
+    clientAuthorizationService: service(ClientAuthorizationService),
     billingService: service(PaddleBillingService),
     paddleApiService: service(PaddleApiService),
     transactionManager: service(TransactionManager),

@@ -27,6 +27,8 @@ import type { IDayRecordService } from "~~/app/utils/server/services/interfaces/
 import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransactionManager";
 import type { IRateLimitService } from "~~/app/utils/server/services/interfaces/IRateLimitService";
 import type { IExportRepository } from "~~/app/utils/server/repositories/interfaces/IExportRepository";
+import type { IBrowserTriggerRepository } from "~~/app/utils/server/repositories/interfaces/IBrowserTriggerRepository";
+import type { IClientAuthorizationCodeRepository } from "~~/app/utils/server/repositories/interfaces/IClientAuthorizationCodeRepository";
 
 /**
  * Each factory returns a fully-mocked implementation of the corresponding
@@ -350,6 +352,30 @@ export function mockDashboardWidgetRepository(): IDashboardWidgetRepository {
 	};
 }
 
+export function mockBrowserTriggerRepository(): IBrowserTriggerRepository {
+	return {
+		lockUserTriggers: vi.fn(),
+		getTriggersByUserId: vi.fn(),
+		getTrigger: vi.fn(),
+		countTriggersByUserId: vi.fn(),
+		getMaxPosition: vi.fn(),
+		insertTrigger: vi.fn(),
+		updateTrigger: vi.fn(),
+		deleteTrigger: vi.fn(),
+		setPosition: vi.fn(),
+		deleteTriggersByUserId: vi.fn(),
+	};
+}
+
+export function mockClientAuthorizationCodeRepository(): IClientAuthorizationCodeRepository {
+	return {
+		insertCode: vi.fn(),
+		consumeCode: vi.fn(),
+		deleteExpiredCodes: vi.fn(),
+		deleteCodesByUserId: vi.fn(),
+	};
+}
+
 export function mockGoalService(): IGoalService {
 	return {
 		getActiveGoals: vi.fn(),
@@ -415,5 +441,6 @@ export function mockExportRepository(): IExportRepository {
 		getSettings: vi.fn(),
 		getTimezoneHistory: vi.fn(),
 		getDashboardWidgets: vi.fn(),
+		getBrowserTriggers: vi.fn(),
 	};
 }

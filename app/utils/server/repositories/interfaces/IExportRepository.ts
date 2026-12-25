@@ -1,5 +1,6 @@
 import type { Bucket } from "~~/shared/types/repository/Bucket";
 import type { DashboardWidget } from "~~/shared/types/repository/DashboardWidget";
+import type { BrowserTrigger } from "~~/shared/types/repository/BrowserTrigger";
 import type { Entry } from "~~/shared/types/repository/Entry";
 import type { EntryTag } from "~~/shared/types/repository/EntryTag";
 import type { Goal } from "~~/shared/types/repository/Goal";
@@ -57,4 +58,6 @@ export interface IExportRepository {
     getTimezoneHistory(userId: number): Promise<ExportTimezoneHistoryRow[]>;
     /** Every dashboard widget, by position then id. */
     getDashboardWidgets(userId: number): Promise<DashboardWidget[]>;
+    /** Every synced browser trigger, by position then id. */
+    getBrowserTriggers(userId: number): Promise<BrowserTrigger[]>;
 }
