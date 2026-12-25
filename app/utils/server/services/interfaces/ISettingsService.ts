@@ -39,6 +39,12 @@ export type SettingsCredentials = {
    */
   VerifiedPasswordHash: string | null;
   /**
+   * True when the request supplied a non-empty `currentPassword` (even if it
+   * did not verify), so the service can report an incorrect password instead
+   * of asking the user to enter one (ACC-8, USE-15).
+   */
+  PasswordProvided?: boolean;
+  /**
    * Epoch ms the browser session signed in, or null when the request was
    * authorized by an API key (or the session does not say).
    */

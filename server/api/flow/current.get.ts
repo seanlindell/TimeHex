@@ -81,7 +81,7 @@ defineRouteMeta({
 										"string",
 										"null",
 									],
-									description: "e.g. \"Work: 1h 23m\"",
+									description: "e.g. \"Work: 01:23\"",
 								},
 								IsRunning: {
 									type: "boolean",

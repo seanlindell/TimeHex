@@ -12,11 +12,16 @@
 
 import type { H3Event } from "h3";
 import { isPaddleConfigured } from "~/utils/server/paddleConfig";
+import { isEmailConfigured } from "~~/shared/server/emailConfig";
 import { logServerError } from "~~/shared/server/errorLog";
 
-/** True when a Resend API key is present, so transactional email can be sent. */
+/**
+ * True when transactional email can be sent: a Resend API key is present and
+ * `APP_URL`, if set, is a usable address for the links. The mail services
+ * guard on the same check (`shared/server/emailConfig.ts`).
+ */
 export function isEmailDeliveryConfigured(): boolean {
-	return (process.env.RESEND_API_KEY ?? "").trim().length > 0;
+	return isEmailConfigured();
 }
 
 /** True when Google OAuth credentials are present. */
@@ -39,10 +44,10 @@ export function isAppleWebOAuthConfigured(): boolean {
 }
 
 /**
- * `@nuxtjs/turnstile` writes both keys into the runtime config (and injects
- * Cloudflare's always-pass test keys on a dev server); the environment
- * variables are read as well so a container built without them still picks
- * them up at boot.
+ * `@nuxtjs/turnstile` writes both keys into the runtime config (empty by
+ * default in `nuxt.config.ts` so dev and production both stay opt-in); the
+ * environment variables are read as well so a container built without them
+ * still picks them up at boot.
  */
 /**
  * The billing provider's webhook secret is set, so `/api/billing/webhook`

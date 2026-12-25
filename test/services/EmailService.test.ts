@@ -201,17 +201,53 @@ describe("EmailService", () => {
 				Message: "This account's email does not match the email the verification token was sent to",
 			});
 			expect(userRepository.verifyEmailIfCurrent).toHaveBeenCalledWith(7, "old@example.com");
-			expect(tokenRepository.deleteExpiredOrById).not.toHaveBeenCalled();
+			expect(tokenRepository.deleteByToken).toHaveBeenCalledWith("abc");
+			expect(tokenRepository.deleteExpired).not.toHaveBeenCalled();
 		});
 
 		it("reports a committed verification as done even when the expired-link cleanup fails", async () => {
 			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord());
 			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(true);
 			vi.mocked(userRepository.verifyEmailIfCurrent).mockResolvedValue(true);
-			vi.mocked(tokenRepository.deleteExpiredOrById).mockRejectedValue(new Error("statement timeout"));
+			vi.mocked(tokenRepository.deleteExpired).mockRejectedValue(new Error("statement timeout"));
 			vi.spyOn(console, "error").mockImplementation(() => {});
 
 			expect(await service.completeVerification("abc")).toEqual({ Success: true, Message: "Email verified" });
+		});
+
+		it("reports already verified when a previously used token is opened again (ACC-10)", async () => {
+			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord({ used_at: NOW_S - 60 }));
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email_verified: true }));
+
+			const result = await service.completeVerification("abc");
+
+			expect(result).toEqual({ Success: true, Message: "This email is already verified" });
+			expect(tokenRepository.consumeToken).not.toHaveBeenCalled();
+			expect(userRepository.verifyEmailIfCurrent).not.toHaveBeenCalled();
+		});
+
+		it("refuses a previously used token if the account email no longer matches or is unverified", async () => {
+			vi.mocked(tokenRepository.getTokenByToken).mockResolvedValue(tokenRecord({ used_at: NOW_S - 60 }));
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email_verified: false }));
+
+			const result = await service.completeVerification("abc");
+
+			expect(result).toEqual({
+				Success: false,
+				Message: "This verification link is no longer valid. Send a new one from Settings.",
+			});
+		});
+
+		it("reports already verified when a concurrent open consumed the token first", async () => {
+			vi.mocked(tokenRepository.getTokenByToken)
+				.mockResolvedValueOnce(tokenRecord())
+				.mockResolvedValueOnce(tokenRecord({ used_at: NOW_S }));
+			vi.mocked(tokenRepository.consumeToken).mockResolvedValue(false);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ email_verified: true }));
+
+			const result = await service.completeVerification("abc");
+
+			expect(result).toEqual({ Success: true, Message: "This email is already verified" });
 		});
 
 		it("fails when the token has expired", async () => {
@@ -253,8 +289,8 @@ describe("EmailService", () => {
 			expect(vi.mocked(tokenRepository.consumeToken).mock.invocationCallOrder[0]!)
 				.toBeLessThan(vi.mocked(userRepository.verifyEmailIfCurrent).mock.invocationCallOrder[0]!);
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
-			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledTimes(1);
-			expect(tokenRepository.deleteExpiredOrById).toHaveBeenCalledWith(1, NOW_S);
+			expect(tokenRepository.deleteExpired).toHaveBeenCalledTimes(1);
+			expect(tokenRepository.deleteExpired).toHaveBeenCalledWith(NOW_S);
 		});
 	});
 
@@ -599,6 +635,52 @@ describe("EmailService", () => {
 				expect((await service.cancelEmailChangeByLink("cancel-token")).Success).toBe(false);
 				expect(userRepository.endSessions).not.toHaveBeenCalled();
 			});
+		});
+	});
+
+	describe("instance address and sender", () => {
+		const mails = () => sendMock.mock.calls.map((call) => call[0] as { from: string; html: string });
+
+		const sendEveryEmail = async () => {
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser());
+			vi.mocked(emailChangeRequestRepository.activateByToken).mockResolvedValue(true);
+			await service.sendVerificationEmail(7, "sean@example.com");
+			await service.sendEmailChangeConfirmation({
+				Token: "confirm-token",
+				CancelToken: "cancel-token",
+				OldEmail: "sean@example.com",
+				NewEmail: "new@example.com",
+			});
+			await service.sendAccountDeletionEmail(7);
+			expect(mails()).toHaveLength(4);
+		};
+
+		it("uses the configured address and sender in every email", async () => {
+			vi.stubEnv("APP_URL", "https://time.example.org");
+			vi.stubEnv("EMAIL_FROM", "TimeHex <time@example.org>");
+
+			await sendEveryEmail();
+
+			const [verification, confirmation, notice] = mails();
+			expect(verification!.html).toContain('href="https://time.example.org/verifyemail?token=');
+			expect(confirmation!.html).toContain('href="https://time.example.org/confirmemailchange?token=confirm-token"');
+			expect(notice!.html).toContain('href="https://time.example.org/cancelemailchange?token=cancel-token"');
+			for (const mail of mails()) {
+				expect(mail.from).toBe("TimeHex <time@example.org>");
+				expect(mail.html).not.toContain("timehex.net");
+			}
+		});
+
+		it("keeps the hosted instance's values when they are unset", async () => {
+			vi.stubEnv("APP_URL", "");
+			vi.stubEnv("EMAIL_FROM", "");
+
+			await sendEveryEmail();
+
+			expect(mails()[0]!.html).toContain('href="https://timehex.net/verifyemail?token=');
+			for (const mail of mails()) {
+				expect(mail.from).toBe("TimeHex <timehex@notifications.timehex.net>");
+			}
 		});
 	});
 });

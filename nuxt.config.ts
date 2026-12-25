@@ -27,6 +27,16 @@ export default defineNuxtConfig({
 		"@nuxt/scripts",
 		"@nuxtjs/turnstile",
 	],
+	// Keep Turnstile off by default in dev as well as production (PLAT-2).
+	// `@nuxtjs/turnstile` otherwise injects Cloudflare's always-pass test keys
+	// under `nuxt dev`, which turns on CAPTCHA for the minimal two-variable dev
+	// setup and requires reaching Cloudflare offline. Setting both keys via
+	// NUXT_PUBLIC_TURNSTILE_SITE_KEY / NUXT_TURNSTILE_SECRET_KEY at runtime
+	// still opts in.
+	turnstile: {
+		siteKey: "",
+		secretKey: "",
+	},
 	css: ["~/assets/css/main.css"],
 	icon: {
 		// Every icon comes from the locally installed Lucide collection

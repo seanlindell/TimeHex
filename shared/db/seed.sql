@@ -23,6 +23,10 @@
 -- It also skips `settings` and `dashboard_widgets`: signup already creates both
 -- (`UserService.createUser`), so the account this runs against has them.
 
+-- Share DayRecordRepository.lockUserCache through commit so a report cannot
+-- publish a pre-seed percentage after the final cache clear.
+SELECT pg_advisory_xact_lock(1145133394, current_setting('timehex.seed_user_id')::int);
+
 -- Seeding twice would double every entry and leave two identically-coded goals
 -- competing for the same buckets, which is worse than failing. Tags and goals
 -- count as well as buckets: the statements below find the rows they just made

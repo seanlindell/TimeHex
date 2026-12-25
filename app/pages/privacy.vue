@@ -69,13 +69,57 @@
 
 		<section aria-labelledby="privacy-cookies" class="space-y-4">
 			<h2 id="privacy-cookies">Cookies and local storage</h2>
+			<p>The website sets these cookies of its own:</p>
+			<ul>
+				<li>
+					<strong>The session cookie:</strong> an encrypted cookie that keeps you signed in. It is set when you sign
+					in or sign up, and ends when you sign out or close your browser. It outlasts the browser, for up to a
+					year, if you choose "Remember me", and for up to 100 days if you sign in or sign up
+					with Google or Apple.
+				</li>
+				<li>
+					<strong>Google and Apple cookies:</strong> when you sign in or sign up with Google or Apple, or link either
+					one to your account, a few short-lived cookies hold that attempt for up to ten minutes. They tie the
+					provider's answer to your browser and record what you were doing, the account being linked, and the time
+					zone for a new account.
+				</li>
+			</ul>
+			<p>Your browser also keeps some things for the website until you clear the site's data, even after you sign out:</p>
+			<ul>
+				<li>
+					<strong>Display preferences:</strong> light or dark mode, the shortest entry to show in entry lists, and
+					how you sort, display and chart the entry query.
+				</li>
+				<li>
+					<strong>The time zone prompt:</strong> the time zone you were in when you declined to change your saved
+					one, so that we do not ask again.
+				</li>
+				<li>
+					<strong>The timer reminder:</strong> for the running timer, when you were last active on the site and how
+					long you snoozed the reminder. This is removed when you sign out.
+				</li>
+			</ul>
+			<p>And it keeps these only until you close the tab:</p>
+			<ul>
+				<li>
+					<strong>Your last report and query:</strong> the month you viewed in the month report, and the dates and
+					filters of your last entry query, including any words you searched for.
+				</li>
+				<li>
+					<strong>Your place on the site:</strong> how far you had scrolled on the pages you visited. When the
+					site reloads itself, also the page you were on and, if the reload is for an update of the site, a copy of
+					your sign-in details, such as your name and email address.
+				</li>
+			</ul>
 			<p>
-				The website sets one cookie of its own: an encrypted session cookie that keeps you signed in. When you sign
-				in with Google or Apple, a short-lived cookie holds the sign-in attempt for up to ten minutes. Your browser
-				also remembers your light or dark mode preference. Where the sign-up and sign-in forms show Cloudflare
-				Turnstile, Cloudflare may set cookies needed for its bot check. The checkout page loads Paddle's payment
-				form, and Paddle may set cookies needed to take the payment. None of these are used for advertising or
-				tracking.
+				The website uses the items in the last two lists to set up its own pages. Unlike cookies, they are not sent to
+				us, except where you use one yourself: running a query sends its filters, for example, and ending a timer at
+				the suggested time sends that time.
+			</p>
+			<p>
+				Where the sign-up and password reset forms show Cloudflare Turnstile, Cloudflare may set cookies needed for
+				its bot check. The checkout page loads Paddle's payment
+				form, and Paddle may set cookies or keep items in your browser that it needs to take the payment. None of the cookies or stored items described here are used for advertising or tracking.
 			</p>
 			<p>
 				The iOS app keeps its sign-in key in the device keychain, and a small copy of your running timer and buckets
@@ -103,8 +147,8 @@
 					of those emails.
 				</li>
 				<li>
-					<strong>Cloudflare</strong> provides Turnstile, the bot check on the sign-up and sign-in forms, which
-					receives information about your browser and IP address when the check runs.
+					<strong>Cloudflare</strong> provides Turnstile, the bot check on the sign-up and password reset forms,
+					which receives information about your browser and IP address when the check runs.
 				</li>
 			</ul>
 			<p>
@@ -204,7 +248,8 @@
 // Public, like the other legal pages, and the privacy policy URL the App Store
 // listing points at (#92). Keep it in step with what the app actually stores:
 // shared/db/schema.ts, UserService.deleteAccount and the optional integrations
-// in server/utils/integrations.ts.
+// in server/utils/integrations.ts. What the browser keeps is checked by
+// test/legal/browserStorage.test.ts.
 definePageMeta({
 	layout: "auth",
 });

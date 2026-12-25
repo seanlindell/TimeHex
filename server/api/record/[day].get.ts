@@ -8,7 +8,7 @@ defineRouteMeta({
 			"Day Records",
 		],
 		summary: "Get the day record for a single day",
-		description: "`totalPercentage` is `null`, with an empty `goalStatuses`, for any day the account has nothing to report on: a future day, or one falling before its first logged entry.\n\nToday's record counts the running timer as the entry it becomes if stopped now, filed by your Entry Day Ownership setting.",
+		description: "`totalPercentage` is `null`, with an empty `goalStatuses`, for any day the account has nothing to report on: a future day, or one falling before its first logged entry.\n\nToday's record counts the running timer as the entry it becomes if stopped now, filed by your Entry Day Ownership setting. Returns HTTP 204 No Content when `day` is not a valid `yyyy-MM-dd` date.",
 		parameters: [
 			{
 				name: "day",
@@ -27,21 +27,13 @@ defineRouteMeta({
 				content: {
 					"application/json": {
 						schema: {
-							type: [
-							"object",
-							"null",
-						],
-						oneOf: [
-								{
-									$ref: "#/components/schemas/DayRecord",
-								},
-								{
-									type: "null",
-								},
-							],
+							$ref: "#/components/schemas/DayRecord",
 						},
 					},
 				},
+			},
+			204: {
+				description: "No Content — day is not a valid yyyy-MM-dd date.",
 			},
 		},
 		$global: {

@@ -13,7 +13,7 @@ repository/service/DI layering, domain model, and conventions) live in
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org) 22 or later (`.node-version` names the major CI and the Docker image use) and [pnpm](https://pnpm.io) (`pnpm@9`, see `packageManager` in `package.json`)
+- [Node.js](https://nodejs.org) `^22.22.3`, `^24.15.0`, or `>=26.0.0` (matching `engines.node` in `package.json`; `.node-version` names the major CI and the Docker image use) and [pnpm](https://pnpm.io) (`pnpm@9`, see `packageManager` in `package.json`)
 - A PostgreSQL database
 
 To run TimeHex rather than develop it, skip both and see
@@ -48,6 +48,12 @@ To run TimeHex rather than develop it, skip both and see
    | Apple (`APPLE_CLIENT_IDS`, `NUXT_OAUTH_APPLE_*`) | The "Sign in with Apple" buttons are hidden; `/api/auth/apple` rejects native identity tokens. |
    | `PADDLE_WEBHOOK_SECRET` | Billing is off: the Paddle webhook endpoint answers 404, every account reads as never subscribed, and every account is entitled to everything. Only the hosted instance needs it. |
    | `PADDLE_API_KEY`, `PADDLE_CLIENT_TOKEN`, `PADDLE_PRICE_ID` | Nothing can be bought: the pricing page says subscriptions aren't open and the settings page offers no checkout. The API key by itself enables the customer portal and the check with Paddle before an account is deleted. All of them also need `PADDLE_WEBHOOK_SECRET`. |
+
+   To send email from your own instance, set `APP_URL` (its public address, which
+   the links in emails open) and `EMAIL_FROM` (a sender on a domain verified in
+   your Resend account) together with `RESEND_API_KEY`. Unset, they default to the
+   hosted service's values: Resend refuses that sender for your key, and the links
+   would open timehex.net.
 
    Accounts already linked to Google or Apple keep their unlink button even if the
    provider is later unconfigured.
@@ -99,7 +105,7 @@ pnpm test:watch   # Run Vitest in watch mode
 pnpm prettier . --write  # Format all files
 ```
 
-CI runs `pnpm lint`, `pnpm typecheck`, and `pnpm test` — run them before opening a PR.
+Run `pnpm lint`, `pnpm typecheck`, and `pnpm test` before opening a PR. `pnpm ci:local` runs the whole CI suite on your machine.
 
 ## Database
 
@@ -149,6 +155,15 @@ they hold locks, and a running instance can make them wait or fail.
 pnpm build      # build
 pnpm preview    # preview the build locally
 ```
+
+When deploying the built output directly (without Docker), keep `drizzle/`
+alongside `.output/` and start `node .output/server/index.mjs` from that shared
+parent directory — or point `NUXT_LAYERBASE_MIGRATIONS_FOLDER` at `drizzle/`.
+`pnpm preview` sets `NUXT_LAYERBASE_MIGRATIONS_FOLDER` to the checkout's
+`drizzle/` folder automatically because `nuxt preview` runs inside `.output/`.
+
+Build without `NUXT_APP_BASE_URL` and set `NUXT_APP_BASE_URL` at runtime only
+(for example `/timehex/`) when serving the app under a subpath.
 
 See the [Nuxt deployment docs](https://nuxt.com/docs/getting-started/deployment)
 for hosting options. Deploys apply pending migrations automatically on boot.

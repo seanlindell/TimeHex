@@ -82,6 +82,27 @@ describe("DayRecordService", () => {
 		],
 	};
 
+	// What DayRecordService exposes: the documented dayRecordType shape without
+	// PercentageService's internal `status`, `complete`, and `formattedDuration` fields (API-15).
+	const expectedDayRecord = {
+		totalPercentage: 80,
+		goalStatuses: [
+			{
+				goalId: 1,
+				name: "Goal",
+				code: "G",
+				color: "#fff",
+				min: 100,
+				max: 200,
+				duration: 120,
+				weight: 1,
+				overrideId: null,
+				overrideReason: null,
+				goalAddedUpdated: false,
+			},
+		],
+	};
+
 	describe("future days", () => {
 		it("clears any record and returns an empty result without calculating", async () => {
 			vi.mocked(dayRecordRepository.getDayRecordByDate).mockResolvedValue(null);
@@ -111,7 +132,20 @@ describe("DayRecordService", () => {
 
 			const result = await service.getDayRecord(7, day("2026-06-13"));
 
-			expect(result).toEqual(calcResult);
+			expect(result).toEqual(expectedDayRecord);
+			expect(Object.keys(result.goalStatuses[0]!).sort()).toEqual([
+				"code",
+				"color",
+				"duration",
+				"goalAddedUpdated",
+				"goalId",
+				"max",
+				"min",
+				"name",
+				"overrideId",
+				"overrideReason",
+				"weight",
+			]);
 			expect(percentageService.calculateDayPercentageFromRange).toHaveBeenCalledTimes(1);
 			// Nothing is persisted for the current day.
 			expect(dayRecordRepository.createDayRecord).not.toHaveBeenCalled();
@@ -155,7 +189,7 @@ describe("DayRecordService", () => {
 
 			const result = await service.getDayRecord(7, day("2026-06-10"));
 
-			expect(result).toEqual(calcResult);
+			expect(result).toEqual(expectedDayRecord);
 			expect(dayRecordRepository.createDayRecord).toHaveBeenCalledTimes(1);
 			expect(dayRecordRepository.createDayRecord).toHaveBeenCalledWith(
 				expect.objectContaining({ user_id: 7, date: "2026-06-10", cached_percentage: "80.00" }),
@@ -216,7 +250,7 @@ describe("DayRecordService", () => {
 
 			const result = await service.getDayRecord(7, day("2026-06-10"));
 
-			expect(result).toEqual(calcResult);
+			expect(result).toEqual(expectedDayRecord);
 		});
 
 		// The boundary between those two: an entry ending at exactly midnight
@@ -230,7 +264,7 @@ describe("DayRecordService", () => {
 
 			const result = await service.getDayRecord(7, day("2026-06-09"));
 
-			expect(result).toEqual(calcResult);
+			expect(result).toEqual(expectedDayRecord);
 			expect(dayRecordRepository.deleteDayRecord).not.toHaveBeenCalled();
 		});
 
@@ -258,7 +292,7 @@ describe("DayRecordService", () => {
 			vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
 			vi.mocked(dayRecordRepository.createDayRecord).mockResolvedValue(600);
 
-			expect(await service.getDayRecord(7, day("2026-06-09"))).toEqual(calcResult);
+			expect(await service.getDayRecord(7, day("2026-06-09"))).toEqual(expectedDayRecord);
 			expect((await service.getDayRecord(7, day("2026-06-08"))).totalPercentage).toBeNull();
 		});
 
@@ -277,7 +311,7 @@ describe("DayRecordService", () => {
 
 			const result = await service.getDayRecord(7, DateTime.fromISO("2026-06-09", { zone: "Asia/Tokyo" }));
 
-			expect(result).toEqual(calcResult);
+			expect(result).toEqual(expectedDayRecord);
 			expect(dayRecordRepository.deleteDayRecord).not.toHaveBeenCalled();
 		});
 
@@ -298,7 +332,7 @@ describe("DayRecordService", () => {
 
 			const result = await service.getDayRecord(7, day("2026-06-13"));
 
-			expect(result).toEqual(calcResult);
+			expect(result).toEqual(expectedDayRecord);
 		});
 	});
 
@@ -354,6 +388,7 @@ describe("DayRecordService", () => {
 		describe("one record per calendar date (#250)", () => {
 			beforeEach(() => {
 				mockCachedDates();
+				vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
 			});
 
             function zoneHistory(before: string, after: string, switchDate: string) {

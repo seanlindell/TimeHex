@@ -138,7 +138,12 @@ export interface IUserRepository {
         fields: Partial<Pick<User, "username" | "email" | "email_verified">>,
     ): Promise<"updated" | "email_taken">;
 
-    updateUserGoogleId(userId: number, googleId: string | null): Promise<boolean>;
+    /**
+     * Atomically clears `google_id` only while it is currently set AND another
+     * sign-in method (`password` or `apple_id`) remains on the row (ACC-15).
+     * Returns true when a row was updated.
+     */
+    unlinkGoogleIdIfOtherMethodExists(userId: number): Promise<boolean>;
 
     /**
      * Sets `google_id` on the user only while it is still empty. With
@@ -151,7 +156,12 @@ export interface IUserRepository {
      */
     tryClaimGoogleId(userId: number, googleId: string, verifiedEmail?: string, sessionVersion?: number): Promise<boolean>;
 
-    updateUserAppleId(userId: number, appleId: string | null): Promise<boolean>;
+    /**
+     * Atomically clears `apple_id` only while it is currently set AND another
+     * sign-in method (`password` or `google_id`) remains on the row (ACC-15).
+     * Returns true when a row was updated.
+     */
+    unlinkAppleIdIfOtherMethodExists(userId: number): Promise<boolean>;
 
     /** The Apple twin of `tryClaimGoogleId`, with the same `verifiedEmail` and `sessionVersion` rules. */
     tryClaimAppleId(userId: number, appleId: string, verifiedEmail?: string, sessionVersion?: number): Promise<boolean>;

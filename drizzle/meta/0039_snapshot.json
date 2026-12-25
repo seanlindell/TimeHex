@@ -1,5 +1,5 @@
 {
-  "id": "373b54ab-4783-4029-9cd5-583a824ea575",
+  "id": "1614a054-fa31-40ce-86c6-fd37c00d6bab",
   "prevId": "37ba9a4a-662e-4538-a6a0-8a7a2281c1eb",
   "version": "7",
   "dialect": "postgresql",
@@ -691,6 +691,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -2612,18 +2618,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "billing_checkout_customer_id": {
-          "name": "billing_checkout_customer_id",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billing_checkout_transaction_id": {
-          "name": "billing_checkout_transaction_id",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "subscription_cancels_at": {
           "name": "subscription_cancels_at",
           "type": "bigint",
@@ -2674,21 +2668,6 @@
           "columns": [
             {
               "expression": "billing_subscription_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "users_billing_checkout_customer_id_idx": {
-          "name": "users_billing_checkout_customer_id_idx",
-          "columns": [
-            {
-              "expression": "billing_checkout_customer_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

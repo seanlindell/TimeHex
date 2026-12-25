@@ -47,9 +47,11 @@ export class TagRepository implements ITagRepository {
                     eq(tags.user_id, userId),
                     eq(tags.code, code),
                 ),
-            );
+            )
+            .limit(2);
 
-        return result.length > 0 ? result[0]! : null;
+        // 0006 derived codes from name prefixes. A collision needs an explicit ID.
+        return result.length === 1 ? result[0]! : null;
     }
 
     async getTagsByIds(tagIds: number[], userId: number): Promise<Tag[]> {

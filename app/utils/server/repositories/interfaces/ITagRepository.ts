@@ -19,6 +19,7 @@ export interface ITagRepository {
 
     getTagByIdUnscoped(tagId: number): Promise<Tag | null>;
 
+    /** Returns null for missing or ambiguous codes. */
     getTagByCode(userId: number, code: string): Promise<Tag | null>;
 
     getTagsByIds(tagIds: number[], userId: number): Promise<Tag[]>;

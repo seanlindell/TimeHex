@@ -190,4 +190,78 @@ test.describe("email signup, login and logout", () => {
 		await page.getByRole("button", { name: "Login" }).click();
 		await page.waitForURL("**/dashboard");
 	});
+
+	// PLAT-8 / ACC-11: when signups are closed, login hides the Sign Up link
+	// and direct visits to /signup explain that signups are closed without
+	// showing a submittable form.
+	test("hides the signup link on login and shows a closed notice on /signup when signups are disabled", async ({ page, nav }) => {
+		// Answered in the browser, so start on a signed-out page that does not
+		// call `useSignupsOpen()` on SSR and navigate client-side.
+		await page.route("**/api/auth/signup", (route) =>
+			route.request().method() === "GET" ? route.fulfill({ json: { Enabled: false } }) : route.continue(),
+		);
+
+		await nav.open("/apidocumentation");
+		await page.evaluate(() => (window as unknown as { useNuxtApp: () => { $router: { push: (path: string) => Promise<void> } } }).useNuxtApp().$router.push("/login"));
+		await expect(page.getByRole("heading", { name: "Login" })).toBeVisible();
+		await expect(page.getByRole("link", { name: "Don't have an account? Sign Up" })).toBeHidden();
+
+		await page.evaluate(() => (window as unknown as { useNuxtApp: () => { $router: { push: (path: string) => Promise<void> } } }).useNuxtApp().$router.push("/signup"));
+		await expect(page.getByText(/not accepting signups/i)).toBeVisible();
+		await expect(page.getByRole("button", { name: "Sign Up" })).toBeHidden();
+		await expect(page.getByRole("link", { name: "Already have an account? Sign In" })).toBeVisible();
+	});
+
+	test("ACC-12: password reset confirms success with no Unauthorized toasts, and signed-out client navigation to protected pages redirects cleanly", async ({ page, nav }) => {
+		await page.route("**/api/email/completeResetPassword", (route) =>
+			route.fulfill({ json: { Success: true, Message: "Password reset successfully", ResponseObject: null } }),
+		);
+
+		await nav.open("/resetpassword?token=00000000-0000-4000-8000-000000000000");
+		await page.getByLabel("New Password").fill("a-new-password-1");
+		await page.getByLabel("Retype Password").fill("a-new-password-1");
+		await page.getByRole("button", { name: "Password Reset" }).click();
+
+		await page.waitForURL("**/login?notice=password_reset");
+		await expect(page.getByText(/Your password has been reset/)).toBeVisible();
+		await expect(page.getByText("Unauthorized")).toHaveCount(0);
+
+		// A signed-out client-side navigation to a protected page must bounce
+		// in route middleware before mounting the dashboard or header fetches.
+		const apiCalls: string[] = [];
+		page.on("request", (req) => {
+			if (new URL(req.url()).pathname.startsWith("/api/dashboard") || new URL(req.url()).pathname.startsWith("/api/flow")) {
+				apiCalls.push(req.url());
+			}
+		});
+		await page.evaluate(() => {
+			const root = document.getElementById("__nuxt") as (HTMLElement & { __vue_app__?: { config: { globalProperties: { $router?: { push: (to: string) => Promise<void> } } } } }) | null;
+			return root?.__vue_app__?.config.globalProperties.$router?.push("/dashboard");
+		});
+		await page.waitForURL("**/login");
+		await expect(page.getByText("Unauthorized")).toHaveCount(0);
+		expect(apiCalls).toEqual([]);
+	});
+
+	test("ACC-10: verifyemail shows already-verified cleanly without claiming a bad link", async ({ page }) => {
+		await page.route("**/api/email/completeVerification*", (route) =>
+			route.fulfill({ json: { Success: true, Message: "This email is already verified", ResponseObject: null } }),
+		);
+
+		await page.goto("/verifyemail?token=00000000-0000-4000-8000-000000000000");
+		await expect(page.getByRole("link", { name: "This email is already verified. Click here to sign in." })).toBeVisible();
+		await expect(page.getByText("There was an error")).toHaveCount(0);
+	});
+});
+
+test.describe("password reset without an email provider", () => {
+	test("the bare reset page explains itself, while an issued link still shows the form", async ({ page, nav }) => {
+		await nav.open("/resetpassword");
+		await expect(page.getByText("Password reset unavailable")).toBeVisible();
+		await expect(page.getByLabel("New Password")).toHaveCount(0);
+
+		await nav.open("/resetpassword?token=issued-earlier");
+		await expect(page.getByLabel("New Password")).toBeVisible();
+		await expect(page.getByText("Password reset unavailable")).toHaveCount(0);
+	});
 });

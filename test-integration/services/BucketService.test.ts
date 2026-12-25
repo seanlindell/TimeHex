@@ -192,7 +192,16 @@ describe("BucketService", () => {
 			await createEntry(user.id, { bucketId, startTime: 1_700_000_000, endTime: 1_700_003_600 });
 			await createEntry(user.id, { bucketId, startTime: 1_700_007_200, endTime: 1_700_010_800 });
 
-			expect(await bucketService.getDeleteImpact(bucketId, user.id)).toEqual({ EntryCount: 2 });
+			expect(await bucketService.getDeleteImpact(bucketId, user.id)).toEqual({ EntryCount: 2, HasRunningTimer: false });
+		});
+
+		it("reports when a running timer is on the archived bucket (USE-14)", async () => {
+			const bucketId = await createBucket(user.id, { deleted: true });
+			const otherBucketId = await createBucket(user.id, { deleted: true });
+			await createFlow(user.id, { bucketId, startTime: 1_700_000_000 });
+
+			expect(await bucketService.getDeleteImpact(bucketId, user.id)).toEqual({ EntryCount: 0, HasRunningTimer: true });
+			expect(await bucketService.getDeleteImpact(otherBucketId, user.id)).toEqual({ EntryCount: 0, HasRunningTimer: false });
 		});
 	});
 });

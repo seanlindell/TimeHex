@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Tags",
 		],
 		summary: "Get a single tag by ID",
-		description: "Returns `null` when the tag does not exist or is not yours.",
+		description: "Returns HTTP 204 No Content when the tag does not exist, is not yours, or the ID is invalid.",
 		parameters: [
 			{
 				name: "id",
@@ -27,21 +27,13 @@ defineRouteMeta({
 				content: {
 					"application/json": {
 						schema: {
-							type: [
-							"object",
-							"null",
-						],
-						oneOf: [
-								{
-									$ref: "#/components/schemas/Tag",
-								},
-								{
-									type: "null",
-								},
-							],
+							$ref: "#/components/schemas/Tag",
 						},
 					},
 				},
+			},
+			204: {
+				description: "No Content — the tag does not exist, is not yours, or the ID is invalid.",
 			},
 		},
 	},

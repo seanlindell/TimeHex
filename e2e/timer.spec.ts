@@ -26,6 +26,9 @@ test.describe("the timer", () => {
 		await page.keyboard.press("Enter");
 		await expect(page.getByRole("dialog", { name: "Start tracking" })).toBeVisible();
 		await expect(page.getByRole("status").filter({ hasText: "Loading bucket suggestions" })).toBeVisible();
+		// The dialog is drawn a moment before focus moves off the Start button, and
+		// keys sent in between are lost: too short for a person, not for a test.
+		await expect(page.getByPlaceholder("Search Buckets")).toBeFocused();
 		await page.keyboard.type(bucket.Code);
 		releaseRanking();
 		await expect(page.getByRole("dialog").getByRole("button").filter({ hasText: bucket.Name })).toBeVisible();
@@ -66,5 +69,42 @@ test.describe("the timer", () => {
 		await expect(page.getByText("Query Results")).toBeVisible();
 		await page.getByRole("heading", { name: "All Entries in Query" }).click();
 		await expect(page.getByText(description)).toBeVisible();
+	});
+
+	test("USE-14: archived bucket running timer shows its name in Adjust timer and warns before permanent delete", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket({ name: `ArchivedTimer ${uniqueSuffix()}` });
+		const startRes = await page.request.post("/api/flow/new", { data: { timeBucketId: bucket.Id } });
+		expect((await startRes.json()).Success).toBe(true);
+		const softDelRes = await page.request.post("/api/bucket/delete", { data: { id: bucket.Id } });
+		expect((await softDelRes.json()).Success).toBe(true);
+
+		await nav.open("/buckets");
+		await expect(page.getByRole("button", { name: "Stop timer" })).toBeVisible();
+
+		// Adjust timer displays "<Name> (deleted)" instead of the raw numeric bucket ID.
+		await page.getByRole("button", { name: "More timer actions" }).click();
+		await page.getByRole("menuitem", { name: "Adjust timer…" }).click();
+		const adjust = page.getByRole("dialog", { name: "Adjust timer" });
+		await expect(adjust.getByRole("combobox", { name: "Bucket" })).toHaveText(`${bucket.Name} (deleted)`);
+		await adjust.getByRole("button", { name: "Cancel" }).click();
+		await expect(adjust).toBeHidden();
+
+		// Permanent delete warns explicitly about the running timer before confirming.
+		await page.getByRole("button", { name: "Deleted Buckets" }).click();
+		const card = page.getByText(bucket.Name, { exact: true }).locator("..");
+		const permDeleteButton = card.getByRole("button", { name: "Permanently delete bucket" });
+		await expect(permDeleteButton).toBeEnabled();
+		// The section slides open, and a click aimed while it moves misses.
+		await expect.poll(() => permDeleteButton.evaluate((button) => {
+			const section = button.parentElement?.closest("[data-state]");
+			return section?.getAttribute("data-state") === "open" && section.getAnimations().every((animation) => animation.playState === "finished");
+		})).toBe(true);
+		await permDeleteButton.click();
+
+		const confirm = page.getByRole("dialog", { name: "Permanently Delete Bucket" });
+		await expect(confirm).toContainText("A timer is currently running on this bucket and will be permanently deleted without saving an entry.");
+		await confirm.getByRole("button", { name: "Yes" }).click();
+		await expect(confirm).toBeHidden();
+		await expect(page.getByText("Nothing running")).toBeVisible();
 	});
 });

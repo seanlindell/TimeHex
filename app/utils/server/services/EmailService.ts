@@ -1,4 +1,5 @@
 import { logServerError } from "~~/shared/server/errorLog";
+import { getAppUrl, getEmailFrom, isEmailConfigured } from "~~/shared/server/emailConfig";
 import { Resend } from "resend";
 import type { IEmailService, EmailResult } from "./interfaces/IEmailService";
 import type { PendingEmailChange } from "./interfaces/ISettingsService";
@@ -72,8 +73,8 @@ export class EmailService implements IEmailService {
      * condition (isEmailDeliveryConfigured) to explain it to the user.
      */
     private createResendClient(): Resend | null {
-        if ((process.env.RESEND_API_KEY ?? "").trim().length === 0) {
-            console.warn("EmailService: RESEND_API_KEY is not configured, no email will be sent");
+        if (!isEmailConfigured()) {
+            console.warn("EmailService: email is not configured (RESEND_API_KEY, APP_URL), no email will be sent");
             return null;
         }
 
@@ -111,13 +112,6 @@ export class EmailService implements IEmailService {
         }
     }
 
-    private getAppDomain(): string {
-        if (process.env.NODE_ENV === "development") {
-            return "https://localhost:3000";
-        }
-        return "https://timehex.net";
-    }
-
     async sendVerificationEmail(userId: number, email: string): Promise<boolean> {
         // Checked before the token row is written so an unconfigured instance
         // doesn't accumulate tokens that can never be delivered.
@@ -150,17 +144,17 @@ export class EmailService implements IEmailService {
 
         if (recipientEmail == null) return false;
 
-        const appDomain = this.getAppDomain();
+        const appUrl = getAppUrl();
 
         const delivered = await this.deliver(resend, {
-            from: "TimeHex <timehex@notifications.timehex.net>",
+            from: getEmailFrom(),
             to: [recipientEmail],
             subject: "TimeHex.net Email Verification",
             html:
                 "<p>Please verify your email by clicking the link below:</p>" +
-                `<p><a href="${appDomain}/verifyemail?token=${token}">Verify Email</a></p>` +
+                `<p><a href="${appUrl}/verifyemail?token=${token}">Verify Email</a></p>` +
                 "<p>or by pasting the following link into your browser:</p>" +
-                `<p>${appDomain}/verifyemail?token=${token}</p>` +
+                `<p>${appUrl}/verifyemail?token=${token}</p>` +
                 "<p>This link will expire in 6 hours.</p>" +
                 "<p>If you did not request this email, please ignore this message.</p>",
         }, "Could not send verification email");
@@ -191,6 +185,17 @@ export class EmailService implements IEmailService {
             };
         }
 
+        // Reopening a link that already verified this account's current email
+        // (mail scanner, double-click, tab reload) should confirm that rather
+        // than telling the user they copied the link wrong (ACC-10).
+        if (tokenRecord.used_at != null) {
+            const account = await this.userRepository.getUserById(tokenRecord.user_id);
+            if (account != null && account.email_verified && sameEmail(account.email, tokenRecord.sent_to)) {
+                return { Success: true, Message: "This email is already verified" };
+            }
+            return { Success: false, Message: "This verification link is no longer valid. Send a new one from Settings." };
+        }
+
         const now = Math.floor(Date.now() / 1000);
         if (tokenRecord.expires_at < now) {
             return { Success: false, Message: "Token expired" };
@@ -199,9 +204,10 @@ export class EmailService implements IEmailService {
         // A token attests to the address it was sent to, never to whatever the
         // account's email is when the link is opened (D18). Both checks happen
         // in the writes themselves, in one transaction:
-        // - the token is consumed first, and must still exist: an email change
-        //   deletes the links in flight (`SettingsService`), so a change away
-        //   and back since the token was read leaves nothing to consume;
+        // - the token is marked used first, and must still exist and be unused:
+        //   an email change deletes the links in flight (`SettingsService`), so
+        //   a change away and back since the token was read leaves nothing to
+        //   consume;
         // - the email is marked verified only while it is still the address
         //   the token was sent to (one conditional UPDATE).
         // Tokens before the user row is the order an email change and account
@@ -209,10 +215,22 @@ export class EmailService implements IEmailService {
         const outcome = await this.transactionManager.run(async () => {
             if (!(await this.emailVerificationTokenRepository.consumeToken(tokenRecord.id, now))) return "token_gone";
             const matched = await this.userRepository.verifyEmailIfCurrent(tokenRecord.user_id, tokenRecord.sent_to);
-            return matched ? "verified" : "email_changed";
+            if (!matched) {
+                // Remove the mismatched token so it is never treated as having verified the account.
+                await this.emailVerificationTokenRepository.deleteByToken(token);
+                return "email_changed";
+            }
+            return "verified";
         });
 
         if (outcome === "token_gone") {
+            const latest = await this.emailVerificationTokenRepository.getTokenByToken(token);
+            if (latest?.used_at != null) {
+                const account = await this.userRepository.getUserById(latest.user_id);
+                if (account != null && account.email_verified && sameEmail(account.email, latest.sent_to)) {
+                    return { Success: true, Message: "This email is already verified" };
+                }
+            }
             return { Success: false, Message: "This verification link is no longer valid. Send a new one from Settings." };
         }
         if (outcome === "email_changed") {
@@ -226,7 +244,7 @@ export class EmailService implements IEmailService {
         // effort: the verification has committed, so a failure here must not
         // turn it into an error (the link is used up and could not be retried).
         try {
-            await this.emailVerificationTokenRepository.deleteExpiredOrById(tokenRecord.id, now);
+            await this.emailVerificationTokenRepository.deleteExpired(now);
         } catch (error) {
             logServerError("EmailService: expired verification link cleanup failed", error);
         }
@@ -241,13 +259,13 @@ export class EmailService implements IEmailService {
             return false;
         }
 
-        const appDomain = this.getAppDomain();
+        const appUrl = getAppUrl();
         const newEmail = escapeHtml(change.NewEmail);
         const oldEmail = escapeHtml(change.OldEmail);
-        const confirmUrl = `${appDomain}/confirmemailchange?token=${change.Token}`;
+        const confirmUrl = `${appUrl}/confirmemailchange?token=${change.Token}`;
 
         const delivered = await this.deliver(resend, {
-            from: "TimeHex <timehex@notifications.timehex.net>",
+            from: getEmailFrom(),
             to: [change.NewEmail],
             subject: "Confirm your new TimeHex email address",
             html:
@@ -282,9 +300,9 @@ export class EmailService implements IEmailService {
         // failure here must not undo the request the owner just made. A legacy
         // address that is not a valid one is not written to.
         if (emailError(change.OldEmail) == null) {
-            const cancelUrl = `${appDomain}/cancelemailchange?token=${change.CancelToken}`;
+            const cancelUrl = `${appUrl}/cancelemailchange?token=${change.CancelToken}`;
             await this.deliver(resend, {
-                from: "TimeHex <timehex@notifications.timehex.net>",
+                from: getEmailFrom(),
                 to: [change.OldEmail],
                 subject: "Your TimeHex email address is being changed",
                 html:
@@ -454,7 +472,7 @@ export class EmailService implements IEmailService {
         // The code is pasted back into the settings page rather than followed as
         // a link, so the deletion is confirmed where it was started.
         const delivered = await this.deliver(resend, {
-            from: "TimeHex <timehex@notifications.timehex.net>",
+            from: getEmailFrom(),
             to: [recipientEmail],
             subject: "TimeHex.net Account Deletion Confirmation",
             html:

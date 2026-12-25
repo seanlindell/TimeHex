@@ -183,6 +183,17 @@ describe("EntryService", () => {
 				TagIds: [3, 4],
 			});
 		});
+
+		it("preserves null Description in JSON output instead of omitting it (API-18)", async () => {
+			vi.mocked(entryRepository.getEntryById).mockResolvedValue(repoEntry({ description: null }));
+			vi.mocked(tagRepository.getEntryTagsByEntryId).mockResolvedValue([]);
+
+			const view = await service.getEntryViewModelById(1, 7);
+			const serialized = JSON.parse(JSON.stringify(view)) as Record<string, unknown>;
+
+			expect("Description" in serialized).toBe(true);
+			expect(serialized.Description).toBeNull();
+		});
 	});
 
 	describe("getTodayEntries", () => {

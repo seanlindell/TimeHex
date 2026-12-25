@@ -5,7 +5,7 @@
 			<p class="text-sm text-gray-500 dark:text-gray-400">
 				Generated from this server's routes. The same description is available as OpenAPI 3.1 at
 				<!-- `external`: a server route, not a page, so the router must not try to resolve it. -->
-				<ULink href="/openapi.json" external class="text-primary underline">/openapi.json</ULink>.
+				<ULink :href="openapiUrl" external class="text-primary underline">{{ openapiUrl }}</ULink>.
 			</p>
 		</div>
 
@@ -117,7 +117,7 @@
 		<div v-if="error" role="alert">
 			<UAlert
 				title="The endpoint reference could not be loaded"
-				:description="`GET /openapi.json failed: ${error.message}`"
+				:description="`GET ${openapiUrl} failed: ${error.message}`"
 				icon="i-lucide-circle-alert"
 				color="error"
 				variant="subtle"
@@ -170,6 +170,7 @@
 
 <script setup lang="ts">
 import type { OpenApiDocument } from "~~/shared/types/openApi";
+import { withAppBaseUrl } from "~~/shared/utils/appUrl";
 import { docSections, type DocEndpoint } from "~/utils/openApiDisplay";
 
 definePageMeta({
@@ -177,6 +178,8 @@ definePageMeta({
 });
 
 useHead({ title: "API Documentation" });
+
+const openapiUrl = withAppBaseUrl("/openapi.json", useRuntimeConfig().app.baseURL);
 
 // The chips set their own colour: inside muted paragraphs, gray-500 on gray-100 is below 4.5:1.
 const codeClass = "text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono";

@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
+import { withServerBaseUrl } from "~~/server/utils/appBaseUrl";
 import {
 	APPLE_FLOW_COOKIE,
-	APPLE_FLOW_COOKIE_OPTIONS,
 	APPLE_LINK_PENDING_COOKIE,
-	APPLE_LINK_PENDING_COOKIE_OPTIONS,
 	APPLE_SIGNIN_MAX_AGE_SECONDS,
+	appleFlowCookieOptions,
+	appleLinkPendingCookieOptions,
 	buildAppleAuthorizationUrl,
 	extractValidSignupTimezone,
 	getAppleSigningSecret,
@@ -16,12 +17,13 @@ import {
 // OAuth `state`, positive `signin` intent, and optional signup timezone, then
 // redirects straight to Apple. A new start replaces any previous attempt cookie.
 export default defineEventHandler(async (event) => {
-	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, APPLE_LINK_PENDING_COOKIE_OPTIONS);
+	const flowCookieOptions = appleFlowCookieOptions(event);
+	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, appleLinkPendingCookieOptions(event));
 
 	const appleConfig = isAppleWebOAuthConfigured() ? resolveAppleWebConfig(event) : null;
 	if (appleConfig == null) {
-		deleteCookie(event, APPLE_FLOW_COOKIE, APPLE_FLOW_COOKIE_OPTIONS);
-		return sendRedirect(event, "/login?error=apple_oauth_failed");
+		deleteCookie(event, APPLE_FLOW_COOKIE, flowCookieOptions);
+		return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_oauth_failed"));
 	}
 
 	const state = randomBytes(32).toString("base64url");
@@ -33,12 +35,12 @@ export default defineEventHandler(async (event) => {
 		getAppleSigningSecret(event),
 	);
 	if (flowToken == null) {
-		deleteCookie(event, APPLE_FLOW_COOKIE, APPLE_FLOW_COOKIE_OPTIONS);
-		return sendRedirect(event, "/login?error=apple_oauth_failed");
+		deleteCookie(event, APPLE_FLOW_COOKIE, flowCookieOptions);
+		return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_oauth_failed"));
 	}
 
 	setCookie(event, APPLE_FLOW_COOKIE, flowToken, {
-		...APPLE_FLOW_COOKIE_OPTIONS,
+		...flowCookieOptions,
 		maxAge: APPLE_SIGNIN_MAX_AGE_SECONDS,
 	});
 

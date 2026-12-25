@@ -274,6 +274,43 @@ describe("buildPublicApiSpec", () => {
 		expect(spec.paths["/api/a"]?.get?.responses).not.toHaveProperty("413");
 	});
 
+	it("declares 204 No Content without a body on all nine bare-null routes (PLAT-5, API-3)", () => {
+		const spec = buildPublicApiSpec(handlersFromRouteFiles());
+		const routes: [string, string][] = [
+			["/api/bucket/{id}", "get"],
+			["/api/bucket/deleteimpact/{id}", "get"],
+			["/api/entry/{id}", "get"],
+			["/api/entry/delete", "post"],
+			["/api/tag/{id}", "get"],
+			["/api/goal/{id}", "get"],
+			["/api/goaloverride/{id}", "get"],
+			["/api/record/{day}", "get"],
+			["/api/composite/day", "get"],
+		];
+
+		for (const [path, method] of routes) {
+			const responses = spec.paths[path]?.[method]?.responses;
+			expect(responses?.["204"], `${method.toUpperCase()} ${path} missing 204`).toBeDefined();
+			expect(responses?.["204"]?.content, `${method.toUpperCase()} ${path} 204 must not declare a body`).toBeUndefined();
+			const okSchema = responses?.["200"]?.content?.["application/json"]?.schema;
+			expect(okSchema?.oneOf, `${method.toUpperCase()} ${path} 200 should not include a null branch`).toBeUndefined();
+		}
+	});
+
+	it("documents GET /api/flow/current TextVersion using the actual HH:MM format (API-19)", () => {
+		const spec = buildPublicApiSpec(handlersFromRouteFiles());
+		const textVersion = spec.paths["/api/flow/current"]?.get?.responses?.["200"]?.content?.["application/json"]?.schema?.properties?.TextVersion;
+		expect(textVersion?.description).toBe('e.g. "Work: 01:23"');
+	});
+
+	it("declares a servers entry when built with a non-root baseURL (PLAT-3)", () => {
+		const atRoot = buildPublicApiSpec([], { baseURL: "/" });
+		expect(atRoot.servers).toBeUndefined();
+
+		const prefixed = buildPublicApiSpec([], { baseURL: "/timehex/" });
+		expect(prefixed.servers).toEqual([{ url: "/timehex" }]);
+	});
+
 	it("declares the body cap's 413 on every operation that takes a body", () => {
 		const spec = buildPublicApiSpec([
 			{ route: "/api/c", method: "post", meta: { openAPI: { tags: ["Tags"], summary: "c" } } },

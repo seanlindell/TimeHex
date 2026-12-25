@@ -11,7 +11,19 @@
 				<div class="flex justify-center gap-3 mb-6">
 					<h2 class="text-4xl font-bold">Reset Password</h2>
 				</div>
-				<form method="post" class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
+				<div v-if="!providers.Email && !hasToken" class="flex flex-col gap-2">
+					<UAlert
+						title="Password reset unavailable"
+						icon="i-lucide-triangle-alert"
+						description="This server has no email provider configured, so reset emails can't be sent. Ask its administrator to reset your password."
+						color="warning"
+						variant="subtle"
+					/>
+					<div class="text-center text-sm">
+						<ULink block class="cursor-pointer" to="/login">Back to sign in</ULink>
+					</div>
+				</div>
+				<form v-else method="post" class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
 					<UFormField label="New Password" name="password" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
 						<UInput v-model="password" class="w-full" type="password" autocomplete="new-password" />
 					</UFormField>
@@ -55,6 +67,11 @@ const token = ref("");
 const loading = ref(true);
 const submitting = ref(false);
 const route = useRoute();
+
+// Without an email provider nobody can get a link, so the bare page has
+// nothing to offer. A link that was already sent still works: completing a
+// reset sends no mail.
+const hasToken = computed(() => Boolean(route.query.token));
 
 onMounted(async () => {
 	token.value = route.query.token as string;

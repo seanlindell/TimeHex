@@ -295,7 +295,7 @@ async function load() {
 		formState.startTime = existingEntry.StartTime;
 		formState.endTime = existingEntry.EndTime;
 		loadedTimes.value = { startTime: existingEntry.StartTime, endTime: existingEntry.EndTime };
-		formState.description = existingEntry.Description;
+		formState.description = existingEntry.Description ?? undefined;
 		formState.timeBucketId = existingEntry.TimeBucketId;
 
 		formState.tags = existingEntry.TagIds;

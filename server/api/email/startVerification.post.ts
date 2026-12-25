@@ -29,6 +29,10 @@ export default defineEventHandler(async (event) => {
         return new ActionResult<string>(false, "Account not found", "Something went wrong sending the email. Please try again.");
     }
 
+    if (account.EmailVerified) {
+        return new ActionResult<string>(false, "Email already verified", "Your email address is already verified.");
+    }
+
     const sent = await emailService.sendVerificationEmail(user.id, account.Email);
 
     return new ActionResult<string | null>(

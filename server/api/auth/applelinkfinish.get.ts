@@ -1,7 +1,8 @@
 import { getSessionStanding, sessionVersionOf } from "~/utils/authorizeRequest";
+import { withServerBaseUrl } from "~~/server/utils/appBaseUrl";
 import {
 	APPLE_LINK_PENDING_COOKIE,
-	APPLE_LINK_PENDING_COOKIE_OPTIONS,
+	appleLinkPendingCookieOptions,
 	getAppleSigningSecret,
 	getSessionBindingKey,
 } from "~~/server/utils/appleLinkCookies";
@@ -32,14 +33,14 @@ export default defineEventHandler(async (event) => {
 	// If another attempt owns the pending cookie, refuse without deleting it so
 	// that attempt can still finish cleanly with its own identity.
 	if (pending != null && queryState !== pending.State) {
-		return sendRedirect(event, `/settings?autherror=${EXPIRED_ERROR_CODE}`);
+		return sendRedirect(event, withServerBaseUrl(event, `/settings?autherror=${EXPIRED_ERROR_CODE}`));
 	}
 
-	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, APPLE_LINK_PENDING_COOKIE_OPTIONS);
+	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, appleLinkPendingCookieOptions(event));
 
 	const session = await requireUserSession(event).catch(() => null);
 	if (session == null) {
-		return sendRedirect(event, `/login?error=${EXPIRED_ERROR_CODE}`);
+		return sendRedirect(event, withServerBaseUrl(event, `/login?error=${EXPIRED_ERROR_CODE}`));
 	}
 
 	if (
@@ -47,7 +48,7 @@ export default defineEventHandler(async (event) => {
 		|| pending.UserId !== session.user.id
 		|| pending.SessionKey !== getSessionBindingKey(session)
 	) {
-		return sendRedirect(event, `/settings?autherror=${EXPIRED_ERROR_CODE}`);
+		return sendRedirect(event, withServerBaseUrl(event, `/settings?autherror=${EXPIRED_ERROR_CODE}`));
 	}
 
 	// The session must still be one the account accepts (not ended by a
@@ -55,18 +56,18 @@ export default defineEventHandler(async (event) => {
 	const standing = await getSessionStanding(event, session);
 	if (!standing.Current) {
 		await clearUserSession(event);
-		return sendRedirect(event, `/login?error=${EXPIRED_ERROR_CODE}`);
+		return sendRedirect(event, withServerBaseUrl(event, `/login?error=${EXPIRED_ERROR_CODE}`));
 	}
 	if (standing.SuspendedUntil !== null) {
-		return sendRedirect(event, "/settings?autherror=account_suspended");
+		return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=account_suspended"));
 	}
 
 	const userService = resolve(event, "userService");
 
 	const linkOutcome = await userService.tryLinkAppleAccount(pending.UserId, pending.Identity, sessionVersionOf(session));
 	if (linkOutcome === "conflict") {
-		return sendRedirect(event, "/settings?autherror=link_conflict");
+		return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=link_conflict"));
 	}
 
-	return sendRedirect(event, "/settings");
+	return sendRedirect(event, withServerBaseUrl(event, "/settings"));
 });

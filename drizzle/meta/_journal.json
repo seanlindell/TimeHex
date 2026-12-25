@@ -257,8 +257,15 @@
     {
       "idx": 39,
       "version": "7",
-      "when": 1797755040394,
-      "tag": "0039_checkout_references",
+      "when": 1797755064079,
+      "tag": "0039_email_verification_token_used_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798156981242,
+      "tag": "0040_checkout_references",
       "breakpoints": true
     }
   ]

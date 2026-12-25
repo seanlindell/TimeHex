@@ -10,6 +10,7 @@ import type {
     GoogleIdentity,
     GoogleLoginOutcome,
     ProviderLinkOutcome,
+    ProviderUnlinkOutcome,
 } from "./interfaces/IUserService";
 import type { AppleIdentity } from "./interfaces/IAppleAuthService";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
@@ -358,12 +359,22 @@ export class UserService implements IUserService {
         return racedUser?.id === userId ? "linked" : "conflict";
     }
 
-    async unlinkGoogleAccount(userId: number): Promise<boolean> {
-        return await this.userRepository.updateUserGoogleId(userId, null);
+    async unlinkGoogleAccount(userId: number): Promise<ProviderUnlinkOutcome> {
+        if (await this.userRepository.unlinkGoogleIdIfOtherMethodExists(userId)) {
+            return "unlinked";
+        }
+        const user = await this.userRepository.getUserById(userId);
+        if (user == null) return "not_found";
+        return user.google_id == null ? "already_unlinked" : "only_method";
     }
 
-    async unlinkAppleAccount(userId: number): Promise<boolean> {
-        return await this.userRepository.updateUserAppleId(userId, null);
+    async unlinkAppleAccount(userId: number): Promise<ProviderUnlinkOutcome> {
+        if (await this.userRepository.unlinkAppleIdIfOtherMethodExists(userId)) {
+            return "unlinked";
+        }
+        const user = await this.userRepository.getUserById(userId);
+        if (user == null) return "not_found";
+        return user.apple_id == null ? "already_unlinked" : "only_method";
     }
 
     async tryLinkAppleAccount(userId: number, identity: AppleIdentity, sessionVersion: number): Promise<ProviderLinkOutcome> {

@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Goal Overrides",
 		],
 		summary: "Get a single goal override by ID",
-		description: "Returns `null` when the override does not exist or is not yours.",
+		description: "Returns HTTP 204 No Content when the override does not exist, is not yours, or the ID is invalid.",
 		parameters: [
 			{
 				name: "id",
@@ -27,50 +27,42 @@ defineRouteMeta({
 				content: {
 					"application/json": {
 						schema: {
-							type: [
-							"object",
-							"null",
-						],
-						oneOf: [
-								{
-									type: "object",
-									properties: {
-										Id: {
-											type: "integer",
-										},
-										TimeGoalId: {
-											type: "integer",
-										},
-										Date: {
-											type: "string",
-											description: "ISO date yyyy-MM-dd",
-										},
-										Minimum: {
-											type: [
-												"integer",
-												"null",
-											],
-											description: "Minimum duration in seconds",
-										},
-										Maximum: {
-											type: [
-												"integer",
-												"null",
-											],
-											description: "Maximum duration in seconds",
-										},
-										Reason: {
-											type: "string",
-										},
-									},
+							type: "object",
+							properties: {
+								Id: {
+									type: "integer",
 								},
-								{
-									type: "null",
+								TimeGoalId: {
+									type: "integer",
 								},
-							],
+								Date: {
+									type: "string",
+									description: "ISO date yyyy-MM-dd",
+								},
+								Minimum: {
+									type: [
+										"integer",
+										"null",
+									],
+									description: "Minimum duration in seconds",
+								},
+								Maximum: {
+									type: [
+										"integer",
+										"null",
+									],
+									description: "Maximum duration in seconds",
+								},
+								Reason: {
+									type: "string",
+								},
+							},
 						},
 					},
 				},
+			},
+			204: {
+				description: "No Content — the override does not exist, is not yours, or the ID is invalid.",
 			},
 		},
 	},

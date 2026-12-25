@@ -669,11 +669,33 @@ describe("UserService", () => {
 	});
 
 	describe("tryLinkGoogleAccount / unlinkGoogleAccount", () => {
-		it("unlinks by nulling the google id", async () => {
-			vi.mocked(userRepository.updateUserGoogleId).mockResolvedValue(true);
+		it("unlinks atomically when another sign-in method remains", async () => {
+			vi.mocked(userRepository.unlinkGoogleIdIfOtherMethodExists).mockResolvedValue(true);
 
-			expect(await service.unlinkGoogleAccount(7)).toBe(true);
-			expect(userRepository.updateUserGoogleId).toHaveBeenCalledWith(7, null);
+			expect(await service.unlinkGoogleAccount(7)).toBe("unlinked");
+			expect(userRepository.unlinkGoogleIdIfOtherMethodExists).toHaveBeenCalledWith(7);
+			expect(userRepository.getUserById).not.toHaveBeenCalled();
+		});
+
+		it("reports already_unlinked when Google is not linked", async () => {
+			vi.mocked(userRepository.unlinkGoogleIdIfOtherMethodExists).mockResolvedValue(false);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ google_id: null }));
+
+			expect(await service.unlinkGoogleAccount(7)).toBe("already_unlinked");
+		});
+
+		it("reports only_method when Google is still linked and no other method remains", async () => {
+			vi.mocked(userRepository.unlinkGoogleIdIfOtherMethodExists).mockResolvedValue(false);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ password: null, google_id: "g-1", apple_id: null }));
+
+			expect(await service.unlinkGoogleAccount(7)).toBe("only_method");
+		});
+
+		it("reports not_found when the account no longer exists", async () => {
+			vi.mocked(userRepository.unlinkGoogleIdIfOtherMethodExists).mockResolvedValue(false);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
+
+			expect(await service.unlinkGoogleAccount(7)).toBe("not_found");
 		});
 
 		const identity = {
@@ -914,11 +936,33 @@ describe("UserService", () => {
 	});
 
 	describe("unlinkAppleAccount", () => {
-		it("unlinks by nulling the apple id", async () => {
-			vi.mocked(userRepository.updateUserAppleId).mockResolvedValue(true);
+		it("unlinks atomically when another sign-in method remains", async () => {
+			vi.mocked(userRepository.unlinkAppleIdIfOtherMethodExists).mockResolvedValue(true);
 
-			expect(await service.unlinkAppleAccount(7)).toBe(true);
-			expect(userRepository.updateUserAppleId).toHaveBeenCalledWith(7, null);
+			expect(await service.unlinkAppleAccount(7)).toBe("unlinked");
+			expect(userRepository.unlinkAppleIdIfOtherMethodExists).toHaveBeenCalledWith(7);
+			expect(userRepository.getUserById).not.toHaveBeenCalled();
+		});
+
+		it("reports already_unlinked when Apple is not linked", async () => {
+			vi.mocked(userRepository.unlinkAppleIdIfOtherMethodExists).mockResolvedValue(false);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ apple_id: null }));
+
+			expect(await service.unlinkAppleAccount(7)).toBe("already_unlinked");
+		});
+
+		it("reports only_method when Apple is still linked and no other method remains", async () => {
+			vi.mocked(userRepository.unlinkAppleIdIfOtherMethodExists).mockResolvedValue(false);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ password: null, google_id: null, apple_id: "a-1" }));
+
+			expect(await service.unlinkAppleAccount(7)).toBe("only_method");
+		});
+
+		it("reports not_found when the account no longer exists", async () => {
+			vi.mocked(userRepository.unlinkAppleIdIfOtherMethodExists).mockResolvedValue(false);
+			vi.mocked(userRepository.getUserById).mockResolvedValue(null);
+
+			expect(await service.unlinkAppleAccount(7)).toBe("not_found");
 		});
 	});
 

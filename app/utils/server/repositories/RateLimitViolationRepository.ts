@@ -25,8 +25,11 @@ export class RateLimitViolationRepository implements IRateLimitViolationReposito
                 ],
                 set: {
                     attempts: sql`${rateLimitViolations.attempts} + 1`,
-                    source_ip: violation.source_ip,
-                    occurred_at: violation.occurred_at,
+                    first_seen_at: sql`least(${rateLimitViolations.first_seen_at}, excluded.first_seen_at)`,
+                    occurred_at: sql`greatest(${rateLimitViolations.occurred_at}, excluded.occurred_at)`,
+                    // For equal timestamps keep the last arriving address.
+                    source_ip: sql`case when excluded.occurred_at >= ${rateLimitViolations.occurred_at}
+                        then excluded.source_ip else ${rateLimitViolations.source_ip} end`,
                 },
             });
 

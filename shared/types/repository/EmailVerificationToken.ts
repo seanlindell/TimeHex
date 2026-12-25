@@ -9,4 +9,5 @@ export type EmailVerificationToken = {
     token: string;
     expires_at: number;
     active?: boolean;
+    used_at?: number | null;
 };

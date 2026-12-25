@@ -49,6 +49,11 @@ interface GoalServiceDependencies {
   transactionManager: ITransactionManager;
 }
 
+// Names the bucket, since a goal can have several selected.
+function bucketArchivedError(name: string): string {
+    return `The bucket "${name}" was deleted, perhaps on another device. Restore it before adding it to a goal.`;
+}
+
 export class GoalService implements IGoalService {
 
     private goalRepository: IGoalRepository;
@@ -74,13 +79,33 @@ export class GoalService implements IGoalService {
         this.transactionManager = transactionManager;
     }
 
-    /** Returns false when any of the requested bucket ids does not belong to the user. */
-    private async ownsAllBuckets(userId: number, bucketIds: number[]): Promise<boolean> {
-        if (bucketIds.length === 0) return true;
+    /**
+     * Why these buckets can't be linked to a goal, or null when they can.
+     *
+     * Every one has to belong to the user, and an archived one is refused
+     * unless the goal being edited (`storedGoalId`) already links to it: the
+     * goal would count time in a bucket nobody can see, but a goal whose
+     * bucket was archived later still has to be editable.
+     *
+     * Archiving a bucket takes the account's cache lock, which every goal
+     * write already holds here, so no bucket can be archived between this
+     * read and the write that follows it.
+     */
+    private async bucketLinkError(userId: number, bucketIds: number[], storedGoalId: number | null): Promise<string | null> {
+        if (bucketIds.length === 0) return null;
 
         const uniqueBucketIds = [...new Set(bucketIds)];
         const databaseBuckets = await this.bucketRepository.getBucketsByIds(uniqueBucketIds, userId);
-        return databaseBuckets.length === uniqueBucketIds.length;
+        if (databaseBuckets.length !== uniqueBucketIds.length) return "One or more of the selected buckets don't exist.";
+
+        let archived = databaseBuckets.filter((bucket) => bucket.deleted);
+        if (archived.length > 0 && storedGoalId != null) {
+            const rows = await this.goalRepository.getGoalWithBucketsById(storedGoalId, userId);
+            const linked = new Set(rows.map((row) => row.bucket?.id));
+            archived = archived.filter((bucket) => !linked.has(bucket.id));
+        }
+
+        return archived.length === 0 ? null : bucketArchivedError(archived[0]!.name);
     }
 
     /**
@@ -89,7 +114,8 @@ export class GoalService implements IGoalService {
      *
      * Create and edit both go through here, so the two endpoints cannot drift
      * apart. `stored` is the goal being edited, which lets a legacy code or
-     * color come back unchanged; see `validateCatalogIdentity`.
+     * color come back unchanged (see `validateCatalogIdentity`), and a bucket
+     * archived since it was linked stay linked (see `bucketLinkError`).
      *
      * The weight and the ranges get no such exemption, deliberately. A name or
      * a color is cosmetic, and refusing one only blocks an unrelated edit — but
@@ -102,7 +128,7 @@ export class GoalService implements IGoalService {
     private async validateInput(
         userId: number,
         input: GoalInput,
-        stored: CatalogIdentity | null = null,
+        stored: (CatalogIdentity & { id: number }) | null = null,
     ): Promise<{ input: ValidatedGoalInput; error: null } | { input: null; error: string }> {
         const identity = validateCatalogIdentity({ name: input.name, code: input.code, color: input.color }, stored);
         if (identity.identity == null) return { input: null, error: identity.error };
@@ -119,8 +145,8 @@ export class GoalService implements IGoalService {
         const goalRanges = validateGoalRanges(input.goalRanges);
         if (goalRanges.ranges == null) return { input: null, error: goalRanges.error };
 
-        if (!(await this.ownsAllBuckets(userId, buckets.buckets)))
-            return { input: null, error: "One or more of the selected buckets don't exist." };
+        const linkError = await this.bucketLinkError(userId, buckets.buckets, stored?.id ?? null);
+        if (linkError != null) return { input: null, error: linkError };
 
         return {
             input: {
@@ -349,6 +375,7 @@ export class GoalService implements IGoalService {
         // The goal's own code and color are allowed back unchanged; see
         // BucketService.updateBucket for why old rows keep working.
         const validated = await this.validateInput(userId, input, {
+            id: existingGoal.id,
             name: existingGoal.name,
             code: existingGoal.code,
             color: existingGoal.color,
