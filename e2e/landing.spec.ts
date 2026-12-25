@@ -45,6 +45,19 @@ test.describe("signed out", () => {
 		return modes;
 	}
 
+	/**
+	 * Nuxt sends its prefetch hints in a template and, once the browser is idle,
+	 * moves them into the head, where they take effect. The page's scripts always
+	 * give it some, so this returns when every hint has been acted on.
+	 */
+	async function hintsActivated(page: Page): Promise<void> {
+		await page.waitForFunction(() => {
+			const waiting = document.querySelector<HTMLTemplateElement>("template[data-nuxt-prefetch]")?.content.querySelectorAll("link").length ?? 0;
+			return waiting === 0 && document.head.querySelector(":scope > link[rel=prefetch]") !== null;
+		});
+		await page.waitForLoadState("networkidle");
+	}
+
 	async function expectAllScreenshotsDrawn(page: Page): Promise<void> {
 		const screenshots = page.getByRole("main").getByRole("img");
 		await expect(screenshots).toHaveCount(6);
@@ -58,8 +71,7 @@ test.describe("signed out", () => {
 		const requested = screenshotModes(page);
 		await page.emulateMedia({ colorScheme: "dark" });
 		await nav.open("/");
-		// Nuxt activates its prefetch hints once the page is idle.
-		await page.waitForLoadState("networkidle");
+		await hintsActivated(page);
 		await expectAllScreenshotsDrawn(page);
 		expect([...requested]).toEqual(["dark"]);
 
@@ -77,7 +89,7 @@ test.describe("signed out", () => {
 		await page.emulateMedia({ colorScheme: "light" });
 		await page.addInitScript(() => localStorage.setItem("nuxt-color-mode", "dark"));
 		await nav.open("/");
-		await page.waitForLoadState("networkidle");
+		await hintsActivated(page);
 		await expectAllScreenshotsDrawn(page);
 		expect([...requested]).toEqual(["dark"]);
 	});

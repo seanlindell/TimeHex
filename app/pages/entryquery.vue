@@ -210,15 +210,25 @@ const {
 // The chart brings the chart engine, the largest file in the app, and this page
 // shows none until a query has results. So the form does not wait for it: it
 // loads right after the page is ready. If the results come first all the same, a
-// box of the chart's height (and its padding) holds its place.
+// box the size of the donut holds its place (the legend below it comes with the
+// chart). `suspensible: false` is what lets that box and the message show: Nuxt
+// wraps every page in a <Suspense>, and Vue leaves both out inside one.
 const loadChart = () => import("~/components/QueryResultChart.vue");
 const QueryResultChart = defineAsyncComponent({
 	loader: loadChart,
-	loadingComponent: () => h("div", { class: "box-content p-3 h-[150px] md:h-[325px]" }),
+	suspensible: false,
 	delay: 0,
+	loadingComponent: () =>
+		h("div", { class: "flex justify-center p-3" }, [
+			h("div", { class: "aspect-square w-[150px] md:w-[325px] max-w-full min-w-[150px]" }),
+		]),
+	errorComponent: () =>
+		h("p", { role: "alert", class: "text-error text-center p-3" }, "Couldn't load the chart. Reload the page to try again."),
 });
-// Only a head start: if it fails, showing the chart tries again.
-onNuxtReady(() => void loadChart().catch(() => {}));
+// Only a head start, so a failure here is ignored: the chart asks for the file
+// again when the first results show it. If that fails too, the message above
+// stays until the page is reloaded.
+onNuxtReady(() => void loadChart().catch(() => {}), { timeout: 2000 });
 
 const entriesPanelOpen = ref(false);
 const entriesPerPage = 50;
