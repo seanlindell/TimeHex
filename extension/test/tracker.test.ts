@@ -156,6 +156,18 @@ describe("observe", () => {
 		expect(events).toEqual(["gh:open@2", "yt:open@1", "yt:focus@1", "yt:leave@1", "yt:close@1", "gh:focus@2"]);
 	});
 
+	it("reads closing one of two tabs on a site, and landing on the other, as staying on it", () => {
+		const { state, events } = run([
+			{ kind: "navigate", tabId: 2, url: "https://youtube.com/b" },
+			{ kind: "focus", tabId: 1, url: "https://youtube.com/a" },
+			{ kind: "close", tabId: 1 },
+			{ kind: "focus", tabId: 2 },
+			{ kind: "settle", tabId: 1 },
+		]);
+		expect(events).toEqual(["yt:open@2", "yt:open@1", "yt:focus@1"]);
+		expect(state).toEqual({ tabs: { 2: "https://youtube.com/b" }, focusedTabId: 2 });
+	});
+
 	it("does not take a tab that comes to the front late for a replacement", () => {
 		const { events } = run([
 			{ kind: "focus", tabId: 1, url: "https://youtube.com/", at: 0 },

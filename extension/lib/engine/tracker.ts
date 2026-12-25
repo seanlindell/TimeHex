@@ -97,8 +97,18 @@ export function observe(
 
 	const rest = withoutHold(state);
 	if (observation.kind === "replace" && observation.removedTabId === held.tabId) return apply(rest, observation, triggers);
-	if (observation.kind === "focus" && !(String(observation.tabId) in state.tabs) && now - held.at <= REPLACEMENT_WINDOW_MS) {
-		return apply(rest, { kind: "replace", removedTabId: held.tabId, addedTabId: observation.tabId, url: observation.url }, triggers);
+	if (observation.kind === "focus" && observation.tabId !== held.tabId && now - held.at <= REPLACEMENT_WINDOW_MS) {
+		if (!(String(observation.tabId) in state.tabs)) {
+			return apply(rest, { kind: "replace", removedTabId: held.tabId, addedTabId: observation.tabId, url: observation.url }, triggers);
+		}
+		// The browser brought a tab it already had forward because the one in
+		// front closed: a switch to that tab, then the close of one no longer in
+		// front. Closing one of two tabs on a site leaves nothing.
+		const switched = apply(rest, observation, triggers);
+		const closed = apply(switched.state, { kind: "close", tabId: held.tabId }, triggers);
+		const events = [...switched.events, ...closed.events];
+		const departing = (event: TrackerEvent) => event.event === "leave" || event.event === "close";
+		return { state: closed.state, events: [...events.filter(departing), ...events.filter((event) => !departing(event))] };
 	}
 
 	const closed = apply(rest, { kind: "close", tabId: held.tabId }, triggers);
