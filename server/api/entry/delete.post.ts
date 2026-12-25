@@ -9,7 +9,7 @@ defineRouteMeta({
 			"Entries",
 		],
 		summary: "Delete an entry",
-		description: "Returns `null` rather than an ActionResult when `id` is missing or not a positive 32-bit integer.",
+		description: "Returns HTTP 204 No Content rather than an ActionResult when `id` is missing or not a positive 32-bit integer.",
 		requestBody: {
 			required: true,
 			content: {
@@ -22,25 +22,17 @@ defineRouteMeta({
 		},
 		responses: {
 			200: {
-				description: "An ActionResult; check Success. A body of null when id is not a positive 32-bit integer.",
+				description: "An ActionResult; check Success.",
 				content: {
 					"application/json": {
 						schema: {
-							type: [
-								"object",
-								"null",
-							],
-							oneOf: [
-								{
-									$ref: "#/components/schemas/ActionResult",
-								},
-								{
-									type: "null",
-								},
-							],
+							$ref: "#/components/schemas/ActionResult",
 						},
 					},
 				},
+			},
+			204: {
+				description: "No Content — id is missing or not a positive 32-bit integer.",
 			},
 		},
 	},

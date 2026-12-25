@@ -43,10 +43,10 @@ export function isAppleWebOAuthConfigured(): boolean {
 }
 
 /**
- * `@nuxtjs/turnstile` writes both keys into the runtime config (and injects
- * Cloudflare's always-pass test keys on a dev server); the environment
- * variables are read as well so a container built without them still picks
- * them up at boot.
+ * `@nuxtjs/turnstile` writes both keys into the runtime config (empty by
+ * default in `nuxt.config.ts` so dev and production both stay opt-in); the
+ * environment variables are read as well so a container built without them
+ * still picks them up at boot.
  */
 /**
  * The billing provider's webhook secret is set, so `/api/billing/webhook`

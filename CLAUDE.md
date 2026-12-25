@@ -18,6 +18,7 @@ pnpm test:integration:watch # The same suite in watch mode
 pnpm test:e2e         # Build, then run the Playwright browser suite (see Testing and local environments)
 pnpm test:e2e:only    # The browser suite against the last build, without rebuilding
 pnpm test:dev         # Boot `nuxt dev` and check its pages hydrate (see The dev-server check)
+pnpm ci:local         # Run every CI job the commit needs here, and post the results on GitHub (see Running CI)
 pnpm prettier . --write  # Format all files
 
 pnpm db:generate          # Generate a migration file from schema changes
@@ -93,9 +94,6 @@ the policy; that file records where this particular machine keeps things.
 5. **A production build** — `pnpm build`, then `node .output/server/index.mjs`.
    Only when dev and production genuinely differ, because this costs minutes
    where the dev server costs seconds. The cases that actually require it:
-   - **Turnstile.** `@nuxtjs/turnstile` substitutes Cloudflare's always-pass
-     test keys whenever `nuxt.options.dev` is true, so no CAPTCHA behaviour is
-     real under `pnpm dev` — including the unconfigured-instance path.
    - Anything gated on `import.meta.dev`, and anything about the Nitro output
      itself: the boot-time migration plugin, the preset, tree-shaken code.
 
@@ -178,10 +176,8 @@ variable, and it never touches anything anybody else is using:
    the OS just said was free, pointed at that empty database, with
    `SIGNUPS_ENABLED=true` and every optional integration off. The app applies
    the migration chain itself at boot, so every run is also a test of a
-   fresh-database boot. It is the built server rather than `pnpm dev` because
-   `@nuxtjs/turnstile` injects always-pass CAPTCHA keys under `pnpm dev`,
-   which would put a real Cloudflare widget on the signup page — the
-   unconfigured path only exists in a build.
+   fresh-database boot. It runs the built server rather than `pnpm dev` so the
+   suite exercises the real Nitro build output.
 3. Each test worker signs up one account through `/api/auth/signup` and reuses
    its session; tests that are about signing in start without one. Every
    browser context declares `America/New_York` as its timezone — that is the
@@ -271,6 +267,42 @@ remove the stale entries for the packages concerned from both the `packages:`
 and `snapshots:` sections of `pnpm-lock.yaml` and run `pnpm install`, which
 re-resolves just that subtree. `pnpm update` rewrites unrelated `package.json`
 ranges on pnpm 9, and `pnpm.overrides` does not move a stale snapshot.
+
+### Running CI
+
+```bash
+git push && pnpm ci:local
+```
+
+CI runs on our own machine for now; the GitHub jobs are switched off. **Run
+this on the final commit of every pull request before handing it to the user or
+merging it, and again after any later push.** It takes about five minutes, or
+longer with the iOS job, so run it in the background. While it is in use,
+"CI runs …" anywhere in this file means this command.
+
+- It tests the **commit**, not your working tree: a clean checkout of `HEAD` (or
+  of the commit you name), merged with `origin/main` as GitHub does it, without
+  your untracked files or your shell's variables.
+- It runs the jobs the changed files call for, or all of them with `--all`.
+- It posts each job on the commit as a GitHub status named `Local CI / …`,
+  which the pull request lists with its checks. The commit must be pushed
+  first. A pull request without those statuses on its latest commit, or with
+  one still pending or in error, has not been tested.
+- One run at a time per machine; a second one waits for the first. Don't work
+  around the lock: suites that compete for the machine fail on timeouts.
+- Logs, and Playwright's traces when a test fails or is flaky, are under
+  `~/.timehex-ci/results/`. A status that says `flaky` passed only on a retry:
+  find out why instead of ignoring it.
+
+The jobs are listed in `scripts/ci-jobs.mjs`, and
+`test/scripts/ciJobs.test.ts` fails when `.github/workflows/` has a job that is
+missing there, or one that runs on GitHub regardless of the switch. It does not
+compare the steps, so change those in both places. What a local run cannot show
+is a problem that only appears on Linux or on the Node version in
+`.node-version`; for that, start the workflow by hand
+(`gh workflow run ci.yml --ref <branch>`), which works whenever the account has
+Actions minutes left. To move CI back to GitHub, set the repository variable:
+`gh variable set RUN_GITHUB_CI --body true`.
 
 ### Ports
 
@@ -474,7 +506,7 @@ The flow is **endpoint → service → repository → db**:
 
 **Icons** — one set, [Lucide](https://lucide.dev), which is also what Nuxt UI's own controls default to. Name an icon `i-lucide-<name>` as a literal string (`<Icon name="i-lucide-tag" />`, `icon="i-lucide-plus"`): `nuxt.config.ts` scans the source for those literals and compiles them into the client bundle, serves the rest from the locally installed `@iconify-json/lucide`, and turns off the fallback to `api.iconify.design`, so an icon from any other collection — or a name assembled at runtime — renders as nothing rather than reaching the network. `e2e/icons.spec.ts` checks that the icons on a few screens are drawn and that the browser requests nothing from another origin. Every icon is 1em, the size of the text around it: `icon.cssLayer` in `nuxt.config.ts` keeps the icon CSS outside Tailwind's cascade layers, so it beats the `size-*` utilities Nuxt UI and the app put on icons. Size an icon with its `size` prop or a `text-*` class, never `size-*`; `e2e/icons.spec.ts` fails when an icon is not 1em. Lucide is outline-only; where a filled state matters (the favourite star in `GoalsList.vue`) render the icon with `mode="svg"` and fill its paths. The Google and Apple sign-in marks are brand artwork and stay inline SVG. Lucide's license notices are in `THIRD_PARTY_NOTICES.md`; add to that file when another asset set is bundled.
 
-**Legal pages** — `/terms`, `/privacy`, `/refund` and `/contact` (#124) are public: the `auth` layout and no middleware, so neither a guest nor a signed-in user is redirected. They share `LegalPage.vue`, and every fact about who runs the hosted service (the operator, which must match the Paddle account exactly, the support address, the hosting provider, the backup retention, the last-updated date) lives once in `app/utils/legal.ts`. Change a policy's wording there and bump `lastUpdated`. The refund guarantee stays unconditional — `test/legal/legalPages.test.ts` fails on a qualifier — and the privacy policy has to keep matching what the schema stores and what `UserService.deleteAccount` removes.
+**Legal pages** — `/terms`, `/privacy`, `/refund` and `/contact` (#124) are public: the `auth` layout and no middleware, so neither a guest nor a signed-in user is redirected. They share `LegalPage.vue`, and every fact about who runs the hosted service (the operator, which must match the Paddle account exactly, the support address, the hosting provider, the backup retention, the last-updated date) lives once in `app/utils/legal.ts`. Change a policy's wording there and bump `lastUpdated`. The refund guarantee stays unconditional — `test/legal/legalPages.test.ts` fails on a qualifier — and the privacy policy has to keep matching what the schema stores and what `UserService.deleteAccount` removes. Any change to what the app keeps in the browser (a cookie added, removed, or given a new purpose or lifetime; a localStorage or sessionStorage key added, removed, or holding something new) updates the privacy policy's *Cookies and local storage* section and `lastUpdated` in the same change. `test/legal/browserStorage.test.ts` fails when the source writes a cookie or storage key missing from its list, or when the policy no longer mentions what the list expects. It counts only plain writes whose name it can read, so that harmless code never fails it: an unusual write, a changed lifetime or purpose, and what a dependency stores are yours to check by hand.
 
 **Landing and pricing pages** — `/` and `/pricing` (#123) use the `public` layout (`PublicHeader`, `PublicFooter`; the legal pages reuse both). Paddle's domain review reads them, so they describe only what the app does today. The price lives once in `app/utils/pricing.ts`; the payment answers on `/pricing` restate `/terms` and `/refund`, and `test/legal/pricing.test.ts` fails when they part. There is no checkout until #133, so the page says subscriptions aren't open; #133, the App Store release and the public source release (#125) each have a sentence there to replace. `useSignupsOpen()` hides the signup buttons on an instance that refuses signups. The screenshots (`app/assets/screenshots`, a light and a dark file each, shown by `PublicScreenshot`) are the real web and iOS apps on a scratch database of invented data: retake them when those screens change, and never from a real account. A new public page also goes into `ANONYMOUS_PUBLIC_PAGES` (`server/utils/requestSecurity.ts`).
 
@@ -602,7 +634,7 @@ The procedure is the **`review-loop` skill** (`/review-loop` in Claude Code, `$r
 - **OpenAI models** (Codex, GPT) request the review from **Claude Opus 5** — `claude -p --model claude-opus-5 --permission-mode plan`, or the newest available Opus model if that exact version is unavailable.
 - `<sha>` is `git merge-base HEAD origin/main` after `git fetch origin main`, **never** `main`: local `main` has been behind the branch's real base before, and a review against it reports other people's work as yours.
 
-Whoever reviews, verify every finding against the code before acting on it — a review comment is a hypothesis about the code, not a fact about it. Address every well-supported finding, rerun `pnpm lint`, `pnpm typecheck`, and `pnpm test`, commit, and run the next pass with the same reviewer; stop only when a pass has no findings or only findings you have already disagreed with and recorded. If a finding should not be implemented because it misreads the code, conflicts with project requirements, or introduces a worse tradeoff, record the reason and surface the disagreement to the user for a decision rather than dropping it silently. Record the review outcome — which model reviewed, how many passes, and the disposition of every finding — in the PR description or a PR comment so the gate is auditable.
+Whoever reviews, verify every finding against the code before acting on it — a review comment is a hypothesis about the code, not a fact about it. Address every well-supported finding, rerun `pnpm lint`, `pnpm typecheck`, and `pnpm test`, commit, and run the next pass with the same reviewer; stop only when a pass has no findings or only findings you have already disagreed with and recorded. If a finding should not be implemented because it misreads the code, conflicts with project requirements, or introduces a worse tradeoff, record the reason and surface the disagreement to the user for a decision rather than dropping it silently. Then run `pnpm ci:local` on the reviewed commit (see *Running CI*). Record the review outcome — which model reviewed, how many passes, and the disposition of every finding — in the PR description or a PR comment so the gate is auditable.
 
 ### Skills
 

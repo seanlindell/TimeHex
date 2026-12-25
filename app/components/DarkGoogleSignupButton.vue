@@ -1,5 +1,5 @@
 <template>
-    <component :is="linkUrl === null ? 'span' : 'a'" :href="linkUrl === null ? undefined : (linkUrl || '/api/auth/googlestart')">
+    <component :is="linkUrl === null ? 'span' : 'a'" :href="resolvedHref">
         <button block class="gsi-material-button" type="button" @click="onClick">
             <div class="gsi-material-button-state"/>
             <div class="gsi-material-button-content-wrapper">
@@ -20,6 +20,7 @@
 
 
 <script setup lang="ts">
+import { withAppBaseUrl } from "~~/shared/utils/appUrl";
 
 const props = withDefaults(defineProps<{
     buttonText: string,
@@ -27,6 +28,11 @@ const props = withDefaults(defineProps<{
 }>(), {
     linkUrl: undefined
 });
+
+const baseUrl = useRuntimeConfig().app.baseURL;
+const resolvedHref = computed(() =>
+    props.linkUrl === null ? undefined : withAppBaseUrl(props.linkUrl || "/api/auth/googlestart", baseUrl),
+);
 
 const emit = defineEmits<{ click: [] }>();
 

@@ -13,7 +13,7 @@ repository/service/DI layering, domain model, and conventions) live in
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org) 22 or later (`.node-version` names the major CI and the Docker image use) and [pnpm](https://pnpm.io) (`pnpm@9`, see `packageManager` in `package.json`)
+- [Node.js](https://nodejs.org) `^22.22.3`, `^24.15.0`, or `>=26.0.0` (matching `engines.node` in `package.json`; `.node-version` names the major CI and the Docker image use) and [pnpm](https://pnpm.io) (`pnpm@9`, see `packageManager` in `package.json`)
 - A PostgreSQL database
 
 To run TimeHex rather than develop it, skip both and see
@@ -104,7 +104,7 @@ pnpm test:watch   # Run Vitest in watch mode
 pnpm prettier . --write  # Format all files
 ```
 
-CI runs `pnpm lint`, `pnpm typecheck`, and `pnpm test` — run them before opening a PR.
+Run `pnpm lint`, `pnpm typecheck`, and `pnpm test` before opening a PR. `pnpm ci:local` runs the whole CI suite on your machine.
 
 ## Browser extension
 
@@ -169,6 +169,15 @@ they hold locks, and a running instance can make them wait or fail.
 pnpm build      # build
 pnpm preview    # preview the build locally
 ```
+
+When deploying the built output directly (without Docker), keep `drizzle/`
+alongside `.output/` and start `node .output/server/index.mjs` from that shared
+parent directory — or point `NUXT_LAYERBASE_MIGRATIONS_FOLDER` at `drizzle/`.
+`pnpm preview` sets `NUXT_LAYERBASE_MIGRATIONS_FOLDER` to the checkout's
+`drizzle/` folder automatically because `nuxt preview` runs inside `.output/`.
+
+Build without `NUXT_APP_BASE_URL` and set `NUXT_APP_BASE_URL` at runtime only
+(for example `/timehex/`) when serving the app under a subpath.
 
 See the [Nuxt deployment docs](https://nuxt.com/docs/getting-started/deployment)
 for hosting options. Deploys apply pending migrations automatically on boot.

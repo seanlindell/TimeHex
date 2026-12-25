@@ -67,9 +67,12 @@ export type OpenApiComponents = {
 	securitySchemes?: Record<string, Record<string, unknown>>;
 };
 
+export type OpenApiServer = { url: string; description?: string };
+
 export type OpenApiDocument = {
 	openapi: string;
 	info: { title: string; version: string; description?: string };
+	servers?: OpenApiServer[];
 	security?: Record<string, string[]>[];
 	tags: OpenApiTag[];
 	paths: Record<string, Record<string, OpenApiOperation>>;

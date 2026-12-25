@@ -42,6 +42,11 @@ export class Api {
 		return this.findByCode(await this.get<Goal[]>("/api/goal/all"), code);
 	}
 
+	/** Deletes a goal, so the worker's later tests do not see it. */
+	async deleteGoal(goalId: number): Promise<void> {
+		await this.post<null>("/api/goal/delete", { id: goalId });
+	}
+
 	/** An entry between two epoch-second timestamps; returns its id. */
 	async createEntry(options: { bucketId: number; startTime: number; endTime: number; description?: string; tagIds?: number[] }): Promise<number> {
 		return await this.post<number>("/api/entry/create", {

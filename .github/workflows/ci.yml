@@ -3,6 +3,7 @@ name: CI
 # iOS changes are covered by ios-ci.yml instead; an iOS-only PR skips these
 # web checks entirely.
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths-ignore:
@@ -20,9 +21,13 @@ concurrency:
 permissions:
   contents: read
 
+# Off while CI runs on our own machine (`pnpm ci:local`, see "Running CI" in
+# CLAUDE.md). Setting the repository variable RUN_GITHUB_CI to true turns the
+# jobs back on for pushes and pull requests; a manual run always works.
 jobs:
   checks:
     name: Lint, typecheck & test
+    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -93,6 +98,7 @@ jobs:
 
   integration:
     name: Integration tests (PostgreSQL)
+    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     # A database of this job's own. Nothing here can reach a developer's
@@ -142,6 +148,7 @@ jobs:
 
   e2e:
     name: Browser tests (Playwright)
+    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     # The same isolated database server as the integration job; the suite
