@@ -67,6 +67,11 @@ export default defineNuxtConfig({
 				// the hints would fetch the hidden half too. The browser fetches the
 				// ones it shows without them (PublicScreenshot.vue).
 				if (resource.resourceType === "image") resource.prefetch = false;
+				// The chart engine: over half a megabyte, listed on every page that can
+				// lead to a chart, the dashboard among them. A page that draws one
+				// imports it anyway. The chunk is named after the component that holds
+				// echarts (BaseChart.vue); e2e/page-weight.spec.ts fails if that changes.
+				if (resource.name === "BaseChart") resource.prefetch = false;
 			}
 		},
 		"nitro:config"(config) {

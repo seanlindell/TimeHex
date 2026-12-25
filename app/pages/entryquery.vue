@@ -9,6 +9,7 @@
 			:state="formState"
 			class="space-y-4"
 			@keydown.backspace.capture="invalidatePendingReset"
+			@focusin.once="warmChart"
 			@submit="onSubmit"
 		>
 			<div :key="rangeRevision" class="flex flex-wrap gap-10">
@@ -86,26 +87,13 @@
 						<USelect v-model="chartGroupBy" :items="chartGroupByOptions" class="w-50" />
 					</UFormField>
 				</div>
-				<div v-if="queryResults.Query.length > 0" ref="donutBox" class="flex justify-center p-3">
-					<ChartsDurationDonutChart
-						v-if="chartType === 'donut'"
-						:categories="chartCategories"
-						:size="doughnutSize"
-						:arc-width="40"
-						:hide-legend="hideChartLegend"
-					>
-						<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
-							{{ chartGroupLabels[chartGroupBy] }}
-						</div>
-					</ChartsDurationDonutChart>
-					<div v-else class="w-full max-w-200">
-						<ChartsDurationBarChart
-							:categories="chartCategories"
-							:height="barChartHeight"
-							:hide-legend="hideChartLegend"
-						/>
-					</div>
-				</div>
+				<QueryResultChart
+					v-if="queryResults.Query.length > 0"
+					:type="chartType"
+					:categories="chartCategories"
+					:label="chartGroupLabels[chartGroupBy]"
+					:hide-legend="hideChartLegend"
+				/>
 				<CollapsibleTitle v-model:open="entriesPanelOpen">All Entries in Query</CollapsibleTitle>
 				<UCollapsible :open="entriesPanelOpen">
 					<template #content>
@@ -220,16 +208,20 @@ const {
 	whenLoaded: whenTimezoneLoaded,
 } = useAccountTimezone();
 
-// Tailwind's `md`, capped at the chart's box (see useDonutSize). The server
-// never renders the charts that read it, which appear once a query has run
-// (#246).
-const donutBox = useTemplateRef<HTMLElement>("donutBox");
-const doughnutSize = useDonutSize(donutBox);
-// The bar chart takes the same breakpoint, uncapped: it fills its box across,
-// so a narrow box needs no shorter chart. Read only by that chart, which the
-// server never renders either.
-const isMd = useMediaQuery("(min-width: 48rem)");
-const barChartHeight = computed(() => (isMd.value ? 325 : 150));
+// The chart brings the chart engine, the largest file in the app, and this page
+// shows none until a query has results. So it loads once the visitor starts on
+// the form, or with the query itself, and not with the page. If the results
+// come first, a box of the chart's height (and its padding) holds its place.
+const loadChart = () => import("~/components/QueryResultChart.vue");
+const QueryResultChart = defineAsyncComponent({
+	loader: loadChart,
+	loadingComponent: () => h("div", { class: "box-content p-3 h-[150px] md:h-[325px]" }),
+	delay: 0,
+});
+/** A head start for the chart. If it fails, showing the chart tries again. */
+function warmChart() {
+	void loadChart().catch(() => {});
+}
 
 const entriesPanelOpen = ref(false);
 const entriesPerPage = 50;
@@ -430,6 +422,7 @@ type QueryOutcome = "shown" | "failed" | "superseded";
 async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> {
 	const mine = ++queryGeneration;
 	requestedQuery = params;
+	warmChart();
 	// Loading until the newest request settles, not the first one to finish.
 	submitting.value = true;
 	const response = await run(

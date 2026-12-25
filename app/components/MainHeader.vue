@@ -32,7 +32,7 @@
               <UButton block size="xl" class="cursor-pointer" to="/goals" icon="i-lucide-target">Goals</UButton>
               <UButton block size="xl" class="cursor-pointer" to="/tags" icon="i-lucide-tag">Tags</UButton>
               <UButton block size="xl" class="cursor-pointer" to="/entryquery" icon="i-lucide-search">Entry Query</UButton>
-              <UButton block size="xl" class="cursor-pointer" :to="daySummaryLink" icon="i-lucide-sun">Day Summary</UButton>
+              <UButton block size="xl" class="cursor-pointer" :to="daySummaryLink" prefetch-on="interaction" icon="i-lucide-sun">Day Summary</UButton>
               <UButton block size="xl" class="cursor-pointer" to="/monthreport" icon="i-lucide-calendar-days">Month Report</UButton>
               <hr>
             </nav>
@@ -60,6 +60,7 @@ const { loggedIn, user, clear } = useUserSession();
 
 // "Today" is the account's day, not the device's — see useAccountTimezone.
 const { todayDateString } = useAccountTimezone();
+// Loaded on touch, not on sight: see MainSidebar.vue.
 const daySummaryLink = computed(() => `/day/${todayDateString.value}`);
 
 const router = useRouter();
