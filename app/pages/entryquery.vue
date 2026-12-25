@@ -9,7 +9,6 @@
 			:state="formState"
 			class="space-y-4"
 			@keydown.backspace.capture="invalidatePendingReset"
-			@focusin.once="warmChart"
 			@submit="onSubmit"
 		>
 			<div :key="rangeRevision" class="flex flex-wrap gap-10">
@@ -209,19 +208,17 @@ const {
 } = useAccountTimezone();
 
 // The chart brings the chart engine, the largest file in the app, and this page
-// shows none until a query has results. So it loads once the visitor starts on
-// the form, or with the query itself, and not with the page. If the results
-// come first, a box of the chart's height (and its padding) holds its place.
+// shows none until a query has results. So the form does not wait for it: it
+// loads right after the page is ready. If the results come first all the same, a
+// box of the chart's height (and its padding) holds its place.
 const loadChart = () => import("~/components/QueryResultChart.vue");
 const QueryResultChart = defineAsyncComponent({
 	loader: loadChart,
 	loadingComponent: () => h("div", { class: "box-content p-3 h-[150px] md:h-[325px]" }),
 	delay: 0,
 });
-/** A head start for the chart. If it fails, showing the chart tries again. */
-function warmChart() {
-	void loadChart().catch(() => {});
-}
+// Only a head start: if it fails, showing the chart tries again.
+onNuxtReady(() => void loadChart().catch(() => {}));
 
 const entriesPanelOpen = ref(false);
 const entriesPerPage = 50;
@@ -422,7 +419,6 @@ type QueryOutcome = "shown" | "failed" | "superseded";
 async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> {
 	const mine = ++queryGeneration;
 	requestedQuery = params;
-	warmChart();
 	// Loading until the newest request settles, not the first one to finish.
 	submitting.value = true;
 	const response = await run(

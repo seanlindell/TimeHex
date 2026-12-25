@@ -54,7 +54,6 @@
           raw
           active-class="bg-primary text-inverted"
           :to="daySummaryLink"
-          prefetch-on="interaction"
           class="flex items-center gap-x-2 cursor-pointer px-4 py-1.5 hover:bg-primary rounded-md hover:text-inverted transition-all motion-reduce:transition-none"
         >
           <UIcon name="i-lucide-sun" aria-hidden="true"/>
@@ -77,9 +76,6 @@
 <script lang="ts" setup>
 // "Today" is the account's day, not the device's — see useAccountTimezone.
 const { todayDateString } = useAccountTimezone();
-// The day page draws a chart, so its link loads the page on hover, focus or
-// touch, not on sight like the others: every page has this link, and the chart
-// engine is the largest file in the app.
 const daySummaryLink = computed(() => `/day/${todayDateString.value}`);
 
 </script>

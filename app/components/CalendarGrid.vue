@@ -26,7 +26,6 @@
         v-for="date in calendarDays"
         :key="date.iso"
         :to="`/day/${date.iso}`"
-        prefetch-on="interaction"
         :class="[
           'relative overflow-hidden block min-h-40 p-2 border-3 rounded-lg transition-all motion-reduce:transition-none hover:bg-elevated cursor-pointer duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           {
