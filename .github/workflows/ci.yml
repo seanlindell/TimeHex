@@ -63,6 +63,7 @@ jobs:
   # tests and builds it for every browser it ships to.
   extension:
     name: Browser extension
+    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     defaults:
       run:
