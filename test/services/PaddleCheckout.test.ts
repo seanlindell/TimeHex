@@ -316,5 +316,12 @@ describe("PaddleBillingService with Paddle's API", () => {
 			expect(await service.clearForDeletion(7)).toEqual({ Status: "clear", Snapshot: null });
 			expect(paddle.listOpenSubscriptions).not.toHaveBeenCalled();
 		});
+
+		it("holds the deletion of an account with a checkout when the API key is gone", async () => {
+			vi.stubEnv("PADDLE_API_KEY", "");
+			given({ billing_checkout_customer_id: "ctm_1", billing_checkout_transaction_id: "txn_1" });
+			expect(await service.clearForDeletion(7)).toEqual({ Status: "unconfirmed" });
+			expect(paddle.cancelTransaction).not.toHaveBeenCalled();
+		});
 	});
 });

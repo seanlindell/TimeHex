@@ -733,7 +733,8 @@ them when a new optional integration is added.
     transaction, cancels a checkout that could still be paid, and refuses
     while anything will charge again (`AccountStillSubscribedError`). When
     Paddle can't confirm, nothing is deleted
-    (`AccountBillingUnconfirmedError`). An account Paddle can't know is never
+    (`AccountBillingUnconfirmedError`), and that includes an account with a
+    stored checkout while the API key is unset. An account Paddle can't know is never
     held up, and `isClearanceCurrent()` repeats the comparison under the row
     lock. Paddle API keys expire (90 days by default): with an expired one,
     buyers can't delete their accounts.

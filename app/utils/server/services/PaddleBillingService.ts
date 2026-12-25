@@ -182,7 +182,13 @@ export class PaddleBillingService implements IBillingService {
         if (user === null) return { Status: "clear", Snapshot: null };
         const clear: DeletionClearance = { Status: "clear", Snapshot: billingSnapshot(user) };
 
-        if (!isPaddleApiConfigured()) return providerWillCharge(user) ? { Status: "still_billing" } : clear;
+        if (!isPaddleApiConfigured()) {
+            if (providerWillCharge(user)) return { Status: "still_billing" };
+            // A checkout this account opened may still be payable, and only
+            // the API can cancel it, so this waits until the key is back.
+            if (user.billing_checkout_transaction_id !== null) return { Status: "unconfirmed" };
+            return clear;
+        }
 
         try {
             const { transaction, subscriptions, trackedIsKnown } = await this.askProvider(user);
