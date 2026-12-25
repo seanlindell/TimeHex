@@ -32,6 +32,20 @@ const DISALLOWED_API_CONTENT_TYPES = new Set([
 	"text/plain",
 ]);
 
+/**
+ * The schemes browsers give an extension's own pages and background worker.
+ * A web page can never send one as its `Origin`: the browser sets that header,
+ * and only extension contexts have these origins. Edge reports its extensions
+ * as `chrome-extension:` too; `extension:` is listed for Chromium forks that
+ * use the bare name.
+ */
+const BROWSER_EXTENSION_SCHEMES = new Set([
+	"chrome-extension:",
+	"moz-extension:",
+	"safari-web-extension:",
+	"extension:",
+]);
+
 /** Pages whose query string carries one-time secret tokens. */
 const TOKEN_PAGE_PATHS = new Set([
 	"/resetpassword",
@@ -93,6 +107,28 @@ export function normalizeRequestPath(rawPath: string, baseUrl = "/"): string {
 	}
 
 	return pathname || "/";
+}
+
+/**
+ * Whether an `Origin` header names a browser extension (the TimeHex extension
+ * in `extension/`, or any other). Exact scheme and a host, nothing else.
+ */
+export function isBrowserExtensionOrigin(origin: string | undefined): boolean {
+	if (typeof origin !== "string") return false;
+	const trimmed = origin.trim();
+	if (trimmed.length === 0 || trimmed.endsWith("/")) return false;
+	try {
+		const parsed = new URL(trimmed);
+		return BROWSER_EXTENSION_SCHEMES.has(parsed.protocol)
+			&& parsed.host.length > 0
+			&& parsed.username === ""
+			&& parsed.password === ""
+			&& (parsed.pathname === "" || parsed.pathname === "/")
+			&& parsed.search === ""
+			&& parsed.hash === "";
+	} catch {
+		return false;
+	}
 }
 
 export function isTokenPagePath(normalizedPath: string): boolean {
@@ -218,11 +254,21 @@ export function checkCsrfRequest(input: CsrfCheckInput): CsrfCheckResult {
 		return { ok: true };
 	}
 
+	// A browser extension's request (the TimeHex extension, `extension/`)
+	// carries the extension's own origin. No web page can claim that origin,
+	// and the request reaches the API only through the CORS preflight that
+	// `01.extensionCors.ts` answers for extension origins alone, without
+	// credentials, so cookies never ride along. Origin and Fetch Metadata
+	// therefore say nothing about forgery here; the content-type rule below
+	// still applies.
+	const fromExtension = isApiPath(lowerPath) && isBrowserExtensionOrigin(input.origin);
+
 	// 1. Fetch Metadata: modern browsers always report whether a request came
 	//    from the same origin. Refuse `cross-site`, `same-site` (sibling
 	//    subdomains), and unknown/empty values.
-	if (input.secFetchSite !== undefined) {
-		const site = input.secFetchSite.trim().toLowerCase();
+	const fetchSite = input.secFetchSite?.trim().toLowerCase();
+	if (!fromExtension && fetchSite !== undefined) {
+		const site = fetchSite;
 		if (site !== "same-origin" && site !== "none") {
 			return {
 				ok: false,
@@ -235,7 +281,12 @@ export function checkCsrfRequest(input: CsrfCheckInput): CsrfCheckResult {
 
 	// 2. Origin check: whenever a browser includes `Origin`, require it to match
 	//    this server's host (and HTTPS when the request arrived over HTTPS).
-	if (input.origin !== undefined) {
+	//    Firefox sends `Origin: null` for a request from an extension that has
+	//    access to this site, and marks it `Sec-Fetch-Site: same-origin`; a
+	//    page cannot set that header, and a sandboxed or opaque cross-site
+	//    context is reported as `cross-site`, which step 1 already refused.
+	const nullOriginFromSameSite = input.origin?.trim().toLowerCase() === "null" && fetchSite === "same-origin";
+	if (!fromExtension && !nullOriginFromSameSite && input.origin !== undefined) {
 		const parsedOrigin = parseOriginHeader(input.origin);
 		if (parsedOrigin == null) {
 			return {

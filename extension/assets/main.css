@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+/*
+ * The app's palette (`app/app.config.ts`): emerald for the brand, with the
+ * 700/800 shades in light mode so white text on it clears 4.5:1.
+ */
+@theme {
+	--color-brand: var(--color-emerald-700);
+	--color-brand-strong: var(--color-emerald-800);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--color-brand: var(--color-emerald-400);
+		--color-brand-strong: var(--color-emerald-300);
+	}
+}
+
+@layer base {
+	html {
+		color-scheme: light dark;
+		font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+	}
+
+	body {
+		@apply bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100;
+	}
+
+	:focus-visible {
+		@apply outline-2 outline-offset-2 outline-emerald-600;
+	}
+}
+
+/* Tailwind 4 only lets `@apply` reuse classes declared with `@utility`. */
+@utility btn {
+	@apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium
+		cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 transition-colors motion-reduce:transition-none;
+}
+
+@utility btn-primary {
+	@apply btn bg-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-700 dark:hover:bg-emerald-800;
+}
+
+@utility btn-outline {
+	@apply btn border border-neutral-300 hover:bg-neutral-100 dark:border-neutral-600 dark:hover:bg-neutral-800;
+}
+
+@utility btn-danger {
+	@apply btn border border-red-300 text-red-800 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950;
+}
+
+@utility btn-icon {
+	@apply inline-flex size-8 shrink-0 items-center justify-center rounded-md cursor-pointer hover:bg-neutral-100 dark:hover:bg-neutral-800
+		disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@utility field {
+	@apply w-full rounded-md border border-neutral-400 bg-white px-2.5 py-1.5 text-sm dark:border-neutral-500 dark:bg-neutral-800;
+}
+
+@utility label {
+	@apply block text-sm font-medium mb-1;
+}
+
+@utility card {
+	@apply rounded-lg border border-neutral-200 p-3 dark:border-neutral-700;
+}
+
+@utility muted {
+	@apply text-neutral-600 dark:text-neutral-400;
+}
+
+@utility alert-error {
+	@apply rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200;
+}
+
+@utility alert-info {
+	@apply rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100;
+}

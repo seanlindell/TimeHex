@@ -1,0 +1,34 @@
+{
+	"name": "timehex-extension",
+	"description": "TimeHex in the browser: the running timer, today's goals, and triggers that act on the sites you visit.",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@9.12.2",
+	"scripts": {
+		"dev": "wxt",
+		"dev:firefox": "wxt -b firefox",
+		"build": "pnpm build:chrome && pnpm build:firefox && pnpm build:safari",
+		"build:chrome": "wxt build -b chrome",
+		"build:firefox": "wxt build -b firefox",
+		"build:safari": "wxt build -b safari",
+		"zip": "wxt zip -b chrome && wxt zip -b firefox",
+		"typecheck": "vue-tsc --noEmit",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"postinstall": "wxt prepare"
+	},
+	"dependencies": {
+		"@lucide/vue": "1.92.0",
+		"vue": "3.5.46"
+	},
+	"devDependencies": {
+		"@tailwindcss/vite": "4.3.5",
+		"@wxt-dev/module-vue": "1.0.3",
+		"tailwindcss": "4.3.5",
+		"typescript": "5.9.3",
+		"vitest": "5.1.0",
+		"vue-tsc": "3.3.14",
+		"wxt": "0.21.5"
+	}
+}

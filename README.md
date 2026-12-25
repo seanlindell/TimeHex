@@ -106,6 +106,21 @@ pnpm prettier . --write  # Format all files
 
 Run `pnpm lint`, `pnpm typecheck`, and `pnpm test` before opening a PR. `pnpm ci:local` runs the whole CI suite on your machine.
 
+## Browser extension
+
+`extension/` is TimeHex for Chromium browsers, Firefox and Safari (macOS and
+iOS): the running timer, today's goals, and triggers that start or stop timers
+and redirect tabs as you browse. It signs in to any TimeHex server, self-hosted
+ones included. It is a separate package:
+
+```bash
+pnpm --dir extension install
+pnpm --dir extension dev      # Chrome with the extension loaded
+pnpm --dir extension build    # Chrome, Firefox and Safari builds in extension/.output/
+```
+
+See [docs/browser-extension.md](docs/browser-extension.md).
+
 ## Database
 
 PostgreSQL + Drizzle ORM. The schema in

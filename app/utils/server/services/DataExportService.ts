@@ -50,6 +50,9 @@ Files
   goal_overrides.csv    one-day replacements for a goal's minimum/maximum
   dashboard_widgets.csv the dashboard layout in display order, each widget's
                         settings as JSON
+  browser_triggers.csv  the browser triggers the account syncs, in run order,
+                        each rule as JSON (created/updated are Unix
+                        milliseconds)
 `;
 
 export class DataExportService implements IDataExportService {
@@ -81,6 +84,7 @@ export class DataExportService implements IDataExportService {
             goalPeriods: await this.exportRepository.getGoalPeriods(userId),
             goalOverrides: await this.exportRepository.getGoalOverrides(userId),
             dashboardWidgets: await this.exportRepository.getDashboardWidgets(userId),
+            browserTriggers: await this.exportRepository.getBrowserTriggers(userId),
         }));
 
         const tagIdsByEntry = groupBy(rows.entryTags, (link) => link.entry_id, (link) => link.tag_id);
@@ -160,6 +164,15 @@ export class DataExportService implements IDataExportService {
                 WidgetType: widget.widget_type,
                 Position: widget.position,
                 Config: widget.config,
+            })),
+            BrowserTriggers: rows.browserTriggers.map((trigger) => ({
+                Id: trigger.uuid,
+                Name: trigger.name,
+                Enabled: trigger.enabled,
+                Position: trigger.position,
+                Definition: trigger.definition,
+                CreatedAt: trigger.created_at,
+                UpdatedAt: trigger.updated_at,
             })),
         };
     }
@@ -331,6 +344,19 @@ export function buildCsvFiles(view: DataExportView): Record<string, string> {
                 widget.Position,
                 widget.WidgetType,
                 widget.Config == null ? null : JSON.stringify(widget.Config),
+            ]),
+        ),
+        "browser_triggers.csv": toCsv(
+            ["id", "position", "name", "enabled", "event", "created_unix_ms", "updated_unix_ms", "definition_json"],
+            view.BrowserTriggers.map((trigger) => [
+                trigger.Id,
+                trigger.Position,
+                trigger.Name,
+                trigger.Enabled,
+                trigger.Definition.event,
+                trigger.CreatedAt,
+                trigger.UpdatedAt,
+                JSON.stringify(trigger.Definition),
             ]),
         ),
     };

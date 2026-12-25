@@ -3,6 +3,7 @@ import type { IActionResult } from "../../shared/types/view/interfaces/IActionRe
 import type { Bucket } from "../../shared/types/service/Bucket";
 import type { Goal } from "../../shared/types/service/Goal";
 import type { Tag } from "../../shared/types/service/Tag";
+import type { CurrentFlowView } from "../../shared/types/view/CurrentFlowView";
 import { randomHexColor } from "../../shared/utils/color";
 import { uniqueCode, uniqueSuffix } from "./data";
 
@@ -91,6 +92,14 @@ export class Api {
 	/** Stops the running timer, banking it as an entry. */
 	async stopFlow(): Promise<void> {
 		await this.post<null>("/api/flow/stop", {});
+	}
+
+	async currentFlow(): Promise<CurrentFlowView> {
+		return await this.get<CurrentFlowView>("/api/flow/current");
+	}
+
+	async apiKeyNames(): Promise<string[]> {
+		return (await this.get<{ Name: string }[]>("/api/user/apikeys")).map((key) => key.Name);
 	}
 
 	/** The dashboard's widgets in order, in the shape `setWidgets` takes back. */

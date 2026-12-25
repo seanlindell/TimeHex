@@ -79,6 +79,11 @@ export const PUBLIC_API_TAGS: OpenApiTag[] = [
 			"One-off replacements for a goal's minimum/maximum on a single day. When an override exists for a goal and date, it takes the place of the goal's range in every completion-percentage calculation for that day. At most one override may exist per goal per day.",
 	},
 	{
+		name: "Browser Triggers",
+		description:
+			"Rules the TimeHex browser extension runs as you browse: when a matching page opens, comes into focus, or is left, and the conditions hold (the running timer, today's goals, the time of day), start or stop a timer, tag it, or redirect the tab. These endpoints hold the triggers an account syncs between browsers; the extension can also keep triggers that never leave one browser. The rule is `Definition`, validated on every write, and its full shape is in `shared/triggers/definition.ts`.",
+	},
+	{
 		name: "Query",
 		description: "Search completed entries with combined filters.",
 	},

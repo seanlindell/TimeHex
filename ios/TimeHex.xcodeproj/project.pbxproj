@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		A6E000010000000000000009 /* TimeHexWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A6E000010000000000000004 /* TimeHexWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A6F000010000000000000008 /* TimeHexSafari.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A6F000010000000000000003 /* TimeHexSafari.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A6F000020000000000000008 /* TimeHexSafariMac.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A6F000030000000000000003 /* TimeHexSafariMac.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -32,6 +34,20 @@
 			remoteGlobalIDString = A6E000010000000000000001;
 			remoteInfo = TimeHexWidgets;
 		};
+		A6F00001000000000000000A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A69565703002BBDA008BD84F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A6F000010000000000000001;
+			remoteInfo = TimeHexSafari;
+		};
+		A6F00002000000000000000A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A69565703002BBDA008BD84F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A6F000030000000000000001;
+			remoteInfo = TimeHexSafariMac;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -42,6 +58,18 @@
 			dstSubfolderSpec = 13;
 			files = (
 				A6E000010000000000000009 /* TimeHexWidgets.appex in Embed Foundation Extensions */,
+				A6F000010000000000000008 /* TimeHexSafari.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A6F000020000000000000007 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A6F000020000000000000008 /* TimeHexSafariMac.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -55,6 +83,9 @@
 		A69565853002BBDC008BD84F /* TimeHexTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TimeHexTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A695658F3002BBDC008BD84F /* TimeHexUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TimeHexUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A6E000010000000000000004 /* TimeHexWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TimeHexWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A6F000010000000000000003 /* TimeHexSafari.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TimeHexSafari.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A6F000020000000000000003 /* TimeHex for Safari.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TimeHex for Safari.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A6F000030000000000000003 /* TimeHexSafariMac.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TimeHexSafariMac.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -71,6 +102,22 @@
 				Info.plist,
 			);
 			target = A6E000010000000000000001 /* TimeHexWidgets */;
+		};
+		A6F00001000000000000000E /* Exceptions for "TimeHexSafari" folder in "TimeHexSafari" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				TimeHexSafariMac.entitlements,
+			);
+			target = A6F000010000000000000001 /* TimeHexSafari */;
+		};
+		A6F00003000000000000000E /* Exceptions for "TimeHexSafari" folder in "TimeHexSafariMac" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				TimeHexSafariMac.entitlements,
+			);
+			target = A6F000030000000000000001 /* TimeHexSafariMac */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -106,6 +153,20 @@
 			path = TimeHexWidgets;
 			sourceTree = "<group>";
 		};
+		A6F000020000000000000002 /* TimeHexMac */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TimeHexMac;
+			sourceTree = "<group>";
+		};
+		A6F000010000000000000002 /* TimeHexSafari */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A6F00001000000000000000E /* Exceptions for "TimeHexSafari" folder in "TimeHexSafari" target */,
+				A6F00003000000000000000E /* Exceptions for "TimeHexSafari" folder in "TimeHexSafariMac" target */,
+			);
+			path = TimeHexSafari;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -137,6 +198,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A6F000010000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A6F000020000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A6F000030000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -147,6 +229,8 @@
 				A695657A3002BBDA008BD84F /* TimeHex */,
 				A6E000010000000000000002 /* TimeHexShared */,
 				A6E000010000000000000003 /* TimeHexWidgets */,
+				A6F000010000000000000002 /* TimeHexSafari */,
+				A6F000020000000000000002 /* TimeHexMac */,
 				A69565883002BBDC008BD84F /* TimeHexTests */,
 				A69565923002BBDC008BD84F /* TimeHexUITests */,
 				A69565793002BBDA008BD84F /* Products */,
@@ -169,6 +253,9 @@
 				A69565853002BBDC008BD84F /* TimeHexTests.xctest */,
 				A695658F3002BBDC008BD84F /* TimeHexUITests.xctest */,
 				A6E000010000000000000004 /* TimeHexWidgets.appex */,
+				A6F000010000000000000003 /* TimeHexSafari.appex */,
+				A6F000020000000000000003 /* TimeHex for Safari.app */,
+				A6F000030000000000000003 /* TimeHexSafariMac.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -189,6 +276,7 @@
 			);
 			dependencies = (
 				A6E00001000000000000000A /* PBXTargetDependency */,
+				A6F000010000000000000009 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A695657A3002BBDA008BD84F /* TimeHex */,
@@ -270,6 +358,76 @@
 			productReference = A6E000010000000000000004 /* TimeHexWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A6F000010000000000000001 /* TimeHexSafari */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A6F00001000000000000000B /* Build configuration list for PBXNativeTarget "TimeHexSafari" */;
+			buildPhases = (
+				A6F000010000000000000004 /* Sources */,
+				A6F000010000000000000005 /* Frameworks */,
+				A6F000010000000000000006 /* Resources */,
+				A6F000010000000000000007 /* Embed the web extension */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A6F000010000000000000002 /* TimeHexSafari */,
+			);
+			name = TimeHexSafari;
+			packageProductDependencies = (
+			);
+			productName = TimeHexSafari;
+			productReference = A6F000010000000000000003 /* TimeHexSafari.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A6F000020000000000000001 /* TimeHexMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A6F00002000000000000000B /* Build configuration list for PBXNativeTarget "TimeHexMac" */;
+			buildPhases = (
+				A6F000020000000000000004 /* Sources */,
+				A6F000020000000000000005 /* Frameworks */,
+				A6F000020000000000000006 /* Resources */,
+				A6F000020000000000000007 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A6F000020000000000000009 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A6F000020000000000000002 /* TimeHexMac */,
+			);
+			name = TimeHexMac;
+			packageProductDependencies = (
+			);
+			productName = TimeHexMac;
+			productReference = A6F000020000000000000003 /* TimeHex for Safari.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A6F000030000000000000001 /* TimeHexSafariMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A6F00003000000000000000B /* Build configuration list for PBXNativeTarget "TimeHexSafariMac" */;
+			buildPhases = (
+				A6F000030000000000000004 /* Sources */,
+				A6F000030000000000000005 /* Frameworks */,
+				A6F000030000000000000006 /* Resources */,
+				A6F000030000000000000007 /* Embed the web extension */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A6F000010000000000000002 /* TimeHexSafari */,
+			);
+			name = TimeHexSafariMac;
+			packageProductDependencies = (
+			);
+			productName = TimeHexSafariMac;
+			productReference = A6F000030000000000000003 /* TimeHexSafariMac.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -294,6 +452,15 @@
 					A6E000010000000000000001 = {
 						CreatedOnToolsVersion = 26.6;
 					};
+					A6F000010000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					A6F000020000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					A6F000030000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+					};
 				};
 			};
 			buildConfigurationList = A69565733002BBDA008BD84F /* Build configuration list for PBXProject "TimeHex" */;
@@ -312,8 +479,11 @@
 			targets = (
 				A69565773002BBDA008BD84F /* TimeHex */,
 				A6E000010000000000000001 /* TimeHexWidgets */,
+				A6F000010000000000000001 /* TimeHexSafari */,
 				A69565843002BBDC008BD84F /* TimeHexTests */,
 				A695658E3002BBDC008BD84F /* TimeHexUITests */,
+				A6F000020000000000000001 /* TimeHexMac */,
+				A6F000030000000000000001 /* TimeHexSafariMac */,
 			);
 		};
 /* End PBXProject section */
@@ -347,7 +517,69 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A6F000010000000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A6F000020000000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A6F000030000000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A6F000010000000000000007 /* Embed the web extension */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed the web extension";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/Scripts/embed-web-extension.sh\"\n";
+		};
+		A6F000030000000000000007 /* Embed the web extension */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed the web extension";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/Scripts/embed-web-extension.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A69565743002BBDA008BD84F /* Sources */ = {
@@ -378,6 +610,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A6F000010000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A6F000020000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A6F000030000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -395,6 +648,16 @@
 			isa = PBXTargetDependency;
 			target = A6E000010000000000000001 /* TimeHexWidgets */;
 			targetProxy = A6E00001000000000000000B /* PBXContainerItemProxy */;
+		};
+		A6F000010000000000000009 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A6F000010000000000000001 /* TimeHexSafari */;
+			targetProxy = A6F00001000000000000000A /* PBXContainerItemProxy */;
+		};
+		A6F000020000000000000009 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A6F000030000000000000001 /* TimeHexSafariMac */;
+			targetProxy = A6F00002000000000000000A /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -738,6 +1001,205 @@
 			};
 			name = Release;
 		};
+		A6F00001000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A6C0F1600000000000000001 /* TimeHex.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TimeHexSafari/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TimeHex;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_SAFARI_EXTENSION_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A6F00001000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A6C0F1600000000000000001 /* TimeHex.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TimeHexSafari/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TimeHex;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_SAFARI_EXTENSION_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A6F00002000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A6C0F1600000000000000001 /* TimeHex.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = TimeHexMac/TimeHexMac.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "TimeHex for Safari";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_MAC_APP_BUNDLE_ID)";
+				PRODUCT_MODULE_NAME = TimeHexMac;
+				PRODUCT_NAME = "TimeHex for Safari";
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A6F00002000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A6C0F1600000000000000001 /* TimeHex.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = TimeHexMac/TimeHexMac.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "TimeHex for Safari";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_MAC_APP_BUNDLE_ID)";
+				PRODUCT_MODULE_NAME = TimeHexMac;
+				PRODUCT_NAME = "TimeHex for Safari";
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A6F00003000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A6C0F1600000000000000001 /* TimeHex.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = TimeHexSafari/TimeHexSafariMac.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TimeHexSafari/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TimeHex;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_SAFARI_EXTENSION_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A6F00003000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A6C0F1600000000000000001 /* TimeHex.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = TimeHexSafari/TimeHexSafariMac.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "$(TIMEHEX_DEVELOPMENT_TEAM)";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TimeHexSafari/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TimeHex;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TIMEHEX_SAFARI_EXTENSION_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -782,6 +1244,33 @@
 			buildConfigurations = (
 				A6E00001000000000000000D /* Debug */,
 				A6E00001000000000000000E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A6F00001000000000000000B /* Build configuration list for PBXNativeTarget "TimeHexSafari" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A6F00001000000000000000C /* Debug */,
+				A6F00001000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A6F00002000000000000000B /* Build configuration list for PBXNativeTarget "TimeHexMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A6F00002000000000000000C /* Debug */,
+				A6F00002000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A6F00003000000000000000B /* Build configuration list for PBXNativeTarget "TimeHexSafariMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A6F00003000000000000000C /* Debug */,
+				A6F00003000000000000000D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

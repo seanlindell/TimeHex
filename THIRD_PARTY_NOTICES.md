@@ -7,7 +7,8 @@ packages the app is built from carry their own licenses in `node_modules`.
 ## Lucide icons
 
 The web app's icons are the [Lucide](https://lucide.dev) set, bundled from
-`@iconify-json/lucide`. Source: <https://github.com/lucide-icons/lucide>.
+`@iconify-json/lucide`, and so are the browser extension's (`extension/`),
+bundled from `@lucide/vue`. Source: <https://github.com/lucide-icons/lucide>.
 
 ```text
 ISC License

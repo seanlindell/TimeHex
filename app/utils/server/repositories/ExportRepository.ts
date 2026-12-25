@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "~~/shared/db";
 import {
+    browserTriggers,
     dashboardWidgets,
     entryTags,
     settings,
@@ -22,6 +23,7 @@ import type {
 } from "./interfaces/IExportRepository";
 import type { Bucket } from "~~/shared/types/repository/Bucket";
 import type { DashboardWidget } from "~~/shared/types/repository/DashboardWidget";
+import type { BrowserTrigger } from "~~/shared/types/repository/BrowserTrigger";
 import type { Entry } from "~~/shared/types/repository/Entry";
 import type { EntryTag } from "~~/shared/types/repository/EntryTag";
 import type { Goal } from "~~/shared/types/repository/Goal";
@@ -174,5 +176,13 @@ export class ExportRepository implements IExportRepository {
             .from(dashboardWidgets)
             .where(eq(dashboardWidgets.user_id, userId))
             .orderBy(asc(dashboardWidgets.position), asc(dashboardWidgets.id));
+    }
+
+    async getBrowserTriggers(userId: number): Promise<BrowserTrigger[]> {
+        return await getDb()
+            .select()
+            .from(browserTriggers)
+            .where(eq(browserTriggers.user_id, userId))
+            .orderBy(asc(browserTriggers.position), asc(browserTriggers.id));
     }
 }
