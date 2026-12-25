@@ -116,6 +116,10 @@
 					site reloads itself, also the page you were on and, if the reload is for an update of the site, a copy of
 					your sign-in details, such as your name and email address.
 				</li>
+				<li>
+					<strong>Where to return after signing in:</strong> when the browser extension sends you to sign in, the
+					address of the page that connects it, for up to 15 minutes.
+				</li>
 			</ul>
 			<p>
 				The website uses the items in the last two lists to set up its own pages. Unlike cookies, they are not sent to
@@ -132,9 +136,14 @@
 			</p>
 			<p>
 				The browser extension keeps, in your browser's extension storage, the address of your TimeHex server, its
-				sign-in key, the triggers you keep in that browser only, a copy of your synced triggers, and a short-lived
-				copy of your running timer, buckets, tags and today's goals so triggers can decide quickly. It reads the
-				address of the pages you open only to compare it with your triggers, inside your browser.
+				sign-in key, its settings, the triggers you keep in that browser only, a copy of your synced triggers, and a
+				short-lived copy of your running timer, buckets, tags and today's goals so triggers can decide quickly. It
+				also keeps when each trigger last ran, the sites you chose to continue to from its pause page (for the minutes
+				you chose), a list of the last 30 things your triggers did with the site each happened on, and, while you
+				sign in, the one-time values that tie the sign-in to it. Until you close the browser, it keeps the address
+				of each open tab, so it can tell when you open, leave or close a page a trigger watches. None of this is sent
+				to us: the extension reads the address of the pages you open only to compare it with your triggers, inside
+				your browser.
 			</p>
 		</section>
 
