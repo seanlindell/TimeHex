@@ -59,6 +59,16 @@ export default defineNuxtConfig({
 		cssLayer: "",
 	},
 	hooks: {
+		// Nuxt lists every file a page might use as a hint in its HTML, and the
+		// browser downloads them all once the page is ready.
+		"build:manifest"(manifest) {
+			for (const resource of Object.values(manifest)) {
+				// Images: the landing page has each screenshot in both color modes, and
+				// the hints would fetch the hidden half too. The browser fetches the
+				// ones it shows without them (PublicScreenshot.vue).
+				if (resource.resourceType === "image") resource.prefetch = false;
+			}
+		},
 		"nitro:config"(config) {
 			if (config.dev || typeof config.errorHandler !== "string") return;
 			config.alias ??= {};

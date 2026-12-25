@@ -86,26 +86,13 @@
 						<USelect v-model="chartGroupBy" :items="chartGroupByOptions" class="w-50" />
 					</UFormField>
 				</div>
-				<div v-if="queryResults.Query.length > 0" ref="donutBox" class="flex justify-center p-3">
-					<ChartsDurationDonutChart
-						v-if="chartType === 'donut'"
-						:categories="chartCategories"
-						:size="doughnutSize"
-						:arc-width="40"
-						:hide-legend="hideChartLegend"
-					>
-						<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
-							{{ chartGroupLabels[chartGroupBy] }}
-						</div>
-					</ChartsDurationDonutChart>
-					<div v-else class="w-full max-w-200">
-						<ChartsDurationBarChart
-							:categories="chartCategories"
-							:height="barChartHeight"
-							:hide-legend="hideChartLegend"
-						/>
-					</div>
-				</div>
+				<QueryResultChart
+					v-if="queryResults.Query.length > 0"
+					:type="chartType"
+					:categories="chartCategories"
+					:label="chartGroupLabels[chartGroupBy]"
+					:hide-legend="hideChartLegend"
+				/>
 				<CollapsibleTitle v-model:open="entriesPanelOpen">All Entries in Query</CollapsibleTitle>
 				<UCollapsible :open="entriesPanelOpen">
 					<template #content>
@@ -220,16 +207,28 @@ const {
 	whenLoaded: whenTimezoneLoaded,
 } = useAccountTimezone();
 
-// Tailwind's `md`, capped at the chart's box (see useDonutSize). The server
-// never renders the charts that read it, which appear once a query has run
-// (#246).
-const donutBox = useTemplateRef<HTMLElement>("donutBox");
-const doughnutSize = useDonutSize(donutBox);
-// The bar chart takes the same breakpoint, uncapped: it fills its box across,
-// so a narrow box needs no shorter chart. Read only by that chart, which the
-// server never renders either.
-const isMd = useMediaQuery("(min-width: 48rem)");
-const barChartHeight = computed(() => (isMd.value ? 325 : 150));
+// The chart brings the chart engine, the largest file in the app, and this page
+// shows none until a query has results. So the form does not wait for it: it
+// loads right after the page is ready. If the results come first all the same, a
+// box the size of the donut holds its place (the legend below it comes with the
+// chart). `suspensible: false` is what lets that box and the message show: Nuxt
+// wraps every page in a <Suspense>, and Vue leaves both out inside one.
+const loadChart = () => import("~/components/QueryResultChart.vue");
+const QueryResultChart = defineAsyncComponent({
+	loader: loadChart,
+	suspensible: false,
+	delay: 0,
+	loadingComponent: () =>
+		h("div", { class: "flex justify-center p-3" }, [
+			h("div", { class: "aspect-square w-[150px] md:w-[325px] max-w-full min-w-[150px]" }),
+		]),
+	errorComponent: () =>
+		h("p", { role: "alert", class: "text-error text-center p-3" }, "Couldn't load the chart. Reload the page to try again."),
+});
+// Only a head start, so a failure here is ignored: the chart asks for the file
+// again when the first results show it. If that fails too, the message above
+// stays until the page is reloaded.
+onNuxtReady(() => void loadChart().catch(() => {}), { timeout: 2000 });
 
 const entriesPanelOpen = ref(false);
 const entriesPerPage = 50;
