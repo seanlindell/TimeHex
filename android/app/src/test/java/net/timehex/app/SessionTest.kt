@@ -1,5 +1,7 @@
 package net.timehex.app
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import net.timehex.app.api.ApiClient
 import net.timehex.app.api.ApiEnvironment
@@ -80,6 +82,36 @@ class SessionStoreTest {
         assertEquals(SessionStore.State.SignedOut, session.state)
         assertNull(tokens.load())
         assertEquals(1, signedOutCount)
+    }
+
+    @Test
+    fun aRejectionFinishesClearingTheSurfacesWhenItsCallerIsCancelled() = runTest {
+        tokens.save(DeviceToken("stale", 3, home))
+        transport.respond("bucket/all", "{}", status = 401)
+        val cleanupStarted = CompletableDeferred<Unit>()
+        val widgetsAnswer = CompletableDeferred<Unit>()
+        var cleared = false
+        val selection = ServerSelection(prefs).apply { select(home) }
+        val session = SessionStore(
+            tokens,
+            selection,
+            { "Test device" },
+            { env, token, unauthorized -> ApiClient(env, transport, RetryPolicy.None, tokenProvider = token, onUnauthorized = unauthorized) },
+            onSignedOut = {
+                cleanupStarted.complete(Unit)
+                widgetsAnswer.await()
+                cleared = true
+            },
+        )
+        session.restore()
+        // A signed-in screen's request: SignedOut tears the screen down mid-cleanup.
+        val screen = launch { runCatching { session.client.get<List<Int>>("bucket/all") } }
+        cleanupStarted.await()
+        assertEquals(SessionStore.State.SignedOut, session.state)
+        screen.cancel()
+        widgetsAnswer.complete(Unit)
+        screen.join()
+        assertTrue(cleared)
     }
 
     @Test

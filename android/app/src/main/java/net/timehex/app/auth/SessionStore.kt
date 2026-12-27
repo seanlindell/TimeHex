@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import net.timehex.app.api.ApiClient
 import net.timehex.app.api.ApiEnvironment
 import net.timehex.app.api.ApiError
@@ -156,7 +158,7 @@ class SessionStore(
         client = makeClient(target)
         state = State.SignedOut
 
-        onSignedOut()
+        clearSurfaces()
         loadSignupAvailability()
     }
 
@@ -407,8 +409,16 @@ class SessionStore(
     private suspend fun discardCredentials() {
         discardCredentialsLocally()
         state = State.SignedOut
-        onSignedOut()
+        clearSurfaces()
     }
+
+    /**
+     * Takes the account off the widgets, notification and shortcuts. Not
+     * cancellable: the caller is often a signed-in screen's request, and the
+     * SignedOut state just set tears that screen down, which would otherwise
+     * stop the cleanup part-way and leave the old account on the launcher.
+     */
+    private suspend fun clearSurfaces() = withContext(NonCancellable) { onSignedOut() }
 
     /** Only the refused token is dead; a slow request can outlive a re-sign-in. */
     private suspend fun credentialRejected(rejectedToken: String) {
