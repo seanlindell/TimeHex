@@ -69,6 +69,8 @@ data class Bucket(
 @Serializable
 data class BucketDeleteImpact(
     @SerialName("EntryCount") val entryCount: Int = 0,
+    /** A timer running on the bucket is erased with it, without saving an entry. */
+    @SerialName("HasRunningTimer") val hasRunningTimer: Boolean = false,
 )
 
 @Serializable

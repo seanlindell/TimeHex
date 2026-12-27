@@ -35,6 +35,7 @@ import net.timehex.app.api.restoreBucket
 import net.timehex.app.api.tags
 import net.timehex.app.model.ActionResult
 import net.timehex.app.model.Bucket
+import net.timehex.app.model.BucketDeleteImpact
 import net.timehex.app.model.CatalogIdentity
 import net.timehex.app.model.Goal
 import net.timehex.app.model.GoalOverride
@@ -134,7 +135,7 @@ class BucketManagementStore(private val client: ApiClient, connectivity: Connect
         private set
     var deleted by mutableStateOf<List<Bucket>>(emptyList())
         private set
-    val deleteImpacts = mutableStateMapOf<Int, Int>()
+    val deleteImpacts = mutableStateMapOf<Int, BucketDeleteImpact>()
 
     override suspend fun load() = loading {
         coroutineScope {
@@ -147,23 +148,23 @@ class BucketManagementStore(private val client: ApiClient, connectivity: Connect
         }
     }
 
-    /** Fetches how many entries erasing would take with it, for the confirmation. */
+    /** Fetches what erasing would take with it (entries, a running timer), for the confirmation. */
     suspend fun prepareErase(id: Int): Boolean {
         if (!canEdit) return false
         isMutating = true
         try {
-            val count = try {
-                client.bucketDeleteImpact(id)?.entryCount
+            val impact = try {
+                client.bucketDeleteImpact(id)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 null
             }
-            if (count == null || deleted.none { it.id == id }) {
+            if (impact == null || deleted.none { it.id == id }) {
                 actionError = "Couldn't check how many entries would be deleted. Please try again."
                 return false
             }
-            deleteImpacts[id] = count
+            deleteImpacts[id] = impact
             return true
         } finally {
             isMutating = false

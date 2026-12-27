@@ -12,6 +12,9 @@ import net.timehex.app.api.HttpResponse
 import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.RetryPolicy
 import net.timehex.app.net.ConnectivityReporting
+import org.junit.Assert.assertTrue
+import net.timehex.app.ui.CatalogRevision
+import net.timehex.app.manage.BucketManagementStore
 import net.timehex.app.reporting.GoalProgressStore
 import net.timehex.app.reporting.HistoryStore
 import org.junit.Assert.assertEquals
@@ -106,5 +109,25 @@ class ReportingStoresTest {
         assertNotNull(store.loadError)
         assertEquals(1, store.goals.size)
         assertEquals(50.0, store.dayPercentage!!, 0.0)
+    }
+}
+
+class BucketManagementStoreTest {
+    @Test
+    fun erasingABucketKnowsAboutItsRunningTimer() = runTest {
+        val transport = FakeTransport()
+        transport.respond("bucket/all", "[]")
+        transport.respond("bucket/alldeleted", """[{"Id":5,"Name":"Reading","Code":"READ","Deleted":true}]""")
+        transport.respond("bucket/deleteimpact/5", """{"EntryCount":0,"HasRunningTimer":true}""")
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), transport, RetryPolicy.None, tokenProvider = { "token" })
+        val store = BucketManagementStore(api, object : ConnectivityReporting {
+            override val isOnline = true
+        }, CatalogRevision())
+        store.load()
+
+        assertTrue(store.prepareErase(5))
+        // No entries, but the warning must still say the running timer goes with it.
+        assertEquals(0, store.deleteImpacts.getValue(5).entryCount)
+        assertTrue(store.deleteImpacts.getValue(5).hasRunningTimer)
     }
 }

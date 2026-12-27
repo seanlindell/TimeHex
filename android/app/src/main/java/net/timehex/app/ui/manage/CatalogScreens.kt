@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import net.timehex.app.format.HexColor
 import net.timehex.app.model.Bucket
+import net.timehex.app.model.BucketDeleteImpact
 import net.timehex.app.model.CatalogIdentity
 import net.timehex.app.model.Tag
 import net.timehex.app.ui.SignedInModel
@@ -112,7 +113,7 @@ class BucketManagementScreen(private val model: SignedInModel) : Screen() {
         pendingErase?.let { bucket ->
             ConfirmDialog(
                 "Permanently delete this bucket?",
-                eraseWarning(bucket, store.deleteImpacts[bucket.id] ?: 0),
+                eraseWarning(bucket, store.deleteImpacts[bucket.id] ?: BucketDeleteImpact()),
                 "Delete Forever",
                 onConfirm = { model.launch { store.permanentlyDelete(bucket.id) } },
                 onDismiss = { pendingErase = null },
@@ -120,9 +121,16 @@ class BucketManagementScreen(private val model: SignedInModel) : Screen() {
         }
     }
 
-    private fun eraseWarning(bucket: Bucket, count: Int): String {
+    private fun eraseWarning(bucket: Bucket, impact: BucketDeleteImpact): String {
+        val count = impact.entryCount
         val entries = if (count == 1) "1 entry" else "$count entries"
-        return "This cannot be undone. $entries logged against ${bucket.name} will be deleted too, " +
+        // As the web says it: the running timer's time is lost, not saved as an entry.
+        val timer = if (impact.hasRunningTimer) {
+            "A timer is running on ${bucket.name}. It will be deleted without saving an entry. "
+        } else {
+            ""
+        }
+        return "This cannot be undone. $timer$entries logged against ${bucket.name} will be deleted too, " +
             "along with the goals' links to it, and your day totals will be recalculated."
     }
 }
