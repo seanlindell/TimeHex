@@ -9,6 +9,7 @@ import net.timehex.app.api.HttpRequest
 import net.timehex.app.api.HttpResponse
 import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.RetryPolicy
+import net.timehex.app.api.TimeHexJson
 import net.timehex.app.model.CurrentFlow
 import net.timehex.app.sync.BucketRecents
 import net.timehex.app.sync.FlowActions
@@ -20,6 +21,7 @@ import net.timehex.app.sync.TrackingSync
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -69,6 +71,32 @@ class TrackingSyncTest {
         owner = "https://timehex.example.com#1"
         sync.signOut()
         assertFalse(store.isRejected)
+    }
+
+    @Test
+    fun aConfirmedStopTakesTheTimerDownWhenTheRefreshFails() = runTest {
+        val shown = mutableListOf<TrackingSnapshot.Flow?>()
+        val recording = object : TrackingSurfaces {
+            override suspend fun showFlow(flow: TrackingSnapshot.Flow?) {
+                shown += flow
+            }
+            override suspend fun reloadWidgets() = Unit
+        }
+        val sync = TrackingSync(store, BucketRecents(prefs), recording)
+        val running = """{"Id":7,"StartTime":1798300000,"IsRunning":true,"TimeBucketName":"Reading","Tags":[]}"""
+        sync.publishFlow(TrackingSnapshot.Flow.of(TimeHexJson.decodeFromString<CurrentFlow>(running)))
+        val routes = FakeTransport()
+        routes.respond("flow/current", running)
+        // The network goes once the stop is confirmed: every later read fails.
+        routes.respond("flow/current", "{}", status = 503)
+        routes.respond("flow/stop", """{"Success":true,"Message":"","ResponseObject":null}""")
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), routes, RetryPolicy.None, tokenProvider = { "token" })
+
+        val outcome = FlowActions(sync, BucketRecents(prefs)) { api }.stop()
+
+        assertTrue(outcome.succeeded)
+        assertNull(store.load()?.flow)
+        assertNull(shown.last())
     }
 
     @Test

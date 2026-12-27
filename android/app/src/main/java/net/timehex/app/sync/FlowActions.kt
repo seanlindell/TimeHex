@@ -41,6 +41,8 @@ class FlowActions(
         }
         // Guarded by the start time: a flow switched elsewhere meanwhile isn't stopped by mistake.
         val result = client.stopFlow(expectedStartTime = flow.startSeconds)
+        // A confirmed stop takes the timer down now, so a refresh that fails can't leave it counting.
+        if (result.success) sync.publishFlow(null, claim)
         sync.refresh(client, claim)
         if (!result.success) return@run failure(result)
         val bucket = flow.timeBucketName ?: "your flow"
