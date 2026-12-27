@@ -64,8 +64,11 @@ class GoalProgressStore(
             coroutineScope {
                 val goalsRequest = async { client.goalProgress() }
                 val percentageRequest = async { client.todayPercentage() }
-                goals = goalsRequest.await()
-                dayPercentage = percentageRequest.await()
+                // Both or neither: fresh goals beside an old percentage would disagree.
+                val loadedGoals = goalsRequest.await()
+                val loadedPercentage = percentageRequest.await()
+                goals = loadedGoals
+                dayPercentage = loadedPercentage
             }
             loadError = null
             hasLoaded = true
@@ -106,6 +109,8 @@ class HistoryStore(
     private var heatmapGeneration = 0
     private var requestedTrackingRevision: Int? = null
     private var loadedTrackingRevision: Int? = null
+    /** The month `records` were loaded for; a month change the tab left before it loaded doesn't match. */
+    private var loadedMonth: LocalDate? = null
 
     val isOffline: Boolean get() = !connectivity.isOnline || loadError?.isOffline == true
     val dayBoundary: DayBoundary get() = DayBoundary(zone)
@@ -153,12 +158,13 @@ class HistoryStore(
         requestedTrackingRevision = trackingRevision
         when {
             zone != this.zone -> updateZone(zone)
-            !hasLoaded -> load()
+            !hasLoaded || loadedMonth != month -> load()
             trackingRevision != loadedTrackingRevision -> reload()
         }
     }
 
     suspend fun load() {
+        val loadingMonth = month
         val days = gridDays
         val first = days.firstOrNull() ?: return
         val last = days.last()
@@ -181,6 +187,7 @@ class HistoryStore(
                 records = keyed
                 loadError = null
                 hasLoaded = true
+                loadedMonth = loadingMonth
                 loadedTrackingRevision = requestedTrackingRevision
             }
         } finally {
@@ -241,8 +248,11 @@ class DayDetailStore(val dayKey: String, private val client: ApiClient, private 
         coroutineScope {
             val compositeRequest = async { client.dayComposite(dayKey) }
             val entriesRequest = async { client.entries(dayKey) }
-            composite = compositeRequest.await() ?: DayComposite.Empty
-            entries = entriesRequest.await()
+            // Both or neither: fresh totals beside an old entry list would disagree.
+            val loadedComposite = compositeRequest.await() ?: DayComposite.Empty
+            val loadedEntries = entriesRequest.await()
+            composite = loadedComposite
+            entries = loadedEntries
         }
         loadError = null
         hasLoaded = true

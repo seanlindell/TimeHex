@@ -1,0 +1,83 @@
+package net.timehex.app
+
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import net.timehex.app.api.ApiClient
+import net.timehex.app.api.ApiEnvironment
+import net.timehex.app.api.HttpRequest
+import net.timehex.app.api.HttpResponse
+import net.timehex.app.api.HttpTransport
+import net.timehex.app.api.RetryPolicy
+import net.timehex.app.net.ConnectivityReporting
+import net.timehex.app.reporting.GoalProgressStore
+import net.timehex.app.reporting.HistoryStore
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+import java.time.ZoneId
+
+class ReportingStoresTest {
+    private val online = object : ConnectivityReporting {
+        override val isOnline = true
+    }
+
+    private fun client(transport: HttpTransport) =
+        ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), transport, RetryPolicy.None, tokenProvider = { "token" })
+
+    @Test
+    fun aMonthChangeLeftBeforeItLoadedLoadsOnTheNextVisit() = runTest {
+        var hang = false
+        val starts = mutableListOf<String>()
+        val transport = HttpTransport { request: HttpRequest ->
+            starts += request.url.substringAfter("startDate=").substringBefore("&")
+            if (hang) awaitCancellation()
+            HttpResponse(200, "[]".toByteArray())
+        }
+        val zone = ZoneId.of("America/New_York")
+        val store = HistoryStore(client(transport), online, zone)
+        store.loadIfNeeded(trackingRevision = 1, zone = zone)
+        assertEquals(1, starts.size)
+
+        // Previous month, then the tab goes away before the month answers.
+        hang = true
+        val visit = launch { store.showMonth(-1) }
+        runCurrent()
+        visit.cancel()
+        assertEquals(2, starts.size)
+
+        hang = false
+        store.loadIfNeeded(trackingRevision = 1, zone = zone)
+        assertEquals(3, starts.size)
+        assertEquals(starts[1], starts[2])
+    }
+
+    @Test
+    fun goalsAndThePercentageChangeTogether() = runTest {
+        var round = 0
+        val focus = """[{"GoalId":1,"Name":"Focus","Code":"FOCU","Status":"complete","Min":3600,"Duration":5400}]"""
+        val transport = HttpTransport { request: HttpRequest ->
+            if (request.path == "goal/progress") {
+                HttpResponse(200, (if (round == 0) focus else "[]").toByteArray())
+            } else {
+                // The percentage answers after the goals, as a slower request would.
+                delay(100)
+                if (round == 0) HttpResponse(200, """{"percentage":50}""".toByteArray()) else HttpResponse(500, "{}".toByteArray())
+            }
+        }
+        val store = GoalProgressStore(client(transport), online, sync = null)
+
+        store.load()
+        assertEquals(1, store.goals.size)
+        assertEquals(50.0, store.dayPercentage!!, 0.0)
+
+        // The goals answer, the percentage doesn't: the screen keeps the pair it had.
+        round = 1
+        store.load()
+        assertNotNull(store.loadError)
+        assertEquals(1, store.goals.size)
+        assertEquals(50.0, store.dayPercentage!!, 0.0)
+    }
+}
