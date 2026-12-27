@@ -1,6 +1,5 @@
 package net.timehex.app.ui.auth
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,11 +70,10 @@ fun ServerPickerContent(session: SessionStore, isOnline: () -> Boolean, onDone: 
     var status by remember { mutableStateOf<ProbeStatus>(ProbeStatus.Idle) }
     var pendingSwitch by remember { mutableStateOf<ApiEnvironment?>(null) }
     val isBusy = status == ProbeStatus.Checking
-
-    // Disabling Done isn't enough: Back would close the picker too, and the
-    // check outlives it, so a server answering after that would be switched
-    // to (and this one signed out of) with nothing on screen to explain it.
-    BackHandler(enabled = isBusy) {}
+    // The check belongs to this screen: leaving it (Back, a rotation) cancels the
+    // check, so a server answering later can't switch servers behind the user's back.
+    // The switch itself runs in the app's scope, so it always finishes.
+    val probeScope = rememberCoroutineScope()
 
     fun change(environment: ApiEnvironment) {
         pendingSwitch = null
@@ -102,7 +101,7 @@ fun ServerPickerContent(session: SessionStore, isOnline: () -> Boolean, onDone: 
             status = ProbeStatus.Failed(invalid.message)
             return
         }
-        scope.launch {
+        probeScope.launch {
             status = ProbeStatus.Checking
             val outcome = ServerProbe().check(url, isOnline)
             if (outcome !is ServerProbe.Outcome.Reachable) {
