@@ -71,6 +71,11 @@ class ValidationTest {
         assertEquals("Use at most 1,024 characters for your password.", SignupValidation.error("A", "a@b.co", long, long))
         assertEquals("Passwords don't match.", SignupValidation.error("A", "a@b.co", "password1", "password2"))
         assertNull(SignupValidation.error("A", "a@b.co", "password1", "password1"))
+        // Code points, as the server counts: four emoji are four characters, not eight.
+        val emoji = "😀".repeat(4)
+        assertEquals("Use at least 8 characters for your password.", SignupValidation.error("A", "a@b.co", emoji, emoji))
+        val longEmoji = "😀".repeat(1024)
+        assertNull(SignupValidation.error("A", "a@b.co", longEmoji, longEmoji))
     }
 
     @Test

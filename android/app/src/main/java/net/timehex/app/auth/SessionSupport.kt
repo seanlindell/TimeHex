@@ -11,12 +11,15 @@ import java.net.URI
 object SignupValidation {
     private val emailPattern = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
-    /** Mirrors `shared/utils/password.ts` (8–1,024 characters) and the web form. */
+    /**
+     * Mirrors `shared/utils/password.ts` (8–1,024 characters) and the web form.
+     * Like the server, it counts code points, so an emoji is one character.
+     */
     fun error(username: String, email: String, password: String, passwordConfirmation: String): String? = when {
         username.isEmpty() -> "Enter your name."
         !emailPattern.matches(email) -> "Enter a valid email address."
-        password.length < 8 -> "Use at least 8 characters for your password."
-        password.length > 1024 -> "Use at most 1,024 characters for your password."
+        password.codePointCount(0, password.length) < 8 -> "Use at least 8 characters for your password."
+        password.codePointCount(0, password.length) > 1024 -> "Use at most 1,024 characters for your password."
         password != passwordConfirmation -> "Passwords don't match."
         else -> null
     }
