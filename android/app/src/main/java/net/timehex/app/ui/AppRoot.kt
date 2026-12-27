@@ -129,6 +129,7 @@ private fun SignedInShell(model: SignedInModel, viewModel: MainViewModel) {
 
     // Polls for flows started elsewhere: faster while one runs.
     val isRunning = model.tracking.flow.isRunning
+    LaunchedEffect(Unit) { graph.refreshScheduler.ensureScheduled() }
     LaunchedEffect(isRunning, model.tracking.hasLoaded) {
         if (model.tracking.hasLoaded) graph.refreshScheduler.schedule(isRunning)
     }

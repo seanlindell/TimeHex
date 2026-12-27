@@ -51,6 +51,15 @@ class FlowRefreshScheduler(context: Context) {
         prefs.edit { putLong(INTERVAL, minutes) }
     }
 
+    /**
+     * Starts the poll if nothing is scheduled, as after a sign-in. The first run
+     * comes at once and sets the cadence itself, so this doesn't wait for the
+     * Track tab's first load, which leaving the tab cancels.
+     */
+    fun ensureScheduled() {
+        if (!prefs.contains(INTERVAL)) schedule(isRunning = false)
+    }
+
     /** One refresh as soon as there's a network, e.g. when a widget is first placed. */
     fun refreshSoon() {
         val request = OneTimeWorkRequestBuilder<FlowRefreshWorker>().setConstraints(constraints).build()
