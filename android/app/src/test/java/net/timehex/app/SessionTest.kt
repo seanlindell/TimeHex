@@ -57,6 +57,17 @@ class SessionStoreTest {
     }
 
     @Test
+    fun signupSendsTheAddressAsTypedForTheServerToFold() = runTest {
+        transport.respond("auth/signup", """{"Success":true,"Message":"","ResponseObject":{"Id":5,"Key":"minted"}}""")
+        val session = session()
+        session.restore()
+        session.signUp("Élodie", " Élodie@Example.com ", "correct horse", "correct horse")
+        val body = transport.requests("auth/signup").single().bodyText!!
+        // The server lowercases A–Z only, at signup and sign-in alike.
+        assertTrue(body, body.contains("\"email\":\"Élodie@Example.com\""))
+    }
+
+    @Test
     fun aRefusalShowsTheServersMessageAndThrottlingIsExplained() = runTest {
         transport.respond("auth/token", """{"Success":false,"Message":"Invalid email or password."}""")
         transport.respond("auth/token", """{"Success":false,"Message":"Rate limit exceeded (loginIp)"}""")

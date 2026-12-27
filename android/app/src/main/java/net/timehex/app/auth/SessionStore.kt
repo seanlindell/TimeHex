@@ -178,7 +178,9 @@ class SessionStore(
     suspend fun signUp(username: String, email: String, password: String, passwordConfirmation: String) {
         if (isSigningUp) return
         val name = username.trim()
-        val address = email.trim().lowercase()
+        // The server folds case itself, A–Z only: lowercasing É here would register an
+        // address that the same typed address can't sign in to.
+        val address = email.trim()
         SignupValidation.error(name, address, password, passwordConfirmation)?.let {
             signupError = it
             return
