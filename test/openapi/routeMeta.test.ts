@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildPublicApiSpec,
+	isClientRoute,
 	isPublicApiRoute,
 	PUBLIC_API_TAGS,
 } from "~~/server/utils/publicApiSpec";
@@ -14,13 +15,15 @@ import {
 
 /**
  * The route files are the documentation (#217): these fail when a public route
- * has no metadata, when an internal one has some, or when the metadata would
- * not survive Nitro's extraction or points at a schema nobody defines.
+ * has no metadata, when an internal one no client calls has some, or when the
+ * metadata would not survive Nitro's extraction or points at a schema nobody defines.
  */
 
 const files = routeFiles();
 const publicFiles = files.filter((file) => isPublicApiRoute(file.route));
 const internalFiles = files.filter((file) => !isPublicApiRoute(file.route));
+/** Internal, but TimeHex's own clients call them: described for the recorded contract, never published. */
+const clientFiles = internalFiles.filter((file) => isClientRoute(file.route, file.method));
 
 function refsIn(value: unknown): string[] {
 	if (Array.isArray(value)) return value.flatMap(refsIn);
@@ -59,7 +62,17 @@ describe("route metadata", () => {
 		},
 	);
 
-	it.each(internalFiles.map((file) => [file.file, file]))(
+	it.each(clientFiles.map((file) => [file.file, file]))(
+		"%s describes itself for the contract",
+		(_, file) => {
+			const meta = extractRouteMeta(file)?.openAPI;
+			expect(meta?.summary, `${file.file} is in CLIENT_ROUTES but has no defineRouteMeta({ openAPI })`).toBeTruthy();
+			expect(meta?.responses).toBeDefined();
+			expect(meta?.tags, "Tags are for the public documentation").toBeUndefined();
+		},
+	);
+
+	it.each(internalFiles.filter((file) => !clientFiles.includes(file)).map((file) => [file.file, file]))(
 		"%s stays undocumented",
 		(_, file) => {
 			expect(file.source).not.toContain("defineRouteMeta(");
@@ -68,7 +81,7 @@ describe("route metadata", () => {
 
 	it("defines each shared schema once", () => {
 		const definedBy = new Map<string, string>();
-		for (const file of publicFiles) {
+		for (const file of [...publicFiles, ...clientFiles]) {
 			const components =
 				extractRouteMeta(file)?.openAPI?.$global?.components ?? {};
 			for (const section of Object.keys(
@@ -109,16 +122,19 @@ describe("route metadata", () => {
 			for (const [key, child] of Object.entries(value))
 				visit(child, `${where}.${key}`);
 		};
-		for (const file of publicFiles) visit(extractRouteMeta(file), file.file);
+		for (const file of [...publicFiles, ...clientFiles]) visit(extractRouteMeta(file), file.file);
 		expect(offenders).toEqual([]);
 	});
 
-	it("builds a spec whose every $ref resolves", () => {
-		const spec = buildPublicApiSpec(handlersFromRouteFiles());
+	it.each([
+		["the public spec", false],
+		["the contract", true],
+	])("builds %s with every $ref resolved", (_, includeClientRoutes) => {
+		const spec = buildPublicApiSpec(handlersFromRouteFiles(), { includeClientRoutes });
 		const operations = Object.values(spec.paths).flatMap((methods) =>
 			Object.values(methods),
 		);
-		expect(operations).toHaveLength(publicFiles.length);
+		expect(operations).toHaveLength(publicFiles.length + (includeClientRoutes ? clientFiles.length : 0));
 
 		const components = spec.components as Record<
 			string,
@@ -168,6 +184,20 @@ describe("buildPublicApiSpec", () => {
 		]);
 		expect(Object.keys(spec.paths)).toEqual(["/api/bucket/all"]);
 		expect(spec.tags.map((tag) => tag.name)).toEqual(["Buckets"]);
+	});
+
+	it("leaves out the internal routes clients call, metadata or not", () => {
+		const spec = buildPublicApiSpec(handlersFromRouteFiles());
+		expect(clientFiles.length).toBeGreaterThan(10);
+		for (const file of clientFiles) expect(spec.paths).not.toHaveProperty([file.route]);
+		expect(spec.components.schemas).not.toHaveProperty("NewApiKey");
+	});
+
+	it("declares no authentication failures on a route that needs none", () => {
+		const spec = buildPublicApiSpec(handlersFromRouteFiles());
+		const version = spec.paths["/api/version"]?.get;
+		expect(version?.security).toEqual([]);
+		expect(Object.keys(version?.responses ?? {})).toEqual(["200"]);
 	});
 
 	it("infers path parameters, letting the route's own declaration win", () => {

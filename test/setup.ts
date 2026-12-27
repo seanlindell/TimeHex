@@ -10,3 +10,10 @@ import { vi } from "vitest";
 vi.stubGlobal("resolve", (event: { context: { container: { resolve: (name: string) => unknown } } }, name: string) =>
 	event.context.container.resolve(name),
 );
+
+/**
+ * Nitro reads a route's `defineRouteMeta` at build time and removes the call,
+ * so a test that imports the route file has to stand in for it. What it
+ * declares is tested from the source (`test/openapi/`).
+ */
+vi.stubGlobal("defineRouteMeta", () => {});

@@ -55,6 +55,8 @@ export type OpenApiOperation = {
 	parameters?: OpenApiParameter[];
 	requestBody?: OpenApiRequestBody;
 	responses?: Record<string, OpenApiResponse>;
+	/** Overrides the document's; an empty list means no authentication. */
+	security?: Record<string, string[]>[];
 	[key: string]: unknown;
 };
 

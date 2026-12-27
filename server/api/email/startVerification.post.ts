@@ -1,6 +1,44 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
+defineRouteMeta({
+	openAPI: {
+		summary: "Send the verification email again",
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							type: "object",
+							required: [
+								"Success",
+								"Message",
+								"ResponseObject",
+							],
+							properties: {
+								Success: {
+									type: "boolean",
+								},
+								Message: {
+									type: "string",
+								},
+								ResponseObject: {
+									type: [
+										"string",
+										"null",
+									],
+									description: "Why nothing was sent, in words for the user; null when it was",
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 // User-facing copy lives in the ResponseObject; Message stays developer/debug
 // focused.
 export default defineEventHandler(async (event) => {
