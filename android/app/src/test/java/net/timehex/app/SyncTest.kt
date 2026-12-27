@@ -11,6 +11,7 @@ import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.RetryPolicy
 import net.timehex.app.api.TimeHexJson
 import net.timehex.app.model.CurrentFlow
+import net.timehex.app.net.ConnectivityReporting
 import net.timehex.app.sync.BucketRecents
 import net.timehex.app.sync.FlowActions
 import net.timehex.app.sync.TrackingSnapshot
@@ -18,6 +19,7 @@ import net.timehex.app.sync.TrackingSnapshotLoader
 import net.timehex.app.sync.TrackingSnapshotStore
 import net.timehex.app.sync.TrackingSurfaces
 import net.timehex.app.sync.TrackingSync
+import net.timehex.app.tracking.TrackingStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -95,6 +97,42 @@ class TrackingSyncTest {
         val outcome = FlowActions(sync, BucketRecents(prefs)) { api }.stop()
 
         assertTrue(outcome.succeeded)
+        assertNull(store.load()?.flow)
+        assertNull(shown.last())
+    }
+
+    @Test
+    fun anInAppStopTakesTheTimerDownWhenTheRefreshFails() = runTest {
+        val shown = mutableListOf<TrackingSnapshot.Flow?>()
+        val recording = object : TrackingSurfaces {
+            override suspend fun showFlow(flow: TrackingSnapshot.Flow?) {
+                shown += flow
+            }
+            override suspend fun reloadWidgets() = Unit
+        }
+        val sync = TrackingSync(store, BucketRecents(prefs), recording)
+        val routes = FakeTransport()
+        routes.respond("flow/current", """{"Id":7,"StartTime":1798300000,"IsRunning":true,"TimeBucketName":"Reading","Tags":[]}""")
+        // The network goes once the stop is confirmed: the refresh's flow read fails.
+        routes.respond("flow/current", "{}", status = 503)
+        routes.respond("entry/today", "[]")
+        routes.respond("bucket/all", "[]")
+        routes.respond("tag/all", "[]")
+        routes.respond("flow/stop", """{"Success":true,"Message":"","ResponseObject":null}""")
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), routes, RetryPolicy.None, tokenProvider = { "token" })
+        val online = object : ConnectivityReporting {
+            override val isOnline = true
+        }
+        val tracking = TrackingStore(api, online, BucketRecents(prefs), sync)
+        tracking.load()
+        assertTrue(tracking.flow.isRunning)
+        assertNotNull(store.load()?.flow)
+
+        tracking.stopFlow()
+
+        assertNull(tracking.actionError)
+        assertNotNull(tracking.loadError)
+        assertFalse(tracking.flow.isRunning)
         assertNull(store.load()?.flow)
         assertNull(shown.last())
     }

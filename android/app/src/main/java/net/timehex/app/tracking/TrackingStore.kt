@@ -165,7 +165,17 @@ class TrackingStore(
 
     /** Closes whatever runs into an entry, even one started on another device since the last refresh. */
     suspend fun stopFlow() {
-        run("Couldn't stop the timer.") { client.stopFlow().outcome }
+        val claim = sync?.snapshots?.claim()
+        run("Couldn't stop the timer.") {
+            val outcome = client.stopFlow().outcome
+            if (outcome.success) {
+                // A confirmed stop takes the timer down now, so a refresh that fails can't leave it counting.
+                generation += 1
+                flow = CurrentFlow.Idle
+                sync?.publishFlow(null, claim)
+            }
+            outcome
+        }
     }
 
     /** Rewrites the running flow in place, guarded by the flow the sheet was opened for. */
