@@ -55,6 +55,33 @@ class ReportingStoresTest {
     }
 
     @Test
+    fun aZoneChangeLeftBeforeItLoadedLoadsOnTheNextVisit() = runTest {
+        var hang = false
+        var requests = 0
+        val transport = HttpTransport { _: HttpRequest ->
+            requests += 1
+            if (hang) awaitCancellation()
+            HttpResponse(200, "[]".toByteArray())
+        }
+        val newYork = ZoneId.of("America/New_York")
+        val losAngeles = ZoneId.of("America/Los_Angeles")
+        val store = HistoryStore(client(transport), online, newYork)
+        store.loadIfNeeded(trackingRevision = 1, zone = newYork)
+        assertEquals(1, requests)
+
+        // The account adopts another zone; the tab goes away before the grid reloads.
+        hang = true
+        val visit = launch { store.loadIfNeeded(trackingRevision = 1, zone = losAngeles) }
+        runCurrent()
+        visit.cancel()
+        assertEquals(2, requests)
+
+        hang = false
+        store.loadIfNeeded(trackingRevision = 1, zone = losAngeles)
+        assertEquals(3, requests)
+    }
+
+    @Test
     fun goalsAndThePercentageChangeTogether() = runTest {
         var round = 0
         val focus = """[{"GoalId":1,"Name":"Focus","Code":"FOCU","Status":"complete","Min":3600,"Duration":5400}]"""

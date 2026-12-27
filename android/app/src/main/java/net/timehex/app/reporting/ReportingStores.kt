@@ -136,6 +136,8 @@ class HistoryStore(
         if (zone == this.zone) return
         this.zone = zone
         records = emptyMap()
+        // The grid is empty now: if this load is cancelled, the next visit must load it.
+        loadedMonth = null
         invalidateHeatmap()
         load()
     }
