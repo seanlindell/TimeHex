@@ -212,6 +212,27 @@ class ApiClientTest {
     }
 
     @Test
+    fun aTlsResetMidReadIsALostConnectionButAFailedHandshakeIsNot() = runTest {
+        suspend fun failureFor(error: java.io.IOException): ApiError {
+            val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), HttpTransport { _: HttpRequest -> throw error }, RetryPolicy.None)
+            return try {
+                api.buckets()
+                fail("expected a transport error")
+                throw AssertionError()
+            } catch (failure: ApiError) {
+                failure
+            }
+        }
+        // How Conscrypt reports a reset while reading the response: the save may have landed.
+        val reset = failureFor(javax.net.ssl.SSLException("Read error: ssl=0x7: I/O error during system call, Connection reset by peer"))
+        assertEquals(ApiError.Transport(TransportFailure.ConnectionLost), reset)
+        assertTrue(ActionOutcome.failure(reset, "Couldn't add the entry.").isUnconfirmed)
+        val handshake = failureFor(javax.net.ssl.SSLHandshakeException("Trust anchor for certification path not found."))
+        assertEquals(ApiError.Transport(TransportFailure.SecureConnectionFailed), handshake)
+        assertFalse(ActionOutcome.failure(handshake, "Couldn't add the entry.").isUnconfirmed)
+    }
+
+    @Test
     fun aConnectionLostMidRequestStaysUnconfirmedEvenOnceOffline() = runTest {
         // The server may have saved the entry before the network went away.
         val dropped = HttpTransport { _: HttpRequest -> throw SocketException("Connection reset") }

@@ -22,6 +22,8 @@ import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 /** Lenient on purpose: the server adds fields, and some columns arrive as strings. */
 val TimeHexJson = Json {
@@ -185,8 +187,10 @@ class ApiClient(
             is SocketTimeoutException -> TransportFailure.TimedOut
             is UnknownHostException -> TransportFailure.CannotFindHost
             is ConnectException, is NoRouteToHostException -> TransportFailure.CannotConnect
-            is SSLException -> TransportFailure.SecureConnectionFailed
-            is SocketException -> TransportFailure.ConnectionLost
+            is SSLHandshakeException, is SSLPeerUnverifiedException -> TransportFailure.SecureConnectionFailed
+            // Android's TLS reports a connection reset mid-read as a plain SSLException:
+            // the request may have landed, so it is a lost connection, not a refused one.
+            is SSLException, is SocketException -> TransportFailure.ConnectionLost
             else -> TransportFailure.Unknown
         }
         // Offline, a request that never connected is just offline. One that failed after
