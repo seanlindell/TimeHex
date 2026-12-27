@@ -19,10 +19,10 @@
         android:shortcutId="start"
         android:shortcutLongLabel="@string/shortcut_start_long"
         android:shortcutShortLabel="@string/shortcut_start_short">
+        <!-- Through the trampoline: a static shortcut always clears its target's task. -->
         <intent
-            android:action="android.intent.action.VIEW"
-            android:data="timehex://track?pick=bucket"
-            android:targetClass="net.timehex.app.MainActivity"
+            android:action="net.timehex.app.action.PICK_BUCKET"
+            android:targetClass="net.timehex.app.shortcut.ShortcutActionActivity"
             android:targetPackage="net.timehex.app" />
     </shortcut>
 </shortcuts>

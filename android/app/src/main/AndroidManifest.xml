@@ -31,7 +31,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- timehex://track, and timehex://track?pick=bucket (the Start shortcut). -->
+            <!-- timehex://track (the notification), and timehex://track?pick=bucket (the Start shortcut, via ShortcutActionActivity). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
