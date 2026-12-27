@@ -36,6 +36,8 @@ class FlowActions(
     suspend fun stop(): Outcome = run { client, claim ->
         val flow = client.currentFlow()
         if (!flow.isRunning) {
+            // The server says nothing runs: take down a timer the surfaces still show.
+            sync.publishFlow(null, claim)
             sync.refresh(client, claim)
             return@run Outcome("Nothing is running.", true)
         }

@@ -100,6 +100,31 @@ class TrackingSyncTest {
     }
 
     @Test
+    fun aStopThatFindsNothingRunningTakesAStaleTimerDown() = runTest {
+        val shown = mutableListOf<TrackingSnapshot.Flow?>()
+        val recording = object : TrackingSurfaces {
+            override suspend fun showFlow(flow: TrackingSnapshot.Flow?) {
+                shown += flow
+            }
+            override suspend fun reloadWidgets() = Unit
+        }
+        val sync = TrackingSync(store, BucketRecents(prefs), recording)
+        val running = """{"Id":7,"StartTime":1798300000,"IsRunning":true,"TimeBucketName":"Reading","Tags":[]}"""
+        sync.publishFlow(TrackingSnapshot.Flow.of(TimeHexJson.decodeFromString<CurrentFlow>(running)))
+        // Stopped on another device; the refresh after the read fails.
+        val routes = FakeTransport()
+        routes.respond("flow/current", """{"Id":null,"StartTime":null,"IsRunning":false,"Tags":[]}""")
+        routes.respond("flow/current", "{}", status = 503)
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), routes, RetryPolicy.None, tokenProvider = { "token" })
+
+        val outcome = FlowActions(sync, BucketRecents(prefs)) { api }.stop()
+
+        assertEquals("Nothing is running.", outcome.message)
+        assertNull(store.load()?.flow)
+        assertNull(shown.last())
+    }
+
+    @Test
     fun anActionThatOutlivesItsSignInCantRefuseTheNextOne() = runTest {
         val routes = FakeTransport()
         routes.respond("flow/current", """{"Id":null,"StartTime":null,"IsRunning":false,"Tags":[]}""")
