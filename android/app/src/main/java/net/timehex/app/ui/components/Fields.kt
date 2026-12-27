@@ -303,7 +303,9 @@ fun DateTimeField(
             confirmButton = {
                 TextButton(onClick = {
                     pickingTime = false
-                    onChange(clamp(boundary.instant(zoned.toLocalDate(), LocalTime.of(state.hour, state.minute))))
+                    // `with` keeps the value's offset when the new time is in the autumn's repeated
+                    // hour, as the date change above does, rather than taking the earlier one.
+                    onChange(clamp(zoned.with(LocalTime.of(state.hour, state.minute)).toInstant()))
                 }) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { pickingTime = false }) { Text("Cancel") } },
