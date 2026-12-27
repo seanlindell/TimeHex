@@ -109,12 +109,13 @@ fun ScreenTopBar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},
     onBack: (() -> Unit)? = null,
+    backEnabled: Boolean = true,
 ) {
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
             if (nav.canPop) {
-                IconButton(onClick = { onBack?.invoke() ?: screen?.let(nav::dismiss) ?: nav.pop() }) {
+                IconButton(onClick = { onBack?.invoke() ?: screen?.let(nav::dismiss) ?: nav.pop() }, enabled = backEnabled) {
                     if (screen?.isForm == true) {
                         Icon(Icons.Default.Close, contentDescription = "Cancel")
                     } else {

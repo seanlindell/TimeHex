@@ -1,5 +1,6 @@
 package net.timehex.app.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,12 @@ import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
 import net.timehex.app.ui.nav.ScreenTopBar
 
-/** A scrolling form under a top bar whose action is the confirm button (Save, Add, Split). */
+/**
+ * A scrolling form under a top bar whose action is the confirm button (Save, Add, Split).
+ * While [isBusy], the form can't be closed, as iOS disables Cancel and dismissal while
+ * a sheet submits: the save carries on either way, and its error or "may have been
+ * added" warning is shown here.
+ */
 @Composable
 fun FormScaffold(
     title: String,
@@ -31,9 +37,10 @@ fun FormScaffold(
     isBusy: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    BackHandler(enabled = isBusy) {}
     Scaffold(
         topBar = {
-            ScreenTopBar(title, nav, screen, actions = {
+            ScreenTopBar(title, nav, screen, backEnabled = !isBusy, actions = {
                 if (isBusy) {
                     CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), strokeWidth = 2.dp)
                 } else if (confirmLabel != null) {
