@@ -3,6 +3,7 @@
     <string name="app_name">TimeHex</string>
     <string name="channel_flow_name">Running flow</string>
     <string name="channel_flow_description">The timer for the flow you\'re tracking, with a Stop button.</string>
+    <string name="notification_flow_public_title">Tracking time</string>
     <string name="widget_current_flow_name">Current Flow</string>
     <string name="widget_current_flow_description">See what you\'re tracking, and start or stop a flow.</string>
     <string name="widget_goal_completion_name">Goal Completion</string>

@@ -90,13 +90,26 @@ class FlowNotifier(private val context: Context) {
         .setOnlyAlertOnce(true)
         .setSilent(true)
         .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        // The bucket and description can be private, so a lock screen set to
+        // hide sensitive content shows only that a timer is running.
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        .setPublicVersion(lockScreenVersion(flow))
         .setColor(HexColor.parse(flow.colorHex) ?: context.getColor(R.color.brand))
         .setRequestPromotedOngoing(true)
         .setContentIntent(openApp())
         .setDeleteIntent(action(ACTION_DISMISSED, flow.startedAtMillis))
         .addAction(0, "Stop", action(ACTION_STOP))
         .addAction(0, "Refresh", action(ACTION_REFRESH))
+        .build()
+
+    private fun lockScreenVersion(flow: TrackingSnapshot.Flow) = NotificationCompat.Builder(context, CHANNEL)
+        .setSmallIcon(R.drawable.ic_timehex_mark)
+        .setContentTitle(context.getString(R.string.notification_flow_public_title))
+        .setWhen(flow.startedAtMillis)
+        .setShowWhen(true)
+        .setUsesChronometer(true)
+        .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+        .setColor(context.getColor(R.color.brand))
         .build()
 
     private fun openApp(): PendingIntent = PendingIntent.getActivity(
