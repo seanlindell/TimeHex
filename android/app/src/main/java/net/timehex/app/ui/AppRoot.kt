@@ -122,7 +122,8 @@ private fun SignedInShell(model: SignedInModel, viewModel: MainViewModel) {
         model.launch {
             model.tracking.load()
             model.goalProgress.load()
-            model.history.refreshIfVisible(visibleHistoryRevision)
+            // Read now, not when the change landed: History may have been opened since.
+            model.history.refreshIfVisible(currentHistoryRevision)
             model.goals.load()
         }
     }
