@@ -5,6 +5,7 @@ import net.timehex.app.api.ApiClient
 import net.timehex.app.api.ApiEnvironment
 import net.timehex.app.api.ApiError
 import net.timehex.app.api.HttpRequest
+import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.RetryPolicy
 import net.timehex.app.api.TimeHexJson
 import net.timehex.app.api.TransportFailure
@@ -18,6 +19,7 @@ import net.timehex.app.api.goals
 import net.timehex.app.api.signupAvailability
 import net.timehex.app.api.tags
 import net.timehex.app.model.DayComposite
+import net.timehex.app.tracking.ActionOutcome
 import net.timehex.app.model.Entry
 import net.timehex.app.model.GoalStatusValue
 import net.timehex.app.model.HourlyHeatmap
@@ -28,6 +30,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.net.InetAddress
+import java.net.SocketException
+import java.net.UnknownHostException
 import java.net.ServerSocket
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -196,13 +200,28 @@ class ApiClientTest {
 
     @Test
     fun anUnreachableServerOfflineIsReportedAsOffline() = runTest {
-        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), FakeTransport(), RetryPolicy.None, isOnline = { false })
+        val unreachable = HttpTransport { _: HttpRequest -> throw UnknownHostException("timehex.example.com") }
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), unreachable, RetryPolicy.None, isOnline = { false })
         try {
             api.buckets()
             fail("expected a transport error")
         } catch (error: ApiError) {
             assertEquals(ApiError.Transport(TransportFailure.NotConnected), error)
             assertTrue(error.isOffline)
+        }
+    }
+
+    @Test
+    fun aConnectionLostMidRequestStaysUnconfirmedEvenOnceOffline() = runTest {
+        // The server may have saved the entry before the network went away.
+        val dropped = HttpTransport { _: HttpRequest -> throw SocketException("Connection reset") }
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), dropped, RetryPolicy.None, isOnline = { false })
+        try {
+            api.buckets()
+            fail("expected a transport error")
+        } catch (error: ApiError) {
+            assertEquals(ApiError.Transport(TransportFailure.ConnectionLost), error)
+            assertTrue(ActionOutcome.failure(error, "Couldn't add the entry.").isUnconfirmed)
         }
     }
 }

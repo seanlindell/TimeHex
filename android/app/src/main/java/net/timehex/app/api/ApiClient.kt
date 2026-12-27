@@ -181,8 +181,7 @@ class ApiClient(
     }
 
     private fun classify(error: IOException): TransportFailure {
-        if (!isOnline()) return TransportFailure.NotConnected
-        return when (error) {
+        val failure = when (error) {
             is SocketTimeoutException -> TransportFailure.TimedOut
             is UnknownHostException -> TransportFailure.CannotFindHost
             is ConnectException, is NoRouteToHostException -> TransportFailure.CannotConnect
@@ -190,6 +189,10 @@ class ApiClient(
             is SocketException -> TransportFailure.ConnectionLost
             else -> TransportFailure.Unknown
         }
+        // Offline, a request that never connected is just offline. One that failed after
+        // connecting keeps its kind: it may have reached the server, so a write stays unconfirmed.
+        val neverConnected = failure == TransportFailure.CannotFindHost || failure == TransportFailure.CannotConnect
+        return if (neverConnected && !isOnline()) TransportFailure.NotConnected else failure
     }
 
     /**
