@@ -110,16 +110,16 @@ class TrackingSync(
         return saved
     }
 
-    /** The Track tab's half: it already has the flow and the buckets. */
-    suspend fun publish(flow: TrackingSnapshot.Flow?, orderedBuckets: List<Bucket>, claim: TrackingSnapshotStore.Claim? = null) {
+    /**
+     * The Track tab's quick-start buckets, once its catalog and entries are in.
+     * Its flow went out on its own ([publishFlow]) as soon as it was read, so a
+     * stop made from the notification meanwhile stays stopped.
+     */
+    suspend fun publishQuickStart(orderedBuckets: List<Bucket>, claim: TrackingSnapshotStore.Claim? = null) {
         store.merge(TrackingSnapshot.Part.Flow, claim) {
-            it.copy(
-                flow = flow,
-                quickStartBuckets = orderedBuckets.take(TrackingSnapshot.QUICK_START_LIMIT).map(TrackingSnapshot.QuickStartBucket::of),
-            )
+            it.copy(quickStartBuckets = orderedBuckets.take(TrackingSnapshot.QUICK_START_LIMIT).map(TrackingSnapshot.QuickStartBucket::of))
         } ?: return
         surfaces.setOffline(false)
-        surfaces.showFlow(flow)
         surfaces.reloadWidgets()
     }
 

@@ -142,6 +142,80 @@ class TrackingSyncTest {
     }
 
     @Test
+    fun aTrackLoadShowsTheSwitchedFlowWhenTodaysEntriesFail() = runTest {
+        val shown = mutableListOf<TrackingSnapshot.Flow?>()
+        val recording = object : TrackingSurfaces {
+            override suspend fun showFlow(flow: TrackingSnapshot.Flow?) {
+                shown += flow
+            }
+            override suspend fun reloadWidgets() = Unit
+        }
+        val sync = TrackingSync(store, BucketRecents(prefs), recording)
+        val routes = FakeTransport()
+        routes.respond("flow/current", """{"Id":7,"StartTime":1798300000,"IsRunning":true,"TimeBucketName":"Reading","Tags":[]}""")
+        // Switched to Work on another device; the next read of today's entries fails.
+        routes.respond("flow/current", """{"Id":8,"StartTime":1798303600,"IsRunning":true,"TimeBucketName":"Work","Tags":[]}""")
+        routes.respond("entry/today", "[]")
+        routes.respond("entry/today", "{}", status = 503)
+        routes.respond("bucket/all", "[]")
+        routes.respond("tag/all", "[]")
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), routes, RetryPolicy.None, tokenProvider = { "token" })
+        val online = object : ConnectivityReporting {
+            override val isOnline = true
+        }
+        val tracking = TrackingStore(api, online, BucketRecents(prefs), sync)
+        tracking.load()
+
+        tracking.refresh()
+
+        assertNotNull(tracking.loadError)
+        assertEquals("Work", tracking.flow.timeBucketName)
+        assertEquals(8, store.load()?.flow?.id)
+        assertEquals(8, shown.last()?.id)
+    }
+
+    @Test
+    fun aTrackLoadWaitingOnItsEntriesDoesntPutBackATimerStoppedMeanwhile() = runTest {
+        val shown = mutableListOf<TrackingSnapshot.Flow?>()
+        val recording = object : TrackingSurfaces {
+            override suspend fun showFlow(flow: TrackingSnapshot.Flow?) {
+                shown += flow
+            }
+            override suspend fun reloadWidgets() = Unit
+        }
+        val sync = TrackingSync(store, BucketRecents(prefs), recording)
+        val routes = FakeTransport()
+        routes.respond("flow/current", """{"Id":7,"StartTime":1798300000,"IsRunning":true,"TimeBucketName":"Reading","Tags":[]}""")
+        routes.respond("entry/today", "[]")
+        routes.respond("bucket/all", "[]")
+        routes.respond("tag/all", "[]")
+        // The flow answers at once; today's entries take five seconds.
+        val transport = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                if (request.path == "entry/today") delay(5_000)
+                return routes.execute(request)
+            }
+        }
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), transport, RetryPolicy.None, tokenProvider = { "token" })
+        val online = object : ConnectivityReporting {
+            override val isOnline = true
+        }
+        val tracking = TrackingStore(api, online, BucketRecents(prefs), sync)
+
+        val load = launch { tracking.load() }
+        advanceTimeBy(1_000)
+        assertNotNull(store.load()?.flow)
+        // Stopped from the notification while the entries are still loading.
+        sync.publishFlow(null)
+        advanceUntilIdle()
+        load.join()
+
+        assertNull(tracking.loadError)
+        assertNull(store.load()?.flow)
+        assertNull(shown.last())
+    }
+
+    @Test
     fun aRefreshWaitingOnItsReportsDoesntPutBackATimerStoppedMeanwhile() = runTest {
         val shown = mutableListOf<TrackingSnapshot.Flow?>()
         val recording = object : TrackingSurfaces {

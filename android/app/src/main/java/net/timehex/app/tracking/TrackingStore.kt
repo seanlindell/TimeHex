@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.supervisorScope
 import net.timehex.app.api.ApiClient
 import net.timehex.app.api.ApiError
 import net.timehex.app.api.TransportFailure
@@ -118,7 +118,8 @@ class TrackingStore(
         if (includingCatalog) catalogPending = true
         val claim = sync?.snapshots?.claim()
         try {
-            coroutineScope {
+            // A supervisor, so a failed read of the rest can't cancel the flow read that already answered.
+            supervisorScope {
                 val flowRequest = async { client.currentFlow() }
                 val entriesRequest = async { client.todayEntries() }
                 if (includingCatalog) {
@@ -126,23 +127,27 @@ class TrackingStore(
                     val tagsRequest = async { client.tags() }
                     val loadedBuckets = bucketsRequest.await()
                     val loadedTags = tagsRequest.await()
-                    if (read != generation) return@coroutineScope
+                    if (read != generation) return@supervisorScope
                     buckets = loadedBuckets
                     tags = loadedTags
                     catalogPending = false
                 }
+                // The flow is shown, and handed to the notification and the widgets, as soon
+                // as it answers: a slow or failed read of today's entries mustn't keep up a
+                // timer the server has stopped or switched, nor put one back afterwards.
                 val loadedFlow = flowRequest.await()
-                val loadedEntries = entriesRequest.await()
-                if (read != generation) return@coroutineScope
+                if (read != generation) return@supervisorScope
                 flow = loadedFlow
+                sync?.publishFlow(TrackingSnapshot.Flow.of(loadedFlow), claim)
+                val loadedEntries = entriesRequest.await()
+                if (read != generation) return@supervisorScope
                 entries = loadedEntries
                 // Seeded from today so a web user still gets an ordered picker on first launch.
                 recents.seedIfEmpty(loadedEntries.reversed().mapNotNull { it.timeBucketId })
                 recentsRevision += 1
                 loadError = null
                 hasLoaded = true
-                // Every read of the flow reconciles the notification and the widgets too.
-                sync?.publish(TrackingSnapshot.Flow.of(loadedFlow), orderedBuckets, claim)
+                sync?.publishQuickStart(orderedBuckets, claim)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
