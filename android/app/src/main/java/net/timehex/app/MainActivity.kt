@@ -72,8 +72,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Asks once, the first time a flow starts: that's when the ongoing
-     * notification has something to show, so the request makes sense.
+     * Asks once, the first time a flow starts or the Track tab shows one
+     * running: that's when the ongoing notification has something to show, so
+     * the request makes sense.
      */
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return

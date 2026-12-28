@@ -108,6 +108,10 @@ class TrackScreen(private val model: SignedInModel) : Screen() {
         }
         val reconnects = model.network.reconnectCount
         LaunchedEffect(reconnects) { if (reconnects > 0) store.load() }
+        // A flow started on the web, by a widget, a shortcut or an automation app still
+        // needs the notification permission; asks once, like the in-app Start.
+        val isRunning = store.flow.isRunning
+        LaunchedEffect(isRunning) { if (isRunning) model.requestNotificationPermission() }
 
         Scaffold(
             topBar = {
