@@ -1,6 +1,9 @@
 package net.timehex.app
 
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import net.timehex.app.api.ApiClient
 import net.timehex.app.api.ApiEnvironment
@@ -133,6 +136,42 @@ class TrackingSyncTest {
         assertNull(tracking.actionError)
         assertNotNull(tracking.loadError)
         assertFalse(tracking.flow.isRunning)
+        assertNull(store.load()?.flow)
+        assertNull(shown.last())
+    }
+
+    @Test
+    fun aRefreshWaitingOnItsReportsDoesntPutBackATimerStoppedMeanwhile() = runTest {
+        val shown = mutableListOf<TrackingSnapshot.Flow?>()
+        val recording = object : TrackingSurfaces {
+            override suspend fun showFlow(flow: TrackingSnapshot.Flow?) {
+                shown += flow
+            }
+            override suspend fun reloadWidgets() = Unit
+        }
+        val sync = TrackingSync(store, BucketRecents(prefs), recording)
+        val routes = FakeTransport()
+        routes.respond("flow/current", """{"Id":7,"StartTime":1798300000,"IsRunning":true,"TimeBucketName":"Reading","Tags":[]}""")
+        routes.respond("goal/progress", "[]")
+        routes.respond("bucket/all", "[]")
+        routes.respond("composite/percentage", "null")
+        // The flow answers at once; the goals take five seconds.
+        val transport = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                if (request.path == "goal/progress") delay(5_000)
+                return routes.execute(request)
+            }
+        }
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), transport, RetryPolicy.None, tokenProvider = { "token" })
+
+        val refresh = launch { sync.refresh(api) }
+        advanceTimeBy(1_000)
+        assertNotNull(store.load()?.flow)
+        // Stopped in the app while the goals are still loading.
+        sync.publishFlow(null)
+        advanceUntilIdle()
+        refresh.join()
+
         assertNull(store.load()?.flow)
         assertNull(shown.last())
     }

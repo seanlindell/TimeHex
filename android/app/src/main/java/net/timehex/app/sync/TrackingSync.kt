@@ -32,10 +32,11 @@ class TrackingSnapshotLoader(private val client: ApiClient, private val recents:
      * Throws if the flow or goals request fails. The overall percentage is
      * best-effort: one number on one widget shouldn't cost the flow.
      *
-     * Supervised, so a failed goals or buckets request can't cancel the flow
-     * request: the flow is still awaited and handed to `onPartialFlow`.
+     * The flow goes to `onFlow` as soon as it arrives. Held until the slowest
+     * report answered, it could be written over a stop made meanwhile. Supervised,
+     * so a failed goals or buckets request can't cancel the flow request.
      */
-    suspend fun fetch(now: Instant = Instant.now(), onPartialFlow: suspend (CurrentFlow) -> Unit = {}): TrackingSnapshot =
+    suspend fun fetch(now: Instant = Instant.now(), onFlow: suspend (CurrentFlow) -> Unit = {}): TrackingSnapshot =
         supervisorScope {
             val flowRequest = async { client.currentFlow() }
             val goalsRequest = async { client.goalProgress() }
@@ -50,20 +51,10 @@ class TrackingSnapshotLoader(private val client: ApiClient, private val recents:
                 }
             }
             val flow = flowRequest.await()
-            val goals: List<GoalProgress>
-            val buckets: List<Bucket>
-            try {
-                goals = goalsRequest.await()
-                buckets = bucketsRequest.await()
-            } catch (error: ApiError.Unauthorized) {
-                throw error
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                // A stopped timer is still authoritative if a separate report failed.
-                onPartialFlow(flow)
-                throw error
-            }
+            // A stopped timer is authoritative even if a separate report then fails.
+            onFlow(flow)
+            val goals = goalsRequest.await()
+            val buckets = bucketsRequest.await()
             TrackingSnapshot.build(
                 flow = flow,
                 goals = goals,
@@ -105,16 +96,18 @@ class TrackingSync(
             surfaces.reloadWidgets()
             return null
         }
-        return if (apply(snapshot, claim)) snapshot else null
-    }
-
-    /** Publishes a snapshot the caller already has. Nothing is published when `claim` has lapsed. */
-    suspend fun apply(snapshot: TrackingSnapshot, claim: TrackingSnapshotStore.Claim? = null): Boolean {
-        if (!store.save(snapshot, claim)) return false
+        // The flow went out as it arrived; this adds the rest without writing that older reading
+        // over whatever a stop or a start published while the reports were still loading.
+        val saved = store.merge(TrackingSnapshot.Part.Goals, claim) {
+            it.copy(
+                goals = snapshot.goals,
+                overallPercentage = snapshot.overallPercentage,
+                quickStartBuckets = snapshot.quickStartBuckets,
+            )
+        } ?: return null
         surfaces.setOffline(false)
-        surfaces.showFlow(snapshot.flow)
         surfaces.reloadWidgets()
-        return true
+        return saved
     }
 
     /** The Track tab's half: it already has the flow and the buckets. */
