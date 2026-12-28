@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -94,8 +95,11 @@ class GoalManagementScreen(private val model: SignedInModel) : Screen() {
                 } else {
                     store.goals.forEachIndexed { index, goal ->
                         if (index > 0) RowDivider()
-                        GoalRow(goal, store.canEdit, onClick = { nav.push(GoalEditorScreen(model, goal.id)) }) {
-                            model.launch { store.delete(goal.id) }
+                        // Keyed by id, so an open menu stays with its goal when a reload reorders the list.
+                        key(goal.id) {
+                            GoalRow(goal, store.canEdit, onClick = { nav.push(GoalEditorScreen(model, goal.id)) }) {
+                                model.launch { store.delete(goal.id) }
+                            }
                         }
                     }
                 }

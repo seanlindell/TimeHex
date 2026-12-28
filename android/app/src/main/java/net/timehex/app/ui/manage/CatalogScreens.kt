@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,13 +69,16 @@ class BucketManagementScreen(private val model: SignedInModel) : Screen() {
                 } else {
                     store.active.forEachIndexed { index, bucket ->
                         if (index > 0) RowDivider()
-                        CatalogRow(
-                            chip = { BucketChip(bucket.code, bucket.color, size = ChipSize.Compact) },
-                            name = bucket.name,
-                            onClick = { nav.push(BucketEditorScreen(model, bucket)) },
-                            enabled = store.canEdit,
-                        ) {
-                            RowMenu(bucket.name, store.canEdit) { model.launch { store.delete(bucket.id) } }
+                        // Keyed by id, so an open menu stays with its bucket when a reload reorders the list.
+                        key(bucket.id) {
+                            CatalogRow(
+                                chip = { BucketChip(bucket.code, bucket.color, size = ChipSize.Compact) },
+                                name = bucket.name,
+                                onClick = { nav.push(BucketEditorScreen(model, bucket)) },
+                                enabled = store.canEdit,
+                            ) {
+                                RowMenu(bucket.name, store.canEdit) { model.launch { store.delete(bucket.id) } }
+                            }
                         }
                     }
                 }
