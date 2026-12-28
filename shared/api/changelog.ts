@@ -66,6 +66,16 @@ export type ApiVersionEntry = {
 /** Newest first. */
 export const API_CHANGELOG: readonly ApiVersionEntry[] = [
 	{
+		version: 2,
+		date: "2026-12-28",
+		changes: [
+			{
+				kind: "added",
+				text: "`GET /api/auth/methods`, `POST /api/email/startAccountDeletion` and `POST /api/user/deleteAccount` are now covered by these version rules, because the iOS app uses them to delete an account. They work as they did before.",
+			},
+		],
+	},
+	{
 		version: 1,
 		date: "2026-12-28",
 		changes: [
