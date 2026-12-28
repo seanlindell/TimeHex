@@ -1,20 +1,20 @@
 <template>
 	<UModal v-model:open="open" title="Split entry" description="Replaces the entry with two that meet at the split point.">
 		<template #body>
-			<div class="flex flex-col gap-4">
+			<form :id="formId" class="flex flex-col gap-4" @submit.prevent="split" @keydown.enter="submitFromField">
 				<UFormField label="Split at" size="xl" :error="splitError">
 					<InputTimestamp v-model:invalid="invalidTime" v-model="splitPoint" />
 				</UFormField>
 
 				<div class="text-sm text-muted">{{ entryRange }}</div>
 				<div class="text-sm text-muted" aria-live="polite">{{ preview }}</div>
-			</div>
+			</form>
 		</template>
 
 		<template #footer="{ close }">
 			<div class="flex justify-end gap-3 w-full">
 				<UButton size="xl" color="neutral" variant="outline" class="cursor-pointer" @click="close">Cancel</UButton>
-				<UButton size="xl" class="cursor-pointer" :disabled="!canSplit" :loading="pending" @click="split">Split</UButton>
+				<UButton type="submit" :form="formId" size="xl" class="cursor-pointer" :disabled="!canSplit" :loading="pending">Split</UButton>
 			</div>
 		</template>
 	</UModal>
@@ -85,6 +85,21 @@ const preview = computed(() => {
 	const second = describeEntryLength(splitPoint.value, props.entry.EndTime);
 	return `Becomes ${first} + ${second}, both in ${props.entry.TimeBucketName ?? "the same bucket"}.`;
 });
+
+const formId = useId();
+
+/**
+ * The date and time segments are not native inputs, so Enter in one would not
+ * submit the form by itself. A held key is ignored: the Enter that opened the
+ * dialog from the entry's row must not also split it.
+ */
+function submitFromField(event: KeyboardEvent) {
+	if (event.repeat || !(event.target instanceof HTMLElement)) return;
+	if (event.target.getAttribute("role") !== "spinbutton") return;
+
+	event.preventDefault();
+	void split();
+}
 
 async function split() {
 	if (!canSplit.value || pending.value) return;

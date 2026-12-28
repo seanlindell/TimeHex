@@ -351,6 +351,37 @@ test.describe("splitting an entry from a day", () => {
 		}
 	});
 
+	test("the whole split can be made from the keyboard", async ({ page, nav, api, request }) => {
+		const { date, at } = pastDay(20);
+		const bucket = await api.createBucket();
+		const description = `Keyboard ${uniqueSuffix()}`;
+		await api.createEntry({ bucketId: bucket.Id, startTime: at(9), endTime: at(11), description });
+
+		await nav.open(`/day/${date}`);
+		await page.getByRole("button", { name: `Split entry ${bucket.Code} ${description}` }).press("Enter");
+		const dialog = page.getByRole("dialog", { name: "Split entry" });
+		await expect(dialog).toBeVisible();
+
+		// Enter does nothing while the point is outside the entry.
+		const hour = dialog.getByRole("spinbutton", { name: /^hour/ });
+		for (let presses = 0; presses < 2; presses++) await hour.press("ArrowUp");
+		await expect(dialog.getByText("The split point must be inside the entry.")).toBeVisible();
+		await hour.press("Enter");
+		await expect(dialog).toBeVisible();
+
+		await hour.press("ArrowDown");
+		await dialog.getByRole("spinbutton", { name: /^minute/ }).press("ArrowDown");
+		await expect(dialog.getByText("The split point must be inside the entry.")).toBeVisible();
+		await hour.press("ArrowDown");
+		await expect(dialog.getByText("Becomes 1 h 59 min + 1 min")).toBeVisible();
+		await hour.press("Enter");
+
+		await expect(dialog).toBeHidden();
+		await expect(page.getByRole("link").filter({ hasText: description }).first()).toBeVisible();
+		await expect.poll(async () => (await entriesOf(request, date, bucket.Id)).map((entry) => [entry.StartTime, entry.EndTime]))
+			.toEqual([[at(9), at(10, 59)], [at(10, 59), at(11)]]);
+	});
+
 	test("an entry deleted elsewhere is reported, and leaves the list", async ({ page, nav, api, request }) => {
 		const { date, at } = pastDay(19);
 		const bucket = await api.createBucket();
