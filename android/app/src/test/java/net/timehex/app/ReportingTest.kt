@@ -19,6 +19,7 @@ import net.timehex.app.reporting.GoalProgressStore
 import net.timehex.app.reporting.HistoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.ZoneId
 
@@ -55,6 +56,28 @@ class ReportingStoresTest {
         store.loadIfNeeded(trackingRevision = 1, zone = zone)
         assertEquals(3, starts.size)
         assertEquals(starts[1], starts[2])
+    }
+
+    @Test
+    fun aMonthThatHasntLoadedShowsNoAverage() = runTest {
+        var fail = false
+        val fullDays = List(42) { """{"totalPercentage":100}""" }.joinToString(",", "[", "]")
+        val transport = HttpTransport { _: HttpRequest ->
+            if (fail) HttpResponse(503, "{}".toByteArray()) else HttpResponse(200, fullDays.toByteArray())
+        }
+        val zone = ZoneId.of("America/New_York")
+        val store = HistoryStore(client(transport), online, zone)
+        store.load()
+        // A month whose grid opens with the last days of the month before.
+        while (store.gridDays.first().month == store.month.month) store.showMonth(-1)
+        assertEquals(100.0, store.averagePercentage!!, 0.0)
+
+        // Offline, back a month: the grid still holds those few days from the last load.
+        fail = true
+        store.showMonth(-1)
+
+        assertNotNull(store.loadError)
+        assertNull(store.averagePercentage)
     }
 
     @Test

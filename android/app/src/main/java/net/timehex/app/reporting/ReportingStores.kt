@@ -118,9 +118,14 @@ class HistoryStore(
 
     fun record(day: LocalDate): DayRecord? = records[dayBoundary.dayKey(day)]
 
-    /** The mean of the month's days that have a percentage; padding days don't count. */
+    /**
+     * The mean of the month's days that have a percentage; padding days don't
+     * count. None until the month itself has loaded: the last month's grid
+     * holds a few of its days, which alone would make a misleading average.
+     */
     val averagePercentage: Double?
         get() {
+            if (loadedMonth != month) return null
             val values = gridDays.filter { it.month == month.month && it.year == month.year }
                 .mapNotNull { record(it)?.totalPercentage }
             return if (values.isEmpty()) null else values.sum() / values.size
