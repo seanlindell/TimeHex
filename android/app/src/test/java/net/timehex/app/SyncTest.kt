@@ -175,6 +175,35 @@ class TrackingSyncTest {
     }
 
     @Test
+    fun aTrackLoadShowsTheFlowWhenTheCatalogFails() = runTest {
+        val shown = mutableListOf<TrackingSnapshot.Flow?>()
+        val recording = object : TrackingSurfaces {
+            override suspend fun showFlow(flow: TrackingSnapshot.Flow?) {
+                shown += flow
+            }
+            override suspend fun reloadWidgets() = Unit
+        }
+        val sync = TrackingSync(store, BucketRecents(prefs), recording)
+        val routes = FakeTransport()
+        routes.respond("flow/current", """{"Id":8,"StartTime":1798303600,"IsRunning":true,"TimeBucketName":"Work","Tags":[]}""")
+        routes.respond("entry/today", "[]")
+        routes.respond("bucket/all", "[]")
+        routes.respond("tag/all", "{}", status = 503)
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), routes, RetryPolicy.None, tokenProvider = { "token" })
+        val online = object : ConnectivityReporting {
+            override val isOnline = true
+        }
+        val tracking = TrackingStore(api, online, BucketRecents(prefs), sync)
+
+        tracking.load()
+
+        assertNotNull(tracking.loadError)
+        assertEquals("Work", tracking.flow.timeBucketName)
+        assertEquals(8, store.load()?.flow?.id)
+        assertEquals(8, shown.last()?.id)
+    }
+
+    @Test
     fun aTrackLoadWaitingOnItsEntriesDoesntPutBackATimerStoppedMeanwhile() = runTest {
         val shown = mutableListOf<TrackingSnapshot.Flow?>()
         val recording = object : TrackingSurfaces {

@@ -122,9 +122,16 @@ class TrackingStore(
             supervisorScope {
                 val flowRequest = async { client.currentFlow() }
                 val entriesRequest = async { client.todayEntries() }
-                if (includingCatalog) {
-                    val bucketsRequest = async { client.buckets() }
-                    val tagsRequest = async { client.tags() }
+                val bucketsRequest = if (includingCatalog) async { client.buckets() } else null
+                val tagsRequest = if (includingCatalog) async { client.tags() } else null
+                // The flow is shown, and handed to the notification and the widgets, as soon
+                // as it answers: a slow or failed read of the catalog or today's entries mustn't
+                // keep up a timer the server has stopped or switched, nor put one back afterwards.
+                val loadedFlow = flowRequest.await()
+                if (read != generation) return@supervisorScope
+                flow = loadedFlow
+                sync?.publishFlow(TrackingSnapshot.Flow.of(loadedFlow), claim)
+                if (bucketsRequest != null && tagsRequest != null) {
                     val loadedBuckets = bucketsRequest.await()
                     val loadedTags = tagsRequest.await()
                     if (read != generation) return@supervisorScope
@@ -132,13 +139,6 @@ class TrackingStore(
                     tags = loadedTags
                     catalogPending = false
                 }
-                // The flow is shown, and handed to the notification and the widgets, as soon
-                // as it answers: a slow or failed read of today's entries mustn't keep up a
-                // timer the server has stopped or switched, nor put one back afterwards.
-                val loadedFlow = flowRequest.await()
-                if (read != generation) return@supervisorScope
-                flow = loadedFlow
-                sync?.publishFlow(TrackingSnapshot.Flow.of(loadedFlow), claim)
                 val loadedEntries = entriesRequest.await()
                 if (read != generation) return@supervisorScope
                 entries = loadedEntries
