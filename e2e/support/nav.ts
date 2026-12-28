@@ -50,7 +50,9 @@ export class Nav {
 			type Nuxt = { $config: { public: { marketingPages: boolean } }; $router: { push: (path: string) => Promise<unknown> } };
 			const nuxt = (window as unknown as { useNuxtApp: () => Nuxt }).useNuxtApp();
 			nuxt.$config.public.marketingPages = false;
-			await nuxt.$router.push(to);
+			// A page that answers 404 rejects the navigation and shows the error
+			// page; what is on screen is the caller's to check.
+			await nuxt.$router.push(to).catch(() => undefined);
 		}, path);
 	}
 
