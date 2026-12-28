@@ -55,6 +55,9 @@ function appEnvironment(databaseUrl: string): NodeJS.ProcessEnv {
 		DATABASE_URL: databaseUrl,
 		NUXT_SESSION_PASSWORD: randomBytes(32).toString("hex"),
 		SIGNUPS_ENABLED: "true",
+		// Off by default; on here, so that the landing and pricing pages are
+		// covered. landing.spec.ts switches it off to cover the short home page.
+		NUXT_PUBLIC_MARKETING_PAGES: "true",
 		// Loopback is trusted so that each test worker can present its own
 		// client IP in `X-Forwarded-For` and get its own rate-limit budget.
 		TRUSTED_PROXIES: "loopback",

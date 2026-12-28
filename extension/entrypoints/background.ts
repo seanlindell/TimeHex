@@ -111,7 +111,7 @@ async function onConnectPage(tabId: number, url: string | undefined): Promise<vo
 
 async function refreshAll(): Promise<void> {
 	if ((await currentAccount()) == null) return;
-	await refreshCache({ flow: true, whatNext: false, catalog: true, force: false });
+	await refreshCache({ flow: true, today: false, catalog: true, force: false });
 }
 
 export default defineBackground(() => {

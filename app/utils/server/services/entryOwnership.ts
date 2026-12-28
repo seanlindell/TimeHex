@@ -137,7 +137,7 @@ export function runningFlowEntry(flow: RunningFlow | null | undefined, now: numb
  * Every read of "progress including the running timer" goes through here:
  * the day percentage and its goal statuses (the Goal Progress ring, the
  * Goals widget, the day page, the calendar's today cell), the completion
- * chart, `goal/progress` and the What next ranking.
+ * chart and `goal/progress`.
  */
 export function ownedRunningFlow(
     flow: RunningFlow | null | undefined,

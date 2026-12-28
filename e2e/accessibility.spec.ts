@@ -118,6 +118,12 @@ test.describe("signed out", () => {
 		}
 	});
 
+	test("the home page without the marketing pages scans clean @mobile", async ({ page, nav }) => {
+		await nav.openWithoutMarketingPages("/");
+		await expect(page.getByRole("main").getByRole("link", { name: "Log in" })).toBeVisible();
+		await expectNoViolations(page, "/ with the marketing pages off");
+	});
+
 	test("the legal pages scan clean in light and dark mode @mobile", async ({ page, nav }) => {
 		for (const path of ["/terms", "/privacy", "/refund", "/contact"]) {
 			await nav.open(path);

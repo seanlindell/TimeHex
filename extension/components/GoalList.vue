@@ -2,12 +2,12 @@
 	<section aria-labelledby="goals-heading">
 		<div class="mb-2 flex items-baseline justify-between">
 			<h2 id="goals-heading" class="text-sm font-semibold">Today's goals</h2>
-			<span v-if="whatNext" class="text-sm font-semibold">{{ formatPercent(whatNext.CurrentPercentage) }} complete</span>
+			<span v-if="today" class="text-sm font-semibold">{{ formatPercent(today.Percentage) }} complete</span>
 		</div>
-		<p v-if="whatNext == null" class="muted text-sm">Loading…</p>
-		<p v-else-if="whatNext.Goals.length === 0" class="muted text-sm">No goals count today.</p>
+		<p v-if="today == null" class="muted text-sm">Loading…</p>
+		<p v-else-if="today.Goals.length === 0" class="muted text-sm">No goals count today.</p>
 		<ul v-else class="flex flex-col gap-2">
-			<li v-for="goal in whatNext.Goals" :key="goal.GoalId" class="flex flex-col gap-1">
+			<li v-for="goal in today.Goals" :key="goal.GoalId" class="flex flex-col gap-1">
 				<div class="flex items-center gap-2 text-sm">
 					<ColorDot :color="goal.Color" />
 					<span class="min-w-0 flex-1 truncate">{{ goal.Name }}</span>
@@ -33,14 +33,14 @@
 import { CircleAlert, CircleCheck, CircleDashed } from "@lucide/vue";
 import ColorDot from "./ColorDot.vue";
 import { formatDuration, formatPercent } from "../lib/format";
-import type { WhatNextView } from "../lib/api";
+import type { TodayProgress } from "../lib/api";
 
-defineProps<{ whatNext: WhatNextView | null }>();
+defineProps<{ today: TodayProgress | null }>();
 
-type Goal = WhatNextView["Goals"][number];
+type Goal = TodayProgress["Goals"][number];
 
 function target(goal: Goal): number | null {
-	return goal.Minimum ?? goal.Maximum;
+	return goal.Min ?? goal.Max;
 }
 
 function progress(goal: Goal): number {

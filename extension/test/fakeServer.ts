@@ -13,6 +13,7 @@ export function fakeServer(options: { flow?: CurrentFlow } = {}) {
 	const state = {
 		flow: options.flow ?? flow({ IsRunning: false, StartTime: null, TimeBucketId: null, Tags: [] }),
 		nextStart: 1_800_001_000,
+		percentage: 10,
 		triggers: [] as Array<Record<string, unknown>>,
 		refuseNextEdit: null as null | "conflict",
 	};
@@ -34,8 +35,10 @@ export function fakeServer(options: { flow?: CurrentFlow } = {}) {
 				return json({ Status: "ok" });
 			case "GET /api/flow/current":
 				return json({ ...state.flow, ServerTime: 1_800_002_000 });
-			case "GET /api/goal/whatnext":
-				return json({ CurrentPercentage: 10, Goals: [], Suggestions: [] });
+			case "GET /api/goal/progress":
+				return json([]);
+			case "GET /api/composite/percentage":
+				return json({ percentage: state.percentage });
 			case "GET /api/bucket/all":
 				return json([{ Id: 3, Name: "Leisure", Code: "LSR", Color: "#22c55e", Deleted: false }]);
 			case "GET /api/tag/all":

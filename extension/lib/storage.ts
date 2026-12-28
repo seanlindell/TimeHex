@@ -1,5 +1,5 @@
 import { storage } from "wxt/utils/storage";
-import type { Bucket, BrowserTriggerView, CurrentFlow, Tag, WhatNextView } from "./api";
+import type { Bucket, BrowserTriggerView, CurrentFlow, Tag, TodayProgress } from "./api";
 import type { ConnectRequest } from "./pkce";
 import type { TriggerDefinition } from "../../shared/triggers/definition";
 
@@ -71,8 +71,8 @@ export type AccountCache = {
 	server: string;
 	flow: CurrentFlow | null;
 	flowAt: number;
-	whatNext: WhatNextView | null;
-	whatNextAt: number;
+	today: TodayProgress | null;
+	todayAt: number;
 	buckets: Bucket[];
 	tags: Tag[];
 	catalogAt: number;

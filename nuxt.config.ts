@@ -37,6 +37,14 @@ export default defineNuxtConfig({
 		siteKey: "",
 		secretKey: "",
 	},
+	runtimeConfig: {
+		public: {
+			// The landing page and the pricing page, off until the hosted plan is on
+			// sale. Set at runtime with NUXT_PUBLIC_MARKETING_PAGES=true; read it
+			// through useMarketingPages().
+			marketingPages: false,
+		},
+	},
 	css: ["~/assets/css/main.css"],
 	icon: {
 		// Every icon comes from the locally installed Lucide collection

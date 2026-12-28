@@ -13,7 +13,6 @@
 					<ColorDot :color="item.Color" />
 					<span class="w-12 shrink-0 font-mono text-xs">{{ item.Code }}</span>
 					<span class="min-w-0 flex-1 truncate">{{ item.Name }}</span>
-					<span v-if="item.Note" class="muted text-xs">{{ item.Note }}</span>
 				</button>
 			</li>
 			<li v-if="filtered.length === 0" class="muted px-2 py-1.5 text-sm">Nothing matches.</li>
@@ -25,7 +24,7 @@
 import { computed, onMounted, ref, useId } from "vue";
 import ColorDot from "./ColorDot.vue";
 
-export type PickerItem = { Id: number; Name: string; Code: string; Color: string; Note?: string };
+export type PickerItem = { Id: number; Name: string; Code: string; Color: string };
 
 const props = defineProps<{ items: PickerItem[]; label: string; actionLabel: string }>();
 const emit = defineEmits<{ pick: [id: number] }>();

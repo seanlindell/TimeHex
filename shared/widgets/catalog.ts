@@ -19,7 +19,6 @@ export interface WidgetMeta {
 }
 
 export const WIDGET_CATALOG = {
-	"what-next": { title: "What next", size: "small" },
 	"time-activity-today": { title: "Time Activity Today", size: "flexible" },
 	"current-flow": { title: "Current Flow", size: "small" },
 	"goals-progress": { title: "Goals", size: "small" },

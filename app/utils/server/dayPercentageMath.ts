@@ -4,9 +4,7 @@
  * `PercentageService` used to carry this formula twice, once inline in
  * `calculateDayPercentageFromRange` (the day reports and the day-record cache)
  * and once in the completion-over-time series. Both now call these functions,
- * and so does `SuggestionService`, which runs the formula on hypothetical
- * durations to rank buckets. There is one copy of the arithmetic, so a
- * suggestion can never disagree with the percentage the day then shows.
+ * so there is one copy of the arithmetic.
  *
  * The functions add each goal's share in the order given, with the same
  * operations the inline code used, so the results are bit-for-bit what they
@@ -129,18 +127,6 @@ export function finitePercentage(numerator: number, denominator: number): number
 export function finiteWeight(value: string | number): number {
     const weight = Number(value);
     return Number.isFinite(weight) && weight > 0 ? weight : 0;
-}
-
-/**
- * The day's percentage: 0 with no goals or an unknown calculation type,
- * otherwise `finitePercentage` of the summed shares. The same result
- * `calculateDayPercentageFromRange` gives.
- */
-export function finiteDayPercentage(goals: readonly GoalProgress[], calculationType: string | null | undefined): number {
-    if (goals.length === 0 || !isPercentageCalculationType(calculationType)) return 0;
-
-    const { numerator, denominator } = dayPercentageParts(goals, calculationType);
-    return finitePercentage(numerator, denominator);
 }
 
 /**

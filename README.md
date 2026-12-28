@@ -46,6 +46,7 @@ To run TimeHex rather than develop it, skip both and see
    | Turnstile keys | The CAPTCHA widget isn't rendered and isn't required; the signup and password forms still submit. |
    | Google OAuth | The "Sign in with Google" buttons are hidden. |
    | Apple (`APPLE_CLIENT_IDS`, `NUXT_OAUTH_APPLE_*`) | The "Sign in with Apple" buttons are hidden; `/api/auth/apple` rejects native identity tokens. |
+   | `NUXT_PUBLIC_MARKETING_PAGES` | The home page is a short welcome, and the pricing page answers 404. Only the hosted instance needs it. |
    | `PADDLE_WEBHOOK_SECRET` | Billing is off: the Paddle webhook endpoint answers 404, every account reads as never subscribed, and every account is entitled to everything. Only the hosted instance needs it. |
 
    To send email from your own instance, set `APP_URL` (its public address, which
