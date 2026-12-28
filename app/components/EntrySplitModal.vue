@@ -64,8 +64,16 @@ const splitError = computed(() =>
 
 const canSplit = computed(() => !invalidTime.value && splitError.value == null);
 
+// A stopped timer's entry starts and ends on any second, and the split point is
+// held to those seconds, so they are shown whenever there are any.
+const rangeFormat = computed(() =>
+	props.entry.StartTime % 60 === 0 && props.entry.EndTime % 60 === 0
+		? DateTime.DATETIME_MED
+		: DateTime.DATETIME_MED_WITH_SECONDS,
+);
+
 function displayTime(seconds: number) {
-	return fromSeconds(seconds).setLocale("en-US").toLocaleString(DateTime.DATETIME_MED);
+	return fromSeconds(seconds).setLocale("en-US").toLocaleString(rangeFormat.value);
 }
 
 const entryRange = computed(() => `The entry runs ${displayTime(props.entry.StartTime)} → ${displayTime(props.entry.EndTime)}.`);

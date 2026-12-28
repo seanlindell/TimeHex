@@ -355,12 +355,13 @@ test.describe("splitting an entry from a day", () => {
 		const { date, at } = pastDay(19);
 		const bucket = await api.createBucket();
 		const description = `Gone ${uniqueSuffix()}`;
-		const id = await api.createEntry({ bucketId: bucket.Id, startTime: at(9), endTime: at(10), description });
+		const id = await api.createEntry({ bucketId: bucket.Id, startTime: at(9), endTime: at(10) + 18, description });
 
 		await nav.open(`/day/${date}`);
 		await page.getByRole("button", { name: `Split entry ${bucket.Code} ${description}` }).click();
 		const dialog = page.getByRole("dialog", { name: "Split entry" });
-		await expect(dialog).toBeVisible();
+		// A stopped timer's entry has seconds, and the split point is held to them.
+		await expect(dialog.getByText(/9:00:00\sAM → .*10:00:18\sAM/)).toBeVisible();
 		await request.post("/api/entry/delete", { data: { id } });
 		await dialog.getByRole("button", { name: "Split", exact: true }).click();
 
