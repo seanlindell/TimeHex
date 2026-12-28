@@ -1,5 +1,12 @@
 <template>
-	<div class="w-full max-w-6xl mx-auto px-4 sm:px-6">
+	<div v-if="!marketingPages" class="w-full max-w-2xl mx-auto px-4 sm:px-6 py-24 md:py-40 flex flex-col items-center gap-6 text-center">
+		<h1 class="text-4xl sm:text-5xl md:text-6xl font-bold text-balance">Take back your time.</h1>
+		<p class="text-lg md:text-xl">TimeHex is a time tracker built around goals.</p>
+		<PublicSignupCta class="justify-center">
+			<UButton to="/login" size="xl" color="neutral" variant="outline">Log in</UButton>
+		</PublicSignupCta>
+	</div>
+	<div v-else class="w-full max-w-6xl mx-auto px-4 sm:px-6">
 		<section class="py-12 md:py-16 space-y-10">
 			<div class="max-w-2xl space-y-6">
 				<h1 class="text-4xl sm:text-5xl md:text-6xl font-bold text-balance">Take back your time.</h1>
@@ -57,23 +64,6 @@
 					</div>
 				</dl>
 			</div>
-		</section>
-
-		<section aria-labelledby="home-next" class="py-12 md:py-16 grid gap-8 md:grid-cols-2 md:items-center">
-			<div class="space-y-4">
-				<h2 id="home-next" class="text-3xl md:text-4xl font-bold text-balance">Know what to do with the next half hour</h2>
-				<p class="text-lg">
-					The What next widget ranks your activities by how much each one would add to today's score, and shows how
-					far every goal is from its minimum or maximum. The running timer counts too, so the numbers are about now.
-				</p>
-			</div>
-			<PublicScreenshot
-				class="max-w-md w-full md:justify-self-end"
-				name="what-next"
-				alt="The What next widget: 30 minutes of family time would add 11.54 points to today's goal completion, reading 6.16 and deep work 3.85."
-				:width="952"
-				:height="1074"
-			/>
 		</section>
 
 		<section aria-labelledby="home-tracking" class="py-12 md:py-16 space-y-8">
@@ -143,13 +133,16 @@
 </template>
 
 <script setup lang="ts">
-// The public landing page (#123). Paddle's domain review reads it, so it only
-// describes what the app does today, and says so where something isn't out yet
-// (the App Store release, the source code).
+// The public landing page (#123), or a short welcome while the marketing pages
+// are off. Paddle's domain review reads the landing page, so it only describes
+// what the app does today, and says so where something isn't out yet (the App
+// Store release, the source code).
 definePageMeta({
 	middleware: "block-guest-route",
 	layout: "public",
 });
+
+const marketingPages = useMarketingPages();
 
 useHead({
 	titleTemplate: null,

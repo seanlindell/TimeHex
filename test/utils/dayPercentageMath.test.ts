@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
 	dayPercentageParts,
-	finiteDayPercentage,
 	finitePercentage,
 	goalDayStatus,
 	goalPercentageShare,
@@ -271,26 +270,6 @@ describe("goalPercentageShare", () => {
 		expect(goalPercentageShare({ duration: 4000, min: 3600, max: 7200, weight: 2 }, "weight_per_minute")).toEqual({ numerator: 7200, denominator: 7200 });
 		expect(goalPercentageShare({ duration: 1800, min: 3600, max: 7200, weight: 2 }, "weight_per_minute")).toEqual({ numerator: 3600, denominator: 7200 });
 		expect(goalPercentageShare({ duration: 7500, min: 3600, max: 7200, weight: 2 }, "weight_per_minute")).toEqual({ numerator: -600, denominator: 7200 });
-	});
-});
-
-describe("finiteDayPercentage", () => {
-	it("is 0 with no goals, an unknown calculation type, or a zero denominator", () => {
-		expect(finiteDayPercentage([], "weight_per_goal")).toBe(0);
-		expect(finiteDayPercentage([{ duration: 60, min: 60, max: null, weight: 1 }], null)).toBe(0);
-		expect(finiteDayPercentage([{ duration: 60, min: 60, max: null, weight: 0 }], "weight_per_goal")).toBe(0);
-	});
-
-	it("scores weight_per_minute per goal when no goal has a minimum to divide by", () => {
-		expect(finiteDayPercentage([{ duration: 120, min: null, max: 60, weight: 1 }], "weight_per_minute")).toBe(-100);
-		expect(finiteDayPercentage([{ duration: 30, min: 60, max: null, weight: 0 }, { duration: 60, min: null, max: null, weight: 1 }], "weight_per_minute")).toBe(100);
-	});
-
-	it("is numerator / denominator × 100 otherwise", () => {
-		expect(finiteDayPercentage([
-			{ duration: 3600, min: 3600, max: null, weight: 1 },
-			{ duration: 900, min: 3600, max: null, weight: 1 },
-		], "weight_per_goal")).toBe(62.5);
 	});
 });
 

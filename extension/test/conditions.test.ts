@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { conditionNeeds, evaluateCondition, type ConditionContext } from "../lib/engine/conditions";
 import type { TriggerCondition } from "../../shared/triggers/definition";
-import { flow, whatNext } from "./helpers";
+import { flow, today } from "./helpers";
 
 // Wednesday 14:30 local time.
 const WEDNESDAY_AFTERNOON = new Date(2026, 11, 23, 14, 30);
@@ -11,7 +11,7 @@ function context(overrides: Partial<ConditionContext> = {}): ConditionContext {
 		now: WEDNESDAY_AFTERNOON,
 		serverNowSeconds: 1_800_000_000 + 45 * 60,
 		flow: flow(),
-		whatNext: whatNext([{ Status: "complete", Duration: 3600 }, { Status: "incomplete", Duration: 1800 }], 62.5),
+		today: today([{ Status: "complete", Duration: 3600 }, { Status: "incomplete", Duration: 1800 }], 62.5),
 		bucketSeconds: (id) => (id === 3 ? 5400 : 0),
 		...overrides,
 	};
@@ -61,7 +61,7 @@ describe("evaluateCondition", () => {
 	});
 
 	it("holds every goal complete on a day with no goals", () => {
-		expect(evaluateCondition({ type: "goalStatus", scope: "every", goalId: null, status: "complete" }, context({ whatNext: whatNext([]) }))).toBe(true);
+		expect(evaluateCondition({ type: "goalStatus", scope: "every", goalId: null, status: "complete" }, context({ today: today([]) }))).toBe(true);
 	});
 
 	it("combines groups", () => {
@@ -75,7 +75,7 @@ describe("evaluateCondition", () => {
 	});
 
 	it("treats what the server could not say as unknown, so nothing fires on a guess", () => {
-		const offline = context({ flow: undefined, whatNext: undefined, bucketSeconds: () => undefined });
+		const offline = context({ flow: undefined, today: undefined, bucketSeconds: () => undefined });
 		const timer: TriggerCondition = { type: "timerRunning", running: true };
 		const clock: TriggerCondition = { type: "weekday", days: ["wednesday"] };
 		expect(evaluateCondition(timer, offline)).toBeNull();
@@ -93,13 +93,13 @@ describe("evaluateCondition", () => {
 describe("conditionNeeds", () => {
 	it("asks only for what the conditions read", () => {
 		expect(conditionNeeds({ type: "group", match: "all", conditions: [{ type: "weekday", days: ["monday"] }] }))
-			.toEqual({ flow: false, whatNext: false, bucketTotals: false });
+			.toEqual({ flow: false, today: false, bucketTotals: false });
 		expect(conditionNeeds({
 			type: "group",
 			match: "any",
 			conditions: [{ type: "group", match: "all", conditions: [{ type: "dayCompletion", compare: "under", percent: 5 }] }],
-		})).toEqual({ flow: false, whatNext: true, bucketTotals: false });
+		})).toEqual({ flow: false, today: true, bucketTotals: false });
 		expect(conditionNeeds({ type: "group", match: "all", conditions: [{ type: "bucketTime", bucketId: 1, compare: "under", minutes: 1 }] }))
-			.toEqual({ flow: true, whatNext: false, bucketTotals: true });
+			.toEqual({ flow: true, today: false, bucketTotals: true });
 	});
 });

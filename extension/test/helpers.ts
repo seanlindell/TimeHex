@@ -1,5 +1,5 @@
 import { normalizeTriggerDefinition, type TriggerDefinition } from "../../shared/triggers/definition";
-import type { CurrentFlow, WhatNextView } from "../lib/api";
+import type { CurrentFlow, TodayProgress } from "../lib/api";
 
 export function definition(overrides: Record<string, unknown> = {}): TriggerDefinition {
 	return normalizeTriggerDefinition({
@@ -29,30 +29,23 @@ export function flow(overrides: Partial<CurrentFlow> = {}): CurrentFlow {
 	};
 }
 
-export function whatNext(goals: Array<Partial<WhatNextView["Goals"][number]>>, percentage = 40): WhatNextView {
+export function today(goals: Array<Partial<TodayProgress["Goals"][number]>>, percentage = 40): TodayProgress {
 	return {
-		RequestedSeconds: 1800,
-		WindowSeconds: 1800,
-		EndsAtMidnight: false,
-		SecondsLeftToday: 36_000,
-		CalculationType: "weight_per_goal",
-		CurrentPercentage: percentage,
-		RunningBucketId: null,
-		Suggestions: [],
+		Percentage: percentage,
 		Goals: goals.map((goal, index) => ({
 			GoalId: index + 1,
 			Name: `Goal ${index + 1}`,
 			Code: `G${index + 1}`,
 			Color: "#000",
-			Weight: 1,
-			Minimum: 3600,
-			Maximum: null,
+			Min: 3600,
+			Max: null,
 			Duration: 0,
+			FormattedDuration: "00:00:00",
 			Status: "incomplete",
-			RemainingToMinimum: 3600,
-			RoomBeforeMaximum: null,
-			MinimumReachableToday: true,
+			OverrideId: null,
+			OverrideReason: null,
+			GoalAddedUpdated: false,
 			...goal,
 		})),
-	} as WhatNextView;
+	};
 }

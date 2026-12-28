@@ -15,7 +15,7 @@ test.describe("signed out", () => {
 
 		// Every screenshot is a file the server has, not a broken image.
 		const screenshots = page.getByRole("main").getByRole("img");
-		await expect(screenshots).toHaveCount(6);
+		await expect(screenshots).toHaveCount(5);
 		for (const screenshot of await screenshots.all()) {
 			await screenshot.scrollIntoViewIfNeeded();
 			await expect.poll(() => screenshot.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
@@ -60,7 +60,7 @@ test.describe("signed out", () => {
 
 	async function expectAllScreenshotsDrawn(page: Page): Promise<void> {
 		const screenshots = page.getByRole("main").getByRole("img");
-		await expect(screenshots).toHaveCount(6);
+		await expect(screenshots).toHaveCount(5);
 		for (const screenshot of await screenshots.all()) {
 			await screenshot.scrollIntoViewIfNeeded();
 			await expect.poll(() => screenshot.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
@@ -103,6 +103,23 @@ test.describe("signed out", () => {
 			expect(heading!.x + heading!.width, `heading on ${path}`).toBeLessThanOrEqual(320);
 			expect(await page.evaluate(() => document.documentElement.scrollWidth), `width of ${path}`).toBeLessThanOrEqual(320);
 		}
+	});
+
+	test("with the marketing pages off, the home page is short and nothing mentions the price", async ({ page, nav }) => {
+		await nav.openWithoutMarketingPages("/");
+		await expect(page.getByRole("heading", { level: 1, name: "Take back your time." })).toBeVisible();
+		await expect(page.getByRole("main").getByRole("link", { name: "Create an account" })).toBeVisible();
+		await expect(page.getByRole("main").getByRole("link", { name: "Log in" })).toBeVisible();
+		await expect(page.getByRole("main").getByRole("img")).toHaveCount(0);
+		await expect(page.getByRole("link", { name: /pricing/i })).toHaveCount(0);
+		await expect(page.locator("body")).not.toContainText("$");
+
+		await nav.openWithoutMarketingPages("/terms");
+		await expect(page.getByRole("heading", { level: 1, name: "Terms of Service" })).toBeVisible();
+		await expect(page.getByRole("link", { name: /pricing/i })).toHaveCount(0);
+
+		await nav.openWithoutMarketingPages("/pricing");
+		await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
 	});
 
 	test("an instance with signups closed offers none", async ({ page, nav }) => {

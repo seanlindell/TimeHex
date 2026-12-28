@@ -81,9 +81,11 @@
 // Public, and open to a signed-in user too, so there is no guest middleware.
 // Paddle's domain review reads this page (#123): the payment answers restate
 // /terms and /refund and have to change with them. There is no checkout to link
-// to until #133, which replaces the "aren't open yet" note.
+// to until #133, which replaces the "aren't open yet" note. A 404 while the
+// marketing pages are off.
 definePageMeta({
 	layout: "public",
+	validate: () => useMarketingPages(),
 });
 
 useSeoMeta({

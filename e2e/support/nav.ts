@@ -39,6 +39,23 @@ export class Nav {
 		await open(this.page, path);
 	}
 
+	/**
+	 * Opens `path` as an instance with the marketing pages off shows it. The
+	 * run's server has them on (`environment.ts`), so this switches them off in
+	 * the browser, on a page that does not depend on them, and navigates there.
+	 */
+	async openWithoutMarketingPages(path: string): Promise<void> {
+		await this.open("/apidocumentation");
+		await this.page.evaluate(async (to) => {
+			type Nuxt = { $config: { public: { marketingPages: boolean } }; $router: { push: (path: string) => Promise<unknown> } };
+			const nuxt = (window as unknown as { useNuxtApp: () => Nuxt }).useNuxtApp();
+			nuxt.$config.public.marketingPages = false;
+			// A page that answers 404 rejects the navigation and shows the error
+			// page; what is on screen is the caller's to check.
+			await nuxt.$router.push(to).catch(() => undefined);
+		}, path);
+	}
+
 	async to(target: NavTarget): Promise<void> {
 		const visibleLink = () => this.page.getByRole("link", { name: target, exact: true }).filter({ visible: true }).first();
 
