@@ -12,7 +12,7 @@
 		<UAlert
 			title="Beta Disclaimer"
 			icon="i-lucide-triangle-alert"
-			description="TimeHex is in beta. There may be downtime, bugs, and breaking changes. Input validation is minimal — please don't try to break things."
+			description="TimeHex is in beta. There may be downtime and bugs. Changes to the API follow the rules under Versioning below. Input validation is minimal — please don't try to break things."
 			color="warning"
 			variant="subtle"
 		/>
@@ -114,6 +114,40 @@
 			</p>
 		</section>
 
+		<!-- Versioning -->
+		<section id="versioning" class="space-y-4 scroll-mt-6">
+			<h2 class="text-2xl font-semibold border-b pb-2">Versioning</h2>
+			<p>
+				This server speaks API version <strong>{{ API_VERSION }}</strong> and supports clients built for version
+				<strong>{{ MINIMUM_CLIENT_API_VERSION }}</strong> or later.
+			</p>
+			<p class="text-sm text-gray-500 dark:text-gray-400">
+				Every change to the API raises the version by one, so servers can be on different versions. Read both numbers
+				from <code :class="codeClass">GET /api/version</code>, which needs no API key, and compare them with the version
+				your client was built for and the oldest one it supports:
+			</p>
+			<pre :class="preClass">{{ versionRules }}</pre>
+			<p class="text-sm text-gray-500 dark:text-gray-400">
+				Expect new endpoints, new response fields and new optional request fields at any time, and ignore a field you
+				don't know. Anything that would break an existing client is marked deprecated first and keeps working for at
+				least {{ API_SUPPORT_MONTHS }} months after its replacement ships, unless a security fix can't wait.
+			</p>
+			<dl class="space-y-4">
+				<div v-for="entry in apiVersions" :key="entry.version" class="space-y-1">
+					<dt class="font-medium">
+						Version {{ entry.version }}
+						<span class="text-sm font-normal text-gray-500 dark:text-gray-400">· {{ entry.date }}</span>
+					</dt>
+					<dd v-for="(change, index) in entry.changes" :key="index" class="text-sm text-gray-600 dark:text-gray-400">
+						<strong>{{ change.label }}:</strong>&nbsp;<template v-for="(segment, segmentIndex) in change.text" :key="segmentIndex">
+							<code v-if="segment.code" :class="codeClass">{{ segment.text }}</code>
+							<template v-else>{{ segment.text }}</template>
+						</template>
+					</dd>
+				</div>
+			</dl>
+		</section>
+
 		<div v-if="error" role="alert">
 			<UAlert
 				title="The endpoint reference could not be loaded"
@@ -169,9 +203,10 @@
 </template>
 
 <script setup lang="ts">
+import { API_CHANGELOG, API_SUPPORT_MONTHS, API_VERSION, MINIMUM_CLIENT_API_VERSION, type ApiChange } from "~~/shared/api/changelog";
 import type { OpenApiDocument } from "~~/shared/types/openApi";
 import { withAppBaseUrl } from "~~/shared/utils/appUrl";
-import { docSections, type DocEndpoint } from "~/utils/openApiDisplay";
+import { describe, docSections, type DocEndpoint } from "~/utils/openApiDisplay";
 
 definePageMeta({
 	layout: "auth"
@@ -197,6 +232,7 @@ const sections = computed(() => (spec.value == null ? [] : docSections(spec.valu
 const tocSections = computed(() => [
 	{ id: "authentication", label: "Authentication" },
 	{ id: "validation", label: "Validation" },
+	{ id: "versioning", label: "Versioning" },
 	...sections.value.map((section) => ({ id: section.id, label: section.name })),
 ]);
 
@@ -214,6 +250,28 @@ function scrollToSection(id: string) {
 	document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
 	history.replaceState(history.state, "", `#${id}`);
 }
+
+const CHANGE_LABELS: Record<ApiChange["kind"], string> = {
+	added: "Added",
+	changed: "Changed",
+	deprecated: "Deprecated",
+	removed: "Removed",
+};
+
+const apiVersions = API_CHANGELOG.map((entry) => ({
+	version: entry.version,
+	// In UTC, so the server and the browser agree on the day.
+	date: new Date(entry.date).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" }),
+	changes: entry.changes.map((change) => ({
+		label: CHANGE_LABELS[change.kind],
+		text: describe(change.text).flat(),
+	})),
+}));
+
+const versionRules = `Your version < MinimumClientApiVersion   Your client needs an update
+ApiVersion < your oldest supported      The server needs an update
+404                                     The server predates versioning: version 0
+Anything else                           They work together`;
 
 const actionResultShape = `{
   Success: boolean         // Whether the action happened

@@ -9,6 +9,94 @@ import { emailError, normalizeEmail } from "~~/shared/utils/email";
 import { readJsonObject } from "~~/server/utils/readJsonObject";
 import { parseApiKeyName, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 
+defineRouteMeta({
+	openAPI: {
+		summary: "Create an account",
+		security: [],
+		requestBody: {
+			required: true,
+			content: {
+				"application/json": {
+					schema: {
+						type: "object",
+						required: [
+							"username",
+							"email",
+							"password",
+							"retypePassword",
+						],
+						properties: {
+							username: {
+								type: "string",
+							},
+							email: {
+								type: "string",
+							},
+							password: {
+								type: "string",
+							},
+							retypePassword: {
+								type: "string",
+							},
+							timezone: {
+								type: "string",
+								description: "IANA name",
+							},
+							turnstileToken: {
+								type: "string",
+								description: "Only for a browser signup",
+							},
+							deviceName: {
+								type: "string",
+								description: "Names the API key the response then carries. Without it a browser session is opened instead.",
+							},
+						},
+					},
+				},
+			},
+		},
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							type: "object",
+							required: [
+								"Success",
+								"Message",
+								"ResponseObject",
+							],
+							properties: {
+								Success: {
+									type: "boolean",
+								},
+								Message: {
+									type: "string",
+								},
+								ResponseObject: {
+									type: [
+										"object",
+										"null",
+									],
+									oneOf: [
+										{
+											$ref: "#/components/schemas/NewApiKey",
+										},
+										{
+											type: "null",
+										},
+									],
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 // Account creation for both clients.
 //
 // Bot mitigation (see docs/ios-roadmap.md, #87): the security boundary is the

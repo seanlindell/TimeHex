@@ -74,5 +74,6 @@ test.describe("the API documentation", () => {
 		await expect(
 			page.getByRole("link", { name: "Goal Overrides" }),
 		).toBeVisible();
+		await expect(page.getByRole("term").first()).toContainText(`Version ${spec.info.version}`);
 	});
 });

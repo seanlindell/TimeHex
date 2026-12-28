@@ -1,3 +1,4 @@
+import { API_VERSION, MINIMUM_CLIENT_API_VERSION } from "../shared/api/changelog";
 import { expect, test } from "./support/fixtures";
 
 // Exercise the real production build and its boot-time migration state without
@@ -10,5 +11,16 @@ test("health reports ready after boot without authentication", async ({ request 
 
 	expect(response.status()).toBe(200);
 	expect(await response.json()).toEqual({ Status: "ok" });
+	expect(response.headers()["cache-control"]).toBe("no-store");
+});
+
+test("the API version is public", async ({ request }) => {
+	const response = await request.get("/api/version");
+
+	expect(response.status()).toBe(200);
+	expect(await response.json()).toEqual({
+		ApiVersion: API_VERSION,
+		MinimumClientApiVersion: MINIMUM_CLIENT_API_VERSION,
+	});
 	expect(response.headers()["cache-control"]).toBe("no-store");
 });

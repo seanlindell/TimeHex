@@ -5,6 +5,86 @@ import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 import { readJsonObject } from "~~/server/utils/readJsonObject";
 import { parseApiKeyName, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 
+defineRouteMeta({
+	openAPI: {
+		summary: "Sign in with an Apple identity token",
+		security: [],
+		requestBody: {
+			required: true,
+			content: {
+				"application/json": {
+					schema: {
+						type: "object",
+						required: [
+							"identityToken",
+							"nonce",
+						],
+						properties: {
+							identityToken: {
+								type: "string",
+							},
+							nonce: {
+								type: "string",
+							},
+							fullName: {
+								type: "string",
+								description: "Apple gives it on the first authorization only",
+							},
+							timezone: {
+								type: "string",
+								description: "IANA name, for a new account",
+							},
+							deviceName: {
+								type: "string",
+								description: "Names the API key the response then carries. Without it a browser session is opened instead.",
+							},
+						},
+					},
+				},
+			},
+		},
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							type: "object",
+							required: [
+								"Success",
+								"Message",
+								"ResponseObject",
+							],
+							properties: {
+								Success: {
+									type: "boolean",
+								},
+								Message: {
+									type: "string",
+								},
+								ResponseObject: {
+									type: [
+										"object",
+										"null",
+									],
+									oneOf: [
+										{
+											$ref: "#/components/schemas/NewApiKey",
+										},
+										{
+											type: "null",
+										},
+									],
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 // Sign in with Apple for native clients (iOS). The client performs the Apple
 // authorization ceremony (ASAuthorizationController) and posts the resulting
 // identity token here; the server verifies it against Apple's JWKS and then

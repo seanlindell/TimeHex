@@ -1,0 +1,5249 @@
+{
+	"version": 1,
+	"contract": {
+		"components": {
+			"parameters": {
+				"EndDate": {
+					"in": "query",
+					"name": "endDate",
+					"required": true,
+					"schema": {
+						"format": "date",
+						"type": "string"
+					}
+				},
+				"StartDate": {
+					"in": "query",
+					"name": "startDate",
+					"required": true,
+					"schema": {
+						"format": "date",
+						"type": "string"
+					}
+				}
+			},
+			"responses": {
+				"BodyTooLarge": {},
+				"ExportBusy": {},
+				"ExportRateLimited": {},
+				"Forbidden": {},
+				"Unauthorized": {}
+			},
+			"schemas": {
+				"ActionResult": {
+					"properties": {
+						"Message": {
+							"type": "string"
+						},
+						"ResponseObject": {
+							"type": "null"
+						},
+						"Success": {
+							"type": "boolean"
+						}
+					},
+					"type": "object"
+				},
+				"BrowserTrigger": {
+					"properties": {
+						"CreatedAt": {
+							"type": "integer"
+						},
+						"Definition": {
+							"$ref": "#/components/schemas/TriggerDefinition"
+						},
+						"Enabled": {
+							"type": "boolean"
+						},
+						"Id": {
+							"format": "uuid",
+							"type": "string"
+						},
+						"Name": {
+							"type": "string"
+						},
+						"Position": {
+							"type": "integer"
+						},
+						"UpdatedAt": {
+							"type": "integer"
+						}
+					},
+					"type": "object"
+				},
+				"BrowserTriggerSave": {
+					"properties": {
+						"Refusal": {
+							"oneOf": [
+								{
+									"enum": [
+										"conflict",
+										"exists",
+										"invalid",
+										"limit",
+										"not_found"
+									],
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"type": [
+								"null",
+								"string"
+							]
+						},
+						"Trigger": {
+							"oneOf": [
+								{
+									"$ref": "#/components/schemas/BrowserTrigger"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"type": [
+								"null",
+								"object"
+							]
+						}
+					},
+					"type": "object"
+				},
+				"Bucket": {
+					"properties": {
+						"Code": {
+							"type": "string"
+						},
+						"Color": {
+							"type": "string"
+						},
+						"Deleted": {
+							"type": "boolean"
+						},
+						"Id": {
+							"type": "integer"
+						},
+						"Name": {
+							"type": "string"
+						},
+						"UserId": {
+							"type": "integer"
+						}
+					},
+					"type": "object"
+				},
+				"DataExport": {
+					"properties": {
+						"BrowserTriggers": {
+							"items": {
+								"$ref": "#/components/schemas/BrowserTrigger"
+							},
+							"type": "array"
+						},
+						"Buckets": {
+							"items": {
+								"$ref": "#/components/schemas/DataExportBucket"
+							},
+							"type": "array"
+						},
+						"DashboardWidgets": {
+							"items": {
+								"properties": {
+									"Config": {
+										"type": [
+											"null",
+											"object"
+										]
+									},
+									"Id": {
+										"type": "integer"
+									},
+									"Position": {
+										"type": "integer"
+									},
+									"WidgetType": {
+										"type": "string"
+									}
+								},
+								"type": "object"
+							},
+							"type": "array"
+						},
+						"Entries": {
+							"items": {
+								"$ref": "#/components/schemas/DataExportEntry"
+							},
+							"type": "array"
+						},
+						"ExportedAt": {
+							"type": "integer"
+						},
+						"FormatVersion": {
+							"type": "integer"
+						},
+						"Goals": {
+							"items": {
+								"$ref": "#/components/schemas/DataExportGoal"
+							},
+							"type": "array"
+						},
+						"Settings": {
+							"oneOf": [
+								{
+									"$ref": "#/components/schemas/DataExportSettings"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"type": [
+								"null",
+								"object"
+							]
+						},
+						"Tags": {
+							"items": {
+								"$ref": "#/components/schemas/DataExportTag"
+							},
+							"type": "array"
+						},
+						"TimezoneHistory": {
+							"items": {
+								"properties": {
+									"ChangedAt": {
+										"type": "integer"
+									},
+									"ChangedBy": {
+										"type": "string"
+									},
+									"Timezone": {
+										"type": [
+											"null",
+											"string"
+										]
+									}
+								},
+								"type": "object"
+							},
+							"type": "array"
+						}
+					},
+					"type": "object"
+				},
+				"DataExportBucket": {
+					"properties": {
+						"Code": {
+							"type": "string"
+						},
+						"Color": {
+							"type": "string"
+						},
+						"Deleted": {
+							"type": "boolean"
+						},
+						"Id": {
+							"type": "integer"
+						},
+						"Name": {
+							"type": "string"
+						}
+					},
+					"type": "object"
+				},
+				"DataExportEntry": {
+					"properties": {
+						"BucketId": {
+							"type": "integer"
+						},
+						"Description": {
+							"type": [
+								"null",
+								"string"
+							]
+						},
+						"EndTime": {
+							"type": "integer"
+						},
+						"Id": {
+							"type": "integer"
+						},
+						"StartTime": {
+							"type": "integer"
+						},
+						"TagIds": {
+							"items": {
+								"type": "integer"
+							},
+							"type": "array"
+						}
+					},
+					"type": "object"
+				},
+				"DataExportGoal": {
+					"properties": {
+						"BucketIds": {
+							"items": {
+								"type": "integer"
+							},
+							"type": "array"
+						},
+						"Code": {
+							"type": "string"
+						},
+						"Color": {
+							"type": "string"
+						},
+						"Favorite": {
+							"type": "boolean"
+						},
+						"Id": {
+							"type": "integer"
+						},
+						"Name": {
+							"type": "string"
+						},
+						"Overrides": {
+							"items": {
+								"properties": {
+									"Date": {
+										"format": "date",
+										"type": "string"
+									},
+									"Id": {
+										"type": "integer"
+									},
+									"Maximum": {
+										"type": [
+											"integer",
+											"null"
+										]
+									},
+									"Minimum": {
+										"type": [
+											"integer",
+											"null"
+										]
+									},
+									"Reason": {
+										"type": "string"
+									}
+								},
+								"type": "object"
+							},
+							"type": "array"
+						},
+						"Periods": {
+							"items": {
+								"properties": {
+									"EndTime": {
+										"type": [
+											"integer",
+											"null"
+										]
+									},
+									"StartTime": {
+										"type": "integer"
+									}
+								},
+								"type": "object"
+							},
+							"type": "array"
+						},
+						"Ranges": {
+							"items": {
+								"properties": {
+									"Maximum": {
+										"type": [
+											"integer",
+											"null"
+										]
+									},
+									"Minimum": {
+										"type": [
+											"integer",
+											"null"
+										]
+									},
+									"TimeType": {
+										"enum": [
+											"all_days",
+											"friday",
+											"monday",
+											"saturday",
+											"sunday",
+											"thursday",
+											"tuesday",
+											"wednesday",
+											"weekdays",
+											"weekends"
+										],
+										"type": "string"
+									}
+								},
+								"type": "object"
+							},
+							"type": "array"
+						},
+						"Weight": {
+							"type": "string"
+						}
+					},
+					"type": "object"
+				},
+				"DataExportSettings": {
+					"properties": {
+						"DayCompletionStyle": {
+							"type": "string"
+						},
+						"EntryFillType": {
+							"enum": [
+								"end_time",
+								"split_time",
+								"start_time"
+							],
+							"type": "string"
+						},
+						"ForgottenTimerHours": {
+							"type": "integer"
+						},
+						"GoalPercentageCalculationType": {
+							"enum": [
+								"weight_per_goal",
+								"weight_per_minute"
+							],
+							"type": "string"
+						},
+						"Timezone": {
+							"type": [
+								"null",
+								"string"
+							]
+						},
+						"TimezoneHistory": {
+							"items": {
+								"properties": {
+									"ChangedAt": {
+										"type": "integer"
+									},
+									"ChangedBy": {
+										"type": "string"
+									},
+									"Timezone": {
+										"type": [
+											"null",
+											"string"
+										]
+									}
+								},
+								"type": "object"
+							},
+							"type": "array"
+						}
+					},
+					"type": "object"
+				},
+				"DataExportTag": {
+					"properties": {
+						"Code": {
+							"type": "string"
+						},
+						"Color": {
+							"type": "string"
+						},
+						"Id": {
+							"type": "integer"
+						},
+						"Name": {
+							"type": "string"
+						}
+					},
+					"type": "object"
+				},
+				"DayRecord": {
+					"properties": {
+						"goalStatuses": {
+							"items": {
+								"properties": {
+									"code": {
+										"type": [
+											"null",
+											"string"
+										]
+									},
+									"color": {
+										"type": [
+											"null",
+											"string"
+										]
+									},
+									"duration": {
+										"type": "integer"
+									},
+									"goalAddedUpdated": {
+										"type": "boolean"
+									},
+									"goalId": {
+										"type": [
+											"integer",
+											"null"
+										]
+									},
+									"max": {
+										"type": [
+											"integer",
+											"null"
+										]
+									},
+									"min": {
+										"type": [
+											"integer",
+											"null"
+										]
+									},
+									"name": {
+										"type": [
+											"null",
+											"string"
+										]
+									},
+									"overrideId": {
+										"type": [
+											"integer",
+											"null"
+										]
+									},
+									"overrideReason": {
+										"type": [
+											"null",
+											"string"
+										]
+									},
+									"weight": {
+										"type": [
+											"null",
+											"number",
+											"string"
+										]
+									}
+								},
+								"type": "object"
+							},
+							"type": "array"
+						},
+						"totalPercentage": {
+							"type": [
+								"null",
+								"number"
+							]
+						}
+					},
+					"type": "object"
+				},
+				"EntryView": {
+					"properties": {
+						"Description": {
+							"type": [
+								"null",
+								"string"
+							]
+						},
+						"EndTime": {
+							"type": "integer"
+						},
+						"Id": {
+							"type": "integer"
+						},
+						"OwnedEndTime": {
+							"type": "integer"
+						},
+						"OwnedEndZone": {
+							"type": "string"
+						},
+						"OwnedStartTime": {
+							"type": "integer"
+						},
+						"OwnedStartZone": {
+							"type": "string"
+						},
+						"StartTime": {
+							"type": "integer"
+						},
+						"Tags": {
+							"items": {
+								"properties": {
+									"Code": {
+										"type": "string"
+									},
+									"Color": {
+										"type": "string"
+									},
+									"Id": {
+										"type": "integer"
+									},
+									"Name": {
+										"type": "string"
+									}
+								},
+								"type": "object"
+							},
+							"type": "array"
+						},
+						"TimeBucketCode": {
+							"type": [
+								"null",
+								"string"
+							]
+						},
+						"TimeBucketColor": {
+							"type": [
+								"null",
+								"string"
+							]
+						},
+						"TimeBucketId": {
+							"type": [
+								"integer",
+								"null"
+							]
+						},
+						"TimeBucketName": {
+							"type": [
+								"null",
+								"string"
+							]
+						}
+					},
+					"type": "object"
+				},
+				"GoalRangeInput": {
+					"properties": {
+						"Maximum": {
+							"type": [
+								"integer",
+								"null"
+							]
+						},
+						"Minimum": {
+							"type": [
+								"integer",
+								"null"
+							]
+						},
+						"TimeType": {
+							"$ref": "#/components/schemas/GoalTimeType"
+						}
+					},
+					"required": [
+						"Maximum",
+						"Minimum",
+						"TimeType"
+					],
+					"type": "object"
+				},
+				"GoalStatus": {
+					"properties": {
+						"code": {
+							"type": "string"
+						},
+						"color": {
+							"type": "string"
+						},
+						"complete": {
+							"type": "boolean"
+						},
+						"duration": {
+							"type": "integer"
+						},
+						"formattedDuration": {
+							"type": "string"
+						},
+						"goalAddedUpdated": {
+							"type": "boolean"
+						},
+						"goalId": {
+							"type": "integer"
+						},
+						"max": {
+							"type": [
+								"integer",
+								"null"
+							]
+						},
+						"min": {
+							"type": [
+								"integer",
+								"null"
+							]
+						},
+						"name": {
+							"type": "string"
+						},
+						"overrideId": {
+							"type": [
+								"integer",
+								"null"
+							]
+						},
+						"overrideReason": {
+							"type": [
+								"null",
+								"string"
+							]
+						},
+						"status": {
+							"type": "string"
+						}
+					},
+					"type": "object"
+				},
+				"GoalTimeType": {
+					"enum": [
+						"all_days",
+						"friday",
+						"monday",
+						"saturday",
+						"sunday",
+						"thursday",
+						"tuesday",
+						"wednesday",
+						"weekdays",
+						"weekends"
+					],
+					"type": "string"
+				},
+				"Health": {
+					"properties": {
+						"Status": {
+							"enum": [
+								"ok",
+								"unavailable"
+							],
+							"type": "string"
+						}
+					},
+					"required": [
+						"Status"
+					],
+					"type": "object"
+				},
+				"IdBody": {
+					"properties": {
+						"id": {
+							"maximum": 2147483647,
+							"minimum": 1,
+							"type": "integer"
+						}
+					},
+					"required": [
+						"id"
+					],
+					"type": "object"
+				},
+				"NewApiKey": {
+					"properties": {
+						"Id": {
+							"type": "integer"
+						},
+						"Key": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"Id",
+						"Key"
+					],
+					"type": "object"
+				},
+				"Tag": {
+					"properties": {
+						"Code": {
+							"type": "string"
+						},
+						"Color": {
+							"type": "string"
+						},
+						"Id": {
+							"type": "integer"
+						},
+						"Name": {
+							"type": "string"
+						},
+						"UserId": {
+							"type": "integer"
+						}
+					},
+					"type": "object"
+				},
+				"TriggerAction": {
+					"properties": {
+						"bucketId": {
+							"type": "integer"
+						},
+						"bucketIds": {
+							"items": {
+								"type": "integer"
+							},
+							"type": "array"
+						},
+						"continueMinutes": {
+							"maximum": 240,
+							"minimum": 0,
+							"type": "integer"
+						},
+						"description": {
+							"type": "string"
+						},
+						"message": {
+							"type": "string"
+						},
+						"tagId": {
+							"type": "integer"
+						},
+						"tagIds": {
+							"items": {
+								"type": "integer"
+							},
+							"type": "array"
+						},
+						"type": {
+							"enum": [
+								"addTag",
+								"closeTab",
+								"notify",
+								"pause",
+								"redirect",
+								"restoreTimer",
+								"startTimer",
+								"stopTimer"
+							],
+							"type": "string"
+						},
+						"url": {
+							"type": "string"
+						},
+						"whenRunning": {
+							"enum": [
+								"keep",
+								"switch"
+							],
+							"type": "string"
+						}
+					},
+					"required": [
+						"type"
+					],
+					"type": "object"
+				},
+				"TriggerCondition": {
+					"properties": {
+						"bucketId": {
+							"type": "integer"
+						},
+						"bucketIds": {
+							"items": {
+								"type": "integer"
+							},
+							"type": "array"
+						},
+						"compare": {
+							"enum": [
+								"atLeast",
+								"under"
+							],
+							"type": "string"
+						},
+						"conditions": {
+							"items": {
+								"$ref": "#/components/schemas/TriggerCondition"
+							},
+							"type": "array"
+						},
+						"days": {
+							"items": {
+								"enum": [
+									"friday",
+									"monday",
+									"saturday",
+									"sunday",
+									"thursday",
+									"tuesday",
+									"wednesday"
+								],
+								"type": "string"
+							},
+							"type": "array"
+						},
+						"from": {
+							"type": "string"
+						},
+						"goalId": {
+							"type": [
+								"integer",
+								"null"
+							]
+						},
+						"match": {
+							"enum": [
+								"all",
+								"any",
+								"none"
+							],
+							"type": "string"
+						},
+						"minutes": {
+							"type": "integer"
+						},
+						"percent": {
+							"type": "integer"
+						},
+						"running": {
+							"type": "boolean"
+						},
+						"scope": {
+							"enum": [
+								"any",
+								"every",
+								"goal"
+							],
+							"type": "string"
+						},
+						"status": {
+							"enum": [
+								"complete",
+								"incomplete",
+								"over"
+							],
+							"type": "string"
+						},
+						"tagId": {
+							"type": "integer"
+						},
+						"to": {
+							"type": "string"
+						},
+						"type": {
+							"enum": [
+								"bucketTime",
+								"dayCompletion",
+								"goalProgress",
+								"goalStatus",
+								"group",
+								"timeOfDay",
+								"timerBucket",
+								"timerDuration",
+								"timerRunning",
+								"timerTag",
+								"weekday"
+							],
+							"type": "string"
+						}
+					},
+					"required": [
+						"type"
+					],
+					"type": "object"
+				},
+				"TriggerDefinition": {
+					"properties": {
+						"actions": {
+							"items": {
+								"$ref": "#/components/schemas/TriggerAction"
+							},
+							"maxItems": 10,
+							"minItems": 1,
+							"type": "array"
+						},
+						"conditions": {
+							"$ref": "#/components/schemas/TriggerCondition"
+						},
+						"cooldownMinutes": {
+							"maximum": 1440,
+							"minimum": 0,
+							"type": "integer"
+						},
+						"event": {
+							"enum": [
+								"close",
+								"focus",
+								"leave",
+								"open"
+							],
+							"type": "string"
+						},
+						"match": {
+							"properties": {
+								"exclude": {
+									"items": {
+										"$ref": "#/components/schemas/TriggerUrlPattern"
+									},
+									"maxItems": 50,
+									"type": "array"
+								},
+								"include": {
+									"items": {
+										"$ref": "#/components/schemas/TriggerUrlPattern"
+									},
+									"maxItems": 50,
+									"minItems": 1,
+									"type": "array"
+								}
+							},
+							"required": [
+								"include"
+							],
+							"type": "object"
+						},
+						"version": {
+							"enum": [
+								1
+							],
+							"type": "integer"
+						}
+					},
+					"required": [
+						"actions",
+						"event",
+						"match",
+						"version"
+					],
+					"type": "object"
+				},
+				"TriggerUrlPattern": {
+					"properties": {
+						"kind": {
+							"enum": [
+								"contains",
+								"domain",
+								"prefix",
+								"regex",
+								"wildcard"
+							],
+							"type": "string"
+						},
+						"value": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"kind",
+						"value"
+					],
+					"type": "object"
+				},
+				"WidgetDateBound": {
+					"oneOf": [
+						{
+							"properties": {
+								"kind": {
+									"enum": [
+										"preset"
+									],
+									"type": "string"
+								},
+								"preset": {
+									"enum": [
+										"end-of-month",
+										"end-of-week",
+										"end-of-year",
+										"start-of-month",
+										"start-of-week",
+										"start-of-year",
+										"today"
+									],
+									"type": "string"
+								}
+							},
+							"required": [
+								"kind",
+								"preset"
+							],
+							"type": "object"
+						},
+						{
+							"properties": {
+								"date": {
+									"format": "date",
+									"type": "string"
+								},
+								"kind": {
+									"enum": [
+										"fixed"
+									],
+									"type": "string"
+								}
+							},
+							"required": [
+								"date",
+								"kind"
+							],
+							"type": "object"
+						}
+					],
+					"type": "object"
+				},
+				"WidgetType": {
+					"enum": [
+						"bucket-totals",
+						"current-flow",
+						"day-goal-progress",
+						"goal-completion-today",
+						"goals-progress",
+						"hourly-heatmap",
+						"time-activity-today"
+					],
+					"type": "string"
+				}
+			},
+			"securitySchemes": {
+				"apiKey": {
+					"in": "header",
+					"name": "Authorization",
+					"type": "apiKey"
+				}
+			}
+		},
+		"paths": {
+			"/api/auth/apple": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"deviceName": {
+											"type": "string"
+										},
+										"fullName": {
+											"type": "string"
+										},
+										"identityToken": {
+											"type": "string"
+										},
+										"nonce": {
+											"type": "string"
+										},
+										"timezone": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"identityToken",
+										"nonce"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"oneOf": [
+													{
+														"$ref": "#/components/schemas/NewApiKey"
+													},
+													{
+														"type": "null"
+													}
+												],
+												"type": [
+													"null",
+													"object"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"Message",
+											"ResponseObject",
+											"Success"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					},
+					"security": []
+				}
+			},
+			"/api/auth/clienttoken": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"code": {
+											"type": "string"
+										},
+										"codeVerifier": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"code",
+										"codeVerifier"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"oneOf": [
+													{
+														"$ref": "#/components/schemas/NewApiKey"
+													},
+													{
+														"type": "null"
+													}
+												],
+												"type": [
+													"null",
+													"object"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"Message",
+											"ResponseObject",
+											"Success"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					},
+					"security": []
+				}
+			},
+			"/api/auth/providers": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Apple": {
+												"type": "boolean"
+											},
+											"Email": {
+												"type": "boolean"
+											},
+											"Google": {
+												"type": "boolean"
+											},
+											"Turnstile": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"Apple",
+											"Email",
+											"Google",
+											"Turnstile"
+										],
+										"type": "object"
+									}
+								}
+							}
+						}
+					},
+					"security": []
+				}
+			},
+			"/api/auth/signup": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Enabled": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"Enabled"
+										],
+										"type": "object"
+									}
+								}
+							}
+						}
+					},
+					"security": []
+				},
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"deviceName": {
+											"type": "string"
+										},
+										"email": {
+											"type": "string"
+										},
+										"password": {
+											"type": "string"
+										},
+										"retypePassword": {
+											"type": "string"
+										},
+										"timezone": {
+											"type": "string"
+										},
+										"turnstileToken": {
+											"type": "string"
+										},
+										"username": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"email",
+										"password",
+										"retypePassword",
+										"username"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"oneOf": [
+													{
+														"$ref": "#/components/schemas/NewApiKey"
+													},
+													{
+														"type": "null"
+													}
+												],
+												"type": [
+													"null",
+													"object"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"Message",
+											"ResponseObject",
+											"Success"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					},
+					"security": []
+				}
+			},
+			"/api/auth/token": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"deviceName": {
+											"type": "string"
+										},
+										"email": {
+											"type": "string"
+										},
+										"password": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"deviceName",
+										"email",
+										"password"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"oneOf": [
+													{
+														"$ref": "#/components/schemas/NewApiKey"
+													},
+													{
+														"type": "null"
+													}
+												],
+												"type": [
+													"null",
+													"object"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"Message",
+											"ResponseObject",
+											"Success"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					},
+					"security": []
+				}
+			},
+			"/api/billing/subscription": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"CancelsAt": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"Complimentary": {
+												"type": "boolean"
+											},
+											"ComplimentaryUntil": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"Entitled": {
+												"type": "boolean"
+											},
+											"PaidThrough": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"ResumesAt": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"Status": {
+												"oneOf": [
+													{
+														"enum": [
+															"active",
+															"canceled",
+															"past_due",
+															"paused",
+															"trialing"
+														],
+														"type": "string"
+													},
+													{
+														"type": "null"
+													}
+												],
+												"type": [
+													"null",
+													"string"
+												]
+											}
+										},
+										"required": [
+											"CancelsAt",
+											"Complimentary",
+											"ComplimentaryUntil",
+											"Entitled",
+											"PaidThrough",
+											"ResumesAt",
+											"Status"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/bucket/all": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"$ref": "#/components/schemas/Bucket"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/bucket/alldeleted": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"$ref": "#/components/schemas/Bucket"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/bucket/create": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"code": {
+											"type": "string"
+										},
+										"color": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"code",
+										"color",
+										"name"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/bucket/delete": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IdBody"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/bucket/deleteimpact/{id}": {
+				"get": {
+					"parameters": [
+						{
+							"in": "path",
+							"name": "id",
+							"required": true,
+							"schema": {
+								"maximum": 2147483647,
+								"minimum": 1,
+								"type": "integer"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"EntryCount": {
+												"type": "integer"
+											},
+											"HasRunningTimer": {
+												"type": "boolean"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"204": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/bucket/edit": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"code": {
+											"type": "string"
+										},
+										"color": {
+											"type": "string"
+										},
+										"id": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										},
+										"name": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"id"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/bucket/permanentdelete": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IdBody"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/bucket/restore": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IdBody"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/bucket/totals": {
+				"get": {
+					"parameters": [
+						{
+							"$ref": "#/components/parameters/EndDate"
+						},
+						{
+							"$ref": "#/components/parameters/StartDate"
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"properties": {
+												"Code": {
+													"type": [
+														"null",
+														"string"
+													]
+												},
+												"Color": {
+													"type": [
+														"null",
+														"string"
+													]
+												},
+												"Name": {
+													"type": [
+														"null",
+														"string"
+													]
+												},
+												"TimeBucketId": {
+													"type": "integer"
+												},
+												"TotalDuration": {
+													"type": "integer"
+												}
+											},
+											"type": "object"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/bucket/{id}": {
+				"get": {
+					"parameters": [
+						{
+							"in": "path",
+							"name": "id",
+							"required": true,
+							"schema": {
+								"maximum": 2147483647,
+								"minimum": 1,
+								"type": "integer"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/Bucket"
+									}
+								}
+							}
+						},
+						"204": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/composite/day": {
+				"get": {
+					"parameters": [
+						{
+							"in": "query",
+							"name": "date",
+							"required": true,
+							"schema": {
+								"format": "date",
+								"type": "string"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"dayPercentage": {
+												"type": "number"
+											},
+											"entries": {
+												"items": {
+													"properties": {
+														"description": {
+															"type": [
+																"null",
+																"string"
+															]
+														},
+														"end_time": {
+															"type": "integer"
+														},
+														"formatted_duration": {
+															"type": [
+																"null",
+																"string"
+															]
+														},
+														"id": {
+															"type": "integer"
+														},
+														"owned_end_time": {
+															"type": "integer"
+														},
+														"owned_start_time": {
+															"type": "integer"
+														},
+														"start_time": {
+															"type": "integer"
+														},
+														"tag_ids": {
+															"items": {
+																"type": "integer"
+															},
+															"type": "array"
+														},
+														"time_bucket_code": {
+															"type": [
+																"null",
+																"string"
+															]
+														},
+														"time_bucket_color": {
+															"type": [
+																"null",
+																"string"
+															]
+														},
+														"time_bucket_id": {
+															"type": [
+																"integer",
+																"null"
+															]
+														},
+														"time_bucket_name": {
+															"type": [
+																"null",
+																"string"
+															]
+														}
+													},
+													"type": "object"
+												},
+												"type": "array"
+											},
+											"goalStatuses": {
+												"items": {
+													"$ref": "#/components/schemas/GoalStatus"
+												},
+												"type": "array"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"204": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/composite/goalcompletionseries": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"properties": {
+												"Completion": {
+													"type": "number"
+												},
+												"Time": {
+													"type": "string"
+												}
+											},
+											"type": "object"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/composite/goals": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"$ref": "#/components/schemas/GoalStatus"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/composite/percentage": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"percentage": {
+												"type": "number"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/dashboard/widgets": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"properties": {
+												"Config": {
+													"type": [
+														"null",
+														"object"
+													]
+												},
+												"Id": {
+													"type": "integer"
+												},
+												"Position": {
+													"type": "integer"
+												},
+												"WidgetType": {
+													"$ref": "#/components/schemas/WidgetType"
+												}
+											},
+											"type": "object"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				},
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"widgets": {
+											"items": {
+												"oneOf": [
+													{
+														"properties": {
+															"config": {
+																"oneOf": [
+																	{
+																		"type": "null"
+																	},
+																	{
+																		"properties": {
+																			"monthsAgo": {
+																				"maximum": 1200,
+																				"minimum": 0,
+																				"type": "integer"
+																			}
+																		},
+																		"required": [
+																			"monthsAgo"
+																		],
+																		"type": "object"
+																	}
+																],
+																"type": [
+																	"null",
+																	"object"
+																]
+															},
+															"widgetType": {
+																"enum": [
+																	"bucket-totals"
+																],
+																"type": "string"
+															}
+														},
+														"required": [
+															"widgetType"
+														],
+														"type": "object"
+													},
+													{
+														"properties": {
+															"config": {
+																"oneOf": [
+																	{
+																		"type": "null"
+																	},
+																	{
+																		"properties": {
+																			"dateRange": {
+																				"oneOf": [
+																					{
+																						"type": "null"
+																					},
+																					{
+																						"properties": {
+																							"end": {
+																								"$ref": "#/components/schemas/WidgetDateBound"
+																							},
+																							"start": {
+																								"$ref": "#/components/schemas/WidgetDateBound"
+																							}
+																						},
+																						"required": [
+																							"end",
+																							"start"
+																						],
+																						"type": "object"
+																					}
+																				],
+																				"type": [
+																					"null",
+																					"object"
+																				]
+																			}
+																		},
+																		"type": "object"
+																	}
+																],
+																"type": [
+																	"null",
+																	"object"
+																]
+															},
+															"widgetType": {
+																"enum": [
+																	"hourly-heatmap"
+																],
+																"type": "string"
+															}
+														},
+														"required": [
+															"widgetType"
+														],
+														"type": "object"
+													},
+													{
+														"properties": {
+															"config": {
+																"oneOf": [
+																	{
+																		"type": "null"
+																	},
+																	{
+																		"properties": {
+																			"xAxisSpan": {
+																				"enum": [
+																					"day-so-far",
+																					"full-day"
+																				],
+																				"type": "string"
+																			}
+																		},
+																		"required": [
+																			"xAxisSpan"
+																		],
+																		"type": "object"
+																	}
+																],
+																"type": [
+																	"null",
+																	"object"
+																]
+															},
+															"widgetType": {
+																"enum": [
+																	"goal-completion-today"
+																],
+																"type": "string"
+															}
+														},
+														"required": [
+															"widgetType"
+														],
+														"type": "object"
+													},
+													{
+														"properties": {
+															"config": {
+																"type": [
+																	"null",
+																	"object"
+																]
+															},
+															"widgetType": {
+																"enum": [
+																	"current-flow",
+																	"day-goal-progress",
+																	"goals-progress",
+																	"time-activity-today"
+																],
+																"type": "string"
+															}
+														},
+														"required": [
+															"widgetType"
+														],
+														"type": "object"
+													}
+												],
+												"type": "object"
+											},
+											"type": "array"
+										}
+									},
+									"required": [
+										"widgets"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/email/completeVerification": {
+				"get": {
+					"parameters": [
+						{
+							"in": "query",
+							"name": "token",
+							"required": true,
+							"schema": {
+								"type": "string"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						}
+					},
+					"security": []
+				}
+			},
+			"/api/email/startVerification": {
+				"post": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"Message",
+											"ResponseObject",
+											"Success"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/entry/create": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"description": {
+											"type": "string"
+										},
+										"endTime": {
+											"type": "integer"
+										},
+										"newTags": {
+											"items": {
+												"maximum": 2147483647,
+												"minimum": 1,
+												"type": "integer"
+											},
+											"type": "array"
+										},
+										"quickEntry": {
+											"type": "boolean"
+										},
+										"startTime": {
+											"type": "integer"
+										},
+										"timeBucketId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										}
+									},
+									"required": [
+										"endTime",
+										"startTime",
+										"timeBucketId"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/entry/delete": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IdBody"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"204": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/entry/edit": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"description": {
+											"type": "string"
+										},
+										"endTime": {
+											"type": "integer"
+										},
+										"expectedDescription": {
+											"type": "string"
+										},
+										"expectedEndTime": {
+											"type": "integer"
+										},
+										"expectedStartTime": {
+											"type": "integer"
+										},
+										"expectedTags": {
+											"items": {
+												"type": "integer"
+											},
+											"type": "array"
+										},
+										"expectedTimeBucketId": {
+											"type": "integer"
+										},
+										"id": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										},
+										"newTags": {
+											"items": {
+												"maximum": 2147483647,
+												"minimum": 1,
+												"type": "integer"
+											},
+											"type": "array"
+										},
+										"startTime": {
+											"type": "integer"
+										},
+										"timeBucketId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										}
+									},
+									"required": [
+										"id"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/entry/heatmap": {
+				"get": {
+					"parameters": [
+						{
+							"$ref": "#/components/parameters/EndDate"
+						},
+						{
+							"$ref": "#/components/parameters/StartDate"
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Buckets": {
+												"items": {
+													"properties": {
+														"Color": {
+															"type": "string"
+														},
+														"Id": {
+															"type": "integer"
+														},
+														"Name": {
+															"type": "string"
+														}
+													},
+													"type": "object"
+												},
+												"type": "array"
+											},
+											"Combined": {
+												"items": {
+													"type": [
+														"integer",
+														"null"
+													]
+												},
+												"type": "array"
+											},
+											"Weekly": {
+												"items": {
+													"items": {
+														"type": [
+															"integer",
+															"null"
+														]
+													},
+													"type": "array"
+												},
+												"type": "array"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/entry/split": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"firstDescription": {
+											"type": "string"
+										},
+										"firstTimeBucketId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										},
+										"id": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										},
+										"secondDescription": {
+											"type": "string"
+										},
+										"secondTimeBucketId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										},
+										"splitTimestamp": {
+											"type": "integer"
+										}
+									},
+									"required": [
+										"id",
+										"splitTimestamp"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/entry/summary": {
+				"get": {
+					"parameters": [
+						{
+							"in": "query",
+							"name": "date",
+							"schema": {
+								"format": "date",
+								"type": "string"
+							}
+						},
+						{
+							"in": "query",
+							"name": "endTime",
+							"schema": {
+								"type": "integer"
+							}
+						},
+						{
+							"in": "query",
+							"name": "minimumDuration",
+							"schema": {
+								"type": "integer"
+							}
+						},
+						{
+							"in": "query",
+							"name": "overlapping",
+							"schema": {
+								"type": "boolean"
+							}
+						},
+						{
+							"in": "query",
+							"name": "startTime",
+							"schema": {
+								"type": "integer"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"$ref": "#/components/schemas/EntryView"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/entry/today": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"$ref": "#/components/schemas/EntryView"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/entry/{id}": {
+				"get": {
+					"parameters": [
+						{
+							"in": "path",
+							"name": "id",
+							"required": true,
+							"schema": {
+								"maximum": 2147483647,
+								"minimum": 1,
+								"type": "integer"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Description": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"EndTime": {
+												"type": "integer"
+											},
+											"Id": {
+												"type": "integer"
+											},
+											"StartTime": {
+												"type": "integer"
+											},
+											"TagIds": {
+												"items": {
+													"type": "integer"
+												},
+												"type": "array"
+											},
+											"TimeBucketId": {
+												"type": [
+													"integer",
+													"null"
+												]
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"204": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/export/csv": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/zip": {
+									"schema": {
+										"format": "binary",
+										"type": "string"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"429": {
+							"$ref": "#/components/responses/ExportRateLimited"
+						},
+						"503": {
+							"$ref": "#/components/responses/ExportBusy"
+						}
+					}
+				}
+			},
+			"/api/export/json": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/DataExport"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"429": {
+							"$ref": "#/components/responses/ExportRateLimited"
+						},
+						"503": {
+							"$ref": "#/components/responses/ExportBusy"
+						}
+					}
+				}
+			},
+			"/api/flow/add-tag": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"code": {
+											"type": "string"
+										},
+										"tagId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										}
+									},
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/flow/clear-tags": {
+				"post": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/flow/current": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Code": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"Description": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"Duration": {
+												"type": [
+													"null",
+													"number"
+												]
+											},
+											"Id": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"IsRunning": {
+												"type": "boolean"
+											},
+											"ServerTime": {
+												"type": "integer"
+											},
+											"StartTime": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"Tags": {
+												"items": {
+													"type": "integer"
+												},
+												"type": "array"
+											},
+											"TextVersion": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"TimeBucketCode": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"TimeBucketColor": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"TimeBucketId": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"TimeBucketName": {
+												"type": [
+													"null",
+													"string"
+												]
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/flow/new": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"code": {
+											"type": "string"
+										},
+										"description": {
+											"type": "string"
+										},
+										"expectedStartTime": {
+											"type": [
+												"integer",
+												"null"
+											]
+										},
+										"newTags": {
+											"items": {
+												"maximum": 2147483647,
+												"minimum": 1,
+												"type": "integer"
+											},
+											"type": "array"
+										},
+										"startTime": {
+											"type": "integer"
+										},
+										"timeBucketId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										}
+									},
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/flow/replace": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"code": {
+											"type": "string"
+										},
+										"description": {
+											"type": "string"
+										},
+										"expectedFlowId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										},
+										"newTags": {
+											"items": {
+												"maximum": 2147483647,
+												"minimum": 1,
+												"type": "integer"
+											},
+											"type": "array"
+										},
+										"startTime": {
+											"type": "integer"
+										},
+										"timeBucketId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										}
+									},
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/flow/split": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"code": {
+											"type": "string"
+										},
+										"description": {
+											"type": "string"
+										},
+										"expectedStartTime": {
+											"type": "integer"
+										},
+										"newTags": {
+											"items": {
+												"maximum": 2147483647,
+												"minimum": 1,
+												"type": "integer"
+											},
+											"type": [
+												"array",
+												"null"
+											]
+										},
+										"splitTimeAgo": {
+											"minimum": 0,
+											"type": "integer"
+										},
+										"splitTimestamp": {
+											"type": "integer"
+										},
+										"timeBucketId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										}
+									},
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/flow/stop": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"endTime": {
+											"type": "integer"
+										},
+										"expectedStartTime": {
+											"type": "integer"
+										}
+									},
+									"type": "object"
+								}
+							}
+						},
+						"required": false
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/goal/all": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"properties": {
+												"Code": {
+													"type": "string"
+												},
+												"Color": {
+													"type": "string"
+												},
+												"Favorite": {
+													"type": "boolean"
+												},
+												"Hash": {
+													"type": [
+														"null",
+														"string"
+													]
+												},
+												"Id": {
+													"type": "integer"
+												},
+												"Name": {
+													"type": "string"
+												},
+												"UserId": {
+													"type": "integer"
+												},
+												"Weight": {
+													"type": "string"
+												}
+											},
+											"type": "object"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/goal/create": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"buckets": {
+											"items": {
+												"type": "integer"
+											},
+											"type": "array"
+										},
+										"code": {
+											"type": "string"
+										},
+										"color": {
+											"type": "string"
+										},
+										"favorite": {
+											"type": "boolean"
+										},
+										"goalRanges": {
+											"items": {
+												"$ref": "#/components/schemas/GoalRangeInput"
+											},
+											"type": "array"
+										},
+										"name": {
+											"type": "string"
+										},
+										"weight": {
+											"type": "number"
+										}
+									},
+									"required": [
+										"buckets",
+										"code",
+										"color",
+										"favorite",
+										"goalRanges",
+										"name",
+										"weight"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/goal/delete": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IdBody"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/goal/edit": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"buckets": {
+											"items": {
+												"type": "integer"
+											},
+											"type": "array"
+										},
+										"code": {
+											"type": "string"
+										},
+										"color": {
+											"type": "string"
+										},
+										"favorite": {
+											"type": "boolean"
+										},
+										"goalRanges": {
+											"items": {
+												"$ref": "#/components/schemas/GoalRangeInput"
+											},
+											"type": "array"
+										},
+										"id": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										},
+										"name": {
+											"type": "string"
+										},
+										"weight": {
+											"type": "number"
+										}
+									},
+									"required": [
+										"buckets",
+										"code",
+										"color",
+										"favorite",
+										"goalRanges",
+										"id",
+										"name",
+										"weight"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/goal/progress": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"properties": {
+												"Code": {
+													"type": "string"
+												},
+												"Color": {
+													"type": "string"
+												},
+												"Duration": {
+													"type": "integer"
+												},
+												"FormattedDuration": {
+													"type": "string"
+												},
+												"GoalAddedUpdated": {
+													"type": "boolean"
+												},
+												"GoalId": {
+													"type": "integer"
+												},
+												"Max": {
+													"type": [
+														"integer",
+														"null"
+													]
+												},
+												"Min": {
+													"type": [
+														"integer",
+														"null"
+													]
+												},
+												"Name": {
+													"type": "string"
+												},
+												"OverrideId": {
+													"type": [
+														"integer",
+														"null"
+													]
+												},
+												"OverrideReason": {
+													"type": [
+														"null",
+														"string"
+													]
+												},
+												"Status": {
+													"type": "string"
+												}
+											},
+											"type": "object"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/goal/ranges/{id}": {
+				"get": {
+					"parameters": [
+						{
+							"in": "path",
+							"name": "id",
+							"required": true,
+							"schema": {
+								"maximum": 2147483647,
+								"minimum": 1,
+								"type": "integer"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"properties": {
+												"Id": {
+													"type": "integer"
+												},
+												"Maximum": {
+													"type": [
+														"integer",
+														"null"
+													]
+												},
+												"Minimum": {
+													"type": [
+														"integer",
+														"null"
+													]
+												},
+												"TimeGoalId": {
+													"type": "integer"
+												},
+												"TimeType": {
+													"$ref": "#/components/schemas/GoalTimeType"
+												}
+											},
+											"type": "object"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/goal/{id}": {
+				"get": {
+					"parameters": [
+						{
+							"in": "path",
+							"name": "id",
+							"required": true,
+							"schema": {
+								"maximum": 2147483647,
+								"minimum": 1,
+								"type": "integer"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Buckets": {
+												"items": {
+													"type": "integer"
+												},
+												"type": "array"
+											},
+											"Code": {
+												"type": "string"
+											},
+											"Color": {
+												"type": "string"
+											},
+											"Favorite": {
+												"type": "boolean"
+											},
+											"Id": {
+												"type": "integer"
+											},
+											"Name": {
+												"type": "string"
+											},
+											"UserId": {
+												"type": "integer"
+											},
+											"Weight": {
+												"type": "number"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"204": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/goaloverride/create": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"date": {
+											"format": "date",
+											"type": "string"
+										},
+										"maximum": {
+											"maximum": 604800,
+											"minimum": 0,
+											"type": [
+												"integer",
+												"null"
+											]
+										},
+										"minimum": {
+											"maximum": 604800,
+											"minimum": 0,
+											"type": [
+												"integer",
+												"null"
+											]
+										},
+										"reason": {
+											"type": "string"
+										},
+										"timeGoalId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										}
+									},
+									"required": [
+										"date",
+										"maximum",
+										"minimum",
+										"reason",
+										"timeGoalId"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/goaloverride/delete": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IdBody"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/goaloverride/edit": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"date": {
+											"format": "date",
+											"type": "string"
+										},
+										"id": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										},
+										"maximum": {
+											"minimum": 0,
+											"type": [
+												"integer",
+												"null"
+											]
+										},
+										"minimum": {
+											"minimum": 0,
+											"type": [
+												"integer",
+												"null"
+											]
+										},
+										"reason": {
+											"type": "string"
+										},
+										"timeGoalId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										}
+									},
+									"required": [
+										"date",
+										"id",
+										"maximum",
+										"minimum",
+										"reason",
+										"timeGoalId"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/goaloverride/goals": {
+				"get": {
+					"parameters": [
+						{
+							"in": "query",
+							"name": "date",
+							"required": true,
+							"schema": {
+								"format": "date",
+								"type": "string"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"properties": {
+												"Code": {
+													"type": "string"
+												},
+												"Color": {
+													"type": "string"
+												},
+												"Favorite": {
+													"type": "boolean"
+												},
+												"Hash": {
+													"type": [
+														"null",
+														"string"
+													]
+												},
+												"Id": {
+													"type": "integer"
+												},
+												"Name": {
+													"type": "string"
+												},
+												"UserId": {
+													"type": "integer"
+												},
+												"Weight": {
+													"type": "string"
+												}
+											},
+											"type": "object"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/goaloverride/{id}": {
+				"get": {
+					"parameters": [
+						{
+							"in": "path",
+							"name": "id",
+							"required": true,
+							"schema": {
+								"maximum": 2147483647,
+								"minimum": 1,
+								"type": "integer"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Date": {
+												"type": "string"
+											},
+											"Id": {
+												"type": "integer"
+											},
+											"Maximum": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"Minimum": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"Reason": {
+												"type": "string"
+											},
+											"TimeGoalId": {
+												"type": "integer"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"204": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/health": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/Health"
+									}
+								}
+							}
+						},
+						"503": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/Health"
+									}
+								}
+							}
+						}
+					},
+					"security": []
+				}
+			},
+			"/api/query/custom": {
+				"get": {
+					"parameters": [
+						{
+							"explode": true,
+							"in": "query",
+							"name": "bucketIds",
+							"schema": {
+								"items": {
+									"maximum": 2147483647,
+									"minimum": 1,
+									"type": "integer"
+								},
+								"type": "array"
+							},
+							"style": "form"
+						},
+						{
+							"explode": true,
+							"in": "query",
+							"name": "tagIds",
+							"schema": {
+								"items": {
+									"maximum": 2147483647,
+									"minimum": 1,
+									"type": "integer"
+								},
+								"type": "array"
+							},
+							"style": "form"
+						},
+						{
+							"in": "query",
+							"name": "description",
+							"schema": {
+								"type": "string"
+							}
+						},
+						{
+							"in": "query",
+							"name": "end",
+							"required": true,
+							"schema": {
+								"maximum": 9007199254740991,
+								"minimum": 0,
+								"type": "number"
+							}
+						},
+						{
+							"in": "query",
+							"name": "matchRule",
+							"schema": {
+								"enum": [
+									"bucket_and_all_tags",
+									"bucket_and_any_tags",
+									"bucket_or_all_tags",
+									"bucket_or_any_tags"
+								],
+								"type": "string"
+							}
+						},
+						{
+							"in": "query",
+							"name": "maxDuration",
+							"schema": {
+								"maximum": 9007199254740991,
+								"minimum": 0,
+								"type": "integer"
+							}
+						},
+						{
+							"in": "query",
+							"name": "minDuration",
+							"schema": {
+								"maximum": 9007199254740991,
+								"minimum": 0,
+								"type": "integer"
+							}
+						},
+						{
+							"in": "query",
+							"name": "start",
+							"required": true,
+							"schema": {
+								"maximum": 9007199254740991,
+								"minimum": 0,
+								"type": "number"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"EntryCount": {
+												"type": "integer"
+											},
+											"FormattedDuration": {
+												"type": "string"
+											},
+											"Query": {
+												"items": {
+													"$ref": "#/components/schemas/EntryView"
+												},
+												"type": "array"
+											},
+											"TotalDuration": {
+												"type": "integer"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"400": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/query/default-range": {
+				"get": {
+					"parameters": [
+						{
+							"in": "query",
+							"name": "month",
+							"schema": {
+								"type": "string"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"EndTime": {
+												"minimum": 0,
+												"type": "integer"
+											},
+											"StartTime": {
+												"minimum": 0,
+												"type": "integer"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"400": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/record/days": {
+				"get": {
+					"parameters": [
+						{
+							"$ref": "#/components/parameters/EndDate"
+						},
+						{
+							"$ref": "#/components/parameters/StartDate"
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"$ref": "#/components/schemas/DayRecord"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/record/{day}": {
+				"get": {
+					"parameters": [
+						{
+							"in": "path",
+							"name": "day",
+							"required": true,
+							"schema": {
+								"format": "date",
+								"type": "string"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/DayRecord"
+									}
+								}
+							}
+						},
+						"204": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/tag/all": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"$ref": "#/components/schemas/Tag"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/tag/create": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"code": {
+											"type": "string"
+										},
+										"color": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"code",
+										"color",
+										"name"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/tag/delete": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IdBody"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/tag/edit": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"code": {
+											"type": "string"
+										},
+										"color": {
+											"type": "string"
+										},
+										"id": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										},
+										"name": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"id"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/tag/{id}": {
+				"get": {
+					"parameters": [
+						{
+							"in": "path",
+							"name": "id",
+							"required": true,
+							"schema": {
+								"maximum": 2147483647,
+								"minimum": 1,
+								"type": "integer"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/Tag"
+									}
+								}
+							}
+						},
+						"204": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/trigger/all": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"$ref": "#/components/schemas/BrowserTrigger"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/trigger/create": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"definition": {
+											"$ref": "#/components/schemas/TriggerDefinition"
+										},
+										"enabled": {
+											"type": "boolean"
+										},
+										"id": {
+											"format": "uuid",
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"definition",
+										"name"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"$ref": "#/components/schemas/BrowserTriggerSave"
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/trigger/delete": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"id": {
+											"format": "uuid",
+											"type": "string"
+										}
+									},
+									"required": [
+										"id"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/trigger/edit": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"definition": {
+											"$ref": "#/components/schemas/TriggerDefinition"
+										},
+										"enabled": {
+											"type": "boolean"
+										},
+										"expectedUpdatedAt": {
+											"type": "integer"
+										},
+										"id": {
+											"format": "uuid",
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"id"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"$ref": "#/components/schemas/BrowserTriggerSave"
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/trigger/reorder": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"ids": {
+											"items": {
+												"format": "uuid",
+												"type": "string"
+											},
+											"type": "array"
+										}
+									},
+									"required": [
+										"ids"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/user/apikeys": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"properties": {
+												"CreatedAt": {
+													"type": "integer"
+												},
+												"Id": {
+													"type": "integer"
+												},
+												"Name": {
+													"type": "string"
+												},
+												"Permission": {
+													"enum": [
+														"edit",
+														"read_only"
+													],
+													"type": "string"
+												}
+											},
+											"required": [
+												"CreatedAt",
+												"Id",
+												"Name",
+												"Permission"
+											],
+											"type": "object"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/user/day-bounds": {
+				"get": {
+					"parameters": [
+						{
+							"in": "query",
+							"name": "date",
+							"required": true,
+							"schema": {
+								"format": "date",
+								"type": "string"
+							}
+						}
+					],
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"DayStart": {
+												"type": "integer"
+											},
+											"Morning": {
+												"type": "integer"
+											},
+											"NextDayStart": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"DayStart",
+											"Morning",
+											"NextDayStart"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"400": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/user/deleteApiKey": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IdBody"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/user/settings": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"DayCompletionStyle": {
+												"enum": [
+													"bar",
+													"blocks",
+													"colored_text",
+													"corner_dot",
+													"dot",
+													"left_rail",
+													"ticks",
+													"tint",
+													"tint_border",
+													"top_stripe",
+													"underline"
+												],
+												"type": "string"
+											},
+											"Email": {
+												"type": "string"
+											},
+											"EmailVerified": {
+												"type": "boolean"
+											},
+											"EntryFillType": {
+												"enum": [
+													"end_time",
+													"split_time",
+													"start_time"
+												],
+												"type": "string"
+											},
+											"ForgottenTimerHours": {
+												"type": "number"
+											},
+											"GoalPercentageCalculationType": {
+												"enum": [
+													"weight_per_goal",
+													"weight_per_minute"
+												],
+												"type": "string"
+											},
+											"PendingEmail": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"PendingEmailExpiresAt": {
+												"type": [
+													"integer",
+													"null"
+												]
+											},
+											"TimezoneId": {
+												"type": "integer"
+											},
+											"Username": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"DayCompletionStyle",
+											"Email",
+											"EmailVerified",
+											"EntryFillType",
+											"ForgottenTimerHours",
+											"GoalPercentageCalculationType",
+											"PendingEmail",
+											"PendingEmailExpiresAt",
+											"TimezoneId",
+											"Username"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/user/timezone": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"TimezoneId": {
+												"type": "integer"
+											},
+											"TimezoneName": {
+												"type": [
+													"null",
+													"string"
+												]
+											}
+										},
+										"required": [
+											"TimezoneId",
+											"TimezoneName"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"204": {},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				},
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"timezoneName": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"timezoneName"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/utilities/timezones": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"properties": {
+												"Id": {
+													"type": "integer"
+												},
+												"Name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"Id",
+												"Name"
+											],
+											"type": "object"
+										},
+										"type": "array"
+									}
+								}
+							}
+						}
+					},
+					"security": []
+				}
+			},
+			"/api/version": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"ApiVersion": {
+												"type": "integer"
+											},
+											"MinimumClientApiVersion": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"ApiVersion",
+											"MinimumClientApiVersion"
+										],
+										"type": "object"
+									}
+								}
+							}
+						}
+					},
+					"security": []
+				}
+			},
+			"/api/watch/percentages": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"items": {
+											"properties": {
+												"date": {
+													"type": "string"
+												},
+												"day": {
+													"type": "string"
+												},
+												"percentage": {
+													"type": "string"
+												}
+											},
+											"type": "object"
+										},
+										"type": "array"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			}
+		}
+	}
+}
