@@ -26,16 +26,19 @@ describe("the local CI jobs", () => {
 
 	const web = ["CI / Lint, typecheck & test", "CI / Browser extension", "CI / Integration tests (PostgreSQL)", "CI / Browser tests (Playwright)"];
 	const ios = "iOS CI / Lint, build & test";
+	const android = "Android CI / Lint, build & test";
 
 	it.each([
 		{ files: ["app/pages/index.vue"], expected: web },
 		{ files: ["ios/TimeHex/App.swift"], expected: [ios] },
 		{ files: ["ios/TimeHex/App.swift", "README.md"], expected: [...web, ios] },
-		{ files: ["shared/utils/timezoneAliases.json"], expected: [...web, ios] },
+		{ files: ["android/app/build.gradle.kts"], expected: [android] },
+		{ files: ["android/app/build.gradle.kts", "ios/TimeHex/App.swift"], expected: [ios, android] },
+		{ files: ["shared/utils/timezoneAliases.json"], expected: [...web, ios, android] },
 		// The iOS and Mac apps carry the Safari build of the extension.
 		{ files: ["extension/lib/runner.ts"], expected: [...web, ios] },
 		{ files: ["shared/triggers/definition.ts"], expected: [...web, ios] },
-		{ files: [], expected: [...web, ios] },
+		{ files: [], expected: [...web, ios, android] },
 	])("for a change to $files", ({ files, expected }) => {
 		expect(jobsFor(files).map((job) => job.name)).toEqual(expected);
 	});

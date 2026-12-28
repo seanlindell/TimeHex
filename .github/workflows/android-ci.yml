@@ -4,6 +4,7 @@ name: Android CI
 # catalog also triggers this workflow because a copy ships in the Android app's
 # assets.
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -25,9 +26,13 @@ concurrency:
 permissions:
   contents: read
 
+# Off while CI runs on our own machine (`pnpm ci:local`, see "Running CI" in
+# CLAUDE.md). Setting the repository variable RUN_GITHUB_CI to true turns the
+# jobs back on for pushes and pull requests; a manual run always works.
 jobs:
   build-test:
     name: Lint, build & test
+    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     defaults:
       run:

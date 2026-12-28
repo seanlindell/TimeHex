@@ -290,6 +290,9 @@ longer with the iOS job, so run it in the background. While it is in use,
   which the pull request lists with its checks. The commit must be pushed
   first. A pull request without those statuses on its latest commit, or with
   one still pending or in error, has not been tested.
+- The Android job needs JDK 17 in `JAVA_HOME` and the Android SDK in
+  `ANDROID_HOME`, with the platform and build tools `android-ci.yml` installs
+  (`android/README.md`). Both pass through from the shell that starts the run.
 - One run at a time per machine; a second one waits for the first. Don't work
   around the lock: suites that compete for the machine fail on timeouts.
 - Logs, and Playwright's traces when a test fails or is flaky, are under
