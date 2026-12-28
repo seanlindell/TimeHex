@@ -180,10 +180,14 @@ class TrackingStore(
 
     /** Rewrites the running flow in place, guarded by the flow the sheet was opened for. */
     suspend fun adjustFlow(bucketId: Int, description: String, tagIds: List<Int>, observed: CurrentFlow? = null) {
-        val expectedFlowId = (observed ?: flow).id
+        val opened = observed ?: flow
+        val expectedFlowId = opened.id
+        // Tags only when the selection changed, as the web does: resending the set the
+        // sheet opened with would remove a tag added on another device meanwhile.
+        val newTags = tagIds.takeUnless { it.toSet() == opened.tags.toSet() }
         val updated = run("Couldn't update the timer.") {
-            // flow/replace replaces the whole tag set: an empty list clears it.
-            client.replaceFlow(bucketId, description, tagIds, expectedFlowId = expectedFlowId).outcome
+            // flow/replace replaces the whole tag set when given one: an empty list clears it.
+            client.replaceFlow(bucketId, description, newTags, expectedFlowId = expectedFlowId).outcome
         }
         if (updated) recordRecent(bucketId)
     }

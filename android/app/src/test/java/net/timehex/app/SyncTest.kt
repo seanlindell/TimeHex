@@ -179,3 +179,48 @@ class TrackingSyncTest {
         assertFalse(store.isRejected)
     }
 }
+
+class TrackingStoreAdjustTest {
+    private val prefs = FakeSharedPreferences()
+    private val online = object : ConnectivityReporting {
+        override val isOnline = true
+    }
+    private val reading = TimeHexJson.decodeFromString<CurrentFlow>(
+        """{"Id":7,"StartTime":1798300000,"IsRunning":true,"TimeBucketId":3,"TimeBucketName":"Reading","Tags":[1]}""",
+    )
+
+    private fun routes() = FakeTransport().apply {
+        respond("flow/replace", """{"Success":true,"Message":"","ResponseObject":null}""")
+        respond("flow/current", """{"Id":7,"StartTime":1798300000,"IsRunning":true,"TimeBucketName":"Reading","Tags":[1,2]}""")
+        respond("entry/today", "[]")
+        respond("bucket/all", "[]")
+        respond("tag/all", "[]")
+    }
+
+    private fun store(routes: FakeTransport) = TrackingStore(
+        ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), routes, RetryPolicy.None, tokenProvider = { "token" }),
+        online,
+        BucketRecents(prefs),
+        null,
+    )
+
+    @Test
+    fun anAdjustThatLeavesTheTagsAloneDoesntSendThem() = runTest {
+        val routes = routes()
+        // Tag 2 was added on the web while the sheet was open; only the description changed here.
+        store(routes).adjustFlow(3, "Chapter 4", listOf(1), observed = reading)
+
+        val body = routes.requests("flow/replace").single().bodyText.orEmpty()
+        assertFalse(body, body.contains("newTags"))
+        assertTrue(body, body.contains("\"expectedFlowId\":7"))
+    }
+
+    @Test
+    fun anAdjustThatChangesTheTagsSendsTheWholeSet() = runTest {
+        val routes = routes()
+        store(routes).adjustFlow(3, "Chapter 4", emptyList(), observed = reading)
+
+        val body = routes.requests("flow/replace").single().bodyText.orEmpty()
+        assertTrue(body, body.contains("\"newTags\":[]"))
+    }
+}

@@ -128,7 +128,8 @@ suspend fun ApiClient.startFlow(
 suspend fun ApiClient.replaceFlow(
     bucketId: Int,
     description: String?,
-    tagIds: List<Int>,
+    // Null leaves the flow's tags as they are; a list replaces them, an empty one clears them.
+    tagIds: List<Int>?,
     startTime: Instant? = null,
     expectedFlowId: Int? = null,
 ) = postAction("flow/replace", flowBody(bucketId, description, tagIds, startTime, expectedFlowId))
@@ -136,14 +137,14 @@ suspend fun ApiClient.replaceFlow(
 private fun flowBody(
     bucketId: Int,
     description: String?,
-    tagIds: List<Int>,
+    tagIds: List<Int>?,
     startTime: Instant?,
     expectedFlowId: Int?,
 ): JsonObject = buildJsonObject {
     put("timeBucketId", bucketId)
     description?.let { put("description", it) }
     startTime?.let { put("startTime", Epoch.seconds(it)) }
-    put("newTags", ints(tagIds))
+    tagIds?.let { put("newTags", ints(it)) }
     expectedFlowId?.let { put("expectedFlowId", it) }
 }
 
