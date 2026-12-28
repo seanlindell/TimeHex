@@ -1,6 +1,7 @@
 package net.timehex.app.work
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -39,6 +40,7 @@ class FlowRefreshScheduler(context: Context) {
     private val prefs = context.getSharedPreferences("timehex.work", Context.MODE_PRIVATE)
 
     private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+    private val pacing = RequestedRefreshPacing(prefs)
 
     /** Replaces the periodic poll only when its cadence changes, so a steady state isn't rescheduled. */
     fun schedule(isRunning: Boolean) {
@@ -66,15 +68,52 @@ class FlowRefreshScheduler(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.REPLACE, request)
     }
 
+    /** A read another app asked for (AutomationRefreshReceiver), paced because any app can ask. */
+    fun refreshOnRequest() {
+        val delay = pacing.delayFor(System.currentTimeMillis())
+        if (delay == 0L) return refreshSoon()
+        val request = OneTimeWorkRequestBuilder<FlowRefreshWorker>()
+            .setConstraints(constraints)
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(REQUESTED, ExistingWorkPolicy.KEEP, request)
+    }
+
     fun cancel() {
         WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
         WorkManager.getInstance(context).cancelUniqueWork(ONCE)
+        WorkManager.getInstance(context).cancelUniqueWork(REQUESTED)
         prefs.edit { remove(INTERVAL) }
     }
 
     private companion object {
         const val PERIODIC = "timehex.flowRefresh"
         const val ONCE = "timehex.flowRefreshOnce"
+        const val REQUESTED = "timehex.flowRefreshRequested"
         const val INTERVAL = "intervalMinutes"
+    }
+}
+
+/**
+ * Paces the refreshes other apps ask for. Any app on the phone can ask, as often
+ * as it likes, so one ask per window reads at once and the window's later asks
+ * fold into a single read at its end: the last ask is still answered, and a
+ * stream of asks costs at most two reads a window.
+ */
+class RequestedRefreshPacing(private val prefs: SharedPreferences) {
+    /** How long the read asked for at `now` waits: zero to read at once. */
+    fun delayFor(now: Long): Long {
+        val elapsed = now - prefs.getLong(LAST, now - WINDOW_MILLIS)
+        // Outside the window, or a clock set back: read now and start a new window.
+        if (elapsed !in 0 until WINDOW_MILLIS) {
+            prefs.edit { putLong(LAST, now) }
+            return 0
+        }
+        return WINDOW_MILLIS - elapsed
+    }
+
+    companion object {
+        const val WINDOW_MILLIS = 10_000L
+        private const val LAST = "lastRequestedRefresh"
     }
 }

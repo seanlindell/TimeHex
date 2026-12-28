@@ -87,7 +87,8 @@ and the next flow shows it again (`FlowNotificationState`).
 ## Automation
 
 There is no push channel yet (#205), so a flow started or stopped somewhere
-else reaches the phone at the next poll, up to 15 or 30 minutes later. An
+else reaches the phone at the next poll: usually within 15 or 30 minutes, later
+while the phone dozes or is offline, since Android decides when the poll runs. An
 automation app can ask for a read straight away, for instance right after it
 starts a flow through the API, by sending a broadcast:
 
@@ -104,9 +105,14 @@ Android delivers it only when the package is set.
 It schedules the same read the background poll makes, as soon as there is a
 network, and updates the notification and the widgets. Any app on the phone can
 send it, so that is all it does (`AutomationRefreshReceiver`): it changes no
-timer, tells the sender nothing, does nothing while signed out, and requests
-that arrive while one is pending replace it. Like the poll, it leaves a swiped
-notification away unless the flow changed.
+timer, tells the sender nothing and does nothing while signed out. It is also
+paced: one request every 10 seconds reads at once, and the requests in between
+are answered by one read at the end of those 10 seconds. Like the poll, it
+leaves a swiped notification away unless the flow changed.
+
+On Android 13 and later the notification needs TimeHex's notification
+permission. The app asks once, the first time it starts a flow or shows one
+running.
 
 ## Layout
 

@@ -13,13 +13,13 @@ import net.timehex.app.graph
  *
  * Exported, so any app on the phone can send it. All it can do is schedule the
  * same read the background poll makes: it changes no timer, returns nothing to
- * the sender, and repeated requests collapse into one pending read.
+ * the sender, and a stream of requests is paced (RequestedRefreshPacing).
  */
 class AutomationRefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_REFRESH) return
         val graph = context.graph
-        if (graph.isSignedIn) graph.refreshScheduler.refreshSoon()
+        if (graph.isSignedIn) graph.refreshScheduler.refreshOnRequest()
     }
 
     companion object {

@@ -23,6 +23,7 @@ import net.timehex.app.sync.TrackingSnapshotStore
 import net.timehex.app.sync.TrackingSurfaces
 import net.timehex.app.sync.TrackingSync
 import net.timehex.app.tracking.TrackingStore
+import net.timehex.app.work.RequestedRefreshPacing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -261,5 +262,25 @@ class TrackingStoreAdjustTest {
 
         val body = routes.requests("flow/replace").single().bodyText.orEmpty()
         assertTrue(body, body.contains("\"newTags\":[]"))
+    }
+}
+
+class RequestedRefreshPacingTest {
+    private val pacing = RequestedRefreshPacing(FakeSharedPreferences())
+
+    @Test
+    fun oneRequestAWindowReadsAtOnceAndTheRestWaitForItsEnd() {
+        assertEquals(0, pacing.delayFor(100_000))
+        assertEquals(7_000, pacing.delayFor(103_000))
+        assertEquals(1_000, pacing.delayFor(109_000))
+        // The window has passed: the next request reads at once and opens a new one.
+        assertEquals(0, pacing.delayFor(110_000))
+        assertEquals(9_999, pacing.delayFor(110_001))
+    }
+
+    @Test
+    fun aClockSetBackStartsANewWindow() {
+        assertEquals(0, pacing.delayFor(100_000))
+        assertEquals(0, pacing.delayFor(50_000))
     }
 }
