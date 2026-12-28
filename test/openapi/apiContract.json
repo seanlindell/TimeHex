@@ -1,5 +1,5 @@
 {
-	"version": 1,
+	"version": 2,
 	"contract": {
 		"components": {
 			"parameters": {
@@ -1250,6 +1250,43 @@
 					"security": []
 				}
 			},
+			"/api/auth/methods": {
+				"get": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Apple": {
+												"type": "boolean"
+											},
+											"Google": {
+												"type": "boolean"
+											},
+											"Password": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"Apple",
+											"Google",
+											"Password"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
 			"/api/auth/providers": {
 				"get": {
 					"responses": {
@@ -2393,6 +2430,49 @@
 						}
 					},
 					"security": []
+				}
+			},
+			"/api/email/startAccountDeletion": {
+				"post": {
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"Message",
+											"ResponseObject",
+											"Success"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
 				}
 			},
 			"/api/email/startVerification": {
@@ -4942,6 +5022,67 @@
 						},
 						"403": {
 							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				}
+			},
+			"/api/user/deleteAccount": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"password": {
+											"type": "string"
+										},
+										"token": {
+											"type": "string"
+										}
+									},
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"type": [
+													"null",
+													"string"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"Message",
+											"ResponseObject",
+											"Success"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
 						}
 					}
 				}

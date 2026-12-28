@@ -6,6 +6,64 @@ import {
 } from "~/utils/server/services/interfaces/IUserService";
 import { readJsonObject } from "~~/server/utils/readJsonObject";
 
+defineRouteMeta({
+	openAPI: {
+		summary: "Delete the account and everything in it",
+		requestBody: {
+			required: true,
+			content: {
+				"application/json": {
+					schema: {
+						type: "object",
+						properties: {
+							password: {
+								type: "string",
+								description: "Required for an account that has a password",
+							},
+							token: {
+								type: "string",
+								description: "The emailed code, required for an account without a password",
+							},
+						},
+					},
+				},
+			},
+		},
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							type: "object",
+							required: [
+								"Success",
+								"Message",
+								"ResponseObject",
+							],
+							properties: {
+								Success: {
+									type: "boolean",
+								},
+								Message: {
+									type: "string",
+								},
+								ResponseObject: {
+									type: [
+										"string",
+										"null",
+									],
+									description: "Why the account was not deleted, in words for the user; null when it was",
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 // Permanently deletes the signed-in user's account and all of their data.
 // Accepts session or device-token auth (App Store guideline 5.1.1(v) requires
 // in-app deletion). Requires fresh confirmation either way: the account

@@ -77,7 +77,7 @@ it.
 TimeHex/                 the app target
   App/           RootView (auth gate), the tab shell, the Siri phrase list
   Auth/          SessionStore, sign-in screen, Sign in with Apple, the server
-                 picker
+                 picker, deleting the account
   Intents/       BucketEntity and the intents Siri and Shortcuts use
   Networking/    Reachability (NetworkMonitor)
   Timezone/      Account-timezone store, day-boundary math, mismatch prompt
@@ -193,6 +193,33 @@ nothing else needs editing.
 
 A fork pointing the app at its own server also wants `TIMEHEX_ASSOCIATED_DOMAIN`
 (see "Choosing a server" above for the runtime half of that).
+
+## Releasing to TestFlight
+
+Uploading needs a Mac whose Xcode is signed in to the team in
+`Config/TimeHex.xcconfig`.
+
+1. Build the Safari extension (see *Building*). Archiving copies whatever is in
+   `extension/.output/safari-mv3`, and only warns when it is out of date.
+2. If the build relies on a server change, deploy that first.
+3. In Xcode, choose the `TimeHex` scheme and **Any iOS Device**, then
+   **Product → Archive**.
+4. In the Organizer, choose **Distribute App → App Store Connect**. Leave
+   *Manage Version and Build Number* on: App Store Connect refuses a build
+   number it has seen for the same version, and Xcode then picks the next one.
+   A "TestFlight Internal Only" build can never go to external testers.
+5. In App Store Connect, add the build to its tester groups. A build can be
+   tested for 90 days.
+
+Two answers App Store Connect wants are in the project, and have to stay true:
+
+- `TimeHexShared/PrivacyInfo.xcprivacy`, the privacy manifest, goes into the app
+  and the widget extension. Update it when the app collects something new or
+  starts using another of Apple's
+  [required-reason APIs](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api),
+  and keep it in step with `/privacy` and the App Privacy answers.
+- `ITSAppUsesNonExemptEncryption` in `TimeHex/Info.plist` says the app uses no
+  encryption beyond what iOS provides.
 
 ## Identifiers & capabilities
 
