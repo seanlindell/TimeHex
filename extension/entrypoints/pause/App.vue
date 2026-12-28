@@ -14,7 +14,7 @@
 		</section>
 
 		<section v-if="signedIn" class="card">
-			<GoalList :what-next="whatNext" />
+			<GoalList :today="today" />
 		</section>
 
 		<div class="flex flex-col gap-2">
@@ -50,7 +50,7 @@ const continueMinutes = Math.min(MAX_CONTINUE_MINUTES, Math.max(0, Math.floor(Nu
 const cache = ref<AccountCache | null>(null);
 const signedIn = ref(false);
 const flow = computed(() => cache.value?.flow ?? null);
-const whatNext = computed(() => cache.value?.whatNext ?? null);
+const today = computed(() => cache.value?.today ?? null);
 
 document.title = `Paused: ${host || "page"}`;
 
@@ -88,6 +88,6 @@ onMounted(async () => {
 	signedIn.value = account != null;
 	if (account == null) return;
 	cache.value = await readCache(account);
-	cache.value = (await refreshCache({ flow: true, whatNext: true })) ?? cache.value;
+	cache.value = (await refreshCache({ flow: true, today: true })) ?? cache.value;
 });
 </script>

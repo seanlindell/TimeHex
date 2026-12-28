@@ -5,7 +5,7 @@ import {
 	type TriggerCondition,
 	type TriggerConditionGroup,
 } from "../../../shared/triggers/definition";
-import type { CurrentFlow, WhatNextView } from "../api";
+import type { CurrentFlow, TodayProgress } from "../api";
 
 /**
  * What a condition is judged against. `undefined` means "not known": the
@@ -20,7 +20,7 @@ export type ConditionContext = {
 	/** The server's clock in Unix seconds, for how long the timer has run. */
 	serverNowSeconds: number;
 	flow: CurrentFlow | undefined;
-	whatNext: WhatNextView | undefined;
+	today: TodayProgress | undefined;
 	/** Seconds logged in a bucket today, the running timer included; undefined when unknown. */
 	bucketSeconds: (bucketId: number) => number | undefined;
 };
@@ -29,10 +29,10 @@ export type ConditionContext = {
 export type Truth = boolean | null;
 
 /** What the server has to be asked before `group` can be judged. */
-export type ConditionNeeds = { flow: boolean; whatNext: boolean; bucketTotals: boolean };
+export type ConditionNeeds = { flow: boolean; today: boolean; bucketTotals: boolean };
 
 export function conditionNeeds(group: TriggerConditionGroup): ConditionNeeds {
-	const needs: ConditionNeeds = { flow: false, whatNext: false, bucketTotals: false };
+	const needs: ConditionNeeds = { flow: false, today: false, bucketTotals: false };
 	const visit = (condition: TriggerCondition): void => {
 		switch (condition.type) {
 			case "group":
@@ -47,7 +47,7 @@ export function conditionNeeds(group: TriggerConditionGroup): ConditionNeeds {
 			case "goalStatus":
 			case "goalProgress":
 			case "dayCompletion":
-				needs.whatNext = true;
+				needs.today = true;
 				break;
 			case "bucketTime":
 				needs.bucketTotals = true;
@@ -65,7 +65,7 @@ export function conditionNeeds(group: TriggerConditionGroup): ConditionNeeds {
 export function mergeNeeds(all: ConditionNeeds[]): ConditionNeeds {
 	return {
 		flow: all.some((needs) => needs.flow),
-		whatNext: all.some((needs) => needs.whatNext),
+		today: all.some((needs) => needs.today),
 		bucketTotals: all.some((needs) => needs.bucketTotals),
 	};
 }
@@ -122,7 +122,7 @@ export function evaluateCondition(condition: TriggerCondition, context: Conditio
 			return compare(minutes, condition.compare, condition.minutes);
 		}
 		case "goalStatus": {
-			const goals = context.whatNext?.Goals;
+			const goals = context.today?.Goals;
 			if (goals == null) return null;
 			switch (condition.scope) {
 				case "goal":
@@ -135,15 +135,15 @@ export function evaluateCondition(condition: TriggerCondition, context: Conditio
 			return null;
 		}
 		case "goalProgress": {
-			const goals = context.whatNext?.Goals;
+			const goals = context.today?.Goals;
 			if (goals == null) return null;
 			const goal = goals.find((candidate) => candidate.GoalId === condition.goalId);
-			const target = goal == null ? null : goal.Minimum ?? goal.Maximum;
+			const target = goal == null ? null : goal.Min ?? goal.Max;
 			if (goal == null || target == null || target <= 0) return false;
 			return compare((goal.Duration / target) * 100, condition.compare, condition.percent);
 		}
 		case "dayCompletion": {
-			const percentage = context.whatNext?.CurrentPercentage;
+			const percentage = context.today?.Percentage;
 			if (percentage == null) return null;
 			return compare(percentage, condition.compare, condition.percent);
 		}

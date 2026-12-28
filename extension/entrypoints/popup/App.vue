@@ -67,7 +67,7 @@
 				</section>
 
 				<section class="card">
-					<GoalList :what-next="whatNext" />
+					<GoalList :today="today" />
 				</section>
 			</template>
 		</main>
@@ -103,7 +103,7 @@ const now = ref(Date.now());
 const triggerCount = ref(0);
 
 const flow = computed(() => cache.value?.flow ?? null);
-const whatNext = computed(() => cache.value?.whatNext ?? null);
+const today = computed(() => cache.value?.today ?? null);
 const bucketColor = computed(() => {
 	const color = flow.value?.TimeBucketColor;
 	return color != null && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color) ? color : "#a3a3a3";
@@ -117,14 +117,7 @@ const flowTags = computed(() => {
 	return (cache.value?.tags ?? []).filter((tag) => ids.has(tag.Id));
 });
 
-/** Buckets for the picker, the "what next" suggestions first. */
-const bucketItems = computed<PickerItem[]>(() => {
-	const buckets = (cache.value?.buckets ?? []).filter((bucket) => bucket.Id !== flow.value?.TimeBucketId);
-	const rank = new Map((whatNext.value?.Suggestions ?? []).slice(0, 3).map((suggestion, index) => [suggestion.BucketId, index]));
-	return buckets
-		.map((bucket) => ({ ...bucket, Note: rank.has(bucket.Id) ? "Suggested" : undefined }))
-		.sort((a, b) => (rank.get(a.Id) ?? 99) - (rank.get(b.Id) ?? 99));
-});
+const bucketItems = computed<PickerItem[]>(() => (cache.value?.buckets ?? []).filter((bucket) => bucket.Id !== flow.value?.TimeBucketId));
 const tagItems = computed<PickerItem[]>(() => {
 	const ids = new Set(flow.value?.Tags ?? []);
 	return (cache.value?.tags ?? []).filter((tag) => !ids.has(tag.Id));
@@ -148,7 +141,7 @@ async function refresh(force = false): Promise<void> {
 	busy.value = true;
 	try {
 		const [fresh] = await Promise.all([
-			refreshCache({ flow: true, whatNext: true, catalog: true, force }),
+			refreshCache({ flow: true, today: true, catalog: true, force }),
 			force ? syncTriggers() : Promise.resolve(false),
 		]);
 		account.value = await currentAccount();

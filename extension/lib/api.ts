@@ -1,6 +1,6 @@
 import type { BrowserTriggerView } from "../../shared/types/view/BrowserTriggerView";
 import type { CurrentFlowView } from "../../shared/types/view/CurrentFlowView";
-import type { WhatNextView } from "../../shared/types/view/WhatNextView";
+import type { GoalProgressView } from "../../shared/types/view/GoalProgressView";
 import type { BucketTotalView } from "../../shared/types/view/BucketTotalView";
 import type { DayBoundsView } from "../../shared/types/view/DayBoundsView";
 import type { UserTimezoneView } from "../../shared/types/view/UserTimezoneView";
@@ -14,7 +14,9 @@ export type Bucket = { Id: number; Name: string; Code: string; Color: string; De
 export type Tag = { Id: number; Name: string; Code: string; Color: string };
 export type Goal = { Id: number; Name: string; Code: string; Color: string };
 export type CurrentFlow = CurrentFlowView & { ServerTime?: number };
-export type { BrowserTriggerView, WhatNextView, BucketTotalView, DayBoundsView };
+/** Today's goals and the day's percentage (two decimals), the running timer included. */
+export type TodayProgress = { Goals: GoalProgressView[]; Percentage: number };
+export type { BrowserTriggerView, BucketTotalView, DayBoundsView };
 
 export type BrowserTriggerRefusal = "invalid" | "limit" | "exists" | "not_found" | "conflict";
 export type BrowserTriggerSave = { Trigger: BrowserTriggerView | null; Refusal: BrowserTriggerRefusal | null };
@@ -144,8 +146,14 @@ export class TimeHexApi {
 		return this.request("GET", "/api/goal/all");
 	}
 
-	getWhatNext(): Promise<WhatNextView> {
-		return this.request("GET", "/api/goal/whatnext");
+	async getToday(): Promise<TodayProgress> {
+		const [goals, day] = await Promise.all([
+			this.request<GoalProgressView[]>("GET", "/api/goal/progress"),
+			this.request<{ percentage: number }>("GET", "/api/composite/percentage"),
+		]);
+		// Rounded, so that a finished day whose shares add up to 99.99999999999999
+		// still meets a trigger's "at least 100%".
+		return { Goals: goals, Percentage: Math.round(day.percentage * 100) / 100 };
 	}
 
 	getBucketTotals(date: string): Promise<BucketTotalView[]> {

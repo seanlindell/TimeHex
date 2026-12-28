@@ -9,7 +9,7 @@
 				<span class="text-primary">Time</span>Hex
 			</NuxtLink>
 			<nav aria-label="Site" class="flex items-center gap-1 sm:gap-2">
-				<UButton to="/pricing" color="neutral" variant="ghost">Pricing</UButton>
+				<UButton v-if="marketingPages" to="/pricing" color="neutral" variant="ghost">Pricing</UButton>
 				<UButton v-if="loggedIn" to="/dashboard">Dashboard</UButton>
 				<template v-else>
 					<UButton to="/login" color="neutral" variant="ghost">Log in</UButton>
@@ -25,4 +25,5 @@
 // and pricing pages (layouts/public.vue) and the legal pages (LegalPage.vue).
 const { loggedIn } = useUserSession();
 const signupsOpen = useSignupsOpen();
+const marketingPages = useMarketingPages();
 </script>

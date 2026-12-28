@@ -100,7 +100,7 @@ export const COMPARISONS = ["atLeast", "under"] as const;
 /** `atLeast` is ≥, `under` is <, so the two together cover every value once. */
 export type Comparison = (typeof COMPARISONS)[number];
 
-/** Matches `WhatNextGoalStatus`: where a goal's time today sits against its range. */
+/** The `Status` values of `GoalProgressView`: where a goal's time today sits against its range. */
 export const GOAL_STATUSES = ["complete", "incomplete", "over"] as const;
 export type TriggerGoalStatus = (typeof GOAL_STATUSES)[number];
 

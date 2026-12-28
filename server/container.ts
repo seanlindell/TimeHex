@@ -46,7 +46,6 @@ import type { IRateLimitService } from "../app/utils/server/services/interfaces/
 import type { IDashboardWidgetService } from "../app/utils/server/services/interfaces/IDashboardWidgetService";
 import type { IBillingService } from "../app/utils/server/services/interfaces/IBillingService";
 import type { IDataExportService } from "../app/utils/server/services/interfaces/IDataExportService";
-import type { ISuggestionService } from "../app/utils/server/services/interfaces/ISuggestionService";
 import type { ITransactionManager } from "../app/utils/server/interfaces/ITransactionManager";
 import { ApiKeyRepository } from "../app/utils/server/repositories/ApiKeyRepository";
 import { BucketRepository } from "../app/utils/server/repositories/BucketRepository";
@@ -87,7 +86,6 @@ import { RateLimitService } from "../app/utils/server/services/RateLimitService"
 import { DashboardWidgetService } from "../app/utils/server/services/DashboardWidgetService";
 import { PaddleBillingService } from "../app/utils/server/services/PaddleBillingService";
 import { DataExportService } from "../app/utils/server/services/DataExportService";
-import { SuggestionService } from "../app/utils/server/services/SuggestionService";
 import { TransactionManager } from "../app/utils/server/TransactionManager";
 import type { IBrowserTriggerRepository } from "../app/utils/server/repositories/interfaces/IBrowserTriggerRepository";
 import type { IClientAuthorizationCodeRepository } from "../app/utils/server/repositories/interfaces/IClientAuthorizationCodeRepository";
@@ -147,7 +145,6 @@ export interface AppContainer {
   rateLimitService: IRateLimitService;
   dashboardWidgetService: IDashboardWidgetService;
   dataExportService: IDataExportService;
-  suggestionService: ISuggestionService;
   browserTriggerService: IBrowserTriggerService;
   clientAuthorizationService: IClientAuthorizationService;
   // Bound to one provider here; the rest of the app only sees IBillingService.
@@ -208,7 +205,6 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     rateLimitService: service(RateLimitService),
     dashboardWidgetService: service(DashboardWidgetService),
     dataExportService: service(DataExportService),
-    suggestionService: service(SuggestionService),
     browserTriggerService: service(BrowserTriggerService),
     clientAuthorizationService: service(ClientAuthorizationService),
     billingService: service(PaddleBillingService),

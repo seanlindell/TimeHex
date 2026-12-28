@@ -15,7 +15,6 @@ describe("day views and today's views follow timezone history (#270)", () => {
 	const percentageService = resolve("percentageService");
 	const goalService = resolve("goalService");
 	const entryService = resolve("entryService");
-	const suggestionService = resolve("suggestionService");
 	const reportService = resolve("reportService");
 	const timezoneService = resolve("timezoneService");
 
@@ -175,20 +174,17 @@ describe("day views and today's views follow timezone history (#270)", () => {
 		const goalProgress = await goalService.getProgress(user.id);
 		const todayEntries = await entryService.getTodayEntries(user.id);
 		const summaryEntries = await entryService.getSummaryEntries(user.id, {});
-		const whatNext = await suggestionService.getWhatNext(user.id, 30);
 
 		const expectedPct = (expectedDuration / (20 * HOUR)) * 100;
 		expect(record[0]!.goalStatuses[0]!.duration).toBe(expectedDuration);
 		expect(composite.goalStatuses[0]!.duration).toBe(expectedDuration);
 		expect(todayGoals[0]!.duration).toBe(expectedDuration);
 		expect(goalProgress[0]!.Duration).toBe(expectedDuration);
-		expect(whatNext.Goals[0]!.Duration).toBe(expectedDuration);
 
 		expect(composite.dayPercentage).toBeCloseTo(expectedPct, 6);
 		expect(todayPct).toBeCloseTo(expectedPct, 6);
 		expect(series.at(-1)!.Completion).toBeCloseTo(expectedPct, 2);
 		expect(series[0]!.Time).toBe("00:00");
-		expect(whatNext.CurrentPercentage).toBeCloseTo(expectedPct, 2);
 		expect(recent.at(-1)!.percentage).toBe(`${expectedPct.toFixed(0)}%`);
 
 		// Morning entry in NY is present in today's entry list and default summary.
@@ -243,7 +239,6 @@ describe("day views and today's views follow timezone history (#270)", () => {
 		const goalProgress = await goalService.getProgress(user.id);
 		const todayEntries = await entryService.getTodayEntries(user.id);
 		const summaryEntries = await entryService.getSummaryEntries(user.id, {});
-		const whatNext = await suggestionService.getWhatNext(user.id, 30);
 
 		const expectedDuration = 5400; // 1h stored + 30m running timer
 		const expectedPct = (expectedDuration / (4 * HOUR)) * 100; // 37.5%
@@ -254,12 +249,10 @@ describe("day views and today's views follow timezone history (#270)", () => {
 		expect(mar11Composite.goalStatuses[0]!.duration).toBe(expectedDuration);
 		expect(todayGoals[0]!.duration).toBe(expectedDuration);
 		expect(goalProgress[0]!.Duration).toBe(expectedDuration);
-		expect(whatNext.Goals[0]!.Duration).toBe(expectedDuration);
 
 		expect(mar11Composite.dayPercentage).toBeCloseTo(expectedPct, 6);
 		expect(todayPct).toBeCloseTo(expectedPct, 6);
 		expect(series.at(-1)!.Completion).toBeCloseTo(expectedPct, 2);
-		expect(whatNext.CurrentPercentage).toBeCloseTo(expectedPct, 2);
 
 		// Watch 7-day list ends on reporting date 03/11 (38%) with closed 03/10 before it (25%).
 		expect(recent.at(-2)).toMatchObject({ date: "03/10", percentage: "25%" });
@@ -363,16 +356,11 @@ describe("day views and today's views follow timezone history (#270)", () => {
 		const goalProgress = await goalService.getProgress(user.id);
 		const todayGoals = await percentageService.getTodayGoalStatuses(user.id);
 		const todayPct = await percentageService.getTodayPercentage(user.id);
-		const whatNext = await suggestionService.getWhatNext(user.id, 30);
 
 		expect(todayEntries.map((entry) => entry.Description)).toEqual(["Sep 6 morning"]);
 		expect(goalProgress[0]!.Duration).toBe(1800);
 		expect(todayGoals[0]!.duration).toBe(1800);
 		expect(todayPct).toBe(50);
-		expect(whatNext.SecondsLeftToday).toBe(900);
-		expect(whatNext.WindowSeconds).toBe(900);
-		expect(whatNext.EndsAtMidnight).toBe(true);
-		expect(whatNext.Goals[0]!.Duration).toBe(1800);
 
 		// Entry form bounds from the server match the 23h skipped-midnight day.
 		const bounds = await timezoneService.getDayBounds(user.id, "2026-09-06");
