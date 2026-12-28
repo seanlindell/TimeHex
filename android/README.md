@@ -77,6 +77,37 @@ The same rules as the iOS app, because TimeHex is self-hostable:
   can't express address ranges, so the app enforces the rule itself.
 - Switching servers signs you out, after a confirmation.
 
+## The running-flow notification
+
+It is ongoing, but Android 14 and later let it be swiped away. A swiped
+notification stays away while that flow runs: the background poll, the widgets
+and a refresh never bring it back on their own. Opening the app brings it back,
+and the next flow shows it again (`FlowNotificationState`).
+
+## Automation
+
+There is no push channel yet (#205), so a flow started or stopped somewhere
+else reaches the phone at the next poll, up to 15 or 30 minutes later. An
+automation app can ask for a read straight away, for instance right after it
+starts a flow through the API, by sending a broadcast:
+
+| Field   | Value                              |
+| ------- | ---------------------------------- |
+| Action  | `net.timehex.app.action.REFRESH`   |
+| Package | `net.timehex.app`                  |
+| Target  | Broadcast receiver                 |
+
+In Tasker that is a *Send Intent* action with those three fields. From a
+computer: `adb shell am broadcast -a net.timehex.app.action.REFRESH -p net.timehex.app`.
+Android delivers it only when the package is set.
+
+It schedules the same read the background poll makes, as soon as there is a
+network, and updates the notification and the widgets. Any app on the phone can
+send it, so that is all it does (`AutomationRefreshReceiver`): it changes no
+timer, tells the sender nothing, does nothing while signed out, and requests
+that arrive while one is pending replace it. Like the poll, it leaves a swiped
+notification away unless the flow changed.
+
 ## Layout
 
 One module, `app`, in package `net.timehex.app`:
@@ -95,7 +126,8 @@ sync/        The snapshot the widgets and notification draw from, FlowActions
              (start/stop/refresh from outside the app), bucket recents
 notify/      The running-flow notification and its actions
 widget/      The two Glance home screen widgets
-work/        The WorkManager poll that keeps the notification and widgets current
+work/        The WorkManager poll that keeps the notification and widgets current,
+             and the receivers that ask for a read now (reboot, automation)
 shortcut/    Launcher shortcuts: the static Stop/Start ones and one per recent bucket
 ui/          Compose screens: auth, track, reporting, manage, settings, and the
              shared components, theme and per-tab navigation

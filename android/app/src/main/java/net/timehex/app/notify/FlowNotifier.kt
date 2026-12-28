@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
@@ -42,7 +43,7 @@ import net.timehex.app.widget.Widgets
  * any read of the flow leaves the notification matching the server.
  */
 class FlowNotifier(private val context: Context) {
-    private val prefs = context.getSharedPreferences("timehex.notify", Context.MODE_PRIVATE)
+    private val state = FlowNotificationState(context.getSharedPreferences("timehex.notify", Context.MODE_PRIVATE))
 
     fun createChannel() {
         val channel = NotificationChannel(
@@ -66,12 +67,10 @@ class FlowNotifier(private val context: Context) {
         val manager = NotificationManagerCompat.from(context)
         if (flow == null) {
             manager.cancel(NOTIFICATION_ID)
-            prefs.edit { remove(DISMISSED) }
+            state.stopped()
             return
         }
-        // Swiped away: stays away for this flow, and comes back for the next one.
-        if (prefs.getLong(DISMISSED, -1) == flow.startedAtMillis) return
-        if (!canPost) return
+        if (!state.shows(flow) || !canPost) return
         try {
             manager.notify(NOTIFICATION_ID, build(flow))
         } catch (_: SecurityException) {
@@ -128,16 +127,46 @@ class FlowNotifier(private val context: Context) {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    internal fun dismissed(startedAt: Long) = prefs.edit { putLong(DISMISSED, startedAt) }
+    /** The app came forward: a running flow's notification the user swiped away comes back. */
+    fun reshow(flow: TrackingSnapshot.Flow?) {
+        state.appOpened()
+        if (flow != null) sync(flow)
+    }
+
+    internal fun dismissed(startedAt: Long) = state.swiped(startedAt)
 
     companion object {
         const val CHANNEL = "flow"
         private const val NOTIFICATION_ID = 1
-        private const val DISMISSED = "dismissedFlowStart"
         const val ACTION_STOP = "net.timehex.app.notify.STOP"
         const val ACTION_REFRESH = "net.timehex.app.notify.REFRESH"
         const val ACTION_DISMISSED = "net.timehex.app.notify.DISMISSED"
         const val EXTRA_STARTED_AT = "startedAt"
+    }
+}
+
+/**
+ * Whether the running flow's notification belongs on screen. Android lets the
+ * user swipe it away even though it's ongoing; every background read (the poll,
+ * a widget, the notification's own Refresh) then leaves that flow's
+ * notification away. Opening the app, stopping the flow or a different flow
+ * brings it back.
+ */
+class FlowNotificationState(private val prefs: SharedPreferences) {
+    /** Whether a read that found `flow` running should post its notification. */
+    fun shows(flow: TrackingSnapshot.Flow) = prefs.getLong(SWIPED, -1) != flow.startedAtMillis
+
+    fun swiped(startedAt: Long) = prefs.edit { putLong(SWIPED, startedAt) }
+
+    fun appOpened() = forget()
+
+    fun stopped() = forget()
+
+    private fun forget() = prefs.edit { remove(SWIPED) }
+
+    private companion object {
+        // The key predates this class: a swipe recorded by an earlier build still counts.
+        const val SWIPED = "dismissedFlowStart"
     }
 }
 

@@ -39,6 +39,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Opening the app brings back a running flow's notification the user
+        // swiped away; background reads leave it away (FlowNotificationState).
+        if (restarting) {
+            restarting = false
+        } else {
+            val graph = viewModel.graph
+            graph.surfaces.notifier.reshow(graph.snapshots.load()?.flow)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        restarting = isChangingConfigurations
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
@@ -69,5 +86,8 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val ASKED = "timehex.notificationPermissionAsked"
+
+        // A rotation stops this activity and starts a new one; that isn't the app opening.
+        var restarting = false
     }
 }
