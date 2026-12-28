@@ -4,14 +4,14 @@
 	"type": "module",
 	"packageManager": "pnpm@9.12.2",
 	"engines": {
-		"node": ">=22"
+		"node": "^22.22.3 || ^24.15.0 || >=26.0.0"
 	},
 	"scripts": {
 		"build": "nuxt build",
 		"dev": "nuxt dev",
 		"ssl-dev": "nuxt dev --https --ssl-cert localhost.pem --ssl-key localhost-key.pem",
 		"generate": "nuxt generate",
-		"preview": "nuxt preview",
+		"preview": "node scripts/preview.mjs",
 		"postinstall": "nuxt prepare",
 		"lint": "eslint . --max-warnings 0",
 		"lint:fix": "eslint . --fix --max-warnings 0",
@@ -21,13 +21,15 @@
 		"db:seed": "tsx shared/db/seed.ts",
 		"db:audit": "tsx shared/db/audit-catalog.ts",
 		"billing:comp": "tsx --tsconfig .nuxt/tsconfig.server.json shared/db/billing-comp.ts",
+		"api:contract": "tsx --tsconfig .nuxt/tsconfig.server.json scripts/api-contract.ts",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"test:integration": "vitest run --config vitest.integration.config.ts",
 		"test:integration:watch": "vitest --config vitest.integration.config.ts",
 		"test:e2e": "nuxt build && playwright test",
 		"test:e2e:only": "playwright test",
-		"test:dev": "playwright test --config playwright.dev.config.ts"
+		"test:dev": "playwright test --config playwright.dev.config.ts",
+		"ci:local": "node scripts/ci-local.mjs"
 	},
 	"dependencies": {
 		"@internationalized/date": "^3.12.0",

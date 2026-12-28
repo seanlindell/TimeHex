@@ -39,7 +39,7 @@ final class SessionStore {
     /// in, so nobody has to guess whose data they are looking at.
     private(set) var environment: APIEnvironment
 
-    private let tokenStore: any DeviceTokenStoring
+    let tokenStore: any DeviceTokenStoring // internal for `+AccountDeletion`
     private let session: URLSession
     /// Injected so tests get their own defaults suite, not the App Group.
     private let serverSelection: ServerSelection
@@ -349,7 +349,7 @@ extension SessionStore {
         await discardCredentials()
     }
 
-    private func discardCredentials() async {
+    func discardCredentials() async { // internal for `+AccountDeletion`
         discardCredentialsLocally()
         state = .signedOut
     }

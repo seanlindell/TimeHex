@@ -1,18 +1,25 @@
 name: iOS CI
 
 # Path-filtered counterpart to ci.yml. The shared timezone catalog also
-# triggers this workflow because a copy ships in the iOS app bundle.
+# triggers this workflow because a copy ships in the iOS app bundle, and the
+# browser extension (with the trigger rules it shares with the server) because
+# its Safari build ships in the iOS app and the Mac container app.
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
       - "ios/**"
       - "shared/utils/timezoneAliases.json"
+      - "extension/**"
+      - "shared/triggers/**"
       - ".github/workflows/ios-ci.yml"
   pull_request:
     paths:
       - "ios/**"
       - "shared/utils/timezoneAliases.json"
+      - "extension/**"
+      - "shared/triggers/**"
       - ".github/workflows/ios-ci.yml"
 
 # Cancel superseded runs on the same branch/PR.
@@ -24,9 +31,13 @@ concurrency:
 permissions:
   contents: read
 
+# Off while CI runs on our own machine (`pnpm ci:local`, see "Running CI" in
+# CLAUDE.md). Setting the repository variable RUN_GITHUB_CI to true turns the
+# jobs back on for pushes and pull requests; a manual run always works.
 jobs:
   build-test:
     name: Lint, build & test
+    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'
     # Xcode 26 is required (ios/README.md); it ships on the macOS 26 image.
     runs-on: macos-26
     defaults:
@@ -41,6 +52,23 @@ jobs:
 
       - name: Show Xcode version
         run: xcodebuild -version
+
+      # The Safari extension targets copy extension/.output/safari-mv3 into
+      # their bundles (Scripts/embed-web-extension.sh), so it is built first.
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: extension/pnpm-lock.yaml
+
+      - name: Build the Safari extension
+        run: |
+          pnpm --dir ../extension install --frozen-lockfile
+          pnpm --dir ../extension build:safari
 
       # SwiftLint is preinstalled on GitHub macOS images; brew is a fallback in
       # case an image update drops it.
@@ -85,3 +113,12 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 17' \
             -skip-testing:TimeHexUITests \
             test | xcbeautify --renderer github-actions
+
+      # The Mac app exists only to carry the Safari extension on macOS.
+      - name: Build the Mac app
+        run: |
+          set -o pipefail
+          xcodebuild -project TimeHex.xcodeproj -scheme TimeHexMac \
+            -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            build | xcbeautify --renderer github-actions

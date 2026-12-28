@@ -33,7 +33,7 @@
 					<div v-if="providers.Apple" class="text-center">
 						<AppleSignupButton :button-text="'Sign In with Apple'" />
 					</div>
-					<div class="text-center text-sm">
+					<div v-if="signupsOpen" class="text-center text-sm">
 						<ULink block class="cursor-pointer" to="/signup">Don't have an account? Sign Up</ULink>
 					</div>
 					<div v-if="providers.Email" class="text-center text-sm">
@@ -61,6 +61,7 @@ const query = route.query;
 // Google/Apple sign-in and the password-reset link are only offered when this
 // instance has the integration behind them configured.
 const { providers } = useAuthProviders();
+const signupsOpen = useSignupsOpen();
 
 const email = ref("");
 const password = ref("");

@@ -1,3 +1,53 @@
+defineRouteMeta({
+	openAPI: {
+		summary: "Get whether the server is ready",
+		security: [],
+		responses: {
+			200: {
+				description: "Ready",
+				content: {
+					"application/json": {
+						schema: {
+							$ref: "#/components/schemas/Health",
+						},
+					},
+				},
+			},
+			503: {
+				description: "Starting, or the database does not answer",
+				content: {
+					"application/json": {
+						schema: {
+							$ref: "#/components/schemas/Health",
+						},
+					},
+				},
+			},
+		},
+		$global: {
+			components: {
+				schemas: {
+					Health: {
+						type: "object",
+						required: [
+							"Status",
+						],
+						properties: {
+							Status: {
+								type: "string",
+								enum: [
+									"ok",
+									"unavailable",
+								],
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 /**
  * How long the database gets to answer before the instance reports itself
  * unhealthy. Shorter than the Dockerfile's `HEALTHCHECK --timeout`, so a

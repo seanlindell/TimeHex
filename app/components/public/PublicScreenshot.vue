@@ -1,7 +1,8 @@
 <template>
 	<div>
 		<!-- Both themes are in the markup, because the server can't know which one the
-		     browser uses. `loading="lazy"` keeps the hidden one from being downloaded. -->
+		     browser uses. `loading="lazy"` keeps the hidden one from being downloaded,
+		     as long as no prefetch hint asks for it (`build:manifest` in nuxt.config.ts). -->
 		<img
 			v-for="mode in (['light', 'dark'] as const)"
 			:key="mode"

@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { assertAccountActive } from "~/utils/authorizeRequest";
+import { withServerBaseUrl } from "~~/server/utils/appBaseUrl";
 import {
 	APPLE_FLOW_COOKIE,
-	APPLE_FLOW_COOKIE_OPTIONS,
 	APPLE_LINK_MAX_AGE_SECONDS,
 	APPLE_LINK_PENDING_COOKIE,
-	APPLE_LINK_PENDING_COOKIE_OPTIONS,
+	appleFlowCookieOptions,
+	appleLinkPendingCookieOptions,
 	buildAppleAuthorizationUrl,
 	getAppleSigningSecret,
 	getSessionBindingKey,
@@ -28,7 +29,7 @@ export default defineEventHandler(async (event) => {
 	// No SameSite=None cookie for a flow this instance cannot complete.
 	const appleConfig = isAppleWebOAuthConfigured() ? resolveAppleWebConfig(event) : null;
 	if (appleConfig == null) {
-		return sendRedirect(event, "/settings?autherror=apple_not_configured");
+		return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=apple_not_configured"));
 	}
 
 	const state = randomBytes(32).toString("base64url");
@@ -45,12 +46,12 @@ export default defineEventHandler(async (event) => {
 	);
 
 	if (flowToken == null) {
-		return sendRedirect(event, "/settings?autherror=apple_not_configured");
+		return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=apple_not_configured"));
 	}
 
-	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, APPLE_LINK_PENDING_COOKIE_OPTIONS);
+	deleteCookie(event, APPLE_LINK_PENDING_COOKIE, appleLinkPendingCookieOptions(event));
 	setCookie(event, APPLE_FLOW_COOKIE, flowToken, {
-		...APPLE_FLOW_COOKIE_OPTIONS,
+		...appleFlowCookieOptions(event),
 		maxAge: APPLE_LINK_MAX_AGE_SECONDS,
 	});
 

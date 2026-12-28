@@ -148,11 +148,11 @@ export class DayRecordService implements IDayRecordService {
 
         if (date.toISODate() === currentDate) {
             await this.clearDayRecord(userId, record);
-            return await this.calculateDayRecord(userId, date, bounds, now);
+            return this.toDayRecord(await this.calculateDayRecord(userId, date, bounds, now));
         }
         if (forceUpdate || record == null || !Number.isFinite(Number(record.cached_percentage))) {
             await this.clearDayRecord(userId, record);
-            return await this.createOrUpdateDayRecord(userId, date, bounds, now);
+            return this.toDayRecord(await this.createOrUpdateDayRecord(userId, date, bounds, now));
         }
         const statuses = instances ?? await this.dayRecordRepository.getDayRecordGoalInstancesWithGoal(record.id);
         return this.cachedDayRecord(record, statuses, bounds);
@@ -182,6 +182,28 @@ export class DayRecordService implements IDayRecordService {
         }
 
         return isoDate < firstReportableDay;
+    }
+
+    private toDayRecord(calculated: CalculatedDayRecord): dayRecordType {
+        // Keep uncached reads on the exact same `dayRecordType` shape as cached
+        // reads (omitting `status`, `complete`, and `formattedDuration` from
+        // `CalculatedDayPercentage`, API-15).
+        return {
+            totalPercentage: calculated.totalPercentage,
+            goalStatuses: calculated.goalStatuses.map((status) => ({
+                goalId: status.goalId,
+                name: status.name,
+                code: status.code,
+                color: status.color,
+                weight: status.weight,
+                min: status.min,
+                max: status.max,
+                duration: status.duration,
+                overrideId: status.overrideId,
+                overrideReason: status.overrideReason,
+                goalAddedUpdated: status.goalAddedUpdated,
+            })),
+        };
     }
 
     private cachedDayRecord(dayRecord: DayRecord, goalStatuses: DayRecordGoalInstanceWithGoal[], bounds: DayBounds): dayRecordType {

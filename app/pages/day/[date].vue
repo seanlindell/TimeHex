@@ -40,7 +40,8 @@
 					</template>
 				</UPopover>
 		</div>
-		<div v-if="status === 'success' && data != null">
+		<!-- Not `status === 'success'`: a refresh would then swap the page for "Loading..." and back, losing the scroll position and any open dialog. A failed load clears `data`. -->
+		<div v-if="data != null">
 			<div class="flex gap-2 flex-wrap justify-center">
 				<GoalStatusBlock v-for="goal in data.goalStatuses" :key="goal.name" :goal="goal" />
 			</div>
@@ -55,7 +56,8 @@
 					icon="i-lucide-sliders-horizontal"
 				/>
 			</div>
-			<div class="flex flex-col md:flex-row items-center justify-center py-4 gap-20">
+			<!-- Side by side from lg: at md the sidebar leaves too little room for the card beside the circle. -->
+			<div class="flex flex-col lg:flex-row items-center justify-center py-4 gap-10 lg:gap-20">
 				<div class="flex flex-col items-center justify-center space-y-2">
 					<ProgressCircle
 						:value="Math.floor(data.dayPercentage)"
@@ -66,7 +68,7 @@
 					/>
 					<span class="text-center md:text-2xl text-lg font-bold">Goal Progress</span>
 				</div>
-				<div class="hidden md:block">
+				<div class="hidden md:block min-w-0 max-w-full">
 					<CategoryDistribution
 						:primary-value="'Time Tracked: ' + formatDuration(timeTracked)"
 						:gap="2"

@@ -18,7 +18,10 @@ pnpm test:integration:watch # The same suite in watch mode
 pnpm test:e2e         # Build, then run the Playwright browser suite (see Testing and local environments)
 pnpm test:e2e:only    # The browser suite against the last build, without rebuilding
 pnpm test:dev         # Boot `nuxt dev` and check its pages hydrate (see The dev-server check)
+pnpm ci:local         # Run every CI job the commit needs here, and post the results on GitHub (see Running CI)
 pnpm prettier . --write  # Format all files
+
+pnpm api:contract         # Record the API's shape after changing it (see Architecture → API versioning)
 
 pnpm db:generate          # Generate a migration file from schema changes
 pnpm db:generate --custom # Generate an empty SQL migration for data backfills
@@ -26,7 +29,17 @@ pnpm db:migrate           # Manually apply pending migrations (rarely needed; th
 pnpm db:seed              # Fill a scratch database with sample data (see Testing and local environments)
 pnpm db:audit             # Report bucket/tag/goal rows that break the validation rules (read-only)
 pnpm billing:comp         # Grant, show or revoke complimentary plans, or grandfather every account (see Optional integrations → Billing)
+
+pnpm --dir extension install    # The browser extension is its own package, with its own lockfile
+pnpm --dir extension typecheck  # vue-tsc over the extension
+pnpm --dir extension test       # Its Vitest suite (the trigger engine, the runner, sign-in)
+pnpm --dir extension build      # Chrome, Firefox and Safari builds, into extension/.output/
 ```
+
+When a change touches `extension/` or `shared/triggers/`, run the extension's
+`typecheck` and `test` as well; CI runs them, and all three builds, in its
+*Browser extension* job. The root `pnpm lint` already covers `extension/`. See
+*Browser extension* under Architecture.
 
 `docker compose up -d --build` is the self-host path: `Dockerfile` builds the
 app into a runtime image holding only `.output/`, `drizzle/` and
@@ -83,9 +96,6 @@ the policy; that file records where this particular machine keeps things.
 5. **A production build** — `pnpm build`, then `node .output/server/index.mjs`.
    Only when dev and production genuinely differ, because this costs minutes
    where the dev server costs seconds. The cases that actually require it:
-   - **Turnstile.** `@nuxtjs/turnstile` substitutes Cloudflare's always-pass
-     test keys whenever `nuxt.options.dev` is true, so no CAPTCHA behaviour is
-     real under `pnpm dev` — including the unconfigured-instance path.
    - Anything gated on `import.meta.dev`, and anything about the Nitro output
      itself: the boot-time migration plugin, the preset, tree-shaken code.
 
@@ -168,10 +178,8 @@ variable, and it never touches anything anybody else is using:
    the OS just said was free, pointed at that empty database, with
    `SIGNUPS_ENABLED=true` and every optional integration off. The app applies
    the migration chain itself at boot, so every run is also a test of a
-   fresh-database boot. It is the built server rather than `pnpm dev` because
-   `@nuxtjs/turnstile` injects always-pass CAPTCHA keys under `pnpm dev`,
-   which would put a real Cloudflare widget on the signup page — the
-   unconfigured path only exists in a build.
+   fresh-database boot. It runs the built server rather than `pnpm dev` so the
+   suite exercises the real Nitro build output.
 3. Each test worker signs up one account through `/api/auth/signup` and reuses
    its session; tests that are about signing in start without one. Every
    browser context declares `America/New_York` as its timezone — that is the
@@ -208,6 +216,11 @@ Things worth knowing when a spec misbehaves:
 - In this sandbox, starting a local cluster fails with `shmget: Operation not
   permitted`, exactly as it does for the integration suite; point
   `TIMEHEX_TEST_POSTGRES_URL` at a running server or run outside the sandbox.
+- `e2e/extension.spec.ts` loads the Chrome build of the browser extension, so
+  run `pnpm --dir extension build:chrome` first (locally it skips itself
+  without one; CI builds it). It clears `extraHTTPHeaders`: the worker's
+  `X-Forwarded-For` would reach the extension's own requests, and the
+  server's CORS answer to an extension allows no such header.
 
 **What belongs in this suite**: whether the pieces are connected — a page
 renders, a form posts, the session sticks, the database answers. Not whether
@@ -256,6 +269,42 @@ remove the stale entries for the packages concerned from both the `packages:`
 and `snapshots:` sections of `pnpm-lock.yaml` and run `pnpm install`, which
 re-resolves just that subtree. `pnpm update` rewrites unrelated `package.json`
 ranges on pnpm 9, and `pnpm.overrides` does not move a stale snapshot.
+
+### Running CI
+
+```bash
+git push && pnpm ci:local
+```
+
+CI runs on our own machine for now; the GitHub jobs are switched off. **Run
+this on the final commit of every pull request before handing it to the user or
+merging it, and again after any later push.** It takes about five minutes, or
+longer with the iOS job, so run it in the background. While it is in use,
+"CI runs …" anywhere in this file means this command.
+
+- It tests the **commit**, not your working tree: a clean checkout of `HEAD` (or
+  of the commit you name), merged with `origin/main` as GitHub does it, without
+  your untracked files or your shell's variables.
+- It runs the jobs the changed files call for, or all of them with `--all`.
+- It posts each job on the commit as a GitHub status named `Local CI / …`,
+  which the pull request lists with its checks. The commit must be pushed
+  first. A pull request without those statuses on its latest commit, or with
+  one still pending or in error, has not been tested.
+- One run at a time per machine; a second one waits for the first. Don't work
+  around the lock: suites that compete for the machine fail on timeouts.
+- Logs, and Playwright's traces when a test fails or is flaky, are under
+  `~/.timehex-ci/results/`. A status that says `flaky` passed only on a retry:
+  find out why instead of ignoring it.
+
+The jobs are listed in `scripts/ci-jobs.mjs`, and
+`test/scripts/ciJobs.test.ts` fails when `.github/workflows/` has a job that is
+missing there, or one that runs on GitHub regardless of the switch. It does not
+compare the steps, so change those in both places. What a local run cannot show
+is a problem that only appears on Linux or on the Node version in
+`.node-version`; for that, start the workflow by hand
+(`gh workflow run ci.yml --ref <branch>`), which works whenever the account has
+Actions minutes left. To move CI back to GitHub, set the repository variable:
+`gh variable set RUN_GITHUB_CI --body true`.
 
 ### Ports
 
@@ -459,13 +508,18 @@ The flow is **endpoint → service → repository → db**:
 
 **Icons** — one set, [Lucide](https://lucide.dev), which is also what Nuxt UI's own controls default to. Name an icon `i-lucide-<name>` as a literal string (`<Icon name="i-lucide-tag" />`, `icon="i-lucide-plus"`): `nuxt.config.ts` scans the source for those literals and compiles them into the client bundle, serves the rest from the locally installed `@iconify-json/lucide`, and turns off the fallback to `api.iconify.design`, so an icon from any other collection — or a name assembled at runtime — renders as nothing rather than reaching the network. `e2e/icons.spec.ts` checks that the icons on a few screens are drawn and that the browser requests nothing from another origin. Every icon is 1em, the size of the text around it: `icon.cssLayer` in `nuxt.config.ts` keeps the icon CSS outside Tailwind's cascade layers, so it beats the `size-*` utilities Nuxt UI and the app put on icons. Size an icon with its `size` prop or a `text-*` class, never `size-*`; `e2e/icons.spec.ts` fails when an icon is not 1em. Lucide is outline-only; where a filled state matters (the favourite star in `GoalsList.vue`) render the icon with `mode="svg"` and fill its paths. The Google and Apple sign-in marks are brand artwork and stay inline SVG. Lucide's license notices are in `THIRD_PARTY_NOTICES.md`; add to that file when another asset set is bundled.
 
-**Legal pages** — `/terms`, `/privacy`, `/refund` and `/contact` (#124) are public: the `auth` layout and no middleware, so neither a guest nor a signed-in user is redirected. They share `LegalPage.vue`, and every fact about who runs the hosted service (the operator, which must match the Paddle account exactly, the support address, the hosting provider, the backup retention, the last-updated date) lives once in `app/utils/legal.ts`. Change a policy's wording there and bump `lastUpdated`. The refund guarantee stays unconditional — `test/legal/legalPages.test.ts` fails on a qualifier — and the privacy policy has to keep matching what the schema stores and what `UserService.deleteAccount` removes.
+**Legal pages** — `/terms`, `/privacy`, `/refund` and `/contact` (#124) are public: the `auth` layout and no middleware, so neither a guest nor a signed-in user is redirected. They share `LegalPage.vue`, and every fact about who runs the hosted service (the operator, which must match the Paddle account exactly, the support address, the hosting provider, the backup retention, the last-updated date) lives once in `app/utils/legal.ts`. Change a policy's wording there and bump `lastUpdated`. The refund guarantee stays unconditional — `test/legal/legalPages.test.ts` fails on a qualifier — and the privacy policy has to keep matching what the schema stores and what `UserService.deleteAccount` removes. Any change to what the app keeps in the browser (a cookie added, removed, or given a new purpose or lifetime; a localStorage or sessionStorage key added, removed, or holding something new) updates the privacy policy's *Cookies and local storage* section and `lastUpdated` in the same change. `test/legal/browserStorage.test.ts` fails when the source writes a cookie or storage key missing from its list, or when the policy no longer mentions what the list expects. It counts only plain writes whose name it can read, so that harmless code never fails it: an unusual write, a changed lifetime or purpose, and what a dependency stores are yours to check by hand.
 
-**Landing and pricing pages** — `/` and `/pricing` (#123) use the `public` layout (`PublicHeader`, `PublicFooter`; the legal pages reuse both). Paddle's domain review reads them, so they describe only what the app does today. The price lives once in `app/utils/pricing.ts`; the payment answers on `/pricing` restate `/terms` and `/refund`, and `test/legal/pricing.test.ts` fails when they part. There is no checkout until #133, so the page says subscriptions aren't open; #133, the App Store release and the public source release (#125) each have a sentence there to replace. `useSignupsOpen()` hides the signup buttons on an instance that refuses signups. The screenshots (`app/assets/screenshots`, a light and a dark file each, shown by `PublicScreenshot`) are the real web and iOS apps on a scratch database of invented data: retake them when those screens change, and never from a real account. A new public page also goes into `ANONYMOUS_PUBLIC_PAGES` (`server/utils/requestSecurity.ts`).
+**Landing and pricing pages** — `/` and `/pricing` (#123) use the `public` layout (`PublicHeader`, `PublicFooter`; the legal pages reuse both). Paddle's domain review reads them, so they describe only what the app does today. Both are off unless `NUXT_PUBLIC_MARKETING_PAGES` is `"true"` (runtime config, so no rebuild; read it with `useMarketingPages()`): `/` is then a short welcome, `/pricing` a 404, and nothing may link to it or name the price, so put any new pricing text behind the same check. Paddle's review needs them on. The browser suite runs with them on, and one test in `e2e/landing.spec.ts` covers them off. The price lives once in `app/utils/pricing.ts`; the payment answers on `/pricing` restate `/terms` and `/refund`, and `test/legal/pricing.test.ts` fails when they part. There is no checkout until #133, so the page says subscriptions aren't open; #133, the App Store release and the public source release (#125) each have a sentence there to replace. `useSignupsOpen()` hides the signup buttons on an instance that refuses signups. The screenshots (`app/assets/screenshots`, a light and a dark file each, shown by `PublicScreenshot`) are the real web and iOS apps on a scratch database of invented data: retake them when those screens change, and never from a real account. A new public page also goes into `ANONYMOUS_PUBLIC_PAGES` (`server/utils/requestSecurity.ts`).
 
 When adding a feature, work bottom-up: add the repository method(s) → the service method (logic + model mapping) → register anything new in the container → call the service from a thin endpoint → type the frontend call. Use an existing slice (e.g. `TagService`/`TagRepository`, `BucketService`, `EntryService`) as a template.
 
-**Keep the public API docs in sync.** The public API is documented by the routes themselves: each public route file opens with `defineRouteMeta({ openAPI: { tags, summary, description, parameters, requestBody, responses } })`, `server/utils/publicApiSpec.ts` assembles those into the OpenAPI 3.1 document served at `GET /openapi.json`, and `app/pages/apidocumentation.vue` renders that document (only its Authentication and Validation sections are hand-written). Whenever a change alters the shape of the API — adding/removing an endpoint, or changing a request or response shape — update the route's metadata in the same change; the page follows with no edit. Nitro reads the metadata at build time and keeps plain literals only (no imports, constants, spreads, template strings or negative numbers, and it drops `null`/`false`/`0` from arrays), so write it out in full; a schema several routes share goes under `$global.components.schemas` in one of them and is referenced with `$ref`. `test/openapi/routeMeta.test.ts` reads the route files the same way and fails when a public route has no metadata, when an internal one has some, when a value would not survive extraction, or when a `$ref` points nowhere. The `auth`, `email`, `test`, `utilities` and `user` domains and the billing webhook are internal (`INTERNAL_ROUTE_PREFIXES` in `publicApiSpec.ts`) and stay undocumented; a new internal route outside those prefixes goes on that list. Nitro's own `/_openapi.json` (which lists every route) is dev-only: leave `nitro.openAPI.production` unset.
+**Keep the public API docs in sync.** The public API is documented by the routes themselves: each public route file opens with `defineRouteMeta({ openAPI: { tags, summary, description, parameters, requestBody, responses } })`, `server/utils/publicApiSpec.ts` assembles those into the OpenAPI 3.1 document served at `GET /openapi.json`, and `app/pages/apidocumentation.vue` renders that document (only its Authentication, Validation and Versioning sections are hand-written). Whenever a change alters the shape of the API — adding/removing an endpoint, or changing a request or response shape — update the route's metadata in the same change; the page follows with no edit. Nitro reads the metadata at build time and keeps plain literals only (no imports, constants, spreads, template strings or negative numbers, and it drops `null`/`false`/`0` from arrays), so write it out in full; a schema several routes share goes under `$global.components.schemas` in one of them and is referenced with `$ref`. `test/openapi/routeMeta.test.ts` reads the route files the same way and fails when a public route has no metadata, when an internal one no client calls has some, when a value would not survive extraction, or when a `$ref` points nowhere. The `auth`, `email`, `test`, `utilities` and `user` domains and the billing webhook are internal (`INTERNAL_ROUTE_PREFIXES` in `publicApiSpec.ts`) and stay undocumented; a new internal route outside those prefixes goes on that list. Nitro's own `/_openapi.json` (which lists every route) is dev-only: leave `nitro.openAPI.production` unset.
+
+**API versioning.** The apps and the extension talk to servers of any age, so the API has a version: `GET /api/version` (public) answers `ApiVersion` and `MinimumClientApiVersion`, both derived from `API_CHANGELOG` in `shared/api/changelog.ts`, which the documentation page also lists. The rules are at the top of that file. **Any change to the API's shape adds an entry there and then runs `pnpm api:contract`**, which records the shape in `test/openapi/apiContract.json` (never edit it by hand) and refuses a changed shape under a version that is already on `main`; `test/openapi/apiContract.test.ts` fails until both are done.
+- **Don't break clients in place.** Add the new form next to the old one, mark the old one `deprecated`, and remove it no sooner than six months later with a `removed` change, which is what raises the minimum. Only a security fix may skip the wait. A new value in a response's enum, a value that becomes nullable and a new required request field all break clients.
+- **A changed meaning needs an entry too**, when the same field comes to carry something different. No test can see that one.
+- **Internal routes the clients call** (sign-in, settings, timezones, …) are part of the contract although they stay out of the public documentation: they are listed in `CLIENT_ROUTES` (`publicApiSpec.ts`) and declare `defineRouteMeta` without `tags`. A test reads the clients' sources and fails when one calls an internal route that is not listed.
 
 > Note: a few complex reporting reads (`record/*`, `composite/day`, `composite/percentage`, `watch/percentages`) intentionally still return their existing data shapes (`dayRecordType`, `dataTimeEntryType`, `dataGoalStatusType`, etc. in `shared/types/`) rather than PascalCase view models, to avoid churning the calendar/day-view component pipelines. New reads should prefer service/view models.
 
@@ -500,6 +554,38 @@ What stays in the app, and why:
 - `test/` — the fast Vitest suite, with every repository mocked (`pnpm test`)
 - `test-integration/` — the PostgreSQL-backed suite (`pnpm test:integration`); `setup/` brings the database up and down, `helpers/` holds the row factories and the direct-SQL assertions
 - `e2e/` — the Playwright browser suite (`pnpm test:e2e`); `global-setup.ts` brings the database and the built app up and down, `support/` holds the fixtures, the API-assisted setup and the navigation helper; `playwright.config.ts` at the root
+- `extension/` — the browser extension (WXT, Vue), a separate package; `shared/triggers/` holds the trigger rules it shares with the server
+- `ios/` — the native iOS app, which also carries the Safari build of the extension, plus the Mac app that carries it to Safari on macOS (`ios/README.md`)
+
+### Browser extension
+
+`extension/` is TimeHex for Chromium browsers, Firefox and Safari: the running
+timer, today's goals, and triggers (rules that act on the sites you visit). The
+user-facing description and the developer guide are in
+`docs/browser-extension.md`. What the rest of the repository has to keep in step
+with it:
+
+- **`shared/triggers/`** — the trigger definition and its validation
+  (`normalizeTriggerDefinition`). The server calls it on every write to
+  `browser_triggers`, and the extension's editor calls it before saving, so it
+  must import nothing outside `shared/triggers/` (the extension bundles it by
+  relative path). The definition is versioned; change its shape by adding a
+  version, not by reinterpreting stored rows.
+- **Sign-in** — `/connect` and `/connect/done` (pages) with
+  `POST /api/auth/clientauthorize` and `POST /api/auth/clienttoken`
+  (`ClientAuthorizationService`): a PKCE exchange that ends in an API key named
+  for the browser. Any client can use it, so keep it free of extension-only
+  assumptions.
+- **CORS** — `server/middleware/01.extensionCors.ts` answers extension origins
+  only (`isBrowserExtensionOrigin`), on `/api` only, never with credentials;
+  the CSRF check lets the same origins through. The extension holds no host
+  permission in Chrome or Firefox, which is what lets it talk to any
+  self-hosted server without a prompt.
+- **Safari** — the iOS app and the Mac app in `ios/` copy
+  `extension/.output/safari-mv3` into their extension bundles at build time,
+  and `ios-ci.yml` builds it first. Safari on iOS replaces a tab when an
+  address is typed into it; the tracker (`extension/lib/engine/tracker.ts`)
+  reads that as one tab moving, and its tests cover it.
 
 ### Database
 
@@ -555,7 +641,7 @@ The procedure is the **`review-loop` skill** (`/review-loop` in Claude Code, `$r
 - **OpenAI models** (Codex, GPT) request the review from **Claude Opus 5** — `claude -p --model claude-opus-5 --permission-mode plan`, or the newest available Opus model if that exact version is unavailable.
 - `<sha>` is `git merge-base HEAD origin/main` after `git fetch origin main`, **never** `main`: local `main` has been behind the branch's real base before, and a review against it reports other people's work as yours.
 
-Whoever reviews, verify every finding against the code before acting on it — a review comment is a hypothesis about the code, not a fact about it. Address every well-supported finding, rerun `pnpm lint`, `pnpm typecheck`, and `pnpm test`, commit, and run the next pass with the same reviewer; stop only when a pass has no findings or only findings you have already disagreed with and recorded. If a finding should not be implemented because it misreads the code, conflicts with project requirements, or introduces a worse tradeoff, record the reason and surface the disagreement to the user for a decision rather than dropping it silently. Record the review outcome — which model reviewed, how many passes, and the disposition of every finding — in the PR description or a PR comment so the gate is auditable.
+Whoever reviews, verify every finding against the code before acting on it — a review comment is a hypothesis about the code, not a fact about it. Address every well-supported finding, rerun `pnpm lint`, `pnpm typecheck`, and `pnpm test`, commit, and run the next pass with the same reviewer; stop only when a pass has no findings or only findings you have already disagreed with and recorded. If a finding should not be implemented because it misreads the code, conflicts with project requirements, or introduces a worse tradeoff, record the reason and surface the disagreement to the user for a decision rather than dropping it silently. Then run `pnpm ci:local` on the reviewed commit (see *Running CI*). Record the review outcome — which model reviewed, how many passes, and the disposition of every finding — in the PR description or a PR comment so the gate is auditable.
 
 ### Skills
 
@@ -583,6 +669,7 @@ integrations* after the table. Database timeouts accept positive integers up to
 | `SIGNUPS_ENABLED` | Set to `"true"` to allow self-serve signups; any other value (or unset) disables them. An instance with no account accepts the first signup regardless (`areSignupsOpen`, `server/utils/signups.ts`), so a fresh database never needs it |
 | `TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs/presets (`loopback`, `linklocal`, `uniquelocal`, `private`) whose `X-Forwarded-For` is believed for client-IP resolution, or `*`/`all` to trust the single nearest hop (a sole-ingress load balancer of unknown IP). Unset ⇒ only the socket peer is trusted (safe for a direct deployment) |
 | `TRUSTED_PROXY_HEADER` | Header carrying the client IP; defaults to `x-forwarded-for`. Set to a single-value provider header (`cf-connecting-ip`, `x-real-ip`) behind such a proxy; honoured only when the peer is trusted |
+| `NUXT_PUBLIC_MARKETING_PAGES` | Set to `"true"` to show the landing page and `/pricing`; any other value (or unset) hides them. See *Landing and pricing pages* |
 | `INVITATION_CODE` | Signup invitation code (invitation gating is currently commented out) |
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY` / `NUXT_TURNSTILE_SECRET_KEY` | Cloudflare CAPTCHA |
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth |

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	checkCsrfRequest,
+	isBrowserExtensionOrigin,
 	isTokenPagePath,
 	normalizeRequestPath,
 	resolveCacheDirective,
@@ -233,5 +234,102 @@ describe("checkCsrfRequest (SEC-10)", () => {
 				contentType: "application/x-www-form-urlencoded",
 			}),
 		).toMatchObject({ ok: false, statusCode: 403 });
+	});
+});
+
+describe("browser extension requests", () => {
+	it("recognizes extension origins and nothing else", () => {
+		for (const origin of [
+			"chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+			"moz-extension://0a1b2c3d-4e5f-6789-abcd-ef0123456789",
+			"safari-web-extension://0A1B2C3D-4E5F-6789-ABCD-EF0123456789",
+			"extension://abcdefghijklmnop",
+		]) {
+			expect(isBrowserExtensionOrigin(origin), origin).toBe(true);
+		}
+		for (const origin of [
+			undefined,
+			"",
+			"null",
+			"https://timehex.net",
+			"chrome-extension://",
+			"chrome-extension://abc/",
+			"chrome-extension://abc/path",
+			"chrome-extension://user@abc",
+			"file://",
+			"https://chrome-extension.example",
+		]) {
+			expect(isBrowserExtensionOrigin(origin), String(origin)).toBe(false);
+		}
+	});
+
+	// The extension calls the API cross-origin with its own key; no web page
+	// can send its origin, and the CORS middleware never allows credentials.
+	it("lets an extension origin post to the API whatever Fetch Metadata says", () => {
+		for (const secFetchSite of [undefined, "none", "cross-site", "same-site"]) {
+			expect(
+				checkCsrfRequest({
+					method: "POST",
+					normalizedPath: "/api/flow/new",
+					secFetchSite,
+					origin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+					host: "timehex.example",
+					contentType: "application/json",
+				}),
+			).toEqual({ ok: true });
+		}
+	});
+
+	it("still refuses form content types from an extension origin", () => {
+		expect(
+			checkCsrfRequest({
+				method: "POST",
+				normalizedPath: "/api/flow/new",
+				origin: "moz-extension://0a1b2c3d-4e5f-6789-abcd-ef0123456789",
+				host: "timehex.example",
+				contentType: "application/x-www-form-urlencoded",
+			}),
+		).toMatchObject({ ok: false, statusCode: 415 });
+	});
+
+	it("does not extend the exemption to pages outside /api", () => {
+		expect(
+			checkCsrfRequest({
+				method: "POST",
+				normalizedPath: "/login",
+				secFetchSite: "cross-site",
+				origin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+				host: "timehex.example",
+			}),
+		).toMatchObject({ ok: false, statusCode: 403, code: "csrf_rejected" });
+	});
+
+	// Firefox sends `Origin: null` with `Sec-Fetch-Site: same-origin` for an
+	// extension that has access to the site; a page cannot claim same-origin.
+	it("accepts a null Origin only when the browser reports the request as same-origin", () => {
+		expect(
+			checkCsrfRequest({
+				method: "POST",
+				normalizedPath: "/api/flow/stop",
+				secFetchSite: "same-origin",
+				origin: "null",
+				host: "timehex.example",
+				contentType: "application/json",
+			}),
+		).toEqual({ ok: true });
+
+		for (const secFetchSite of ["cross-site", "same-site", undefined]) {
+			expect(
+				checkCsrfRequest({
+					method: "POST",
+					normalizedPath: "/api/flow/stop",
+					secFetchSite,
+					origin: "null",
+					host: "timehex.example",
+					contentType: "application/json",
+				}),
+				String(secFetchSite),
+			).toMatchObject({ ok: false, statusCode: 403 });
+		}
 	});
 });

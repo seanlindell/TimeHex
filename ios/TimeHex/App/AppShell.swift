@@ -256,6 +256,8 @@ private struct SettingsTab: View {
                     )
                 }
 
+                SafariExtensionSection()
+
                 Section("Account") {
                     switch accountStatus {
                     case let .loaded(email, false):
@@ -282,6 +284,15 @@ private struct SettingsTab: View {
                         } label: {
                             Label("Retry account status", systemImage: "arrow.clockwise")
                         }
+                    }
+
+                    // Outside the switch: deleting must stay reachable whatever
+                    // the status request did.
+                    NavigationLink {
+                        AccountDeletionView(session: session)
+                    } label: {
+                        Label("Delete account", systemImage: "trash")
+                            .foregroundStyle(Theme.Colors.danger)
                     }
                 }
 

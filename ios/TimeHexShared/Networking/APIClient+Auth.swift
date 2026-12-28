@@ -99,6 +99,53 @@ extension APIClient {
             authenticated: false
         )
     }
+
+    /// How the signed-in account can sign in, which decides what proof
+    /// `deleteAccount` wants.
+    func loginMethods() async throws -> LoginMethods {
+        try await get("auth/methods")
+    }
+
+    /// Emails the code that confirms deleting an account with no password.
+    /// `ResponseObject` says why nothing was sent, in words for the user.
+    func startAccountDeletion() async throws -> ActionResult<String> {
+        try await post("email/startAccountDeletion", expecting: String.self)
+    }
+
+    /// Permanently deletes the account, everything in it and all of its device
+    /// tokens. `ResponseObject` says why it was refused, in words for the user.
+    func deleteAccount(_ proof: AccountDeletionProof) async throws -> ActionResult<String> {
+        try await post("user/deleteAccount", body: proof, expecting: String.self)
+    }
+}
+
+/// `GET /api/auth/methods`, as far as the app cares.
+nonisolated struct LoginMethods: Decodable, Equatable, Sendable {
+    let password: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case password = "Password"
+    }
+}
+
+/// What confirms an account deletion: the password, or for an account that has
+/// none (Sign in with Apple, Google) a code sent to its email address.
+nonisolated enum AccountDeletionProof: Encodable, Equatable, Sendable {
+    case password(String)
+    case emailedCode(String)
+
+    private enum CodingKeys: String, CodingKey {
+        case password
+        case token
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case let .password(password): try container.encode(password, forKey: .password)
+        case let .emailedCode(code): try container.encode(code, forKey: .token)
+        }
+    }
 }
 
 /// `GET /api/auth/providers`, as far as the app cares.

@@ -12,10 +12,12 @@ import {
 	index,
 	uniqueIndex,
 	text,
+	uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { relations } from "drizzle-orm/relations";
 import type { DashboardWidgetConfig } from "~~/shared/widgets/config";
+import type { TriggerDefinition } from "../triggers/definition";
 import { DAY_COMPLETION_STYLE_VALUES } from "../utils/dayCompletionStyle";
 
 export const goalTimeTypeEnum = pgEnum("goal_time_type", [
@@ -585,6 +587,53 @@ export const dashboardWidgets = pgTable("dashboard_widgets", {
 	index("dashboard_widgets_user_id_idx").on(table.user_id),
 ]);
 
+// Browser triggers the account keeps in sync (the extension in `extension/`
+// also keeps triggers of its own that never reach this table). `uuid` is the
+// id the creating client picked, unique within the account rather than
+// globally, so a trigger keeps its id when it moves between one browser and
+// the account and a retried create cannot make two. `definition` holds the
+// rule itself, validated on every write by `normalizeTriggerDefinition`
+// (shared/triggers/definition.ts); `position` is the order the extension
+// shows and runs them in. Times are epoch ms.
+export const browserTriggers = pgTable("browser_triggers", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
+	uuid: uuid().notNull(),
+	name: varchar({ length: 255 }).notNull(),
+	enabled: boolean().notNull().default(true),
+	position: integer().notNull(),
+	definition: jsonb().$type<TriggerDefinition>().notNull(),
+	created_at: bigint({ mode: "number" }).notNull(),
+	updated_at: bigint({ mode: "number" }).notNull(),
+}, (table) => [
+	// Every read is one account's triggers, and its leading column serves that.
+	uniqueIndex("browser_triggers_user_id_uuid_idx").on(table.user_id, table.uuid),
+]);
+
+// Short-lived codes from the "connect a client" flow (the browser extension's
+// sign-in): a signed-in browser session approves a client, which receives a
+// code and trades it, with the PKCE verifier only it holds, for an API key.
+// `code` is a `hashOneTimeToken` digest, never the code. `session_version` is
+// the account's version when the code was approved, so a password reset in
+// between leaves the code unable to mint a key. A code is deleted when used.
+export const clientAuthorizationCodes = pgTable("client_authorization_codes", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
+	code: varchar({ length: 255 }).notNull(),
+	code_challenge: varchar({ length: 255 }).notNull(),
+	client_name: varchar({ length: 255 }).notNull(),
+	session_version: integer().notNull(),
+	expires_at: bigint({ mode: "number" }).notNull(),
+}, (table) => [
+	uniqueIndex("client_authorization_codes_code_idx").on(table.code),
+	index("client_authorization_codes_user_id_idx").on(table.user_id),
+	index("client_authorization_codes_expires_at_idx").on(table.expires_at),
+]);
+
 // Relations (Copy Pasted from drizzle/relations)
 
 export const timeGoalRangesRelations = relations(timeGoalRanges, ({one}) => ({
@@ -632,6 +681,14 @@ export const usersRelations = relations(users, ({many}) => ({
 	userTimezoneHistories: many(userTimezoneHistory),
 	apiKeys: many(apiKeys),
 	dashboardWidgets: many(dashboardWidgets),
+	browserTriggers: many(browserTriggers),
+}));
+
+export const browserTriggersRelations = relations(browserTriggers, ({ one }) => ({
+	user: one(users, {
+		fields: [browserTriggers.user_id],
+		references: [users.id],
+	}),
 }));
 
 export const dashboardWidgetsRelations = relations(dashboardWidgets, ({ one }) => ({

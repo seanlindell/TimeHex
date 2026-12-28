@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildPublicApiSpec,
+	isClientRoute,
 	isPublicApiRoute,
 	PUBLIC_API_TAGS,
 } from "~~/server/utils/publicApiSpec";
@@ -14,13 +15,15 @@ import {
 
 /**
  * The route files are the documentation (#217): these fail when a public route
- * has no metadata, when an internal one has some, or when the metadata would
- * not survive Nitro's extraction or points at a schema nobody defines.
+ * has no metadata, when an internal one no client calls has some, or when the
+ * metadata would not survive Nitro's extraction or points at a schema nobody defines.
  */
 
 const files = routeFiles();
 const publicFiles = files.filter((file) => isPublicApiRoute(file.route));
 const internalFiles = files.filter((file) => !isPublicApiRoute(file.route));
+/** Internal, but TimeHex's own clients call them: described for the recorded contract, never published. */
+const clientFiles = internalFiles.filter((file) => isClientRoute(file.route, file.method));
 
 function refsIn(value: unknown): string[] {
 	if (Array.isArray(value)) return value.flatMap(refsIn);
@@ -59,7 +62,17 @@ describe("route metadata", () => {
 		},
 	);
 
-	it.each(internalFiles.map((file) => [file.file, file]))(
+	it.each(clientFiles.map((file) => [file.file, file]))(
+		"%s describes itself for the contract",
+		(_, file) => {
+			const meta = extractRouteMeta(file)?.openAPI;
+			expect(meta?.summary, `${file.file} is in CLIENT_ROUTES but has no defineRouteMeta({ openAPI })`).toBeTruthy();
+			expect(meta?.responses).toBeDefined();
+			expect(meta?.tags, "Tags are for the public documentation").toBeUndefined();
+		},
+	);
+
+	it.each(internalFiles.filter((file) => !clientFiles.includes(file)).map((file) => [file.file, file]))(
 		"%s stays undocumented",
 		(_, file) => {
 			expect(file.source).not.toContain("defineRouteMeta(");
@@ -68,7 +81,7 @@ describe("route metadata", () => {
 
 	it("defines each shared schema once", () => {
 		const definedBy = new Map<string, string>();
-		for (const file of publicFiles) {
+		for (const file of [...publicFiles, ...clientFiles]) {
 			const components =
 				extractRouteMeta(file)?.openAPI?.$global?.components ?? {};
 			for (const section of Object.keys(
@@ -109,16 +122,19 @@ describe("route metadata", () => {
 			for (const [key, child] of Object.entries(value))
 				visit(child, `${where}.${key}`);
 		};
-		for (const file of publicFiles) visit(extractRouteMeta(file), file.file);
+		for (const file of [...publicFiles, ...clientFiles]) visit(extractRouteMeta(file), file.file);
 		expect(offenders).toEqual([]);
 	});
 
-	it("builds a spec whose every $ref resolves", () => {
-		const spec = buildPublicApiSpec(handlersFromRouteFiles());
+	it.each([
+		["the public spec", false],
+		["the contract", true],
+	])("builds %s with every $ref resolved", (_, includeClientRoutes) => {
+		const spec = buildPublicApiSpec(handlersFromRouteFiles(), { includeClientRoutes });
 		const operations = Object.values(spec.paths).flatMap((methods) =>
 			Object.values(methods),
 		);
-		expect(operations).toHaveLength(publicFiles.length);
+		expect(operations).toHaveLength(publicFiles.length + (includeClientRoutes ? clientFiles.length : 0));
 
 		const components = spec.components as Record<
 			string,
@@ -168,6 +184,20 @@ describe("buildPublicApiSpec", () => {
 		]);
 		expect(Object.keys(spec.paths)).toEqual(["/api/bucket/all"]);
 		expect(spec.tags.map((tag) => tag.name)).toEqual(["Buckets"]);
+	});
+
+	it("leaves out the internal routes clients call, metadata or not", () => {
+		const spec = buildPublicApiSpec(handlersFromRouteFiles());
+		expect(clientFiles.length).toBeGreaterThan(10);
+		for (const file of clientFiles) expect(spec.paths).not.toHaveProperty([file.route]);
+		expect(spec.components.schemas).not.toHaveProperty("NewApiKey");
+	});
+
+	it("declares no authentication failures on a route that needs none", () => {
+		const spec = buildPublicApiSpec(handlersFromRouteFiles());
+		const version = spec.paths["/api/version"]?.get;
+		expect(version?.security).toEqual([]);
+		expect(Object.keys(version?.responses ?? {})).toEqual(["200"]);
 	});
 
 	it("infers path parameters, letting the route's own declaration win", () => {
@@ -272,6 +302,43 @@ describe("buildPublicApiSpec", () => {
 		});
 		// A GET has no body for the cap to refuse.
 		expect(spec.paths["/api/a"]?.get?.responses).not.toHaveProperty("413");
+	});
+
+	it("declares 204 No Content without a body on all nine bare-null routes (PLAT-5, API-3)", () => {
+		const spec = buildPublicApiSpec(handlersFromRouteFiles());
+		const routes: [string, string][] = [
+			["/api/bucket/{id}", "get"],
+			["/api/bucket/deleteimpact/{id}", "get"],
+			["/api/entry/{id}", "get"],
+			["/api/entry/delete", "post"],
+			["/api/tag/{id}", "get"],
+			["/api/goal/{id}", "get"],
+			["/api/goaloverride/{id}", "get"],
+			["/api/record/{day}", "get"],
+			["/api/composite/day", "get"],
+		];
+
+		for (const [path, method] of routes) {
+			const responses = spec.paths[path]?.[method]?.responses;
+			expect(responses?.["204"], `${method.toUpperCase()} ${path} missing 204`).toBeDefined();
+			expect(responses?.["204"]?.content, `${method.toUpperCase()} ${path} 204 must not declare a body`).toBeUndefined();
+			const okSchema = responses?.["200"]?.content?.["application/json"]?.schema;
+			expect(okSchema?.oneOf, `${method.toUpperCase()} ${path} 200 should not include a null branch`).toBeUndefined();
+		}
+	});
+
+	it("documents GET /api/flow/current TextVersion using the actual HH:MM format (API-19)", () => {
+		const spec = buildPublicApiSpec(handlersFromRouteFiles());
+		const textVersion = spec.paths["/api/flow/current"]?.get?.responses?.["200"]?.content?.["application/json"]?.schema?.properties?.TextVersion;
+		expect(textVersion?.description).toBe('e.g. "Work: 01:23"');
+	});
+
+	it("declares a servers entry when built with a non-root baseURL (PLAT-3)", () => {
+		const atRoot = buildPublicApiSpec([], { baseURL: "/" });
+		expect(atRoot.servers).toBeUndefined();
+
+		const prefixed = buildPublicApiSpec([], { baseURL: "/timehex/" });
+		expect(prefixed.servers).toEqual([{ url: "/timehex" }]);
 	});
 
 	it("declares the body cap's 413 on every operation that takes a body", () => {

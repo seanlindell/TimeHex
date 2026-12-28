@@ -1,4 +1,5 @@
 import { assertAccountActive } from "~/utils/authorizeRequest";
+import { withServerBaseUrl } from "~~/server/utils/appBaseUrl";
 
 // Starts a Google account-link flow from a same-site, authenticated request.
 // nuxt-auth-utils validates OAuth CSRF state. Our cookies record link intent
@@ -12,13 +13,13 @@ export default defineEventHandler(async (event) => {
     const { user } = session;
 
     if (!isGoogleOAuthConfigured()) {
-        return sendRedirect(event, "/settings?autherror=google_not_configured");
+        return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=google_not_configured"));
     }
 
     const appleAuthService = resolve(event, "appleAuthService");
     const linkUserToken = await appleAuthService.createLinkToken(user.id);
     if (linkUserToken == null) {
-        return sendRedirect(event, "/settings?autherror=google_link_failed");
+        return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=google_link_failed"));
     }
 
     deleteCookie(event, "google_signin_state", { path: "/" });
@@ -40,5 +41,5 @@ export default defineEventHandler(async (event) => {
         path: "/",
     });
 
-    return sendRedirect(event, "/api/auth/google");
+    return sendRedirect(event, withServerBaseUrl(event, "/api/auth/google"));
 });

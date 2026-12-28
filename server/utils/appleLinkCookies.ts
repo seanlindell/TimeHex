@@ -1,5 +1,6 @@
 import type { H3Event } from "h3";
 import type { AppleWebOAuthConfig } from "~~/app/utils/server/services/interfaces/IAppleAuthService";
+import { withServerBaseUrl } from "~~/server/utils/appBaseUrl";
 import { resolveIANATimezone } from "~~/shared/utils/timezoneNames";
 import { resolveEffectiveSessionSecret } from "./sessionSecret";
 
@@ -42,6 +43,20 @@ export const APPLE_LINK_PENDING_COOKIE_OPTIONS = {
 	sameSite: "lax",
 	path: APPLE_LINK_FINISH_PATH,
 } as const;
+
+export function appleFlowCookieOptions(event?: H3Event) {
+	return {
+		...APPLE_FLOW_COOKIE_OPTIONS,
+		path: withServerBaseUrl(event, APPLE_FLOW_COOKIE_OPTIONS.path),
+	};
+}
+
+export function appleLinkPendingCookieOptions(event?: H3Event) {
+	return {
+		...APPLE_LINK_PENDING_COOKIE_OPTIONS,
+		path: withServerBaseUrl(event, APPLE_LINK_PENDING_COOKIE_OPTIONS.path),
+	};
+}
 
 const APPLE_AUTHORIZATION_URL = "https://appleid.apple.com/auth/authorize";
 const RESERVED_AUTHORIZATION_PARAMS = new Set([
@@ -122,7 +137,7 @@ export function resolveAppleWebConfig(event: H3Event): (AppleWebOAuthConfig & {
 		return null;
 	}
 	const requestURL = getRequestURL(event);
-	const redirectURL = raw.redirectURL || `${requestURL.protocol}//${requestURL.host}/api/auth/appleweb`;
+	const redirectURL = raw.redirectURL || `${requestURL.protocol}//${requestURL.host}${withServerBaseUrl(event, "/api/auth/appleweb")}`;
 	const scope = Array.isArray(raw.scope) ? raw.scope.join(" ") : raw.scope || "name email";
 	return {
 		teamId: raw.teamId,

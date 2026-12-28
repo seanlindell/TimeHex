@@ -20,7 +20,9 @@ export type RateLimitAction =
   | "emailChangePassword"
   | "accountDeletionProof"
   | "passwordChange"
-  | "dataImport";
+  | "dataImport"
+  | "clientAuthorize"
+  | "clientTokenIp";
 
 /** The outcome of attempting to consume a point against a rate limit. */
 export type RateLimitOutcome = {

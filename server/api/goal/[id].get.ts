@@ -7,7 +7,7 @@ defineRouteMeta({
 			"Goals",
 		],
 		summary: "Get a single goal by ID (with its bucket IDs)",
-		description: "Returns `null` when the goal does not exist or is not yours.",
+		description: "Returns HTTP 204 No Content when the goal does not exist, is not yours, or the ID is invalid.",
 		parameters: [
 			{
 				name: "id",
@@ -27,51 +27,43 @@ defineRouteMeta({
 				content: {
 					"application/json": {
 						schema: {
-							type: [
-							"object",
-							"null",
-						],
-						oneOf: [
-								{
-									type: "object",
-									properties: {
-										Id: {
-											type: "integer",
-										},
-										Name: {
-											type: "string",
-										},
-										Code: {
-											type: "string",
-										},
-										Weight: {
-											type: "number",
-										},
-										Color: {
-											type: "string",
-										},
-										UserId: {
-											type: "integer",
-										},
-										Favorite: {
-											type: "boolean",
-										},
-										Buckets: {
-											type: "array",
-											items: {
-												type: "integer",
-											},
-											description: "Bucket IDs",
-										},
+							type: "object",
+							properties: {
+								Id: {
+									type: "integer",
+								},
+								Name: {
+									type: "string",
+								},
+								Code: {
+									type: "string",
+								},
+								Weight: {
+									type: "number",
+								},
+								Color: {
+									type: "string",
+								},
+								UserId: {
+									type: "integer",
+								},
+								Favorite: {
+									type: "boolean",
+								},
+								Buckets: {
+									type: "array",
+									items: {
+										type: "integer",
 									},
+									description: "Bucket IDs",
 								},
-								{
-									type: "null",
-								},
-							],
+							},
 						},
 					},
 				},
+			},
+			204: {
+				description: "No Content — the goal does not exist, is not yours, or the ID is invalid.",
 			},
 		},
 	},

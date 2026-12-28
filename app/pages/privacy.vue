@@ -2,8 +2,8 @@
 	<LegalPage title="Privacy Policy">
 		<p>
 			This policy explains what the hosted TimeHex service at {{ legalDetails.domain }} collects about you, why, who
-			else handles it, how long it is kept, and how to delete it. It covers the website, the API and the TimeHex iOS
-			app. TimeHex is operated by {{ legalDetails.operator }}, which is responsible for your data
+			else handles it, how long it is kept, and how to delete it. It covers the website, the API, the TimeHex iOS
+			app and the TimeHex browser extension. TimeHex is operated by {{ legalDetails.operator }}, which is responsible for your data
 			(the "data controller").
 		</p>
 		<p>
@@ -31,8 +31,15 @@
 					user, email, client, project, task, description, times and tags; the row cannot be read back from it.
 				</li>
 				<li>
-					<strong>API keys:</strong> the name and permission of each key you create. The key itself is stored only
-					as a hash.
+					<strong>Browser triggers:</strong> if you sync triggers from the browser extension to your account, each
+					trigger's name and rule: the website addresses or patterns it watches, its conditions and its actions.
+					The extension never sends us the pages you visit; it only acts on your timer, the way you could by hand.
+				</li>
+				<li>
+					<strong>API keys:</strong> the name and permission of each key you create, and of each key the iOS app or
+					the browser extension creates when you sign in to it. The key itself is stored only as a hash. Connecting
+					the browser extension also stores, for at most five minutes, a one-time code (as a hash) and the name of
+					the browser it is for.
 				</li>
 				<li>
 					<strong>Subscription details:</strong> if you buy a paid plan, the status of your subscription, the date
@@ -68,16 +75,75 @@
 
 		<section aria-labelledby="privacy-cookies" class="space-y-4">
 			<h2 id="privacy-cookies">Cookies and local storage</h2>
+			<p>The website sets these cookies of its own:</p>
+			<ul>
+				<li>
+					<strong>The session cookie:</strong> an encrypted cookie that keeps you signed in. It is set when you sign
+					in or sign up, and ends when you sign out or close your browser. It outlasts the browser, for up to a
+					year, if you choose "Remember me", and for up to 100 days if you sign in or sign up
+					with Google or Apple.
+				</li>
+				<li>
+					<strong>Google and Apple cookies:</strong> when you sign in or sign up with Google or Apple, or link either
+					one to your account, a few short-lived cookies hold that attempt for up to ten minutes. They tie the
+					provider's answer to your browser and record what you were doing, the account being linked, and the time
+					zone for a new account.
+				</li>
+			</ul>
+			<p>Your browser also keeps some things for the website until you clear the site's data, even after you sign out:</p>
+			<ul>
+				<li>
+					<strong>Display preferences:</strong> light or dark mode, the shortest entry to show in entry lists, and
+					how you sort, display and chart the entry query.
+				</li>
+				<li>
+					<strong>The time zone prompt:</strong> the time zone you were in when you declined to change your saved
+					one, so that we do not ask again.
+				</li>
+				<li>
+					<strong>The timer reminder:</strong> for the running timer, when you were last active on the site and how
+					long you snoozed the reminder. This is removed when you sign out.
+				</li>
+			</ul>
+			<p>And it keeps these only until you close the tab:</p>
+			<ul>
+				<li>
+					<strong>Your last report and query:</strong> the month you viewed in the month report, and the dates and
+					filters of your last entry query, including any words you searched for.
+				</li>
+				<li>
+					<strong>Your place on the site:</strong> how far you had scrolled on the pages you visited. When the
+					site reloads itself, also the page you were on and, if the reload is for an update of the site, a copy of
+					your sign-in details, such as your name and email address.
+				</li>
+				<li>
+					<strong>Where to return after signing in:</strong> when the browser extension sends you to sign in, the
+					address of the page that connects it, for up to 15 minutes.
+				</li>
+			</ul>
 			<p>
-				The website sets one cookie of its own: an encrypted session cookie that keeps you signed in. When you sign
-				in with Google or Apple, a short-lived cookie holds the sign-in attempt for up to ten minutes. Your browser
-				also remembers your light or dark mode preference. Where the sign-up and sign-in forms show Cloudflare
-				Turnstile, Cloudflare may set cookies needed for its bot check. None of these are used for advertising or
-				tracking.
+				The website uses the items in the last two lists to set up its own pages. Unlike cookies, they are not sent to
+				us, except where you use one yourself: running a query sends its filters, for example, and ending a timer at
+				the suggested time sends that time.
+			</p>
+			<p>
+				Where the sign-up and password reset forms show Cloudflare Turnstile, Cloudflare may set cookies needed for
+				its bot check. None of the cookies or stored items described here are used for advertising or tracking.
 			</p>
 			<p>
 				The iOS app keeps its sign-in key in the device keychain, and a small copy of your running timer and buckets
 				on the device so its widgets and Live Activities can show them.
+			</p>
+			<p>
+				The browser extension keeps, in your browser's extension storage, the address of your TimeHex server, its
+				sign-in key, its settings, the triggers you keep in that browser only, a copy of your synced triggers, and a
+				short-lived copy of your running timer, buckets, tags and today's goals so triggers can decide quickly. It
+				also keeps when each trigger last ran, the sites you chose to continue to from its pause page (for the minutes
+				you chose), a list of the last 30 things your triggers did with the site each happened on, and, while you
+				sign in, the one-time values that tie the sign-in to it. Until you close the browser, it keeps the address
+				of each open tab, so it can tell when you open, leave or close a page a trigger watches. None of this is sent
+				to us: the extension reads the address of the pages you open only to compare it with your triggers, inside
+				your browser.
 			</p>
 		</section>
 
@@ -99,8 +165,8 @@
 					of those emails.
 				</li>
 				<li>
-					<strong>Cloudflare</strong> provides Turnstile, the bot check on the sign-up and sign-in forms, which
-					receives information about your browser and IP address when the check runs.
+					<strong>Cloudflare</strong> provides Turnstile, the bot check on the sign-up and password reset forms,
+					which receives information about your browser and IP address when the check runs.
 				</li>
 			</ul>
 			<p>
@@ -199,7 +265,8 @@
 // Public, like the other legal pages, and the privacy policy URL the App Store
 // listing points at (#92). Keep it in step with what the app actually stores:
 // shared/db/schema.ts, UserService.deleteAccount and the optional integrations
-// in server/utils/integrations.ts.
+// in server/utils/integrations.ts. What the browser keeps is checked by
+// test/legal/browserStorage.test.ts.
 definePageMeta({
 	layout: "auth",
 });

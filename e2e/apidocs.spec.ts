@@ -33,6 +33,24 @@ test.describe("the API documentation", () => {
 		expect((await request.get("/_openapi.json")).status()).toBe(404);
 	});
 
+	test("documents the 204 no-content status returned for an unknown bucket (PLAT-5, API-3)", async ({
+		request,
+		account,
+	}) => {
+		const response = await request.get("/api/bucket/2147483647", {
+			headers: { Authorization: account.apiKey },
+		});
+		expect(response.status()).toBe(204);
+
+		const specResponse = await request.get("/openapi.json");
+		expect(specResponse.ok()).toBe(true);
+		const spec = (await specResponse.json()) as OpenApiDocument;
+		const documentedResponses = spec.paths["/api/bucket/{id}"]?.get?.responses;
+
+		expect(documentedResponses).toHaveProperty("204");
+		expect(documentedResponses?.["204"]?.content).toBeUndefined();
+	});
+
 	test("the page lists every route of the spec @mobile", async ({
 		page,
 		nav,
@@ -56,5 +74,6 @@ test.describe("the API documentation", () => {
 		await expect(
 			page.getByRole("link", { name: "Goal Overrides" }),
 		).toBeVisible();
+		await expect(page.getByRole("term").first()).toContainText(`Version ${spec.info.version}`);
 	});
 });

@@ -183,6 +183,7 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 		// The header and the widget are two instances of the same card, each
 		// with its own dialogs.
 		const widgets = await api.getWidgets();
+		let sendRetry = () => {};
 		await api.setWidgets([...widgets, { widgetType: "current-flow", config: null }]);
 		try {
 			await nav.open("/dashboard");
@@ -198,6 +199,14 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 			await expect(page.getByRole("listbox")).toBeHidden();
 			await expect(dialog).toBeVisible();
 
+			// Today's entries stay on their way until the retry is sent: a refusal
+			// refreshes the page behind the dialog, which must not hold the dialog.
+			const retrySent = new Promise<void>((resolve) => { sendRetry = resolve; });
+			await page.route("**/api/entry/today", async (route) => {
+				await retrySent;
+				await route.continue();
+			});
+
 			// Deleted on another device before the user picks the bucket.
 			const deleted = await request.post("/api/tag/delete", { data: { id: tag.Id } });
 			expect(((await deleted.json()) as { Success: boolean }).Success).toBe(true);
@@ -212,9 +221,11 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 			await dialog.getByPlaceholder("Search Buckets").fill(bucket.Code);
 			await page.keyboard.press("Enter");
 			const retry = await retried;
+			sendRetry();
 			expect(retry.request().postDataJSON()).toMatchObject({ newTags: [], description: "Kept through the retry" });
 			expect(((await retry.json()) as { Success: boolean }).Success, "the retry starts the timer").toBe(true);
 		} finally {
+			sendRetry();
 			await api.setWidgets(widgets);
 			const current = (await (await request.get("/api/flow/current")).json()) as CurrentFlowView;
 			if (current.IsRunning) await api.discardFlow(bucket.Id);

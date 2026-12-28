@@ -9,8 +9,7 @@
       icon="i-lucide-search"
       @keydown="handleSearchKeydown"
     />
-    <p v-if="loading" role="status" class="py-4 text-muted">Loading bucket suggestions…</p>
-    <div v-else ref="listContainerRef" class="flex flex-col max-h-110 overflow-y-auto py-4">
+    <div ref="listContainerRef" class="flex flex-col max-h-110 overflow-y-auto py-4">
       <button 
         v-for="(bucket, index) in bucketSearchList"
         :key="bucket.Id"
@@ -25,9 +24,7 @@
       >
         <CompactBucketBlock 
           :bucket-block="bucket" 
-
-        />{{ " " }}
-        <span v-if="annotations?.[bucket.Id]" class="block px-3 pb-2 text-sm text-muted">{{ annotations[bucket.Id] }}</span>
+        />
       </button>
     </div>
   </div>
@@ -39,13 +36,6 @@ import type { Bucket } from "~~/shared/types/service/Bucket";
 
 const props = defineProps<{
   buckets: Bucket[] | undefined,
-  annotations?: Record<number, string>,
-  /**
-   * While true, the search box is there (and focused) but the buckets are
-   * not shown, so nothing can be clicked in an order about to change. Enter
-   * on a single match still picks it: that does not depend on the order.
-   */
-  loading?: boolean,
 }>();
 
 const emit = defineEmits(['bucketSelected']);
@@ -86,7 +76,6 @@ const handleSearchKeydown = (event: KeyboardEvent) => {
     selectBucket(bucketSearchList.value[0]!.Id);
     return;
   }
-  if (props.loading) return;
   if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
     if (bucketSearchList.value.length > 0) {
       event.preventDefault();

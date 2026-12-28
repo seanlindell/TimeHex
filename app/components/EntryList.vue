@@ -31,8 +31,11 @@
 							.toLocaleString(DateTime.TIME_SIMPLE),
 						tags: entry.Tags.map((tag) => ({ id: tag.Id, code: tag.Code, color: tag.Color })),
 					}"
+					@split="openSplit(entry)"
 				/>
 			</div>
+
+			<EntrySplitModal v-if="splitting" v-model:open="splitOpen" :entry="splitting" />
 		</div>
 	</ClientOnly>
 </template>
@@ -60,6 +63,16 @@ const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/en
 const { watchFetchError } = useApi();
 const { data: entries, error: entriesError } = useFetch<EntryView[]>(apiUrl, { watch: [timezone] });
 watchFetchError(entriesError, "Couldn't load entries");
+
+// The entry as it was listed when Split was pressed. A refresh of the list
+// under the open dialog leaves it alone.
+const splitting = shallowRef<EntryView | null>(null);
+const splitOpen = ref(false);
+
+function openSplit(entry: EntryView) {
+	splitting.value = entry;
+	splitOpen.value = true;
+}
 
 const storedMinimum = localStorage.getItem("minimumMiniutes");
 const minimumMinutes = ref(storedMinimum === null ? 5 : storedMinimum === "" ? undefined : Number(storedMinimum));

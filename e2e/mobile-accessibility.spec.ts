@@ -308,6 +308,25 @@ test.describe("at 320 px with touch (MOB-5, MOB-6, MOB-9, MOB-10, MOB-13, MOB-14
 		expect(overridePopover!.x + overridePopover!.width, "override popover right edge").toBeLessThanOrEqual(320);
 	});
 
+	test("an entry's times stay clear of its Split button in the dashboard widget", async ({ page, nav, api }) => {
+		// The narrowest place the entry list appears: the widget's padding inside
+		// the dashboard's, with a wide code and two-digit hours.
+		const bucket = await api.createBucket({ code: "WORK" });
+		const description = `Narrow ${uniqueSuffix()}`;
+		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 10, 0), endTime: accountTime(0, 11, 0), description });
+
+		for (const width of [320, 375]) {
+			await page.setViewportSize({ width, height: 640 });
+			await nav.open("/dashboard");
+			const split = page.getByRole("button", { name: `Split entry WORK ${description}` });
+			await expect(split).toBeVisible();
+			const end = await page.getByRole("link").filter({ hasText: description }).getByText(/11:00\sAM/).boundingBox();
+			const button = await split.boundingBox();
+			expect(end!.x + end!.width, `right edge of the times at ${width}px`).toBeLessThanOrEqual(button!.x);
+			expect(await horizontalOverflow(page), `px of sideways scroll at ${width}px`).toBe(0);
+		}
+	});
+
 	test("MOB-14: running timer tag chip button is at least 24 px tall", async ({ page, nav, api }) => {
 		const bucket = await api.createBucket();
 		const tag = await api.createTag();

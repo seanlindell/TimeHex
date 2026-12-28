@@ -53,7 +53,6 @@ defineRouteMeta({
 							"goal-completion-today",
 							"bucket-totals",
 							"hourly-heatmap",
-							"what-next",
 						],
 					},
 				},

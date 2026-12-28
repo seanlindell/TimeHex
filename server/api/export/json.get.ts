@@ -134,6 +134,13 @@ defineRouteMeta({
 									},
 								},
 							},
+							BrowserTriggers: {
+								type: "array",
+								description: "The browser triggers the account syncs, in run order. Triggers kept in one browser are not on the server.",
+								items: {
+									$ref: "#/components/schemas/BrowserTrigger",
+								},
+							},
 						},
 					},
 					DataExportSettings: {

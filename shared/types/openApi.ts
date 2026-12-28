@@ -55,6 +55,8 @@ export type OpenApiOperation = {
 	parameters?: OpenApiParameter[];
 	requestBody?: OpenApiRequestBody;
 	responses?: Record<string, OpenApiResponse>;
+	/** Overrides the document's; an empty list means no authentication. */
+	security?: Record<string, string[]>[];
 	[key: string]: unknown;
 };
 
@@ -67,9 +69,12 @@ export type OpenApiComponents = {
 	securitySchemes?: Record<string, Record<string, unknown>>;
 };
 
+export type OpenApiServer = { url: string; description?: string };
+
 export type OpenApiDocument = {
 	openapi: string;
 	info: { title: string; version: string; description?: string };
+	servers?: OpenApiServer[];
 	security?: Record<string, string[]>[];
 	tags: OpenApiTag[];
 	paths: Record<string, Record<string, OpenApiOperation>>;
