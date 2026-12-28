@@ -1,4 +1,6 @@
+import type { APIRequestContext } from "@playwright/test";
 import type { DateTime } from "luxon";
+import type { EntryView } from "../shared/types/view/EntryView";
 import { accountNow, uniqueSuffix } from "./support/data";
 import { expect, test } from "./support/fixtures";
 
@@ -294,5 +296,76 @@ test.describe("adding an entry from a day", () => {
 		await page.getByRole("button", { name: "Cancel" }).click();
 		await page.waitForURL(`**/day/${date}`);
 		await expect(page.getByRole("link", { name: "Add entry" })).toBeVisible();
+	});
+});
+
+test.describe("splitting an entry from a day", () => {
+	/** The entries of one bucket on a day, as the day's list reads them. */
+	async function entriesOf(request: APIRequestContext, date: string, bucketId: number): Promise<EntryView[]> {
+		const entries = (await (await request.get(`/api/entry/summary?date=${date}`)).json()) as EntryView[];
+		return entries.filter((entry) => entry.TimeBucketId === bucketId).sort((a, b) => a.StartTime - b.StartTime);
+	}
+
+	test("Split cuts the entry in two where the user chose, and the list follows @mobile", async ({ page, nav, api, request }) => {
+		const { date, at } = pastDay(18);
+		const bucket = await api.createBucket();
+		const tag = await api.createTag();
+		const description = `Two tasks ${uniqueSuffix()}`;
+		await api.createEntry({ bucketId: bucket.Id, startTime: at(9), endTime: at(11), description, tagIds: [tag.Id] });
+
+		await nav.open(`/day/${date}`);
+		const rows = page.getByRole("link").filter({ hasText: description });
+		await expect(rows).toHaveCount(1);
+		await page.getByRole("button", { name: `Split entry ${bucket.Code} ${description}` }).click();
+
+		// It opens on the middle of the entry, 10:00.
+		const dialog = page.getByRole("dialog", { name: "Split entry" });
+		await expect(dialog.getByText(`Becomes 1 h + 1 h, both in ${bucket.Name}.`)).toBeVisible();
+
+		// 12:00 is past the end; 9:00 is the start itself, which would leave an empty half.
+		const splitButton = dialog.getByRole("button", { name: "Split", exact: true });
+		const hour = dialog.getByRole("spinbutton", { name: /^hour/ });
+		await hour.press("ArrowUp");
+		await hour.press("ArrowUp");
+		await expect(dialog.getByText("The split point must be inside the entry.")).toBeVisible();
+		await expect(splitButton).toBeDisabled();
+		for (let presses = 0; presses < 3; presses++) await hour.press("ArrowDown");
+		await expect(splitButton).toBeDisabled();
+
+		await dialog.getByRole("spinbutton", { name: /^minute/ }).press("ArrowUp");
+		await expect(dialog.getByText("Becomes 1 min + 1 h 59 min")).toBeVisible();
+		await hour.press("ArrowUp");
+		await expect(dialog.getByText("Becomes 1 h 1 min + 59 min")).toBeVisible();
+		await splitButton.click();
+
+		await expect(dialog).toBeHidden();
+		await expect(rows).toHaveCount(2);
+		await expect(rows.filter({ hasText: "9:00 AM" })).toContainText("10:01 AM");
+		await expect(rows.filter({ hasText: "11:00 AM" })).toContainText("10:01 AM");
+
+		const halves = await entriesOf(request, date, bucket.Id);
+		expect(halves.map((entry) => [entry.StartTime, entry.EndTime])).toEqual([[at(9), at(10, 1)], [at(10, 1), at(11)]]);
+		for (const half of halves) {
+			expect(half.Description).toBe(description);
+			expect(half.Tags.map((entryTag) => entryTag.Id)).toEqual([tag.Id]);
+		}
+	});
+
+	test("an entry deleted elsewhere is reported, and leaves the list", async ({ page, nav, api, request }) => {
+		const { date, at } = pastDay(19);
+		const bucket = await api.createBucket();
+		const description = `Gone ${uniqueSuffix()}`;
+		const id = await api.createEntry({ bucketId: bucket.Id, startTime: at(9), endTime: at(10), description });
+
+		await nav.open(`/day/${date}`);
+		await page.getByRole("button", { name: `Split entry ${bucket.Code} ${description}` }).click();
+		const dialog = page.getByRole("dialog", { name: "Split entry" });
+		await expect(dialog).toBeVisible();
+		await request.post("/api/entry/delete", { data: { id } });
+		await dialog.getByRole("button", { name: "Split", exact: true }).click();
+
+		await expect(page.getByText("Couldn't split entry", { exact: true })).toBeVisible();
+		await expect(dialog).toBeHidden();
+		await expect(page.getByRole("link").filter({ hasText: description })).toHaveCount(0);
 	});
 });

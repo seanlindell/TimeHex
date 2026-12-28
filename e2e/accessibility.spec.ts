@@ -384,6 +384,13 @@ test.describe("signed in", () => {
 		await expect(page.getByText(`Morning ${suffix}`)).toBeVisible();
 		await expectNoViolations(page, `/day/${accountToday()}`);
 
+		await page.getByRole("button", { name: `Split entry ${bucket.Code} Morning ${suffix}` }).click();
+		const splitDialog = page.getByRole("dialog", { name: "Split entry" });
+		await expect(splitDialog).toBeVisible();
+		await expectNoViolations(page, "the Split entry dialog", '[role="dialog"]');
+		await page.keyboard.press("Escape");
+		await expect(splitDialog).toBeHidden();
+
 		await nav.to("Month Report");
 		// Every calendar cell is named by its full date at any width, before its data arrives.
 		await expect(page.getByRole("link", { name: accountNow().toFormat("cccc, LLLL d, yyyy") })).toBeAttached();

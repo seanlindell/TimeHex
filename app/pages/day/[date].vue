@@ -40,7 +40,8 @@
 					</template>
 				</UPopover>
 		</div>
-		<div v-if="status === 'success' && data != null">
+		<!-- Not `status === 'success'`: a refresh would then swap the page for "Loading..." and back, losing the scroll position and any open dialog. A failed load clears `data`. -->
+		<div v-if="data != null">
 			<div class="flex gap-2 flex-wrap justify-center">
 				<GoalStatusBlock v-for="goal in data.goalStatuses" :key="goal.name" :goal="goal" />
 			</div>
