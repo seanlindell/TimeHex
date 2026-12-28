@@ -204,6 +204,26 @@ class TrackingSyncTest {
     }
 
     @Test
+    fun aTrackLoadKeepsTheCatalogWhenTheFlowFails() = runTest {
+        val routes = FakeTransport()
+        routes.respond("flow/current", "{}", status = 503)
+        routes.respond("entry/today", "[]")
+        routes.respond("bucket/all", """[{"Id":3,"Name":"Reading","Code":"READ","Color":"#3B82F6"}]""")
+        routes.respond("tag/all", "[]")
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), routes, RetryPolicy.None, tokenProvider = { "token" })
+        val online = object : ConnectivityReporting {
+            override val isOnline = true
+        }
+        val tracking = TrackingStore(api, online, BucketRecents(prefs), TrackingSync(store, BucketRecents(prefs), surfaces))
+
+        tracking.load()
+
+        assertNotNull(tracking.loadError)
+        assertEquals(listOf(3), tracking.buckets.map { it.id })
+        assertFalse(tracking.hasLoaded)
+    }
+
+    @Test
     fun aTrackLoadWaitingOnItsEntriesDoesntPutBackATimerStoppedMeanwhile() = runTest {
         val shown = mutableListOf<TrackingSnapshot.Flow?>()
         val recording = object : TrackingSurfaces {
