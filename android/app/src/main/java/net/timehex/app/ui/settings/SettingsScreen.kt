@@ -77,7 +77,9 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
     private var timezoneFailed by mutableStateOf(false)
     private var isSigningOut by mutableStateOf(false)
 
+    /** Without the spinner, a failed re-read keeps what was already loaded. */
     suspend fun loadAccountStatus(showLoading: Boolean = true) {
+        val previous = accountStatus
         if (showLoading) accountStatus = AccountStatus.Loading
         accountStatus = try {
             val settings = model.client.settings()
@@ -85,7 +87,7 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            AccountStatus.Failed
+            if (!showLoading && previous is AccountStatus.Loaded) previous else AccountStatus.Failed
         }
     }
 
@@ -95,7 +97,8 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
         val appScope = LocalAppScope.current
         val session = model.session
         val timeZones = model.timeZones
-        LaunchedEffect(Unit) { if (accountStatus !is AccountStatus.Loaded) loadAccountStatus() }
+        // Every visit re-reads it, as iOS does: the address may have been verified in a browser meanwhile.
+        LaunchedEffect(Unit) { loadAccountStatus(showLoading = accountStatus !is AccountStatus.Loaded) }
         LaunchedEffect(session.emailVerificationRevision) {
             // Also runs each time Settings comes back on screen, so only a revision not yet applied counts.
             val revision = session.emailVerificationRevision
