@@ -205,14 +205,24 @@ class FlowActionReceiver : BroadcastReceiver() {
             toast(context, action.await().message)
         }
     }
-
-    private companion object {
-        const val RECEIVER_BUDGET_MILLIS = 8_000L
-    }
 }
 
 /** For work a receiver or widget hands off; each piece of work bounds itself with its own timeouts. */
 val BackgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+/** How long a receiver's goAsync() window is held for a request, well inside the system's broadcast timeout. */
+const val RECEIVER_BUDGET_MILLIS = 8_000L
+
+/**
+ * Runs [work] in [BackgroundScope], waiting for it at most [RECEIVER_BUDGET_MILLIS].
+ * Glance runs a widget's action inside its receiver's goAsync() window, which a
+ * hung connection's timeouts and retries outlast, so the action returns at the
+ * budget and the request finishes on its own.
+ */
+suspend fun handOff(work: suspend () -> Unit) {
+    val job = BackgroundScope.launch { work() }
+    withTimeoutOrNull(RECEIVER_BUDGET_MILLIS) { job.join() }
+}
 
 suspend fun toast(context: Context, message: String) = withContext(Dispatchers.Main) {
     Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()

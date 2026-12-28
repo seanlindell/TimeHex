@@ -58,6 +58,7 @@ import net.timehex.app.format.CompletionGradient
 import net.timehex.app.format.HexColor
 import net.timehex.app.graph
 import net.timehex.app.model.GoalStatusValue
+import net.timehex.app.notify.handOff
 import net.timehex.app.notify.toast
 import net.timehex.app.sync.TrackingSnapshot
 import kotlin.math.roundToInt
@@ -164,14 +165,17 @@ internal val BucketNameKey = ActionParameters.Key<String>("bucketName")
 class QuickStartAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: androidx.glance.GlanceId, parameters: ActionParameters) {
         val id = parameters[BucketIdKey] ?: return
-        val outcome = context.graph.actions.start(id, parameters[BucketNameKey].orEmpty())
-        if (!outcome.succeeded) toast(context, outcome.message)
+        val name = parameters[BucketNameKey].orEmpty()
+        handOff {
+            val outcome = context.graph.actions.start(id, name)
+            if (!outcome.succeeded) toast(context, outcome.message)
+        }
     }
 }
 
 class StopFlowAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: androidx.glance.GlanceId, parameters: ActionParameters) {
-        toast(context, context.graph.actions.stop().message)
+        handOff { toast(context, context.graph.actions.stop().message) }
     }
 }
 
