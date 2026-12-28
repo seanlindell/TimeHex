@@ -35,6 +35,8 @@ data class TrackingSnapshot(
 
     @Serializable
     data class Flow(
+        /** The server's flow id: kept by an edit in place, new after a switch or a split. */
+        val id: Int? = null,
         val bucketId: Int? = null,
         val bucketName: String,
         val colorHex: String? = null,
@@ -49,6 +51,7 @@ data class TrackingSnapshot(
                 val started = flow.startInstant
                 if (!flow.isRunning || started == null) return null
                 return Flow(
+                    id = flow.id,
                     bucketId = flow.timeBucketId,
                     bucketName = flow.timeBucketName ?: "Tracking",
                     colorHex = flow.timeBucketColor,

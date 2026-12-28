@@ -17,15 +17,18 @@ class FlowNotificationStateTest {
         ),
     )!!
 
+    private fun swipe(flow: TrackingSnapshot.Flow) = state.swiped(FlowNotificationState.keyOf(flow))
+
     @Test
     fun aSwipedNotificationStaysAwayFromBackgroundReadsUntilTheAppOpens() {
         val reading = flow(7, 1798300000)
         assertTrue(state.shows(reading))
 
-        state.swiped(reading.startedAtMillis)
+        swipe(reading)
         // The poll, a widget and the notification's own Refresh all read the same flow.
         assertFalse(state.shows(reading))
-        assertFalse(state.shows(reading))
+        // Its start corrected on the web: flow/replace keeps the id, so it is the same timer.
+        assertFalse(state.shows(flow(7, 1798299400)))
 
         state.appOpened()
         assertTrue(state.shows(reading))
@@ -34,12 +37,12 @@ class FlowNotificationStateTest {
     @Test
     fun stoppingForgetsTheSwipeAndTheNextFlowShows() {
         val reading = flow(7, 1798300000)
-        state.swiped(reading.startedAtMillis)
+        swipe(reading)
 
-        // A different flow started elsewhere shows even before anything stops.
+        // A switch or a split elsewhere makes a new flow id, which shows even before anything stops.
         assertTrue(state.shows(flow(8, 1798303600)))
 
-        // Stopping forgets the swipe, so a flow that starts at the same minute later still shows.
+        // Stopping forgets the swipe.
         state.stopped()
         assertTrue(state.shows(reading))
     }

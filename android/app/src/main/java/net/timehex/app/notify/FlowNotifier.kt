@@ -96,7 +96,7 @@ class FlowNotifier(private val context: Context) {
         .setColor(HexColor.parse(flow.colorHex) ?: context.getColor(R.color.brand))
         .setRequestPromotedOngoing(true)
         .setContentIntent(openApp())
-        .setDeleteIntent(action(ACTION_DISMISSED, flow.startedAtMillis))
+        .setDeleteIntent(action(ACTION_DISMISSED, FlowNotificationState.keyOf(flow)))
         .addAction(0, "Stop", action(ACTION_STOP))
         .addAction(0, "Refresh", action(ACTION_REFRESH))
         .build()
@@ -120,10 +120,10 @@ class FlowNotifier(private val context: Context) {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun action(action: String, startedAt: Long = 0): PendingIntent = PendingIntent.getBroadcast(
+    private fun action(action: String, flowKey: String? = null): PendingIntent = PendingIntent.getBroadcast(
         context,
         action.hashCode(),
-        Intent(context, FlowActionReceiver::class.java).setAction(action).putExtra(EXTRA_STARTED_AT, startedAt),
+        Intent(context, FlowActionReceiver::class.java).setAction(action).putExtra(EXTRA_FLOW, flowKey),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -133,7 +133,7 @@ class FlowNotifier(private val context: Context) {
         if (flow != null) sync(flow)
     }
 
-    internal fun dismissed(startedAt: Long) = state.swiped(startedAt)
+    internal fun dismissed(flowKey: String) = state.swiped(flowKey)
 
     companion object {
         const val CHANNEL = "flow"
@@ -141,7 +141,7 @@ class FlowNotifier(private val context: Context) {
         const val ACTION_STOP = "net.timehex.app.notify.STOP"
         const val ACTION_REFRESH = "net.timehex.app.notify.REFRESH"
         const val ACTION_DISMISSED = "net.timehex.app.notify.DISMISSED"
-        const val EXTRA_STARTED_AT = "startedAt"
+        const val EXTRA_FLOW = "flow"
     }
 }
 
@@ -149,24 +149,33 @@ class FlowNotifier(private val context: Context) {
  * Whether the running flow's notification belongs on screen. Android lets the
  * user swipe it away even though it's ongoing; every background read (the poll,
  * a widget, the notification's own Refresh) then leaves that flow's
- * notification away. Opening the app, stopping the flow or a different flow
- * brings it back.
+ * notification away, even after the flow is edited in place elsewhere. Opening
+ * the app, stopping the flow or a different flow (a switch or a split makes a
+ * new one) brings it back.
  */
 class FlowNotificationState(private val prefs: SharedPreferences) {
     /** Whether a read that found `flow` running should post its notification. */
-    fun shows(flow: TrackingSnapshot.Flow) = prefs.getLong(SWIPED, -1) != flow.startedAtMillis
+    fun shows(flow: TrackingSnapshot.Flow) = prefs.getString(SWIPED, null) != keyOf(flow)
 
-    fun swiped(startedAt: Long) = prefs.edit { putLong(SWIPED, startedAt) }
+    fun swiped(flowKey: String) = prefs.edit { putString(SWIPED, flowKey) }
 
     fun appOpened() = forget()
 
     fun stopped() = forget()
 
-    private fun forget() = prefs.edit { remove(SWIPED) }
+    private fun forget() = prefs.edit {
+        remove(SWIPED)
+        remove(SWIPED_BY_START)
+    }
 
-    private companion object {
-        // The key predates this class: a swipe recorded by an earlier build still counts.
-        const val SWIPED = "dismissedFlowStart"
+    companion object {
+        /** The server's flow id; a snapshot written before ids were kept falls back to the start. */
+        fun keyOf(flow: TrackingSnapshot.Flow) = flow.id?.let { "id:$it" } ?: "start:${flow.startedAtMillis}"
+
+        private const val SWIPED = "swipedFlow"
+
+        // What an earlier build recorded (the start time); removed with the rest.
+        private const val SWIPED_BY_START = "dismissedFlowStart"
     }
 }
 
@@ -176,7 +185,7 @@ class FlowActionReceiver : BroadcastReceiver() {
         val graph = context.graph
         when (intent.action) {
             FlowNotifier.ACTION_DISMISSED -> {
-                graph.surfaces.notifier.dismissed(intent.getLongExtra(FlowNotifier.EXTRA_STARTED_AT, -1))
+                intent.getStringExtra(FlowNotifier.EXTRA_FLOW)?.let(graph.surfaces.notifier::dismissed)
                 return
             }
             FlowNotifier.ACTION_STOP, FlowNotifier.ACTION_REFRESH -> Unit
