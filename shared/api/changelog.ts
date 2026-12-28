@@ -67,7 +67,7 @@ export type ApiVersionEntry = {
 export const API_CHANGELOG: readonly ApiVersionEntry[] = [
 	{
 		version: 1,
-		date: "2026-12-27",
+		date: "2026-12-28",
 		changes: [
 			{
 				kind: "added",
