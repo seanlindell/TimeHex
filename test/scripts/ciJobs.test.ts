@@ -38,6 +38,7 @@ describe("the local CI jobs", () => {
 		// The iOS and Mac apps carry the Safari build of the extension.
 		{ files: ["extension/lib/runner.ts"], expected: [...web, ios] },
 		{ files: ["shared/triggers/definition.ts"], expected: [...web, ios] },
+		{ files: ["shared/utils/clockFormat.ts"], expected: [...web, ios] },
 		{ files: [], expected: [...web, ios, android] },
 	])("for a change to $files", ({ files, expected }) => {
 		expect(jobsFor(files).map((job) => job.name)).toEqual(expected);

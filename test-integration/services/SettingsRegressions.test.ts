@@ -98,6 +98,22 @@ describe("settings regressions", () => {
 		});
 	});
 
+	it("#356: a new account's clock is automatic, and a saved one is read back and exported", async () => {
+		const user = await createUser();
+		const service = resolve("settingsService");
+		expect((await service.getUserSettings(user.id))?.ClockFormat).toBe("automatic");
+
+		const result = await service.updateUserSettings(
+			{ id: user.id, username: user.username, email: user.email, emailVerified: false },
+			{ partial: true, clockFormat: "24_hour" },
+			{ VerifiedPasswordHash: null, BrowserSignedInAt: null },
+		);
+
+		expect(result.Success).toBe(true);
+		expect((await service.getUserSettings(user.id))?.ClockFormat).toBe("24_hour");
+		expect((await resolve("dataExportService").getExport(user.id)).Settings?.ClockFormat).toBe("24_hour");
+	});
+
 	it("SQL-5: saving a timezone for an account missing its settings persists the accepted value", async () => {
 		const user = await createUser();
 		await resolve("settingsRepository").deleteSettingsByUserId(user.id);

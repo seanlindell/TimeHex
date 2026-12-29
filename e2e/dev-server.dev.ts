@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { accountTime, accountToday } from "./support/data";
+import { accountNow, accountTime, accountToday } from "./support/data";
 import { expect, test, type Page } from "./support/fixtures";
 import { nuxtHasHydrated } from "./support/nav";
 
@@ -133,6 +133,32 @@ test.describe("nuxt dev", () => {
 		await expect(page.getByText(goal.Name)).toBeVisible();
 	});
 });
+
+// The clock setting (#356) is in the page the server renders, so the server and
+// the browser must write every time of day alike, whatever the browser's locale.
+for (const [clockFormat, locale, time] of [
+	["24_hour", "en-US", "15:05"],
+	["12_hour", "de-DE", "3:05 PM"],
+	["automatic", "de-DE", "3:05 PM"],
+] as const) {
+	test.describe(`the ${clockFormat} clock in a ${locale} browser`, () => {
+		test.use({ locale, failOnHydrationMismatch: true });
+
+		test("#356: the pages that show times hydrate without a mismatch", async ({ page, api }) => {
+			const bucket = await api.createBucket();
+			const yesterday = accountNow().minus({ days: 1 }).toISODate();
+			const id = await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(1, 15, 5), endTime: accountTime(1, 16, 10) });
+			await api.setClockFormat(clockFormat);
+			try {
+				for (const path of ["/dashboard", "/monthreport", "/entryquery", "/settings", `/entry/${id}`]) await expectHydrated(page, path);
+				await expectHydrated(page, `/day/${yesterday}`);
+				await expect(page.getByRole("link").filter({ hasText: bucket.Code }).filter({ hasText: time })).toBeVisible();
+			} finally {
+				await api.setClockFormat("automatic");
+			}
+		});
+	});
+}
 
 test.describe("day heading in a different browser locale", () => {
 	test.use({ locale: "fr-FR", failOnHydrationMismatch: true });

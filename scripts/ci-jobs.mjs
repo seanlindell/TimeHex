@@ -19,6 +19,7 @@ const ios = (/** @type {string} */ file) =>
 	|| file === "shared/utils/timezoneAliases.json"
 	|| file.startsWith("extension/")
 	|| file.startsWith("shared/triggers/")
+	|| file === "shared/utils/clockFormat.ts"
 	|| file === ".github/workflows/ios-ci.yml";
 
 /** android-ci.yml's `paths`: the Android app, and the timezone table it carries a copy of. */

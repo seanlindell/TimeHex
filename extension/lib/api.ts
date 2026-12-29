@@ -3,6 +3,7 @@ import type { CurrentFlowView } from "../../shared/types/view/CurrentFlowView";
 import type { GoalProgressView } from "../../shared/types/view/GoalProgressView";
 import type { BucketTotalView } from "../../shared/types/view/BucketTotalView";
 import type { DayBoundsView } from "../../shared/types/view/DayBoundsView";
+import type { SettingsView } from "../../shared/types/view/SettingsView";
 import type { UserTimezoneView } from "../../shared/types/view/UserTimezoneView";
 import type { NewApiKeyView } from "../../shared/types/view/NewApiKeyView";
 import type { TriggerDefinition } from "../../shared/triggers/definition";
@@ -124,6 +125,11 @@ export class TimeHexApi {
 
 	getTimezone(): Promise<UserTimezoneView | null> {
 		return this.request("GET", "/api/user/timezone");
+	}
+
+	/** The settings the extension reads. A server older than the clock setting sends no `ClockFormat`. */
+	getAccountSettings(): Promise<Partial<Pick<SettingsView, "ClockFormat">> | null> {
+		return this.request("GET", "/api/user/settings");
 	}
 
 	getDayBounds(date: string): Promise<DayBoundsView> {

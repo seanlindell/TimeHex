@@ -23,12 +23,8 @@
 						color: entry.TimeBucketColor ?? '#000000',
 						description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
 						duration: formatDuration(entry.OwnedEndTime - entry.OwnedStartTime) ?? '',
-						start: displayTime(entry.OwnedStartTime, entry.OwnedStartZone)
-							.setLocale('en-US')
-							.toLocaleString(DateTime.TIME_SIMPLE),
-						end: displayTime(entry.OwnedEndTime, entry.OwnedEndZone)
-							.setLocale('en-US')
-							.toLocaleString(DateTime.TIME_SIMPLE),
+						start: formatClock(displayTime(entry.OwnedStartTime, entry.OwnedStartZone), hourCycle('h12')),
+						end: formatClock(displayTime(entry.OwnedEndTime, entry.OwnedEndZone), hourCycle('h12')),
 						tags: entry.Tags.map((tag) => ({ id: tag.Id, code: tag.Code, color: tag.Color })),
 					}"
 					@split="openSplit(entry)"
@@ -41,8 +37,8 @@
 </template>
 
 <script setup lang="ts">
-import { DateTime } from "luxon";
 import formatDuration from "~/utils/formatDuration";
+import { formatClock } from "~~/shared/utils/clockFormat";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 
 const { date = undefined } = defineProps<{ date?: string }>();
@@ -52,6 +48,7 @@ const { date = undefined } = defineProps<{ date?: string }>();
 // times: the part of each entry this day counts under the account's Entry
 // Day Ownership setting (the stored times differ only under split_time).
 const { fromSeconds, timezone } = useAccountTimezone();
+const { hourCycle } = useClockFormat();
 
 function displayTime(seconds: number, zone?: string) {
 	const current = fromSeconds(seconds);

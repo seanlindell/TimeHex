@@ -66,7 +66,8 @@ A trigger has:
   address contains, a wildcard pattern, or a regular expression. Each can also
   have pages to skip.
 - **Conditions**, in nested *all* / *any* / *none* groups:
-  - the time of day and the weekday;
+  - the time of day (typed and listed on the clock chosen in your TimeHex
+    settings) and the weekday;
   - whether a timer runs, and its bucket, tag or duration;
   - a goal's status or progress today;
   - today's completion percentage;
@@ -149,8 +150,8 @@ typechecks, tests and builds it.
 - `lib/connect.ts`, `lib/pkce.ts`: sign-in.
 - `lib/storage.ts`: everything kept in browser storage.
 
-`shared/triggers/` is imported by relative path, so it must stay free of Nuxt
-and Node imports.
+`shared/triggers/` and `shared/utils/clockFormat.ts` are imported by relative
+path, so they must stay free of Nuxt and Node imports.
 
 `e2e/extension.spec.ts` loads the Chrome build into Chromium against the app
 the browser suite runs. It signs in through `/connect`, fires a trigger that

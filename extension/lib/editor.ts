@@ -6,10 +6,11 @@ import {
 	type TriggerConditionType,
 	type TriggerDefinition,
 } from "../../shared/triggers/definition";
+import type { ClockFormat } from "../../shared/utils/clockFormat";
 import type { Bucket, Goal, Tag } from "./api";
 
-/** The account's buckets, tags and goals, for the editor's pickers. Empty when signed out. */
-export type Catalog = { buckets: Bucket[]; tags: Tag[]; goals: Goal[] };
+/** The account's buckets, tags and goals, for the editor's pickers, and the clock its times are typed with. Empty and automatic when signed out. */
+export type Catalog = { buckets: Bucket[]; tags: Tag[]; goals: Goal[]; clockFormat: ClockFormat };
 
 export const CONDITION_CHOICES: { type: TriggerConditionType; label: string; needsAccount: boolean }[] = [
 	{ type: "timeOfDay", label: "Time of day", needsAccount: false },

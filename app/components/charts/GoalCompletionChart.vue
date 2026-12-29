@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import type { EChartsOption } from "echarts";
 import type { GoalCompletionXAxisSpan } from "~~/shared/widgets/config";
+import { formatWallClock } from "~~/shared/utils/clockFormat";
 import type { GoalCompletionPointView } from "~~/shared/types/view/GoalCompletionPointView";
 
 const props = defineProps<{
@@ -71,21 +72,19 @@ function hexWithAlpha(hex: string, alpha: number) {
 const MINUTES_IN_DAY = 24 * 60;
 const isFullDay = computed(() => props.xAxisSpan === "full-day");
 
-const xFormatter = (i: number) => {
+// The chart is painted in the browser only, so its clock can follow the
+// reader's locale.
+const { localClock } = useClockFormat();
+const clock = computed(() => localClock());
+
+/** The wall clock at a minute of the day, for the axis and the tooltip. */
+function timeLabel(i: number): string {
 	const minute = Math.round(i);
 	// Within the plotted range, prefer the server's label (correct across DST).
-	const point = props.series[minute];
-	if (point) return point.Time;
-	if (minute >= MINUTES_IN_DAY) return "24:00";
-	return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
-};
-
-// Tooltip shows a friendlier 12-hour clock instead of the axis's 24-hour labels.
-function to12Hour(time: string): string {
-	const [hours, minutes] = time.split(":").map(Number);
-	const period = (hours ?? 0) < 12 ? "AM" : "PM";
-	const hour12 = (hours ?? 0) % 12 || 12;
-	return `${hour12}:${String(minutes ?? 0).padStart(2, "0")} ${period}`;
+	const time = props.series[minute]?.Time ?? (minute >= MINUTES_IN_DAY
+		? "24:00"
+		: `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`);
+	return formatWallClock(time, clock.value);
 }
 
 const { mutedColor, borderColor } = useChartTheme();
@@ -99,9 +98,7 @@ const option = computed<EChartsOption>(() => ({
 			const first = (params as { value: [number, number] }[])[0];
 			if (!first) return "";
 			const [minute, completion] = first.value;
-			const point = props.series[Math.round(minute)];
-			const title = point ? to12Hour(point.Time) : xFormatter(minute);
-			return `<div style="font-weight:600">${escapeHtml(title)}</div>
+			return `<div style="font-weight:600">${escapeHtml(timeLabel(minute))}</div>
 				<div>Goal completion: <strong>${Math.round(completion)}%</strong></div>`;
 		},
 	},
@@ -116,7 +113,7 @@ const option = computed<EChartsOption>(() => ({
 		// Every 6 hours across a pinned full day; otherwise ~6 ticks over the data.
 		interval: isFullDay.value ? 360 : undefined,
 		splitNumber: isFullDay.value ? undefined : 6,
-		axisLabel: { color: mutedColor.value, formatter: xFormatter },
+		axisLabel: { color: mutedColor.value, formatter: timeLabel, hideOverlap: true },
 		splitLine: { show: false },
 		axisLine: { lineStyle: { color: borderColor.value } },
 	},

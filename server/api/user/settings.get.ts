@@ -19,6 +19,7 @@ defineRouteMeta({
 								"GoalPercentageCalculationType",
 								"ForgottenTimerHours",
 								"DayCompletionStyle",
+								"ClockFormat",
 								"PendingEmail",
 								"PendingEmailExpiresAt",
 							],
@@ -67,6 +68,15 @@ defineRouteMeta({
 										"tint",
 										"tint_border",
 										"colored_text",
+									],
+								},
+								ClockFormat: {
+									type: "string",
+									description: "How times of day are shown. `automatic` leaves it to the client: its locale, or its device's 12/24-hour setting.",
+									enum: [
+										"automatic",
+										"12_hour",
+										"24_hour",
 									],
 								},
 								PendingEmail: {

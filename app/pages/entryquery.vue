@@ -149,6 +149,7 @@
 <script setup lang="ts">
 import type { FormError, FormSubmitEvent } from '@nuxt/ui';
 import { DateTime } from 'luxon';
+import { formatClock } from "~~/shared/utils/clockFormat";
 import type { Tag } from "~~/shared/types/service/Tag";
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { QueryResultView } from "~~/shared/types/view/QueryResultView";
@@ -206,6 +207,7 @@ const {
 	fromSeconds: accountFromSeconds,
 	whenLoaded: whenTimezoneLoaded,
 } = useAccountTimezone();
+const { hourCycle } = useClockFormat();
 
 // The chart brings the chart engine, the largest file in the app, and this page
 // shows none until a query has results. So the form does not wait for it: it
@@ -289,10 +291,9 @@ function formatEntryTimestamp(seconds: number, withDate: boolean, withTime: bool
 
 	// Same zone the range fields above are edited in, so a result and the editor
 	// it opens agree about what time the entry is at.
-	const dateTime = accountFromSeconds(seconds).setLocale("en-US");
-	if (withDate && withTime) return dateTime.toLocaleString(DateTime.DATETIME_MED);
-	if (withDate) return dateTime.toLocaleString(DateTime.DATE_MED);
-	return dateTime.toLocaleString(DateTime.TIME_SIMPLE);
+	const dateTime = accountFromSeconds(seconds);
+	if (!withTime) return dateTime.setLocale("en-US").toLocaleString(DateTime.DATE_MED);
+	return formatClock(dateTime, hourCycle("h12"), { date: withDate ? "LLL d, yyyy" : undefined });
 }
 
 function entryTimesLine(entry: EntryView) {

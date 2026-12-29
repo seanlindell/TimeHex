@@ -13,6 +13,7 @@ on:
       - "shared/utils/timezoneAliases.json"
       - "extension/**"
       - "shared/triggers/**"
+      - "shared/utils/clockFormat.ts"
       - ".github/workflows/ios-ci.yml"
   pull_request:
     paths:
@@ -20,6 +21,7 @@ on:
       - "shared/utils/timezoneAliases.json"
       - "extension/**"
       - "shared/triggers/**"
+      - "shared/utils/clockFormat.ts"
       - ".github/workflows/ios-ci.yml"
 
 # Cancel superseded runs on the same branch/PR.

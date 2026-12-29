@@ -50,14 +50,8 @@
 			</div>
 
 			<div v-if="condition.type === 'timeOfDay'" class="flex flex-wrap gap-2">
-				<div>
-					<label class="label" :for="`${id}-from`">From</label>
-					<input :id="`${id}-from`" v-model="condition.from" type="time" class="field w-auto" required >
-				</div>
-				<div>
-					<label class="label" :for="`${id}-to`">Until</label>
-					<input :id="`${id}-to`" v-model="condition.to" type="time" class="field w-auto" required >
-				</div>
+				<TimeField v-model="condition.from" label="From" :clock-format="catalog.clockFormat" />
+				<TimeField v-model="condition.to" label="Until" :clock-format="catalog.clockFormat" />
 				<p class="muted basis-full text-xs">By this device's clock. An end before the start runs past midnight.</p>
 			</div>
 
@@ -135,6 +129,7 @@ import IdChecklist from "./IdChecklist.vue";
 import IdSelect from "./IdSelect.vue";
 import CompareSelect from "./CompareSelect.vue";
 import NumberField from "./NumberField.vue";
+import TimeField from "./TimeField.vue";
 import { MAX_CONDITION_DEPTH, WEEKDAYS, type TriggerCondition, type TriggerConditionType } from "../../shared/triggers/definition";
 import { CONDITION_CHOICES, newCondition, type Catalog } from "../lib/editor";
 

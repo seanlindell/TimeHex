@@ -1,3 +1,4 @@
+import type { ClockFormat } from "../../utils/clockFormat";
 import type { DayCompletionStyle } from "../../utils/dayCompletionStyle";
 import type { GoalRange } from "../repository/GoalRange";
 import type { DashboardWidgetConfig } from "../../widgets/config";
@@ -63,6 +64,7 @@ export type DataExportSettingsView = {
     GoalPercentageCalculationType: "weight_per_goal" | "weight_per_minute";
     DayCompletionStyle: DayCompletionStyle;
     ForgottenTimerHours: number;
+    ClockFormat: ClockFormat;
     /** Every recorded time zone change, oldest first. */
     TimezoneHistory: DataExportTimezoneChangeView[];
 };

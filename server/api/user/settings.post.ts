@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Request body must be a JSON object", null);
 	}
 
-	const { partial, username, email, currentPassword, timeZoneId, entryFillType, percentage_calculation_type, dayCompletionStyle, forgottenTimerHours } =
+	const { partial, username, email, currentPassword, timeZoneId, entryFillType, percentage_calculation_type, dayCompletionStyle, forgottenTimerHours, clockFormat } =
 		body;
 
 	// Checking a password is crypto, which stays in the endpoint; whether this
@@ -50,6 +50,7 @@ export default defineEventHandler(async (event) => {
 			percentageCalculationType: percentage_calculation_type,
 			dayCompletionStyle,
 			forgottenTimerHours,
+			clockFormat,
 		} as UpdateSettingsInput,
 		{
 			VerifiedPasswordHash: verifiedPasswordHash,

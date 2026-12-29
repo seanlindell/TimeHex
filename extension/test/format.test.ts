@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { describeTrigger, formatClock, formatDuration, type Names } from "../lib/format";
+import { formatWallClock } from "../../shared/utils/clockFormat";
+import { describeCondition, describeTrigger, formatClock, formatDuration, type Names } from "../lib/format";
 import { badgeText, textColorOn } from "../lib/badge";
 import { bucketSecondsToday, todayIn } from "../lib/account";
 import { definition, flow } from "./helpers";
 
-const names: Names = { bucket: (id) => (id === 3 ? "Leisure" : `bucket #${id}`), tag: () => "Deep", goal: () => "Reading" };
+const names: Names = { bucket: (id) => (id === 3 ? "Leisure" : `bucket #${id}`), tag: () => "Deep", goal: () => "Reading", time: (value) => value };
 
 describe("formatting", () => {
 	it("formats clocks and durations", () => {
@@ -31,6 +32,11 @@ describe("formatting", () => {
 		expect(text).toBe(
 			"When a tab opens youtube.com or *.twitch.tv/*, if (any goal is incomplete and between 09:00 and 17:00): start Leisure, then pause the page (5 min to continue)",
 		);
+	});
+
+	it("writes a condition's times with the account's clock", () => {
+		const text = describeCondition({ type: "timeOfDay", from: "09:00", to: "17:30" }, { ...names, time: (value) => formatWallClock(value, "h12") });
+		expect(text).toBe("between 9:00 AM and 5:30 PM");
 	});
 });
 
