@@ -232,7 +232,7 @@ test.describe("email signup, login and logout", () => {
 		await nav.open("/resetpassword?token=00000000-0000-4000-8000-000000000000");
 		await page.getByLabel("New Password").fill("a-new-password-1");
 		await page.getByLabel("Retype Password").fill("a-new-password-1");
-		await page.getByRole("button", { name: "Password Reset" }).click();
+		await page.getByRole("button", { name: "Reset Password" }).click();
 
 		await page.waitForURL("**/login?notice=password_reset");
 		await expect(page.getByText(/Your password has been reset/)).toBeVisible();
@@ -261,8 +261,9 @@ test.describe("email signup, login and logout", () => {
 		);
 
 		await page.goto("/verifyemail?token=00000000-0000-4000-8000-000000000000");
-		await expect(page.getByRole("link", { name: "This email is already verified. Click here to sign in." })).toBeVisible();
-		await expect(page.getByText("There was an error")).toHaveCount(0);
+		await expect(page.getByRole("status")).toContainText("This email is already verified.");
+		await expect(page.getByRole("link", { name: "Go to sign in" })).toHaveAttribute("href", "/login");
+		await expect(page.getByText("Couldn't verify email")).toHaveCount(0);
 	});
 });
 

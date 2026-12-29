@@ -22,7 +22,7 @@
 			<div v-if="resetError !== null" role="alert">
 				<UAlert title="Reset Error" icon="i-lucide-triangle-alert" :description="resetError ?? ''" color="error" variant="subtle" />
 			</div>
-			<UButton size="xl" block class="cursor-pointer mt-1" :loading="submitting" type="submit">Password Reset</UButton>
+			<UButton size="xl" block class="cursor-pointer mt-1" :loading="submitting" type="submit">Reset Password</UButton>
 		</form>
 
 		<template #footer>
