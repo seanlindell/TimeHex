@@ -7,7 +7,7 @@
 					<UButton color="neutral" variant="outline" size="xl" icon="i-lucide-chevron-right" class="cursor-pointer" aria-label="Next day" @click="nextDay" />
 				</UFieldGroup>
 				<!-- On a phone the weekday takes a line of its own, above the date: one line has no room for "Wednesday, September 30, 2026". -->
-				<h1 class="display text-xl sm:text-3xl xl:text-4xl text-highlighted"><span class="block sm:inline text-sm sm:text-[1em] text-muted sm:text-highlighted mb-0.5">{{ weekday }}<span class="sr-only sm:not-sr-only">,</span>{{ " " }}</span>{{ date }}</h1>
+				<h1 class="display text-xl sm:text-3xl xl:text-4xl text-highlighted"><span class="block sm:inline text-sm sm:text-[1em] text-muted sm:text-highlighted mb-0.5">{{ weekday }}<span class="max-sm:opacity-0">,</span>{{ " " }}</span>{{ date }}</h1>
 			</div>
 			<div class="flex flex-wrap gap-2">
 				<UPopover>

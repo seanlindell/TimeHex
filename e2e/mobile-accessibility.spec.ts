@@ -249,7 +249,7 @@ test.describe("at 320 px with touch (MOB-5, MOB-6, MOB-9, MOB-10, MOB-13, MOB-14
 		await expect(page.getByRole("button", { name: "Query" })).toBeVisible();
 		expect(await horizontalOverflow(page), "px of sideways scroll on /entryquery before query").toBe(0);
 
-		const tagsPlaceholder = page.locator('[data-slot="placeholder"]').filter({ hasText: "Tags" });
+		const tagsPlaceholder = page.locator('[data-slot="placeholder"]').filter({ hasText: "Any tag" });
 		await expect(tagsPlaceholder).toBeVisible();
 		expect(await axeRuleViolations(page, ["color-contrast"]), "light-mode contrast on /entryquery").toEqual([]);
 
