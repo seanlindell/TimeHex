@@ -95,6 +95,32 @@ test.describe("the clock setting", () => {
 		await expect(startField(page).period).toHaveText("AM");
 	});
 
+	// The axis is painted on a canvas, so its text can't be read, only that it was painted again.
+	test("a change made in another tab repaints the goal completion chart's axis", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600 });
+		const widgets = await api.getWidgets();
+		await api.setWidgets([{ widgetType: "goal-completion-today" }]);
+		try {
+			await nav.open("/dashboard");
+			const painted = () => page.locator("canvas").first().evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
+			let before = await painted();
+			await expect.poll(async () => {
+				const previous = before;
+				before = await painted();
+				return before === previous;
+			}, { intervals: [500], message: "the chart finishes its opening animation" }).toBe(true);
+
+			await api.setClockFormat("24_hour");
+			// What a tab does when it is looked at again: the page reads the settings.
+			await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+			await expect.poll(painted).not.toBe(before);
+		} finally {
+			await api.setWidgets(widgets);
+			await api.deleteGoal(goal.Id);
+		}
+	});
+
 	test.describe("the hourly heatmap", () => {
 		async function openHeatmap(page: Page) {
 			const title = page.getByRole("button", { name: "Hourly Activity Heatmap" });
