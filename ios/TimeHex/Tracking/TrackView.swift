@@ -45,9 +45,9 @@ struct TrackView: View {
                 Section {
                     statusBanner
                     flowCard
+                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                 }
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
 
                 todaySection
             }
@@ -126,8 +126,10 @@ struct TrackView: View {
     private var statusBanner: some View {
         if store.isOffline {
             OfflineBanner(hasCachedData: store.hasLoaded)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         } else if let error = store.loadError {
             LoadErrorBanner(error: error) { await store.refresh() }
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         }
     }
 
