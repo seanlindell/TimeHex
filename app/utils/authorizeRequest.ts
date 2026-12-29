@@ -92,6 +92,8 @@ export type AuthorizedRequest = {
 	user: User;
 	/** "session": the browser's session cookie. "apiKey": an `Authorization` key. */
 	via: "session" | "apiKey";
+	/** The API key's id; null for a session. */
+	apiKeyId: number | null;
 	/** Epoch ms the session signed in; null for an API key or a session that does not say. */
 	signedInAt: number | null;
 	/**
@@ -140,6 +142,7 @@ export async function authorizeRequestDetailed(event: H3Event): Promise<Authoriz
 			return {
 				user: { id: auth.id, username: auth.name, email: auth.email, emailVerified: auth.emailVerified },
 				via: "apiKey",
+				apiKeyId: auth.apiKeyId,
 				signedInAt: null,
 				sessionMaxAge: null,
 				sessionVersion: null,
@@ -163,6 +166,7 @@ export async function authorizeRequestDetailed(event: H3Event): Promise<Authoriz
 	return {
 		user,
 		via: "session",
+		apiKeyId: null,
 		signedInAt: parseSignedInAt(session.signedInAt),
 		sessionMaxAge: parseSessionMaxAge(session.sessionMaxAge),
 		sessionVersion: sessionVersionOf(session),

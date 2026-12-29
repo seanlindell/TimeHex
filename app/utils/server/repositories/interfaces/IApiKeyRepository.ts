@@ -3,6 +3,8 @@ import type { ApiKey } from "~~/shared/types/repository/ApiKey";
 /** The authenticated user identity resolved from an API key. */
 export type ApiKeyAuth = {
     id: number;
+    /** The key's own id, as opposed to the account's. */
+    apiKeyId: number;
     name: string;
     email: string;
     emailVerified: boolean;

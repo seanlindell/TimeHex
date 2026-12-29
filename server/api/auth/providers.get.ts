@@ -16,6 +16,7 @@ defineRouteMeta({
 								"Apple",
 								"Email",
 								"Turnstile",
+								"ApplePush",
 							],
 							properties: {
 								Google: {
@@ -28,6 +29,9 @@ defineRouteMeta({
 									type: "boolean",
 								},
 								Turnstile: {
+									type: "boolean",
+								},
+								ApplePush: {
 									type: "boolean",
 								},
 							},
@@ -48,4 +52,5 @@ export default defineEventHandler((event): AuthProvidersView => ({
 	Apple: isAppleWebOAuthConfigured(),
 	Email: isEmailDeliveryConfigured(),
 	Turnstile: isTurnstileConfigured(event),
+	ApplePush: isApnsConfigured(),
 }));

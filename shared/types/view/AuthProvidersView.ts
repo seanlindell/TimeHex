@@ -12,4 +12,10 @@ export type AuthProvidersView = {
     Email: boolean;
     /** Both Turnstile keys are set, so the CAPTCHA widget is rendered and verified. */
     Turnstile: boolean;
+    /**
+     * The APNs key is set, so the server pushes timer changes to the iOS app
+     * and accepts its push tokens. A server from before API version 4 does not
+     * send this.
+     */
+    ApplePush: boolean;
 };

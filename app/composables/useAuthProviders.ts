@@ -18,6 +18,7 @@ export function useAuthProviders() {
 			Apple: false,
 			Email: false,
 			Turnstile: false,
+			ApplePush: false,
 		}),
 	});
 

@@ -17,6 +17,7 @@ export class ApiKeyRepository implements IApiKeyRepository {
         const result = await getDb()
             .select({
                 id: users.id,
+                apiKeyId: apiKeys.id,
                 name: users.username,
                 email: users.email,
                 emailVerified: users.email_verified,

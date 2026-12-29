@@ -11,6 +11,7 @@ import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { IBucketService } from "./interfaces/IBucketService";
+import type { IPushService } from "./interfaces/IPushService";
 import type { WriteResult } from "./interfaces/WriteResult";
 import { validateCatalogIdentity } from "~~/shared/utils/catalogValidation";
 import { parsePositiveInt32 } from "~~/shared/utils/inputValidation";
@@ -24,6 +25,7 @@ interface BucketServiceDependencies {
   goalRepository: IGoalRepository;
   tagRepository: ITagRepository;
   settingsRepository: ISettingsRepository;
+  pushService: IPushService;
 
   transactionManager: ITransactionManager;
 }
@@ -38,12 +40,13 @@ export class BucketService implements IBucketService {
     private goalRepository: IGoalRepository;
     private tagRepository: ITagRepository;
     private settingsRepository: ISettingsRepository;
+    private pushService: IPushService;
 
     private transactionManager: ITransactionManager;
 
     private dayCacheService: DayCacheService;
 
-    constructor({ dayCacheService, bucketRepository, entryRepository, flowRepository, goalRepository, tagRepository, settingsRepository, transactionManager }: BucketServiceDependencies) {
+    constructor({ dayCacheService, bucketRepository, entryRepository, flowRepository, goalRepository, tagRepository, settingsRepository, pushService, transactionManager }: BucketServiceDependencies) {
         this.dayCacheService = dayCacheService;
         this.bucketRepository = bucketRepository;
         this.entryRepository = entryRepository;
@@ -51,6 +54,7 @@ export class BucketService implements IBucketService {
         this.goalRepository = goalRepository;
         this.tagRepository = tagRepository;
         this.settingsRepository = settingsRepository;
+        this.pushService = pushService;
         this.transactionManager = transactionManager;
     }
 
@@ -181,7 +185,10 @@ export class BucketService implements IBucketService {
             color: identity.color,
         });
 
-        return updated ? { success: true, error: null } : { success: false, error: BUCKET_ARCHIVED_ERROR };
+        if (!updated) return { success: false, error: BUCKET_ARCHIVED_ERROR };
+
+        this.pushService.bucketChanged(userId, bucketId);
+        return { success: true, error: null };
     }
 
     async deleteBucket(bucketId: number, userId: number): Promise<boolean> {
@@ -233,14 +240,18 @@ export class BucketService implements IBucketService {
     // cache is wiped wholesale and rebuilt lazily by getDayRecord.
     async permanentlyDeleteBucket(bucketId: number, userId: number): Promise<boolean> {
         if (parsePositiveInt32(bucketId) == null) return false;
-        return await this.dayCacheService.mutate(userId, async () => this.permanentlyDeleteBucketLocked(bucketId, userId));
+        const outcome = await this.dayCacheService.mutate(userId, async () => this.permanentlyDeleteBucketLocked(bucketId, userId));
+        if (outcome === null) return false;
+
+        if (outcome.stoppedTimer) this.pushService.timerChanged(userId);
+        return true;
     }
 
-    private async permanentlyDeleteBucketLocked(bucketId: number, userId: number): Promise<boolean> {
+    private async permanentlyDeleteBucketLocked(bucketId: number, userId: number): Promise<{ stoppedTimer: boolean } | null> {
         const existingBucket = await this.bucketRepository.getBucketByIdUnscoped(bucketId);
-        if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return false;
+        if (existingBucket == null || existingBucket.user_id !== userId || !existingBucket.deleted) return null;
 
-        await this.transactionManager.run(async () => {
+        return await this.transactionManager.run(async () => {
             // A timer on this bucket is locked before its tags, the order
             // every timer write takes them in, so a tag change on it waits for
             // this delete (or this delete for it) instead of deadlocking, and
@@ -261,9 +272,8 @@ export class BucketService implements IBucketService {
 
             await this.goalRepository.deleteGoalBucketsByBucketId(bucketId);
             await this.bucketRepository.deleteBucketById(bucketId, userId);
+            return { stoppedTimer: currentFlow != null };
         });
-
-        return true;
     }
 }
 

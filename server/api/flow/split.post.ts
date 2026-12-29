@@ -1,4 +1,4 @@
-import authorizeRequest from "~/utils/authorizeRequest";
+import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import { readJsonObject } from "~~/server/utils/readJsonObject";
 import {
@@ -82,7 +82,7 @@ defineRouteMeta({
 });
 
 export default defineEventHandler(async (event) => {
-	const user = await authorizeRequest(event);
+	const { user, apiKeyId } = await authorizeRequestDetailed(event);
 	const body = await readJsonObject(event);
 	if (body == null) {
 		return new ActionResult<null>(false, "Could not split flow", null);
@@ -132,7 +132,7 @@ export default defineEventHandler(async (event) => {
 		code: parsedCode ?? undefined,
 		newTags: parsedTags ?? undefined,
 		expectedStartTime: parsedExpectedStart,
-	});
+	}, { apiKeyId });
 
 	return new ActionResult<null>(
 		success,

@@ -46,6 +46,12 @@ export const goalPercentageCalculationTypeEnum = pgEnum("percentage_calculation_
 
 export const apiKeyPermissionEnum = pgEnum("api_key_permission", ["read_only", "edit"]);
 
+// Where a push token's pushes go, and what the token is for on that platform
+// (see `device_push_tokens`). Android's delivery is not built yet (#205); its
+// token kinds are added with it.
+export const pushPlatformEnum = pgEnum("push_platform", ["ios", "android"]);
+export const pushTokenKindEnum = pgEnum("push_token_kind", ["live_activity_update", "live_activity_start"]);
+
 export const dayCompletionStyleEnum = pgEnum("day_completion_style", DAY_COMPLETION_STYLE_VALUES);
 
 // What a rate-limit key identifies, so a violation row can be grouped without
@@ -650,6 +656,28 @@ export const appleRefreshTokens = pgTable("apple_refresh_tokens", {
 	sealed_token: text().notNull(),
 }, (table) => [
 	uniqueIndex("apple_refresh_tokens_user_id_client_id_idx").on(table.user_id, table.client_id),
+]);
+
+// The tokens a signed-in app has handed over so that the server can push timer
+// changes to that device (`PushService`). They belong to the API key the app
+// signed in with, and so to its account: whatever deletes the key (signing out,
+// a password reset, deleting the account) takes them with it by cascade, and
+// one that is being registered meanwhile cannot outlive it. A key holds one
+// token of each kind, the latest. A token names a device, so it is stored once:
+// registering it under another key moves it there, and a phone that signed out
+// while offline stops receiving the old account's timer once someone signs in.
+export const devicePushTokens = pgTable("device_push_tokens", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	api_key_id: integer()
+		.references(() => apiKeys.id, { onDelete: "cascade" })
+		.notNull(),
+	platform: pushPlatformEnum().notNull(),
+	kind: pushTokenKindEnum().notNull(),
+	token: text().notNull(),
+	updated_at: bigint({ mode: "number" }).notNull(),
+}, (table) => [
+	uniqueIndex("device_push_tokens_api_key_id_kind_idx").on(table.api_key_id, table.kind),
+	uniqueIndex("device_push_tokens_token_idx").on(table.token),
 ]);
 
 // Relations (Copy Pasted from drizzle/relations)

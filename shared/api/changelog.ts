@@ -66,6 +66,20 @@ export type ApiVersionEntry = {
 /** Newest first. */
 export const API_CHANGELOG: readonly ApiVersionEntry[] = [
 	{
+		version: 4,
+		date: "2026-12-28",
+		changes: [
+			{
+				kind: "added",
+				text: "`POST /api/user/pushtoken` and `POST /api/user/deletepushtoken`, with which an app registers its device for timer changes made elsewhere. The iOS app uses them for its Live Activity.",
+			},
+			{
+				kind: "added",
+				text: "`GET /api/auth/providers` answers `ApplePush`: whether the server is set up to push to the iOS app.",
+			},
+		],
+	},
+	{
 		version: 3,
 		date: "2026-12-28",
 		changes: [

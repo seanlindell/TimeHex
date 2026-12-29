@@ -28,6 +28,8 @@ import type { IRateLimitService } from "~~/app/utils/server/services/interfaces/
 import type { IExportRepository } from "~~/app/utils/server/repositories/interfaces/IExportRepository";
 import type { IBrowserTriggerRepository } from "~~/app/utils/server/repositories/interfaces/IBrowserTriggerRepository";
 import type { IAppleRefreshTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAppleRefreshTokenRepository";
+import type { IPushService } from "~~/app/utils/server/services/interfaces/IPushService";
+import type { IDevicePushTokenRepository } from "~~/app/utils/server/repositories/interfaces/IDevicePushTokenRepository";
 import type { IAppleTokenService } from "~~/app/utils/server/services/interfaces/IAppleTokenService";
 import type { IClientAuthorizationCodeRepository } from "~~/app/utils/server/repositories/interfaces/IClientAuthorizationCodeRepository";
 
@@ -372,6 +374,28 @@ export function mockAppleTokenService(): IAppleTokenService {
 		saveToken: vi.fn(),
 		takeTokens: vi.fn().mockResolvedValue([]),
 		revokeTokens: vi.fn().mockResolvedValue(false),
+	};
+}
+
+export function mockPushService(): IPushService {
+	return {
+		isAvailable: vi.fn().mockReturnValue(false),
+		registerToken: vi.fn(),
+		deleteToken: vi.fn(),
+		timerChanged: vi.fn(),
+		bucketChanged: vi.fn(),
+		whenIdle: vi.fn(),
+	};
+}
+
+export function mockDevicePushTokenRepository(): IDevicePushTokenRepository {
+	return {
+		getTokensByUserId: vi.fn().mockResolvedValue([]),
+		lockApiKey: vi.fn().mockResolvedValue(true),
+		upsertToken: vi.fn(),
+		deleteTokenElsewhere: vi.fn(),
+		deleteTokenByApiKeyId: vi.fn(),
+		deleteTokens: vi.fn(),
 	};
 }
 

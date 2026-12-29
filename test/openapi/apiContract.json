@@ -1,5 +1,5 @@
 {
-	"version": 3,
+	"version": 4,
 	"contract": {
 		"components": {
 			"parameters": {
@@ -1301,6 +1301,9 @@
 											"Apple": {
 												"type": "boolean"
 											},
+											"ApplePush": {
+												"type": "boolean"
+											},
 											"Email": {
 												"type": "boolean"
 											},
@@ -1313,6 +1316,7 @@
 										},
 										"required": [
 											"Apple",
+											"ApplePush",
 											"Email",
 											"Google",
 											"Turnstile"
@@ -5097,6 +5101,105 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/IdBody"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/user/deletepushtoken": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"token": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"token"
+									],
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"$ref": "#/components/schemas/ActionResult"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
+						}
+					}
+				}
+			},
+			"/api/user/pushtoken": {
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"kind": {
+											"enum": [
+												"live_activity_start",
+												"live_activity_update"
+											],
+											"type": "string"
+										},
+										"platform": {
+											"enum": [
+												"ios"
+											],
+											"type": "string"
+										},
+										"token": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"kind",
+										"platform",
+										"token"
+									],
+									"type": "object"
 								}
 							}
 						},

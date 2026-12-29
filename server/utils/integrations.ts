@@ -13,6 +13,7 @@
 import type { H3Event } from "h3";
 import { isEmailConfigured } from "~~/shared/server/emailConfig";
 import { logServerError } from "~~/shared/server/errorLog";
+import { apnsConfigFromEnv } from "~~/app/utils/server/push/apnsConfig";
 
 /**
  * True when transactional email can be sent: a Resend API key is present and
@@ -40,6 +41,14 @@ export function isAppleWebOAuthConfigured(): boolean {
 		process.env.NUXT_OAUTH_APPLE_PRIVATE_KEY,
 		process.env.NUXT_OAUTH_APPLE_REDIRECT_URL,
 	].every((value) => (value ?? "").trim().length > 0);
+}
+
+/**
+ * True when timer changes can be pushed to the iOS app: the APNs signing key
+ * is all there and `APNS_ENVIRONMENT`, if set, is a known one.
+ */
+export function isApnsConfigured(): boolean {
+	return apnsConfigFromEnv() !== null;
 }
 
 /**
