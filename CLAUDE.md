@@ -485,8 +485,8 @@ The flow is **endpoint → service → repository → db**:
   - The widget drag handle is mouse-only: reordering has no keyboard path
     yet, and the handle is labelled so a screen reader can say what it is.
   - `primary` is the brand emerald (`app/app.config.ts`). In light mode
-    `app/assets/css/main.css` uses the 700/800 shades of `primary`, `error`
-    and `warning`, so white-on-colour buttons, tinted alerts and hovered
+    `app/assets/css/main.css` uses the 700/800 shades of `primary`, `error`,
+    `warning` and `success`, so white-on-colour buttons, tinted alerts and hovered
     outline buttons clear 4.5:1, and `app.config.ts` steps a hovered or
     pressed solid button to a fixed darker shade instead of Nuxt UI's 75%
     tint. Keep any new semantic colour to that standard, and paint brand and

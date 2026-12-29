@@ -13,8 +13,10 @@ test.describe("account settings", () => {
 
 		await expect(page.getByRole("link", { name: "Review and save" })).toHaveCount(0);
 		await page.getByLabel("Username").fill(username);
+		const unsaved = page.getByText("You have unsaved changes.");
+		await expect(unsaved).not.toBeInViewport();
 		await page.getByRole("link", { name: "Review and save" }).click();
-		await expect(page.getByText("You have unsaved changes.")).toBeInViewport();
+		await expect(unsaved).toBeInViewport();
 		await page.getByRole("combobox", { name: "Entry Day Ownership" }).click();
 		await page.getByRole("option", { name: "The day the entry starts during" }).click();
 		await page.getByRole("button", { name: "Save" }).click();

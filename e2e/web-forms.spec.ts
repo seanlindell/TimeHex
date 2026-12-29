@@ -154,6 +154,24 @@ test.describe("web forms", () => {
 		await expect(page).toHaveURL(/\/goals$/);
 	});
 
+	test("a goal without limits opens as one for all days, and changing its type leaves nothing behind", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: null });
+		await nav.open("/goals");
+		await page.getByText(goal.Code, { exact: true }).click();
+
+		await expect(page.getByRole("radio", { name: "Goal for all days" })).toBeChecked();
+		await page.getByRole("radio", { name: "Separate weekend/weekday goals" }).check();
+		await expect(page.getByRole("group", { name: "Weekend Goal", exact: true })).toBeVisible();
+		await expect(page.getByRole("group", { name: "Goal", exact: true })).toHaveCount(0);
+
+		const request = page.waitForRequest((r) => r.url().endsWith("/api/goal/edit") && r.method() === "POST");
+		await page.getByRole("button", { name: "Save" }).click();
+		const body = (await request).postDataJSON() as { goalRanges: { TimeType: string }[] };
+		expect(body.goalRanges.map((range) => range.TimeType).sort()).toEqual(["weekdays", "weekends"]);
+		await expect(page).toHaveURL(/\/goals$/);
+	});
+
 	test("a goal saved for weekdays only shows its weekend without a limit, and gets one when it is set", async ({ page, nav, api }) => {
 		const bucket = await api.createBucket();
 		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 7200, timeType: "weekdays" });

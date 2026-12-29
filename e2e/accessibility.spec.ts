@@ -92,6 +92,13 @@ test.describe("signed out", () => {
 		}
 	});
 
+	test("an email link that worked says so in a colour that reads @mobile", async ({ page, nav }) => {
+		await page.route("**/api/email/completeVerification*", (route) => route.fulfill({ json: { Success: true, Message: "", ResponseObject: null } }));
+		await nav.open("/verifyemail?token=00000000-0000-4000-8000-000000000000");
+		await expect(page.getByText("Your email has been verified.")).toBeVisible();
+		await expectNoViolations(page, "/verifyemail after it worked");
+	});
+
 	test("the API documentation scans clean @mobile", async ({ page, nav }) => {
 		await nav.open("/apidocumentation");
 		await expect(page.getByRole("heading", { level: 1, name: "TimeHex API Documentation" })).toBeVisible();

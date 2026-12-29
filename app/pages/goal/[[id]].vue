@@ -401,6 +401,7 @@ async function loadForm(): Promise<"ready" | "missing"> {
 	}
 
 	if (formState.timeGoalRanges.length === 0) {
+		goalType.value = "alldays";
 		formState.timeGoalRanges.push({
 			Id: 0,
 			TimeGoalId: 0,

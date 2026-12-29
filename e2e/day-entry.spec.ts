@@ -62,8 +62,10 @@ test.describe("adding an entry from a day", () => {
 			await expect(link).toBeHidden();
 			return;
 		}
+		const heading = page.getByRole("heading", { name: "Entries" });
+		await expect(heading).not.toBeInViewport();
 		await link.click();
-		await expect(page.getByRole("heading", { name: "Entries" })).toBeInViewport();
+		await expect(heading).toBeInViewport();
 	});
 
 	test("stops where a running timer started", async ({ page, nav, api }) => {
