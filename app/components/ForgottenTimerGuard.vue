@@ -4,10 +4,12 @@
              announced: a live region inserted with its text already in it
              may not be. -->
         <p role="status" class="sr-only">{{ visible ? "Still going? Your timer needs a check." : "" }}</p>
-        <section v-if="visible" aria-label="Timer reminder" class="m-4 p-4 rounded-lg border border-warning space-y-3">
-            <p aria-hidden="true">Still going? Your timer needs a check.</p>
-            <p>Running for {{ duration }}</p>
-            <p class="text-sm text-muted">{{ flow?.TimeBucketName }} · {{ crossedMidnight ? 'This timer crossed local midnight.' : 'Longer than your reminder interval.' }}</p>
+        <section v-if="visible" aria-label="Timer reminder" class="panel border-warning mb-5 md:mb-7 p-4 sm:px-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <div class="min-w-0 flex-1 basis-72 wrap-anywhere">
+                <p aria-hidden="true" class="font-bold text-highlighted">Still going? Your timer needs a check.</p>
+                <p class="mt-0.5 font-semibold tabular-nums">Running for {{ duration }}</p>
+                <p class="text-sm text-muted">{{ flow?.TimeBucketName }} · {{ crossedMidnight ? 'This timer crossed local midnight.' : 'Longer than your reminder interval.' }}</p>
+            </div>
             <div class="flex flex-wrap gap-2">
                 <UButton color="neutral" variant="outline" :disabled="pending" @click="keepGoing">Keep going</UButton>
                 <UModal v-model:open="open" title="Stop timer at…" description="Choose when this session actually ended. Time after that will be discarded.">
@@ -26,7 +28,7 @@
                 </UModal>
                 <UButton color="warning" :loading="pending" @click="stopAt(undefined, flow?.StartTime ?? undefined)">Stop now</UButton>
             </div>
-            <p v-if="error && !open" role="alert" class="text-error">{{ error }}</p>
+            <p v-if="error && !open" role="alert" class="basis-full text-error">{{ error }}</p>
         </section>
     </ClientOnly>
 </template>
