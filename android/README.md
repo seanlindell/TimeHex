@@ -61,6 +61,56 @@ the repo root is all it needs. A physical device can't reach the Mac's
 loopback; enter the Mac's LAN address in the server picker instead. Release
 builds default to `https://timehex.net`.
 
+## Releasing to Google Play
+
+Play signs what people install with a key Google holds. An upload is signed with
+our own _upload key_, which only proves who sent it: Google can replace a lost
+one from Play Console.
+
+### Once per machine: the upload key
+
+It lives in `~/.timehex`, outside the checkout, so every worktree finds it and
+no commit can include it:
+
+```bash
+mkdir -p ~/.timehex && chmod 700 ~/.timehex
+export UPLOAD_PASS=$(openssl rand -hex 24)
+$JAVA_HOME/bin/keytool -genkeypair -keystore ~/.timehex/android-upload.jks \
+  -storetype PKCS12 -alias upload -keyalg RSA -keysize 4096 -validity 10000 \
+  -dname "CN=TimeHex Android upload" -storepass:env UPLOAD_PASS &&
+  (umask 077 && printf 'storeFile=android-upload.jks\nstorePassword=%s\nkeyAlias=upload\n' \
+    "$UPLOAD_PASS" > ~/.timehex/android-upload.properties)
+unset UPLOAD_PASS
+```
+
+Back both files up in a password manager. On another machine, copy them instead
+of making a new key: Play accepts only the upload key it knows.
+`TIMEHEX_ANDROID_UPLOAD_KEY` names a different properties file, and `storeFile`
+is relative to it. Without a properties file, a release build still works but is
+unsigned, and Play refuses it.
+
+### Every release
+
+1. If the build relies on a server change, deploy that first.
+2. Raise `versionCode` in `app/build.gradle.kts` by one. Play refuses a number it
+   has seen, on any track. Change `versionName` when testers should see a new
+   version.
+3. Build the bundle, and check that the last command says `jar verified`:
+
+   ```bash
+   ./gradlew lintDebug testDebugUnitTest bundleRelease
+   $JAVA_HOME/bin/jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+   ```
+
+4. In Play Console, open **Test and release > Testing > Internal testing**,
+   choose **Create new release**, and upload `app-release.aab`.
+
+The release build is shrunk by R8 and the debug build is not, so try a release
+build on an emulator or a phone before sending it out: `./gradlew assembleRelease`
+makes an installable APK. A phone that has a build with another signature
+(a debug APK, or one signed with the upload key instead of Play's) has to
+uninstall it before it can install the app from Play.
+
 ## Choosing a server
 
 The same rules as the iOS app, because TimeHex is self-hostable:
@@ -164,11 +214,11 @@ differ, so edit the shared file and copy it over.
   (iOS doesn't either). An account that only ever signed in with Apple or Google
   has no password to type here.
 - **App Link verification** needs `https://timehex.net/.well-known/assetlinks.json`
-  listing the release signing certificate. Until it exists, a verification link
-  opens in the browser, and pasting it into the verification screen works as on
-  iOS.
-- **Release signing** isn't set up. `keystore.properties` and `*.jks` are
-  gitignored for when it is.
+  listing the certificate Play signs with (Play Console's app signing page shows
+  it), not the upload key's. Until it exists, a verification link opens in the
+  browser, and pasting it into the verification screen works as on iOS.
+- **Account deletion** in the app (#365), which Play requires of an app that
+  creates accounts, along with a web address for deletion requests.
 - **Live updates are polled, not pushed**, as on iOS: there is no push service
   on the server.
 - `targetSdk` stays at 36 until the app has been checked against 37's behaviour

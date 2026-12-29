@@ -1,8 +1,20 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+// The Play upload key, described by a properties file outside the checkout so that
+// every worktree finds it (android/README.md, "Releasing to Google Play"). Without
+// one, release builds still work but come out unsigned.
+val uploadKeyFile: File = file(
+    providers.environmentVariable("TIMEHEX_ANDROID_UPLOAD_KEY")
+        .getOrElse("${System.getProperty("user.home")}/.timehex/android-upload.properties"),
+)
+val uploadKey: Properties? = providers.fileContents(layout.projectDirectory.file(uploadKeyFile.path))
+    .asText.orNull?.let { text -> Properties().apply { load(text.reader()) } }
 
 android {
     namespace = "net.timehex.app"
@@ -16,8 +28,24 @@ android {
         applicationId = "net.timehex.app"
         minSdk = 26
         targetSdk = 36
+        // Google Play refuses a versionCode it has seen: raise it for every upload.
         versionCode = 1
         versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        uploadKey?.let { key ->
+            fun value(name: String) =
+                requireNotNull(key.getProperty(name)) { "$uploadKeyFile has no $name" }
+            create("upload") {
+                // Relative to the properties file.
+                storeFile = uploadKeyFile.resolveSibling(value("storeFile"))
+                storePassword = value("storePassword")
+                keyAlias = value("keyAlias")
+                // keytool's PKCS12 keystores use one password for both.
+                keyPassword = key.getProperty("keyPassword") ?: value("storePassword")
+            }
+        }
     }
 
     buildTypes {
@@ -27,6 +55,7 @@ android {
             buildConfigField("String", "DEFAULT_SERVER_SUMMARY", "\"The local development server debug builds start on.\"")
         }
         release {
+            signingConfig = signingConfigs.findByName("upload")
             buildConfigField("String", "DEFAULT_SERVER", "\"https://timehex.net\"")
             buildConfigField("String", "DEFAULT_SERVER_SUMMARY", "\"The hosted TimeHex service.\"")
             isMinifyEnabled = true
