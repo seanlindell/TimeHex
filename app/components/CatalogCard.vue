@@ -12,10 +12,13 @@
 		</div>
 		<!-- A real space, so the text reads "CODE Name" like the aria-label (WCAG 2.5.3, axe label-content-name-mismatch). A flex column does not render it. -->
 		{{ " " }}
-		<div class="font-semibold text-highlighted sm:text-lg leading-tight wrap-anywhere">{{ name }}</div>
+		<div class="wrap-anywhere">
+			<div class="font-semibold text-highlighted sm:text-lg leading-tight">{{ name }}</div>
+			<template v-if="detail">{{ " " }}<div class="mt-1.5 text-sm font-semibold text-toned tabular-nums">{{ detail }}</div></template>
+		</div>
 	</NuxtLink>
 </template>
 
 <script setup lang="ts">
-defineProps<{ to: string; label: string; code: string; name: string; color: string }>();
+defineProps<{ to: string; label: string; code: string; name: string; color: string; detail?: string }>();
 </script>

@@ -131,4 +131,11 @@ test.describe("goals", () => {
 		await page.waitForURL("**/goals");
 		await expect(page.getByText(`Renamed ${suffix}`)).toBeVisible();
 	});
+
+	test("a goal's card names today's target", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 5400 });
+		await nav.open("/goals");
+		await expect(page.getByRole("link", { name: `Edit goal ${goal.Code} ${goal.Name} Today: at least 1h 30m` })).toBeVisible();
+	});
 });
