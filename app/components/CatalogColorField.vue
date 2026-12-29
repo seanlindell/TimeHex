@@ -14,7 +14,7 @@
 				maxlength="9"
 				autocomplete="off"
 				spellcheck="false"
-				class="w-32 font-mono"
+				class="w-27 @min-[22rem]:w-32 font-mono"
 			/>
 			<UButton
 				type="button"
@@ -27,7 +27,7 @@
 				Random Color
 			</UButton>
 		</div>
-		<div role="group" aria-label="Color presets" class="flex flex-wrap gap-1.5">
+		<div role="group" aria-label="Color presets" class="flex flex-wrap gap-1 @min-[24rem]:gap-1.5">
 			<button
 				v-for="preset in PRESET_COLORS"
 				:key="preset.hex"

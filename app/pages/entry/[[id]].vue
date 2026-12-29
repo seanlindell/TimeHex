@@ -1,14 +1,14 @@
 <template>
 	<div v-if="loadState === 'ready'" class="@container max-w-4xl">
 		<PageHeader :title="formState.id ? 'Edit Entry' : 'Create Entry'" />
-		<UForm :validate="validate" :state="formState" class="panel space-y-5 p-4 @min-[36rem]:p-6" @submit="onSubmit">
+		<UForm :validate="validate" :state="formState" class="panel space-y-3 p-4 @min-[36rem]:space-y-5 @min-[36rem]:p-6" @submit="onSubmit">
 			<div class="grid items-end gap-3 @min-[34rem]:grid-cols-[minmax(0,1fr)_auto] @min-[34rem]:gap-6">
 				<UFormField label="Bucket" name="bucket" size="xl" class="min-w-0">
 					<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-full" />
 				</UFormField>
 				<UCheckbox v-model="includeDeletedBuckets" size="lg" label="Include Deleted Buckets" class="@min-[34rem]:pb-2.5" />
 			</div>
-			<div class="grid grid-cols-1 gap-4 @min-[46rem]:grid-cols-2">
+			<div class="grid grid-cols-1 gap-3 @min-[40rem]:grid-cols-2 @min-[40rem]:gap-4">
 				<UFormField label="Start Time" name="startTime" size="xl">
 					<InputTimestamp v-model="formState.startTime" v-model:invalid="startInvalid" />
 				</UFormField>
@@ -30,7 +30,7 @@
 				</div>
 			</UFormField>
 
-			<div class="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-default">
+			<div class="flex flex-wrap items-center justify-between gap-3 pt-3 @min-[36rem]:pt-5 border-t border-default">
 				<div class="flex gap-2">
 					<UButton :loading="submitting" :disabled="writing || invalidTimes" size="lg" class="cursor-pointer" type="submit">Save</UButton>
 					<UButton :disabled="writing" size="lg" color="neutral" variant="outline" class="cursor-pointer" @click="leave">Cancel</UButton>

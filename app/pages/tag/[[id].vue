@@ -1,7 +1,7 @@
 <template>
 	<div v-if="loadState === 'ready'" class="@container max-w-2xl">
 		<PageHeader :title="formState.id ? 'Edit Tag' : 'Create Tag'" />
-		<UForm :validate="validate" :state="formState" class="panel space-y-5 p-4 @min-[36rem]:p-6" @submit="onSubmit">
+		<UForm :validate="validate" :state="formState" class="panel space-y-3 p-4 @min-[36rem]:space-y-5 @min-[36rem]:p-6" @submit="onSubmit">
 			<CatalogPreview :code="formState.code" :name="formState.name" :color="formState.color" />
 			<div class="grid gap-4 @min-[30rem]:grid-cols-[minmax(0,1fr)_10rem]">
 				<UFormField label="Name" name="name" placeholder="Tag Name" size="xl">
@@ -15,7 +15,7 @@
 				<CatalogColorField v-model="formState.color" />
 			</UFormField>
 
-			<div class="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-default">
+			<div class="flex flex-wrap items-center justify-between gap-3 pt-3 @min-[36rem]:pt-5 border-t border-default">
 				<UButton :loading="submitting" size="lg" class="cursor-pointer" type="submit">Save</UButton>
 				<ConfirmationPopup :title="'Delete Tag'" :body="'Are you sure you want to delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
 					<UButton v-if="formState.id" :disabled="submitting" size="lg" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
