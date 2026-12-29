@@ -35,12 +35,13 @@
                 </UFormField>
             </div>
             <UCheckbox v-model="options.IncludeClient" label="Group buckets by Client and Project" :disabled="busy" />
-            <p class="text-sm text-muted leading-relaxed">Supports 24-hour or AM/PM clocks, seconds optional; quoted commas/newlines; a UTF-8 BOM; and tags separated by commas or semicolons. Dates may drop leading zeros. Duration is calculated from start/end times; for entries in a repeated daylight-saving hour it is checked against them, so export with Toggl's Improved duration format. Billing, amount, task and user columns aren't imported. Descriptions over 255 characters must be shortened first.</p>
+            <p class="text-sm text-muted leading-relaxed">Use a 24-hour or AM/PM clock, with or without seconds. Dates may omit leading zeros. The CSV may include a UTF-8 BOM and quoted commas or line breaks. Separate tags with commas or semicolons.</p>
+            <p class="text-sm text-muted leading-relaxed">Export with Toggl's Improved duration format. TimeHex calculates duration from start and end times and checks it against the exported duration during a repeated daylight-saving hour. Shorten descriptions over 255 characters before importing. Billing, amount, task and user columns aren't imported.</p>
             <UButton type="submit" size="lg" :loading="busy" :disabled="!file" icon="i-lucide-upload">Upload and map</UButton>
         </form>
         <form v-else-if="step === 'mapping'" class="panel p-4 @min-[36rem]:p-6 space-y-6" @submit.prevent="review">
             <h2 class="display text-xl text-highlighted">Map projects and tags</h2>
-            <p class="font-semibold tabular-nums">{{ preview?.Rows }} rows. Times use {{ preview?.Timezone }}. Day ownership: {{ preview?.EntryFillType }}.</p>
+            <p class="font-semibold tabular-nums">{{ preview?.Rows }} rows. Times use {{ preview?.Timezone }}. {{ ownership }}</p>
             <div v-if="preview?.Errors.length" role="alert">
                 <p>{{ preview.ErrorCount }} problems found. Up to 50 row errors are shown; correct the CSV and upload again if needed.</p>
                 <ul class="list-disc pl-6"><li v-for="message in preview.Errors" :key="message">{{ message }}</li></ul>
@@ -72,8 +73,8 @@
         </form>
         <div v-else-if="step === 'confirm' && preview" class="panel p-4 @min-[36rem]:p-6 space-y-4">
             <h2 class="display text-xl text-highlighted">Confirm import</h2>
-            <p class="font-semibold tabular-nums">{{ preview.Ready }} entries ready. {{ preview.Duplicates }} duplicate rows will be skipped. Timezone: {{ preview.Timezone }}. Day ownership: {{ preview.EntryFillType }}.</p>
-            <p class="text-sm text-muted leading-relaxed">Entries keep their original interval. Reports apply your day ownership setting, including splitting time across days. New catalog items are created only for rows ready to import. Duplicate protection survives entry edits and deletions; identical source rows count once. New duplicates committed since this preview will also be skipped.</p>
+            <p class="font-semibold tabular-nums">{{ preview.Ready }} entries ready. {{ preview.Duplicates }} duplicate rows will be skipped. Timezone: {{ preview.Timezone }}. {{ ownership }}</p>
+            <p class="text-sm text-muted leading-relaxed">Entries keep their original interval. Reports use your day ownership setting. New catalog items are created only for rows ready to import. Duplicate protection survives entry edits and deletions; identical source rows count once. New duplicates committed since this preview will also be skipped.</p>
             <h3 class="text-lg font-semibold text-highlighted">Reviewed mappings</h3>
             <ul class="list-disc pl-6"><li v-for="(mapping, index) in mappingSummary" :key="index">{{ mapping }}</li></ul>
             <h3 class="text-lg font-semibold text-highlighted">First {{ preview.Samples.length }} entries</h3>
@@ -104,6 +105,14 @@ const stages = { upload: "Upload", mapping: "Map", confirm: "Confirm" };
 const step = ref<keyof typeof stages>("upload");
 const busy = ref(false), confirmed = ref(false), error = ref("");
 const preview = ref<ImportPreview | null>(null), result = ref<ImportResult | null>(null);
+const ownership = computed(() => {
+    switch (preview.value?.EntryFillType) {
+        case "start_time": return "Entries count toward the day they start.";
+        case "end_time": return "Entries count toward the day they end.";
+        case "split_time": return "Time is split across the days it spans.";
+        default: return preview.value?.EntryFillType;
+    }
+});
 const buckets = ref<Bucket[]>([]), tags = ref<Tag[]>([]);
 const bucketMappings = ref<Mapping[]>([]), tagMappings = ref<Mapping[]>([]);
 const options = reactive<ImportOptions>({ DateFormat: "yyyy-MM-dd", IncludeClient: false, Overlap: "reject" });
