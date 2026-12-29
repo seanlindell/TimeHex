@@ -1,5 +1,5 @@
 <template>
-	<header class="sticky top-0 z-20 border-b border-default bg-default/92 backdrop-blur-md">
+	<header data-public-header class="not-short:sticky top-0 z-20 border-b border-default bg-default/92 backdrop-blur-md">
 		<div class="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-2">
 			<NuxtLink
 				to="/"

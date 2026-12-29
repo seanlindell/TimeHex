@@ -16,7 +16,7 @@
 			<div class="grid gap-8 lg:grid-cols-12 items-start">
 				<section
 					aria-labelledby="pricing-plan"
-					class="lg:col-span-5 lg:sticky lg:top-24 rounded-2xl border-3 border-primary bg-default overflow-hidden"
+					class="lg:col-span-5 lg:not-short:sticky lg:top-24 rounded-2xl border-3 border-primary bg-default overflow-hidden"
 				>
 					<div class="p-6 sm:p-7 space-y-3 bg-primary/8 border-b border-default">
 						<h2 id="pricing-plan" class="display text-2xl text-highlighted">TimeHex hosted</h2>

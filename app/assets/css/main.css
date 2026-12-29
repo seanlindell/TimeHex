@@ -82,6 +82,11 @@
 	html:has([data-app-shell]) {
 		scroll-padding-block: 6rem 6rem;
 	}
+
+	/* The public pages pin a header too, and nothing at the bottom. */
+	html:has([data-public-header]) {
+		scroll-padding-top: 5rem;
+	}
 }
 
 @utility display {
