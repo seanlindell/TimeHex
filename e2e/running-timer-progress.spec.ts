@@ -5,7 +5,7 @@ import { expect, test } from "./support/fixtures";
 // the running timer, as the completion chart and goal/progress already did,
 // and the calendar shows today's unfinished goals as in progress, not missed.
 
-test("the Goals widget, the day summary and today's calendar cell count the running timer @mobile", async ({ page, nav, api }) => {
+test("the Goals widget, the day summary and today's calendar cell count the running timer @mobile", async ({ page, nav, api, isMobile }) => {
 	const suffix = uniqueSuffix();
 	const timed = await api.createBucket({ name: `Timed ${suffix}` });
 	const idle = await api.createBucket({ name: `Idle ${suffix}` });
@@ -16,11 +16,11 @@ test("the Goals widget, the day summary and today's calendar cell count the runn
 
 	const widgets = await api.getWidgets();
 	await api.setWidgets([{ widgetType: "goals-progress", config: null }]);
-	// 61 minutes, so "1:01:xx" or a little more by the time each screen reads it.
+	// 61 minutes, so "1h 1m" or a little more by the time each screen reads it.
 	await api.startFlow({ bucketId: timed.Id, startTime: Math.floor(Date.now() / 1000) - 61 * 60 });
 
 	try {
-		const timerTime = /1:0[1-9]:\d\d/;
+		const timerTime = /1h [1-9]m/;
 
 		await nav.open("/dashboard");
 		const widgetBlock = page.getByText(met.Name, { exact: true }).locator("xpath=..");
@@ -34,8 +34,9 @@ test("the Goals widget, the day summary and today's calendar cell count the runn
 		await nav.to("Month Report");
 		await expect(page.getByRole("heading", { level: 2, name: accountNow().toFormat("LLLL yyyy") })).toBeVisible();
 		const todayCell = page.getByRole("link").filter({ hasText: accountNow().toFormat("cccc, LLLL d, yyyy") });
-		await expect(todayCell.getByText(new RegExp(`^${met.Code} - 1:0[1-9]:\\d\\d: ✅`))).toBeVisible();
-		await expect(todayCell.getByText(new RegExp(`^${open.Code} - 00:00: —`))).toBeVisible();
+		// A phone's cell has a mark per goal instead of the times.
+		await expect(todayCell).toContainText(isMobile ? `${met.Code} met` : new RegExp(`${met.Code} .*1h [1-9]m met`));
+		await expect(todayCell).toContainText(isMobile ? `${open.Code} in progress` : new RegExp(`${open.Code} .*0m in progress`));
 	}
 	finally {
 		await api.discardFlow(timed.Id);

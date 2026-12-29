@@ -53,19 +53,10 @@ async function firstScripts(page: Page, path: string): Promise<string[]> {
 	return scripts;
 }
 
-test("the dashboard loads the day page's chart engine ahead @mobile", async ({ page, nav }) => {
-	// The dashboard itself does not wait for it.
-	expect(await includeChartEngine(await firstScripts(page, "/dashboard"))).toBe(false);
-
-	const scripts = requestedScripts(page);
-	await nav.open("/dashboard");
-	await expect.poll(() => includeChartEngine(scripts)).toBe(true);
-	await nav.to("Day Summary");
-	await expect(page.locator("main canvas")).toBeVisible();
-});
-
-test("the day page has the chart engine in its first scripts", async ({ page }) => {
-	expect(await includeChartEngine(await firstScripts(page, `/day/${accountToday()}`))).toBe(true);
+test("the dashboard and the day page start without the chart engine", async ({ page }) => {
+	for (const path of ["/dashboard", `/day/${accountToday()}`]) {
+		expect(await includeChartEngine(await firstScripts(page, path)), path).toBe(false);
+	}
 });
 
 test("entry query starts without the chart engine and loads it before a query needs it @mobile", async ({ page, nav, api }) => {
@@ -80,41 +71,59 @@ test("entry query starts without the chart engine and loads it before a query ne
 	await expect(page.locator("main canvas")).toBeVisible();
 });
 
-test("entry query keeps the chart's place while the chart engine is on its way", async ({ page, nav, api }) => {
-	const description = `Late ${uniqueSuffix()}`;
-	const bucket = await api.createBucket({ name: description });
-	await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0), description });
+// Tailwind's md is 48rem, and in a media query a rem is the browser's default
+// font size, so where md starts moves with that setting.
+for (const { fontSize, width, size, why } of [
+	{ fontSize: 16, width: 1280, size: 325, why: "the usual font and a desktop window" },
+	// md starts at 960px: a chart switching at 768px would draw itself large in
+	// a small placeholder and push everything below it down.
+	{ fontSize: 20, width: 800, size: 150, why: "a 20px default font in an 800px window" },
+	// md starts at 432px (Chrome's "Very small") and brings the sidebar with
+	// it: the placeholder and the donut are both capped at the room there is.
+	{ fontSize: 9, width: 432, size: null, why: "a 9px default font in a 432px window" },
+]) {
+	test(`entry query keeps the chart's place while the chart engine is on its way, with ${why}`, async ({ page, nav, api }) => {
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send("Page.setFontSizes", { fontSizes: { standard: fontSize } });
+		await page.setViewportSize({ width, height: 900 });
 
-	let release = () => {};
-	const released = new Promise<void>((done) => (release = done));
-	await page.route(`**${await chartEnginePath()}`, async (route) => {
-		await released;
-		await route.continue();
+		const description = `Late ${uniqueSuffix()}`;
+		const bucket = await api.createBucket({ name: description });
+		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0), description });
+
+		let release = () => {};
+		const released = new Promise<void>((done) => (release = done));
+		await page.route(`**${await chartEnginePath()}`, async (route) => {
+			await released;
+			await route.continue();
+		});
+		await nav.open("/entryquery");
+		// Only this entry: the tests of a worker share an account, and more buckets make a taller legend.
+		await page.getByLabel("Description").fill(description);
+		await page.getByRole("button", { name: "Query" }).click();
+		await expect(page.getByText("Total Entries:")).toBeVisible();
+
+		const entries = page.getByRole("button", { name: "All Entries in Query" });
+		// From the top of the document: the browser may scroll to make up for a move.
+		const top = () => entries.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+		const before = await top();
+		await expect(page.locator("main canvas")).toHaveCount(0);
+		const placeholder = (await page.locator("main [class~='aspect-square']").boundingBox())!;
+		if (size != null) expect(placeholder.height, "the placeholder's height").toBe(size);
+		expect(placeholder.x + placeholder.width, "the placeholder's right edge").toBeLessThanOrEqual(width);
+		const gapBefore = (await entries.boundingBox())!.y - (placeholder.y + placeholder.height);
+
+		release();
+		const chart = page.locator("main canvas");
+		await expect(chart).toBeVisible();
+		await expect.poll(async () => Math.abs((await chart.boundingBox())!.height - placeholder.height), "the donut against its placeholder").toBeLessThanOrEqual(1);
+		// Only the legend, which comes with the chart, adds to what was below the box.
+		const box = (await chart.boundingBox())!;
+		const legend = (await entries.boundingBox())!.y - (box.y + box.height) - gapBefore;
+		expect(legend, "the legend's height").toBeLessThan(60);
+		expect(Math.abs((await top()) - before), "how far the entries moved").toBeLessThanOrEqual(legend + 1);
 	});
-	await nav.open("/entryquery");
-	// Only this entry: the tests of a worker share an account, and more buckets make a taller legend.
-	await page.getByLabel("Description").fill(description);
-	await page.getByRole("button", { name: "Query" }).click();
-	await expect(page.getByText("Total Entries:")).toBeVisible();
-
-	const entries = page.getByRole("button", { name: "All Entries in Query" });
-	// From the top of the document: the browser may scroll to make up for a move.
-	const top = () => entries.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
-	const before = await top();
-	await expect(page.locator("main canvas")).toHaveCount(0);
-	const placeholder = (await page.locator("main [class~='aspect-square']").boundingBox())!;
-	expect(placeholder.height, "the placeholder's height").toBe(325);
-	const gapBefore = (await entries.boundingBox())!.y - (placeholder.y + placeholder.height);
-
-	release();
-	const chart = page.locator("main canvas");
-	await expect(chart).toBeVisible();
-	// Only the legend, which comes with the chart, adds to what was below the box.
-	const box = (await chart.boundingBox())!;
-	const legend = (await entries.boundingBox())!.y - (box.y + box.height) - gapBefore;
-	expect(legend, "the legend's height").toBeLessThan(60);
-	expect(Math.abs((await top()) - before), "how far the entries moved").toBeLessThanOrEqual(legend + 1);
-});
+}
 
 test("entry query says so when the chart cannot be loaded, and still lists the entries", async ({ page, nav, api }) => {
 	const description = `Chartless ${uniqueSuffix()}`;

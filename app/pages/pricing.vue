@@ -22,7 +22,7 @@
 						<h2 id="pricing-plan" class="display text-2xl text-highlighted">TimeHex hosted</h2>
 						<div>
 							<p class="flex items-baseline gap-1.5 text-highlighted">
-								<span class="display text-6xl tabular-nums">{{ hostedPlan.price }}</span>
+								<span class="display text-6xl tabular-nums">{{ hostedPlan.price }}</span>{{ " " }}
 								<span class="text-lg font-semibold text-muted">per {{ hostedPlan.period }}</span>
 							</p>
 							<p class="text-sm text-muted mt-1.5">

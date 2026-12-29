@@ -168,7 +168,7 @@ test.describe("keyboard workflows (MOB-2, FE-10, FE-11)", () => {
 
 		// The override link must be a sibling, not nested inside the goal link.
 		await expect(goalLink.getByRole("link")).toHaveCount(0);
-		const overrideLink = page.getByRole("link", { name: "(Goal Override Active)" }).first();
+		const overrideLink = page.getByRole("link", { name: "Goal override active" }).first();
 		await expect(overrideLink).toBeVisible();
 
 		// Keyboard Enter activates the goal link.
@@ -178,7 +178,7 @@ test.describe("keyboard workflows (MOB-2, FE-10, FE-11)", () => {
 
 		// And the override link opens the override editor independently.
 		await nav.open(`/day/${date}`);
-		const overrideOnDay = page.getByRole("link", { name: "(Goal Override Active)" }).first();
+		const overrideOnDay = page.getByRole("link", { name: "Goal override active" }).first();
 		await overrideOnDay.focus();
 		await page.keyboard.press("Enter");
 		await expect(page).toHaveURL(/\/goaloverride\/\d+$/);

@@ -71,7 +71,8 @@ async function openWithTimer(page: Page, nav: Nav, path: string): Promise<void> 
 async function expectTimerClearOfButtons(page: Page, where: string): Promise<void> {
 	const { timerRight, buttonsLeft } = await page.locator("header").evaluate((header) => {
 		let right = 0;
-		for (const el of header.firstElementChild!.querySelectorAll("*")) {
+		// The timer is the first of the two groups in the header's row.
+		for (const el of header.firstElementChild!.firstElementChild!.querySelectorAll("*")) {
 			right = Math.max(right, el.getBoundingClientRect().right);
 		}
 		const left = (name: string) => header.querySelector(`[aria-label='${name}']`)!.getBoundingClientRect().left;

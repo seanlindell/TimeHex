@@ -118,7 +118,7 @@ test("USE2-1: a same-day zone change reloads the day and preserves historical ti
 	const entries = page.waitForResponse("**/api/entry/summary?date=2025-11-30");
 	await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 	await Promise.all([day, entries]);
-	await expect(page.getByText("10:00 PM", { exact: true })).toBeVisible();
+	await expect(page.getByText("10:00 PM to")).toBeVisible();
 });
 
 test("USE2-3: split at the first 01:55 when it is already the second 01:10", async ({ page, nav, api }) => {

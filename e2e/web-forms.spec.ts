@@ -77,7 +77,7 @@ test.describe("web forms", () => {
 		});
 
 		await nav.open(`/day/${accountToday()}`);
-		const minimum = page.getByPlaceholder("Minimum Minutes");
+		const minimum = page.getByLabel("Hide entries under");
 		await expect(minimum).toBeVisible();
 		await minimum.fill("");
 		await minimum.blur();

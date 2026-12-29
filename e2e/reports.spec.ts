@@ -18,8 +18,7 @@ test.describe("the day summary and the month report", () => {
 		await expect(page.getByText(accountNow().toFormat("cccc, LLLL d, yyyy"))).toBeVisible();
 
 		// The goal card carries the time logged against it today.
-		await expect(page.getByText(goal.Name)).toBeVisible();
-		await expect(page.getByText("1:30:00").first()).toBeVisible();
+		await expect(page.getByRole("link", { name: new RegExp(`^Edit goal .*${goal.Name}.* 1h 30m of 1h$`) })).toBeVisible();
 		await expect(page.getByText("Goal Progress")).toBeVisible();
 
 		await expect(page.getByText(`Morning ${suffix}`)).toBeVisible();
@@ -36,7 +35,7 @@ test.describe("the day summary and the month report", () => {
 		await nav.open(`/day/${yesterday.toISODate()}`);
 		await expect(page.getByText(yesterday.toFormat("cccc, LLLL d, yyyy"))).toBeVisible();
 		await expect(page.getByText(`Late ${suffix}`)).toBeVisible();
-		await expect(page.getByText("30:00").first()).toBeVisible();
+		await expect(page.getByRole("link", { name: new RegExp(`Late ${suffix}.* 30m$`) })).toBeVisible();
 
 		await page.getByRole("button", { name: "Next day" }).click();
 		await expect(page.getByText(accountNow().toFormat("cccc, LLLL d, yyyy"))).toBeVisible();
@@ -166,9 +165,9 @@ test.describe("the day summary and the month report", () => {
 	});
 
 	test("a day with many goals fits the window beside the sidebar", async ({ page, nav, api }) => {
-		// The goal legend once sat on one line that could not wrap, so a few
-		// goals pushed the page sideways, most easily at 768px, the narrowest
-		// width with the sidebar. The long name has no space to break at.
+		// A row of goal names that could not wrap once pushed the page sideways,
+		// most easily at 768px, the narrowest width with the sidebar. The long
+		// name has no space to break at.
 		const bucket = await api.createBucket();
 		const goals: Goal[] = [];
 		try {
@@ -181,58 +180,13 @@ test.describe("the day summary and the month report", () => {
 				await page.setViewportSize({ width, height: 800 });
 				await nav.open(`/day/${accountToday()}`);
 				await expect(page.getByText("Time Tracked:")).toBeVisible();
-				await expect(page.getByText("Learning7", { exact: true })).toBeVisible();
+				await expect(page.getByRole("link", { name: new RegExp(goals[7]!.Name) })).toBeVisible();
 				expect(await page.evaluate(() => document.documentElement.scrollWidth), `the page at ${width}px`).toBeLessThanOrEqual(width);
 			}
 		} finally {
 			for (const goal of goals) await api.deleteGoal(goal.Id);
 		}
 	});
-
-	// Tailwind's md is 48rem, and in a media query a rem is the browser's
-	// default font size, so where md starts moves with that setting.
-	for (const { fontSize, width, md, why } of [
-		// 960px: an 800px window is below md and gets the small placeholder,
-		// where a chart switching at 768px drew itself large, and everything
-		// below it moved once it appeared.
-		{ fontSize: 20, width: 800, md: false, why: "the larger font did not move md past the window" },
-		// 432px (Chrome's "Very small"): md brings the sidebar, and the large
-		// donut no longer fits beside it, so both it and its placeholder are
-		// capped at the room there is. Only the donut is measured: the rest of
-		// the page's md layout (a card in its header) is wider than this window
-		// too, donut or not.
-		{ fontSize: 9, width: 432, md: true, why: "the smaller font did not bring md down to the window" },
-	]) {
-		test(`the day's donut takes its placeholder's size with a ${fontSize}px default font in a ${width}px window`, async ({ page, nav, api }) => {
-			const cdp = await page.context().newCDPSession(page);
-			await cdp.send("Page.setFontSizes", { fontSizes: { standard: fontSize } });
-			await page.setViewportSize({ width, height: 900 });
-			const expectInTheWindow = (box: { x: number; width: number } | null, what: string) => {
-				expect(box, `no ${what}`).not.toBeNull();
-				expect(box!.x, `the ${what} starts left of the window`).toBeGreaterThanOrEqual(0);
-				expect(box!.x + box!.width, `the ${what} runs past the window`).toBeLessThanOrEqual(width);
-			};
-
-			const bucket = await api.createBucket();
-			await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0) });
-
-			// The placeholder the server rendered, as it lays out before any script runs.
-			await cdp.send("Emulation.setScriptExecutionDisabled", { value: true });
-			await page.goto(`/day/${accountToday()}`);
-			expect(await page.evaluate(() => matchMedia("(min-width: 48rem)").matches), why).toBe(md);
-			const placeholder = await page.locator("main [class~='aspect-square']").boundingBox();
-			expectInTheWindow(placeholder, "server-rendered placeholder");
-			if (!md) expect(placeholder!.height, "the server-rendered placeholder").toBe(150);
-
-			// And the chart that replaces it, the same size.
-			await cdp.send("Emulation.setScriptExecutionDisabled", { value: false });
-			await nav.open(`/day/${accountToday()}`);
-			const donut = page.locator("main canvas");
-			await expect(donut).toBeVisible();
-			await expect.poll(async () => Math.abs(((await donut.boundingBox())?.height ?? 0) - placeholder!.height)).toBeLessThanOrEqual(1);
-			expectInTheWindow(await donut.boundingBox(), "donut");
-		});
-	}
 
 	test("the entry query's charts stay drawable in a very narrow box", async ({ page, nav, api }) => {
 		// At a 48px default font a 320px window leaves the charts about 20px

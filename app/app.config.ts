@@ -14,12 +14,19 @@ export default defineAppConfig({
 			],
 		},
 		// A dialog dims the page behind it rather than bleaching it, and its title
-		// reads as the heading it is.
+		// reads as the heading it is. On a very short screen the dialog scrolls as
+		// one piece: a fixed header and footer would leave its body no room.
 		modal: {
-			slots: { title: "display font-extrabold text-xl text-highlighted", description: "mt-1.5 text-muted text-sm text-pretty" },
+			slots: {
+				title: "display font-extrabold text-xl text-highlighted",
+				description: "mt-1.5 text-muted text-sm text-pretty",
+				header: "shrink-0",
+				footer: "shrink-0",
+			},
 			variants: {
 				overlay: { true: { overlay: "bg-neutral-950/50 dark:bg-black/65" } },
 				fullscreen: { false: { content: "rounded-2xl" } },
+				scrollable: { false: { content: "short:overflow-y-auto", body: "short:flex-none short:overflow-visible" } },
 			},
 		},
 		slideover: {

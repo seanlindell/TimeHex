@@ -4,6 +4,9 @@
 
 /* The desktop sidebar's wide form: chosen with its button, or, until then, on
    a window with room for it. */
+/* A very short screen: a phone on its side, or a window zoomed to 400%. */
+@custom-variant short (@media (height <= 25rem));
+
 @custom-variant nav-wide {
 	&:is([data-nav="wide"], [data-nav="wide"] *) {
 		@slot;

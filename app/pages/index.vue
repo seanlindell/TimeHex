@@ -77,12 +77,9 @@
 				</figcaption>
 			</figure>
 			<dl class="grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-				<div v-for="feature in features" :key="feature.title" class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4">
-					<Icon :name="feature.icon" class="text-2xl text-primary mt-0.5" aria-hidden="true" />
-					<div>
-						<dt class="font-bold text-highlighted">{{ feature.title }}</dt>
-						<dd class="mt-1">{{ feature.text }}</dd>
-					</div>
+				<div v-for="feature in features" :key="feature.title" class="pl-10">
+					<dt class="relative font-bold text-highlighted"><Icon :name="feature.icon" class="absolute -left-10 text-2xl text-primary" aria-hidden="true" />{{ feature.title }}</dt>
+					<dd class="mt-1">{{ feature.text }}</dd>
 				</div>
 			</dl>
 		</section>

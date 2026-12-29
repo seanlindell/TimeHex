@@ -201,7 +201,7 @@ test.describe("email signup, login and logout", () => {
 			route.request().method() === "GET" ? route.fulfill({ json: { Enabled: false } }) : route.continue(),
 		);
 
-		await nav.open("/apidocumentation");
+		await nav.open("/confirmemailchange");
 		await page.evaluate(() => (window as unknown as { useNuxtApp: () => { $router: { push: (path: string) => Promise<void> } } }).useNuxtApp().$router.push("/login"));
 		await expect(page.getByRole("heading", { name: "Login" })).toBeVisible();
 		await expect(page.getByRole("link", { name: "Don't have an account? Sign Up" })).toBeHidden();

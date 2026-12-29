@@ -5,11 +5,11 @@
 			class="grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-2.5 -mx-2.5 rounded-xl hover:bg-elevated transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 		>
 			<span class="sr-only">Edit goal </span>
-			<BucketCode :code="goal.code" :color="goal.color" size="sm" class="row-span-2 self-center w-full" />
-			<span class="font-semibold text-highlighted wrap-anywhere leading-tight">{{ goal.name }}</span>
+			<BucketCode :code="goal.code" :color="goal.color" size="sm" class="row-span-2 self-center w-full" />{{ " " }}
+			<span class="font-semibold text-highlighted wrap-anywhere leading-tight">{{ goal.name }}</span>{{ " " }}
 			<span class="flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap" :class="state.class">
 				{{ state.label }}<Icon :name="state.icon" aria-hidden="true" />
-			</span>
+			</span>{{ " " }}
 			<span class="col-start-2 col-span-2 flex items-center gap-3">
 				<span class="relative h-2 flex-1 rounded-full bg-accented" aria-hidden="true">
 					<span class="swatch absolute inset-y-0 left-0 rounded-full" :style="{ width: `${fill}%`, backgroundColor: goal.color }" />

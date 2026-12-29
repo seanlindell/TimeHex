@@ -45,7 +45,7 @@ export class Nav {
 	 * the browser, on a page that does not depend on them, and navigates there.
 	 */
 	async openWithoutMarketingPages(path: string): Promise<void> {
-		await this.open("/apidocumentation");
+		await this.open("/confirmemailchange");
 		await this.page.evaluate(async (to) => {
 			type Nuxt = { $config: { public: { marketingPages: boolean } }; $router: { push: (path: string) => Promise<unknown> } };
 			const nuxt = (window as unknown as { useNuxtApp: () => Nuxt }).useNuxtApp();
