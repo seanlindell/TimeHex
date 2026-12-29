@@ -25,29 +25,34 @@
 					</UFormField>
 				</div>
 			</div>
-			<UFormField label="Goal Duration Limits" name="goalDurationLimits" class="border-t border-default pt-5" size="xl">
-				<div class="mt-3 grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))]">
-					<div
-						v-for="range in formState.timeGoalRanges"
-						:key="`${range.TimeType}-${range.Id}`"
-						class="flex flex-col gap-2 rounded-xl bg-(--th-shell) p-3"
-						role="group"
-						:aria-label="goalTypeLabels[range.TimeType]"
-					>
-						<span class="font-bold text-highlighted">{{ goalTypeLabels[range.TimeType] }}</span>
-						<GoalDurationLimit v-model="range.Minimum" limit="minimum" />
-						<GoalDurationLimit v-model="range.Maximum" limit="maximum" />
+			<div
+				class="grid gap-5 border-t border-default pt-5"
+				:class="{ '@min-[42rem]:grid-cols-2': formState.timeGoalRanges.length === 1 }"
+			>
+				<UFormField label="Goal Duration Limits" name="goalDurationLimits" size="xl">
+					<div class="mt-3 grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,16.5rem),1fr))]">
+						<div
+							v-for="range in formState.timeGoalRanges"
+							:key="`${range.TimeType}-${range.Id}`"
+							class="flex flex-col gap-2 rounded-xl bg-(--th-shell) p-3"
+							role="group"
+							:aria-label="goalTypeLabels[range.TimeType]"
+						>
+							<span class="font-bold text-highlighted">{{ goalTypeLabels[range.TimeType] }}</span>
+							<GoalDurationLimit v-model="range.Minimum" limit="minimum" />
+							<GoalDurationLimit v-model="range.Maximum" limit="maximum" />
+						</div>
 					</div>
-				</div>
-			</UFormField>
-			<div class="space-y-3">
-				<UFormField label="Goal Buckets" name="buckets" size="xl">
-					<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="Id" label-key="Name" class="w-full" />
 				</UFormField>
-				<div v-if="formState.buckets.length" class="flex gap-2 flex-wrap">
-					<BucketCode v-for="bucket in formState.buckets" :key="bucket" :code="getBucketValue(bucket)?.Code ?? ''" :color="getBucketValue(bucket)?.Color ?? 'currentColor'" />
+				<div class="min-w-0 space-y-3">
+					<UFormField label="Goal Buckets" name="buckets" size="xl">
+						<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="Id" label-key="Name" class="w-full" />
+					</UFormField>
+					<div v-if="formState.buckets.length" class="flex gap-2 flex-wrap">
+						<BucketCode v-for="bucket in formState.buckets" :key="bucket" :code="getBucketValue(bucket)?.Code ?? ''" :color="getBucketValue(bucket)?.Color ?? 'currentColor'" />
+					</div>
+					<UCheckbox v-if="deletedBuckets.length > 0" v-model="includeDeletedBuckets" size="xl" label="Include Deleted Buckets" />
 				</div>
-				<UCheckbox v-if="deletedBuckets.length > 0" v-model="includeDeletedBuckets" size="xl" label="Include Deleted Buckets" />
 			</div>
 
 			<div class="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-default">
@@ -177,15 +182,15 @@ const weightHelp = computed(() => {
 
 	const percent = weight.toLocaleString("en-US", { style: "percent", maximumFractionDigits: 2 });
 	if (mode === "weight_per_goal") {
-		return `Your account weights each goal separately. At ${percent}, this goal counts ${weight}× as much as a goal at 100%.`;
+		return `Your score uses weight per goal. At ${percent}, this goal counts ${weight}× as much as a goal at 100%.`;
 	}
 
-	const range = formState.timeGoalRanges.find(item => item.Minimum && item.Minimum > 0);
+	const range = formState.timeGoalRanges.find(item => (item.Minimum ?? 0) > 0);
 	if (!range?.Minimum) {
-		return "Your account weights each minute of the minimum. With no positive minimum this goal adds no time to the total. If no goal has a positive minimum, the day uses weights per goal.";
+		return "Your score uses weight per minute. Without a minimum this goal adds no time to the total. If no goal has a positive minimum, the day uses weight per goal.";
 	}
 	const example = range.TimeType === "all_days" ? "this goal" : goalTypeLabels[range.TimeType];
-	return `Your account weights each minute of the minimum. For ${example}, the score uses ${formatHoursMinutes(range.Minimum)} × ${percent}. The time target stays the same.`;
+	return `Your score uses weight per minute. For ${example}, the minimum counts as ${formatHoursMinutes(range.Minimum)} × ${percent}. The time target stays the same.`;
 });
 
 type Schema = typeof formState
