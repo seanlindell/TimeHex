@@ -197,6 +197,13 @@ test.describe("web forms", () => {
 		await expect(page).toHaveURL(/\/goals$/);
 	});
 
+	test("the goal form says how its weight counts under the account's scoring", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600 });
+		await nav.open(`/goal/${goal.Id}`);
+		await expect(page.getByText(/^Your score uses weight per (goal|minute)\./)).toBeVisible();
+	});
+
 	test("a day that gets its first limit keeps its place in the week", async ({ page, nav, api }) => {
 		const bucket = await api.createBucket();
 		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, timeType: "monday" });

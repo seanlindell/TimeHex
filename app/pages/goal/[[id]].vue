@@ -75,7 +75,6 @@
 <script setup lang="ts">
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { GoalRange } from "~~/shared/types/service/GoalRange";
-import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
@@ -195,8 +194,7 @@ function setLimit(type: GoalRange["TimeType"], range: GoalRange | undefined, lim
 	else formState.timeGoalRanges.push({ Id: 0, TimeGoalId: 0, Minimum: null, Maximum: null, TimeType: type, ...limit });
 }
 
-// The signed-in layout's timer guard already loads the account's scoring preference.
-const { data: settings } = useNuxtData<SettingsView>("forgotten-timer-settings");
+const { settings } = useAccountSettings();
 const weightHelp = computed(() => {
 	const mode = settings.value?.GoalPercentageCalculationType;
 	const weight = formState.weight;
