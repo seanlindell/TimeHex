@@ -1,4 +1,4 @@
-import authorizeRequest from "~/utils/authorizeRequest";
+import { authorizeRequestDetailed } from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 import { readOptionalJsonObject } from "~~/server/utils/readJsonObject";
 import { parseSafeInteger } from "~~/shared/utils/inputValidation";
@@ -46,7 +46,7 @@ defineRouteMeta({
 });
 
 export default defineEventHandler(async (event) => {
-	const user = await authorizeRequest(event);
+	const { user, apiKeyId } = await authorizeRequestDetailed(event);
 
 	// The body is optional: older clients post none.
 	const body = await readOptionalJsonObject(event);
@@ -78,7 +78,7 @@ export default defineEventHandler(async (event) => {
 
 	const flowService = resolve(event, "flowService");
 
-	const success = await flowService.stopFlow(user.id, { expectedStartTime, endTime });
+	const success = await flowService.stopFlow(user.id, { expectedStartTime, endTime }, { apiKeyId });
 
 	return new ActionResult<null>(
 		success,

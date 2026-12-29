@@ -246,12 +246,12 @@ sides move together.
 The App Group and Keychain Sharing entitlements are on both targets; Associated
 Domains is app-only. Simulator builds don't need anything set up for them, but
 the **first device build** requires the App ID to carry App Groups, Keychain
-Sharing, Sign in with Apple, and Associated Domains, and the group itself to
-exist. Xcode's automatic signing normally updates these on the first device
+Sharing, Sign in with Apple, Associated Domains, and Push Notifications, and the
+group itself to exist. Xcode's automatic signing normally updates these on the first device
 run; confirm the capabilities on `net.timehex.app` in the Apple Developer portal
 if profile generation reports a mismatch.
 
-**Background App Refresh** is the fourth capability, declared in
+**Background App Refresh** is a capability too, declared in
 `TimeHex/Info.plist` rather than the entitlements: `UIBackgroundModes: fetch`
 and one `BGTaskSchedulerPermittedIdentifiers` entry,
 `$(TIMEHEX_APP_BUNDLE_ID).flow-refresh`, which `FlowRefreshTask` reads back at
@@ -271,6 +271,38 @@ The server exposes the universal-link association at
 after that route is deployed and Apple's CDN has refreshed it. Localhost cannot
 be an Associated Domain, so the verification screen also accepts a pasted link
 or token for simulator testing.
+
+### Push to the Live Activity
+
+A server with an APNs key updates the Live Activity the moment the timer changes
+somewhere else, ends it when the timer stops, and starts one for a timer started
+elsewhere (iOS 17.2 and later). `FlowPushRegistrar` gives the server this
+device's push tokens; `CLAUDE.md` describes the server's half under *Optional
+integrations*. Without push the app works as before, through the background
+refresh above.
+
+To set it up, for the shipping app or a fork:
+
+1. In the Apple Developer portal, turn on **Push Notifications** for the app's
+   App ID. The `aps-environment` entitlement is already in
+   `TimeHex.entitlements`; Xcode signs it as `production` for TestFlight and the
+   App Store.
+2. Under **Keys**, create a key with **Apple Push Notifications service (APNs)**
+   and download its `.p8` file, which Apple offers only once. If the portal asks
+   which environment the key is for, it has to cover the one below.
+3. On the server, set `APNS_TEAM_ID`, `APNS_KEY_ID` and `APNS_PRIVATE_KEY`. A
+   fork also sets `APNS_TOPIC` to its bundle ID. A build run from Xcode needs
+   `APNS_ENVIRONMENT=sandbox`; TestFlight and App Store builds need the default,
+   `production`, and one server can serve only one of the two.
+
+**A self-hosted server can't push to the app from the App Store.** Apple accepts
+a push only from the team that signed the app, and the published app's key can't
+be handed out. Such a server either leaves push off or is used with a fork
+signed by its owner's team.
+
+**The Simulator can test all but the delivery.** It hands out real push tokens
+and the app registers them, but `simctl push` refuses Live Activity payloads, so
+seeing one arrive takes a device and the key.
 
 ## Conventions
 

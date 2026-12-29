@@ -215,6 +215,7 @@ describe("Endpoint input validation (#282)", () => {
 		authorizeRequestDetailed.mockResolvedValue({
 			user: { id: 7, username: "alice", email: "alice@example.com", emailVerified: true },
 			via: "session",
+			apiKeyId: null,
 			signedInAt: Date.now(),
 			sessionMaxAge: null,
 			sessionVersion: 0,
@@ -296,7 +297,7 @@ describe("Endpoint input validation (#282)", () => {
 			flowService.stopFlow.mockResolvedValue(true);
 			readBody.mockResolvedValue(undefined);
 			expect((await routes.flowStop(makeEvent()) as ActionReply).Success).toBe(true);
-			expect(flowService.stopFlow).toHaveBeenCalledWith(7, { expectedStartTime: undefined, endTime: undefined });
+			expect(flowService.stopFlow).toHaveBeenCalledWith(7, { expectedStartTime: undefined, endTime: undefined }, { apiKeyId: null });
 
 			flowService.stopFlow.mockClear();
 			for (const badBody of [null, [], "bad", 42, true]) {
@@ -707,7 +708,7 @@ describe("Endpoint input validation (#282)", () => {
 			expect(flowService.replaceFlow).toHaveBeenCalledWith(7, expect.objectContaining({
 				timeBucketId: 1,
 				newTags: tooManyTags,
-			}));
+			}), { apiKeyId: null });
 		});
 
 		it("POST /api/user/timezone refuses NUL bytes, >255 chars, blanks, and non-strings before calling settingsService", async () => {

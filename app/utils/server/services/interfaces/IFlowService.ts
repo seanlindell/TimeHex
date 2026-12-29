@@ -1,4 +1,5 @@
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
+import type { TimerChangeOrigin } from "./IPushService";
 
 /** Body shared by the flow new/replace endpoints. */
 export type FlowInput = {
@@ -50,16 +51,20 @@ export type FlowTagInput = {
   code?: string | null;
 };
 
+/**
+ * `origin` says who asked, so that the device a change came from is not pushed
+ * its own change. Omitted, every device hears of it.
+ */
 export interface IFlowService {
   getCurrentFlow(userId: number): Promise<CurrentFlowView>;
 
-  newFlow(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean>;
+  newFlow(userId: number, input: FlowInput & ExpectedFlow, origin?: TimerChangeOrigin): Promise<boolean>;
 
-  replaceFlow(userId: number, input: ReplaceFlowInput): Promise<boolean>;
+  replaceFlow(userId: number, input: ReplaceFlowInput, origin?: TimerChangeOrigin): Promise<boolean>;
 
-  splitFlow(userId: number, input: SplitFlowInput): Promise<boolean>;
+  splitFlow(userId: number, input: SplitFlowInput, origin?: TimerChangeOrigin): Promise<boolean>;
 
-  stopFlow(userId: number, input?: StopFlowInput): Promise<boolean>;
+  stopFlow(userId: number, input?: StopFlowInput, origin?: TimerChangeOrigin): Promise<boolean>;
 
   addTagToCurrentFlow(userId: number, input: FlowTagInput): Promise<boolean>;
 

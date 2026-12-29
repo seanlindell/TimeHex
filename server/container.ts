@@ -91,6 +91,14 @@ import type { IAppleRefreshTokenRepository } from "../app/utils/server/repositor
 import type { IAppleTokenService } from "../app/utils/server/services/interfaces/IAppleTokenService";
 import { AppleRefreshTokenRepository } from "../app/utils/server/repositories/AppleRefreshTokenRepository";
 import { AppleTokenService } from "../app/utils/server/services/AppleTokenService";
+import type { IDevicePushTokenRepository } from "../app/utils/server/repositories/interfaces/IDevicePushTokenRepository";
+import type { IPushService } from "../app/utils/server/services/interfaces/IPushService";
+import type { IPushChannel } from "../app/utils/server/push/IPushChannel";
+import type { IApnsTransport } from "../app/utils/server/push/ApnsTransport";
+import { DevicePushTokenRepository } from "../app/utils/server/repositories/DevicePushTokenRepository";
+import { PushService } from "../app/utils/server/services/PushService";
+import { ApnsLiveActivityChannel } from "../app/utils/server/push/ApnsLiveActivityChannel";
+import { ApnsTransport } from "../app/utils/server/push/ApnsTransport";
 import type { IBrowserTriggerRepository } from "../app/utils/server/repositories/interfaces/IBrowserTriggerRepository";
 import type { IClientAuthorizationCodeRepository } from "../app/utils/server/repositories/interfaces/IClientAuthorizationCodeRepository";
 import type { IBrowserTriggerService } from "../app/utils/server/services/interfaces/IBrowserTriggerService";
@@ -130,6 +138,11 @@ export interface AppContainer {
   browserTriggerRepository: IBrowserTriggerRepository;
   clientAuthorizationCodeRepository: IClientAuthorizationCodeRepository;
   appleRefreshTokenRepository: IAppleRefreshTokenRepository;
+  devicePushTokenRepository: IDevicePushTokenRepository;
+  apnsTransport: IApnsTransport;
+  // One channel for each platform `PushService` can push to.
+  apnsLiveActivityChannel: IPushChannel;
+  pushService: IPushService;
   apiKeyService: IApiKeyService;
   bucketService: IBucketService;
   flowService: IFlowService;
@@ -192,6 +205,10 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     browserTriggerRepository: service(BrowserTriggerRepository),
     clientAuthorizationCodeRepository: service(ClientAuthorizationCodeRepository),
     appleRefreshTokenRepository: service(AppleRefreshTokenRepository),
+    devicePushTokenRepository: service(DevicePushTokenRepository),
+    apnsTransport: service(ApnsTransport),
+    apnsLiveActivityChannel: service(ApnsLiveActivityChannel),
+    pushService: service(PushService),
     apiKeyService: service(ApiKeyService),
     bucketService: service(BucketService),
     flowService: service(FlowService),

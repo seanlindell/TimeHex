@@ -55,7 +55,7 @@ struct FlowActivityContentTests {
         #expect(decoded == state)
     }
 
-    /// A stale reading is the documented compromise for having no push channel;
+    /// A stale reading is the documented compromise where no push arrives;
     /// the tolerance is what decides when the island admits it.
     @Test("The stale tolerance leaves room for an ordinary long flow")
     func staleToleranceIsNotTooTight() {
@@ -151,6 +151,7 @@ struct FlowRefreshConfigurationTests {
     func intervalFitsInsideStaleTolerance() {
         #expect(FlowRefreshTask.interval >= 60)
         #expect(FlowRefreshTask.interval * 2 <= FlowActivityController.staleTolerance)
+        #expect(FlowRefreshTask.pushedInterval * 2 <= FlowActivityController.pushedStaleTolerance)
     }
 }
 

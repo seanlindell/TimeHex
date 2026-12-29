@@ -173,6 +173,7 @@ nonisolated enum TrackingSync {
     static func signOut(store: TrackingSnapshotStore = TrackingSnapshotStore()) async {
         store.clear()
         BucketRecents().clear()
+        FlowPushRegistrationStore().markSignedOut()
         await FlowActivityController.end()
         reloadWidgets()
     }

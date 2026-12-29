@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { FlowService } from "~~/app/utils/server/services/FlowService";
-import { mockFlowRepository, mockBucketRepository, mockEntryRepository, mockTagRepository, mockTransactionManager, mockDayRecordRepository, mockTimezoneService } from "../helpers/mocks";
+import { mockFlowRepository, mockBucketRepository, mockEntryRepository, mockTagRepository, mockTransactionManager, mockDayRecordRepository, mockTimezoneService, mockPushService } from "../helpers/mocks";
 import { DayCacheService } from "~~/app/utils/server/services/DayCacheService";
 import type { IDayRecordRepository } from "~~/app/utils/server/repositories/interfaces/IDayRecordRepository";
 import { FlowAlreadyRunningError, type IFlowRepository } from "~~/app/utils/server/repositories/interfaces/IFlowRepository";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { IPushService } from "~~/app/utils/server/services/interfaces/IPushService";
 import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
 import type { Flow } from "~~/shared/types/repository/Flow";
 import type { Bucket } from "~~/shared/types/repository/Bucket";
@@ -17,6 +18,7 @@ describe("FlowService", () => {
 	let bucketRepository: IBucketRepository;
 	let entryRepository: IEntryRepository;
 	let tagRepository: ITagRepository;
+	let pushService: IPushService;
 	let service: FlowService;
 
 	const NOW_MS = Date.parse("2026-06-13T17:00:00.000Z");
@@ -30,9 +32,10 @@ describe("FlowService", () => {
 		bucketRepository = mockBucketRepository();
 		entryRepository = mockEntryRepository();
 		tagRepository = mockTagRepository();
+		pushService = mockPushService();
 		dayRecordRepository = mockDayRecordRepository();
 		const dayCacheService = new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService: mockTimezoneService() });
-		service = new FlowService({ dayCacheService, flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager: mockTransactionManager() });
+		service = new FlowService({ dayCacheService, flowRepository, bucketRepository, entryRepository, tagRepository, pushService, transactionManager: mockTransactionManager() });
 		vi.mocked(tagRepository.getFlowTagsByFlowId).mockResolvedValue([]);
 		// Ownership checks pass by default; individual tests override to exercise rejections.
 		vi.mocked(bucketRepository.getBucketById).mockImplementation(async (bucketId: number) => bucket({ id: bucketId }));
@@ -835,7 +838,7 @@ describe("FlowService", () => {
 				inTransaction = true;
 				try { return await work(); } finally { inTransaction = false; }
 			});
-			const lockingService = new FlowService({ dayCacheService: new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService: mockTimezoneService() }), flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager });
+			const lockingService = new FlowService({ dayCacheService: new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService: mockTimezoneService() }), flowRepository, bucketRepository, entryRepository, tagRepository, pushService, transactionManager });
 			const seen: string[] = [];
 			vi.mocked(tagRepository.getTagById).mockResolvedValue(tagRow());
 			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockImplementation(async () => { seen.push(`lock:${inTransaction}`); return flow({ id: 1 }); });
@@ -905,6 +908,68 @@ describe("FlowService", () => {
 			for (const [, dates] of vi.mocked(dayRecordRepository.invalidateCache).mock.calls) {
 				expect(dates).toEqual(["2026-06-13"]);
 			}
+		});
+	});
+
+	describe("telling other devices", () => {
+		const origin = { apiKeyId: 12 };
+
+		beforeEach(() => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(flow({ id: 1, start_time: NOW_S - 600 }));
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(1);
+			vi.mocked(entryRepository.createEntry).mockResolvedValue(70);
+		});
+
+		it("reports a started timer as started, with the key that started it", async () => {
+			expect(await service.newFlow(7, { timeBucketId: 5 }, origin)).toBe(true);
+			expect(pushService.timerChanged).toHaveBeenCalledExactlyOnceWith(7, { apiKeyId: 12, started: true });
+		});
+
+		it.each([
+			["an adjustment", async () => await service.replaceFlow(7, { timeBucketId: 5 }, origin)],
+			["a split", async () => await service.splitFlow(7, { splitTimeAgo: 60 }, origin)],
+			["a stop", async () => await service.stopFlow(7, {}, origin)],
+		])("reports %s as a change to the running timer", async (_name, change) => {
+			expect(await change()).toBe(true);
+			expect(pushService.timerChanged).toHaveBeenCalledExactlyOnceWith(7, origin);
+		});
+
+		it("reports only once the change has committed", async () => {
+			let committed = false;
+			const transactionManager = mockTransactionManager();
+			vi.mocked(transactionManager.run).mockImplementation(async (work) => {
+				const result = await work();
+				await Promise.resolve();
+				committed = true;
+				return result;
+			});
+			const dayCacheService = new DayCacheService({ transactionManager, dayRecordRepository, timezoneService: mockTimezoneService() });
+			const committing = new FlowService({ dayCacheService, flowRepository, bucketRepository, entryRepository, tagRepository, pushService, transactionManager: mockTransactionManager() });
+			vi.mocked(pushService.timerChanged).mockImplementation(() => { expect(committed).toBe(true); });
+
+			await committing.stopFlow(7);
+			expect(pushService.timerChanged).toHaveBeenCalledTimes(1);
+		});
+
+		it("reports nothing for a refused change", async () => {
+			vi.mocked(flowRepository.getCurrentFlowForUpdate).mockResolvedValue(null);
+			vi.mocked(flowRepository.updateCurrentFlow).mockResolvedValue(null);
+
+			expect(await service.newFlow(7, { timeBucketId: 5, expectedStartTime: 1 })).toBe(false);
+			expect(await service.replaceFlow(7, { timeBucketId: 5 })).toBe(false);
+			expect(await service.splitFlow(7, {})).toBe(false);
+			expect(await service.stopFlow(7)).toBe(false);
+			expect(pushService.timerChanged).not.toHaveBeenCalled();
+		});
+
+		it("reports no tag change, which no device draws", async () => {
+			vi.mocked(tagRepository.getTagById).mockResolvedValue({ id: 9, name: "t", code: "T", color: "#000", user_id: 7 });
+			vi.mocked(tagRepository.createFlowTags).mockResolvedValue(true);
+			vi.mocked(tagRepository.deleteFlowTagsByFlowId).mockResolvedValue(true);
+
+			expect(await service.addTagToCurrentFlow(7, { tagId: 9 })).toBe(true);
+			expect(await service.clearCurrentFlowTags(7)).toBe(true);
+			expect(pushService.timerChanged).not.toHaveBeenCalled();
 		});
 	});
 });

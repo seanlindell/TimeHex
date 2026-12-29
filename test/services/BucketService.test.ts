@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { BucketService } from "~~/app/utils/server/services/BucketService";
-import { mockBucketRepository, mockEntryRepository, mockFlowRepository, mockGoalRepository, mockTagRepository, mockDayRecordRepository, mockTransactionManager, mockTimezoneService, mockSettingsRepository } from "../helpers/mocks";
+import { mockBucketRepository, mockEntryRepository, mockFlowRepository, mockGoalRepository, mockTagRepository, mockDayRecordRepository, mockTransactionManager, mockTimezoneService, mockSettingsRepository, mockPushService } from "../helpers/mocks";
 import { buildEntryWithBucket } from "../helpers/fixtures";
+import type { IPushService } from "~~/app/utils/server/services/interfaces/IPushService";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import { DayCacheService } from "~~/app/utils/server/services/DayCacheService";
 import type { IBucketRepository } from "~~/app/utils/server/repositories/interfaces/IBucketRepository";
@@ -21,6 +22,7 @@ describe("BucketService", () => {
 	let tagRepository: ITagRepository;
 	let dayRecordRepository: IDayRecordRepository;
 	let settingsRepository: ISettingsRepository;
+	let pushService: IPushService;
 	let service: BucketService;
 
 	beforeEach(() => {
@@ -31,6 +33,7 @@ describe("BucketService", () => {
 		tagRepository = mockTagRepository();
 		dayRecordRepository = mockDayRecordRepository();
 		settingsRepository = mockSettingsRepository();
+		pushService = mockPushService();
 		service = new BucketService({ dayCacheService: new DayCacheService({ transactionManager: mockTransactionManager(), dayRecordRepository, timezoneService: mockTimezoneService() }),
 			bucketRepository,
 			entryRepository,
@@ -38,6 +41,7 @@ describe("BucketService", () => {
 			goalRepository,
 			tagRepository,
 			settingsRepository,
+			pushService,
 			transactionManager: mockTransactionManager(),
 		});
 		vi.mocked(entryRepository.getBucketTotalsWithinRange).mockResolvedValue([]);
@@ -382,6 +386,17 @@ describe("BucketService", () => {
 		});
 	});
 
+	it("tells devices about an edited bucket, and about no refused edit", async () => {
+		vi.mocked(bucketRepository.getBucketByIdUnscoped).mockResolvedValue(repoBucket(1));
+		vi.mocked(bucketRepository.updateBucket).mockResolvedValueOnce(false).mockResolvedValue(true);
+
+		expect((await service.updateBucket(1, 7, "New", "NEW", "#000000")).success).toBe(false);
+		expect(pushService.bucketChanged).not.toHaveBeenCalled();
+
+		expect((await service.updateBucket(1, 7, "New", "NEW", "#000000")).success).toBe(true);
+		expect(pushService.bucketChanged).toHaveBeenCalledExactlyOnceWith(7, 1);
+	});
+
 	describe("permanentlyDeleteBucket", () => {
 		const currentFlow = (bucketId: number): Flow => ({
 			id: 55,
@@ -435,6 +450,7 @@ describe("BucketService", () => {
 			expect(flowRepository.getCurrentFlowForUpdate).not.toHaveBeenCalled();
 			expect(tagRepository.deleteFlowTagsByFlowId).not.toHaveBeenCalled();
 			expect(flowRepository.deleteCurrentFlow).not.toHaveBeenCalled();
+			expect(pushService.timerChanged).not.toHaveBeenCalled();
 		});
 
 		it("deletes the current flow and its tags when it uses the bucket", async () => {
@@ -445,6 +461,7 @@ describe("BucketService", () => {
 			expect(await service.permanentlyDeleteBucket(1, 7)).toBe(true);
 			expect(tagRepository.deleteFlowTagsByFlowId).toHaveBeenCalledWith(55);
 			expect(flowRepository.deleteCurrentFlow).toHaveBeenCalledWith(7);
+			expect(pushService.timerChanged).toHaveBeenCalledExactlyOnceWith(7);
 		});
 
 		it("locks a running flow on the bucket before deleting any tag rows", async () => {

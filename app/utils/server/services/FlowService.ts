@@ -9,6 +9,7 @@ import type { IBucketRepository } from "../repositories/interfaces/IBucketReposi
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
 import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
+import type { IPushService, TimerChangeOrigin } from "./interfaces/IPushService";
 import formatDuration from "../../formatDuration";
 import { sameIdSet } from "~~/shared/utils/sameIdSet";
 import { isFlowStartAllowed } from "~~/shared/utils/entryBounds";
@@ -27,6 +28,7 @@ interface FlowServiceDependencies {
   bucketRepository: IBucketRepository;
   entryRepository: IEntryRepository;
   tagRepository: ITagRepository;
+  pushService: IPushService;
   transactionManager: ITransactionManager;
 }
 
@@ -36,16 +38,18 @@ export class FlowService implements IFlowService {
     private bucketRepository: IBucketRepository;
     private entryRepository: IEntryRepository;
     private tagRepository: ITagRepository;
+    private pushService: IPushService;
     private transactionManager: ITransactionManager;
 
     private dayCacheService: DayCacheService;
 
-    constructor({ dayCacheService, flowRepository, bucketRepository, entryRepository, tagRepository, transactionManager }: FlowServiceDependencies) {
+    constructor({ dayCacheService, flowRepository, bucketRepository, entryRepository, tagRepository, pushService, transactionManager }: FlowServiceDependencies) {
         this.dayCacheService = dayCacheService;
         this.flowRepository = flowRepository;
         this.bucketRepository = bucketRepository;
         this.entryRepository = entryRepository;
         this.tagRepository = tagRepository;
+        this.pushService = pushService;
         this.transactionManager = transactionManager;
     }
 
@@ -180,7 +184,7 @@ export class FlowService implements IFlowService {
 
     // Malformed requests are refused before any database call, the cache
     // lock included.
-    async newFlow(userId: number, input: FlowInput & ExpectedFlow): Promise<boolean> {
+    async newFlow(userId: number, input: FlowInput & ExpectedFlow, origin?: TimerChangeOrigin): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
         if (input.timeBucketId != null && parsePositiveInt32(input.timeBucketId) == null) return false;
         if (input.code != null && parseBoundedString(input.code, { minLength: 1 }) == null) return false;
@@ -197,7 +201,10 @@ export class FlowService implements IFlowService {
             newTags: newTags ?? undefined,
         };
         try {
-            return await this.dayCacheService.mutate(userId, async () => this.newFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
+            const started = await this.dayCacheService.mutate(userId, async () => this.newFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
+            // Past the cache lock's transaction, so the change has committed.
+            if (started) this.pushService.timerChanged(userId, { ...origin, started: true });
+            return started;
         } catch (error) {
             // Nothing exists to lock when no flow is running, so two starts can
             // still both reach the insert; the unique constraint refuses the
@@ -261,7 +268,7 @@ export class FlowService implements IFlowService {
         });
     }
 
-    async replaceFlow(userId: number, input: ReplaceFlowInput): Promise<boolean> {
+    async replaceFlow(userId: number, input: ReplaceFlowInput, origin?: TimerChangeOrigin): Promise<boolean> {
         if (input.timeBucketId == null && input.code == null) return false;
         if (input.timeBucketId != null && parsePositiveInt32(input.timeBucketId) == null) return false;
         if (input.code != null && parseBoundedString(input.code, { minLength: 1 }) == null) return false;
@@ -278,7 +285,9 @@ export class FlowService implements IFlowService {
             description: description.value ?? undefined,
             newTags: newTags ?? undefined,
         };
-        return await this.dayCacheService.mutate(userId, async () => this.replaceFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
+        const replaced = await this.dayCacheService.mutate(userId, async () => this.replaceFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
+        if (replaced) this.pushService.timerChanged(userId, origin);
+        return replaced;
     }
 
     private async replaceFlowLocked(userId: number, input: ReplaceFlowInput): Promise<boolean> {
@@ -366,7 +375,7 @@ export class FlowService implements IFlowService {
         });
     }
 
-    async splitFlow(userId: number, input: SplitFlowInput): Promise<boolean> {
+    async splitFlow(userId: number, input: SplitFlowInput, origin?: TimerChangeOrigin): Promise<boolean> {
         if (!this.isExpectationValid(input)) return false;
         // Request bodies are untrusted even though the service interface is typed.
         if (input.timeBucketId != null && parsePositiveInt32(input.timeBucketId) == null) return false;
@@ -387,7 +396,9 @@ export class FlowService implements IFlowService {
             description: description.value ?? undefined,
             newTags: newTags ?? undefined,
         };
-        return await this.dayCacheService.mutate(userId, async () => this.splitFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
+        const split = await this.dayCacheService.mutate(userId, async () => this.splitFlowLocked(userId, normalizedInput), async () => this.cacheIntervals(userId, normalizedInput));
+        if (split) this.pushService.timerChanged(userId, origin);
+        return split;
     }
 
     private async splitFlowLocked(userId: number, input: SplitFlowInput): Promise<boolean> {
@@ -430,11 +441,13 @@ export class FlowService implements IFlowService {
         });
     }
 
-    async stopFlow(userId: number, input: StopFlowInput = {}): Promise<boolean> {
+    async stopFlow(userId: number, input: StopFlowInput = {}, origin?: TimerChangeOrigin): Promise<boolean> {
         if (!this.isExpectationValid(input)) return false;
         const endTime: unknown = input.endTime;
         if (endTime != null && (!Number.isSafeInteger(endTime) || (endTime as number) > this.nowSeconds())) return false;
-        return await this.dayCacheService.mutate(userId, async () => this.stopFlowLocked(userId, input), async () => this.cacheIntervals(userId));
+        const stopped = await this.dayCacheService.mutate(userId, async () => this.stopFlowLocked(userId, input), async () => this.cacheIntervals(userId));
+        if (stopped) this.pushService.timerChanged(userId, origin);
+        return stopped;
     }
 
     private async stopFlowLocked(userId: number, input: StopFlowInput): Promise<boolean> {
@@ -470,7 +483,8 @@ export class FlowService implements IFlowService {
         // Locks the timer the way a stop or a switch does. Two additions of
         // one tag then can't both pass the existence check, and an addition
         // can't write to a timer that a stop has just banked and deleted.
-        // Tags don't change scores, so this doesn't take the cache lock.
+        // Tags don't change scores, so this doesn't take the cache lock. Nor
+        // does any device draw them, so it pushes nothing.
         return await this.transactionManager.run(async () => {
             const currentFlow = await this.flowRepository.getCurrentFlowForUpdate(userId);
             if (currentFlow == null) return false;

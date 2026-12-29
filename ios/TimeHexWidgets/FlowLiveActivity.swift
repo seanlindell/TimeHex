@@ -156,8 +156,9 @@ private struct RefreshFlowButton: View {
 
 /// Shown once the content passes its stale date.
 ///
-/// TimeHex has no push channel, so a flow stopped on the web can leave this
-/// activity counting time that isn't being tracked until the next read. Rather
+/// Not every server can push to this app, and a push may not arrive, so a flow
+/// stopped on the web can leave this activity counting time that isn't being
+/// tracked until the next read. Rather
 /// than let it lie, the activity admits it hasn't heard from the server lately
 /// — and, since the fix is one read away, the notice itself is that read.
 private struct StaleNotice: View {

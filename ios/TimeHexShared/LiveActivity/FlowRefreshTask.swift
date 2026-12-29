@@ -10,11 +10,13 @@ import Foundation
 /// The background poll that keeps a showing Live Activity honest while the app
 /// is closed.
 ///
-/// A Live Activity started with `pushType: nil` hears nothing from the server
-/// on its own, so a flow stopped or switched on the web used to sit in the
-/// Dynamic Island until the app was next opened. This asks iOS to launch the
-/// app in the background every few minutes while an activity is showing,
-/// re-read the flow, and update or end the activity to match.
+/// A server set up for it pushes a flow stopped or switched on the web to the
+/// activity itself. Many aren't: only the holder of the app's APNs key can push
+/// to it, which a self-hosted server usually isn't. There the change would sit
+/// unseen until the app was next opened. This asks iOS to launch the app in the
+/// background every few minutes while an activity is showing, re-read the flow,
+/// and update or end the activity to match. Beside a server that does push it
+/// runs less often, as the check on a push that never arrived.
 ///
 /// ### What iOS does and doesn't allow
 ///
@@ -27,16 +29,12 @@ import Foundation
 /// - **A background run may update or end an activity, never start one.**
 ///   `Activity.request` from the background throws
 ///   `ActivityAuthorizationError.visibility`; only the foreground app or a
-///   `LiveActivityIntent` may start one. A flow started on the web therefore
-///   reaches the island the next time the user opens TimeHex or runs the
-///   "Refresh Flow" action.
+///   `LiveActivityIntent` may start one. Without push, a flow started on the
+///   web therefore reaches the island the next time the user opens TimeHex or
+///   runs the "Refresh Flow" action.
 /// - **Nothing is scheduled while no activity is showing.** With nothing to
 ///   keep honest there is nothing to poll for, and the Home Screen widgets
 ///   already reload on their own timeline.
-///
-/// Push-to-update (`pushType: .token` plus an APNs sender on the server) is the
-/// real fix — the server knows the moment a flow changes — and remains
-/// follow-up work on the backend.
 nonisolated enum FlowRefreshTask {
     /// The identifier named in `BGTaskSchedulerPermittedIdentifiers`, read back
     /// from the plist so it and the code can't name two different tasks, and
@@ -52,6 +50,10 @@ nonisolated enum FlowRefreshTask {
     /// island wants; asking for less would only be ignored, and asking for more
     /// would make the island later than iOS was willing to let it be.
     static let interval: TimeInterval = 5 * 60
+
+    /// The same while the server pushes to the showing activity. Runs are
+    /// rationed, so they are worth keeping for when they are the only news.
+    static let pushedInterval: TimeInterval = 30 * 60
 
     /// Registers the handler the system launches the app for. Has to run
     /// before the app finishes launching, which is why `AppDelegate` calls it.
@@ -69,13 +71,13 @@ nonisolated enum FlowRefreshTask {
         }
     }
 
-    /// Keeps the schedule in step with ActivityKit: one pending request while
-    /// an activity is showing, none otherwise. Idempotent, so it is safe to
-    /// call after every sync — a resubmit only pushes the earliest date out.
     static func shouldPoll(_ states: [ActivityState]) -> Bool {
         states.contains(where: \.takesUpdates)
     }
 
+    /// Keeps the schedule in step with ActivityKit: one pending request while
+    /// an activity is showing, none otherwise. Idempotent, so it is safe to
+    /// call after every sync — a resubmit only pushes the earliest date out.
     static func reconcile(asOf now: Date = Date()) {
         guard let identifier else { return }
 
@@ -85,7 +87,7 @@ nonisolated enum FlowRefreshTask {
         }
 
         let request = BGAppRefreshTaskRequest(identifier: identifier)
-        request.earliestBeginDate = now.addingTimeInterval(interval)
+        request.earliestBeginDate = now.addingTimeInterval(FlowActivityController.isPushed ? pushedInterval : interval)
         // Refused when the identifier isn't the plist's, when the handler isn't
         // registered yet, and always in the Simulator (`.unavailable`, even
         // with Background App Refresh on — only a device schedules). None is
