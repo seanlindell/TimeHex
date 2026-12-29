@@ -1,11 +1,11 @@
 <template>
-	<div>
+	<div ref="root">
 		<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-4">
 			<p v-if="averagePercentage != null" class="flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:text-lg text-muted">
 				<span>Average Goal Completion:{{ " " }}</span>
 				<DayCompletion :percentage="averagePercentage" :variant="style" summary />
 			</p>
-			<!-- A narrow cell has no room for each goal's time, so a narrow window gets a second view that does. -->
+			<!-- A narrow cell has no room for each goal's time, so a narrow calendar gets a second view that does. -->
 			<UFieldGroup v-if="!isWide" role="group" aria-label="Calendar view" class="ml-auto">
 				<UButton
 					v-for="option in views"
@@ -53,7 +53,8 @@
 				:key="date.iso"
 				:to="`/day/${date.iso}`"
 				:class="[
-					'relative overflow-hidden flex flex-col min-w-0 min-h-20 lg:min-h-40 p-1 lg:p-2.5 border-2 rounded-lg lg:rounded-xl transition-colors motion-reduce:transition-none hover:bg-elevated cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+					'relative overflow-hidden flex flex-col min-w-0 border-2 transition-colors motion-reduce:transition-none hover:bg-elevated cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+					isWide ? 'min-h-40 p-2.5 rounded-xl' : 'min-h-20 p-1 rounded-lg',
 					date.isToday ? 'border-primary' : date.isCurrentMonth ? 'border-accented' : 'border-transparent bg-(--th-shell)',
 				]"
 				:style="dayCellTint(style, date.dayRecord?.totalPercentage)"
@@ -61,11 +62,14 @@
 				<DayCellChrome v-if="date.dayRecord?.totalPercentage != null" :variant="style" :percentage="date.dayRecord.totalPercentage" />
 				<span class="sr-only">{{ date.date.toFormat("cccc, LLLL d, yyyy") }}</span>
 				<div
-					class="text-xs lg:text-base font-bold leading-none tabular-nums"
-					:class="date.isToday ? 'grid place-items-center w-5 h-5 lg:w-7 lg:h-7 -m-0.5 rounded-full bg-primary text-inverted' : date.isCurrentMonth ? 'pt-0.5 pl-0.5 text-highlighted' : 'pt-0.5 pl-0.5 text-muted'"
+					class="font-bold leading-none tabular-nums"
+					:class="[
+						isWide ? 'text-base' : 'text-xs',
+						date.isToday ? ['grid place-items-center -m-0.5 rounded-full bg-primary text-inverted', isWide ? 'w-7 h-7' : 'w-5 h-5'] : date.isCurrentMonth ? 'pt-0.5 pl-0.5 text-highlighted' : 'pt-0.5 pl-0.5 text-muted',
+					]"
 					aria-hidden="true"
 				>{{ date.day }}</div>
-				<USkeleton v-if="loading" class="h-6 lg:h-20 mt-2" />
+				<USkeleton v-if="loading" class="mt-2" :class="isWide ? 'h-20' : 'h-6'" />
 				<CalendarGridCell v-else :day-record="date.dayRecord" :variant="style" :in-progress="date.isToday" :compact="!isWide" class="flex-1" />
 			</NuxtLink>
 		</div>
@@ -92,8 +96,11 @@ const props = defineProps<{
 const { todayDateString, timezone } = useAccountTimezone();
 const { run } = useApi();
 const loading = ref(false);
-// Read only here, inside the page's ClientOnly: a narrow cell has room for the score but not for each goal's time.
-const isWide = useMediaQuery("(min-width: 64rem)");
+// A narrow cell has room for the score but not for each goal's time. The open sidebar takes width too, so measure
+// the calendar itself, in the page's ClientOnly; seven cells hold a four-letter code, a time and a mark from 55rem.
+const root = useTemplateRef<HTMLElement>("root");
+const { width } = useElementSize(root);
+const isWide = computed(() => width.value > 0 && width.value >= 55 * parseFloat(getComputedStyle(document.documentElement).fontSize));
 const view = ref<"month" | "days">("month");
 const views = [
 	{ value: "month", label: "Month", icon: "i-lucide-calendar-days" },

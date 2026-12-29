@@ -14,7 +14,7 @@
 						<span class="block wrap-anywhere leading-tight mb-1.5">{{ bucket.Name }}</span>
 						<!-- Against the largest bucket, so the bars compare with each other. -->
 						<span class="block h-2 rounded-full bg-accented overflow-hidden" aria-hidden="true">
-							<span class="block h-full rounded-full" :style="{ width: `${(bucket.TotalDuration / largest) * 100}%`, backgroundColor: bucket.Color ?? 'var(--ui-text-muted)' }" />
+							<span class="swatch block h-full rounded-full" :style="{ width: `${(bucket.TotalDuration / largest) * 100}%`, backgroundColor: bucket.Color ?? 'var(--ui-text-muted)' }" />
 						</span>
 					</th>
 					<td class="py-1 pl-3 text-right display text-xl text-highlighted leading-none">{{ Math.round(bucket.TotalDuration / 3600) }}</td>

@@ -12,7 +12,7 @@
 			</span>
 			<span class="col-start-2 col-span-2 flex items-center gap-3">
 				<span class="relative h-2 flex-1 rounded-full bg-accented" aria-hidden="true">
-					<span class="absolute inset-y-0 left-0 rounded-full" :style="{ width: `${fill}%`, backgroundColor: goal.color }" />
+					<span class="swatch absolute inset-y-0 left-0 rounded-full" :style="{ width: `${fill}%`, backgroundColor: goal.color }" />
 					<!-- The target: a goal with a maximum too gets a second mark where the room ends. -->
 					<span v-for="mark in marks" :key="mark" class="absolute -inset-y-1 w-0.5 rounded-full bg-(--ui-text-highlighted)" :style="{ left: `calc(${mark}% - 1px)` }" />
 				</span>

@@ -24,25 +24,26 @@
 		</div>
 
 		<!-- Not `status === 'success'`: a refresh would then swap the page for "Loading..." and back, losing the scroll position and any open dialog. A failed load clears `data`. -->
-		<div v-if="data != null" class="space-y-6">
+		<div v-if="data != null" class="@container space-y-6">
 			<DayBand
 				:entries="bandEntries"
 				:day-start="dayStart"
 				:day-end="dayEnd"
-				:now="mounted && isToday ? nowSeconds : null"
+				:now="clockRuns ? nowSeconds : null"
 				:clock="clock"
 				:hour-of="hourOf"
 			/>
 
-			<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] items-start">
-				<aside class="lg:col-start-2 lg:row-start-1 grid gap-6 md:grid-cols-2 lg:grid-cols-1 items-start">
+			<!-- By the room beside the sidebar, not the window's width: with the sidebar open, a 1024px window has none for two columns. -->
+			<div class="grid gap-6 @min-[56rem]:grid-cols-[minmax(0,1fr)_24rem] items-start">
+				<aside class="@min-[56rem]:col-start-2 @min-[56rem]:row-start-1 grid gap-6 @min-[42rem]:grid-cols-2 @min-[56rem]:grid-cols-1 items-start">
 					<section aria-labelledby="day-goals" class="panel p-5">
 						<div class="flex items-center gap-5">
 							<HexScore :value="data.dayPercentage" :size="124" :stroke="9" />
 							<div>
 								<h2 id="day-goals" class="display text-xl text-highlighted">Goal Progress</h2>
 								<p class="mt-1.5 text-muted">{{ goalsMet }}</p>
-								<p class="text-muted tabular-nums">Time Tracked: <span class="font-bold text-highlighted">{{ formatHoursMinutes(timeTracked) }}</span></p>
+								<p class="text-muted tabular-nums">Time Tracked: <span class="font-bold text-highlighted whitespace-nowrap">{{ formatHoursMinutes(timeTracked) }}</span></p>
 							</div>
 						</div>
 						<ul v-if="data.goalStatuses.length" class="mt-4 space-y-1">
@@ -59,7 +60,7 @@
 						<BucketShareList :buckets="buckets" />
 					</section>
 				</aside>
-				<section aria-label="Entries" class="panel p-3 sm:p-5 lg:col-start-1 lg:row-start-1 min-w-0">
+				<section aria-label="Entries" class="panel p-3 sm:p-5 @min-[56rem]:col-start-1 @min-[56rem]:row-start-1 min-w-0">
 					<ClientOnly>
 						<EntryList :date="isoDate">
 							<template #title><h2 class="display text-xl text-highlighted">Entries</h2></template>
@@ -190,10 +191,10 @@ const buckets = computed(() => {
 	return [...totals.values()].sort((a, b) => b.seconds - a.seconds);
 });
 
-const isToday = computed(() => isoDate === todayDateString.value);
-const nowSeconds = useNowSeconds(isToday);
-// The server's "now" is never the browser's, so the marker waits for the browser.
+// Only in the browser: the server has no clock to tick, and its "now" is never the browser's.
 const mounted = useMounted();
+const clockRuns = computed(() => mounted.value && isoDate === todayDateString.value);
+const nowSeconds = useNowSeconds(clockRuns);
 
 const dayStart = computed(() => midnight(currentDay));
 const dayEnd = computed(() => midnight(currentDay.plus({ days: 1 })));

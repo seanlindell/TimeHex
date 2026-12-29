@@ -4,7 +4,7 @@
 			<BucketCode :code="bucket.code" :color="bucket.color" size="sm" class="justify-self-stretch" />
 			<span class="flex flex-col gap-1 min-w-0">
 				<span class="text-sm font-semibold truncate">{{ bucket.name }}</span>
-				<span class="h-2 rounded-full bg-accented overflow-hidden" aria-hidden="true"><span class="block h-full rounded-full" :style="{ width: `${(bucket.seconds / largest) * 100}%`, backgroundColor: bucket.color }" /></span>
+				<span class="h-2 rounded-full bg-accented overflow-hidden" aria-hidden="true"><span class="swatch block h-full rounded-full" :style="{ width: `${(bucket.seconds / largest) * 100}%`, backgroundColor: bucket.color }" /></span>
 			</span>
 			<span class="text-right tabular-nums leading-tight">
 				<span class="block text-sm font-semibold text-highlighted">{{ formatHoursMinutes(bucket.seconds) }}</span>

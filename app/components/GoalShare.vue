@@ -3,7 +3,7 @@
 	<div v-if="total > 0">
 		<h3 class="text-sm font-semibold text-muted">Share of goal time</h3>
 		<div class="flex gap-0.5 h-2 mt-2 rounded-full overflow-hidden" aria-hidden="true">
-			<span v-for="goal in shares" :key="goal.goalId" class="min-w-0.5" :style="{ flexGrow: goal.duration, flexBasis: 0, backgroundColor: goal.color }" />
+			<span v-for="goal in shares" :key="goal.goalId" class="swatch min-w-0.5" :style="{ flexGrow: goal.duration, flexBasis: 0, backgroundColor: goal.color }" />
 		</div>
 		<ul class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-sm tabular-nums">
 			<li v-for="goal in shares" :key="goal.goalId">
