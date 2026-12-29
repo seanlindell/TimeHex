@@ -42,6 +42,8 @@ struct RootView: View {
         }
         .task(id: session.state == .signedIn && scenePhase == .active) {
             if session.state == .signedIn, scenePhase == .active {
+                // On its own, so that a slow answer to either delays neither.
+                Task { await FlowPushRegistrar.shared.reconcile() }
                 await timeZoneStore.refresh(using: session.client)
             }
         }

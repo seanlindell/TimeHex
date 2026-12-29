@@ -17,10 +17,12 @@ import os
 ///
 /// ### Staying honest about a flow stopped somewhere else
 ///
-/// A flow can be stopped or switched from the web or another device, and
-/// TimeHex has no push infrastructure (no APNs service on the Nuxt side), so
-/// `pushType` is nil and nothing tells the device the moment it happens. Three
-/// things close that gap instead:
+/// A flow can be stopped or switched from the web or another device. A server
+/// set up for it pushes the change to the activity within seconds, and starts
+/// one here for a flow started elsewhere (`PushService` on the server;
+/// `FlowPushRegistrar` gives it the tokens). Neither can be counted on: a
+/// self-hosted server usually can't push to the published app, and Apple
+/// promises no push arrives. So three things keep working without it:
 ///
 /// - **Reconcile on read.** Every load of the flow — app launch, foregrounding,
 ///   pull-to-refresh, any mutation, any App Intent — calls `sync(with:)`, which
@@ -30,13 +32,10 @@ import os
 ///   same read. The cadence is the system's to decide, and a background run can
 ///   update or end an activity but never start one; see that type for the
 ///   limits.
-/// - **A stale date.** Each sync pushes it an hour out. Once it passes, the
-///   Lock Screen and island say the reading may be out of date and offer a
-///   refresh, rather than presenting a possibly-fictional timer as fact.
-///
-/// `pushType: .token` with a server-side APNs sender is still the real fix —
-/// the server knows the moment a flow changes — and is the one piece of this
-/// that needs backend work; it is noted as follow-up in the roadmap.
+/// - **A stale date.** Each sync pushes it an hour out, or four where the
+///   server pushes to this activity. Once it passes, the Lock Screen and island
+///   say the reading may be out of date and offer a refresh, rather than
+///   presenting a possibly-fictional timer as fact.
 ///
 /// ### Tracking that outlives its activity
 ///
@@ -68,6 +67,11 @@ nonisolated enum FlowActivityController {
     /// the background poll has looked at the flow for an hour.
     static let staleTolerance: TimeInterval = 60 * 60
 
+    /// The same for an activity the server pushes to, where hearing nothing
+    /// means nothing has changed. The server sends this date with its updates
+    /// (`UPDATED_STALE_SECONDS` in `ApnsLiveActivityChannel.ts`).
+    static let pushedStaleTolerance: TimeInterval = 4 * 60 * 60
+
     /// Whether the user has left Live Activities enabled for TimeHex.
     static var isEnabled: Bool {
         ActivityAuthorizationInfo().areActivitiesEnabled
@@ -81,6 +85,27 @@ nonisolated enum FlowActivityController {
 
     private static var showing: [Activity<FlowActivityAttributes>] {
         Activity<FlowActivityAttributes>.activities
+    }
+
+    /// The activity that follows the flow: the youngest that takes updates.
+    static var current: Activity<FlowActivityAttributes>? {
+        current(of: showing, asOf: Date()) as? Activity<FlowActivityAttributes>
+    }
+
+    /// The youngest, so that a sync which follows a renewal settles on the
+    /// activity the renewal started, whatever order ActivityKit lists them.
+    private static func current(
+        of showing: [any FlowActivityHandle],
+        asOf now: Date
+    ) -> (any FlowActivityHandle)? {
+        showing
+            .filter(\.activityState.takesUpdates)
+            .min { $0.age(asOf: now) < $1.age(asOf: now) }
+    }
+
+    /// Whether the server will push the next change to the showing activity.
+    static var isPushed: Bool {
+        FlowPushRegistrationStore().covers(current?.pushToken)
     }
 
     /// Held while a sync reads the activities and decides, which includes
@@ -98,7 +123,7 @@ nonisolated enum FlowActivityController {
         var started = false
         let (found, steps) = deciding.withLock {
             let found = showing
-            let steps = plan(found, with: flow, asOf: now) { content in
+            let steps = plan(found, with: flow, isPushed: isPushed, asOf: now) { content in
                 started = start(content, at: now)
                 return started
             }
@@ -145,6 +170,7 @@ nonisolated enum FlowActivityController {
     static func plan(
         _ showing: [any FlowActivityHandle],
         with flow: TrackingSnapshot.Flow?,
+        isPushed: Bool = false,
         asOf now: Date,
         start: (Content) -> Bool
     ) -> Steps {
@@ -152,31 +178,28 @@ nonisolated enum FlowActivityController {
             return Steps(dismiss: showing)
         }
 
-        let content = ActivityContent(
-            state: FlowActivityAttributes.ContentState(flow),
-            staleDate: now.addingTimeInterval(staleTolerance)
-        )
-        // The youngest, so that a sync which follows a renewal settles on the
-        // activity the renewal started, whatever order ActivityKit lists them.
-        let current = showing
-            .filter(\.activityState.takesUpdates)
-            .min { $0.age(asOf: now) < $1.age(asOf: now) }
+        let state = FlowActivityAttributes.ContentState(flow)
+        let current = current(of: showing, asOf: now)
 
         // A new activity is wanted when nothing showing takes an update, and
         // when what does is old enough to renew. The others are dismissed
         // only once it has started, so a start that is refused costs nothing.
+        // It gets the shorter stale date whatever the old one had: the server
+        // has yet to be given its token.
         let isDue = current.map { $0.age(asOf: now) >= renewalAge } ?? true
-        if isDue, start(content) {
+        if isDue, start(Content(state: state, staleDate: now.addingTimeInterval(staleTolerance))) {
             return Steps(dismiss: showing)
         }
 
         guard let current else {
             // Only ended cards, and nothing to replace them with.
-            return Steps(dismiss: showing.filter { $0.content.state != content.state })
+            return Steps(dismiss: showing.filter { $0.content.state != state })
         }
 
         // Dismissed beside it: ended cards, and defensively any second
         // activity, since a duplicate island entry is worse than none.
+        let tolerance = isPushed ? pushedStaleTolerance : staleTolerance
+        let content = Content(state: state, staleDate: now.addingTimeInterval(tolerance))
         return Steps(update: (current, content), dismiss: showing.filter { $0 !== current })
     }
 
@@ -194,11 +217,11 @@ nonisolated enum FlowActivityController {
         // app has to be in the foreground or running a `LiveActivityIntent`),
         // and when the user has hit the system's activity limit. None is worth
         // failing a flow start over.
-        let activity = try? Activity.request(
-            attributes: FlowActivityAttributes(requestedAt: now),
-            content: content,
-            pushType: nil
-        )
+        let attributes = FlowActivityAttributes(requestedAt: now)
+        // Asking for a push token is refused in a build signed without the
+        // push entitlement, which a fork's may be. The activity matters more.
+        let activity = (try? Activity.request(attributes: attributes, content: content, pushType: .token))
+            ?? (try? Activity.request(attributes: attributes, content: content, pushType: nil))
         return activity != nil
     }
 }

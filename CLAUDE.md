@@ -678,6 +678,8 @@ integrations* after the table. Database timeouts accept positive integers up to
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth |
 | `APPLE_CLIENT_IDS` | Comma-separated audiences accepted for Sign in with Apple identity tokens posted by native clients (the iOS bundle ID, e.g. `net.timehex.app`). Revoking those sign-ins also needs the Apple signing key below |
 | `NUXT_OAUTH_APPLE_TEAM_ID` / `NUXT_OAUTH_APPLE_KEY_ID` / `NUXT_OAUTH_APPLE_PRIVATE_KEY` / `NUXT_OAUTH_APPLE_CLIENT_ID` / `NUXT_OAUTH_APPLE_REDIRECT_URL` | Web Sign in with Apple (nuxt-auth-utils): Services ID as client ID, `.p8` key contents, and the absolute `https://…/api/auth/appleweb` redirect URL |
+| `APNS_TEAM_ID` / `APNS_KEY_ID` / `APNS_PRIVATE_KEY` | Apple's push service, for the iOS Live Activity. All three, or push is off. The key must belong to the team that signs the app |
+| `APNS_TOPIC` / `APNS_ENVIRONMENT` | The app's bundle ID (default `net.timehex.app`), and `production` (default) or `sandbox`, for a build run from Xcode. Any other environment switches push off |
 | `PADDLE_WEBHOOK_SECRET` | Paddle Billing webhook secret (`pdl_ntfset_…`). Enables `POST /api/billing/webhook`, which keeps `users.subscription_status` / `paid_through` in step with the hosted plan; unset, the endpoint answers 404 and every account reads as never subscribed |
 
 ### Optional integrations
@@ -685,7 +687,7 @@ integrations* after the table. Database timeouts accept positive integers up to
 `server/utils/integrations.ts` is the single place that decides whether an
 optional integration is configured (`isEmailDeliveryConfigured`,
 `isGoogleOAuthConfigured`, `isAppleWebOAuthConfigured`, `isTurnstileConfigured`,
-`isBillingConfigured`, plus `verifyTurnstileIfConfigured`). It lives in
+`isBillingConfigured`, `isApnsConfigured`, plus `verifyTurnstileIfConfigured`). It lives in
 `server/utils` so Nitro auto-imports it and none of it reaches the browser. Use
 those helpers instead of reading the environment variables directly, and extend
 them when a new optional integration is added.
@@ -723,6 +725,29 @@ them when a new optional integration is added.
   the server has no key, the session password changed, or Apple refused),
   `deleteAccount` still succeeds and its `ResponseObject` tells the person how
   to remove TimeHex from their Apple Account.
+- **Push to iOS (`APNS_*`, #205)** — timer changes reach the iPhone's Live
+  Activity through APNs. `PushService` decides who hears of a change and an
+  `IPushChannel` delivers it: `ApnsLiveActivityChannel` for iOS, and Android
+  (Firebase) would be a second one, on the same `device_push_tokens` table
+  (`push_platform` has `android` already). What to keep in mind:
+  - **Anything that changes what a running timer shows calls
+    `pushService.timerChanged(userId, …)`** (or `bucketChanged`) after its
+    transaction has committed. It returns at once and never throws, so a push
+    can neither fail nor delay the change. Bursts are merged, and the timer is
+    read when the push goes out, so callers pass no state.
+  - The device whose API key made the change is left out: it has updated its
+    own card, and a push would start a second one.
+  - Tokens belong to the device's API key and go with it (`ON DELETE CASCADE`),
+    so sign-out, a password reset and account deletion need nothing extra.
+  - The payload's `content-state` and `attributes` are decoded by
+    `FlowActivityAttributes` in the app with Swift's default rules, so a date
+    in them is seconds since **2001**, and a mismatch makes iOS drop the push
+    silently. `test/push/ApnsLiveActivityChannel.test.ts` and
+    `ios/TimeHexTests/FlowPushPayloadTests.swift` hold the same payloads;
+    change them together, and keep old apps able to decode a new payload.
+  - Only the team that signs the app can push to it, so a self-hosted server
+    can't push to the published app. `GET /api/auth/providers` reports
+    `ApplePush`, and the app keeps its background poll for servers without it.
 - **Billing (`PADDLE_WEBHOOK_SECRET`)** — `isBillingConfigured()` gates the
   webhook endpoint; `PaddleBillingService` (behind `IBillingService`,
   registered as `billingService`) verifies the `Paddle-Signature` header

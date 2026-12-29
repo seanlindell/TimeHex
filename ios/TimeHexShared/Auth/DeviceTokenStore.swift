@@ -48,7 +48,7 @@ nonisolated protocol DeviceTokenStoring: AnyObject, Sendable {
     func clear() throws
 }
 
-extension DeviceTokenStoring {
+nonisolated extension DeviceTokenStoring {
     /// The stored token if it was minted by `environment`, else nil.
     ///
     /// What every `APIClient` reads its credential through. A client keeps

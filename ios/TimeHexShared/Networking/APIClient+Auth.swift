@@ -79,6 +79,16 @@ extension APIClient {
         try await post("user/deleteApiKey", body: DeviceTokenIdRequest(id: id))
     }
 
+    /// Gives the server a token to push timer changes to this device with. It
+    /// belongs to the calling device token and is forgotten along with it.
+    func registerPushToken(_ token: String, kind: PushTokenKind) async throws -> ActionResult<NoResponseObject> {
+        try await post("user/pushtoken", body: PushTokenRequest(kind: kind, token: token))
+    }
+
+    func deletePushToken(_ token: String) async throws -> ActionResult<NoResponseObject> {
+        try await post("user/deletepushtoken", body: ["token": token])
+    }
+
     func apiKeys() async throws -> [ApiKey] {
         try await get("user/apikeys")
     }
@@ -163,10 +173,34 @@ nonisolated enum AccountDeletionProof: Encodable, Equatable, Sendable {
 nonisolated struct AuthProviders: Decodable, Equatable, Sendable {
     /// Whether the server can send email: verification, password reset.
     let email: Bool
+    /// Whether the server pushes timer changes to this app. A server older than
+    /// the feature doesn't say, and doesn't.
+    let applePush: Bool
 
     enum CodingKeys: String, CodingKey {
         case email = "Email"
+        case applePush = "ApplePush"
     }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        email = try container.decode(Bool.self, forKey: .email)
+        applePush = try container.decodeIfPresent(Bool.self, forKey: .applePush) ?? false
+    }
+}
+
+/// What a push token does, by the server's name for it.
+nonisolated enum PushTokenKind: String, Encodable, Sendable {
+    /// Starts a Live Activity.
+    case start = "live_activity_start"
+    /// Updates and ends the one that is showing.
+    case update = "live_activity_update"
+}
+
+private struct PushTokenRequest: Encodable {
+    let platform = "ios"
+    let kind: PushTokenKind
+    let token: String
 }
 
 private struct DeviceTokenRequest: Encodable {

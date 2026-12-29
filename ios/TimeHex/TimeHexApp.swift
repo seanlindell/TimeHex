@@ -27,7 +27,8 @@ struct TimeHexApp: App {
     }
 }
 
-/// Registers the background poll's handler.
+/// Registers the background poll's handler, and starts listening for the push
+/// tokens ActivityKit hands out.
 ///
 /// A UIKit delegate rather than SwiftUI's `.backgroundTask` scene modifier: the
 /// modifier registers after launch when the app is started in the background —
@@ -41,6 +42,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         FlowRefreshTask.register()
+        FlowPushRegistrar.shared.observe()
         return true
     }
 }

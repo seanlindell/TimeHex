@@ -42,14 +42,18 @@ struct FlowActivitySyncTests {
     }
 
     /// Runs a sync and returns what it asked to start.
+    @discardableResult
     private func sync(
         _ showing: [StubActivity],
         with flow: TrackingSnapshot.Flow?,
-        canStart: Bool = true
+        canStart: Bool = true,
+        isPushed: Bool = false
     ) async -> [FlowActivityAttributes.ContentState] {
         var started: [FlowActivityAttributes.ContentState] = []
-        let steps = FlowActivityController.plan(showing, with: flow, asOf: now) { content in
+        let steps = FlowActivityController.plan(showing, with: flow, isPushed: isPushed, asOf: now) { content in
             guard canStart else { return false }
+            // Its token has yet to reach the server, whatever the last one's did.
+            #expect(content.staleDate == now.addingTimeInterval(FlowActivityController.staleTolerance))
             started.append(content.state)
             return true
         }
@@ -67,6 +71,24 @@ struct FlowActivitySyncTests {
         #expect(activity.content.staleDate == now.addingTimeInterval(FlowActivityController.staleTolerance))
         #expect(!activity.isDismissed)
         #expect(started.isEmpty)
+    }
+
+    @Test("An activity the server pushes to is current for as long as the server says")
+    func pushedActivityIsStaleLater() async {
+        let activity = activity(.active)
+
+        await sync([activity], with: switched, isPushed: true)
+
+        #expect(activity.content.staleDate == now.addingTimeInterval(FlowActivityController.pushedStaleTolerance))
+    }
+
+    @Test("An activity that replaces a pushed one starts with the shorter stale date")
+    func renewalOfAPushedActivity() async {
+        let old = activity(.active, age: FlowActivityController.renewalAge)
+
+        let started = await sync([old], with: switched, isPushed: true)
+
+        #expect(started == [.init(switched)])
     }
 
     @Test("A stale activity still takes an update")

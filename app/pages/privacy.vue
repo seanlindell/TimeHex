@@ -44,6 +44,11 @@
 					the browser it is for.
 				</li>
 				<li>
+					<strong>Push tokens:</strong> if you use the iOS app, the identifiers Apple gives it for showing your
+					timer on that device, stored with that device's API key. They let us update the timer on your Lock
+					Screen when you change it somewhere else, and are used for nothing else.
+				</li>
+				<li>
 					<strong>Subscription details:</strong> if you buy a paid plan, the status of your subscription, the date
 					it is paid through, and the customer and subscription identifiers Paddle assigns. Your card or other
 					payment details go to Paddle and never reach us.
@@ -135,7 +140,8 @@
 			</p>
 			<p>
 				The iOS app keeps its sign-in key in the device keychain, and a small copy of your running timer and buckets
-				on the device so its widgets and Live Activities can show them.
+				on the device so its widgets and Live Activities can show them. It also keeps a note of the push tokens it
+				last sent us.
 			</p>
 			<p>
 				The browser extension keeps, in your browser's extension storage, the address of your TimeHex server, its
@@ -171,6 +177,12 @@
 					<strong>Cloudflare</strong> provides Turnstile, the bot check on the sign-up and password reset forms,
 					which receives information about your browser and IP address when the check runs.
 				</li>
+				<li>
+					<strong>Apple</strong> delivers timer changes to the iOS app through its push notification service.
+					When you change your timer, it receives your device's push token, the bucket's name and color, the
+					timer's description and its start time. To stop this, turn Live Activities off for TimeHex in the
+					device's settings and open the app once, or sign out of it.
+				</li>
 			</ul>
 			<p>
 				If you choose to sign in with <strong>Google</strong> or <strong>Apple</strong>, that provider confirms who
@@ -198,6 +210,11 @@
 					A requested email change, with the new address it names: until it is confirmed or cancelled, until you
 					ask for another change or reset your password, and otherwise its link stops working after 24 hours. The
 					record can stay stored after that, and is removed at the latest with your account.
+				</li>
+				<li>
+					Push tokens: until the app replaces or withdraws them, Apple tells us they no longer work, or that
+					device's API key is deleted, which signing out of the app, resetting your password and deleting your
+					account all do.
 				</li>
 				<li>
 					Backups: copies of deleted data can remain in our backups for up to {{ legalDetails.backupRetention }},
