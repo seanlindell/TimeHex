@@ -1,10 +1,11 @@
 <template>
-	<section :id="id" :aria-labelledby="`${id}-title`" class="panel scroll-mt-24 p-5 sm:p-7 grid gap-x-10 gap-y-5 xl:grid-cols-[15rem_minmax(0,1fr)]" :class="{ 'border-error/50': danger }">
-		<div>
+	<section :id="id" :aria-labelledby="`${id}-title`" class="min-w-0 scroll-mt-24 short:scroll-mt-2 space-y-4 p-4 @min-[36rem]:p-6">
+		<div class="flex flex-wrap items-center justify-between gap-2">
 			<h2 :id="`${id}-title`" class="display text-xl" :class="danger ? 'text-error' : 'text-highlighted'">{{ title }}</h2>
-			<p v-if="description" class="mt-2 text-sm text-muted text-pretty max-w-prose">{{ description }}</p>
+			<slot name="action" />
 		</div>
-		<div class="min-w-0 max-w-2xl space-y-5"><slot /></div>
+		<p v-if="description" class="-mt-2 max-w-prose text-sm text-muted text-pretty">{{ description }}</p>
+		<slot />
 	</section>
 </template>
 
