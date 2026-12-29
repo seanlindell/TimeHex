@@ -55,7 +55,6 @@ const props = defineProps<{
 /** Past this many rows (days, mostly) the rest wait behind a button. */
 const LIMIT = 10;
 const expanded = ref(false);
-watch(() => props.unit, () => { expanded.value = false; });
 
 const shown = computed(() => (expanded.value ? props.categories : props.categories.slice(0, LIMIT)));
 const largest = computed(() => Math.max(1, ...props.categories.map((category) => category.Seconds)));

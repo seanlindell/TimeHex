@@ -40,7 +40,8 @@
 				<CollapsibleTitle :open="!isCollapsed(widget.uid)" class="mb-3" @update:open="toggleCollapsed(widget.uid)">{{ registry[widget.widgetType].title }}</CollapsibleTitle>
 
 				<!-- The content takes the whole panel, so a widget beside a taller one can use the room (`grow`). -->
-				<UCollapsible :open="!isCollapsed(widget.uid)" :unmount-on-hide="false" :ui="{ root: 'grow flex flex-col', content: 'grow flex flex-col' }">
+				<!-- `flex` only while it is not hidden: a browser without hidden="until-found" hides it with display: none, which flex would undo. -->
+				<UCollapsible :open="!isCollapsed(widget.uid)" :unmount-on-hide="false" :ui="{ root: 'grow flex flex-col', content: 'grow not-[[hidden]]:flex flex-col' }">
 					<template #content>
 						<component :is="registry[widget.widgetType].component" :config="widget.config" />
 					</template>
