@@ -52,22 +52,6 @@ nonisolated enum TrackingSync {
         return saved
     }
 
-    /// Publishes a snapshot the caller already has, without a second round-trip.
-    ///
-    /// - Parameter claim: taken before the read that produced `snapshot`; see
-    ///   `TrackingSnapshotStore`. Nothing is published when it has lapsed.
-    @discardableResult
-    static func apply(
-        _ snapshot: TrackingSnapshot,
-        store: TrackingSnapshotStore = TrackingSnapshotStore(),
-        claim: TrackingSnapshotStore.Claim? = nil
-    ) async -> Bool {
-        guard store.save(snapshot, claim: claim) else { return false }
-        await FlowActivityController.sync(with: snapshot.flow)
-        reloadWidgets()
-        return true
-    }
-
     /// The Track tab's quick-start buckets, once its catalog and entries are in.
     /// Its flow went out on its own (`publish(flow:store:claim:)`) as soon as it
     /// was read, so a stop made meanwhile stays stopped.
