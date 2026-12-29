@@ -1,10 +1,10 @@
 <template>
 	<AuthCard title="Login">
 		<form method="post" class="flex flex-col gap-4" novalidate @submit.prevent="login">
-			<UFormField label="Email" name="email">
+			<UFormField label="Email" name="email" size="lg">
 				<UInput v-model="email" size="xl" class="block w-full" type="email" autocomplete="email" />
 			</UFormField>
-			<UFormField label="Password" name="password">
+			<UFormField label="Password" name="password" size="lg">
 				<UInput v-model="password" size="xl" class="block w-full" type="password" autocomplete="current-password" />
 			</UFormField>
 			<UCheckbox v-model="rememberMe" label="Remember me" />
@@ -14,21 +14,31 @@
 			<div v-if="signInError !== null" role="alert">
 				<UAlert title="Login Error" icon="i-lucide-triangle-alert" :description="signInError ?? ''" color="error" variant="subtle" />
 			</div>
-			<UButton size="xl" block class="cursor-pointer" type="submit">Login</UButton>
-			<div v-if="providers.Google || providers.Apple" class="text-center text-sm text-muted">or</div>
+			<UButton size="xl" block class="cursor-pointer mt-1" type="submit">Login</UButton>
+			<div v-if="providers.Google || providers.Apple" class="relative py-1 flex items-center justify-center">
+				<span class="absolute inset-x-0 h-px bg-default border-t border-default" aria-hidden="true" />
+				<span class="relative bg-default px-3 text-xs text-muted">or</span>
+			</div>
 			<div v-if="providers.Google" class="text-center">
 				<GoogleSignupButton :button-text="'Sign In with Google'" />
 			</div>
 			<div v-if="providers.Apple" class="text-center">
 				<AppleSignupButton :button-text="'Sign In with Apple'" />
 			</div>
-			<div v-if="signupsOpen" class="text-center text-sm">
-				<ULink block class="cursor-pointer" to="/signup">Don't have an account? Sign Up</ULink>
-			</div>
-			<div v-if="providers.Email" class="text-center text-sm">
-				<ULink block class="cursor-pointer" to="/forgotpassword">Forgot Password?</ULink>
-			</div>
 		</form>
+
+		<template v-if="signupsOpen || providers.Email" #footer>
+			<div v-if="signupsOpen">
+				<ULink class="cursor-pointer font-semibold text-primary hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" to="/signup">
+					Don't have an account? Sign Up
+				</ULink>
+			</div>
+			<div v-if="providers.Email">
+				<ULink class="cursor-pointer text-muted hover:text-highlighted hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" to="/forgotpassword">
+					Forgot Password?
+				</ULink>
+			</div>
+		</template>
 	</AuthCard>
 </template>
 

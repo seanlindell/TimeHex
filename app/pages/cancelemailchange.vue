@@ -21,10 +21,16 @@
 			<p>Cancelling keeps your current address and signs out every browser signed in to your account, this one included.</p>
 			<UButton size="xl" block color="error" class="cursor-pointer" :loading="submitting" type="submit">Cancel Email Change</UButton>
 		</form>
-		<div class="mt-6 flex justify-center gap-6">
-			<ULink to="/login" class="text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Go to sign in</ULink>
-			<ULink to="/contact" class="text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Contact support</ULink>
-		</div>
+		<template #footer>
+			<div class="flex flex-wrap justify-center gap-x-6 gap-y-2">
+				<ULink to="/login" class="font-semibold text-primary hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+					Go to sign in
+				</ULink>
+				<ULink to="/contact" class="font-semibold text-primary hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+					Contact support
+				</ULink>
+			</div>
+		</template>
 	</AuthCard>
 </template>
 

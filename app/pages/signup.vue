@@ -8,21 +8,18 @@
 				color="neutral"
 				variant="subtle"
 			/>
-			<div class="text-center text-sm">
-				<ULink block class="cursor-pointer" to="/login">Already have an account? Sign In</ULink>
-			</div>
 		</div>
 		<form v-else method="post" class="flex flex-col gap-4" novalidate @submit.prevent="onSubmit">
-			<UFormField label="Name" name="username">
+			<UFormField label="Name" name="username" size="lg">
 				<UInput v-model="username" size="xl" class="w-full" type="text" autocomplete="name" />
 			</UFormField>
-			<UFormField label="Email" name="email">
+			<UFormField label="Email" name="email" size="lg">
 				<UInput v-model="email" size="xl" class="w-full" type="email" autocomplete="email" />
 			</UFormField>
-			<UFormField label="Password" name="password" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
+			<UFormField label="Password" name="password" size="lg" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
 				<UInput v-model="password" size="xl" class="w-full" type="password" autocomplete="new-password" />
 			</UFormField>
-			<UFormField label="Retype Password" name="retypePassword">
+			<UFormField label="Retype Password" name="retypePassword" size="lg">
 				<UInput v-model="retypePassword" size="xl" class="w-full" type="password" autocomplete="new-password" />
 			</UFormField>
 			<!-- <UInput v-model="invitationCode" size="xl" type="password" placeholder="Invitation Code" /> -->
@@ -32,18 +29,24 @@
 			<div v-if="signupError !== null" role="alert">
 				<UAlert title="Signup Error" icon="i-lucide-triangle-alert" :description="signupError ?? ''" color="error" variant="subtle" />
 			</div>
-			<UButton size="xl" block class="cursor-pointer" type="submit">Sign Up</UButton>
-			<div v-if="providers.Google || providers.Apple" class="text-center text-sm text-muted">or</div>
+			<UButton size="xl" block class="cursor-pointer mt-1" type="submit">Sign Up</UButton>
+			<div v-if="providers.Google || providers.Apple" class="relative py-1 flex items-center justify-center">
+				<span class="absolute inset-x-0 h-px bg-default border-t border-default" aria-hidden="true" />
+				<span class="relative bg-default px-3 text-xs text-muted">or</span>
+			</div>
 			<div v-if="providers.Google" class="text-center">
 				<GoogleSignupButton :button-text="'Sign Up with Google'" />
 			</div>
 			<div v-if="providers.Apple" class="text-center">
 				<AppleSignupButton :button-text="'Sign Up with Apple'" />
 			</div>
-			<div class="text-center text-sm">
-				<ULink block class="cursor-pointer" to="/login">Already have an account? Sign In</ULink>
-			</div>
 		</form>
+
+		<template #footer>
+			<ULink class="cursor-pointer font-semibold text-primary hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" to="/login">
+				Already have an account? Sign In
+			</ULink>
+		</template>
 	</AuthCard>
 </template>
 

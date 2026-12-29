@@ -18,9 +18,11 @@
 			<p>Confirm that this address is yours to make it the email of your TimeHex account. Until you do, the account keeps its current address.</p>
 			<UButton size="xl" block class="cursor-pointer" :loading="submitting" type="submit">Confirm Email Change</UButton>
 		</form>
-		<div class="mt-6 text-center">
-			<ULink to="/login" class="text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Go to sign in</ULink>
-		</div>
+		<template #footer>
+			<ULink to="/login" class="font-semibold text-primary hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+				Go to sign in
+			</ULink>
+		</template>
 	</AuthCard>
 </template>
 
