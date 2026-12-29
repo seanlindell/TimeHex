@@ -78,6 +78,11 @@
 		font-weight: 500;
 	}
 
+	/* Tailwind leaves a button with the arrow; every one of ours that can be pressed gets the hand. */
+	button:not(:disabled, [aria-disabled="true"]) {
+		cursor: pointer;
+	}
+
 	/* Keep keyboard focus clear of the pinned header and the phone's tab bar. */
 	html:has([data-app-shell]) {
 		scroll-padding-block: 6rem 6rem;
