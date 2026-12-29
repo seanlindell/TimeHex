@@ -1,83 +1,63 @@
 <template>
-	<div v-if="loadState === 'ready'">
-		<div>
-			<UForm :validate="validate" :state="formState" class="max-w-4xl" @submit="onSubmit">
-				<h1 class="display text-3xl md:text-4xl text-highlighted">{{ formState.id ? "Edit Goal" : "Create Goal" }}</h1>
-
-				<div class="panel p-5 sm:p-7 mt-6">
-					<div class="grid gap-8 md:grid-cols-[minmax(0,1fr)_15rem]">
-						<div class="space-y-6 min-w-0">
-							<UFormField label="Goal Name" name="name" size="xl">
-								<UInput v-model="formState.name" class="w-full" />
-							</UFormField>
-							<UFormField label="Code" name="code" placeholder="3/4 Character Identifier for Goal" size="xl">
-								<UInput v-model="formState.code" class="w-full" />
-							</UFormField>
-							<UFormField label="Color" name="color" size="xl">
-								<CatalogColorField v-model="formState.color" />
-							</UFormField>
-						</div>
-						<div class="space-y-6 order-first md:order-none">
-							<CatalogPreview :code="formState.code" :name="formState.name" :color="formState.color" class="max-w-60 md:max-w-none" />
-							<UCheckbox v-model="formState.favorite" size="xl" label="Favorite" />
-						</div>
-					</div>
-
-					<div class="mt-8 pt-8 border-t border-default grid gap-8 md:grid-cols-2">
-						<UFormField label="Goal Type" name="goalType" size="xl">
-							<URadioGroup v-model="goalType" :items="goalTypeOptions" />
-						</UFormField>
-						<UFormField label="Weight" name="weight" size="xl" help="How much this goal counts toward the day's score, next to your other goals.">
-							<UInputNumber v-model="formState.weight" :step="0.01" :format-options="{ style: 'percent' }" />
-						</UFormField>
-					</div>
-
-					<UFormField label="Goal Duration Limits" name="goalDurationLimits" class="mt-8" size="xl">
-						<div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-							<div v-for="range in formState.timeGoalRanges" :key="`${range.TimeType}-${range.Id}`" class="rounded-xl border border-default p-4">
-								<div class="font-bold text-highlighted mb-3">{{ goalTypeLabels[range.TimeType] }}</div>
-								<div class="grid grid-cols-[2.5rem_auto] items-center justify-start gap-x-2 gap-y-3">
-									<span class="font-semibold">Min:</span>
-									<div class="flex items-center gap-1.5">
-										<template v-if="range.Minimum !== null">
-											<InputDuration v-model="range.Minimum" type="number" />
-											<UButton class="cursor-pointer" color="neutral" variant="ghost" icon="i-lucide-x" size="xl" aria-label="Remove the minimum" @click="() => { range.Minimum = null }" />
-										</template>
-										<UButton v-else class="cursor-pointer" color="neutral" variant="outline" size="xl" icon="i-lucide-plus" aria-label="Set a minimum" @click="() => { range.Minimum = 0 }">None</UButton>
-									</div>
-									<span class="font-semibold">Max:</span>
-									<div class="flex items-center gap-1.5">
-										<template v-if="range.Maximum !== null">
-											<InputDuration v-model="range.Maximum" type="number" />
-											<UButton class="cursor-pointer" color="neutral" variant="ghost" icon="i-lucide-x" size="xl" aria-label="Remove the maximum" @click="() => { range.Maximum = null }" />
-										</template>
-										<UButton v-else class="cursor-pointer" color="neutral" variant="outline" size="xl" icon="i-lucide-plus" aria-label="Set a maximum" @click="() => { range.Maximum = 0 }">None</UButton>
-									</div>
-								</div>
-							</div>
-						</div>
+	<div v-if="loadState === 'ready'" class="@container max-w-4xl">
+		<PageHeader :title="formState.id ? 'Edit Goal' : 'Create Goal'" />
+		<UForm :validate="validate" :state="formState" class="panel space-y-5 p-4 @min-[36rem]:p-6" @submit="onSubmit">
+			<CatalogPreview :code="formState.code" :name="formState.name" :color="formState.color" />
+			<div class="grid gap-6 @min-[44rem]:grid-cols-2">
+				<div class="space-y-4 min-w-0">
+					<UFormField label="Goal Name" name="name" size="xl">
+						<UInput v-model="formState.name" class="w-full" />
 					</UFormField>
-
-					<div class="mt-8 space-y-3">
-						<UFormField label="Goal Buckets" name="buckets" size="xl">
-							<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="Id" label-key="Name" class="w-full" />
-						</UFormField>
-						<div v-if="formState.buckets.length" class="flex gap-2 flex-wrap">
-							<BucketCode v-for="bucket in formState.buckets" :key="bucket" :code="getBucketValue(bucket)?.Code ?? ''" :color="getBucketValue(bucket)?.Color ?? 'currentColor'" />
-						</div>
-						<UCheckbox v-if="deletedBuckets.length > 0" v-model="includeDeletedBuckets" size="xl" label="Include Deleted Buckets" />
-					</div>
-
-					<div class="flex items-center justify-between gap-3 mt-8 pt-5 border-t border-default">
-						<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-						<!-- Only a goal that has loaded can be deleted; the create form has nothing to delete. -->
-						<ConfirmationPopup v-if="formState.id" :title="'Delete Goal'" :body="'Are you sure you want to delete this goal?'" @confirm="async () => await deleteGoal()">
-							<UButton :disabled="submitting" size="xl" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
-						</ConfirmationPopup>
+					<UFormField label="Code" name="code" placeholder="3/4 Character Identifier for Goal" size="xl">
+						<UInput v-model="formState.code" class="w-full" />
+					</UFormField>
+					<UFormField label="Color" name="color" size="xl">
+						<CatalogColorField v-model="formState.color" />
+					</UFormField>
+				</div>
+				<div class="space-y-5 min-w-0">
+					<UFormField label="Weight" name="weight" size="xl" :help="weightHelp">
+						<UInputNumber v-model="formState.weight" :step="0.01" :format-options="{ style: 'percent' }" />
+					</UFormField>
+					<UCheckbox v-model="formState.favorite" size="lg" label="Favorite" />
+					<UFormField label="Goal Type" name="goalType" size="xl">
+						<URadioGroup v-model="goalType" :items="goalTypeOptions" />
+					</UFormField>
+				</div>
+			</div>
+			<UFormField label="Goal Duration Limits" name="goalDurationLimits" class="border-t border-default pt-5" size="xl">
+				<div class="mt-3 grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))]">
+					<div
+						v-for="range in formState.timeGoalRanges"
+						:key="`${range.TimeType}-${range.Id}`"
+						class="flex flex-col gap-2 rounded-xl bg-(--th-shell) p-3"
+						role="group"
+						:aria-label="goalTypeLabels[range.TimeType]"
+					>
+						<span class="font-bold text-highlighted">{{ goalTypeLabels[range.TimeType] }}</span>
+						<GoalDurationLimit v-model="range.Minimum" limit="minimum" />
+						<GoalDurationLimit v-model="range.Maximum" limit="maximum" />
 					</div>
 				</div>
-			</UForm>
-		</div>
+			</UFormField>
+			<div class="space-y-3">
+				<UFormField label="Goal Buckets" name="buckets" size="xl">
+					<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="Id" label-key="Name" class="w-full" />
+				</UFormField>
+				<div v-if="formState.buckets.length" class="flex gap-2 flex-wrap">
+					<BucketCode v-for="bucket in formState.buckets" :key="bucket" :code="getBucketValue(bucket)?.Code ?? ''" :color="getBucketValue(bucket)?.Color ?? 'currentColor'" />
+				</div>
+				<UCheckbox v-if="deletedBuckets.length > 0" v-model="includeDeletedBuckets" size="xl" label="Include Deleted Buckets" />
+			</div>
+
+			<div class="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-default">
+				<UButton :loading="submitting" size="lg" class="cursor-pointer" type="submit">Save</UButton>
+				<!-- Only a goal that has loaded can be deleted; the create form has nothing to delete. -->
+				<ConfirmationPopup v-if="formState.id" :title="'Delete Goal'" :body="'Are you sure you want to delete this goal?'" @confirm="async () => await deleteGoal()">
+					<UButton :disabled="submitting" size="lg" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
+				</ConfirmationPopup>
+			</div>
+		</UForm>
 	</div>
 	<div v-else-if="loadState === 'missing' || loadState === 'error'" class="space-y-4">
 		<h1 class="display text-3xl md:text-4xl text-highlighted">{{ loadState === 'missing' ? 'Goal not found' : "Couldn't load goal" }}</h1>
@@ -89,6 +69,7 @@
 <script setup lang="ts">
 import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { GoalRange } from "~~/shared/types/service/GoalRange";
+import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { EditGoalView } from "~~/shared/types/view/EditGoalView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 import type { FormError, FormSubmitEvent } from "@nuxt/ui";
@@ -133,7 +114,7 @@ const goalType = ref("default");
 const goalTypeOptions = ref([
 	{ value: "alldays", label: "Goal for all days" },
 	{ value: "weekend", label: "Separate weekend/weekday goals" },
-	{ value: "seperate", label: "Separate daily goals" },
+	{ value: "separate", label: "Separate daily goals" },
 ]);
 
 const goalTypeLabels = {
@@ -186,6 +167,26 @@ const formState = reactive<{
 	buckets: new Array<number>(),
 	timeGoalRanges: new Array<GoalRange>()
 })
+
+// The signed-in layout's timer guard already loads the account's scoring preference.
+const { data: settings } = useNuxtData<SettingsView>("forgotten-timer-settings");
+const weightHelp = computed(() => {
+	const mode = settings.value?.GoalPercentageCalculationType;
+	const weight = formState.weight;
+	if (!mode || goalWeightError(weight)) return "How much this goal counts toward the day's score, next to your other goals.";
+
+	const percent = weight.toLocaleString("en-US", { style: "percent", maximumFractionDigits: 2 });
+	if (mode === "weight_per_goal") {
+		return `Your account weights each goal separately. At ${percent}, this goal counts ${weight}× as much as a goal at 100%.`;
+	}
+
+	const range = formState.timeGoalRanges.find(item => item.Minimum && item.Minimum > 0);
+	if (!range?.Minimum) {
+		return "Your account weights each minute of the minimum. With no positive minimum this goal adds no time to the total. If no goal has a positive minimum, the day uses weights per goal.";
+	}
+	const example = range.TimeType === "all_days" ? "this goal" : goalTypeLabels[range.TimeType];
+	return `Your account weights each minute of the minimum. For ${example}, the score uses ${formatHoursMinutes(range.Minimum)} × ${percent}. The time target stays the same.`;
+});
 
 type Schema = typeof formState
 
@@ -286,7 +287,7 @@ watch(goalType, async (newGoalType, oldGoalType) => {
 				},
 			];
 			break;
-		case "seperate":
+		case "separate":
 			formState.timeGoalRanges = [];
 			for (let i = 0; i < daysOfWeek.length; i++) {
 				formState.timeGoalRanges.push({
@@ -368,7 +369,7 @@ async function loadForm(): Promise<"ready" | "missing"> {
 			formState.timeGoalRanges[0]!.TimeType === "weekends"
 		)
 			goalType.value = "weekend";
-		else goalType.value = "seperate";
+		else goalType.value = "separate";
 	}
 
 	if (formState.timeGoalRanges.length === 0) {
