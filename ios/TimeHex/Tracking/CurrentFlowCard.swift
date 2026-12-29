@@ -118,7 +118,7 @@ struct CurrentFlowCard: View {
         }
     }
 
-    private var runningControls: some View {
+    var runningControls: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.Metrics.rowSpacing) {
                 stopButton(allowScaling: false)
