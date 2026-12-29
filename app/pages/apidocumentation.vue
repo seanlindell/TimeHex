@@ -1,5 +1,5 @@
 <template>
-	<div class="max-w-4xl mx-auto p-6 space-y-10">
+	<div class="max-w-4xl mx-auto px-4 sm:px-6 py-10 md:py-14 space-y-10">
 		<div>
 			<h1 class="display text-4xl md:text-5xl text-highlighted mb-3">TimeHex API Documentation</h1>
 			<p class="text-sm text-muted">
@@ -34,7 +34,7 @@
 		</nav>
 
 		<!-- Authentication -->
-		<section id="authentication" class="space-y-4 scroll-mt-6">
+		<section id="authentication" class="space-y-4 scroll-mt-20">
 			<h2 class="display text-2xl text-highlighted border-b border-default pb-3">Authentication</h2>
 			<p>
 				API keys are managed on the <ULink href="/settings" class="text-primary underline">Settings</ULink> page
@@ -79,7 +79,7 @@
 		</section>
 
 		<!-- Validation -->
-		<section id="validation" class="space-y-4 scroll-mt-6">
+		<section id="validation" class="space-y-4 scroll-mt-20">
 			<h2 class="display text-2xl text-highlighted border-b border-default pb-3">Validation</h2>
 			<p class="text-sm text-muted">
 				Buckets, tags and goals share a name, code and color, and the rules below are enforced by the
@@ -115,7 +115,7 @@
 		</section>
 
 		<!-- Versioning -->
-		<section id="versioning" class="space-y-4 scroll-mt-6">
+		<section id="versioning" class="space-y-4 scroll-mt-20">
 			<h2 class="display text-2xl text-highlighted border-b border-default pb-3">Versioning</h2>
 			<p>
 				This server speaks API version <strong>{{ API_VERSION }}</strong> and supports clients built for version
@@ -159,7 +159,7 @@
 		</div>
 
 		<!-- One section per tag in the generated spec -->
-		<section v-for="section in sections" :id="section.id" :key="section.id" class="space-y-4 scroll-mt-6">
+		<section v-for="section in sections" :id="section.id" :key="section.id" class="space-y-4 scroll-mt-20">
 			<h2 class="display text-2xl text-highlighted border-b border-default pb-3">{{ section.name }}</h2>
 			<p v-for="(paragraph, index) in section.description" :key="index" class="text-sm text-muted">
 				<template v-for="(segment, segmentIndex) in paragraph" :key="segmentIndex">
@@ -172,7 +172,7 @@
 				v-for="endpoint in section.endpoints"
 				:id="endpoint.anchor"
 				:key="endpoint.anchor"
-				class="border border-default rounded-lg overflow-hidden scroll-mt-6"
+				class="border border-default rounded-lg overflow-hidden scroll-mt-20"
 			>
 				<h3 class="flex flex-wrap items-center gap-3 px-4 py-3 bg-elevated/60">
 					<span
@@ -193,7 +193,7 @@
 						</template>
 					</p>
 					<template v-for="block in blocks(endpoint)" :key="block.label">
-						<div class="text-xs font-semibold uppercase tracking-wide text-muted">{{ block.label }}</div>
+						<div class="text-sm font-semibold text-muted">{{ block.label }}</div>
 						<pre :class="preClass">{{ block.shape }}</pre>
 					</template>
 				</div>
@@ -209,7 +209,7 @@ import { withAppBaseUrl } from "~~/shared/utils/appUrl";
 import { describe, docSections, type DocEndpoint } from "~/utils/openApiDisplay";
 
 definePageMeta({
-	layout: "auth"
+	layout: "public"
 });
 
 useHead({ title: "API Documentation" });

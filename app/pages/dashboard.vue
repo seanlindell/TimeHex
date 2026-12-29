@@ -41,11 +41,15 @@
 						:key="entry.key"
 						color="neutral"
 						variant="outline"
-						class="justify-between cursor-pointer"
+						class="gap-3.5 p-3 rounded-xl text-left cursor-pointer"
 						@click="addWidget(entry.key)"
 					>
-						<span>{{ entry.title }}</span>
-						<span class="text-xs text-muted capitalize">{{ entry.size }}</span>
+						<Icon :name="entry.icon" class="shrink-0 text-2xl text-primary" aria-hidden="true" />
+						<span class="min-w-0 flex-1">
+							<span class="block text-base font-bold text-highlighted">{{ entry.title }}</span>{{ " " }}
+							<span class="block text-sm font-normal text-muted">{{ entry.summary }}</span>
+						</span>{{ " " }}
+						<span class="shrink-0 text-xs font-normal text-muted">{{ entry.size === "small" ? "Half width" : "Full width" }}</span>
 					</UButton>
 				</div>
 			</template>
@@ -55,8 +59,8 @@
 
 <script setup lang="ts">
 import WidgetGrid from "~/components/WidgetGrid.vue";
-import type { DashboardWidgetItem } from "~/utils/widgets/registry";
-import { WIDGET_CATALOG, WIDGET_TYPES, type WidgetType } from "~~/shared/widgets/catalog";
+import { WIDGET_REGISTRY, type DashboardWidgetItem } from "~/utils/widgets/registry";
+import { WIDGET_TYPES, type WidgetType } from "~~/shared/widgets/catalog";
 import type { DashboardWidgetView } from "~~/shared/types/view/DashboardWidgetView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
@@ -80,7 +84,7 @@ const pickerOpen = ref(false);
 let uidCounter = 0;
 const nextUid = () => `w${uidCounter++}`;
 
-const catalogEntries = WIDGET_TYPES.map((key) => ({ key, ...WIDGET_CATALOG[key] }));
+const catalogEntries = WIDGET_TYPES.map((key) => ({ key, ...WIDGET_REGISTRY[key] }));
 
 // A refresh of every page's data (the header timer, Quick entry) refetches the
 // layout too. A read is applied only when it cannot be older than this page's

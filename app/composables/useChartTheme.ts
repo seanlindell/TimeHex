@@ -1,5 +1,5 @@
 /**
- * Resolves the app's theme tokens to concrete colour values for echarts.
+ * Resolves the app's theme tokens to concrete colour and font values for echarts.
  *
  * echarts draws to a canvas, so it can't consume `var(--ui-text)` directly — the
  * values have to be read out of the DOM and handed over as plain strings, and
@@ -16,12 +16,14 @@ export function useChartTheme() {
 			muted: "#6b7280",
 			border: "#e5e7eb",
 			bg: "#ffffff",
+			font: "sans-serif",
 		},
 		dark: {
 			text: "#f9fafb",
 			muted: "#9ca3af",
 			border: "#374151",
 			bg: "#111827",
+			font: "sans-serif",
 		},
 	};
 
@@ -41,6 +43,7 @@ export function useChartTheme() {
 			muted: pick("--ui-text-muted", defaults.muted),
 			border: pick("--ui-border", defaults.border),
 			bg: pick("--ui-bg", defaults.bg),
+			font: getComputedStyle(document.body).fontFamily || defaults.font,
 		};
 	}
 
@@ -54,5 +57,6 @@ export function useChartTheme() {
 		mutedColor: computed(() => tokens.value.muted),
 		borderColor: computed(() => tokens.value.border),
 		bgColor: computed(() => tokens.value.bg),
+		fontFamily: computed(() => tokens.value.font),
 	};
 }

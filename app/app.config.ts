@@ -13,6 +13,18 @@ export default defineAppConfig({
 				{ color: "warning", variant: "solid", class: "hover:bg-warning-900 active:bg-warning-900 dark:hover:bg-warning-300 dark:active:bg-warning-300" },
 			],
 		},
+		// A dialog dims the page behind it rather than bleaching it, and its title
+		// reads as the heading it is.
+		modal: {
+			slots: { title: "display font-extrabold text-xl text-highlighted", description: "mt-1.5 text-muted text-sm text-pretty" },
+			variants: {
+				overlay: { true: { overlay: "bg-neutral-950/50 dark:bg-black/65" } },
+				fullscreen: { false: { content: "rounded-2xl" } },
+			},
+		},
+		slideover: {
+			slots: { overlay: "bg-neutral-950/50 dark:bg-black/65", title: "display font-extrabold text-xl text-highlighted" },
+		},
 		// Nuxt UI defaults select placeholders to `text-dimmed`, which falls
 		// below 4.5:1 contrast in light mode and dark mode (MOB-9).
 		select: {
