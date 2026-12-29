@@ -16,7 +16,8 @@ nonisolated struct FlowPushRegistration: Codable, Equatable, Sendable {
     var owner: String?
     /// Whether the server is set up to push to this app.
     var isOffered = false
-    /// The tokens the server has, in hexadecimal.
+    /// The tokens the server has, in hexadecimal. One it couldn't be told to
+    /// forget stays here until it has been.
     var startToken: String?
     var updateToken: String?
     /// When the server last said whether it pushes, and was last given both
@@ -67,7 +68,7 @@ nonisolated struct FlowPushRegistrationStore: @unchecked Sendable {
     /// next change. False on a server that doesn't push.
     func covers(_ token: Data?) -> Bool {
         guard let token, let registration = load(), let owner = registration.owner else { return false }
-        return registration.updateToken == token.hexadecimal && isCurrent(owner)
+        return registration.isOffered && registration.updateToken == token.hexadecimal && isCurrent(owner)
     }
 }
 

@@ -113,6 +113,27 @@ struct FlowPushRegistrarTests {
         #expect(harness.store.load()?.updateToken == nil)
     }
 
+    @Test("A token the server couldn't be told to forget is taken back next time, however late")
+    func retriesADeletion() async {
+        let isDown = Owner()
+        let harness = Harness(providers: Self.pushes) {
+            $0.stubPath == "/api/user/deletepushtoken" && isDown.name != nil
+        }
+        defer { harness.finish() }
+        _ = await harness.registrar.register(both, for: "me", with: harness.api.client, asOf: now)
+
+        _ = await harness.registrar.register(.init(), for: "me", with: harness.api.client, asOf: now)
+        #expect(harness.store.load()?.startToken == "aa")
+        #expect(harness.store.load()?.updateToken == "bb")
+
+        isDown.name = nil
+        let later = now.addingTimeInterval(FlowPushRegistration.lifetime)
+        _ = await harness.registrar.register(.init(), for: "me", with: harness.api.client, asOf: later)
+        #expect(Array(harness.sent.suffix(2)) == ["user/deletepushtoken aa", "user/deletepushtoken bb"])
+        #expect(harness.store.load()?.startToken == nil)
+        #expect(harness.store.load()?.updateToken == nil)
+    }
+
     @Test("The next activity's token replaces the last one's")
     func renewedActivity() async {
         let harness = Harness(providers: Self.pushes)

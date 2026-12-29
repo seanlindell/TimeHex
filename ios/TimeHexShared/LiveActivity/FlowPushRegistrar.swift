@@ -141,7 +141,8 @@ actor FlowPushRegistrar {
     }
 
     /// Sends the server what it doesn't have of `tokens`, and takes back what
-    /// is no longer good.
+    /// is no longer good. What fails stays on record as it was, so the next
+    /// `reconcile()` tries it again.
     ///
     /// - Returns: whether the showing activity was unknown to the server until
     ///   now, and is known to it from here on.
@@ -152,14 +153,17 @@ actor FlowPushRegistrar {
         }
         let before = known.updateToken
 
-        if known.isExpired(asOf: now) {
+        // Both are sent again then, known or not.
+        let isExpired = known.isExpired(asOf: now)
+        if isExpired {
             guard let providers = try? await client.authProviders() else { return false }
-            // Without its tokens, so that both are sent again below.
-            known = FlowPushRegistration(owner: owner, isOffered: providers.applePush, confirmedAt: now)
+            known.isOffered = providers.applePush
         }
-        if known.isOffered {
-            known.startToken = await send(tokens.start, as: .start, replacing: known.startToken, with: client)
-            known.updateToken = await send(tokens.update, as: .update, replacing: known.updateToken, with: client)
+
+        let sentStart = await send(tokens.start, as: .start, in: &known, again: isExpired, with: client)
+        let sentUpdate = await send(tokens.update, as: .update, in: &known, again: isExpired, with: client)
+        if isExpired, sentStart, sentUpdate {
+            known.confirmedAt = now
         }
 
         // Signed out while this was under way, so there is nothing to record.
@@ -168,22 +172,32 @@ actor FlowPushRegistrar {
         return known.updateToken != nil && known.updateToken != before
     }
 
-    /// - Returns: the token of this kind the server has afterwards. Nil when it
-    ///   took none, which makes the next `reconcile()` try again.
+    /// Settles one kind of token with the server and notes in `known` what it
+    /// has afterwards.
+    ///
+    /// - Returns: false when the server couldn't be told.
     private func send(
         _ token: String?,
         as kind: PushTokenKind,
-        replacing known: String?,
+        in known: inout FlowPushRegistration,
+        again: Bool,
         with client: APIClient
-    ) async -> String? {
-        guard token != known else { return known }
-        guard let token else {
-            if let known {
-                _ = try? await client.deletePushToken(known)
-            }
-            return nil
+    ) async -> Bool {
+        let path: WritableKeyPath<FlowPushRegistration, String?> = switch kind {
+        case .start: \.startToken
+        case .update: \.updateToken
         }
-        let result = try? await client.registerPushToken(token, kind: kind)
-        return result?.success == true ? token : nil
+
+        if let token {
+            guard known.isOffered, again || token != known[keyPath: path] else { return true }
+            let result = try? await client.registerPushToken(token, kind: kind)
+            guard result?.success == true else { return false }
+        } else if let old = known[keyPath: path] {
+            // Even while the server doesn't push: it still has the token, and
+            // may be set up to push again.
+            guard await (try? client.deletePushToken(old)) != nil else { return false }
+        }
+        known[keyPath: path] = token
+        return true
     }
 }
