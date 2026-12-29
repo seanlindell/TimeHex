@@ -35,7 +35,7 @@
 <script setup lang="ts">
 import { inkOn } from "~/utils/inkOn";
 
-export interface BandEntry { id: number; start: number; end: number; code: string; name: string; color: string }
+interface BandEntry { id: number; start: number; end: number; code: string; name: string; color: string }
 
 const props = defineProps<{
 	entries: BandEntry[];

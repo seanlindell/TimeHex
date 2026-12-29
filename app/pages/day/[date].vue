@@ -38,7 +38,7 @@
 
 			<!-- By the room beside the sidebar, not the window's width: with the sidebar open, a 1024px window just holds two columns, each as wide as a phone. -->
 			<div class="grid gap-6 @min-[45rem]:grid-cols-[minmax(0,1fr)_21.5rem] @min-[56rem]:grid-cols-[minmax(0,1fr)_24rem] items-start">
-				<aside class="@min-[45rem]:col-start-2 @min-[45rem]:row-start-1 grid gap-6 @min-[42rem]:grid-cols-2 @min-[45rem]:grid-cols-1 items-start">
+				<aside class="@min-[45rem]:col-start-2 @min-[45rem]:row-start-1 grid gap-6 items-start" :class="{ '@min-[42rem]:grid-cols-2 @min-[45rem]:grid-cols-1': buckets.length }">
 					<section aria-labelledby="day-goals" class="panel p-4 sm:p-5">
 						<div class="flex items-center gap-5">
 							<HexScore :value="data.dayPercentage" :size="124" :stroke="9" />
