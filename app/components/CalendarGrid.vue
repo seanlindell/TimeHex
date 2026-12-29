@@ -67,8 +67,8 @@
 				<div
 					class="font-bold leading-none tabular-nums"
 					:class="[
-						isWide ? 'text-base' : 'text-xs',
-						date.isToday ? ['grid place-items-center -m-0.5 rounded-full bg-primary text-inverted', isWide ? 'w-7 h-7 -mb-2' : 'w-5 h-5 -mb-1'] : date.isCurrentMonth ? 'pt-0.5 pl-0.5 text-highlighted' : 'pt-0.5 pl-0.5 text-muted',
+						isWide ? 'text-base' : 'text-xs absolute top-1 left-1',
+						date.isToday ? ['grid place-items-center -m-0.5 rounded-full bg-primary text-inverted', isWide ? 'w-7 h-7 -mb-2' : 'w-5 h-5'] : date.isCurrentMonth ? 'pt-0.5 pl-0.5 text-highlighted' : 'pt-0.5 pl-0.5 text-muted',
 					]"
 					aria-hidden="true"
 				>{{ date.day }}</div>
