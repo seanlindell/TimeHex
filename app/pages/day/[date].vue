@@ -7,7 +7,7 @@
 					<UButton color="neutral" variant="outline" size="xl" icon="i-lucide-chevron-right" class="cursor-pointer" aria-label="Next day" @click="nextDay" />
 				</UFieldGroup>
 				<!-- On a phone the weekday takes a line of its own, above the date: one line has no room for "Wednesday, September 30, 2026". -->
-				<h1 class="display text-xl sm:text-3xl xl:text-4xl text-highlighted"><span class="block sm:inline text-sm sm:text-[1em] text-muted sm:text-highlighted mb-0.5">{{ formattedDate.split(" ")[0] }}{{ " " }}</span>{{ formattedDate.split(" ").slice(1).join(" ") }}</h1>
+				<h1 class="display text-xl sm:text-3xl xl:text-4xl text-highlighted"><span class="block sm:inline text-sm sm:text-[1em] text-muted sm:text-highlighted mb-0.5">{{ weekday }}<span class="sr-only sm:not-sr-only">,</span>{{ " " }}</span>{{ date }}</h1>
 			</div>
 			<div class="flex flex-wrap gap-2">
 				<UPopover>
@@ -37,7 +37,7 @@
 			<!-- By the room beside the sidebar, not the window's width: with the sidebar open, a 1024px window has none for two columns. -->
 			<div class="grid gap-6 @min-[56rem]:grid-cols-[minmax(0,1fr)_24rem] items-start">
 				<aside class="@min-[56rem]:col-start-2 @min-[56rem]:row-start-1 grid gap-6 @min-[42rem]:grid-cols-2 @min-[56rem]:grid-cols-1 items-start">
-					<section aria-labelledby="day-goals" class="panel p-5">
+					<section aria-labelledby="day-goals" class="panel p-4 sm:p-5">
 						<div class="flex items-center gap-5">
 							<HexScore :value="data.dayPercentage" :size="124" :stroke="9" />
 							<div>
@@ -55,12 +55,12 @@
 							<UButton :to="{ path: '/goaloverride', query: { date: isoDate } }" label="Create Goal Override" block color="neutral" variant="outline" icon="i-lucide-sliders-horizontal" />
 						</div>
 					</section>
-					<section v-if="buckets.length" aria-labelledby="day-buckets" class="panel p-5">
+					<section v-if="buckets.length" aria-labelledby="day-buckets" class="panel p-4 sm:p-5">
 						<h2 id="day-buckets" class="display text-xl text-highlighted mb-4">Buckets</h2>
 						<BucketShareList :buckets="buckets" />
 					</section>
 				</aside>
-				<section aria-label="Entries" class="panel p-3 sm:p-5 @min-[56rem]:col-start-1 @min-[56rem]:row-start-1 min-w-0">
+				<section aria-label="Entries" class="panel p-4 sm:p-5 @min-[56rem]:col-start-1 @min-[56rem]:row-start-1 min-w-0">
 					<ClientOnly>
 						<EntryList :date="isoDate">
 							<template #title><h2 class="display text-xl text-highlighted">Entries</h2></template>
@@ -133,7 +133,8 @@ watch(calendar, (newCalendar) => {
 	goToDay(DateTime.fromObject({ year: newCalendar.year, month: newCalendar.month, day: newCalendar.day }, { zone: "utc" }));
 });
 
-const formattedDate = currentDay.setLocale("en-US").toLocaleString(DateTime.DATE_HUGE);
+const weekday = currentDay.setLocale("en-US").toFormat("cccc");
+const date = currentDay.setLocale("en-US").toLocaleString(DateTime.DATE_FULL);
 
 useHead({
 	title: () => (parsedDay ? `Day Summary — ${currentDay.setLocale("en-US").toLocaleString(DateTime.DATE_MED)}` : "Day Summary"),

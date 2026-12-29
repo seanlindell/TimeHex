@@ -24,7 +24,7 @@
 						</UCollapsible>
 					</section>
 
-					<div class="grid gap-6 lg:grid-cols-2 2xl:grid-cols-1 items-start min-w-0">
+					<div class="grid gap-6 min-w-0">
 						<section class="panel p-4 sm:p-5 min-w-0">
 							<CollapsibleTitle v-model:open="summariesOpen">Bucket Summaries</CollapsibleTitle>
 							<UCollapsible :open="summariesOpen" :unmount-on-hide="false">

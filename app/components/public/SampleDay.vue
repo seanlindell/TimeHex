@@ -11,18 +11,21 @@
 				<p class="mt-1.5 text-sm text-muted">{{ met }} of {{ goals.length }} goals met</p>
 			</div>
 			<div class="col-span-2 lg:col-span-1 lg:row-start-2 space-y-4">
-				<fieldset v-for="slot in SLOTS" :key="slot.key" class="flex flex-wrap items-center gap-x-4 gap-y-2">
-					<legend class="sm:float-left w-full sm:w-20 mb-2 sm:mb-0 font-semibold text-highlighted tabular-nums">{{ slot.label }}</legend>
-					<label
-						v-for="option in slot.options"
-						:key="option.name"
-						class="flex items-center gap-2 h-11 px-3.5 rounded-xl border-3 font-semibold cursor-pointer transition-colors motion-reduce:transition-none has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
-						:class="picks[slot.key] === option.name ? 'text-highlighted' : 'border-default text-muted hover:text-highlighted hover:border-accented'"
-						:style="picks[slot.key] === option.name ? { borderColor: KINDS[option.kind].color, backgroundColor: `color-mix(in oklab, ${KINDS[option.kind].color} var(--th-tint), transparent)` } : undefined"
-					>
-						<input v-model="picks[slot.key]" type="radio" :name="`sample-${slot.key}`" :value="option.name" class="sr-only">
-						<span class="w-3 h-3 rounded-sm" :style="{ backgroundColor: KINDS[option.kind].color }" aria-hidden="true" />{{ option.name }}
-					</label>
+				<fieldset v-for="slot in SLOTS" :key="slot.key" class="sm:flex">
+					<legend class="sm:float-left w-full sm:w-18 mb-2 sm:mb-0 sm:h-11 sm:leading-11 font-semibold text-highlighted tabular-nums">{{ slot.label }}</legend>
+					<!-- A box of their own, so a choice that wraps stays under the others and not under the time. -->
+					<div class="flex flex-wrap flex-1 gap-2 min-w-0">
+						<label
+							v-for="option in slot.options"
+							:key="option.name"
+							class="flex items-center gap-2 h-11 px-3 rounded-xl border-3 font-semibold cursor-pointer transition-colors motion-reduce:transition-none has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
+							:class="picks[slot.key] === option.name ? 'text-highlighted' : 'border-default text-muted hover:text-highlighted hover:border-accented'"
+							:style="picks[slot.key] === option.name ? { borderColor: KINDS[option.kind].color, backgroundColor: `color-mix(in oklab, ${KINDS[option.kind].color} var(--th-tint), transparent)` } : undefined"
+						>
+							<input v-model="picks[slot.key]" type="radio" :name="`sample-${slot.key}`" :value="option.name" class="sr-only">
+							<span class="w-3 h-3 rounded-sm" :style="{ backgroundColor: KINDS[option.kind].color }" aria-hidden="true" />{{ option.name }}
+						</label>
+					</div>
 				</fieldset>
 			</div>
 			<ul class="col-span-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:row-span-2 space-y-3.5">

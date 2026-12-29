@@ -1,11 +1,13 @@
 <template>
-	<div class="flex justify-center py-4">
-		<HexScore :value="percentage" :size="200" :stroke="8" />
+	<div class="grow flex flex-col items-center justify-center gap-4 py-4">
+		<HexScore :value="percentage" :size="216" :stroke="8" />
+		<p v-if="goals?.length" class="text-muted"><span class="font-bold text-highlighted">{{ met }} of {{ goals.length }}</span> goals met</p>
 	</div>
 </template>
 
 <script setup lang="ts">
 import HexScore from "~/components/HexScore.vue";
+import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import type { DashboardWidgetConfig } from "~~/shared/widgets/config";
 
 // Accept (and ignore) the shared config prop so the grid can pass it uniformly.
@@ -19,4 +21,9 @@ const { data, error } = await useFetch<{ percentage: number }>("/api/composite/p
 watchFetchError(error, "Couldn't load goal progress");
 
 const percentage = computed(() => Math.floor(data.value?.percentage ?? 0));
+
+// The request the Goals widget makes, which Nuxt shares between the two.
+const { data: goals, error: goalsError } = await useFetch<dataGoalStatusType[]>("/api/composite/goals");
+watchFetchError(goalsError, "Couldn't load goals");
+const met = computed(() => (goals.value ?? []).filter((goal) => goal.status === "complete").length);
 </script>

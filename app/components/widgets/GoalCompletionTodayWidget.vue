@@ -1,10 +1,10 @@
 <template>
-	<div>
-		<!-- The chart fills this box, sized by breakpoint in CSS rather than from the window width in script, which the server cannot know (#246). -->
-		<div v-if="series.length > 1" class="h-[220px] md:h-[260px]">
-			<ChartsGoalCompletionChart :series="series" :x-axis-span="xAxisSpan" />
+	<div class="grow flex flex-col">
+		<!-- The chart fills this box, sized by breakpoint in CSS rather than from the window width in script, which the server cannot know (#246). It grows to the height of the widget beside it. -->
+		<div v-if="series.length > 1" class="relative grow min-h-[220px] md:min-h-[260px]">
+			<div class="absolute inset-0"><ChartsGoalCompletionChart :series="series" :x-axis-span="xAxisSpan" /></div>
 		</div>
-		<p v-else class="text-center text-muted py-10">
+		<p v-else class="my-auto text-center text-muted py-10">
 			No goal activity yet today.
 		</p>
 	</div>
