@@ -178,7 +178,8 @@ const bandEntries = computed(() => (data.value?.entries ?? [])
 		start: entry.owned_start_time,
 		end: entry.owned_end_time,
 		code: entry.time_bucket_code ?? "",
-		name: entry.description || entry.time_bucket_name || "",
+		name: entry.time_bucket_name ?? "",
+		note: entry.description ?? "",
 		color: entry.time_bucket_color ?? "#94a3b8",
 	}))
 	.sort((a, b) => a.start - b.start));

@@ -384,7 +384,6 @@ test("an older heatmap answer arriving after a write does not replace the new on
 	});
 
 	await nav.open("/monthreport");
-	await page.getByRole("button", { name: "Hourly Activity Heatmap" }).click();
 	await staleRead;
 
 	await page.keyboard.press("ControlOrMeta+k");
@@ -1168,7 +1167,6 @@ test("the heatmap keeps loading until its newest request settles", async ({
 	});
 	try {
 		await nav.open("/monthreport");
-		await page.getByRole("button", { name: "Hourly Activity Heatmap" }).click();
 		await holds[0]!.arrived;
 
 		await page.keyboard.press("ControlOrMeta+k");

@@ -24,6 +24,27 @@ test.describe("the day summary and the month report", () => {
 		await expect(page.getByText(`Morning ${suffix}`)).toBeVisible();
 	});
 
+	test("pointing at the day's strip says what an entry is", async ({ page, nav, api }) => {
+		const suffix = uniqueSuffix();
+		const bucket = await api.createBucket({ name: `Strip ${suffix}` });
+		// Two days ago: a day of its own, so the strip holds just this entry.
+		const day = accountNow().minus({ days: 2 }).toISODate();
+		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(2, 13, 0), endTime: accountTime(2, 14, 15), description: `Pointed ${suffix}` });
+		await nav.open(`/day/${day}`);
+
+		const tip = page.locator("[data-band-tip]");
+		await expect(page.getByRole("link", { name: new RegExp(`Pointed ${suffix}`) })).toBeVisible();
+		await expect(tip).toHaveCount(0);
+		await page.locator(`[data-band-entry="${bucket.Code}"]`).hover();
+		await expect(tip).toContainText(`Strip ${suffix}`);
+		await expect(tip).toContainText("1h 15m");
+		await expect(tip).toContainText(`Pointed ${suffix}`);
+		await expect(tip).toContainText("1:00 PM to 2:15 PM");
+		// Dismissible without moving the pointer (WCAG 1.4.13).
+		await page.keyboard.press("Escape");
+		await expect(tip).toHaveCount(0);
+	});
+
 	test("a late-evening entry lands on the account's day, not the UTC day", async ({ page, nav, api }) => {
 		// 23:00 in New York is 03:00 or 04:00 UTC the next day. If any part of
 		// the read path used the wrong zone, this entry would show up a day late.
@@ -129,7 +150,9 @@ test.describe("the day summary and the month report", () => {
 		// timezone, so the month heading is the first sign it is ready.
 		await expect(page.getByRole("heading", { level: 2, name: accountNow().toFormat("LLLL yyyy") })).toBeVisible();
 		await expect(page.getByText("Bucket Summaries")).toBeVisible();
-		await expect(page.getByText(bucket.Name)).toBeVisible();
+		// In the summaries and, open by default, in the heatmap's legend.
+		await expect(page.getByText(bucket.Name)).toHaveCount(2);
+		await expect(page.getByRole("button", { name: "Hourly Activity Heatmap" })).toHaveAttribute("aria-expanded", "true");
 		await expect(page.getByText("Hours Total").first()).toBeVisible();
 
 		await expect(page.getByText("Goal Completion Calendar")).toBeVisible();

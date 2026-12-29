@@ -399,7 +399,7 @@ test.describe("signed in", () => {
 		await nav.to("Month Report");
 		// Every calendar cell is named by its full date at any width, before its data arrives.
 		await expect(page.getByRole("link", { name: accountNow().toFormat("cccc, LLLL d, yyyy") })).toBeAttached();
-		await expect(page.getByText(`Bucket ${suffix}`)).toBeVisible();
+		await expect(page.getByText(`Bucket ${suffix}`).first()).toBeVisible();
 		const heatmap = page.getByRole("button", { name: "Hourly Activity Heatmap" });
 		await expect(heatmap).toHaveAttribute("aria-expanded", /true|false/);
 		const wasOpen = (await heatmap.getAttribute("aria-expanded")) === "true";

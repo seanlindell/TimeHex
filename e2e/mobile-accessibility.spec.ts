@@ -390,7 +390,8 @@ test.describe("long unbroken names at 390 px (USE-13)", () => {
 			expect(await horizontalOverflow(page), "overflow on /goals at 390 px").toBe(0);
 
 			await nav.open("/monthreport");
-			await expect(page.getByText(longBucketName)).toBeVisible();
+			// Once in the summaries, once in the heatmap's legend.
+			await expect(page.getByText(longBucketName)).toHaveCount(2);
 			expect(await horizontalOverflow(page), "overflow on /monthreport at 390 px").toBe(0);
 
 			await nav.open(`/day/${accountToday()}`);

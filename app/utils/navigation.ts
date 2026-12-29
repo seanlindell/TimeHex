@@ -16,8 +16,9 @@ export function mainNavigation(today: string): { track: NavItem[]; organize: Nav
 			{ label: "Entry Query", icon: "i-lucide-search", to: "/entryquery", match: /^\/entryquery/ },
 		],
 		organize: [
-			{ label: "Goals", icon: "i-lucide-target", to: "/goals", match: /^\/goal/ },
+			// Buckets first: everything else needs one.
 			{ label: "Buckets", icon: "i-lucide-archive", to: "/buckets", match: /^\/bucket/ },
+			{ label: "Goals", icon: "i-lucide-target", to: "/goals", match: /^\/goal/ },
 			{ label: "Tags", icon: "i-lucide-tag", to: "/tags", match: /^\/tag/ },
 		],
 	};

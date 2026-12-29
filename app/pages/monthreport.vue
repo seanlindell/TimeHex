@@ -71,9 +71,7 @@ const heatmapEnd = computed(() => heatmapRange.value.endDate);
 // Open by default, matching the dashboard's collapsible.
 const summariesOpen = ref(true);
 const calendarOpen = ref(true);
-
-// Closed by default — the heatmap only fetches its data once expanded.
-const heatmapOpen = ref(false);
+const heatmapOpen = ref(true);
 
 const monthNames = [
   'January', 'February', 'March', 'April', 'May', 'June',

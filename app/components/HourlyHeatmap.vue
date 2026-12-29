@@ -64,13 +64,13 @@
         <div
           v-for="bucket in data!.Buckets"
           :key="`legend-${bucket.Id}`"
-          class="flex items-center gap-1.5"
+          class="flex min-w-0 items-center gap-1.5"
         >
           <span
             class="h-2.5 w-2.5 shrink-0 rounded-full"
             :style="{ backgroundColor: bucket.Color }"
           />
-          <span class="whitespace-nowrap text-muted">{{ bucket.Name }}</span>
+          <span class="min-w-0 wrap-anywhere text-muted">{{ bucket.Name }}</span>
         </div>
       </div>
     </template>
@@ -80,7 +80,7 @@
       v-if="tooltip"
       ref="tooltipEl"
       :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }"
-      class="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-md border border-default bg-default px-3 py-2 shadow-lg"
+      class="pointer-events-none fixed z-50 max-w-[min(20rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-full rounded-md border border-default bg-default px-3 py-2 shadow-lg"
       :class="tooltipReady ? 'visible' : 'invisible'"
     >
       <div class="flex items-center gap-2">
@@ -88,7 +88,7 @@
           class="h-3 w-3 shrink-0 rounded-full"
           :style="{ backgroundColor: tooltip.color }"
         />
-        <span class="whitespace-nowrap font-medium text-default">{{ tooltip.name }}</span>
+        <span class="min-w-0 truncate font-medium text-default">{{ tooltip.name }}</span>
       </div>
       <div class="whitespace-nowrap pt-0.5 text-sm text-muted">
         {{ tooltip.time }}

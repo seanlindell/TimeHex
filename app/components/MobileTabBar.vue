@@ -40,14 +40,17 @@ import { mainNavigation, settingsNavigation, type NavItem } from "~/utils/naviga
 
 const tabClass = "flex flex-col items-center justify-center gap-0.5 h-13 rounded-xl text-[0.7rem] font-bold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";
 
+// The one page under Organize with a tab of its own.
+const GOALS = "/goals";
+
 const { todayDateString } = useAccountTimezone();
 const pages = computed(() => mainNavigation(todayDateString.value));
 const tabs = computed(() => {
 	const [dashboard, day, month] = pages.value.track as [NavItem, NavItem, NavItem];
-	const goals = pages.value.organize[0]!;
+	const goals = pages.value.organize.find((item) => item.to === GOALS)!;
 	return [{ ...dashboard, short: "Dashboard" }, { ...day, short: "Day" }, { ...month, short: "Month" }, { ...goals, short: "Goals" }];
 });
-const menu = computed<NavItem[]>(() => [...pages.value.organize.slice(1), pages.value.track[3]!, settingsNavigation]);
+const menu = computed<NavItem[]>(() => [...pages.value.organize.filter((item) => item.to !== GOALS), pages.value.track[3]!, settingsNavigation]);
 
 const route = useRoute();
 const isCurrent = (item: NavItem) => item.match.test(route.path);
