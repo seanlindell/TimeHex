@@ -95,6 +95,29 @@ test.describe("the clock setting", () => {
 		await expect(startField(page).period).toHaveText("AM");
 	});
 
+	test("a change made in another tab changes how an open time field reads what is typed", async ({ page, nav, api }) => {
+		await api.setClockFormat("12_hour");
+		const bucket = await api.createBucket();
+		const id = await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(1, 9, 5), endTime: accountTime(1, 18, 30) });
+
+		await nav.open(`/entry/${id}`);
+		await expect(startField(page).period).toHaveText("AM");
+
+		await api.setClockFormat("24_hour");
+		await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+		await expect(startField(page).period).toHaveCount(0);
+		await startField(page).hour.click();
+		await page.keyboard.type("15");
+		await expect(startField(page).hour).toHaveText("15");
+
+		await api.setClockFormat("12_hour");
+		await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+		await expect(startField(page).period).toHaveText("PM");
+		await startField(page).hour.click();
+		await page.keyboard.type("4");
+		await expect(startField(page).period).toHaveText("PM");
+	});
+
 	// The axis is painted on a canvas, so its text can't be read, only that it was painted again.
 	test("a change made in another tab repaints the goal completion chart's axis", async ({ page, nav, api }) => {
 		const bucket = await api.createBucket();
