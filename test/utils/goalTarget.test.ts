@@ -4,6 +4,7 @@ import { goalTarget } from "../../app/utils/goalTarget";
 describe("goalTarget", () => {
 	it.each([
 		[21600, null, "at least 6h"],
+		[27000, null, "at least 7h\u00a030m"],
 		[null, 7200, "at most 2h"],
 		[21600, 32400, "6h to 9h"],
 		[3600, 3600, "exactly 1h"],
