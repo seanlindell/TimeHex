@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The running flow's ongoing notification (API 33+ asks the first time a flow starts). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Lets that notification ask to be shown as a Live Update chip (API 36+). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Puts that notification back after a reboot (SurfaceRestoreReceiver). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:name=".TimeHexApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.TimeHex">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- timehex://track (the notification), and timehex://track?pick=bucket (the Start shortcut, via ShortcutActionActivity). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="timehex" android:host="track" />
+            </intent-filter>
+            <!-- The emailed verification link. Opens here once timehex.net serves assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="timehex.net" android:path="/verifyemail" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- Not exported: the launcher starts shortcuts as this app, and no other app may stop or start a flow. -->
+        <activity
+            android:name=".shortcut.ShortcutActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.TimeHex.Invisible" />
+
+        <receiver
+            android:name=".notify.FlowActionReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".work.SurfaceRestoreReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Exported on purpose: automation apps ask for a re-read after starting a flow
+             through the API. It only schedules a read (see AutomationRefreshReceiver). -->
+        <receiver
+            android:name=".work.AutomationRefreshReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="net.timehex.app.action.REFRESH" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".widget.CurrentFlowWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_current_flow_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/current_flow_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.GoalCompletionWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_goal_completion_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/goal_completion_widget_info" />
+        </receiver>
+    </application>
+</manifest>

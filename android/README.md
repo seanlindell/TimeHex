@@ -1,0 +1,175 @@
+# TimeHex Android
+
+Native Kotlin and Jetpack Compose client for TimeHex. It follows the iOS app
+(`../ios`) screen for screen: the same four tabs, the same forms and copy, and
+the same rules about servers, tokens and the account's timezone. Where iOS uses
+a system feature Android doesn't have, the app uses the nearest Android one
+(see _Parity with iOS_ below).
+
+## Requirements
+
+- JDK 17 (the Android Gradle plugin runs on it)
+- The Android SDK with `platforms;android-37.2` and `build-tools;36.0.0`
+- Android 8.0 (API 26) or later on the device; `targetSdk` is 36
+- No Android Studio needed: everything below runs from a terminal
+
+Dependencies are AndroidX and kotlinx only (Compose, Material 3, Glance,
+WorkManager, kotlinx.serialization, coroutines). HTTP is `HttpURLConnection`,
+on purpose: one fewer thing to keep current. Versions live in
+`gradle/libs.versions.toml`.
+
+### Setting up a Mac without Android Studio
+
+```bash
+brew install openjdk@17
+brew install --cask android-commandlinetools
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17
+export ANDROID_HOME=~/Library/Android/sdk
+sdkmanager --sdk_root=$ANDROID_HOME --install "cmdline-tools;latest" \
+  platform-tools emulator "platforms;android-37.2" "build-tools;36.0.0" \
+  "system-images;android-36;google_apis;arm64-v8a"
+yes | sdkmanager --sdk_root=$ANDROID_HOME --licenses
+echo "sdk.dir=$ANDROID_HOME" > android/local.properties   # gitignored
+```
+
+## Building and testing
+
+```bash
+cd android
+./gradlew assembleDebug                      # app/build/outputs/apk/debug/app-debug.apk
+./gradlew lintDebug testDebugUnitTest        # what CI runs, with assembleDebug
+```
+
+Lint fails on any warning, like `pnpm lint`. The unit tests (`app/src/test`)
+are plain JVM tests: the API client, the session store, the snapshot store,
+day boundaries, goal drafts, address and code validation, and the bundled
+timezone table. They run against fakes of the HTTP transport and the
+preferences, so they need neither a device nor a server.
+
+## Running it
+
+```bash
+avdmanager create avd -n TimeHex_API36 -d pixel_8 \
+  -k "system-images;android-36;google_apis;arm64-v8a"
+emulator -avd TimeHex_API36 &
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Debug builds fall back to `http://10.0.2.2:3000` when no server has been
+chosen: that is the emulator's name for the host's loopback, so `pnpm dev` in
+the repo root is all it needs. A physical device can't reach the Mac's
+loopback; enter the Mac's LAN address in the server picker instead. Release
+builds default to `https://timehex.net`.
+
+## Choosing a server
+
+The same rules as the iOS app, because TimeHex is self-hostable:
+
+- The picker is on the sign-in screen ("Server: …") and in Settings, and both
+  show the current address.
+- Nothing is stored until someone picks a server, so the default can move.
+- An address is normalized, then probed (`GET /api/auth/signup` has to answer as
+  TimeHex) before it is saved. A host that can't be reached and a host that
+  answers as something else get different messages.
+- Plain `http://` is only accepted for loopback, `.local`, unqualified names and
+  the private address ranges (`ServerAddress.isLocalNetworkHost`). The platform
+  allows cleartext (`res/xml/network_security_config.xml`) because its config
+  can't express address ranges, so the app enforces the rule itself.
+- Switching servers signs you out, after a confirmation.
+
+## The running-flow notification
+
+It is ongoing, but Android 14 and later let it be swiped away. A swiped
+notification stays away while that flow runs: the background poll, the widgets
+and a refresh never bring it back on their own. Opening the app brings it back,
+and the next flow shows it again (`FlowNotificationState`).
+
+## Automation
+
+There is no push channel yet (#205), so a flow started or stopped somewhere
+else reaches the phone at the next poll: usually within 15 or 30 minutes, later
+while the phone dozes or is offline, since Android decides when the poll runs. An
+automation app can ask for a read straight away, for instance right after it
+starts a flow through the API, by sending a broadcast:
+
+| Field   | Value                              |
+| ------- | ---------------------------------- |
+| Action  | `net.timehex.app.action.REFRESH`   |
+| Package | `net.timehex.app`                  |
+| Target  | Broadcast receiver                 |
+
+In Tasker that is a *Send Intent* action with those three fields. From a
+computer: `adb shell am broadcast -a net.timehex.app.action.REFRESH -p net.timehex.app`.
+Android delivers it only when the package is set.
+
+It schedules the same read the background poll makes, as soon as there is a
+network, and updates the notification and the widgets. Any app on the phone can
+send it, so that is all it does (`AutomationRefreshReceiver`): it changes no
+timer, tells the sender nothing and does nothing while signed out. It is also
+paced: one request every 10 seconds reads at once, and the requests in between
+are answered by one read at the end of those 10 seconds. Like the poll, it
+leaves a swiped notification away unless the flow changed.
+
+On Android 13 and later the notification needs TimeHex's notification
+permission. The app asks once, the first time it starts a flow or shows one
+running.
+
+## Layout
+
+One module, `app`, in package `net.timehex.app`:
+
+```
+api/         ApiClient, the HTTP transport, typed errors, the endpoints, and
+             the server picker's address parsing, probe and stored selection
+auth/        SessionStore (sign-in, signup, verification, sign-out) and the
+             Keystore-encrypted device token
+model/       kotlinx.serialization mirrors of the API's view and service models
+time/        DayBoundary and the account timezone store
+tracking/    TrackingStore (the Track tab's state) and entry drafts
+manage/      Bucket, tag and goal stores, and GoalDraft
+reporting/   The Goals, History and day-detail stores
+sync/        The snapshot the widgets and notification draw from, FlowActions
+             (start/stop/refresh from outside the app), bucket recents
+notify/      The running-flow notification and its actions
+widget/      The two Glance home screen widgets
+work/        The WorkManager poll that keeps the notification and widgets current,
+             and the receivers that ask for a read now (reboot, automation)
+shortcut/    Launcher shortcuts: the static Stop/Start ones and one per recent bucket
+ui/          Compose screens: auth, track, reporting, manage, settings, and the
+             shared components, theme and per-tab navigation
+```
+
+`AppGraph` holds the process-wide objects. Widgets, notification actions and the
+background poll run in the app's own process on Android, so they share it with
+the screens instead of rebuilding their own.
+
+`app/src/main/assets/timezone_aliases.json` is a copy of
+`shared/utils/timezoneAliases.json`. CI and `pnpm test` both fail when the two
+differ, so edit the shared file and copy it over.
+
+## Parity with iOS
+
+| iOS                                       | Android                                                                                                                                                                       |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live Activity and Dynamic Island          | An ongoing notification with a chronometer and Stop and Refresh actions, promoted to a status-bar chip on Android 16 and later. It comes back after a reboot or an app update |
+| BGTaskScheduler refresh                   | WorkManager: every 15 minutes while a flow runs, every 30 when idle                                                                                                           |
+| WidgetKit (current flow, goal completion) | Glance widgets with the same content and quick-start buttons, and sample-data previews in the widget picker on Android 15 and later                                           |
+| Siri and Shortcuts phrases                | Launcher shortcuts (long-press the icon): Stop tracking, Start tracking, and "Start \<bucket\>" for the three most recent buckets. They run without opening the app           |
+| Universal Links for `/verifyemail`        | An auto-verified App Link for `https://timehex.net/verifyemail`                                                                                                               |
+| Keychain device token                     | An AES-GCM key in the Android Keystore encrypting the token in app preferences                                                                                                |
+
+### Not on Android yet
+
+- **Sign in with Apple** has no Android SDK, and the app has no Google sign-in
+  (iOS doesn't either). An account that only ever signed in with Apple or Google
+  has no password to type here.
+- **App Link verification** needs `https://timehex.net/.well-known/assetlinks.json`
+  listing the release signing certificate. Until it exists, a verification link
+  opens in the browser, and pasting it into the verification screen works as on
+  iOS.
+- **Release signing** isn't set up. `keystore.properties` and `*.jks` are
+  gitignored for when it is.
+- **Live updates are polled, not pushed**, as on iOS: there is no push service
+  on the server.
+- `targetSdk` stays at 36 until the app has been checked against 37's behaviour
+  changes.

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_stop"
+        android:shortcutDisabledMessage="@string/shortcut_disabled"
+        android:shortcutId="stop"
+        android:shortcutLongLabel="@string/shortcut_stop_long"
+        android:shortcutShortLabel="@string/shortcut_stop_short">
+        <intent
+            android:action="net.timehex.app.action.STOP_FLOW"
+            android:targetClass="net.timehex.app.shortcut.ShortcutActionActivity"
+            android:targetPackage="net.timehex.app" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_start"
+        android:shortcutDisabledMessage="@string/shortcut_disabled"
+        android:shortcutId="start"
+        android:shortcutLongLabel="@string/shortcut_start_long"
+        android:shortcutShortLabel="@string/shortcut_start_short">
+        <!-- Through the trampoline: a static shortcut always clears its target's task. -->
+        <intent
+            android:action="net.timehex.app.action.PICK_BUCKET"
+            android:targetClass="net.timehex.app.shortcut.ShortcutActionActivity"
+            android:targetPackage="net.timehex.app" />
+    </shortcut>
+</shortcuts>

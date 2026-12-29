@@ -10,8 +10,8 @@
  * @typedef {{ name: string, install?: boolean, appliesTo: (file: string) => boolean, steps: Step[] }} Job
  */
 
-/** ci.yml's `paths-ignore`: everything except the iOS app. */
-const web = (/** @type {string} */ file) => !file.startsWith("ios/");
+/** ci.yml's `paths-ignore`: everything except the iOS and Android apps. */
+const web = (/** @type {string} */ file) => !file.startsWith("ios/") && !file.startsWith("android/");
 
 /** ios-ci.yml's `paths`: the iOS app, and the browser extension its Safari targets carry. */
 const ios = (/** @type {string} */ file) =>
@@ -20,6 +20,12 @@ const ios = (/** @type {string} */ file) =>
 	|| file.startsWith("extension/")
 	|| file.startsWith("shared/triggers/")
 	|| file === ".github/workflows/ios-ci.yml";
+
+/** android-ci.yml's `paths`: the Android app, and the timezone table it carries a copy of. */
+const android = (/** @type {string} */ file) =>
+	file.startsWith("android/")
+	|| file === "shared/utils/timezoneAliases.json"
+	|| file === ".github/workflows/android-ci.yml";
 
 /** @type {Job[]} `name` is "<workflow name> / <job name>". `install` jobs need the root dependencies. */
 export const JOBS = [
@@ -92,6 +98,16 @@ export const JOBS = [
 				run: "xcodebuild -project TimeHex.xcodeproj -scheme TimeHexMac -destination 'platform=macOS' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build | xcbeautify",
 				cwd: "ios",
 			},
+		],
+	},
+	{
+		// Needs JDK 17 in JAVA_HOME and the Android SDK in ANDROID_HOME, with the platform
+		// and build tools android-ci.yml installs (android/README.md).
+		name: "Android CI / Lint, build & test",
+		appliesTo: android,
+		steps: [
+			{ name: "Check the bundled timezone alias table", run: "cmp ../shared/utils/timezoneAliases.json app/src/main/assets/timezone_aliases.json", cwd: "android" },
+			{ name: "Lint, unit tests & debug build", run: "./gradlew --no-daemon --console=plain lintDebug testDebugUnitTest assembleDebug", cwd: "android" },
 		],
 	},
 ];
