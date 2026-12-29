@@ -60,13 +60,13 @@
 				<div class="pt-5 border-t border-default space-y-5">
 					<div class="flex flex-wrap items-start gap-x-8 gap-y-4">
 						<UFormField label="Buckets" name="buckets" size="lg" class="w-full md:flex-1 md:max-w-lg min-w-0">
-							<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" size="xl" class="w-full" />
+							<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" size="xl" placeholder="Any bucket" class="w-full" />
 						</UFormField>
 						<UCheckbox v-model="includeDeletedBuckets" size="lg" label="Include Deleted Buckets" class="md:mt-9" />
 					</div>
 					<div v-if="activeTags.length > 0" class="flex flex-wrap items-start gap-x-8 gap-y-5">
 						<UFormField label="Tags" name="tags" size="lg" class="w-full sm:w-72 min-w-0">
-							<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-full" />
+							<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Any tag" class="w-full" />
 						</UFormField>
 						<UFormField label="Matching Rules" name="matchRule" size="lg" class="w-full sm:w-72 min-w-0">
 							<USelect v-model="formState.matchRule" :items="matchRuleOptions" size="xl" class="w-full" />
