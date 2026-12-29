@@ -34,8 +34,8 @@ test("the Goals widget, the day summary and today's calendar cell count the runn
 		await expect(page.getByRole("heading", { level: 2, name: accountNow().toFormat("LLLL yyyy") })).toBeVisible();
 		const todayCell = page.getByRole("link").filter({ hasText: accountNow().toFormat("cccc, LLLL d, yyyy") });
 		// A phone's cell has a mark per goal instead of the times.
-		await expect(todayCell).toContainText(isMobile ? `${met.Code} met` : new RegExp(`${met.Code} .*1h [1-9]m met`));
-		await expect(todayCell).toContainText(isMobile ? `${open.Code} in progress` : new RegExp(`${open.Code} .*0m in progress`));
+		await expect(todayCell).toContainText(isMobile ? `${met.Code} met` : new RegExp(`${met.Code}\\s.*1h [1-9]m\\s+met`));
+		await expect(todayCell).toContainText(isMobile ? `${open.Code} in progress` : new RegExp(`${open.Code}\\s.*0m\\s+in progress`));
 	}
 	finally {
 		await api.discardFlow(timed.Id);
