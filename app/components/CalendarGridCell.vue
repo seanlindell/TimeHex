@@ -14,7 +14,7 @@
 
 		<div v-else class="mt-auto space-y-0.5">
 			<div v-for="goal in dayRecord.goalStatuses" :key="goal.goalId ?? undefined" class="flex items-center gap-1 text-xs tabular-nums leading-snug">
-				<span class="font-bold truncate" :style="{ color: goal.color ?? undefined }">{{ goal.code }}</span>
+				<span class="ink font-extrabold truncate" :style="{ '--ink': goal.color ?? 'currentColor' }">{{ goal.code }}</span>
 				<UTooltip v-if="goal.overrideId != null || goal.goalAddedUpdated" :text="getAsteriskTooltip(goal)">
 					<span class="font-bold">*</span>
 				</UTooltip>

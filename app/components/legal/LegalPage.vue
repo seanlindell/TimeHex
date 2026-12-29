@@ -32,7 +32,6 @@ useHead({ title: () => props.title });
 	font-size: var(--text-2xl);
 	line-height: var(--text-2xl--line-height);
 	font-weight: 750;
-	font-stretch: 112%;
 	color: var(--ui-text-highlighted);
 	padding-top: 1rem;
 }

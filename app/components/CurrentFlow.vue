@@ -15,7 +15,7 @@
 		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 pl-3 rounded-2xl border-3 min-w-0 flex-1 md:flex-initial md:min-w-80">
 			<div class="flex flex-wrap justify-between gap-x-2 gap-y-1 md:gap-x-3 items-center">
 				<div class="flex flex-1 gap-2 md:gap-3 items-center">
-					<div class="code text-xl md:text-2xl shrink-0 truncate max-w-[5em]" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
+					<div class="code ink text-xl md:text-2xl shrink-0 truncate max-w-[5em]" :style="{ '--ink': data.TimeBucketColor ?? 'currentColor' }">{{ data.Code }}</div>
 
 					<div class="flex flex-col">
 						<div class="text-sm font-semibold leading-tight line-clamp-1 wrap-anywhere md:max-w-64">{{ title }}</div>
@@ -30,14 +30,11 @@
 						>
 							<!-- The space between chips takes no room in the flex row, but keeps the codes apart in the button's text, which its name has to contain. -->
 							<template v-for="tag in shownTags" :key="tag.Id">
-								<span
-									class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
-									:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-								><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" /><span class="truncate max-w-[5em]">{{ tag.Code }}</span></span>{{ " " }}
+								<TagChip :color="tag.Color" class="max-md:text-[10px] py-0.5"><span class="truncate max-w-[5em]">{{ tag.Code }}</span></TagChip>{{ " " }}
 							</template>
 							<span
 								v-if="hiddenTagCount > 0"
-								class="text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full text-default bg-elevated"
+								class="text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-md text-default bg-elevated"
 							>+{{ hiddenTagCount }}</span>
 						</button>
 					</div>

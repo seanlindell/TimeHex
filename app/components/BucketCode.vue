@@ -1,9 +1,9 @@
 <template>
 	<!-- The outlined block that stands for a bucket, goal or tag everywhere: its code, in its colour, on a tint of it. -->
 	<span
-		class="code inline-flex items-center justify-center shrink-0 border-solid whitespace-nowrap overflow-hidden"
+		class="code ink inline-flex items-center justify-center shrink-0 border-solid whitespace-nowrap overflow-hidden"
 		:class="sizes[size]"
-		:style="{ color: color, borderColor: color, backgroundColor: `color-mix(in oklab, ${color} var(--th-tint), transparent)` }"
+		:style="{ '--ink': color, borderColor: color, backgroundColor: `color-mix(in oklab, ${color} var(--th-tint), transparent)` }"
 	><span class="truncate max-w-[5em]">{{ code }}</span></span>
 </template>
 

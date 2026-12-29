@@ -1,11 +1,22 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
-/* One family, self-hosted. The width axis is the point: codes, titles and
-   numbers are set wide and heavy, running text at its normal width. */
-@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/manrope";
+
+/* The desktop sidebar's wide form: chosen with its button, or, until then, on
+   a window with room for it. */
+@custom-variant nav-wide {
+	&:is([data-nav="wide"], [data-nav="wide"] *) {
+		@slot;
+	}
+	&:is([data-nav="auto"], [data-nav="auto"] *) {
+		@media (width >= 64rem) {
+			@slot;
+		}
+	}
+}
 
 @theme {
-	--font-sans: "Archivo Variable", "Public Sans", ui-sans-serif, system-ui, sans-serif;
+	--font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Neutrals with a little of the brand's green in them, in place of the blue
@@ -59,18 +70,27 @@
 	--th-tint: 16%;
 }
 
+@layer base {
+	body {
+		font-weight: 500;
+	}
+
+	/* Keep keyboard focus clear of the pinned header and the phone's tab bar. */
+	html:has([data-app-shell]) {
+		scroll-padding-block: 6rem 6rem;
+	}
+}
+
 @utility display {
-	font-stretch: 118%;
-	font-weight: 780;
-	letter-spacing: -0.015em;
-	line-height: 1.05;
+	font-weight: 800;
+	letter-spacing: -0.04em;
+	line-height: 1.1;
 }
 
 /* A bucket, tag or goal code: the app's loudest mark. */
 @utility code {
-	font-stretch: 112%;
-	font-weight: 850;
-	letter-spacing: -0.02em;
+	font-weight: 800;
+	letter-spacing: -0.035em;
 	line-height: 1;
 }
 
@@ -78,4 +98,23 @@
 	background-color: var(--ui-bg);
 	border: 1px solid var(--ui-border);
 	border-radius: var(--radius-2xl);
+}
+
+/*
+ * Text in a colour the user picked, given as `--ink`. The hue stays theirs;
+ * the lightness is held where it can be read on this mode's surfaces, so a
+ * white or a black bucket still has a legible code. Borders, bars and dots
+ * keep the exact colour. A browser without relative colours (before 2024)
+ * gets plain text colour.
+ */
+@utility ink {
+	color: var(--ui-text-highlighted);
+
+	@supports (color: oklch(from white l c h)) {
+		color: oklch(from var(--ink) min(l, 0.49) c h);
+
+		.dark & {
+			color: oklch(from var(--ink) max(l, 0.79) c h);
+		}
+	}
 }

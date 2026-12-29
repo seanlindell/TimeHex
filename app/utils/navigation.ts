@@ -22,3 +22,5 @@ export function mainNavigation(today: string): { track: NavItem[]; organize: Nav
 		],
 	};
 }
+
+export const settingsNavigation: NavItem = { label: "Settings", icon: "i-lucide-settings", to: "/settings", match: /^\/settings/ };

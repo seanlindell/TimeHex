@@ -1,6 +1,6 @@
 <template>
 	<div class="flex flex-col" :class="summary ? 'items-start gap-2' : compact ? 'items-center gap-1' : 'items-start gap-1.5'">
-		<span v-if="effective === 'colored_text'" :class="numberClass" :style="{ color: colour }">{{ label }}</span>
+		<span v-if="effective === 'colored_text'" :class="[numberClass, 'ink']" :style="{ '--ink': colour }">{{ label }}</span>
 
 		<span v-else-if="effective === 'dot'" :class="[numberClass, 'flex items-center', compact ? 'gap-0.5' : 'gap-1.5']">
 			<span class="rounded-full shrink-0" :style="{ width: dotSize, height: dotSize, backgroundColor: colour }" aria-hidden="true" />{{ label }}

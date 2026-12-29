@@ -3,7 +3,7 @@
 	<div aria-hidden="true">
 		<p class="text-sm font-medium mb-2">Preview</p>
 		<div class="flex flex-col justify-between gap-6 min-h-36 p-4 rounded-2xl border-4 border-solid" :style="{ borderColor: shown, backgroundColor: `color-mix(in oklab, ${shown} var(--th-tint), var(--ui-bg))` }">
-			<div class="code text-4xl wrap-anywhere" :style="{ color: shown }">{{ code?.trim() || "CODE" }}</div>
+			<div class="code ink text-4xl wrap-anywhere" :style="{ '--ink': shown }">{{ code?.trim() || "CODE" }}</div>
 			<div class="font-semibold text-highlighted text-lg leading-tight wrap-anywhere">{{ name?.trim() || "Name" }}</div>
 		</div>
 	</div>

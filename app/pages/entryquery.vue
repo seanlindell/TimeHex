@@ -137,12 +137,7 @@
 								<div v-if="displayOptions.description && entry.Description" class="font-semibold text-highlighted leading-snug wrap-anywhere">{{ entry.Description }}</div>{{ " " }}
 								<div v-if="entryTimesLine(entry)" class="text-sm text-muted tabular-nums">{{ entryTimesLine(entry) }}</div>
 								<div v-if="displayOptions.tags && entry.Tags.length" class="flex flex-wrap gap-1">
-									<span
-										v-for="tag in entry.Tags"
-										:key="tag.Id"
-										class="flex items-center gap-1 text-xs font-semibold leading-none px-1.5 py-1 rounded-md"
-										:style="{ color: tag.Color, backgroundColor: `color-mix(in oklab, ${tag.Color} 13%, transparent)` }"
-									><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" />{{ tag.Code }}</span>
+									<TagChip v-for="tag in entry.Tags" :key="tag.Id" :color="tag.Color">{{ tag.Code }}</TagChip>
 								</div>
 							</NuxtLink>
 						</div>

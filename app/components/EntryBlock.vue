@@ -9,12 +9,7 @@
 			<div class="min-w-0">
 				<div class="font-semibold text-highlighted wrap-anywhere leading-snug">{{ entryBlock.description }}</div>{{ " " }}
 				<div v-if="entryBlock.tags.length" class="flex flex-wrap items-center gap-1 mt-1">
-					<span
-						v-for="tag in entryBlock.tags"
-						:key="tag.id"
-						class="flex items-center gap-1 text-xs font-semibold leading-none px-1.5 py-1 rounded-md"
-						:style="{ color: tag.color, backgroundColor: `color-mix(in oklab, ${tag.color} 13%, transparent)` }"
-					><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" />{{ tag.code }}</span>
+					<TagChip v-for="tag in entryBlock.tags" :key="tag.id" :color="tag.color">{{ tag.code }}</TagChip>
 				</div>
 			</div>
 			<div class="col-start-2 sm:col-start-3 flex sm:flex-col items-baseline sm:items-end gap-x-3 tabular-nums">

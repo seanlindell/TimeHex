@@ -28,12 +28,7 @@
 					<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl">
 						<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" class="w-full" />
 						<div v-if="formState.tags.length" class="flex gap-2 mt-3 flex-wrap">
-							<span
-								v-for="tag in formState.tags"
-								:key="tag"
-								class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-base font-semibold leading-none"
-								:style="{ color: getTagValue(tag)?.Color, backgroundColor: `color-mix(in oklab, ${getTagValue(tag)?.Color ?? 'gray'} 13%, transparent)` }"
-							><Icon name="i-lucide-tag" aria-hidden="true" />{{ getTagValue(tag)?.Name ?? "" }}</span>
+							<TagChip v-for="tag in formState.tags" :key="tag" :color="getTagValue(tag)?.Color ?? 'gray'" class="text-base px-2.5 py-1.5">{{ getTagValue(tag)?.Name ?? "" }}</TagChip>
 						</div>
 					</UFormField>
 

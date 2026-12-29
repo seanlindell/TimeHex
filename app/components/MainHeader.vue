@@ -9,18 +9,18 @@
 		The dashboard widget shows all. Quick entry is an icon below the lg
 		breakpoint for the same reason.
 	-->
-	<header class="sticky top-0 z-10 w-full bg-(--th-shell)/92 backdrop-blur-md border-b border-default">
-		<div class="mx-auto w-full max-w-7xl min-h-16 px-3 sm:px-5 lg:px-8 py-2 flex items-center justify-between gap-2">
+	<header class="app-header sticky top-0 z-10 w-full bg-default border-b border-default">
+		<div class="mx-auto w-full max-w-7xl min-h-15 sm:min-h-18 px-3 sm:px-5 lg:px-8 py-2 flex items-center justify-between gap-2">
 			<div class="flex min-w-0 flex-1">
 				<CurrentFlow v-if="loggedIn" :max-tags="3" />
-				<NuxtLink v-else to="/" class="display text-2xl text-highlighted"><span class="text-primary">Time</span>Hex</NuxtLink>
+				<NuxtLink v-else to="/" class="flex text-2xl rounded-lg md:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><TimeHexLogo /></NuxtLink>
 			</div>
 
 			<div v-if="loggedIn" class="flex items-center gap-1.5 shrink-0">
 				<UButton icon="i-lucide-command" color="neutral" variant="outline" size="lg" aria-label="Quick entry" class="cursor-pointer" @click="openQuick"><span class="hidden lg:inline">Quick entry</span></UButton>
 				<ColorModeButton class="hidden md:inline-flex" />
 				<UPopover v-model:open="isOpen" :content="{ align: 'end' }">
-					<button type="button" aria-label="Account menu" class="grid place-items-center w-10 h-10 rounded-full bg-primary text-inverted display text-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+					<button type="button" aria-label="Account menu" class="grid place-items-center w-10 h-10 rounded-full bg-primary/10 text-primary font-extrabold text-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
 						<span aria-hidden="true">{{ initial }}</span>
 					</button>
 
@@ -61,3 +61,12 @@ const logout = async () => {
 	await navigateTo("/login");
 };
 </script>
+
+<style scoped>
+/* On a very short screen the page needs the room more than the timer needs to stay in view. */
+@media (height <= 25rem) {
+	.app-header {
+		position: static;
+	}
+}
+</style>
