@@ -156,7 +156,7 @@ test.describe("account settings", () => {
 		const name = `Key ${uniqueSuffix()}`;
 
 		await nav.open("/settings");
-		await expect(page.getByText("API Access")).toBeVisible();
+		await expect(page.getByRole("heading", { name: "API Access" })).toBeVisible();
 
 		const create = page.getByRole("button", { name: "Create", exact: true });
 		await expect(create).toBeDisabled();
