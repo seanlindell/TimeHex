@@ -3,43 +3,39 @@
 	<section aria-labelledby="sample-day" class="space-y-6">
 		<DayBand :entries="entries" :day-start="0" :day-end="24 * HOUR" :clock="clock" :hour-of="(seconds) => Math.floor(seconds / HOUR) % 24" tall />
 
-		<div class="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-			<div>
-				<h2 id="sample-day" class="display text-2xl md:text-3xl text-highlighted text-balance">This Tuesday could go differently. Try it.</h2>
-				<div class="mt-5 space-y-4">
-					<fieldset v-for="slot in SLOTS" :key="slot.key" class="flex flex-wrap items-center gap-x-4 gap-y-2">
-						<legend class="sm:float-left w-full sm:w-20 mb-2 sm:mb-0 font-semibold text-highlighted tabular-nums">{{ slot.label }}</legend>
-						<label
-							v-for="option in slot.options"
-							:key="option.name"
-							class="flex items-center gap-2 h-11 px-3.5 rounded-xl border-3 font-semibold cursor-pointer transition-colors motion-reduce:transition-none has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
-							:class="picks[slot.key] === option.name ? 'text-highlighted' : 'border-default text-muted hover:text-highlighted hover:border-accented'"
-							:style="picks[slot.key] === option.name ? { borderColor: KINDS[option.kind].color, backgroundColor: `color-mix(in oklab, ${KINDS[option.kind].color} var(--th-tint), transparent)` } : undefined"
-						>
-							<input v-model="picks[slot.key]" type="radio" :name="`sample-${slot.key}`" :value="option.name" class="sr-only">
-							<span class="w-3 h-3 rounded-sm" :style="{ backgroundColor: KINDS[option.kind].color }" aria-hidden="true" />{{ option.name }}
-						</label>
-					</fieldset>
-				</div>
+		<!-- Below lg the score sits beside the title, right above the choices, so a tap and what it changes are on one screen. -->
+		<div class="grid gap-x-6 lg:gap-x-10 gap-y-6 grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.1fr)_auto_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+			<h2 id="sample-day" class="display text-2xl md:text-3xl text-highlighted text-balance self-center lg:self-start">This Tuesday could go differently. Try it.</h2>
+			<div class="w-28 lg:w-42 lg:row-span-2 text-center" role="status">
+				<HexScore :value="score" :size="168" :stroke="8" />
+				<p class="mt-1.5 text-sm text-muted">{{ met }} of {{ goals.length }} goals met</p>
 			</div>
-
-			<div class="flex flex-col sm:flex-row items-center sm:items-start gap-6 sm:gap-8">
-				<div class="shrink-0 text-center" role="status">
-					<HexScore :value="score" :size="168" :stroke="8" />
-					<p class="mt-2 text-sm text-muted">{{ met }} of {{ goals.length }} goals met</p>
-				</div>
-				<ul class="w-full space-y-3.5">
-					<li v-for="goal in goals" :key="goal.name" class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5">
-						<span class="font-semibold text-highlighted">{{ goal.name }} <span class="font-normal text-muted">{{ goal.target }}</span></span>
-						<span class="flex items-center gap-1.5 text-sm font-semibold tabular-nums" :class="goal.met ? 'text-primary' : 'text-error'">
-							{{ formatHoursMinutes(goal.duration) }}<Icon :name="goal.met ? 'i-lucide-check' : 'i-lucide-x'" :aria-label="goal.met ? 'met' : 'not met'" />
-						</span>
-						<span class="col-span-2 h-2 rounded-full bg-accented overflow-hidden" aria-hidden="true">
-							<span class="block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none" :style="{ width: `${goal.fill}%`, backgroundColor: goal.color }" />
-						</span>
-					</li>
-				</ul>
+			<div class="col-span-2 lg:col-span-1 lg:row-start-2 space-y-4">
+				<fieldset v-for="slot in SLOTS" :key="slot.key" class="flex flex-wrap items-center gap-x-4 gap-y-2">
+					<legend class="sm:float-left w-full sm:w-20 mb-2 sm:mb-0 font-semibold text-highlighted tabular-nums">{{ slot.label }}</legend>
+					<label
+						v-for="option in slot.options"
+						:key="option.name"
+						class="flex items-center gap-2 h-11 px-3.5 rounded-xl border-3 font-semibold cursor-pointer transition-colors motion-reduce:transition-none has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
+						:class="picks[slot.key] === option.name ? 'text-highlighted' : 'border-default text-muted hover:text-highlighted hover:border-accented'"
+						:style="picks[slot.key] === option.name ? { borderColor: KINDS[option.kind].color, backgroundColor: `color-mix(in oklab, ${KINDS[option.kind].color} var(--th-tint), transparent)` } : undefined"
+					>
+						<input v-model="picks[slot.key]" type="radio" :name="`sample-${slot.key}`" :value="option.name" class="sr-only">
+						<span class="w-3 h-3 rounded-sm" :style="{ backgroundColor: KINDS[option.kind].color }" aria-hidden="true" />{{ option.name }}
+					</label>
+				</fieldset>
 			</div>
+			<ul class="col-span-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:row-span-2 space-y-3.5">
+				<li v-for="goal in goals" :key="goal.name" class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5">
+					<span class="font-semibold text-highlighted">{{ goal.name }} <span class="font-normal text-muted">{{ goal.target }}</span></span>
+					<span class="flex items-center gap-1.5 text-sm font-semibold tabular-nums" :class="goal.met ? 'text-primary' : 'text-error'">
+						{{ formatHoursMinutes(goal.duration) }}<Icon :name="goal.met ? 'i-lucide-check' : 'i-lucide-x'" :aria-label="goal.met ? 'met' : 'not met'" />
+					</span>
+					<span class="col-span-2 h-2 rounded-full bg-accented overflow-hidden" aria-hidden="true">
+						<span class="block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none" :style="{ width: `${goal.fill}%`, backgroundColor: goal.color }" />
+					</span>
+				</li>
+			</ul>
 		</div>
 	</section>
 </template>

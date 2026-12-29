@@ -168,12 +168,12 @@ useSeoMeta({
 	description: "Log where your hours go, set daily goals for the things that matter, and see how close every day came.",
 });
 
-// The same goals the sample data in the screenshots uses.
+// The goals the sample day above is scored against (PublicSampleDay): keep the two in step.
 const exampleGoals = [
 	{ name: "Focus", target: "At least 4 hours", when: "on weekdays", color: "#3b82f6" },
 	{ name: "Move", target: "At least 30 minutes", when: "every day", color: "#22c55e" },
 	{ name: "Family time", target: "At least 3 hours", when: "on weekends, 1 hour on weekdays", color: "#ec4899" },
-	{ name: "Less screen", target: "At most 1 hour", when: "on weekdays, 2 hours on weekends", color: "#ef4444" },
+	{ name: "Less screen", target: "At most 2 hours", when: "on weekdays, 3 hours on weekends", color: "#ef4444" },
 ];
 
 const goalPoints = [
