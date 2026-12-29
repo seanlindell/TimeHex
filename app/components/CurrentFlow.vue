@@ -12,14 +12,14 @@
 			characters, and a longer one is cut short rather than pushing the clock
 			or a tag chip off the card.
 		-->
-		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 rounded-xl border-3 min-w-0 flex-1 md:flex-initial md:min-w-70">
+		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 pl-3 rounded-2xl border-3 min-w-0 flex-1 md:flex-initial md:min-w-80">
 			<div class="flex flex-wrap justify-between gap-x-2 gap-y-1 md:gap-x-3 items-center">
 				<div class="flex flex-1 gap-2 md:gap-3 items-center">
-					<div class="text-xl md:text-3xl font-bold shrink-0 truncate max-w-[5em]" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
+					<div class="code text-xl md:text-2xl shrink-0 truncate max-w-[5em]" :style="{ color: data.TimeBucketColor ?? undefined }">{{ data.Code }}</div>
 
 					<div class="flex flex-col">
-						<div class="md:text-lg text-sm font-bold leading-tight line-clamp-1 wrap-anywhere md:max-w-64">{{ title }}</div>
-						<div class="text-lg md:text-xl font-bold leading-tight tabular-nums">{{ displayTime }}</div>
+						<div class="text-sm font-semibold leading-tight line-clamp-1 wrap-anywhere md:max-w-64">{{ title }}</div>
+						<div class="display text-xl text-highlighted tabular-nums">{{ displayTime }}</div>
 						<button
 							v-if="flowTags.length"
 							type="button"
@@ -60,8 +60,8 @@
 			<FlowSplitModal v-model:open="splitOpen" :flow="data" :buckets="buckets ?? []" :report-refusal="reportRefusal" @saved="refreshAll" />
 		</div>
 		<div v-else class="flex gap-3 items-center">
-			<span class="text-muted">Nothing running</span>
-			<UButton icon="i-lucide-play" class="cursor-pointer" @click="() => { startOpen = true }">Start</UButton>
+			<UButton icon="i-lucide-play" size="lg" class="cursor-pointer" @click="() => { startOpen = true }">Start</UButton>
+			<span class="text-muted text-sm sm:text-base">Nothing running</span>
 		</div>
 
 		<FlowStartModal v-model:open="startOpen" :buckets="buckets ?? []" :tags="availableTags" :tag-read="tagRead" :shown="shownTimer" :report-refusal="reportRefusal" @saved="refreshAll" />
@@ -261,7 +261,8 @@ async function stopFlow() {
 	}
 }
 
-const borderStyle = computed(() => ({
-	borderColor: data.value?.TimeBucketColor ?? "#000000",
-}));
+const borderStyle = computed(() => {
+	const color = data.value?.TimeBucketColor ?? "#000000";
+	return { borderColor: color, backgroundColor: `color-mix(in oklab, ${color} var(--th-tint), var(--ui-bg))` };
+});
 </script>

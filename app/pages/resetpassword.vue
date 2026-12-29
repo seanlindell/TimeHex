@@ -1,46 +1,33 @@
 <template>
-    <div class="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
-		<div class="text-center">
-			<h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
-    	</div>
-		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
-			<UCard>
-				<div class="flex justify-center gap-3 mt-3">
-					<UIcon name="i-lucide-shield-user" size="48" aria-hidden="true" />
-				</div>
-				<div class="flex justify-center gap-3 mb-6">
-					<h2 class="text-4xl font-bold">Reset Password</h2>
-				</div>
-				<div v-if="!providers.Email && !hasToken" class="flex flex-col gap-2">
-					<UAlert
-						title="Password reset unavailable"
-						icon="i-lucide-triangle-alert"
-						description="This server has no email provider configured, so reset emails can't be sent. Ask its administrator to reset your password."
-						color="warning"
-						variant="subtle"
-					/>
-					<div class="text-center text-sm">
-						<ULink block class="cursor-pointer" to="/login">Back to sign in</ULink>
-					</div>
-				</div>
-				<form v-else method="post" class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
-					<UFormField label="New Password" name="password" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
-						<UInput v-model="password" class="w-full" type="password" autocomplete="new-password" />
-					</UFormField>
-					<UFormField label="Retype Password" name="retypePassword">
-						<UInput v-model="retypePassword" class="w-full" type="password" autocomplete="new-password" />
-					</UFormField>
-					<div v-if="providers.Turnstile" class="flex justify-center">
-						<NuxtTurnstile v-model="turnstileToken" />
-					</div>
-					<div v-if="resetError !== null" class="my-4" role="alert">
-						<UAlert title="Reset Error" icon="i-lucide-triangle-alert" :description="resetError ?? ''" color="error" variant="subtle" />
-					</div>
-					<UButton size="xl" block class="cursor-pointer" :loading="submitting" type="submit">Password Reset</UButton>
-				</form>
-			</UCard>
+	<AuthCard title="Reset Password">
+		<div v-if="!providers.Email && !hasToken" class="flex flex-col gap-2">
+			<UAlert
+				title="Password reset unavailable"
+				icon="i-lucide-triangle-alert"
+				description="This server has no email provider configured, so reset emails can't be sent. Ask its administrator to reset your password."
+				color="warning"
+				variant="subtle"
+			/>
+			<div class="text-center text-sm">
+				<ULink block class="cursor-pointer" to="/login">Back to sign in</ULink>
+			</div>
 		</div>
-	</div>
+		<form v-else method="post" class="flex flex-col gap-4" novalidate @submit.prevent="onSubmit">
+			<UFormField label="New Password" name="password" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
+				<UInput v-model="password" size="xl" class="w-full" type="password" autocomplete="new-password" />
+			</UFormField>
+			<UFormField label="Retype Password" name="retypePassword">
+				<UInput v-model="retypePassword" size="xl" class="w-full" type="password" autocomplete="new-password" />
+			</UFormField>
+			<div v-if="providers.Turnstile" class="flex justify-center">
+				<NuxtTurnstile v-model="turnstileToken" />
+			</div>
+			<div v-if="resetError !== null" role="alert">
+				<UAlert title="Reset Error" icon="i-lucide-triangle-alert" :description="resetError ?? ''" color="error" variant="subtle" />
+			</div>
+			<UButton size="xl" block class="cursor-pointer" :loading="submitting" type="submit">Password Reset</UButton>
+		</form>
+	</AuthCard>
 </template>
 
 <script setup lang="ts">

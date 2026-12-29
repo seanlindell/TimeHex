@@ -1,20 +1,18 @@
 <template>
 	<div v-if="!loading">
-		<div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Goal Override" : "Create Goal Override" }}</h1>
-				<p class="text-sm text-muted">
-					A goal override replaces the goal's normal minimum/maximum for a single day.
-				</p>
+		<div>
+			<UForm :validate="validate" :state="formState" class="max-w-3xl" @submit="onSubmit">
+				<h1 class="display text-3xl md:text-4xl text-highlighted">{{ formState.id ? "Edit Goal Override" : "Create Goal Override" }}</h1>
+				<p class="mt-2 text-muted">A goal override replaces the goal's normal minimum/maximum for a single day.</p>
 
-				<div class="md:flex md:flex-wrap md:gap-20">
-					<div class="space-y-8">
+				<div class="panel p-5 sm:p-7 mt-6 space-y-6">
+					<div class="grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto]">
 						<UFormField label="Goal" name="timeGoalId" size="xl">
-							<USelect v-model="formState.timeGoalId" :items="goalOptions" value-key="Id" label-key="Name" class="md:w-100 w-full" />
+							<USelect v-model="formState.timeGoalId" :items="goalOptions" value-key="Id" label-key="Name" class="w-full" />
 						</UFormField>
 						<UFormField label="Date" name="date" size="xl">
 							<UPopover>
-								<UButton class="cursor-pointer" :label="formattedDate" size="xl" color="neutral" variant="subtle" icon="i-lucide-calendar" />
+								<UButton class="cursor-pointer" :label="formattedDate" size="xl" color="neutral" variant="outline" icon="i-lucide-calendar" />
 								<template #content>
 									<div class="w-[min(20rem,calc(100vw-1rem))] p-3 sm:p-5">
 										<!-- @vue-ignore -->
@@ -23,35 +21,39 @@
 								</template>
 							</UPopover>
 						</UFormField>
-						<UFormField label="Reason" name="reason" size="xl">
-							<UInput v-model="formState.reason" placeholder="Why this day is different" class="md:w-100 w-full" />
-						</UFormField>
 					</div>
-					<div class="space-y-8 md:mt-0 mt-4">
-						<UFormField label="Duration Limits for the Day" name="durationLimits" size="xl">
-							<div class="my-4 flex flex-col gap-2">
-								<div class="flex gap-1 items-center">
-									<div class="font-bold text-center">Min:</div>
-									<InputDuration v-if="formState.minimum !== null" v-model="formState.minimum" type="number" />
-									<UButton v-if="formState.minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a minimum" @click="() => { formState.minimum = 0 }" />
-									<UButton v-if="formState.minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the minimum" @click="() => { formState.minimum = null }" />
+					<UFormField label="Reason" name="reason" size="xl">
+						<UInput v-model="formState.reason" placeholder="Why this day is different" class="w-full" />
+					</UFormField>
+					<UFormField label="Duration Limits for the Day" name="durationLimits" size="xl">
+						<div class="mt-2">
+							<div class="grid grid-cols-[2.5rem_auto] items-center justify-start gap-x-2 gap-y-3">
+								<span class="font-semibold">Min:</span>
+								<div class="flex items-center gap-1.5">
+									<template v-if="formState.minimum !== null">
+										<InputDuration v-model="formState.minimum" type="number" />
+										<UButton class="cursor-pointer" color="neutral" variant="ghost" icon="i-lucide-x" size="xl" aria-label="Remove the minimum" @click="() => { formState.minimum = null }" />
+									</template>
+									<UButton v-else class="cursor-pointer" color="neutral" variant="outline" size="xl" icon="i-lucide-plus" aria-label="Set a minimum" @click="() => { formState.minimum = 0 }">None</UButton>
 								</div>
-								<div class="flex gap-1 items-center">
-									<div class="font-bold text-center">Max:</div>
-									<InputDuration v-if="formState.maximum !== null" v-model="formState.maximum" type="number" />
-									<UButton v-if="formState.maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a maximum" @click="() => { formState.maximum = 0 }" />
-									<UButton v-if="formState.maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the maximum" @click="() => { formState.maximum = null }" />
+								<span class="font-semibold">Max:</span>
+								<div class="flex items-center gap-1.5">
+									<template v-if="formState.maximum !== null">
+										<InputDuration v-model="formState.maximum" type="number" />
+										<UButton class="cursor-pointer" color="neutral" variant="ghost" icon="i-lucide-x" size="xl" aria-label="Remove the maximum" @click="() => { formState.maximum = null }" />
+									</template>
+									<UButton v-else class="cursor-pointer" color="neutral" variant="outline" size="xl" icon="i-lucide-plus" aria-label="Set a maximum" @click="() => { formState.maximum = 0 }">None</UButton>
 								</div>
 							</div>
-						</UFormField>
-					</div>
-				</div>
+						</div>
+					</UFormField>
 
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<ConfirmationPopup v-if="formState.id" :title="'Delete Goal Override'" :body="'Are you sure you want to delete this goal override?'" @confirm="async () => await deleteOverride()">
-						<UButton :disabled="submitting" size="xl" class="cursor-pointer" color="error">Delete</UButton>
-					</ConfirmationPopup>
+					<div class="flex items-center justify-between gap-3 pt-5 border-t border-default">
+						<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+						<ConfirmationPopup v-if="formState.id" :title="'Delete Goal Override'" :body="'Are you sure you want to delete this goal override?'" @confirm="async () => await deleteOverride()">
+							<UButton :disabled="submitting" size="xl" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
+						</ConfirmationPopup>
+					</div>
 				</div>
 			</UForm>
 		</div>

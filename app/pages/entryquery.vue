@@ -1,17 +1,17 @@
 <template>
-	<div v-if="!loading" class="m-4">
-		<h1 class="text-2xl mb-4">Entry Query</h1>
-
-		<UButton size="xl" class="cursor-pointer mb-6" icon="i-lucide-circle-plus" @click="() => { navigateTo('/entry') }">Create Manual Entry</UButton>
+	<div v-if="!loading">
+		<PageHeader title="Entry Query" description="Find entries by time, length, bucket, tag or words, and add them up.">
+			<UButton size="lg" color="neutral" variant="outline" class="cursor-pointer" icon="i-lucide-plus" @click="() => { navigateTo('/entry') }">Create Manual Entry</UButton>
+		</PageHeader>
 
 		<UForm
 			:validate="validate"
 			:state="formState"
-			class="space-y-4"
+			class="panel p-5 sm:p-6 space-y-6"
 			@keydown.backspace.capture="invalidatePendingReset"
 			@submit="onSubmit"
 		>
-			<div :key="rangeRevision" class="flex flex-wrap gap-10">
+			<div :key="rangeRevision" class="flex flex-wrap items-start gap-x-8 gap-y-6">
 				<UFormField label="Start Time" name="startTime" size="xl">
 					<InputTimestamp v-model:invalid="startInvalid" :model-value="formState.startTime" @update:model-value="editRangeBound('startTime', $event)" />
 				</UFormField>
@@ -19,7 +19,7 @@
 					<InputTimestamp v-model:invalid="endInvalid" :model-value="formState.endTime" @update:model-value="editRangeBound('endTime', $event)" />
 				</UFormField>
 			</div>
-			<div class="flex flex-wrap gap-10">
+			<div class="flex flex-wrap items-start gap-x-8 gap-y-6">
 				<UFormField label="Min Duration" name="minDuration" size="xl">
 					<InputDuration v-model="formState.minDuration" />
 				</UFormField>
@@ -28,8 +28,9 @@
 						<template v-if="formState.maxDuration !== null">
 							<InputDuration v-model="formState.maxDuration" />
 							<UButton
-								class="p-3 cursor-pointer"
-								color="error"
+								class="cursor-pointer"
+								color="neutral"
+								variant="ghost"
 								icon="i-lucide-x"
 								size="xl"
 								aria-label="Remove max duration"
@@ -51,15 +52,13 @@
 					<UInput v-model="formState.description" class="w-full sm:w-75"/>
 				</UFormField>
 			</div>
-			<div class="flex flex-wrap gap-10">
+			<div class="flex flex-wrap items-start gap-x-8 gap-y-6">
 				<UFormField label="Buckets" name="buckets" size="xl" class="w-full md:w-auto">
 					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" class="w-full md:w-125" />
 				</UFormField>
-				<UFormField label="Include Deleted Buckets" size="xl">
-					<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
-				</UFormField>
+				<UCheckbox v-model="includeDeletedBuckets" size="xl" label="Include Deleted Buckets" class="md:mt-8.5" />
 			</div>
-			<div v-if="activeTags.length > 0" class="flex flex-wrap gap-10">
+			<div v-if="activeTags.length > 0" class="flex flex-wrap items-start gap-x-8 gap-y-6">
 				<UFormField label="Tags" name="tags" size="xl" class="w-full sm:w-auto">
 					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-full sm:w-80" />
 				</UFormField>
@@ -67,18 +66,24 @@
 					<USelect v-model="formState.matchRule" :items="matchRuleOptions" class="w-full sm:w-75" />
 				</UFormField>
 			</div>
-			<div class="flex flex-wrap gap-3">
+			<div class="flex flex-wrap gap-3 pt-5 border-t border-default">
 				<UButton :loading="submitting" size="xl" class="cursor-pointer" :disabled="invalidTimes" type="submit" icon="i-lucide-search">Query</UButton>
 				<UButton :loading="resetting" size="xl" variant="outline" color="neutral" class="cursor-pointer" type="button" icon="i-lucide-rotate-ccw" @click="resetFilters">Reset</UButton>
 			</div>
 		</UForm>
 
-		<div v-if="queryResults != null">
-			<div :style="{'borderColor': customColor as string}" class="p-2 rounded-xl border-6 m-1 sm:m-3 space-y-3">
-				<div class="text-4xl md:text-6xl font-bold text-center" :style="{'color': customColor as string}">Query Results</div>
-				<div class="text-2xl md:text-4xl text-center">Total Entries: <span class="font-bold">{{ queryResults.EntryCount }}</span></div>
-				<div class="text-2xl md:text-4xl text-center">Total Duration: <span class="font-bold">{{ queryResults.FormattedDuration }}</span></div>
-				<div v-if="queryResults.Query.length > 0" class="flex flex-wrap justify-center gap-x-10 gap-y-4">
+		<section v-if="queryResults != null" aria-labelledby="query-results" class="panel mt-6 overflow-hidden">
+			<!-- In the one bucket's colour when the query is about one bucket. -->
+			<div class="h-2" :style="{ backgroundColor: customColor ?? undefined }" aria-hidden="true" />
+			<div class="p-5 sm:p-6 space-y-6">
+				<div class="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
+					<h2 id="query-results" class="display text-2xl text-highlighted">Query Results</h2>
+					<div class="flex flex-wrap gap-x-10 gap-y-2 text-muted">
+						<div>Total Entries: <span class="display text-2xl text-highlighted tabular-nums">{{ queryResults.EntryCount }}</span></div>
+						<div>Total Duration: <span class="display text-2xl text-highlighted tabular-nums">{{ queryResults.FormattedDuration }}</span></div>
+					</div>
+				</div>
+				<div v-if="queryResults.Query.length > 0" class="flex flex-wrap gap-x-6 gap-y-4">
 					<UFormField label="Chart Type" size="xl">
 						<USelect v-model="chartType" :items="chartTypeOptions" class="w-50" />
 					</UFormField>
@@ -96,7 +101,7 @@
 				<CollapsibleTitle v-model:open="entriesPanelOpen">All Entries in Query</CollapsibleTitle>
 				<UCollapsible :open="entriesPanelOpen">
 					<template #content>
-						<div class="flex flex-wrap items-center gap-x-10 gap-y-4 mx-2 sm:mx-4 mb-2">
+						<div class="flex flex-wrap items-center gap-x-10 gap-y-4 mt-4 mb-4">
 							<UFormField label="Sort By" size="xl" class="w-full sm:w-auto min-w-0">
 								<USelect v-model="sortBy" :items="sortOptions" class="w-full sm:w-75" />
 							</UFormField>
@@ -117,24 +122,26 @@
 							<span aria-live="polite">Page {{ entryPage }} of {{ pageCount }}</span>
 							<UButton variant="outline" :disabled="entryPage === pageCount" @click="entryPage++">Next</UButton>
 						</nav>
-						<div class="flex flex-wrap gap-4 justify-center">
+						<div class="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(17rem,1fr))]">
 							<NuxtLink
 								v-for="entry in pageEntries"
 								:key="entry.Id"
 								:to="`/entry/${entry.Id}`"
-								:style="{borderColor: entry.TimeBucketColor ?? undefined}"
-								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-elevated cursor-pointer w-full sm:w-auto max-w-full sm:max-w-120 min-w-0 flex flex-col justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+								class="flex flex-col gap-2 min-w-0 p-3 rounded-2xl border border-default hover:bg-elevated transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 							>
-								<div class="md:text-5xl text-lg font-bold wrap-anywhere" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketCode }}: {{ formatDuration(entry.EndTime - entry.StartTime) }}</div>
-								<div v-if="displayOptions.bucketName && entry.TimeBucketName" class="md:text-2xl text-sm font-bold wrap-anywhere" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketName }}</div>
-								<div v-if="displayOptions.description && entry.Description" class="md:text-2xl text-sm font-bold wrap-anywhere">{{ entry.Description }}</div>
-								<div v-if="entryTimesLine(entry)" class="md:text-2xl text-sm font-bold">{{ entryTimesLine(entry) }}</div>
-								<div v-if="displayOptions.tags && entry.Tags.length" class="flex flex-wrap justify-center gap-1 mt-1">
+								<div class="flex items-center justify-between gap-3">
+									<BucketCode :code="entry.TimeBucketCode ?? ''" :color="entry.TimeBucketColor ?? 'currentColor'" size="sm" />{{ " " }}
+									<span class="display text-lg text-highlighted tabular-nums">{{ formatDuration(entry.EndTime - entry.StartTime) }}</span>
+								</div>{{ " " }}
+								<div v-if="displayOptions.bucketName && entry.TimeBucketName" class="text-sm text-muted wrap-anywhere">{{ entry.TimeBucketName }}</div>{{ " " }}
+								<div v-if="displayOptions.description && entry.Description" class="font-semibold text-highlighted leading-snug wrap-anywhere">{{ entry.Description }}</div>{{ " " }}
+								<div v-if="entryTimesLine(entry)" class="text-sm text-muted tabular-nums">{{ entryTimesLine(entry) }}</div>
+								<div v-if="displayOptions.tags && entry.Tags.length" class="flex flex-wrap gap-1">
 									<span
 										v-for="tag in entry.Tags"
 										:key="tag.Id"
-										class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
-										:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
+										class="flex items-center gap-1 text-xs font-semibold leading-none px-1.5 py-1 rounded-md"
+										:style="{ color: tag.Color, backgroundColor: `color-mix(in oklab, ${tag.Color} 13%, transparent)` }"
 									><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" />{{ tag.Code }}</span>
 								</div>
 							</NuxtLink>
@@ -142,7 +149,7 @@
 					</template>
 				</UCollapsible>
 			</div>
-		</div>
+		</section>
 	</div>
 </template>
 

@@ -1,37 +1,15 @@
 <template>
-	<div class="md:m-10">
-		<div class="flex items-center justify-around">
-			<button 
-				class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-				aria-label="Previous day"
-				@click="previousDay"
-			>
-				<Icon name="i-lucide-chevron-left" size="48" class="block" aria-hidden="true" />
-			</button>
-			
-			<!-- Smaller below md: at 48px "Wednesday," plus the two arrows is wider than a phone, and the row cannot wrap a word. -->
-			<h1 class="text-3xl md:text-5xl font-semibold flex items-center flex-col text-center">
-				{{ formattedDate }}
-			</h1>
-			
-			<button 
-				class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-				aria-label="Next day"
-				@click="nextDay"
-			>
-				<Icon name="i-lucide-chevron-right" size="48" class="block" aria-hidden="true" />
-			</button>
-		</div>
-		<div class="flex justify-center gap-3 p-3">
-			<UButton
-				:to="{ path: '/entry', query: { date: isoDate } }"
-				class="cursor-pointer"
-				label="Add entry"
-				size="xl"
-				icon="i-lucide-plus"
-			/>
-			<UPopover>
-					<UButton class="cursor-pointer" label="Calendar" size="xl" color="neutral" variant="subtle" icon="i-lucide-calendar" />
+	<div>
+		<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-5">
+			<div class="flex items-center gap-1 -ml-2 min-w-0">
+				<UButton color="neutral" variant="ghost" size="xl" icon="i-lucide-chevron-left" class="cursor-pointer rounded-xl" aria-label="Previous day" @click="previousDay" />
+				<!-- On a phone the weekday takes a line of its own, above the date: one line has no room for "Wednesday, September 30, 2026". -->
+				<h1 class="display text-xl sm:text-3xl xl:text-4xl text-highlighted"><span class="block sm:inline text-sm sm:text-[1em] text-muted sm:text-highlighted mb-0.5">{{ formattedDate.split(" ")[0] }}{{ " " }}</span>{{ formattedDate.split(" ").slice(1).join(" ") }}</h1>
+				<UButton color="neutral" variant="ghost" size="xl" icon="i-lucide-chevron-right" class="cursor-pointer rounded-xl" aria-label="Next day" @click="nextDay" />
+			</div>
+			<div class="flex flex-wrap gap-2">
+				<UPopover>
+					<UButton class="cursor-pointer" label="Calendar" size="lg" color="neutral" variant="outline" icon="i-lucide-calendar" />
 					<template #content>
 						<div class="w-[min(20rem,calc(100vw-1rem))] p-3 sm:p-5">
 							<!-- @vue-ignore -->
@@ -39,86 +17,66 @@
 						</div>
 					</template>
 				</UPopover>
+				<UButton :to="{ path: '/entry', query: { date: isoDate } }" label="Add entry" size="lg" icon="i-lucide-plus" />
+			</div>
 		</div>
+
 		<!-- Not `status === 'success'`: a refresh would then swap the page for "Loading..." and back, losing the scroll position and any open dialog. A failed load clears `data`. -->
-		<div v-if="data != null">
-			<div class="flex gap-2 flex-wrap justify-center">
-				<GoalStatusBlock v-for="goal in data.goalStatuses" :key="goal.name" :goal="goal" />
-			</div>
-			<div class="flex justify-center py-3">
-				<UButton
-					:to="{ path: '/goaloverride', query: { date: isoDate } }"
-					class="cursor-pointer"
-					label="Create Goal Override"
-					size="xl"
-					color="neutral"
-					variant="subtle"
-					icon="i-lucide-sliders-horizontal"
-				/>
-			</div>
-			<!-- Side by side from lg: at md the sidebar leaves too little room for the card beside the circle. -->
-			<div class="flex flex-col lg:flex-row items-center justify-center py-4 gap-10 lg:gap-20">
-				<div class="flex flex-col items-center justify-center space-y-2">
-					<ProgressCircle
-						:value="Math.floor(data.dayPercentage)"
-						:size="200"
-						:stroke-width="12"
-						:text-size="'25'"
-						:show-label="false"
-					/>
-					<span class="text-center md:text-2xl text-lg font-bold">Goal Progress</span>
-				</div>
-				<div class="hidden md:block min-w-0 max-w-full">
-					<CategoryDistribution
-						:primary-value="'Time Tracked: ' + formatDuration(timeTracked)"
-						:gap="2"
-						:categories="goalCategories"
-						:trend="timeTrackedTrend"
-						legend-class="mt-4"
-						class=""
-					/>
-				</div>
-			</div>
-			<div
-				ref="donutBox"
-				style="
-					display: flex;
-					justify-content: space-around;
-					align-items: center;
-				"
-				class="p-5"
-			>
-				<!--
-					Client-only: the chart needs its size as a number, and the server cannot
-					know the width it is for. The placeholder is sized by the same breakpoint
-					and capped at this box's width in CSS, as the chart is (useDonutSize), so
-					the server and the browser render it alike (#246); a size read from the
-					window in script would differ, and production hydration keeps the
-					server's — on a phone, wider than the screen.
-				-->
-				<ClientOnly>
-					<ChartsDurationDonutChart
-						:categories="chartCategories"
-						:size="doughnutSize"
-						:arc-width="40"
-					>
-						<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
-							Buckets
+		<div v-if="data != null" class="space-y-6">
+			<DayBand
+				:entries="bandEntries"
+				:day-start="dayStart"
+				:day-end="dayEnd"
+				:now="mounted && isToday ? nowSeconds : null"
+				:clock="clock"
+				:hour-of="hourOf"
+			/>
+
+			<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] items-start">
+				<aside class="lg:col-start-2 lg:row-start-1 grid gap-6 md:grid-cols-2 lg:grid-cols-1 items-start">
+					<section aria-labelledby="day-goals" class="panel p-5">
+						<div class="flex items-center gap-5">
+							<HexScore :value="data.dayPercentage" :size="124" :stroke="9" />
+							<div>
+								<h2 id="day-goals" class="display text-xl text-highlighted">Goal Progress</h2>
+								<p class="mt-1.5 text-muted">{{ goalsMet }}</p>
+							</div>
 						</div>
-					</ChartsDurationDonutChart>
-					<template #fallback>
-						<div class="aspect-square w-[150px] md:w-[325px] max-w-full min-w-[150px]" />
-					</template>
-				</ClientOnly>
+						<ul v-if="data.goalStatuses.length" class="mt-4 space-y-1">
+							<GoalProgressRow v-for="goal in data.goalStatuses" :key="goal.goalId" :goal="goal" />
+						</ul>
+						<UButton
+							:to="data.goalStatuses.length ? { path: '/goaloverride', query: { date: isoDate } } : '/goal'"
+							class="mt-4"
+							:label="data.goalStatuses.length ? 'Create Goal Override' : 'Create a goal'"
+							block
+							color="neutral"
+							variant="outline"
+							:icon="data.goalStatuses.length ? 'i-lucide-sliders-horizontal' : 'i-lucide-target'"
+						/>
+					</section>
+					<section v-if="buckets.length" aria-labelledby="day-buckets" class="panel p-5">
+						<div class="flex items-baseline justify-between gap-3 mb-4">
+							<h2 id="day-buckets" class="display text-xl text-highlighted">Buckets</h2>
+							<p class="text-sm text-muted tabular-nums">Time Tracked: <span class="font-semibold text-highlighted">{{ formatHoursMinutes(timeTracked) }}</span></p>
+						</div>
+						<BucketShareList :buckets="buckets" />
+					</section>
+				</aside>
+				<section aria-label="Entries" class="panel p-3 sm:p-5 lg:col-start-1 lg:row-start-1 min-w-0">
+					<ClientOnly>
+						<EntryList :date="isoDate">
+							<template #title><h2 class="display text-xl text-highlighted">Entries</h2></template>
+						</EntryList>
+						<template #fallback><div class="h-96" /></template>
+					</ClientOnly>
+				</section>
 			</div>
-			<ClientOnly>
-				<EntryList :date="isoDate" />
-			</ClientOnly>
 		</div>
 
 		<div v-else>
-			<div v-if="status === 'pending'">Loading...</div>
-			<div v-else>Error</div>
+			<div v-if="status === 'pending'" class="text-muted">Loading...</div>
+			<div v-else class="text-error">This day could not be loaded. Reload the page to try again.</div>
 		</div>
 	</div>
 </template>
@@ -128,7 +86,6 @@ import { CalendarDate } from "@internationalized/date";
 import { DateTime } from "luxon";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
-import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
 
 const route = useRoute();
 const rawDate = route.params.date;
@@ -166,11 +123,6 @@ if (parsedDay == null) {
 const currentDay = parsedDay ?? DateTime.utc(2000, 1, 1);
 const calendar = ref(new CalendarDate(currentDay.year, currentDay.month, currentDay.day));
 
-// The donut follows the placeholder above: Tailwind's `md`, capped at its box.
-// Only the chart inside <ClientOnly> may read it (see useDonutSize).
-const donutBox = useTemplateRef<HTMLElement>("donutBox");
-const doughnutSize = useDonutSize(donutBox);
-
 const isoDate = parsedDay?.toISODate() ?? undefined;
 
 function goToDay(date: DateTime) {
@@ -193,7 +145,7 @@ useHead({
 const previousDay = () => goToDay(currentDay.minus({ days: 1 }));
 const nextDay = () => goToDay(currentDay.plus({ days: 1 }));
 
-const { timezone } = useAccountTimezone();
+const { timezone, todayDateString, fromObject, fromSeconds } = useAccountTimezone();
 const { watchFetchError } = useApi();
 const {
 	data: data,
@@ -212,69 +164,49 @@ const {
 });
 watchFetchError(dayError, "Couldn't load day");
 
-const timeTracked = computed(() => {
-	if (data.value == null) return 0;
-	let timeTracked = 0;
-	for (const entry of data.value.entries) {
-		timeTracked += entry.owned_end_time - entry.owned_start_time;
+const timeTracked = computed(() => (data.value?.entries ?? []).reduce((sum, entry) => sum + entry.owned_end_time - entry.owned_start_time, 0));
+
+const goalsMet = computed(() => {
+	const goals = data.value?.goalStatuses ?? [];
+	if (goals.length === 0) return "No goals on this day yet.";
+	return `${goals.filter((goal) => goal.status === "complete").length} of ${goals.length} goals met`;
+});
+
+const bandEntries = computed(() => (data.value?.entries ?? [])
+	.map((entry) => ({
+		id: entry.id,
+		start: entry.owned_start_time,
+		end: entry.owned_end_time,
+		code: entry.time_bucket_code ?? "",
+		name: entry.description || entry.time_bucket_name || "",
+		color: entry.time_bucket_color ?? "#94a3b8",
+		to: `/entry/${entry.id}`,
+	}))
+	.sort((a, b) => a.start - b.start));
+
+const buckets = computed(() => {
+	const totals = new Map<string, { code: string; name: string; color: string; seconds: number }>();
+	for (const entry of data.value?.entries ?? []) {
+		const code = entry.time_bucket_code ?? "";
+		const bucket = totals.get(code) ?? { code, name: entry.time_bucket_name ?? "", color: entry.time_bucket_color ?? "#94a3b8", seconds: 0 };
+		bucket.seconds += entry.owned_end_time - entry.owned_start_time;
+		totals.set(code, bucket);
 	}
-	return timeTracked;
+	return [...totals.values()].sort((a, b) => b.seconds - a.seconds);
 });
 
+const isToday = computed(() => isoDate === todayDateString.value);
+const nowSeconds = useNowSeconds(isToday);
+// The server's "now" is never the browser's, so the marker waits for the browser.
+const mounted = useMounted();
 
-const chartCategories = computed<ChartCategory[]>(() => {
-	if (data.value == null) return [];
-
-	const aggregatedMap = new Map<string, { value: number, color: string }>();
-
-	for (const entry of data.value.entries) {
-		const currentValue = aggregatedMap.get(entry.time_bucket_code ?? "") || {
-			value: 0,
-			color: entry.time_bucket_color ?? "#FFFFFF",
-		};
-		currentValue.value += entry.owned_end_time - entry.owned_start_time;
-		aggregatedMap.set(entry.time_bucket_code ?? "", currentValue);
-	}
-
-	const result = Array.from(aggregatedMap.entries()).map(([label, value]) => ({
-		label,
-		value,
-	}));
-
-	result.sort((a, b) => b.value.value - a.value.value);
-
-	return result.map((entry) => ({
-		Label: entry.label,
-		Color: entry.value.color,
-		Seconds: entry.value.value,
-	}));
-});
-
-const goalCategories = computed(() => {
-	if (data.value == null) return [];
-
-	let totalDuration = 0;
-	for (const goal of data.value.goalStatuses) {
-		totalDuration += goal.duration;
-	}
-
-	return data.value.goalStatuses.toSorted((a, b) => b.duration - a.duration).map((goal) => ({
-		label: goal.name,
-		percentage: totalDuration === 0 ? 0 : Math.round((goal.duration / totalDuration) * 100),
-		color: goal.color,
-		value: formatDuration(goal.duration) ?? "0",
-	}));
-});
-
-const timeTrackedTrend = computed(() => {
-	return {
-		value: "",
-		direction: "up" as const,
-	};
-	return {
-		value: formatDuration(timeTracked.value) ?? "",
-		direction: "up" as const,
-	};
-});
-
+const dayStart = computed(() => midnight(currentDay));
+const dayEnd = computed(() => midnight(currentDay.plus({ days: 1 })));
+function midnight(day: DateTime) {
+	const start = fromObject({ year: day.year, month: day.month, day: day.day });
+	return (start.isValid ? start : day).toSeconds();
+}
+// `toFormat` rather than `toLocaleString`: the server's and the browser's ICU put different spaces before "AM".
+const clock = (seconds: number) => fromSeconds(seconds).toFormat("h:mm a", { locale: "en-US" });
+const hourOf = (seconds: number) => fromSeconds(seconds).hour;
 </script>

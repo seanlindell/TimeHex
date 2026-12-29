@@ -1,8 +1,8 @@
 <template>
 	<div class="max-w-4xl mx-auto p-6 space-y-10">
 		<div>
-			<h1 class="text-4xl font-bold mb-2">TimeHex API Documentation</h1>
-			<p class="text-sm text-gray-500 dark:text-gray-400">
+			<h1 class="display text-4xl md:text-5xl text-highlighted mb-3">TimeHex API Documentation</h1>
+			<p class="text-sm text-muted">
 				Generated from this server's routes. The same description is available as OpenAPI 3.1 at
 				<!-- `external`: a server route, not a page, so the router must not try to resolve it. -->
 				<ULink :href="openapiUrl" external class="text-primary underline">{{ openapiUrl }}</ULink>.
@@ -18,8 +18,8 @@
 		/>
 
 		<!-- Table of Contents -->
-		<nav aria-label="On this page" class="border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 space-y-2">
-			<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">On this page</div>
+		<nav aria-label="On this page" class="panel px-5 py-4 space-y-2">
+			<div class="font-semibold text-highlighted">On this page</div>
 			<div class="flex flex-wrap gap-x-4 gap-y-1">
 				<a
 					v-for="section in tocSections"
@@ -35,7 +35,7 @@
 
 		<!-- Authentication -->
 		<section id="authentication" class="space-y-4 scroll-mt-6">
-			<h2 class="text-2xl font-semibold border-b pb-2">Authentication</h2>
+			<h2 class="display text-2xl text-highlighted border-b border-default pb-3">Authentication</h2>
 			<p>
 				API keys are managed on the <ULink href="/settings" class="text-primary underline">Settings</ULink> page
 				under <strong>API Access</strong>. You can create multiple named keys, each with either
@@ -44,11 +44,11 @@
 			</p>
 			<p>Include your API key in every request as an HTTP header:</p>
 			<pre :class="preClass">Authorization: your-api-key-here</pre>
-			<p class="text-sm text-gray-500 dark:text-gray-400">
+			<p class="text-sm text-muted">
 				<strong>Note:</strong> <code :class="codeClass">read_only</code> keys can only use GET endpoints.
 				POST endpoints require an <code :class="codeClass">edit</code> key.
 			</p>
-			<p class="text-sm text-gray-500 dark:text-gray-400">
+			<p class="text-sm text-muted">
 				A missing or invalid key answers <strong>401</strong>. Two different rejections answer
 				<strong>403</strong>, told apart by <code :class="codeClass">data.code</code>
 				in the error body: a read-only key on a POST
@@ -59,7 +59,7 @@
 				re-authenticating will not clear it.
 			</p>
 			<pre :class="preClass">{{ suspendedErrorShape }}</pre>
-			<p class="text-sm text-gray-500 dark:text-gray-400">
+			<p class="text-sm text-muted">
 				A request body larger than <strong>1 MiB</strong> answers <strong>413</strong> before the endpoint
 				sees it, with <code :class="codeClass">data.code</code>
 				<code :class="codeClass">body_too_large</code> and the cap in
@@ -70,7 +70,7 @@
 				that takes no body (<code :class="codeClass">flow/clear-tags</code>, say) ignores one.
 			</p>
 			<pre :class="preClass">{{ bodyTooLargeShape }}</pre>
-			<p class="text-sm text-gray-500 dark:text-gray-400">
+			<p class="text-sm text-muted">
 				Response objects use <strong>PascalCase</strong> field names. POST request bodies use
 				<strong>camelCase</strong>. POST endpoints return an
 				<code :class="codeClass">ActionResult</code>:
@@ -80,8 +80,8 @@
 
 		<!-- Validation -->
 		<section id="validation" class="space-y-4 scroll-mt-6">
-			<h2 class="text-2xl font-semibold border-b pb-2">Validation</h2>
-			<p class="text-sm text-gray-600 dark:text-gray-400">
+			<h2 class="display text-2xl text-highlighted border-b border-default pb-3">Validation</h2>
+			<p class="text-sm text-muted">
 				Buckets, tags and goals share a name, code and color, and the rules below are enforced by the
 				server on both create and edit. A rejected write returns
 				<code :class="codeClass">Success: false</code>
@@ -89,14 +89,14 @@
 				(HTTP 200 — check the field, not the status code).
 			</p>
 			<pre :class="preClass">{{ validationRules }}</pre>
-			<p class="text-sm text-gray-500 dark:text-gray-400">
+			<p class="text-sm text-muted">
 				Values are normalized before they are stored, so a difference in spelling is corrected rather than
 				refused: names are trimmed, codes are upper-cased, and colors are lower-cased with
 				<code :class="codeClass">#abc</code> expanded to
 				<code :class="codeClass">#aabbcc</code>. What you
 				read back is the normalized value.
 			</p>
-			<p class="text-sm text-gray-500 dark:text-gray-400">
+			<p class="text-sm text-muted">
 				Where an endpoint marks a field optional (<code :class="codeClass">tag/edit</code>),
 				leaving it out keeps the stored value. Sending it as
 				<code :class="codeClass">null</code> is not the same
@@ -106,7 +106,7 @@
 				<code :class="codeClass">favorite</code> would clear
 				the flag rather than keep it, and is refused instead.
 			</p>
-			<p class="text-sm text-gray-500 dark:text-gray-400">
+			<p class="text-sm text-muted">
 				<strong>Rows written before these rules existed are not rewritten.</strong> On an edit, a name, code or
 				color submitted exactly as it is already stored is accepted even if it breaks a rule above, so reading a
 				row and posting it back with one field changed always works. Any field you actually change has to satisfy
@@ -116,18 +116,18 @@
 
 		<!-- Versioning -->
 		<section id="versioning" class="space-y-4 scroll-mt-6">
-			<h2 class="text-2xl font-semibold border-b pb-2">Versioning</h2>
+			<h2 class="display text-2xl text-highlighted border-b border-default pb-3">Versioning</h2>
 			<p>
 				This server speaks API version <strong>{{ API_VERSION }}</strong> and supports clients built for version
 				<strong>{{ MINIMUM_CLIENT_API_VERSION }}</strong> or later.
 			</p>
-			<p class="text-sm text-gray-500 dark:text-gray-400">
+			<p class="text-sm text-muted">
 				Every change to the API raises the version by one, so servers can be on different versions. Read both numbers
 				from <code :class="codeClass">GET /api/version</code>, which needs no API key, and compare them with the version
 				your client was built for and the oldest one it supports:
 			</p>
 			<pre :class="preClass">{{ versionRules }}</pre>
-			<p class="text-sm text-gray-500 dark:text-gray-400">
+			<p class="text-sm text-muted">
 				Expect new endpoints, new response fields and new optional request fields at any time, and ignore a field you
 				don't know. Anything that would break an existing client is marked deprecated first and keeps working for at
 				least {{ API_SUPPORT_MONTHS }} months after its replacement ships, unless a security fix can't wait.
@@ -136,9 +136,9 @@
 				<div v-for="entry in apiVersions" :key="entry.version" class="space-y-1">
 					<dt class="font-medium">
 						Version {{ entry.version }}
-						<span class="text-sm font-normal text-gray-500 dark:text-gray-400">· {{ entry.date }}</span>
+						<span class="text-sm font-normal text-muted">· {{ entry.date }}</span>
 					</dt>
-					<dd v-for="(change, index) in entry.changes" :key="index" class="text-sm text-gray-600 dark:text-gray-400">
+					<dd v-for="(change, index) in entry.changes" :key="index" class="text-sm text-muted">
 						<strong>{{ change.label }}:</strong>&nbsp;<template v-for="(segment, segmentIndex) in change.text" :key="segmentIndex">
 							<code v-if="segment.code" :class="codeClass">{{ segment.text }}</code>
 							<template v-else>{{ segment.text }}</template>
@@ -160,8 +160,8 @@
 
 		<!-- One section per tag in the generated spec -->
 		<section v-for="section in sections" :id="section.id" :key="section.id" class="space-y-4 scroll-mt-6">
-			<h2 class="text-2xl font-semibold border-b pb-2">{{ section.name }}</h2>
-			<p v-for="(paragraph, index) in section.description" :key="index" class="text-sm text-gray-500 dark:text-gray-400">
+			<h2 class="display text-2xl text-highlighted border-b border-default pb-3">{{ section.name }}</h2>
+			<p v-for="(paragraph, index) in section.description" :key="index" class="text-sm text-muted">
 				<template v-for="(segment, segmentIndex) in paragraph" :key="segmentIndex">
 					<code v-if="segment.code" :class="codeClass">{{ segment.text }}</code>
 					<template v-else>{{ segment.text }}</template>
@@ -172,9 +172,9 @@
 				v-for="endpoint in section.endpoints"
 				:id="endpoint.anchor"
 				:key="endpoint.anchor"
-				class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden scroll-mt-6"
+				class="border border-default rounded-lg overflow-hidden scroll-mt-6"
 			>
-				<h3 class="flex flex-wrap items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800/50">
+				<h3 class="flex flex-wrap items-center gap-3 px-4 py-3 bg-elevated/60">
 					<span
 						class="text-xs font-bold font-mono px-2 py-1 rounded"
 						:class="endpoint.method === 'GET'
@@ -185,15 +185,15 @@
 					<span v-if="endpoint.editKeyRequired" class="ml-auto text-xs text-warning font-medium">edit key required</span>
 				</h3>
 				<div class="px-4 py-3 space-y-3">
-					<p class="text-sm text-gray-600 dark:text-gray-400">{{ endpoint.summary }}</p>
-					<p v-for="(paragraph, index) in endpoint.description" :key="index" class="text-sm text-gray-500 dark:text-gray-400">
+					<p class="text-sm text-muted">{{ endpoint.summary }}</p>
+					<p v-for="(paragraph, index) in endpoint.description" :key="index" class="text-sm text-muted">
 						<template v-for="(segment, segmentIndex) in paragraph" :key="segmentIndex">
 							<code v-if="segment.code" :class="codeClass">{{ segment.text }}</code>
 							<template v-else>{{ segment.text }}</template>
 						</template>
 					</p>
 					<template v-for="block in blocks(endpoint)" :key="block.label">
-						<div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ block.label }}</div>
+						<div class="text-xs font-semibold uppercase tracking-wide text-muted">{{ block.label }}</div>
 						<pre :class="preClass">{{ block.shape }}</pre>
 					</template>
 				</div>
@@ -216,11 +216,11 @@ useHead({ title: "API Documentation" });
 
 const openapiUrl = withAppBaseUrl("/openapi.json", useRuntimeConfig().app.baseURL);
 
-// The chips set their own colour: inside muted paragraphs, gray-500 on gray-100 is below 4.5:1.
-const codeClass = "text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono";
+// The chips set their own colour: inside muted paragraphs, muted on the chip can fall below 4.5:1.
+const codeClass = "text-xs text-default bg-elevated px-1 py-0.5 rounded font-mono";
 // Wrapped rather than scrolled: a scrolling block would have to be a tab stop
 // (axe scrollable-region-focusable), and there are over a hundred of them.
-const preClass = "bg-gray-100 dark:bg-gray-800 rounded p-3 text-xs whitespace-pre-wrap break-words leading-relaxed";
+const preClass = "bg-elevated rounded-lg p-4 text-xs whitespace-pre-wrap break-words leading-relaxed";
 
 // The endpoint reference is the server's own spec, built from each route's
 // `defineRouteMeta` (server/routes/openapi.json.get.ts). A route that declares

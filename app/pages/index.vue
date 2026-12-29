@@ -1,24 +1,68 @@
 <template>
 	<div v-if="!marketingPages" class="w-full max-w-2xl mx-auto px-4 sm:px-6 py-24 md:py-40 flex flex-col items-center gap-6 text-center">
-		<h1 class="text-4xl sm:text-5xl md:text-6xl font-bold text-balance">Take back your time.</h1>
+		<h1 class="display text-5xl md:text-7xl text-highlighted text-balance">Take back your time.</h1>
 		<p class="text-lg md:text-xl">TimeHex is a time tracker built around goals.</p>
 		<PublicSignupCta class="justify-center">
 			<UButton to="/login" size="xl" color="neutral" variant="outline">Log in</UButton>
 		</PublicSignupCta>
 	</div>
-	<div v-else class="w-full max-w-6xl mx-auto px-4 sm:px-6">
-		<section class="py-12 md:py-16 space-y-10">
-			<div class="max-w-2xl space-y-6">
-				<h1 class="text-4xl sm:text-5xl md:text-6xl font-bold text-balance">Take back your time.</h1>
-				<p class="text-lg md:text-xl">
-					TimeHex is a time tracker built around goals. Log where your hours go, decide how much time each part of
-					your life should get, and see how close every day came.
+	<div v-else class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+		<section class="pt-10 md:pt-16 pb-16 md:pb-24">
+			<div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-end">
+				<h1 class="display text-[2.75rem] sm:text-7xl lg:text-8xl text-highlighted text-balance">Take back your time.</h1>
+				<div class="space-y-5">
+					<p class="text-lg md:text-xl text-pretty">
+						TimeHex is a time tracker built around goals. Log where your hours go, decide how much time each part
+						of your life should get, and see how close every day came.
+					</p>
+					<PublicSignupCta>
+						<UButton to="/pricing" size="xl" color="neutral" variant="outline">See pricing</UButton>
+					</PublicSignupCta>
+					<p class="text-sm text-muted">
+						The hosted plan is {{ hostedPlan.price }} a {{ hostedPlan.period }}, with a 30-day money-back guarantee.
+					</p>
+				</div>
+			</div>
+			<PublicSampleDay class="mt-10 md:mt-14" />
+		</section>
+
+		<section aria-labelledby="home-goals" class="py-14 md:py-20 border-t border-default space-y-10">
+			<div class="grid gap-x-16 gap-y-4 lg:grid-cols-2 items-end">
+				<h2 id="home-goals" class="display text-3xl md:text-5xl text-highlighted text-balance">A budget for your day, not a timesheet</h2>
+				<p class="text-lg text-pretty">
+					A goal covers one or more kinds of time, and says how much of it you want. Ask for at least so much, at
+					most so much, or both. Every day is then scored against the goals you set.
 				</p>
-				<PublicSignupCta>
-					<UButton to="/pricing" size="xl" color="neutral" variant="outline">See pricing</UButton>
-				</PublicSignupCta>
-				<p class="text-sm text-muted">
-					The hosted plan is {{ hostedPlan.price }} a {{ hostedPlan.period }}, with a 30-day money-back guarantee.
+			</div>
+			<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+				<li v-for="goal in exampleGoals" :key="goal.name" class="rounded-2xl border-4 p-5" :style="{ borderColor: goal.color, backgroundColor: `color-mix(in oklab, ${goal.color} var(--th-tint), transparent)` }">
+					<p class="display text-2xl text-highlighted">{{ goal.name }}</p>
+					<p class="mt-3 font-semibold">{{ goal.target }}</p>
+					<p class="text-muted">{{ goal.when }}</p>
+				</li>
+			</ul>
+			<div class="grid gap-10 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] lg:items-center">
+				<PublicScreenshot
+					name="day-summary"
+					alt="The day summary for December 11, 2026: five goals, all met, a goal progress ring at 100% and 9 hours 5 minutes tracked."
+					:width="1600"
+					:height="1200"
+				/>
+				<dl class="space-y-6">
+					<div v-for="point in goalPoints" :key="point.title">
+						<dt class="display text-lg text-highlighted">{{ point.title }}</dt>
+						<dd class="mt-1.5">{{ point.text }}</dd>
+					</div>
+				</dl>
+			</div>
+		</section>
+
+		<section aria-labelledby="home-tracking" class="py-14 md:py-20 border-t border-default space-y-10">
+			<div class="grid gap-x-16 gap-y-4 lg:grid-cols-2 items-end">
+				<h2 id="home-tracking" class="display text-3xl md:text-5xl text-highlighted text-balance">Made for tracking all of your time</h2>
+				<p class="text-lg text-pretty">
+					TimeHex is for people who want an honest picture of the whole day: work, sleep, family, exercise and the
+					evening on the sofa. It is not a billing tool, so there are no clients, rates or invoices in the way.
 				</p>
 			</div>
 			<figure class="space-y-3">
@@ -32,66 +76,27 @@
 					The month report scores every day against your goals. All screenshots show the app with sample data.
 				</figcaption>
 			</figure>
-		</section>
-
-		<section aria-labelledby="home-goals" class="py-12 md:py-16 space-y-8">
-			<div class="max-w-2xl space-y-4">
-				<h2 id="home-goals" class="text-3xl md:text-4xl font-bold text-balance">A budget for your day, not a timesheet</h2>
-				<p class="text-lg">
-					A goal covers one or more kinds of time, and says how much of it you want. Ask for at least so much, at
-					most so much, or both. A few examples:
-				</p>
-			</div>
-			<ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-				<li v-for="goal in exampleGoals" :key="goal.name" class="rounded-xl border-4 p-4" :class="goal.border">
-					<p class="text-xl font-bold">{{ goal.name }}</p>
-					<p>{{ goal.target }}</p>
-					<p class="text-sm text-muted">{{ goal.when }}</p>
-				</li>
-			</ul>
-			<div class="grid gap-8 lg:grid-cols-5 lg:items-center">
-				<PublicScreenshot
-					class="lg:col-span-3"
-					name="day-summary"
-					alt="The day summary for December 11, 2026: five goals, all met, a goal progress ring at 100% and 9 hours 5 minutes tracked."
-					:width="1600"
-					:height="1200"
-				/>
-				<dl class="lg:col-span-2 space-y-5">
-					<div v-for="point in goalPoints" :key="point.title">
-						<dt class="font-semibold">{{ point.title }}</dt>
-						<dd>{{ point.text }}</dd>
+			<dl class="grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+				<div v-for="feature in features" :key="feature.title" class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4">
+					<Icon :name="feature.icon" class="text-2xl text-primary mt-0.5" aria-hidden="true" />
+					<div>
+						<dt class="font-bold text-highlighted">{{ feature.title }}</dt>
+						<dd class="mt-1">{{ feature.text }}</dd>
 					</div>
-				</dl>
-			</div>
-		</section>
-
-		<section aria-labelledby="home-tracking" class="py-12 md:py-16 space-y-8">
-			<div class="max-w-2xl space-y-4">
-				<h2 id="home-tracking" class="text-3xl md:text-4xl font-bold text-balance">Made for tracking all of your time</h2>
-				<p class="text-lg">
-					TimeHex is for people who want an honest picture of the whole day: work, sleep, family, exercise and the
-					evening on the sofa. It is not a billing tool, so there are no clients, rates or invoices in the way.
-				</p>
-			</div>
-			<dl class="grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-				<div v-for="feature in features" :key="feature.title">
-					<dt class="font-semibold">{{ feature.title }}</dt>
-					<dd>{{ feature.text }}</dd>
 				</div>
 			</dl>
 		</section>
 
-		<section aria-labelledby="home-ios" class="py-12 md:py-16 space-y-8">
-			<div class="max-w-2xl space-y-4">
-				<h2 id="home-ios" class="text-3xl md:text-4xl font-bold text-balance">An iPhone app is on the way</h2>
-				<p class="text-lg">
+		<section aria-labelledby="home-ios" class="py-14 md:py-20 border-t border-default grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] items-center">
+			<div class="space-y-5">
+				<h2 id="home-ios" class="display text-3xl md:text-5xl text-highlighted text-balance">An iPhone app is on the way</h2>
+				<p class="text-lg text-pretty">
 					The iOS app uses the same account and the same goals, and adds Home Screen widgets and a Live Activity for
 					the running timer. It is still in development and not on the App Store yet. Until then, TimeHex works in
 					your phone's browser.
 				</p>
 			</div>
-			<div class="grid gap-6 sm:grid-cols-3 max-w-4xl">
+			<div class="grid gap-4 sm:gap-6 sm:grid-cols-3">
 				<PublicScreenshot
 					v-for="screen in iosScreens"
 					:key="screen.name"
@@ -105,29 +110,37 @@
 			</div>
 		</section>
 
-		<section aria-labelledby="home-data" class="py-12 md:py-16 max-w-2xl space-y-4">
-			<h2 id="home-data" class="text-3xl md:text-4xl font-bold text-balance">Your data stays yours</h2>
-			<p class="text-lg">
-				Download everything as JSON or CSV whenever you like, read and write it through the API, or delete the
-				account and its data from Settings. There are no ads, no tracking scripts, and we never sell your data. The
-				<NuxtLink to="/privacy" class="underline underline-offset-2 text-primary rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Privacy Policy</NuxtLink>
-				has the details.
-			</p>
-			<p class="text-lg">
-				TimeHex is also built to run on your own server, with Docker Compose and PostgreSQL. The source code isn't
-				public yet. When it is, we'll link to it here.
-			</p>
+		<section aria-labelledby="home-data" class="py-14 md:py-20 border-t border-default grid gap-x-16 gap-y-5 lg:grid-cols-2">
+			<h2 id="home-data" class="display text-3xl md:text-5xl text-highlighted text-balance">Your data stays yours</h2>
+			<div class="space-y-4 text-lg text-pretty">
+				<p>
+					Download everything as JSON or CSV whenever you like, read and write it through the API, or delete the
+					account and its data from Settings. There are no ads, no tracking scripts, and we never sell your data. The
+					<NuxtLink to="/privacy" class="underline underline-offset-2 text-primary rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Privacy Policy</NuxtLink>
+					has the details.
+				</p>
+				<p>
+					TimeHex is also built to run on your own server, with Docker Compose and PostgreSQL. The source code isn't
+					public yet. When it is, we'll link to it here.
+				</p>
+			</div>
 		</section>
 
-		<section aria-labelledby="home-start" class="py-12 md:py-16 max-w-2xl space-y-6">
-			<h2 id="home-start" class="text-3xl md:text-4xl font-bold text-balance">{{ hostedPlan.price }} a {{ hostedPlan.period }}, everything included</h2>
-			<p class="text-lg">
-				One hosted plan with every feature. That is about {{ hostedPlan.perMonth }} a month, less than most small
-				servers cost to rent.
-			</p>
-			<PublicSignupCta>
-				<UButton to="/pricing" size="xl" color="neutral" variant="outline">Read the pricing details</UButton>
-			</PublicSignupCta>
+		<section aria-labelledby="home-start" class="mb-16 md:mb-24 rounded-3xl bg-primary-800 text-white p-6 sm:p-10 md:p-14">
+			<div class="grid gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] items-end">
+				<div class="space-y-4">
+					<h2 id="home-start" class="display text-3xl md:text-5xl text-balance">{{ hostedPlan.price }} a {{ hostedPlan.period }}, everything included</h2>
+					<p class="text-lg max-w-prose text-white/90">
+						One hosted plan with every feature. That is about {{ hostedPlan.perMonth }} a month, less than most small
+						servers cost to rent.
+					</p>
+				</div>
+				<div class="flex flex-wrap lg:justify-end gap-3">
+					<UButton v-if="loggedIn" to="/dashboard" size="xl" color="neutral" class="bg-white text-primary-900 hover:bg-white/90">Open your dashboard</UButton>
+					<UButton v-else-if="signupsOpen" to="/signup" size="xl" color="neutral" class="bg-white text-primary-900 hover:bg-white/90">Create an account</UButton>
+					<UButton to="/pricing" size="xl" color="neutral" variant="outline" class="bg-transparent text-white ring-white/60 hover:bg-white/10">Read the pricing details</UButton>
+				</div>
+			</div>
 		</section>
 	</div>
 </template>
@@ -143,6 +156,8 @@ definePageMeta({
 });
 
 const marketingPages = useMarketingPages();
+const { loggedIn } = useUserSession();
+const signupsOpen = useSignupsOpen();
 
 useHead({
 	titleTemplate: null,
@@ -155,10 +170,10 @@ useSeoMeta({
 
 // The same goals the sample data in the screenshots uses.
 const exampleGoals = [
-	{ name: "Focus", target: "At least 4 hours", when: "on weekdays", border: "border-blue-500" },
-	{ name: "Move", target: "At least 30 minutes", when: "every day", border: "border-green-500" },
-	{ name: "Family time", target: "At least 3 hours", when: "on weekends, 1 hour on weekdays", border: "border-pink-500" },
-	{ name: "Less screen", target: "At most 1 hour", when: "on weekdays, 2 hours on weekends", border: "border-red-500" },
+	{ name: "Focus", target: "At least 4 hours", when: "on weekdays", color: "#3b82f6" },
+	{ name: "Move", target: "At least 30 minutes", when: "every day", color: "#22c55e" },
+	{ name: "Family time", target: "At least 3 hours", when: "on weekends, 1 hour on weekdays", color: "#ec4899" },
+	{ name: "Less screen", target: "At most 1 hour", when: "on weekdays, 2 hours on weekends", color: "#ef4444" },
 ];
 
 const goalPoints = [
@@ -169,12 +184,12 @@ const goalPoints = [
 ];
 
 const features = [
-	{ title: "Timer or manual entry", text: "Start a timer and switch activities as you go, or add the time afterwards." },
-	{ title: "Fix it later", text: "Adjust or split the running timer, and edit any entry." },
-	{ title: "Forgot to stop the timer?", text: "TimeHex reminds you after the hours you choose, and lets you stop it at the right time." },
-	{ title: "Tags and search", text: "Tag entries and describe them, then filter your history by date, activity and tag." },
-	{ title: "Reports and charts", text: "See totals by day and month, and a heatmap of the hours you spend on what." },
-	{ title: "Toggl import", text: "Bring your history along from a Toggl Track CSV export." },
+	{ title: "Timer or manual entry", icon: "i-lucide-timer", text: "Start a timer and switch activities as you go, or add the time afterwards." },
+	{ title: "Fix it later", icon: "i-lucide-square-pen", text: "Adjust or split the running timer, and edit any entry." },
+	{ title: "Forgot to stop the timer?", icon: "i-lucide-bell-ring", text: "TimeHex reminds you after the hours you choose, and lets you stop it at the right time." },
+	{ title: "Tags and search", icon: "i-lucide-tag", text: "Tag entries and describe them, then filter your history by date, activity and tag." },
+	{ title: "Reports and charts", icon: "i-lucide-chart-column", text: "See totals by day and month, and a heatmap of the hours you spend on what." },
+	{ title: "Toggl import", icon: "i-lucide-upload", text: "Bring your history along from a Toggl Track CSV export." },
 ];
 
 const iosScreens = [

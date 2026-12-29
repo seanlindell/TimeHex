@@ -1,7 +1,7 @@
 export default defineAppConfig({
 	ui: {
 		// The brand green. Shades per mode are set in assets/css/main.css.
-		colors: { primary: "emerald" },
+		colors: { primary: "emerald", neutral: "pine" },
 		button: {
 			// Nuxt UI hovers a solid button at 75% of its shade, which drops white
 			// text under 4.5:1 on the mid shades light mode uses. Step to a fixed

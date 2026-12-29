@@ -1,7 +1,5 @@
 <template>
-	<div class="text-center">
-		<BucketTotalsList :year="year" :month="month" />
-	</div>
+	<BucketTotalsList :year="year" :month="month" />
 </template>
 
 <script setup lang="ts">

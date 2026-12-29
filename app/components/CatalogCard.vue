@@ -1,0 +1,21 @@
+<template>
+	<!-- One bucket, goal or tag in its list: the outlined block in its own colour, code first. -->
+	<NuxtLink
+		:to="to"
+		:aria-label="label"
+		class="group relative flex flex-col justify-between gap-6 h-full min-h-36 min-w-0 p-4 rounded-2xl border-4 border-solid transition-transform motion-reduce:transition-none hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-primary"
+		:style="{ borderColor: color, backgroundColor: `color-mix(in oklab, ${color} var(--th-tint), var(--ui-bg))` }"
+	>
+		<div class="flex items-start justify-between gap-2 min-w-0">
+			<div class="code text-[1.6rem] sm:text-4xl wrap-anywhere min-w-0" :style="{ color }">{{ code }}</div>
+			<slot />
+		</div>
+		<!-- A real space, so the text reads "CODE Name" like the aria-label (WCAG 2.5.3, axe label-content-name-mismatch). A flex column does not render it. -->
+		{{ " " }}
+		<div class="font-semibold text-highlighted sm:text-lg leading-tight wrap-anywhere">{{ name }}</div>
+	</NuxtLink>
+</template>
+
+<script setup lang="ts">
+defineProps<{ to: string; label: string; code: string; name: string; color: string }>();
+</script>

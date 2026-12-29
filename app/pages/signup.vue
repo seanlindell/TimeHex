@@ -1,63 +1,50 @@
 <template>
-	<div class="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
-		<div class="text-center">
-			<h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
-    	</div>
-		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
-			<UCard>
-				<div class="flex justify-center gap-3 mt-3">
-					<UIcon name="i-lucide-user-plus" size="48" aria-hidden="true" />
-				</div>
-				<div class="flex justify-center gap-3 mb-6">
-					<h2 class="text-4xl font-bold">Sign Up</h2>
-				</div>
-				<div v-if="!signupsOpen" class="flex flex-col gap-4">
-					<UAlert
-						title="Signups Closed"
-						icon="i-lucide-lock"
-						description="This instance is not accepting signups right now."
-						color="neutral"
-						variant="subtle"
-					/>
-					<div class="text-center text-sm">
-						<ULink block class="cursor-pointer" to="/login">Already have an account? Sign In</ULink>
-					</div>
-				</div>
-				<form v-else method="post" class="flex flex-col gap-2" novalidate @submit.prevent="onSubmit">
-					<UFormField label="Name" name="username">
-						<UInput v-model="username" class="w-full" type="text" autocomplete="name" />
-					</UFormField>
-					<UFormField label="Email" name="email">
-						<UInput v-model="email" class="w-full" type="email" autocomplete="email" />
-					</UFormField>
-					<UFormField label="Password" name="password" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
-						<UInput v-model="password" class="w-full" type="password" autocomplete="new-password" />
-					</UFormField>
-					<UFormField label="Retype Password" name="retypePassword">
-						<UInput v-model="retypePassword" class="w-full" type="password" autocomplete="new-password" />
-					</UFormField>
-					<!-- <UInput v-model="invitationCode" type="password" placeholder="Invitation Code" /> -->
-					<div v-if="providers.Turnstile" class="flex justify-center">
-						<NuxtTurnstile v-model="turnstileToken" />
-					</div>
-					<div v-if="signupError !== null" class="my-4" role="alert">
-						<UAlert title="Signup Error" icon="i-lucide-triangle-alert" :description="signupError ?? ''" color="error" variant="subtle" />
-					</div>
-					<UButton size="xl" block class="cursor-pointer" type="submit">Sign Up</UButton>
-					<div v-if="providers.Google || providers.Apple" class="text-center text-sm">or</div>
-					<div v-if="providers.Google" class="text-center">
-						<GoogleSignupButton :button-text="'Sign Up with Google'" />
-					</div>
-					<div v-if="providers.Apple" class="text-center">
-						<AppleSignupButton :button-text="'Sign Up with Apple'" />
-					</div>
-					<div class="text-center text-sm">
-						<ULink block class="cursor-pointer" to="/login">Already have an account? Sign In</ULink>
-					</div>
-				</form>
-			</UCard>
+	<AuthCard title="Sign Up">
+		<div v-if="!signupsOpen" class="flex flex-col gap-4">
+			<UAlert
+				title="Signups Closed"
+				icon="i-lucide-lock"
+				description="This instance is not accepting signups right now."
+				color="neutral"
+				variant="subtle"
+			/>
+			<div class="text-center text-sm">
+				<ULink block class="cursor-pointer" to="/login">Already have an account? Sign In</ULink>
+			</div>
 		</div>
-	</div>
+		<form v-else method="post" class="flex flex-col gap-4" novalidate @submit.prevent="onSubmit">
+			<UFormField label="Name" name="username">
+				<UInput v-model="username" size="xl" class="w-full" type="text" autocomplete="name" />
+			</UFormField>
+			<UFormField label="Email" name="email">
+				<UInput v-model="email" size="xl" class="w-full" type="email" autocomplete="email" />
+			</UFormField>
+			<UFormField label="Password" name="password" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
+				<UInput v-model="password" size="xl" class="w-full" type="password" autocomplete="new-password" />
+			</UFormField>
+			<UFormField label="Retype Password" name="retypePassword">
+				<UInput v-model="retypePassword" size="xl" class="w-full" type="password" autocomplete="new-password" />
+			</UFormField>
+			<!-- <UInput v-model="invitationCode" size="xl" type="password" placeholder="Invitation Code" /> -->
+			<div v-if="providers.Turnstile" class="flex justify-center">
+				<NuxtTurnstile v-model="turnstileToken" />
+			</div>
+			<div v-if="signupError !== null" role="alert">
+				<UAlert title="Signup Error" icon="i-lucide-triangle-alert" :description="signupError ?? ''" color="error" variant="subtle" />
+			</div>
+			<UButton size="xl" block class="cursor-pointer" type="submit">Sign Up</UButton>
+			<div v-if="providers.Google || providers.Apple" class="text-center text-sm text-muted">or</div>
+			<div v-if="providers.Google" class="text-center">
+				<GoogleSignupButton :button-text="'Sign Up with Google'" />
+			</div>
+			<div v-if="providers.Apple" class="text-center">
+				<AppleSignupButton :button-text="'Sign Up with Apple'" />
+			</div>
+			<div class="text-center text-sm">
+				<ULink block class="cursor-pointer" to="/login">Already have an account? Sign In</ULink>
+			</div>
+		</form>
+	</AuthCard>
 </template>
 
 <script setup lang="ts">
@@ -127,5 +114,3 @@ async function onSubmit() {
 	}
 }
 </script>
-
-<style></style>

@@ -1,5 +1,29 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+/* One family, self-hosted. The width axis is the point: codes, titles and
+   numbers are set wide and heavy, running text at its normal width. */
+@import "@fontsource-variable/archivo/wdth.css";
+
+@theme {
+	--font-sans: "Archivo Variable", "Public Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Neutrals with a little of the brand's green in them, in place of the blue
+   slate every Nuxt UI app starts with. `static`: Nuxt UI reads these through
+   its own aliases, so no utility class names them. */
+@theme static {
+	--color-pine-50: #f5f8f6;
+	--color-pine-100: #eaf0ed;
+	--color-pine-200: #d9e2dd;
+	--color-pine-300: #bccac3;
+	--color-pine-400: #93a69d;
+	--color-pine-500: #5b6e65;
+	--color-pine-600: #47584f;
+	--color-pine-700: #33423b;
+	--color-pine-800: #1f2c26;
+	--color-pine-900: #131d19;
+	--color-pine-950: #0a110e;
+}
 
 /*
  * Contrast (#168). Nuxt UI paints `primary`, `error` and `warning` with the
@@ -17,10 +41,41 @@
 	--ui-primary: var(--ui-color-primary-700);
 	--ui-error: var(--ui-color-error-700);
 	--ui-warning: var(--ui-color-warning-800);
+	--ui-text-highlighted: var(--color-pine-950);
+	--ui-text: var(--color-pine-800);
+	/* The page behind the panels. */
+	--th-shell: var(--color-pine-50);
+	/* How much of a bucket's colour tints a block's background. */
+	--th-tint: 9%;
 }
 
 .dark {
 	--ui-primary: var(--ui-color-primary-500);
 	--ui-error: var(--ui-color-error-400);
 	--ui-warning: var(--ui-color-warning-400);
+	--ui-text-highlighted: #fff;
+	--ui-text: var(--color-pine-200);
+	--th-shell: var(--color-pine-950);
+	--th-tint: 16%;
+}
+
+@utility display {
+	font-stretch: 118%;
+	font-weight: 780;
+	letter-spacing: -0.015em;
+	line-height: 1.05;
+}
+
+/* A bucket, tag or goal code: the app's loudest mark. */
+@utility code {
+	font-stretch: 112%;
+	font-weight: 850;
+	letter-spacing: -0.02em;
+	line-height: 1;
+}
+
+@utility panel {
+	background-color: var(--ui-bg);
+	border: 1px solid var(--ui-border);
+	border-radius: var(--radius-2xl);
 }

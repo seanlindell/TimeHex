@@ -1,13 +1,9 @@
 <template>
-  <div class="p-4 sm:p-6">
+  <div>
     <!-- View toggle -->
-    <div class="pb-4">
-      <p class="text-center text-sm text-muted">
-        Most Frequently Tracked Bucket Per Hour
-      </p>
-      <div class="flex justify-center pt-3">
-        <USwitch v-model="splitByDay" label="Split by day" />
-      </div>
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-4">
+      <p class="text-sm text-muted">Most Frequently Tracked Bucket Per Hour</p>
+      <USwitch v-model="splitByDay" label="Split by day" />
     </div>
 
     <!-- Loading -->
@@ -64,7 +60,7 @@
       </div>
 
       <!-- Legend -->
-      <div class="flex flex-wrap justify-center gap-x-4 gap-y-1.5 pt-5 text-xs sm:text-sm">
+      <div class="flex flex-wrap gap-x-4 gap-y-1.5 pt-5 text-xs sm:text-sm">
         <div
           v-for="bucket in data!.Buckets"
           :key="`legend-${bucket.Id}`"

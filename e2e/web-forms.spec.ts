@@ -132,7 +132,7 @@ test.describe("web forms", () => {
 		await expect(rangeBox(page, "Goal").getByRole("spinbutton", { name: "hour", exact: true })).toHaveText("01");
 
 		// …then decide weekdays and weekends should be separate.
-		await page.getByRole("radio", { name: "Seperate weekend/weekday goals" }).check();
+		await page.getByRole("radio", { name: "Separate weekend/weekday goals" }).check();
 		const weekdayHour = rangeBox(page, "Weekday Goal").getByRole("spinbutton", { name: "hour", exact: true });
 		const weekendHour = rangeBox(page, "Weekend Goal").getByRole("spinbutton", { name: "hour", exact: true });
 		await expect(weekendHour).toBeVisible();

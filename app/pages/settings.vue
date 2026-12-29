@@ -1,24 +1,36 @@
 <template>
 	<div v-if="!loading">
-		<div class="m-4">
-			<UForm method="post" :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-3xl">Settings</h1>
+		<PageHeader title="Settings" />
+		<div class="grid gap-x-8 gap-y-5 lg:grid-cols-[11rem_minmax(0,1fr)] items-start">
+			<nav aria-label="Settings sections" class="lg:sticky lg:top-24 -mx-3 sm:mx-0 px-3 sm:px-0 overflow-x-auto">
+				<ul class="flex lg:flex-col gap-1 w-max lg:w-auto">
+					<li v-for="section in SECTIONS" :key="section.id">
+						<a :href="`#${section.id}`" class="flex items-center gap-2.5 h-10 px-3 rounded-xl text-sm font-semibold whitespace-nowrap text-default hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+							<Icon :name="section.icon" class="text-base text-muted" aria-hidden="true" />{{ section.label }}
+						</a>
+					</li>
+				</ul>
+			</nav>
 
-				<div v-if="saveError !== null" class="my-4" role="alert">
+			<div class="space-y-5 min-w-0">
+				<UForm method="post" :validate="validate" :state="formState" class="space-y-5" @submit="onSubmit">
+					<div v-if="saveError !== null" class="my-4" role="alert">
 					<UAlert title="Save Settings Error" icon="i-lucide-triangle-alert" :description="saveError ?? ''" color="error" variant="subtle" />
 				</div>
 
-				<UFormField label="Username" name="username" size="xl">
-					<UInput v-model="formState.username" class="w-full sm:w-auto sm:min-w-80" />
+				
+					<SettingsSection id="account" title="Account" description="Your name in the app, and the address used for sign-in and password resets.">
+						<UFormField label="Username" name="username" size="lg">
+					<UInput v-model="formState.username" class="w-full" />
 				</UFormField>
-				<UFormField label="Email" name="email" size="xl">
+				<UFormField label="Email" name="email" size="lg">
 					<div class="flex gap-4">
-						<UInput v-model="formState.email" type="email" autocomplete="email" class="w-full sm:w-auto sm:min-w-80" />
+						<UInput v-model="formState.email" type="email" autocomplete="email" class="w-full" />
 					</div>
 					<div v-if="!emailVerified && !providers.Email" class="text-sm text-warning">
 						This server has no email provider configured, so your email can't be verified and password reset is unavailable.
 					</div>
-					<div v-else-if="!emailVerificationSent && !emailVerified" class="text-sm text-red-500">
+					<div v-else-if="!emailVerificationSent && !emailVerified" class="text-sm text-error">
 						Your email is not verified. Verify it so this address is confirmed as yours.
 					</div>
 					<div v-if="emailVerificationSent" class="text-sm text-warning">
@@ -27,7 +39,7 @@
 					<div v-if="emailVerificationError !== null" class="mt-2" role="alert">
 						<UAlert title="Verification Email Error" icon="i-lucide-triangle-alert" :description="emailVerificationError" color="error" variant="subtle" />
 					</div>
-					<div v-if="!emailVerificationSent && emailVerified" class="text-sm text-green-500">
+					<div v-if="!emailVerificationSent && emailVerified" class="text-sm text-primary">
 						Email is verified.
 					</div>
 					<!-- An email change waits for the new address to confirm it (#319). -->
@@ -47,10 +59,10 @@
 					v-if="emailChanged && loginMethods.password"
 					label="Current Password"
 					name="currentPassword"
-					size="xl"
+					size="lg"
 					help="Required to change your email address. The change waits until the new address confirms it."
 				>
-					<UInput v-model="formState.currentPassword" type="password" autocomplete="current-password" class="w-full sm:w-auto sm:min-w-80" />
+					<UInput v-model="formState.currentPassword" type="password" autocomplete="current-password" class="w-full" />
 				</UFormField>
 				<div v-else-if="emailChanged && canSignBackIn" class="text-sm text-warning">
 					Your account has no password, so changing its email needs a recent sign-in: if saving is refused, sign out, sign in again, and change it within 10 minutes.
@@ -60,22 +72,8 @@
 					don't sign out to change the email: you may not be able to sign back in. If saving is refused, ask the
 					server's administrator.
 				</div>
-				<UFormField label="Timezone" name="timezone" size="xl"> 
-					<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="Id" label-key="Name" class="w-full sm:w-auto sm:min-w-80" />
-				</UFormField>
-				<UFormField label="Entry Day Ownership" name="entryOwnership" size="xl">
-					<USelect v-model="formState.entryOwnership" :items="entryBelongingOptions" value-key="value" label-key="label" class="w-full sm:w-auto sm:min-w-80" />
-				</UFormField>
-				<UFormField label="Forgotten timer reminder" name="forgottenTimerHours" size="xl" help="Remind after this many hours or at local midnight. Keep going snoozes until the next interval. Off disables both reminders.">
-					<USelect v-model="formState.forgottenTimerHours" :items="timerReminderOptions" class="w-full sm:w-auto sm:min-w-80" />
-				</UFormField>
-				<UFormField label="Day Completion on the Month Report" name="dayCompletionStyle" size="xl" help="How each day's goal completion is drawn on the calendar.">
-					<USelect v-model="formState.dayCompletionStyle" :items="DAY_COMPLETION_STYLE_OPTIONS" value-key="value" label-key="label" class="w-full sm:w-auto sm:min-w-80" />
-				</UFormField>
-
-				<div class="flex gap-4">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<UButton
+				
+						<UButton
 						v-if="!emailVerified && providers.Email"
 						:disabled="emailVerificationSent || emailChanged"
 						:loading="sendingVerification"
@@ -85,19 +83,45 @@
 					>
 						Verify Email
 					</UButton>
-				</div>
-			</UForm>
-		</div>
-		<div class="m-4 space-y-4">
-			<h2 class="text-3xl">Theme</h2>
-			<div class="flex gap-2 items-center">
-				<ColorModeButton /> 
-				<div class="text-2xl font-bold">{{ isDark ? "Dark Mode" : "Light Mode" }}</div>
-			</div>
-		</div>
-		<div class="m-4 space-y-4">
-			<h2 class="text-3xl">Authentication</h2>
-			<div v-if="authError !== null" class="my-4" role="alert">
+					</SettingsSection>
+					<SettingsSection id="tracking" title="Time tracking" description="Which clock your days follow, and how entries and timers behave around it.">
+						<UFormField label="Timezone" name="timezone" size="lg"> 
+					<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="Id" label-key="Name" class="w-full" />
+				</UFormField>
+				<UFormField label="Entry Day Ownership" name="entryOwnership" size="lg">
+					<USelect v-model="formState.entryOwnership" :items="entryBelongingOptions" value-key="value" label-key="label" class="w-full" />
+				</UFormField>
+				<UFormField label="Forgotten timer reminder" name="forgottenTimerHours" size="lg" help="Remind after this many hours or at local midnight. Keep going snoozes until the next interval. Off disables both reminders.">
+					<USelect v-model="formState.forgottenTimerHours" :items="timerReminderOptions" class="w-full" />
+				</UFormField>
+				
+					</SettingsSection>
+					<SettingsSection id="reports" title="Reports" description="How the month report draws each day.">
+						<UFormField label="Day Completion on the Month Report" name="dayCompletionStyle" size="lg" help="How each day's goal completion is drawn on the calendar.">
+							<USelect v-model="formState.dayCompletionStyle" :items="DAY_COMPLETION_STYLE_OPTIONS" value-key="value" label-key="label" class="w-full" />
+						</UFormField>
+						<DayStylePreview :variant="formState.dayCompletionStyle" />
+					</SettingsSection>
+					<div class="sticky bottom-20 md:bottom-4 z-5 flex items-center justify-between gap-4 rounded-2xl border border-default bg-default/95 backdrop-blur-md p-3 pl-5 shadow-lg shadow-black/5">
+						<p class="text-sm text-muted">{{ hasChanges ? "You have unsaved changes." : "Account, time tracking and report settings save together." }}</p>
+						<UButton :loading="submitting" size="lg" class="cursor-pointer" type="submit">Save</UButton>
+					</div>
+				</UForm>
+
+				<SettingsSection id="theme" title="Theme" description="Applies to this browser, right away.">
+					<ClientOnly>
+						<fieldset class="grid grid-cols-3 gap-3 max-w-md">
+							<legend class="sr-only">Theme</legend>
+							<label v-for="theme in THEMES" :key="theme.value" class="flex flex-col items-center gap-2 p-4 rounded-2xl border-3 font-semibold cursor-pointer has-checked:border-primary has-checked:text-highlighted border-default text-muted hover:border-accented has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
+								<input v-model="colorMode.preference" type="radio" name="theme" :value="theme.value" class="sr-only">
+								<Icon :name="theme.icon" class="text-2xl" aria-hidden="true" />{{ theme.label }}
+							</label>
+						</fieldset>
+						<template #fallback><div class="h-24" /></template>
+					</ClientOnly>
+				</SettingsSection>
+				<SettingsSection id="signin" title="Sign-in" description="Your password and the accounts you can sign in with.">
+					<div v-if="authError !== null" class="my-4" role="alert">
 				<UAlert title="Authentication Settings Error" icon="i-lucide-triangle-alert" :description="authError ?? ''" color="error" variant="subtle" />
 			</div>
 			<!-- Both the reset and the "add a password" flows are driven by an
@@ -106,10 +130,10 @@
 				{{ loginMethods.password ? "Password reset" : "Adding password login" }} needs an email provider, which this server doesn't have configured.
 			</div>
 			<div v-else-if="loginMethods.password">
-				<UButton class="cursor-pointer" size="xl" color="error" @click="startPasswordReset" >Reset Password</UButton>
+				<UButton class="cursor-pointer" size="lg" color="error" @click="startPasswordReset" >Reset Password</UButton>
 			</div>
 			<div v-else>
-				<UButton class="cursor-pointer" size="xl" color="error" @click="startPasswordReset">Add Password Login</UButton>
+				<UButton class="cursor-pointer" size="lg" color="error" @click="startPasswordReset">Add Password Login</UButton>
 			</div>
 			<div v-if="passwordResetSent" class="text-sm text-warning">
 				{{ passwordResetMessage || "You have been sent a password reset email. Please check your inbox and spam folder." }}
@@ -117,15 +141,15 @@
 			<!-- Changing the password needs no email (#287): the current password
 			     is the proof. It signs out every other browser. -->
 			<form v-if="loginMethods.password" method="post" class="space-y-2" novalidate @submit.prevent="changePassword">
-				<h3 class="text-xl">Change Password</h3>
-				<UFormField label="Current Password" name="changeCurrentPassword" size="xl">
-					<UInput v-model="changePasswordState.current" type="password" autocomplete="current-password" class="w-full sm:w-auto sm:min-w-80" />
+				<h3 class="font-bold text-highlighted">Change Password</h3>
+				<UFormField label="Current Password" name="changeCurrentPassword" size="lg">
+					<UInput v-model="changePasswordState.current" type="password" autocomplete="current-password" class="w-full" />
 				</UFormField>
-				<UFormField label="New Password" name="changeNewPassword" size="xl" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
-					<UInput v-model="changePasswordState.next" type="password" autocomplete="new-password" class="w-full sm:w-auto sm:min-w-80" />
+				<UFormField label="New Password" name="changeNewPassword" size="lg" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
+					<UInput v-model="changePasswordState.next" type="password" autocomplete="new-password" class="w-full" />
 				</UFormField>
-				<UFormField label="Retype New Password" name="changeRetypePassword" size="xl">
-					<UInput v-model="changePasswordState.retype" type="password" autocomplete="new-password" class="w-full sm:w-auto sm:min-w-80" />
+				<UFormField label="Retype New Password" name="changeRetypePassword" size="lg">
+					<UInput v-model="changePasswordState.retype" type="password" autocomplete="new-password" class="w-full" />
 				</UFormField>
 				<div v-if="changePasswordError !== null" role="alert">
 					<UAlert title="Change Password Error" icon="i-lucide-triangle-alert" :description="changePasswordError ?? ''" color="error" variant="subtle" />
@@ -133,7 +157,7 @@
 				<div v-if="passwordChanged" role="status" class="text-sm text-primary">
 					Password changed. Every other browser has been signed out.
 				</div>
-				<UButton class="cursor-pointer" size="xl" type="submit" :loading="changingPassword">Change Password</UButton>
+				<UButton class="cursor-pointer" size="lg" type="submit" :loading="changingPassword">Change Password</UButton>
 			</form>
 			<!-- Unlinking stays available even if the provider was later
 			     unconfigured, so an account is never stuck linked to it. -->
@@ -149,20 +173,20 @@
 			<div v-else-if="providers.Apple" class="flex items-center gap-2" >
 				<AppleSignupButton :button-text="'Link Apple Account'" :link-url="'/api/auth/applelink'" />
 			</div>
-		</div>
-		<div class="m-4 space-y-4">
-			<h2 class="text-3xl">API Access</h2>
-			<ULink href="/apidocumentation">
+		
+				</SettingsSection>
+				<SettingsSection id="api" title="API access" description="Keys let your own scripts and tools read or change your data.">
+					<ULink href="/apidocumentation">
 				API Documentation
 			</ULink>
 
-			<div v-if="newKeyValue" class="p-3 rounded border border-yellow-500 bg-yellow-50 dark:bg-yellow-950 space-y-1">
+			<div v-if="newKeyValue" class="p-3 rounded-xl border-2 border-yellow-500 bg-yellow-50 dark:bg-yellow-950 space-y-1">
 				<div class="text-sm font-semibold text-yellow-700 dark:text-yellow-300">Copy your new API key — it will not be shown again:</div>
 				<div class="font-mono text-sm break-all select-all">{{ newKeyValue }}</div>
 			</div>
 
 			<div class="space-y-2">
-				<h3 class="text-xl">Create New Key</h3>
+				<h3 class="font-bold text-highlighted">Create New Key</h3>
 				<div v-if="apiKeyError !== null" role="alert">
 					<UAlert title="API Key Error" icon="i-lucide-triangle-alert" :description="apiKeyError" color="error" variant="subtle" />
 				</div>
@@ -178,9 +202,9 @@
 			</div>
 
 			<div class="space-y-2">
-				<h3 class="text-xl">Your Keys</h3>
+				<h3 class="font-bold text-highlighted">Your Keys</h3>
 				<div v-if="apiKeyList.length === 0" class="text-sm text-muted">No API keys yet.</div>
-				<div v-for="apiKey in apiKeyList" :key="apiKey.Id" class="flex items-center gap-4 justify-between border rounded p-2 max-w-lg">
+				<div v-for="apiKey in apiKeyList" :key="apiKey.Id" class="flex items-center gap-4 justify-between border border-default rounded-xl p-3">
 					<div class="min-w-0">
 						<div class="font-medium wrap-anywhere">{{ apiKey.Name }}</div>
 						<div class="text-xs text-muted">{{ apiKey.Permission === 'edit' ? 'Full Access' : 'Read Only' }} · Created {{ new Date(apiKey.CreatedAt).toLocaleDateString() }}</div>
@@ -190,12 +214,13 @@
 					</ConfirmationPopup>
 				</div>
 			</div>
-		</div>
-		<div class="m-4 space-y-4">
-			<h2 class="text-3xl">Import Your Data</h2>
-			<UButton to="/import-toggl" icon="i-lucide-upload">Import from Toggl</UButton>
-			<h2 class="text-3xl">Export Your Data</h2>
-			<div class="text-sm max-w-lg">
+		
+				</SettingsSection>
+				<SettingsSection id="data" title="Your data" description="Bring history in, or take everything out.">
+					<h3 class="font-bold text-highlighted">Import Your Data</h3>
+					<UButton to="/import-toggl" icon="i-lucide-upload" size="lg" color="neutral" variant="outline">Import from Toggl</UButton>
+					<h3 class="font-bold text-highlighted pt-2">Export Your Data</h3>
+					<div class="text-sm ">
 				Download everything in your account — every entry since you started, your buckets (deleted ones included), tags, goals, settings and dashboard layout. JSON is one file for programs and backups; CSV is a ZIP of spreadsheet-ready tables. If a download doesn’t start, wait 30 seconds and try again. The same exports are available through the
 				<ULink href="/apidocumentation#export" class="underline">API</ULink>.
 			</div>
@@ -204,27 +229,24 @@
 			     page memory first. An external link skips the app's base path, so
 			     it is added here. -->
 			<div class="flex gap-4 flex-wrap">
-				<UButton :href="exportUrl('json')" download external icon="i-lucide-download" size="xl" color="neutral" variant="outline">
+				<UButton :href="exportUrl('json')" download external icon="i-lucide-download" size="lg" color="neutral" variant="outline">
 					Download JSON
 				</UButton>
-				<UButton :href="exportUrl('csv')" download external icon="i-lucide-download" size="xl" color="neutral" variant="outline">
+				<UButton :href="exportUrl('csv')" download external icon="i-lucide-download" size="lg" color="neutral" variant="outline">
 					Download CSV
 				</UButton>
 			</div>
-		</div>
-		<div class="m-4 space-y-4">
-			<h2 class="text-3xl">Delete Account</h2>
-			<div class="text-sm max-w-lg">
-				Permanently delete your account and all of its data — entries, buckets, goals, tags, reports, and API keys. This cannot be undone.
-			</div>
-			<div v-if="deleteError !== null" class="my-4" role="alert">
+		
+				</SettingsSection>
+				<SettingsSection id="delete" title="Delete Account" description="Permanently delete your account and all of its data: entries, buckets, goals, tags, reports, and API keys. This cannot be undone." danger>
+					<div v-if="deleteError !== null" class="my-4" role="alert">
 				<UAlert title="Delete Account Error" icon="i-lucide-triangle-alert" :description="deleteError ?? ''" color="error" variant="subtle" />
 			</div>
 			<form v-if="loginMethods.password" method="post" class="space-y-4" novalidate @submit.prevent="openPasswordDeleteConfirm">
-				<UFormField label="Confirm your password" size="xl">
-					<UInput v-model="deletePassword" type="password" autocomplete="current-password" class="w-full sm:w-auto sm:min-w-80" />
+				<UFormField label="Confirm your password" size="lg">
+					<UInput v-model="deletePassword" type="password" autocomplete="current-password" class="w-full" />
 				</UFormField>
-				<UButton color="error" size="xl" class="cursor-pointer" type="submit" :disabled="!deletePassword" :loading="deleting">Delete Account</UButton>
+				<UButton color="error" size="lg" class="cursor-pointer" type="submit" :disabled="!deletePassword" :loading="deleting">Delete Account</UButton>
 			</form>
 			<!-- A password-less account is confirmed by an emailed code, so
 			     without an email provider there is nothing to offer here. -->
@@ -238,12 +260,15 @@
 				<div v-if="deletionEmailSent" class="text-sm text-warning">
 					A confirmation code has been sent to your email. Paste it below to delete your account.
 				</div>
-				<UFormField label="Confirmation code" size="xl">
-					<UInput v-model="deleteToken" class="w-full sm:w-auto sm:min-w-80" />
+				<UFormField label="Confirmation code" size="lg">
+					<UInput v-model="deleteToken" class="w-full" />
 				</UFormField>
-				<UButton color="error" size="xl" class="cursor-pointer" type="submit" :disabled="!deleteToken" :loading="deleting">Delete Account</UButton>
+				<UButton color="error" size="lg" class="cursor-pointer" type="submit" :disabled="!deleteToken" :loading="deleting">Delete Account</UButton>
 			</form>
 			<ConfirmationPopup v-model:open="deleteConfirmOpen" title="Delete Account" body="Are you sure you want to permanently delete your account and all of its data?" @confirm="deleteAccount" />
+		
+				</SettingsSection>
+			</div>
 		</div>
 	</div>
 </template>
@@ -266,14 +291,22 @@ import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResul
 const colorMode = useColorMode();
 useHead({ title: "Settings" });
 
-const isDark = computed({
-  get() {
-    return colorMode.value === 'dark'
-  },
-  set(_isDark) {
-    colorMode.preference = _isDark ? 'dark' : 'light'
-  }
-})
+const THEMES = [
+	{ value: "system", label: "System", icon: "i-lucide-monitor" },
+	{ value: "light", label: "Light", icon: "i-lucide-sun" },
+	{ value: "dark", label: "Dark", icon: "i-lucide-moon" },
+];
+
+const SECTIONS = [
+	{ id: "account", label: "Account", icon: "i-lucide-circle-user-round" },
+	{ id: "tracking", label: "Time tracking", icon: "i-lucide-timer" },
+	{ id: "reports", label: "Reports", icon: "i-lucide-calendar-days" },
+	{ id: "theme", label: "Theme", icon: "i-lucide-sun-moon" },
+	{ id: "signin", label: "Sign-in", icon: "i-lucide-key-round" },
+	{ id: "api", label: "API access", icon: "i-lucide-code-xml" },
+	{ id: "data", label: "Your data", icon: "i-lucide-database" },
+	{ id: "delete", label: "Delete Account", icon: "i-lucide-trash-2" },
+];
 
 const loading = ref(true);
 const submitting = ref(false);
@@ -385,6 +418,19 @@ async function unlinkGoogle() {
 		authError.value = response.Message;
 	}
 }
+
+/** Whether Save has anything to send. */
+const hasChanges = computed(() => {
+	const saved = originalSettings.value;
+	return saved != null && (
+		formState.username !== saved.Username
+		|| formState.email !== saved.Email
+		|| formState.timezoneId !== saved.TimezoneId
+		|| formState.entryOwnership !== saved.EntryFillType
+		|| formState.dayCompletionStyle !== saved.DayCompletionStyle
+		|| formState.forgottenTimerHours !== saved.ForgottenTimerHours
+	);
+});
 
 type Schema = typeof formState
 

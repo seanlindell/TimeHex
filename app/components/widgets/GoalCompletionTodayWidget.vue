@@ -4,7 +4,7 @@
 		<div v-if="series.length > 1" class="h-[220px] md:h-[260px]">
 			<ChartsGoalCompletionChart :series="series" :x-axis-span="xAxisSpan" />
 		</div>
-		<p v-else class="text-center text-gray-500 dark:text-gray-400 py-10">
+		<p v-else class="text-center text-muted py-10">
 			No goal activity yet today.
 		</p>
 	</div>

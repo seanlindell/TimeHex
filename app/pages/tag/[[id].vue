@@ -1,30 +1,36 @@
 <template>
 	<div v-if="loadState === 'ready'">
-        <div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Tag" : "Create Tag" }}</h1>
+        <div>
+			<UForm :validate="validate" :state="formState" class="max-w-4xl" @submit="onSubmit">
+				<h1 class="display text-3xl md:text-4xl text-highlighted">{{ formState.id ? "Edit Tag" : "Create Tag" }}</h1>
 
-				<UFormField label="Name" name="name" placeholder="Tag Name" size="xl">
-					<UInput v-model="formState.name" />
-				</UFormField>
-				<UFormField label="Code" name="code" placeholder="Tag Code" size="xl">
-					<UInput v-model="formState.code" />
-				</UFormField>
-				<UFormField label="Color" name="color" size="xl">
-					<CatalogColorField v-model="formState.color" />
-				</UFormField>
-
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<ConfirmationPopup :title="'Delete Tag'" :body="'Are you sure you want to delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
-						<UButton v-if="formState.id" :disabled="submitting" size="xl" class="cursor-pointer" color="error">Delete</UButton>
-					</ConfirmationPopup>
+				<div class="panel p-5 sm:p-7 mt-6">
+					<div class="grid gap-8 md:grid-cols-[minmax(0,1fr)_15rem]">
+						<div class="space-y-6 min-w-0">
+							<UFormField label="Name" name="name" placeholder="Tag Name" size="xl">
+								<UInput v-model="formState.name" class="w-full" />
+							</UFormField>
+							<UFormField label="Code" name="code" placeholder="Tag Code" size="xl">
+								<UInput v-model="formState.code" class="w-full" />
+							</UFormField>
+							<UFormField label="Color" name="color" size="xl">
+								<CatalogColorField v-model="formState.color" />
+							</UFormField>
+						</div>
+						<CatalogPreview :code="formState.code" :name="formState.name" :color="formState.color" class="order-first md:order-none max-w-60 md:max-w-none" />
+					</div>
+					<div class="flex items-center justify-between gap-3 mt-6 pt-5 border-t border-default">
+						<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+						<ConfirmationPopup :title="'Delete Tag'" :body="'Are you sure you want to delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
+							<UButton v-if="formState.id" :disabled="submitting" size="xl" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
+						</ConfirmationPopup>
+					</div>
 				</div>
 			</UForm>
 		</div>
     </div>
-	<div v-else-if="loadState === 'missing' || loadState === 'error'" class="m-4 space-y-4">
-		<h1 class="text-2xl">{{ loadState === 'missing' ? 'Tag not found' : "Couldn't load tag" }}</h1>
+	<div v-else-if="loadState === 'missing' || loadState === 'error'" class="space-y-4">
+		<h1 class="display text-3xl md:text-4xl text-highlighted">{{ loadState === 'missing' ? 'Tag not found' : "Couldn't load tag" }}</h1>
 		<UButton to="/tags" variant="subtle" color="neutral">Back to tags</UButton>
 	</div>
 	<h1 v-else class="sr-only">Loading Tag</h1>

@@ -1,15 +1,15 @@
 <template>
-    <div class="m-4 max-w-4xl space-y-6">
-        <h1 class="text-3xl">Import from Toggl</h1>
-        <p>Upload a Toggl Track Detailed report CSV. Nothing is saved until you review the mappings and confirm.</p>
+    <div class="max-w-3xl space-y-6">
+        <h1 class="display text-3xl md:text-4xl text-highlighted">Import from Toggl</h1>
+        <p class="text-muted">Upload a Toggl Track Detailed report CSV. Nothing is saved until you review the mappings and confirm.</p>
         <div v-if="error" role="alert"><UAlert title="Import error" :description="error" color="error" /></div>
-        <div v-if="result" role="status" class="space-y-4">
-            <h2 class="text-xl">Import complete</h2>
+        <div v-if="result" role="status" class="panel p-5 sm:p-7 space-y-4">
+            <h2 class="display text-xl text-highlighted">Import complete</h2>
             <p>{{ result.Imported }} entries imported. {{ result.Skipped }} duplicate rows skipped.</p>
             <UButton to="/dashboard">Go to dashboard</UButton>
-            <UButton color="neutral" @click="reset">Import another file</UButton>
+            <UButton color="neutral" variant="outline" @click="reset">Import another file</UButton>
         </div>
-        <form v-else-if="step === 'upload'" class="space-y-4" @submit.prevent="upload">
+        <form v-else-if="step === 'upload'" class="panel p-5 sm:p-7 space-y-5" @submit.prevent="upload">
             <div class="space-y-1">
                 <label for="toggl-file" class="block text-sm font-medium">Toggl CSV file</label>
                 <input id="toggl-file" type="file" accept=".csv,text/csv" aria-describedby="toggl-file-help" :disabled="busy" class="block max-w-full focus-visible:outline-2 focus-visible:outline-primary" required @change="chooseFile" >
@@ -25,16 +25,16 @@
             <p class="text-sm">Supports 24-hour or AM/PM clocks, seconds optional; quoted commas/newlines; a UTF-8 BOM; and tags separated by commas or semicolons. Dates may drop leading zeros. Duration is calculated from start/end times; for entries in a repeated daylight-saving hour it is checked against them, so export with Toggl's Improved duration format. Billing, amount, task and user columns aren't imported. Descriptions over 255 characters must be shortened first.</p>
             <UButton type="submit" :loading="busy" :disabled="!file">Upload and map</UButton>
         </form>
-        <form v-else-if="step === 'mapping'" class="space-y-6" @submit.prevent="review">
-            <h2 class="text-xl">Map projects and tags</h2>
+        <form v-else-if="step === 'mapping'" class="panel p-5 sm:p-7 space-y-6" @submit.prevent="review">
+            <h2 class="display text-xl text-highlighted">Map projects and tags</h2>
             <p>{{ preview?.Rows }} rows. Times use {{ preview?.Timezone }}. Day ownership: {{ preview?.EntryFillType }}.</p>
             <div v-if="preview?.Errors.length" role="alert">
                 <p>{{ preview.ErrorCount }} problems found. Up to 50 row errors are shown; correct the CSV and upload again if needed.</p>
                 <ul class="list-disc pl-6"><li v-for="message in preview.Errors" :key="message">{{ message }}</li></ul>
             </div>
             <div v-for="group in groups" :key="group.kind" class="space-y-4">
-                <h3 class="text-lg">{{ group.label }}</h3>
-                <div v-for="mapping in group.mappings" :key="mapping.Source" class="border rounded p-3 space-y-3">
+                <h3 class="text-lg font-semibold text-highlighted">{{ group.label }}</h3>
+                <div v-for="mapping in group.mappings" :key="mapping.Source" class="border border-default rounded-xl p-4 space-y-3">
                     <p v-if="!group.needed.includes(mapping.Source)">{{ sourceLabel(mapping.Source, group.kind) }}: already imported; no mapping needed.</p>
                     <UFormField v-else :label="sourceLabel(mapping.Source, group.kind)">
                         <USelect v-model="mapping.ExistingId" :disabled="busy" :items="[{ label: 'Create new', value: 0 }, ...group.existing.map(item => ({ label: existingLabel(item, group.kind), value: item.Id }))]" class="w-full" />
@@ -46,20 +46,20 @@
                     </div>
                 </div>
             </div>
-            <div class="flex gap-3"><UButton type="submit" :loading="busy">Review import</UButton><UButton color="neutral" :disabled="busy" @click="reset">Choose another file</UButton></div>
+            <div class="flex gap-3"><UButton type="submit" :loading="busy">Review import</UButton><UButton color="neutral" variant="outline" :disabled="busy" @click="reset">Choose another file</UButton></div>
         </form>
-        <div v-else-if="step === 'confirm' && preview" class="space-y-4">
-            <h2 class="text-xl">Confirm import</h2>
+        <div v-else-if="step === 'confirm' && preview" class="panel p-5 sm:p-7 space-y-4">
+            <h2 class="display text-xl text-highlighted">Confirm import</h2>
             <p>{{ preview.Ready }} entries ready. {{ preview.Duplicates }} duplicate rows will be skipped. Timezone: {{ preview.Timezone }}. Day ownership: {{ preview.EntryFillType }}.</p>
             <p>Entries keep their original interval. Reports apply your day ownership setting, including splitting time across days. New catalog items are created only for rows ready to import. Duplicate protection survives entry edits and deletions; identical source rows count once. New duplicates committed since this preview will also be skipped.</p>
-            <h3 class="text-lg">Reviewed mappings</h3>
+            <h3 class="text-lg font-semibold text-highlighted">Reviewed mappings</h3>
             <ul class="list-disc pl-6"><li v-for="(mapping, index) in mappingSummary" :key="index">{{ mapping }}</li></ul>
-            <h3 class="text-lg">First {{ preview.Samples.length }} entries</h3>
-            <ul class="space-y-2"><li v-for="entry in preview.Samples" :key="entry.Fingerprint" class="border rounded p-2 break-words">
+            <h3 class="text-lg font-semibold text-highlighted">First {{ preview.Samples.length }} entries</h3>
+            <ul class="space-y-2"><li v-for="entry in preview.Samples" :key="entry.Fingerprint" class="border border-default rounded-xl p-3 break-words">
                 Record {{ entry.Row }}: {{ local(entry.StartTime) }} → {{ local(entry.EndTime) }} · {{ sourceLabel(entry.Project, 'bucket') }} · {{ entry.Description || '(no description)' }} · Tags: {{ entry.Tags.join(', ') || 'none' }}
             </li></ul>
             <UCheckbox v-model="confirmed" label="I reviewed the timezone, mappings and preview and want to import these entries" />
-            <div class="flex gap-3"><UButton :disabled="!confirmed" :loading="busy" @click="commit">Confirm import</UButton><UButton color="neutral" :disabled="busy" @click="step = 'mapping'; confirmed = false">Back to mapping</UButton></div>
+            <div class="flex gap-3"><UButton :disabled="!confirmed" :loading="busy" @click="commit">Confirm import</UButton><UButton color="neutral" variant="outline" :disabled="busy" @click="step = 'mapping'; confirmed = false">Back to mapping</UButton></div>
         </div>
     </div>
 </template>

@@ -1,87 +1,86 @@
 <template>
 	<div v-if="loadState === 'ready'">
-		<div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Goal" : "Create Goal" }}</h1>
+		<div>
+			<UForm :validate="validate" :state="formState" class="max-w-4xl" @submit="onSubmit">
+				<h1 class="display text-3xl md:text-4xl text-highlighted">{{ formState.id ? "Edit Goal" : "Create Goal" }}</h1>
 
-				<div class="md:flex md:flex-wrap md:gap-20">
-					<div class="space-y-8">
-						<UFormField label="Goal Name" name="name" size="xl">
-							<UInput v-model="formState.name" />
-						</UFormField>
-						<UFormField label="Code" name="code" placeholder="3/4 Character Identifier for Goal" size="xl">
-							<UInput v-model="formState.code" />
-						</UFormField>
-						<UFormField label="Color" name="color" size="xl">
-							<CatalogColorField v-model="formState.color" />
-						</UFormField>
+				<div class="panel p-5 sm:p-7 mt-6">
+					<div class="grid gap-8 md:grid-cols-[minmax(0,1fr)_15rem]">
+						<div class="space-y-6 min-w-0">
+							<UFormField label="Goal Name" name="name" size="xl">
+								<UInput v-model="formState.name" class="w-full" />
+							</UFormField>
+							<UFormField label="Code" name="code" placeholder="3/4 Character Identifier for Goal" size="xl">
+								<UInput v-model="formState.code" class="w-full" />
+							</UFormField>
+							<UFormField label="Color" name="color" size="xl">
+								<CatalogColorField v-model="formState.color" />
+							</UFormField>
+						</div>
+						<div class="space-y-6 order-first md:order-none">
+							<CatalogPreview :code="formState.code" :name="formState.name" :color="formState.color" class="max-w-60 md:max-w-none" />
+							<UCheckbox v-model="formState.favorite" size="xl" label="Favorite" />
+						</div>
 					</div>
-					<div class="space-y-8 md:mt-0 mt-4">
-						<UFormField label="Weight" name="weight" size="xl">
-							<UInputNumber 
-							v-model="formState.weight" 
-							:step="0.01"
-							:format-options="{style: 'percent'}"/>
-						</UFormField>
-						<UFormField label="Favorite" size="xl">
-							<UCheckbox v-model="formState.favorite" />
-						</UFormField>
+
+					<div class="mt-8 pt-8 border-t border-default grid gap-8 md:grid-cols-2">
 						<UFormField label="Goal Type" name="goalType" size="xl">
 							<URadioGroup v-model="goalType" :items="goalTypeOptions" />
 						</UFormField>
+						<UFormField label="Weight" name="weight" size="xl" help="How much this goal counts toward the day's score, next to your other goals.">
+							<UInputNumber v-model="formState.weight" :step="0.01" :format-options="{ style: 'percent' }" />
+						</UFormField>
 					</div>
-				</div>
-				<UFormField label="Goal Duration Limits" name="goalDurationLimits" class="my-8" size="xl">
-					<div class="my-4 flex gap-4 flex-wrap">
-						<div v-for="range in formState.timeGoalRanges" :key="`${range.TimeType}-${range.Id}`">
-							<div class="flex flex-col gap-2">
-								<div class="text-xl font-bold text-center">{{ goalTypeLabels[range.TimeType] }}</div>
-								<div class="flex gap-1 items-center">
-									<div class="font-bold text-center">Min:</div>
-									<InputDuration v-if="range.Minimum !== null" v-model="range.Minimum" type="number" />
-									<UButton v-if="range.Minimum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a minimum" @click="() => { range.Minimum = 0 }" />
-									<UButton v-if="range.Minimum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the minimum" @click="() => { range.Minimum = null }" />
-								</div>
-								<div class="flex gap-1 items-center">
-									<div class="font-bold text-center">Max:</div>
-									<InputDuration v-if="range.Maximum !== null" v-model="range.Maximum" type="number" />
-									<UButton v-if="range.Maximum === null" class="p-3 cursor-pointer" size="xl" icon="i-lucide-plus" aria-label="Set a maximum" @click="() => { range.Maximum = 0 }"/>
-									<UButton v-if="range.Maximum !== null" class="p-3 cursor-pointer" color="error" icon="i-lucide-x" size="xl" aria-label="Remove the maximum" @click="() => { range.Maximum = null }"/>
+
+					<UFormField label="Goal Duration Limits" name="goalDurationLimits" class="mt-8" size="xl">
+						<div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+							<div v-for="range in formState.timeGoalRanges" :key="`${range.TimeType}-${range.Id}`" class="rounded-xl border border-default p-4">
+								<div class="font-bold text-highlighted mb-3">{{ goalTypeLabels[range.TimeType] }}</div>
+								<div class="grid grid-cols-[2.5rem_auto] items-center justify-start gap-x-2 gap-y-3">
+									<span class="font-semibold">Min:</span>
+									<div class="flex items-center gap-1.5">
+										<template v-if="range.Minimum !== null">
+											<InputDuration v-model="range.Minimum" type="number" />
+											<UButton class="cursor-pointer" color="neutral" variant="ghost" icon="i-lucide-x" size="xl" aria-label="Remove the minimum" @click="() => { range.Minimum = null }" />
+										</template>
+										<UButton v-else class="cursor-pointer" color="neutral" variant="outline" size="xl" icon="i-lucide-plus" aria-label="Set a minimum" @click="() => { range.Minimum = 0 }">None</UButton>
+									</div>
+									<span class="font-semibold">Max:</span>
+									<div class="flex items-center gap-1.5">
+										<template v-if="range.Maximum !== null">
+											<InputDuration v-model="range.Maximum" type="number" />
+											<UButton class="cursor-pointer" color="neutral" variant="ghost" icon="i-lucide-x" size="xl" aria-label="Remove the maximum" @click="() => { range.Maximum = null }" />
+										</template>
+										<UButton v-else class="cursor-pointer" color="neutral" variant="outline" size="xl" icon="i-lucide-plus" aria-label="Set a maximum" @click="() => { range.Maximum = 0 }">None</UButton>
+									</div>
 								</div>
 							</div>
 						</div>
-					</div>
-				</UFormField>
-				<div class="flex flex-wrap gap-10">
-					<UFormField label="Goal Buckets" name="buckets" size="xl" class="w-full max-w-150">
-						<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="Id" label-key="Name" class="w-full" />
-	
-						<div class="flex gap-3 mt-4 flex-wrap">
-							<span v-for="bucket in formState.buckets" :key="bucket">
-								<div :style="{ color: getBucketValue(bucket)?.Color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl hover:bg-elevated cursor-pointer">
-									{{ getBucketValue(bucket)?.Code ?? "" }}
-								</div>
-							</span>
-						</div>
-	
 					</UFormField>
-					<UFormField v-if="deletedBuckets.length > 0" label="Include Deleted Buckets" size="xl">
-						<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
-					</UFormField>
-				</div>
 
-				<div class="flex justify-between">
-					<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-					<!-- Only a goal that has loaded can be deleted; the create form has nothing to delete. -->
-					<ConfirmationPopup v-if="formState.id" :title="'Delete Goal'" :body="'Are you sure you want to delete this goal?'" @confirm="async () => await deleteGoal()">
-						<UButton :disabled="submitting" size="xl" class="cursor-pointer" color="error">Delete</UButton>
-					</ConfirmationPopup>
+					<div class="mt-8 space-y-3">
+						<UFormField label="Goal Buckets" name="buckets" size="xl">
+							<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="Id" label-key="Name" class="w-full" />
+						</UFormField>
+						<div v-if="formState.buckets.length" class="flex gap-2 flex-wrap">
+							<BucketCode v-for="bucket in formState.buckets" :key="bucket" :code="getBucketValue(bucket)?.Code ?? ''" :color="getBucketValue(bucket)?.Color ?? 'currentColor'" />
+						</div>
+						<UCheckbox v-if="deletedBuckets.length > 0" v-model="includeDeletedBuckets" size="xl" label="Include Deleted Buckets" />
+					</div>
+
+					<div class="flex items-center justify-between gap-3 mt-8 pt-5 border-t border-default">
+						<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
+						<!-- Only a goal that has loaded can be deleted; the create form has nothing to delete. -->
+						<ConfirmationPopup v-if="formState.id" :title="'Delete Goal'" :body="'Are you sure you want to delete this goal?'" @confirm="async () => await deleteGoal()">
+							<UButton :disabled="submitting" size="xl" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
+						</ConfirmationPopup>
+					</div>
 				</div>
 			</UForm>
 		</div>
 	</div>
-	<div v-else-if="loadState === 'missing' || loadState === 'error'" class="m-4 space-y-4">
-		<h1 class="text-2xl">{{ loadState === 'missing' ? 'Goal not found' : "Couldn't load goal" }}</h1>
+	<div v-else-if="loadState === 'missing' || loadState === 'error'" class="space-y-4">
+		<h1 class="display text-3xl md:text-4xl text-highlighted">{{ loadState === 'missing' ? 'Goal not found' : "Couldn't load goal" }}</h1>
 		<UButton to="/goals" variant="subtle" color="neutral">Back to goals</UButton>
 	</div>
 	<h1 v-else class="sr-only">Loading Goal</h1>
@@ -133,8 +132,8 @@ const deletedBuckets = ref<Bucket[]>([]);
 const goalType = ref("default");
 const goalTypeOptions = ref([
 	{ value: "alldays", label: "Goal for all days" },
-	{ value: "weekend", label: "Seperate weekend/weekday goals" },
-	{ value: "seperate", label: "Seperate daily goals" },
+	{ value: "weekend", label: "Separate weekend/weekday goals" },
+	{ value: "seperate", label: "Separate daily goals" },
 ]);
 
 const goalTypeLabels = {

@@ -3,22 +3,20 @@
 		<CollapsibleTitle v-model:open="deletedOpen">Deleted Buckets</CollapsibleTitle>
 		<UCollapsible :open="deletedOpen" :unmount-on-hide="false">
 			<template #content>
-				<div class="flex gap-2 flex-wrap justify-center py-2">
-					<div v-for="bucket in deletedBuckets" :key="bucket.Id" :style="{ borderColor: bucket.Color }" class="max-w-full min-w-0 md:p-2 rounded-xl border-4 md:m-3 opacity-60">
-						<div class="flex flex-col gap-4 p-3 md:min-w-40 min-w-27 max-w-full min-w-0">
-							<div class="md:text-5xl text-4xl font-bold text-center wrap-anywhere" :style="'color: ' + bucket.Color">{{ bucket.Code }}</div>
-							<div class="lg:text-2xl md:text-xl text-sm font-bold text-center wrap-anywhere">{{ bucket.Name }}</div>
-							<div class="flex justify-center gap-4">
-								<ConfirmationPopup :title="'Restore Bucket'" :body="'Are you sure you want to restore this bucket? You will be able to start new timers with it again.'" @confirm="async () => await restoreBucket(bucket.Id)">
-									<UButton icon="i-lucide-archive-restore" aria-label="Restore bucket" size="xl" class="cursor-pointer" variant="outline" color="neutral" />
-								</ConfirmationPopup>
-								<ConfirmationPopup :title="'Permanently Delete Bucket'" :body="permanentDeleteBody(bucket.Id)" @confirm="async () => await permanentlyDeleteBucket(bucket.Id)">
-									<UButton icon="i-lucide-trash-2" aria-label="Permanently delete bucket" size="xl" class="cursor-pointer" variant="outline" color="error" :disabled="deleteImpacts[bucket.Id] == undefined" />
-								</ConfirmationPopup>
-							</div>
+				<ul class="panel divide-y divide-default mt-3">
+					<li v-for="bucket in deletedBuckets" :key="bucket.Id" class="flex items-center gap-4 p-3">
+						<BucketCode :code="bucket.Code" :color="bucket.Color" class="opacity-60" />
+						<span class="flex-1 min-w-0 font-semibold wrap-anywhere">{{ bucket.Name }}</span>
+						<div class="flex gap-2 shrink-0">
+							<ConfirmationPopup :title="'Restore Bucket'" :body="'Are you sure you want to restore this bucket? You will be able to start new timers with it again.'" @confirm="async () => await restoreBucket(bucket.Id)">
+								<UButton icon="i-lucide-archive-restore" aria-label="Restore bucket" size="lg" class="cursor-pointer" variant="outline" color="neutral" />
+							</ConfirmationPopup>
+							<ConfirmationPopup :title="'Permanently Delete Bucket'" :body="permanentDeleteBody(bucket.Id)" @confirm="async () => await permanentlyDeleteBucket(bucket.Id)">
+								<UButton icon="i-lucide-trash-2" aria-label="Permanently delete bucket" size="lg" class="cursor-pointer" variant="outline" color="error" :disabled="deleteImpacts[bucket.Id] == undefined" />
+							</ConfirmationPopup>
 						</div>
-					</div>
-				</div>
+					</li>
+				</ul>
 			</template>
 		</UCollapsible>
 	</div>

@@ -1,11 +1,11 @@
 <template>
-	<div class="min-h-screen flex flex-col">
+	<div class="min-h-screen bg-default flex flex-col">
 		<PublicHeader />
 
 		<article class="legal-body flex-1 w-full max-w-3xl mx-auto px-6 py-10 space-y-6">
 			<div class="space-y-2">
-				<h1 class="text-4xl font-bold">{{ title }}</h1>
-				<p class="text-sm text-gray-600 dark:text-gray-400">Last updated {{ legalDetails.lastUpdated }}</p>
+				<h1 class="display text-4xl md:text-5xl text-highlighted">{{ title }}</h1>
+				<p class="text-sm text-muted">Last updated {{ legalDetails.lastUpdated }}</p>
 			</div>
 			<slot />
 		</article>
@@ -31,7 +31,9 @@ useHead({ title: () => props.title });
 .legal-body :deep(h2) {
 	font-size: var(--text-2xl);
 	line-height: var(--text-2xl--line-height);
-	font-weight: 600;
+	font-weight: 750;
+	font-stretch: 112%;
+	color: var(--ui-text-highlighted);
 	padding-top: 1rem;
 }
 

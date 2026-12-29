@@ -1,10 +1,7 @@
 <template>
-	<div class="min-h-screen flex flex-col items-center justify-center p-4">
-    <h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
-    <ULink class="text-xl mb-8 text-center max-w-2xl" :to="destination">
-      {{ message }}
-    </ULink>
-  </div>
+	<AuthCard title="Verify your email">
+		<ULink class="text-lg text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :to="destination">{{ message }}</ULink>
+	</AuthCard>
 </template>
 
 <script setup lang="ts">

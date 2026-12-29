@@ -5,6 +5,7 @@
       v-model="searchInput" 
       autofocus 
       aria-label="Search buckets"
+      size="xl"
       placeholder="Search Buckets" 
       icon="i-lucide-search"
       @keydown="handleSearchKeydown"
@@ -15,8 +16,8 @@
         :key="bucket.Id"
         :ref="el => setBucketRef(el, index)"
         type="button"
-        class="text-left focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none"
-        :class="{ 'bg-elevated rounded-xl  m-1': focusedIndex === index }"
+        class="text-left rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        :class="{ 'bg-elevated': focusedIndex === index }"
         @click="selectBucket(bucket.Id)"
         @mouseover="focusedIndex = index"
         @keydown="handleBucketKeydown($event, bucket.Id)"

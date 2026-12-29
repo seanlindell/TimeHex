@@ -8,13 +8,21 @@
 	-->
 	<ClientOnly>
 		<div>
-			<div class="flex justify-center">
-				<UFormField label="Minimum Duration to Show" class="mt-2">
-					<UInputNumber v-model="minimumMinutes" style="font-size: 16px;" placeholder="Minimum Minutes" />
+			<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-3">
+				<div class="flex items-baseline gap-3">
+					<slot name="title" />
+					<p v-if="entries?.length" class="text-sm text-muted">{{ countLabel }}</p>
+				</div>
+				<UFormField label="Hide entries under" orientation="horizontal" :ui="{ root: 'items-center gap-2', label: 'text-sm font-medium text-muted' }">
+					<UInputNumber v-model="minimumMinutes" :min="0" size="sm" class="w-28" style="font-size: 16px;" placeholder="Minutes" aria-label="Hide entries under this many minutes" />
 				</UFormField>
 			</div>
 
-			<div v-for="entry in entries" :key="entry.Id">
+			<div v-if="entries?.length === 0" class="rounded-2xl border-2 border-dashed border-accented px-5 py-10 text-center">
+				<p class="font-semibold text-highlighted">Nothing tracked yet</p>
+				<p class="mt-1 text-sm text-muted">Start the timer above, or add an entry for time that has already passed.</p>
+			</div>
+			<div v-for="entry in entries" :key="entry.Id" class="border-t border-default first-of-type:border-t-0 py-1">
 				<EntryBlock
 					v-if="entry.OwnedEndTime - entry.OwnedStartTime >= minimumSeconds"
 					:entry-block="{
@@ -22,7 +30,7 @@
 						code: entry.TimeBucketCode ?? '',
 						color: entry.TimeBucketColor ?? '#000000',
 						description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
-						duration: formatDuration(entry.OwnedEndTime - entry.OwnedStartTime) ?? '',
+						duration: formatHoursMinutes(entry.OwnedEndTime - entry.OwnedStartTime),
 						start: displayTime(entry.OwnedStartTime, entry.OwnedStartZone)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
@@ -42,7 +50,6 @@
 
 <script setup lang="ts">
 import { DateTime } from "luxon";
-import formatDuration from "~/utils/formatDuration";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 
 const { date = undefined } = defineProps<{ date?: string }>();
@@ -77,6 +84,12 @@ function openSplit(entry: EntryView) {
 const storedMinimum = localStorage.getItem("minimumMiniutes");
 const minimumMinutes = ref(storedMinimum === null ? 5 : storedMinimum === "" ? undefined : Number(storedMinimum));
 const minimumSeconds = computed(() => (minimumMinutes.value || 0) * 60);
+
+const hiddenCount = computed(() => (entries.value ?? []).filter((entry) => entry.OwnedEndTime - entry.OwnedStartTime < minimumSeconds.value).length);
+const countLabel = computed(() => {
+	const total = entries.value?.length ?? 0;
+	return hiddenCount.value > 0 ? `${total - hiddenCount.value} of ${total} shown` : `${total}`;
+});
 
 watch(minimumMinutes, (value) => {
 	localStorage.setItem("minimumMiniutes", value?.toString() ?? "");

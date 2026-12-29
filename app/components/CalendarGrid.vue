@@ -1,64 +1,39 @@
 <template>
-  <div class="rounded-lg shadow-lg p-6">
-    <!-- Calendar Header -->
+	<div>
+		<p v-if="averagePercentage != null" class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4 text-lg text-muted">
+			<span>Average Goal Completion:{{ " " }}</span>
+			<DayCompletion :percentage="averagePercentage" :variant="style" summary />
+		</p>
 
-    <div class="flex items-center justify-around mb-6">
-      <div v-if="averagePercentage != null" class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-4xl font-bold text-center">
-        Average Goal Completion:
-        <DayCompletion :percentage="averagePercentage" :variant="style" summary />
-      </div>
-    </div>
+		<div class="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5" aria-hidden="true">
+			<div v-for="day in dayNames" :key="day" class="text-center text-xs sm:text-sm font-semibold text-muted">
+				{{ day.charAt(0) }}<span class="hidden sm:inline">{{ day.slice(1) }}</span>
+			</div>
+		</div>
 
-    <!-- Days of Week Header -->
-    <div class="grid grid-cols-7 gap-1 mb-2">
-      <div 
-        v-for="day in dayNames" 
-        :key="day"
-        class="text-center text-lg font-medium py-2 hidden md:block"
-      >
-        {{ day }}
-      </div>
-    </div>
-
-    <!-- Calendar Grid -->
-    <div class="grid md:grid-cols-7 grid-cols-2 gap-1">
-      <NuxtLink
-        v-for="date in calendarDays"
-        :key="date.iso"
-        :to="`/day/${date.iso}`"
-        :class="[
-          'relative overflow-hidden block min-h-40 p-2 border-3 rounded-lg transition-all motion-reduce:transition-none hover:bg-elevated cursor-pointer duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-          {
-            'text-muted': !date.isCurrentMonth,
-            'border-gray-200': date.isCurrentMonth && !date.isToday,
-            'border-blue-300': date.isToday,
-          }
-        ]"
-        :style="cellChromeStyle(date.dayRecord?.totalPercentage)"
-      >
-        <template v-if="date.dayRecord?.totalPercentage != null">
-          <div v-if="style === 'top_stripe'" class="absolute inset-x-0 top-0 h-1.5" :style="{ backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" aria-hidden="true" />
-          <div v-else-if="style === 'left_rail'" class="absolute left-0 inset-y-0 w-1.5 bg-accented" aria-hidden="true">
-            <div class="absolute bottom-0 inset-x-0" :style="{ height: `${date.dayRecord.totalPercentage}%`, backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" />
-          </div>
-          <div v-else-if="style === 'corner_dot'" class="absolute top-2 right-2 rounded-full" :style="{ width: '12px', height: '12px', backgroundColor: getGradientColor(date.dayRecord.totalPercentage) }" aria-hidden="true" />
-        </template>
-        <span class="sr-only">{{ date.date.toFormat("cccc, LLLL d, yyyy") }}</span>
-        <div class="text-lg font-medium mb-1 hidden md:block" aria-hidden="true">{{ date.day }}</div>
-        
-        <div class="text-xs space-y-1">
-          <div v-if="!loading">
-            <ClientOnly>
-              <CalendarGridCell :date="date.date" :day-record="date.dayRecord" :variant="style" :in-progress="date.isToday" />
-            </ClientOnly>
-          </div>
-          <div v-else>
-            <USkeleton class="h-20" />
-          </div>
-        </div>
-      </NuxtLink>
-    </div>
-  </div>
+		<div class="grid grid-cols-7 gap-1 sm:gap-1.5">
+			<NuxtLink
+				v-for="date in calendarDays"
+				:key="date.iso"
+				:to="`/day/${date.iso}`"
+				:class="[
+					'relative overflow-hidden flex flex-col min-w-0 min-h-20 lg:min-h-40 p-1 lg:p-2.5 border-2 rounded-lg lg:rounded-xl transition-colors motion-reduce:transition-none hover:bg-elevated cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+					date.isToday ? 'border-primary' : date.isCurrentMonth ? 'border-accented' : 'border-transparent bg-(--th-shell)',
+				]"
+				:style="dayCellTint(style, date.dayRecord?.totalPercentage)"
+			>
+				<DayCellChrome v-if="date.dayRecord?.totalPercentage != null" :variant="style" :percentage="date.dayRecord.totalPercentage" />
+				<span class="sr-only">{{ date.date.toFormat("cccc, LLLL d, yyyy") }}</span>
+				<div
+					class="text-xs lg:text-base font-semibold leading-none pt-0.5 pl-0.5 tabular-nums"
+					:class="date.isToday ? 'text-primary' : date.isCurrentMonth ? 'text-highlighted' : 'text-muted'"
+					aria-hidden="true"
+				>{{ date.day }}</div>
+				<USkeleton v-if="loading" class="h-6 lg:h-20 mt-2" />
+				<CalendarGridCell v-else :day-record="date.dayRecord" :variant="style" :in-progress="date.isToday" :compact="!isWide" class="flex-1" />
+			</NuxtLink>
+		</div>
+	</div>
 </template>
 
 <script lang="ts" setup>
@@ -69,15 +44,6 @@ import { DateTime } from 'luxon';
 // The styles that colour the cell itself rather than the number; see DayCompletion.
 const { style } = useDayCompletionStyle();
 
-function cellChromeStyle(percentage: number | null | undefined): Record<string, string> {
-  if (percentage == null) return {};
-  const colour = getGradientColor(percentage);
-  const tint = `color-mix(in oklab, ${colour} 12%, transparent)`;
-  if (style.value === "tint") return { backgroundColor: tint };
-  if (style.value === "tint_border") return { backgroundColor: tint, borderColor: colour };
-  return {};
-}
-
 const props = defineProps<{
   month: number,
   year: number
@@ -86,6 +52,8 @@ const props = defineProps<{
 const { todayDateString, timezone } = useAccountTimezone();
 const { run } = useApi();
 const loading = ref(false);
+// Read only here, inside the page's ClientOnly: a narrow cell has room for the score but not for each goal's time.
+const isWide = useMediaQuery("(min-width: 64rem)");
 const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // The range API returns one record per Gregorian label, including skipped
