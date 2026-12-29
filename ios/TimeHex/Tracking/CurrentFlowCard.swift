@@ -119,35 +119,108 @@ struct CurrentFlowCard: View {
     }
 
     private var runningControls: some View {
-        HStack(spacing: Theme.Metrics.rowSpacing) {
-            Button(role: .destructive, action: onStop) {
-                Label("Stop", systemImage: "stop.fill")
-                    .frame(maxWidth: .infinity)
-                    // Without this the symbol renders in the app's accent
-                    // colour — a green stop square on a red button.
-                    .foregroundStyle(.white)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.Metrics.rowSpacing) {
+                stopButton(allowScaling: false)
+                switchButton(allowScaling: false)
+                moreMenu(compact: true)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.Colors.danger)
 
-            Button(action: onSwitch) {
-                Label("Switch", systemImage: "arrow.left.arrow.right")
-                    .frame(maxWidth: .infinity)
+            VStack(spacing: Theme.Metrics.rowSpacing) {
+                stopButton(allowScaling: false)
+
+                HStack(spacing: Theme.Metrics.rowSpacing) {
+                    switchButton(allowScaling: false)
+                    moreMenu(compact: true)
+                }
             }
-            .buttonStyle(.bordered)
-            .tint(Theme.Colors.primary)
 
+            VStack(spacing: Theme.Metrics.rowSpacing) {
+                stopButton(allowScaling: true)
+                switchButton(allowScaling: true)
+                moreMenu(compact: false)
+            }
+        }
+        .disabled(!canEdit)
+    }
+
+    private func stopButton(allowScaling: Bool) -> some View {
+        Button(role: .destructive, action: onStop) {
+            controlLabel("Stop", systemImage: "stop.fill", allowScaling: allowScaling)
+                // Without this the symbol renders in the app's accent
+                // colour — a green stop square on a red button.
+                .foregroundStyle(.white)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Theme.Colors.danger)
+    }
+
+    private func switchButton(allowScaling: Bool) -> some View {
+        Button(action: onSwitch) {
+            controlLabel("Switch", systemImage: "arrow.left.arrow.right", allowScaling: allowScaling)
+        }
+        .buttonStyle(.bordered)
+        .tint(Theme.Colors.primary)
+    }
+
+    @ViewBuilder
+    private func controlLabel(
+        _ title: LocalizedStringKey,
+        systemImage: String,
+        allowScaling: Bool
+    ) -> some View {
+        // An explicit HStack instead of `Label`: inside `ViewThatFits` or at
+        // accessibility text sizes, iOS's default `Label` style can collapse to
+        // icon-only and drop the button title completely. The first two
+        // `ViewThatFits` tiers use `fixedSize` so buttons never wrap mid-word
+        // or truncate (and stay matched in size); the final full-width fallback
+        // scales down horizontally only if even the card width is too narrow.
+        let content = HStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .accessibilityHidden(true)
+            Text(title)
+                .lineLimit(1)
+        }
+
+        if allowScaling {
+            content
+                .fixedSize(horizontal: false, vertical: true)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+        } else {
+            content
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private func moreMenu(compact: Bool) -> some View {
+        if compact {
             Menu {
-                Button("Adjust Timer…", systemImage: "pencil", action: onAdjust)
-                Button("Split Timer…", systemImage: "scissors", action: onSplit)
-                Button("Edit Tags…", systemImage: "tag", action: onEditTags)
+                moreMenuActions
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.title2)
             }
             .accessibilityLabel(Text("More timer actions"))
+        } else {
+            Menu {
+                moreMenuActions
+            } label: {
+                controlLabel("More", systemImage: "ellipsis.circle", allowScaling: true)
+            }
+            .buttonStyle(.bordered)
+            .tint(.secondary)
+            .accessibilityLabel(Text("More timer actions"))
         }
-        .disabled(!canEdit)
+    }
+
+    @ViewBuilder
+    private var moreMenuActions: some View {
+        Button("Adjust Timer…", systemImage: "pencil", action: onAdjust)
+        Button("Split Timer…", systemImage: "scissors", action: onSplit)
+        Button("Edit Tags…", systemImage: "tag", action: onEditTags)
     }
 
     private var clockStyle: Date.FormatStyle {
