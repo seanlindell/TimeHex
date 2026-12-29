@@ -76,8 +76,9 @@ const props = defineProps<{
 	dayEnd: number;
 	/** The current instant, when it falls in this day. */
 	now?: number | null;
-	/** Clock time of an instant, in the account's zone. */
-	clock: (seconds: number) => string;
+	/** Clock time of an instant. `end` marks the end of an entry, which is read on the clock the entry ended by when the zone changes at that instant. */
+	clock: (seconds: number, end?: boolean) => string;
+	/** Hour on that clock, its minutes as a fraction: 13.5 is half past one. */
 	hourOf: (seconds: number) => number;
 	/** The landing page's size. */
 	tall?: boolean;
@@ -99,7 +100,7 @@ const blocks = computed(() => props.entries.map((entry) => ({
 	// A hairline between neighbours, and never too thin to see.
 	width: `max(2px, calc(${(((entry.end - entry.start) / (to.value - from.value)) * 100).toFixed(3)}% - 2px))`,
 	length: formatHoursMinutes(entry.end - entry.start),
-	time: `${props.clock(entry.start)} to ${props.clock(entry.end)}`,
+	time: `${props.clock(entry.start)} to ${props.clock(entry.end, true)}`,
 })));
 
 const strip = ref<HTMLElement | null>(null);
@@ -129,9 +130,12 @@ onBeforeUnmount(() => clearTimeout(hiding));
 onClickOutside(strip, hide);
 useEventListener("keydown", (event: KeyboardEvent) => { if (event.key === "Escape") hide(); });
 
+// By quarters of an hour: a day that changes zone, or Lord Howe's half-hour
+// clock change, moves the full hours off the ones counted from midnight.
+const QUARTER = 900;
 const ticks = computed(() => {
 	const list: { at: number; left: string; label: string; major: boolean }[] = [];
-	for (let at = props.dayStart; at <= props.dayEnd; at += 3600) {
+	for (let at = Math.ceil(props.dayStart / QUARTER) * QUARTER; at <= props.dayEnd; at += QUARTER) {
 		const hour = props.hourOf(at);
 		if (hour % 3 !== 0 || (at === props.dayStart && from.value === at) || (at === props.dayEnd && to.value === at)) continue;
 		list.push({ at, left: percent(at), label: hour === 0 ? "12a" : hour === 12 ? "12p" : hour < 12 ? `${hour}a` : `${hour - 12}p`, major: hour % 6 === 0 });
@@ -143,5 +147,5 @@ const nowLeft = computed(() => (props.now != null && props.now > from.value && p
 
 const summary = computed(() => props.entries.length === 0
 	? "Nothing tracked on this day."
-	: `Timeline of ${props.entries.length} ${props.entries.length === 1 ? "entry" : "entries"}, from ${props.clock(Math.min(...props.entries.map((entry) => entry.start)))} to ${props.clock(Math.max(...props.entries.map((entry) => entry.end)))}.`);
+	: `Timeline of ${props.entries.length} ${props.entries.length === 1 ? "entry" : "entries"}, from ${props.clock(Math.min(...props.entries.map((entry) => entry.start)))} to ${props.clock(Math.max(...props.entries.map((entry) => entry.end)), true)}.`);
 </script>

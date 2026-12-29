@@ -28,9 +28,10 @@
 		<!-- Not `status === 'success'`: a refresh would then swap the page for "Loading..." and back, losing the scroll position and any open dialog. A failed load clears `data`. -->
 		<div v-if="data != null" class="space-y-6">
 			<DayBand
+				v-if="bounds"
 				:entries="bandEntries"
-				:day-start="dayStart"
-				:day-end="dayEnd"
+				:day-start="bounds.DayStart"
+				:day-end="bounds.NextDayStart"
 				:now="clockRuns ? nowSeconds : null"
 				:clock="clock"
 				:hour-of="hourOf"
@@ -85,6 +86,7 @@ import { CalendarDate } from "@internationalized/date";
 import { DateTime } from "luxon";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
+import type { DayBoundsView } from "~~/shared/types/view/DayBoundsView";
 
 const route = useRoute();
 const rawDate = route.params.date;
@@ -145,24 +147,23 @@ useHead({
 const previousDay = () => goToDay(currentDay.minus({ days: 1 }));
 const nextDay = () => goToDay(currentDay.plus({ days: 1 }));
 
-const { timezone, todayDateString, fromObject, fromSeconds } = useAccountTimezone();
+const { timezone, todayDateString, fromSeconds } = useAccountTimezone();
 const { watchFetchError } = useApi();
-const {
-	data: data,
-	status,
-	error: dayError,
-} = await useFetch<{
-    entries: dataTimeEntryType[];
-    goalStatuses: dataGoalStatusType[];
-    dayPercentage: number;
-}>("/api/composite/day", {
-	params: {
-		date: isoDate,
-	},
-	immediate: parsedDay != null,
-	watch: [timezone],
-});
+const dayRequest = { params: { date: isoDate }, immediate: parsedDay != null, watch: [timezone] };
+const [
+	{ data, status, error: dayError },
+	// From the account's timezone history, so the strip and the entry list below it agree on a day from before a move.
+	{ data: bounds, error: boundsError },
+] = await Promise.all([
+	useFetch<{
+		entries: dataTimeEntryType[];
+		goalStatuses: dataGoalStatusType[];
+		dayPercentage: number;
+	}>("/api/composite/day", dayRequest),
+	useFetch<DayBoundsView>("/api/user/day-bounds", dayRequest),
+]);
 watchFetchError(dayError, "Couldn't load day");
+watchFetchError(boundsError, "Couldn't load the day's timeline");
 
 const timeTracked = computed(() => (data.value?.entries ?? []).reduce((sum, entry) => sum + entry.owned_end_time - entry.owned_start_time, 0));
 
@@ -201,13 +202,22 @@ const mounted = useMounted();
 const clockRuns = computed(() => mounted.value && isoDate === todayDateString.value);
 const nowSeconds = useNowSeconds(clockRuns);
 
-const dayStart = computed(() => midnight(currentDay));
-const dayEnd = computed(() => midnight(currentDay.plus({ days: 1 })));
-function midnight(day: DateTime) {
-	const start = fromObject({ year: day.year, month: day.month, day: day.day });
-	return (start.isValid ? start : day).toSeconds();
+/**
+ * An instant on the clock the account kept at the time, like the entry list
+ * (`OwnedStartZone`): changing the zone in settings leaves older days as they were.
+ */
+function onDayClock(seconds: number, end = false) {
+	const at = end ? seconds - 1 : seconds;
+	const zones = bounds.value?.Zones ?? [];
+	const zone = zones.filter((candidate) => candidate.Since <= at).at(-1) ?? zones[0];
+	const current = fromSeconds(seconds);
+	const historical = zone ? current.setZone(zone.Name) : current;
+	return historical.isValid ? historical : current;
 }
 // `toFormat` rather than `toLocaleString`: the server's and the browser's ICU put different spaces before "AM".
-const clock = (seconds: number) => fromSeconds(seconds).toFormat("h:mm a", { locale: "en-US" });
-const hourOf = (seconds: number) => fromSeconds(seconds).hour;
+const clock = (seconds: number, end?: boolean) => onDayClock(seconds, end).toFormat("h:mm a", { locale: "en-US" });
+const hourOf = (seconds: number) => {
+	const time = onDayClock(seconds);
+	return time.hour + time.minute / 60;
+};
 </script>

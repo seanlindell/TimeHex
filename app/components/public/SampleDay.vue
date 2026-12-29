@@ -1,7 +1,7 @@
 <template>
 	<!-- A day to try out: three parts of it can be changed, and the score follows, by the same rule the app scores with. -->
 	<section aria-labelledby="sample-day" class="space-y-4 sm:space-y-6">
-		<DayBand :entries="entries" :day-start="0" :day-end="24 * HOUR" :clock="clock" :hour-of="(seconds) => Math.floor(seconds / HOUR) % 24" tall />
+		<DayBand :entries="entries" :day-start="0" :day-end="24 * HOUR" :clock="clock" :hour-of="(seconds) => (seconds / HOUR) % 24" tall />
 
 		<!-- Below lg the score sits beside the title, right above the choices, so a tap and what it changes are on one screen. -->
 		<div class="grid gap-x-6 lg:gap-x-10 gap-y-4 sm:gap-y-6 grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.1fr)_auto_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
