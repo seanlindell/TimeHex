@@ -5,6 +5,7 @@
 			<div class="grid items-end gap-3 @min-[34rem]:grid-cols-[minmax(0,1fr)_auto] @min-[34rem]:gap-6">
 				<UFormField label="Bucket" name="bucket" size="xl" class="min-w-0">
 					<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-full" />
+					<NoBucketsNote v-if="buckets.length === 0" />
 				</UFormField>
 				<UCheckbox v-model="includeDeletedBuckets" size="lg" label="Include Deleted Buckets" class="@min-[34rem]:pb-2.5" />
 			</div>

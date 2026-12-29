@@ -169,15 +169,30 @@ test.describe("web forms", () => {
 		// Two schedules on one form: each one's controls say whose they are, and no two fields share an id.
 		await expect(page.getByRole("button", { name: "Remove the minimum for Weekday Goal", exact: true })).toBeVisible();
 		await expect(page.getByRole("button", { name: "Remove the minimum for Weekend Goal", exact: true })).toBeVisible();
-		const ids = await page.getByRole("group", { name: /minimum$/ }).locator("[data-slot=base][id]").evaluateAll((fields) => fields.map((field) => field.id));
-		expect(ids).toHaveLength(2);
-		expect(new Set(ids).size).toBe(2);
+		const repeated = await page.locator("form [id]").evaluateAll((all) => all.map(({ id }) => id).filter((id, i, ids) => ids.indexOf(id) !== i));
+		expect(repeated).toEqual([]);
 
 		const request = page.waitForRequest((r) => r.url().endsWith("/api/goal/edit") && r.method() === "POST");
 		await page.getByRole("button", { name: "Save" }).click();
 		const body = (await request).postDataJSON() as { goalRanges: { TimeType: string; Minimum: number | null }[] };
 		expect(Object.fromEntries(body.goalRanges.map((range) => [range.TimeType, range.Minimum]))).toEqual({ weekdays: 7200, weekends: 3600 });
 		await expect(page).toHaveURL(/\/goals$/);
+	});
+
+	test("a day that gets its first limit keeps its place in the week", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, timeType: "monday" });
+		await nav.open("/goals");
+		await page.getByText(goal.Code, { exact: true }).click();
+
+		const days = page.getByRole("group", { name: /^\w+day$/ });
+		const week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+		const names = () => days.evaluateAll((groups) => groups.map((group) => group.getAttribute("aria-label")));
+		await expect(days).toHaveCount(7);
+		expect(await names()).toEqual(week);
+		await page.getByRole("button", { name: "Set a minimum for Friday" }).click();
+		await expect(page.getByRole("group", { name: "Friday minimum" }).getByRole("spinbutton", { name: "hour", exact: true })).toBeFocused();
+		expect(await names()).toEqual(week);
 	});
 
 	test("USE2-12: restoring one bucket while the list loads keeps Permanent Delete enabled for the other bucket", async ({ page, nav, api }) => {

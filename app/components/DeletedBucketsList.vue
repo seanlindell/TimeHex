@@ -8,11 +8,11 @@
 						<BucketCode :code="bucket.Code" :color="bucket.Color" />
 						<span class="flex-1 min-w-0 font-semibold wrap-anywhere">{{ bucket.Name }}</span>
 						<div class="flex gap-2 shrink-0">
-							<ConfirmationPopup :title="'Restore Bucket'" confirm-label="Restore" confirm-color="primary" :body="'Are you sure you want to restore this bucket? You will be able to start new timers with it again.'" @confirm="async () => await restoreBucket(bucket.Id)">
-								<UButton icon="i-lucide-archive-restore" aria-label="Restore bucket" size="lg" class="cursor-pointer" variant="outline" color="neutral" />
+							<ConfirmationPopup :title="'Restore Bucket'" confirm-label="Restore" confirm-color="primary" :body="`Restore ${bucket.Name} (${bucket.Code})? You will be able to start new timers with it again.`" @confirm="async () => await restoreBucket(bucket.Id)">
+								<UButton icon="i-lucide-archive-restore" :aria-label="`Restore bucket ${bucket.Name}`" size="lg" class="cursor-pointer" variant="outline" color="neutral" />
 							</ConfirmationPopup>
-							<ConfirmationPopup :title="'Permanently Delete Bucket'" confirm-label="Permanently Delete" :body="permanentDeleteBody(bucket.Id)" @confirm="async () => await permanentlyDeleteBucket(bucket.Id)">
-								<UButton icon="i-lucide-trash-2" aria-label="Permanently delete bucket" size="lg" class="cursor-pointer" variant="outline" color="error" :disabled="deleteImpacts[bucket.Id] == undefined" />
+							<ConfirmationPopup :title="'Permanently Delete Bucket'" confirm-label="Permanently Delete" :body="permanentDeleteBody(bucket)" @confirm="async () => await permanentlyDeleteBucket(bucket.Id)">
+								<UButton icon="i-lucide-trash-2" :aria-label="`Permanently delete bucket ${bucket.Name}`" size="lg" class="cursor-pointer" variant="outline" color="error" :disabled="deleteImpacts[bucket.Id] == undefined" />
 							</ConfirmationPopup>
 						</div>
 					</li>
@@ -55,14 +55,15 @@ watch(deletedBuckets, async (buckets, _, onCleanup) => {
 	}));
 }, { immediate: true });
 
-function permanentDeleteBody(bucketId: number) {
-	const impact = deleteImpacts.value[bucketId];
+function permanentDeleteBody(bucket: Bucket) {
+	const question = `Permanently delete ${bucket.Name} (${bucket.Code})? This cannot be undone.`;
+	const impact = deleteImpacts.value[bucket.Id];
 	const count = impact?.EntryCount;
 	const entries = count === 1 ? "1 entry" : `${count ?? "?"} entries`;
 	if (impact?.HasRunningTimer) {
-		return `Are you sure you want to permanently delete this bucket? This cannot be undone. A timer is currently running on this bucket and will be permanently deleted without saving an entry. Everything else that relies on it will be deleted too including ${entries}.`;
+		return `${question} A timer is currently running on this bucket and will be permanently deleted without saving an entry. Everything else that relies on it will be deleted too including ${entries}.`;
 	}
-	return `Are you sure you want to permanently delete this bucket? This cannot be undone. Everything that relies on it will be deleted too including ${entries}.`;
+	return `${question} Everything that relies on it will be deleted too including ${entries}.`;
 }
 
 async function restoreBucket(bucketId: number) {

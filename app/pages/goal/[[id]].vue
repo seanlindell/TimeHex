@@ -47,6 +47,7 @@
 				<div class="min-w-0 space-y-3">
 					<UFormField label="Goal Buckets" name="buckets" size="xl">
 						<USelect v-model="formState.buckets" multiple :items="allBuckets" value-key="Id" label-key="Name" class="w-full" />
+						<NoBucketsNote v-if="allBuckets.length === 0" />
 					</UFormField>
 					<div v-if="formState.buckets.length" class="flex gap-2 flex-wrap">
 						<BucketCode v-for="bucket in formState.buckets" :key="bucket" :code="getBucketValue(bucket)?.Code ?? ''" :color="getBucketValue(bucket)?.Color ?? 'currentColor'" />
@@ -175,7 +176,8 @@ const formState = reactive<{
 
 // The days each goal type sets limits for. A saved goal can lack some of them
 // (weekdays only, say): those are shown as days without a limit, and get a
-// range of their own only when one is set.
+// range of their own only when one is set. Every day keeps its place in the week
+// when it does.
 const RANGE_TYPES: Record<string, GoalRange["TimeType"][]> = {
 	alldays: ["all_days"],
 	weekend: ["weekdays", "weekends"],
@@ -183,8 +185,10 @@ const RANGE_TYPES: Record<string, GoalRange["TimeType"][]> = {
 };
 const limits = computed(() => {
 	const ranges = formState.timeGoalRanges;
-	const missing = (RANGE_TYPES[goalType.value] ?? []).filter((type) => !ranges.some((range) => range.TimeType === type));
-	return [...ranges.map((range) => ({ type: range.TimeType, range })), ...missing.map((type) => ({ type, range: undefined }))];
+	const types = RANGE_TYPES[goalType.value] ?? [];
+	const missing = types.filter((type) => !ranges.some((range) => range.TimeType === type));
+	return [...ranges.map((range) => ({ type: range.TimeType, range })), ...missing.map((type) => ({ type, range: undefined }))]
+		.sort((a, b) => types.indexOf(a.type) - types.indexOf(b.type));
 });
 function setLimit(type: GoalRange["TimeType"], range: GoalRange | undefined, limit: Partial<Pick<GoalRange, "Minimum" | "Maximum">>) {
 	if (range) Object.assign(range, limit);

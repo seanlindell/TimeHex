@@ -29,6 +29,11 @@ test.describe("email signup, login and logout", () => {
 		await page.getByRole("dialog").getByRole("link", { name: "Create bucket" }).click();
 		await expect(page.getByRole("heading", { level: 1, name: "Create Bucket" })).toBeVisible();
 		await expect(page.getByRole("dialog")).toHaveCount(0);
+		// The forms that need one say so too.
+		for (const form of ["/entry", "/goal"]) {
+			await nav.open(form);
+			await expect(page.getByRole("link", { name: "Create a bucket first" })).toHaveAttribute("href", "/bucket");
+		}
 
 		await nav.logout();
 		await expect(page.getByRole("button", { name: "Login" })).toBeVisible();

@@ -28,7 +28,7 @@ export class Api {
 	}
 
 	/** A goal on `bucketIds` wanting at least `minimumSeconds` every day, or on the days of `timeType` only. */
-	async createGoal(options: { bucketIds: number[]; minimumSeconds: number; name?: string; code?: string; timeType?: "all_days" | "weekdays" }): Promise<Goal> {
+	async createGoal(options: { bucketIds: number[]; minimumSeconds: number; name?: string; code?: string; timeType?: "all_days" | "weekdays" | "monday" }): Promise<Goal> {
 		const code = options.code ?? uniqueCode("G");
 		await this.post("/api/goal/create", {
 			name: options.name ?? `Goal ${uniqueSuffix()}`,

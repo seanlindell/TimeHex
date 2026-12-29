@@ -26,8 +26,8 @@
 				<UButton v-if="!date" to="/entry" size="lg" color="neutral" variant="outline">Add entry</UButton>
 			</EmptyState>
 			<div v-else-if="entries?.length === 0" class="rounded-2xl border-2 border-dashed border-accented px-5 py-10 text-center">
-				<p class="font-bold text-highlighted">Nothing tracked yet</p>
-				<p class="mt-1 text-sm text-muted">{{ date ? "Use Add entry to log time for this day." : "Start the timer above, or add an entry for time that has already passed." }}</p>
+				<p class="font-bold text-highlighted">{{ date ? "No entries on this day" : "No entries yet today" }}</p>
+				<p class="mt-1 text-sm text-muted">{{ date ? "Use Add entry to log time for this day." : "The timer saves one when you stop it. For time that has already passed, add an entry." }}</p>
 				<UButton v-if="!date" to="/entry" icon="i-lucide-plus" class="mt-4">Add entry</UButton>
 			</div>
 			<div v-else-if="entries && shown.length === 0" class="border-t border-default py-8 text-center">
