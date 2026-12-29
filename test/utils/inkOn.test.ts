@@ -21,6 +21,8 @@ describe("inkOn", () => {
 
 	it("reads short and alpha hex forms, and falls back to white", () => {
 		expect(inkOn("#ff0")).toBe("#000000");
+		expect(inkOn("#ffff")).toBe("#000000");
+		expect(inkOn("#000f")).toBe("#ffffff");
 		expect(inkOn("#ffff00cc")).toBe("#000000");
 		expect(inkOn("rebeccapurple")).toBe("#ffffff");
 	});

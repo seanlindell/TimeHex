@@ -7,10 +7,12 @@
 </template>
 
 <script setup lang="ts">
+import { withAppBaseUrl } from "~~/shared/utils/appUrl";
+
 defineProps<{
 	/** In the sidebar: the mark alone while the sidebar shows icons only. */
 	compactInNav?: boolean;
 }>();
 
-const logo = `${useRuntimeConfig().app.baseURL}favicon.svg`;
+const logo = withAppBaseUrl("/favicon.svg", useRuntimeConfig().app.baseURL);
 </script>
