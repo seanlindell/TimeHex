@@ -7,10 +7,10 @@
 		</PublicSignupCta>
 	</div>
 	<div v-else class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-		<section class="pt-10 md:pt-16 pb-16 md:pb-24">
-			<div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-end">
+		<section class="pt-6 sm:pt-10 md:pt-16 pb-16 md:pb-24">
+			<div class="grid gap-x-16 gap-y-4 sm:gap-y-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-end">
 				<h1 class="display text-[2.75rem] sm:text-7xl lg:text-8xl text-highlighted text-balance">Take back your time.</h1>
-				<div class="space-y-5">
+				<div class="space-y-4 sm:space-y-5">
 					<p class="text-lg md:text-xl text-pretty">
 						TimeHex is a time tracker built around goals. Log where your hours go, decide how much time each part
 						of your life should get, and see how close every day came.
@@ -23,7 +23,7 @@
 					</p>
 				</div>
 			</div>
-			<PublicSampleDay class="mt-10 md:mt-14" />
+			<PublicSampleDay class="mt-6 sm:mt-10 md:mt-14" />
 		</section>
 
 		<section aria-labelledby="home-goals" class="py-14 md:py-20 border-t border-default space-y-10">

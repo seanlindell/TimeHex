@@ -8,7 +8,7 @@
 	<div>
 		<p class="sr-only">{{ summary }}</p>
 		<div aria-hidden="true">
-			<div class="relative rounded-2xl bg-elevated overflow-hidden" :class="[tall ? 'h-28 md:h-48' : 'h-20 md:h-28', { 'ring-1 ring-inset ring-default': entries.length === 0 }]">
+			<div class="relative rounded-2xl bg-elevated overflow-hidden" :class="[tall ? 'h-24 sm:h-28 md:h-48' : 'h-20 md:h-28', { 'ring-1 ring-inset ring-default': entries.length === 0 }]">
 				<div v-for="hour in ticks" :key="`line-${hour.at}`" class="absolute inset-y-0 w-px bg-accented" :style="{ left: hour.left }" />
 				<div
 					v-for="block in blocks"

@@ -26,7 +26,11 @@
 
 					<template #content>
 						<div class="p-2 w-[min(16rem,calc(100vw-1rem))]">
-							<p class="px-2.5 pt-1.5 pb-2.5 font-semibold text-highlighted wrap-anywhere">{{ user?.username }}</p>
+							<div class="flex items-center justify-between gap-2 pl-2.5 min-h-10 mb-1">
+								<p class="font-semibold text-highlighted wrap-anywhere">{{ user?.username }}</p>
+								<!-- The header has no room for it on a phone. -->
+								<ColorModeButton class="md:hidden shrink-0" />
+							</div>
 							<UButton block color="neutral" variant="ghost" size="lg" class="justify-start" to="/settings" icon="i-lucide-settings" @click="isOpen = false">Settings</UButton>
 							<UButton block color="neutral" variant="ghost" size="lg" class="justify-start cursor-pointer" icon="i-lucide-log-out" @click.prevent="logout">Logout</UButton>
 						</div>

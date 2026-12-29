@@ -12,7 +12,7 @@
 			characters, and a longer one is cut short rather than pushing the clock
 			or a tag chip off the card.
 		-->
-		<div v-if="data != null && data.Id != null" :style="borderStyle" class="p-1.5 pl-3 rounded-2xl border-3 ring ring-default min-w-0 flex-1 md:flex-initial md:min-w-80">
+		<div v-if="data != null && data.Id != null" :style="borderStyle" class="edge p-1.5 pl-3 rounded-2xl border-3 ring ring-default min-w-0 flex-1 md:flex-initial md:min-w-80">
 			<div class="flex flex-wrap justify-between gap-x-2 gap-y-1 md:gap-x-3 items-center">
 				<div class="flex flex-1 gap-2 md:gap-3 items-center">
 					<div class="code ink text-xl md:text-2xl shrink-0 truncate max-w-[5em]" :style="{ '--ink': data.TimeBucketColor ?? 'currentColor' }">{{ data.Code }}</div>
@@ -260,6 +260,6 @@ async function stopFlow() {
 
 const borderStyle = computed(() => {
 	const color = data.value?.TimeBucketColor ?? "#000000";
-	return { borderColor: color, backgroundColor: `color-mix(in oklab, ${color} var(--th-tint), var(--ui-bg))` };
+	return { "--ink": color, backgroundColor: `color-mix(in oklab, ${color} var(--th-tint), var(--ui-bg))` };
 });
 </script>

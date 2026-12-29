@@ -98,7 +98,7 @@ for (const { fontSize, width, size, why } of [
 			await route.continue();
 		});
 		await nav.open("/entryquery");
-		// Only this entry: the tests of a worker share an account, and more buckets make a taller legend.
+		// Only this entry: the tests of a worker share an account.
 		await page.getByLabel("Description").fill(description);
 		await page.getByRole("button", { name: "Query" }).click();
 		await expect(page.getByText("Total Entries:")).toBeVisible();
@@ -111,17 +111,12 @@ for (const { fontSize, width, size, why } of [
 		const placeholder = (await page.locator("main [class~='aspect-square']").boundingBox())!;
 		if (size != null) expect(placeholder.height, "the placeholder's height").toBe(size);
 		expect(placeholder.x + placeholder.width, "the placeholder's right edge").toBeLessThanOrEqual(width);
-		const gapBefore = (await entries.boundingBox())!.y - (placeholder.y + placeholder.height);
 
 		release();
 		const chart = page.locator("main canvas");
 		await expect(chart).toBeVisible();
 		await expect.poll(async () => Math.abs((await chart.boundingBox())!.height - placeholder.height), "the donut against its placeholder").toBeLessThanOrEqual(1);
-		// Only the legend, which comes with the chart, adds to what was below the box.
-		const box = (await chart.boundingBox())!;
-		const legend = (await entries.boundingBox())!.y - (box.y + box.height) - gapBefore;
-		expect(legend, "the legend's height").toBeLessThan(60);
-		expect(Math.abs((await top()) - before), "how far the entries moved").toBeLessThanOrEqual(legend + 1);
+		expect(Math.abs((await top()) - before), "how far the entries moved").toBeLessThanOrEqual(1);
 	});
 }
 

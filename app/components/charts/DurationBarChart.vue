@@ -1,9 +1,6 @@
 <template>
-	<div class="flex flex-col items-center gap-3">
-		<div class="w-full">
-			<ChartsBaseChart :option="option" :height="height" />
-		</div>
-		<ChartsChartLegend v-if="!hideLegend" :categories="categories" />
+	<div class="w-full">
+		<ChartsBaseChart :option="option" :height="height" />
 	</div>
 </template>
 
@@ -11,15 +8,11 @@
 import type { EChartsOption } from "echarts";
 import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
 
-const props = withDefaults(
-	defineProps<{
-		categories: ChartCategory[];
-		/** Fixed, so the canvas never scales with the category count. */
-		height: number;
-		hideLegend?: boolean;
-	}>(),
-	{ hideLegend: false },
-);
+const props = defineProps<{
+	categories: ChartCategory[];
+	/** Fixed, so the canvas never scales with the category count. */
+	height: number;
+}>();
 
 const { mutedColor, borderColor } = useChartTheme();
 
@@ -28,7 +21,16 @@ const { mutedColor, borderColor } = useChartTheme();
 // period between the first and last entry when grouping by day/week), so the bars
 // get thinner rather than the canvas getting taller — a canvas that grows per
 // category blows past the browser's max backing-store size and renders blank.
-// Labels are hidden for the same reason; the legend and tooltip identify segments.
+// Labels are hidden for the same reason; the totals beside the chart and the tooltip identify segments.
+
+/** The hours between two lines of the scale: a round number that draws at most five. ECharts would round the seconds, and write 83.3 hours. */
+const hourStep = computed(() => {
+	const hours = Math.max(0, ...props.categories.map((category) => category.Seconds)) / 3600;
+	const steps = [0.25, 0.5, 1, 2, 3, 6, 12, 24];
+	for (let scale = 10; steps.at(-1)! * 5 < hours; scale *= 10) steps.push(5 * scale, 10 * scale, 20 * scale);
+	return steps.find((step) => step * 5 >= hours)!;
+});
+
 const option = computed<EChartsOption>(() => ({
 	grid: { left: 8, right: 8, top: 12, bottom: 8, containLabel: true },
 	tooltip: {
@@ -51,13 +53,11 @@ const option = computed<EChartsOption>(() => ({
 	},
 	yAxis: {
 		type: "value",
-		name: "Hours",
-		nameLocation: "middle",
-		nameGap: 34,
-		nameTextStyle: { color: mutedColor.value },
+		interval: hourStep.value * 3600,
+		max: ({ max }) => Math.max(1, Math.ceil(max / (hourStep.value * 3600))) * hourStep.value * 3600,
 		axisLabel: {
 			color: mutedColor.value,
-			formatter: (value: number) => (value / 3600).toFixed(1),
+			formatter: (value: number) => `${value / 3600}h`,
 		},
 		splitLine: { lineStyle: { color: borderColor.value } },
 	},

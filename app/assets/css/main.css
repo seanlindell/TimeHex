@@ -117,7 +117,7 @@
  * Text in a colour the user picked, given as `--ink`. The hue stays theirs;
  * the lightness is held where it can be read on this mode's surfaces, so a
  * white or a black bucket still has a legible code: 4.5:1 or better for every
- * colour on the page, a panel, a hovered row and their tints. Borders, bars and dots
+ * colour on the page, a panel, a hovered row and their tints. Bars and dots
  * keep the exact colour. A browser without relative colours (before 2024)
  * gets plain text colour.
  */
@@ -129,6 +129,23 @@
 
 		.dark & {
 			color: oklch(from var(--ink) max(l, 0.79) c h);
+		}
+	}
+}
+
+/*
+ * A border in a colour the user picked, also given as `--ink`. Every ordinary
+ * colour is left as it is; only a near-white one on the light surfaces and a
+ * near-black one on the dark ones moves, just far enough to draw a line.
+ */
+@utility edge {
+	border-color: var(--ink);
+
+	@supports (color: oklch(from white l c h)) {
+		border-color: oklch(from var(--ink) min(l, 0.88) c h);
+
+		.dark & {
+			border-color: oklch(from var(--ink) max(l, 0.4) c h);
 		}
 	}
 }

@@ -5,7 +5,7 @@
 			:to="`/entry/${entryBlock.id}`"
 			class="grid grid-cols-[3.75rem_minmax(0,1fr)_auto] @min-[19rem]:grid-cols-[5.25rem_minmax(0,1fr)_auto] @min-[36rem]:grid-cols-[5.75rem_minmax(0,1fr)_auto_4.5rem] items-center gap-x-3 @min-[36rem]:gap-x-4 flex-1 min-w-0 py-1.5 px-1.5 rounded-xl hover:bg-elevated transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 		>
-			<BucketCode :code="entryBlock.code" :color="entryBlock.color" size="row" class="row-span-2 @min-[36rem]:row-span-1" />{{ " " }}
+			<BucketCode :code="entryBlock.code" :color="entryBlock.color" size="row" class="row-span-2 @min-[36rem]:row-span-1 self-start @min-[36rem]:self-center" />{{ " " }}
 			<div class="min-w-0 self-baseline @min-[36rem]:self-center">
 				<div class="font-bold text-highlighted wrap-anywhere leading-snug">{{ entryBlock.description }}</div>{{ " " }}
 				<div v-if="entryBlock.tags.length" class="flex flex-wrap items-center gap-1 mt-1">

@@ -10,8 +10,6 @@
 				<slot />
 			</div>
 		</div>
-
-		<ChartsChartLegend v-if="!hideLegend" :categories="categories" />
 	</div>
 </template>
 
@@ -25,9 +23,8 @@ const props = withDefaults(
 		size: number;
 		/** Ring thickness in px, matching the old chart's 40px arc. */
 		arcWidth?: number;
-		hideLegend?: boolean;
 	}>(),
-	{ arcWidth: 40, hideLegend: false },
+	{ arcWidth: 40 },
 );
 
 // echarts grows the hovered slice outward by this many px. The ring has to stop

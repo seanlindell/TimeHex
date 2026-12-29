@@ -3,8 +3,8 @@
 	<NuxtLink
 		:to="to"
 		:aria-label="label"
-		class="@container group relative flex flex-col justify-between gap-4 sm:gap-6 h-full min-h-28 sm:min-h-36 min-w-0 p-4 rounded-2xl border-4 border-solid ring ring-default transition-transform motion-reduce:transition-none hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-primary"
-		:style="{ borderColor: color, backgroundColor: `color-mix(in oklab, ${color} var(--th-tint), var(--ui-bg))` }"
+		class="edge @container group relative flex flex-col justify-between gap-4 sm:gap-6 h-full min-h-28 sm:min-h-36 min-w-0 p-4 rounded-2xl border-4 border-solid ring ring-default transition-transform motion-reduce:transition-none hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-primary"
+		:style="{ '--ink': color, backgroundColor: `color-mix(in oklab, ${color} var(--th-tint), var(--ui-bg))` }"
 	>
 		<div class="flex items-start justify-between gap-2 min-w-0">
 			<div class="code ink text-[clamp(1.125rem,17cqi,2.25rem)] wrap-anywhere min-w-0" :style="{ '--ink': color }">{{ code }}</div>

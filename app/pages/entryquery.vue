@@ -82,8 +82,6 @@
 		</UForm>
 
 		<section v-if="queryResults != null" aria-labelledby="query-results" class="panel mt-6 overflow-hidden">
-			<!-- In the most common bucket's colour when the query returned entries. -->
-			<div v-if="customColor" class="h-1.5" :style="{ backgroundColor: customColor }" aria-hidden="true" />
 			<div class="p-4 sm:p-6 space-y-6">
 				<div class="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
 					<h2 id="query-results" class="display text-2xl text-highlighted">Query Results</h2>
@@ -106,13 +104,13 @@
 					</UFormField>
 				</div>
 
-				<QueryResultChart
-					v-if="queryResults.Query.length > 0"
-					:type="chartType"
-					:categories="chartCategories"
-					:label="chartGroupLabels[chartGroupBy]"
-					:hide-legend="hideChartLegend"
-				/>
+				<!-- Side by side where the panel has the room; the bar chart, whose bars need the width, takes the larger part. -->
+				<div v-if="queryResults.Query.length > 0" class="@container">
+					<div class="grid gap-x-10 gap-y-4 items-start" :class="chartType === 'donut' ? '@min-[44rem]:grid-cols-[22rem_minmax(0,1fr)]' : '@min-[44rem]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]'">
+						<QueryResultChart class="min-w-0" :type="chartType" :categories="chartCategories" :label="chartGroupLabels[chartGroupBy]" />
+						<QueryTotals :categories="chartTotals" :unit="chartGroupBy" :total="queryDuration" />
+					</div>
+				</div>
 
 				<div class="pt-4 border-t border-default">
 					<CollapsibleTitle v-model:open="entriesPanelOpen" heading="h3">All Entries in Query</CollapsibleTitle>
@@ -231,9 +229,9 @@ const {
 // The chart brings the chart engine, the largest file in the app, and this page
 // shows none until a query has results. So the form does not wait for it: it
 // loads right after the page is ready. If the results come first all the same, a
-// box the size of the donut holds its place (the legend below it comes with the
-// chart). `suspensible: false` is what lets that box and the message show: Nuxt
-// wraps every page in a <Suspense>, and Vue leaves both out inside one.
+// box the size of the donut holds its place. `suspensible: false` is what lets
+// that box and the message show: Nuxt wraps every page in a <Suspense>, and Vue
+// leaves both out inside one.
 const loadChart = () => import("~/components/QueryResultChart.vue");
 const QueryResultChart = defineAsyncComponent({
 	loader: loadChart,
@@ -510,7 +508,7 @@ function rgbToHex(r: number, g: number, b: number) {
   return "#" + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1);
 }
 
-/** Color of the most common bucket in the results (most entries; total duration breaks ties). */
+/** Color of the most common bucket in the results (most entries; total duration breaks ties). The time groupings shade it. */
 const customColor = computed(() => {
 	if (queryResults.value == null || queryResults.value.Query.length === 0) {
 		return null;
@@ -604,7 +602,7 @@ function shadeColor(hex: string, blend: number) {
 
 /** Total seconds per bucket (or per tag), sorted largest first. An entry with several tags counts toward each of them.
  * Time-period groupings are sorted chronologically instead, each segment a different brightness of the average bucket color. */
-const chartAggregates = computed(() => {
+const chartAggregates = computed<{ label: string; value: { value: number; color: string; name?: string } }[]>(() => {
 	if (queryResults.value == null) return [];
 
 	if (timePeriods.includes(chartGroupBy.value as TimePeriod)) {
@@ -649,10 +647,12 @@ const chartAggregates = computed(() => {
 		}));
 	}
 
-	const aggregatedMap = new Map<string, { value: number; color: string }>();
-	const addSeconds = (label: string, color: string, seconds: number) => {
-		const currentValue = aggregatedMap.get(label) || { value: 0, color };
+	const aggregatedMap = new Map<string, { value: number; color: string; name?: string }>();
+	const addSeconds = (label: string, color: string, seconds: number, name?: string | null) => {
+		const currentValue = aggregatedMap.get(label) || { value: 0, color, name: name ?? undefined };
 		currentValue.value += seconds;
+		// A code can be shared, by a deleted bucket and its successor say: then neither name stands for both.
+		if (currentValue.name !== (name ?? undefined)) currentValue.name = undefined;
 		aggregatedMap.set(label, currentValue);
 	};
 
@@ -665,12 +665,12 @@ const chartAggregates = computed(() => {
 			}
 			else {
 				for (const tag of entry.Tags) {
-					addSeconds(tag.Code, tag.Color, seconds);
+					addSeconds(tag.Code, tag.Color, seconds, tag.Name);
 				}
 			}
 		}
 		else {
-			addSeconds(entry.TimeBucketCode ?? "", entry.TimeBucketColor ?? "#FFFFFF", seconds);
+			addSeconds(entry.TimeBucketCode ?? "", entry.TimeBucketColor ?? "#FFFFFF", seconds, entry.TimeBucketName);
 		}
 	}
 
@@ -687,13 +687,15 @@ const chartAggregates = computed(() => {
 const chartCategories = computed<ChartCategory[]>(() =>
 	chartAggregates.value.map((entry) => ({
 		Label: entry.label,
+		Name: entry.value.name,
 		Color: entry.value.color,
 		Seconds: entry.value.value,
 	}))
 );
 
-// The legend wraps onto multiple lines when needed; past this many chips even wrapping gets unwieldy, so hide it (tooltips still identify segments).
-const hideChartLegend = computed(() => chartAggregates.value.length > 30);
+/** The rows beside the chart: the same categories, without the bar chart's empty periods. */
+const chartTotals = computed(() => chartCategories.value.filter((category) => category.Seconds > 0));
+const queryDuration = computed(() => (queryResults.value?.Query ?? []).reduce((sum, entry) => sum + entry.EndTime - entry.StartTime, 0));
 
 watch(formState, () => {
 	if (loading.value || applyingReset) return;
