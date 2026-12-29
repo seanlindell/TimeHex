@@ -44,7 +44,7 @@
 			<div class="grid gap-10 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] lg:items-center">
 				<PublicScreenshot
 					name="day-summary"
-					alt="The day summary for December 11, 2026: five goals, all met, a goal progress ring at 100% and 9 hours 5 minutes tracked."
+					alt="The day summary for December 23, 2026: a strip of the day in its entries' colors, a score of 81% with 4 of 6 goals met, and 21 hours 55 minutes tracked."
 					:width="1600"
 					:height="1200"
 				/>
