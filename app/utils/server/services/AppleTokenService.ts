@@ -112,7 +112,12 @@ export class AppleTokenService implements IAppleTokenService {
         }
     }
 
-    /** Apple answers 200 for a token that was already invalid, too. */
+    /**
+     * Apple also answers 200 for a token it does not know or has already
+     * invalidated, whatever the client secret (seen 2026-12-28), so a 200 is
+     * no proof that the signing key is right. The stored token is: it exists
+     * only because an exchange signed with that key succeeded.
+     */
     private async postRevocation(body: string): Promise<void> {
         const response = await fetch(APPLE_REVOKE_URL, {
             method: "POST",
