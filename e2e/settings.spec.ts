@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import type { DateTime } from "luxon";
 import { accountNow, accountTime, accountToday, uniqueSuffix } from "./support/data";
 import { expect, test } from "./support/fixtures";
 
@@ -186,10 +187,15 @@ test.describe("account settings", () => {
 		await expect(page.getByRole("button", { name: "Reset Password" })).toHaveCount(0);
 	});
 	test("the chosen day-completion style reaches every calendar cell", async ({ page, nav, api }) => {
-		// A day with an entry gives the calendar a cell with a percentage to draw.
+		// A day with an entry gives the calendar a cell with a percentage to
+		// draw. Today's score stays out of the month's average until the day
+		// closes (#290), and on the 1st this month has no closed day, so the
+		// previous month's last day gives that month an average to draw.
 		const bucket = await api.createBucket();
 		await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600 });
 		await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(0, 9, 0), endTime: accountTime(0, 10, 0) });
+		const lastMonthEnd = accountNow().startOf("month").minus({ days: 1 }).set({ hour: 9 });
+		await api.createEntry({ bucketId: bucket.Id, startTime: lastMonthEnd.toSeconds(), endTime: lastMonthEnd.plus({ hours: 1 }).toSeconds() });
 
 		await nav.open("/dashboard");
 		await nav.to("Settings");
@@ -198,11 +204,19 @@ test.describe("account settings", () => {
 		await page.getByRole("button", { name: "Save" }).click();
 		await page.waitForURL("**/dashboard");
 
+		// The blocks are five spans in an aria-hidden row; a day's cell link,
+		// and the average line, each hold one such row.
+		const blocks = '[aria-hidden="true"] > span';
+		const cell = (day: DateTime) => page.getByRole("link", { name: day.toFormat("cccc, LLLL d, yyyy") });
+
 		await nav.to("Month Report");
-		await expect(page.getByText(/Average Goal Completion: \d+\.\d\d%/)).toBeVisible();
-		// The blocks are five spans in an aria-hidden row; today's cell link holds one such row.
-		const today = page.getByRole("link", { name: accountNow().toFormat("cccc, LLLL d, yyyy") });
-		await expect(today.locator('[aria-hidden="true"] > span')).toHaveCount(5);
+		await expect(page.getByRole("heading", { level: 2, name: accountNow().toFormat("LLLL yyyy") })).toBeVisible();
+		await expect(cell(accountNow()).locator(blocks)).toHaveCount(5);
+
+		await page.getByRole("button", { name: "Previous month" }).click();
+		await expect(page.getByRole("heading", { level: 2, name: lastMonthEnd.toFormat("LLLL yyyy") })).toBeVisible();
+		await expect(cell(lastMonthEnd).locator(blocks)).toHaveCount(5);
+		await expect(page.getByText(/Average Goal Completion: \d+\.\d\d%/).locator(blocks)).toHaveCount(5);
 	});
 
 	test("the account's data downloads as JSON and as a ZIP of CSV files", async ({ page, nav, api }) => {
