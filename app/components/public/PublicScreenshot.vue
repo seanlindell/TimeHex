@@ -12,7 +12,7 @@
 			:height="height"
 			loading="lazy"
 			decoding="async"
-			class="w-full h-auto border border-gray-200 dark:border-gray-700"
+			class="w-full h-auto border border-accented"
 			:class="[rounded, mode === 'light' ? 'dark:hidden' : 'hidden dark:block']"
 		>
 	</div>

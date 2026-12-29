@@ -17,7 +17,7 @@ test.describe("signed out", () => {
 			if (request.url().includes("/api/email/confirmEmailChange")) posted += 1;
 		});
 		await nav.open("/confirmemailchange?token=not-a-real-token");
-		await expect(page.getByRole("heading", { level: 2, name: "Confirm New Email" })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Confirm New Email" })).toBeVisible();
 		expect(posted).toBe(0);
 
 		await page.getByRole("button", { name: "Confirm Email Change" }).click();
@@ -28,7 +28,7 @@ test.describe("signed out", () => {
 
 	test("the cancel page waits for its button, then says there is nothing to cancel @mobile", async ({ page, nav }) => {
 		await nav.open("/cancelemailchange?token=not-a-real-token");
-		await expect(page.getByRole("heading", { level: 2, name: "Cancel Email Change" })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Cancel Email Change" })).toBeVisible();
 
 		await page.getByRole("button", { name: "Cancel Email Change" }).click();
 

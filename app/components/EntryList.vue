@@ -8,21 +8,40 @@
 	-->
 	<ClientOnly>
 		<div>
-			<div class="flex justify-center">
-				<UFormField label="Minimum Duration to Show" class="mt-2">
-					<UInputNumber v-model="minimumMinutes" style="font-size: 16px;" placeholder="Minimum Minutes" />
-				</UFormField>
+			<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-3">
+				<div class="flex items-baseline gap-3">
+					<slot name="title" />
+					<p v-if="entries?.length" class="text-sm text-muted">{{ countLabel }}</p>
+				</div>
+				<div v-if="entries?.length !== 0" class="flex items-center gap-2 text-sm text-muted">
+					<label :for="minimumId">Hide entries under</label>
+					<UInputNumber :id="minimumId" v-model="minimumMinutes" :min="0" size="sm" class="w-24" style="font-size: 16px;" :aria-describedby="`${minimumId}-unit`" />
+					<span :id="`${minimumId}-unit`">min</span>
+				</div>
 			</div>
 
-			<div v-for="entry in entries" :key="entry.Id">
+			<!-- An entry needs a bucket, so a new account is sent to make one first. -->
+			<EmptyState v-if="entries?.length === 0 && buckets?.length === 0" icon="i-lucide-archive" title="Start with a bucket" body="A bucket is a kind of time, like work or sleep. Create one, then start the timer or add an entry.">
+				<UButton to="/bucket" icon="i-lucide-plus" size="lg">Create bucket</UButton>
+				<UButton v-if="!date" to="/entry" size="lg" color="neutral" variant="outline">Add entry</UButton>
+			</EmptyState>
+			<div v-else-if="entries?.length === 0" class="rounded-2xl border-2 border-dashed border-accented px-5 py-10 text-center">
+				<p class="font-bold text-highlighted">{{ date ? "No entries on this day" : "No entries yet today" }}</p>
+				<p class="mt-1 text-sm text-muted">{{ date ? "Use Add entry to log time for this day." : "The timer saves one when you stop it. For time that has already passed, add an entry." }}</p>
+				<UButton v-if="!date" to="/entry" icon="i-lucide-plus" class="mt-4">Add entry</UButton>
+			</div>
+			<div v-else-if="entries && shown.length === 0" class="border-t border-default py-8 text-center">
+				<p class="text-muted">Every entry is shorter than {{ minimumMinutes }} {{ minimumMinutes === 1 ? "minute" : "minutes" }}.</p>
+				<UButton color="neutral" variant="outline" class="mt-3 cursor-pointer" @click="minimumMinutes = 0">Show all entries</UButton>
+			</div>
+			<div v-for="entry in shown" :key="entry.Id" class="border-t border-default py-1">
 				<EntryBlock
-					v-if="entry.OwnedEndTime - entry.OwnedStartTime >= minimumSeconds"
 					:entry-block="{
 						id: entry.Id,
 						code: entry.TimeBucketCode ?? '',
 						color: entry.TimeBucketColor ?? '#000000',
 						description: (entry.Description && entry.Description !== '' ? entry.Description : entry.TimeBucketName) ?? '',
-						duration: formatDuration(entry.OwnedEndTime - entry.OwnedStartTime) ?? '',
+						duration: formatHoursMinutes(entry.OwnedEndTime - entry.OwnedStartTime),
 						start: displayTime(entry.OwnedStartTime, entry.OwnedStartZone)
 							.setLocale('en-US')
 							.toLocaleString(DateTime.TIME_SIMPLE),
@@ -42,7 +61,7 @@
 
 <script setup lang="ts">
 import { DateTime } from "luxon";
-import formatDuration from "~/utils/formatDuration";
+import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 
 const { date = undefined } = defineProps<{ date?: string }>();
@@ -63,6 +82,8 @@ const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/en
 const { watchFetchError } = useApi();
 const { data: entries, error: entriesError } = useFetch<EntryView[]>(apiUrl, { watch: [timezone] });
 watchFetchError(entriesError, "Couldn't load entries");
+// The header's own request, shared by its URL.
+const { data: buckets } = useFetch<Bucket[]>("/api/bucket/all");
 
 // The entry as it was listed when Split was pressed. A refresh of the list
 // under the open dialog leaves it alone.
@@ -77,6 +98,14 @@ function openSplit(entry: EntryView) {
 const storedMinimum = localStorage.getItem("minimumMiniutes");
 const minimumMinutes = ref(storedMinimum === null ? 5 : storedMinimum === "" ? undefined : Number(storedMinimum));
 const minimumSeconds = computed(() => (minimumMinutes.value || 0) * 60);
+
+const minimumId = useId();
+
+const shown = computed(() => (entries.value ?? []).filter((entry) => entry.OwnedEndTime - entry.OwnedStartTime >= minimumSeconds.value));
+const countLabel = computed(() => {
+	const hidden = (entries.value?.length ?? 0) - shown.value.length;
+	return `${shown.value.length} ${shown.value.length === 1 ? "entry" : "entries"}${hidden > 0 ? `, ${hidden} hidden` : ""}`;
+});
 
 watch(minimumMinutes, (value) => {
 	localStorage.setItem("minimumMiniutes", value?.toString() ?? "");

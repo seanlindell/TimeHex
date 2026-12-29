@@ -31,7 +31,6 @@ async function axeRuleViolations(page: Page, rules: string[], within?: string): 
 	let builder = new AxeBuilder({ page })
 		.withTags(TAGS)
 		.withRules(rules)
-		.exclude('[style^="color:"]')
 		.exclude("input[data-hidden]");
 	if (within != null) builder = builder.include(within);
 	const results = await builder.analyze();
@@ -168,7 +167,7 @@ test.describe("keyboard workflows (MOB-2, FE-10, FE-11)", () => {
 
 		// The override link must be a sibling, not nested inside the goal link.
 		await expect(goalLink.getByRole("link")).toHaveCount(0);
-		const overrideLink = page.getByRole("link", { name: "(Goal Override Active)" }).first();
+		const overrideLink = page.getByRole("link", { name: "Goal override active" }).first();
 		await expect(overrideLink).toBeVisible();
 
 		// Keyboard Enter activates the goal link.
@@ -178,7 +177,7 @@ test.describe("keyboard workflows (MOB-2, FE-10, FE-11)", () => {
 
 		// And the override link opens the override editor independently.
 		await nav.open(`/day/${date}`);
-		const overrideOnDay = page.getByRole("link", { name: "(Goal Override Active)" }).first();
+		const overrideOnDay = page.getByRole("link", { name: "Goal override active" }).first();
 		await overrideOnDay.focus();
 		await page.keyboard.press("Enter");
 		await expect(page).toHaveURL(/\/goaloverride\/\d+$/);
@@ -250,7 +249,7 @@ test.describe("at 320 px with touch (MOB-5, MOB-6, MOB-9, MOB-10, MOB-13, MOB-14
 		await expect(page.getByRole("button", { name: "Query" })).toBeVisible();
 		expect(await horizontalOverflow(page), "px of sideways scroll on /entryquery before query").toBe(0);
 
-		const tagsPlaceholder = page.locator('[data-slot="placeholder"]').filter({ hasText: "Tags" });
+		const tagsPlaceholder = page.locator('[data-slot="placeholder"]').filter({ hasText: "Any tag" });
 		await expect(tagsPlaceholder).toBeVisible();
 		expect(await axeRuleViolations(page, ["color-contrast"]), "light-mode contrast on /entryquery").toEqual([]);
 
@@ -391,7 +390,8 @@ test.describe("long unbroken names at 390 px (USE-13)", () => {
 			expect(await horizontalOverflow(page), "overflow on /goals at 390 px").toBe(0);
 
 			await nav.open("/monthreport");
-			await expect(page.getByText(longBucketName)).toBeVisible();
+			// Once in the summaries, once in the heatmap's legend.
+			await expect(page.getByText(longBucketName)).toHaveCount(2);
 			expect(await horizontalOverflow(page), "overflow on /monthreport at 390 px").toBe(0);
 
 			await nav.open(`/day/${accountToday()}`);

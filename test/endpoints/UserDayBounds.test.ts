@@ -33,7 +33,7 @@ describe("GET /api/user/day-bounds", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		authorizeRequest.mockResolvedValue({ id: 7 });
-		getDayBounds.mockResolvedValue({ DayStart: 1000, NextDayStart: 87400, Morning: 33400 });
+		getDayBounds.mockResolvedValue({ DayStart: 1000, NextDayStart: 87400, Morning: 33400, Zones: [{ Since: 0, Name: "Asia/Tokyo" }] });
 	});
 
 	it("returns the day bounds for a valid ISO date", async () => {
@@ -42,7 +42,7 @@ describe("GET /api/user/day-bounds", () => {
 		const result = await dayBoundsHandler(event);
 
 		expect(getDayBounds).toHaveBeenCalledExactlyOnceWith(7, "2026-09-06");
-		expect(result).toEqual({ DayStart: 1000, NextDayStart: 87400, Morning: 33400 });
+		expect(result).toEqual({ DayStart: 1000, NextDayStart: 87400, Morning: 33400, Zones: [{ Since: 0, Name: "Asia/Tokyo" }] });
 	});
 
 	it.each([

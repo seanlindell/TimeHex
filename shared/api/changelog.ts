@@ -66,6 +66,16 @@ export type ApiVersionEntry = {
 /** Newest first. */
 export const API_CHANGELOG: readonly ApiVersionEntry[] = [
 	{
+		version: 4,
+		date: "2026-12-29",
+		changes: [
+			{
+				kind: "added",
+				text: "`GET /api/user/day-bounds` also answers `Zones`: the time zones the account has been in and when each began, so a client can show an older day on the clock it was lived by.",
+			},
+		],
+	},
+	{
 		version: 3,
 		date: "2026-12-28",
 		changes: [

@@ -3,7 +3,7 @@
 		<UColorPicker :model-value="pickerColor" @update:model-value="onPickerUpdate" />
 		<div class="flex flex-wrap items-center gap-2">
 			<span
-				class="size-7 shrink-0 rounded-md border border-default"
+				class="swatch size-7 shrink-0 rounded-md border border-default"
 				:style="{ backgroundColor: previewColor }"
 				aria-hidden="true"
 			/>
@@ -14,7 +14,7 @@
 				maxlength="9"
 				autocomplete="off"
 				spellcheck="false"
-				class="w-32 font-mono"
+				class="w-27 @min-[22rem]:w-32 font-mono"
 			/>
 			<UButton
 				type="button"
@@ -27,12 +27,12 @@
 				Random Color
 			</UButton>
 		</div>
-		<div role="group" aria-label="Color presets" class="flex flex-wrap gap-1.5">
+		<div role="group" aria-label="Color presets" class="grid grid-cols-[repeat(5,1.75rem)] @min-[20rem]:grid-cols-[repeat(10,minmax(1.5rem,1.75rem))] gap-1 @min-[24rem]:gap-1.5">
 			<button
 				v-for="preset in PRESET_COLORS"
 				:key="preset.hex"
 				type="button"
-				class="size-7 rounded-md border border-default cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+				class="swatch aspect-square rounded-md border border-default cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				:class="isSelected(preset.hex) ? 'ring-2 ring-primary ring-offset-2 ring-offset-default' : ''"
 				:style="{ backgroundColor: preset.hex }"
 				:aria-label="`Choose ${preset.name} (${preset.hex})`"
@@ -57,19 +57,6 @@ import { isHexColor, normalizeHexColor, randomHexColor } from "~~/shared/utils/c
 const color = defineModel<string | undefined>({ required: true });
 
 const DEFAULT_PICKER_COLOR = "#4f46e5";
-
-const PRESET_COLORS = [
-	{ name: "Red", hex: "#dc2626" },
-	{ name: "Orange", hex: "#ea580c" },
-	{ name: "Amber", hex: "#d97706" },
-	{ name: "Emerald", hex: "#10b981" },
-	{ name: "Teal", hex: "#0d9488" },
-	{ name: "Sky", hex: "#0284c7" },
-	{ name: "Blue", hex: "#2563eb" },
-	{ name: "Indigo", hex: "#4f46e5" },
-	{ name: "Purple", hex: "#9333ea" },
-	{ name: "Pink", hex: "#db2777" },
-] as const;
 
 // Keep UColorPicker on the last valid six-digit hex while the user is mid-edit
 // in the text input, so typing an incomplete string never breaks the picker.

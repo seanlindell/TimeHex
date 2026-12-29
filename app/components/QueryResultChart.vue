@@ -5,7 +5,6 @@
 			:categories="categories"
 			:size="doughnutSize"
 			:arc-width="40"
-			:hide-legend="hideLegend"
 		>
 			<div v-if="doughnutSize > 300" class="text-center font-bold md:text-lg text-xs">
 				{{ label }}
@@ -15,7 +14,6 @@
 			<ChartsDurationBarChart
 				:categories="categories"
 				:height="barChartHeight"
-				:hide-legend="hideLegend"
 			/>
 		</div>
 	</div>
@@ -26,12 +24,12 @@ import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
 
 // The chart above Entry Query's results. A component of its own so that the
 // page can leave it, and the chart engine it brings, out of its first load.
+// QueryTotals, beside it, names the slices.
 defineProps<{
 	type: string;
 	categories: ChartCategory[];
 	/** What the slices are, in the middle of a large donut. */
 	label?: string;
-	hideLegend?: boolean;
 }>();
 
 // Tailwind's `md`, capped at the chart's box (see useDonutSize). The server

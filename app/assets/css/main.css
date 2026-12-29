@@ -1,9 +1,47 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+@import "@fontsource-variable/manrope";
+
+/* The desktop sidebar's wide form: chosen with its button, or, until then, on
+   a window with room for it. */
+/* A very short screen: a phone on its side, or a window zoomed to 400%. */
+@custom-variant short (@media (height <= 25rem));
+
+@custom-variant nav-wide {
+	&:is([data-nav="wide"], [data-nav="wide"] *) {
+		@slot;
+	}
+	&:is([data-nav="auto"], [data-nav="auto"] *) {
+		@media (width >= 64rem) {
+			@slot;
+		}
+	}
+}
+
+@theme {
+	--font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Neutrals with a little of the brand's green in them, in place of the blue
+   slate every Nuxt UI app starts with. `static`: Nuxt UI reads these through
+   its own aliases, so no utility class names them. */
+@theme static {
+	--color-pine-50: #f5f8f6;
+	--color-pine-100: #eaf0ed;
+	--color-pine-200: #d9e2dd;
+	--color-pine-300: #bccac3;
+	--color-pine-400: #93a69d;
+	--color-pine-500: #5b6e65;
+	--color-pine-600: #47584f;
+	--color-pine-700: #33423b;
+	--color-pine-800: #1f2c26;
+	--color-pine-900: #131d19;
+	--color-pine-950: #0a110e;
+}
 
 /*
- * Contrast (#168). Nuxt UI paints `primary`, `error` and `warning` with the
- * 500 shade in light mode, and white text on them falls short of WCAG AA
+ * Contrast (#168). Nuxt UI paints `primary`, `error`, `warning` and
+ * `success` with the 500 shade in light mode, and white text on them falls short of WCAG AA
  * (emerald-500 is 2.5:1, red-500 is 3.8:1). The 700/800 shades clear 4.5:1
  * as a button background under white text, as text on white, as the text
  * of a subtle (tinted) alert, and as an outline button's text over its
@@ -17,10 +55,107 @@
 	--ui-primary: var(--ui-color-primary-700);
 	--ui-error: var(--ui-color-error-700);
 	--ui-warning: var(--ui-color-warning-800);
+	--ui-success: var(--ui-color-success-800);
+	--ui-text-highlighted: var(--color-pine-950);
+	--ui-text: var(--color-pine-800);
+	/* The page behind the panels. */
+	--th-shell: var(--color-pine-50);
+	/* How much of a bucket's colour tints a block's background. */
+	--th-tint: 9%;
+	/* Which of a score's two colours shows; see scoreColor(). */
+	--th-score-light: 100%;
 }
 
 .dark {
 	--ui-primary: var(--ui-color-primary-500);
 	--ui-error: var(--ui-color-error-400);
 	--ui-warning: var(--ui-color-warning-400);
+	--ui-success: var(--ui-color-success-400);
+	--ui-text-highlighted: #fff;
+	--ui-text: var(--color-pine-200);
+	--th-shell: var(--color-pine-950);
+	--th-tint: 16%;
+	--th-score-light: 0%;
+}
+
+@layer base {
+	body {
+		font-weight: 500;
+	}
+
+	/* Tailwind leaves a button with the arrow; every one of ours that can be pressed gets the hand. */
+	button:not(:disabled, [aria-disabled="true"]) {
+		cursor: pointer;
+	}
+
+	/* Keep keyboard focus clear of the pinned header and the phone's tab bar. */
+	html:has([data-app-shell]) {
+		scroll-padding-block: 6rem 6rem;
+	}
+
+	/* The public pages pin a header too, and nothing at the bottom. */
+	html:has([data-public-header]) {
+		scroll-padding-top: 5rem;
+	}
+}
+
+@utility display {
+	font-weight: 800;
+	letter-spacing: -0.04em;
+	line-height: 1.1;
+}
+
+/* A bucket, tag or goal code: the app's loudest mark. */
+@utility code {
+	font-weight: 800;
+	letter-spacing: -0.035em;
+	line-height: 1;
+}
+
+/* A fill in a colour the user picked. The edge keeps white visible on a light track and black on a dark one. */
+@utility swatch {
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-text-muted) 40%, transparent);
+}
+
+@utility panel {
+	background-color: var(--ui-bg);
+	border: 1px solid var(--ui-border);
+	border-radius: var(--radius-2xl);
+}
+
+/*
+ * Text in a colour the user picked, given as `--ink`. The hue stays theirs;
+ * the lightness is held where it can be read on this mode's surfaces, so a
+ * white or a black bucket still has a legible code: 4.5:1 or better for every
+ * colour on the page, a panel, a hovered row and their tints. Bars and dots
+ * keep the exact colour. A browser without relative colours (before 2024)
+ * gets plain text colour.
+ */
+@utility ink {
+	color: var(--ui-text-highlighted);
+
+	@supports (color: oklch(from white l c h)) {
+		color: oklch(from var(--ink) min(l, 0.46) c h);
+
+		.dark & {
+			color: oklch(from var(--ink) max(l, 0.79) c h);
+		}
+	}
+}
+
+/*
+ * A border in a colour the user picked, also given as `--ink`. Every ordinary
+ * colour is left as it is; only a near-white one on the light surfaces and a
+ * near-black one on the dark ones moves, just far enough to draw a line.
+ */
+@utility edge {
+	border-color: var(--ink);
+
+	@supports (color: oklch(from white l c h)) {
+		border-color: oklch(from var(--ink) min(l, 0.88) c h);
+
+		.dark & {
+			border-color: oklch(from var(--ink) max(l, 0.4) c h);
+		}
+	}
 }

@@ -478,14 +478,6 @@ The flow is **endpoint → service → repository → db**:
   entry-query and settings screens, and drives the collapsibles, cards and calendar from
   the keyboard. Accepted exceptions live at the top of that spec with a
   reason, and are mirrored here:
-  - Text painted in a user-chosen bucket, tag or goal colour is excluded from
-    the contrast check (`EXCLUDED`): the colour is the user's own data, and
-    the same code or name is always repeated in default-coloured text or in
-    the control's accessible name. Paint such text with an inline `color:`
-    style, which is what the exclusion matches. The one app colour painted
-    that way is the "Coloured percentage" day-completion style, an opt-in
-    the account picks on the settings page; the default and every other
-    style keep the completion gradient out of text (`DayCompletion.vue`).
   - Reka UI's hidden native form inputs (`input[data-hidden]`) are not
     scanned: every named Nuxt UI control inside a form renders one for a
     native submit, clipped and `tabindex="-1"` but not `aria-hidden`, so axe
@@ -493,8 +485,8 @@ The flow is **endpoint → service → repository → db**:
   - The widget drag handle is mouse-only: reordering has no keyboard path
     yet, and the handle is labelled so a screen reader can say what it is.
   - `primary` is the brand emerald (`app/app.config.ts`). In light mode
-    `app/assets/css/main.css` uses the 700/800 shades of `primary`, `error`
-    and `warning`, so white-on-colour buttons, tinted alerts and hovered
+    `app/assets/css/main.css` uses the 700/800 shades of `primary`, `error`,
+    `warning` and `success`, so white-on-colour buttons, tinted alerts and hovered
     outline buttons clear 4.5:1, and `app.config.ts` steps a hovered or
     pressed solid button to a fixed darker shade instead of Nuxt UI's 75%
     tint. Keep any new semantic colour to that standard, and paint brand and
@@ -507,7 +499,17 @@ The flow is **endpoint → service → repository → db**:
 
 **Frontend conventions** (`app/`): the frontend uses `$fetch()`/`useFetch()` to call `/api/*`. Give every call an explicit return type (`useFetch<Tag[]>(...)`, `$fetch<IActionResult<null>>(...)`) and consume the PascalCase service/view-model fields.
 
-**Sizing by screen width** (#246): the server cannot know the window width, so never compute a size from it in script (`window.innerWidth`, `useWindowSize()`) for markup the server renders — the server and the browser disagree, and a production build keeps the server's value. Size with Tailwind breakpoint classes instead (`class="text-[25px] md:text-[50px]"` on an icon, `h-[220px] md:h-[260px]` on a chart's box; `BaseChart` fills its parent when given no `height`). Where a number is unavoidable (the donut's size, `useDonutSize`, which also caps it at its box's width, down to its small size), read `useMediaQuery("(min-width: 48rem)")` (Tailwind's `md` is 48rem, and a media query's rem follows the browser's default font size, so `768px` would part from the CSS). It is false on the server but already true while a desktop browser hydrates (VueUse asks `matchMedia` during setup), so read it only inside `<ClientOnly>` or in markup the server never renders, and size the placeholder with the same breakpoint in CSS.
+**Look and layout** — the shared pieces live in `app/assets/css/main.css`; use them instead of restating them:
+- **Type** is Manrope, bundled from `@fontsource-variable/manrope`. `display` is for page titles, scores and totals, `code` for a bucket, tag or goal code. Labels are in sentence case, never all capitals. Charts read the same family through `useChartTheme()`, since a canvas inherits no font.
+- **Colour**: the neutrals are `pine` (green-tinted greys), `panel` is the one card style, and the page behind panels is `--th-shell`. A colour the user picked is painted in four ways: as it is on bars and dots (`swatch` gives a filled bar an edge, so white shows on a light track), at `--th-tint` behind a code, through `ink` for text (`class="ink" :style="{ '--ink': color }"`), which keeps the hue and holds the lightness where it reads at 4.5:1, and through `edge` for a border (the same `--ink`), which moves only a near-white or near-black one. Text on a solid user colour takes `inkOn(color)`. `BucketCode`, `TagChip`, `GoalDot` and `CatalogCard` already do this.
+- **A score's colour** (red to cyan) is `scoreColor(percentage)`: deep in light mode, bright in dark. The server cannot know the mode, so the string holds both and `--th-score-light` picks one. Only a canvas chart, which cannot read CSS, calls `getGradientColor(percentage, background)` itself. The number is always beside it as text.
+- **Asking before deleting** is `ConfirmationPopup`: its `body` names the thing (`Delete Work (WORK)?`), and `confirm-label` repeats the button that opened it.
+- **Navigation** has one list, `mainNavigation()` (`app/utils/navigation.ts`), which `MainSidebar` (from `md` up) and `MobileTabBar` (below it: three tabs, the rest behind *Menu*) both read. The sidebar folds to icons: by itself below `lg`, or with its button, which is not remembered across visits. Style by its state with the `nav-wide:` variant.
+- **Layout follows the room, not the window.** The open sidebar takes 232px, so a page with columns uses container queries (`@container`, `@min-[56rem]:`), and the month calendar measures itself. Use window breakpoints for what the window decides: the header, the sidebar, the tab bar, dialogs. `short:` matches a screen under 25rem high (a phone on its side, 400% zoom), where nothing may stay pinned over the content.
+- **Lengths of time** to read are `formatHoursMinutes()` (`6h 45m`); the running timer and Entry Query's totals, which people copy or watch tick, keep `6:45:00`.
+- **The hexagon** (`HexScore`) is the day's score wherever it appears large; `DayBand` is a day's 24 hours in its entries' colours. Both are pictures: the numbers are always beside them as text.
+
+**Sizing by screen width** (#246): the server cannot know the window width, so never compute a size from it in script (`window.innerWidth`, `useWindowSize()`) for markup the server renders — the server and the browser disagree, and a production build keeps the server's value. Size with Tailwind breakpoint classes instead (`class="text-[25px] md:text-[50px]"` on an icon, `h-[220px] md:h-[260px]` on a chart's box; `BaseChart` fills its parent when given no `height`). Where a number is unavoidable (Entry Query's donut, `useDonutSize`, which also caps it at its box's width, down to its small size), read `useMediaQuery("(min-width: 48rem)")` (Tailwind's `md` is 48rem, and a media query's rem follows the browser's default font size, so `768px` would part from the CSS). It is false on the server but already true while a desktop browser hydrates (VueUse asks `matchMedia` during setup), so read it only inside `<ClientOnly>` or in markup the server never renders, and size the placeholder with the same breakpoint in CSS.
 
 **Icons** — one set, [Lucide](https://lucide.dev), which is also what Nuxt UI's own controls default to. Name an icon `i-lucide-<name>` as a literal string (`<Icon name="i-lucide-tag" />`, `icon="i-lucide-plus"`): `nuxt.config.ts` scans the source for those literals and compiles them into the client bundle, serves the rest from the locally installed `@iconify-json/lucide`, and turns off the fallback to `api.iconify.design`, so an icon from any other collection — or a name assembled at runtime — renders as nothing rather than reaching the network. `e2e/icons.spec.ts` checks that the icons on a few screens are drawn and that the browser requests nothing from another origin. Every icon is 1em, the size of the text around it: `icon.cssLayer` in `nuxt.config.ts` keeps the icon CSS outside Tailwind's cascade layers, so it beats the `size-*` utilities Nuxt UI and the app put on icons. Size an icon with its `size` prop or a `text-*` class, never `size-*`; `e2e/icons.spec.ts` fails when an icon is not 1em. Lucide is outline-only; where a filled state matters (the favourite star in `GoalsList.vue`) render the icon with `mode="svg"` and fill its paths. The Google and Apple sign-in marks are brand artwork and stay inline SVG. Lucide's license notices are in `THIRD_PARTY_NOTICES.md`; add to that file when another asset set is bundled.
 
