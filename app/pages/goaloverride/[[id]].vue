@@ -2,9 +2,9 @@
 	<div v-if="!loading" class="@container max-w-2xl">
 		<PageHeader :title="formState.id ? 'Edit Goal Override' : 'Create Goal Override'" description="A goal override replaces the goal's normal minimum or maximum for a single day." />
 		<UForm :validate="validate" :state="formState" class="panel space-y-5 p-4 @min-[36rem]:p-6" @submit="onSubmit">
-			<div class="grid gap-4 @min-[32rem]:grid-cols-[minmax(0,1fr)_auto]">
+			<div class="grid grid-cols-1 gap-4 @min-[32rem]:grid-cols-[minmax(0,1fr)_auto]">
 				<UFormField label="Goal" name="timeGoalId" size="xl">
-					<USelect v-model="formState.timeGoalId" :items="goalOptions" value-key="Id" label-key="Name" class="w-full" />
+					<USelect v-model="formState.timeGoalId" :ui="{ value: 'text-left whitespace-normal wrap-anywhere', itemLabel: 'whitespace-normal wrap-anywhere' }" :items="goalOptions" value-key="Id" label-key="Name" class="w-full" />
 				</UFormField>
 				<UFormField label="Date" name="date" size="xl">
 					<UPopover>
