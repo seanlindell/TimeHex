@@ -7,7 +7,7 @@ export type NavTarget = "Dashboard" | "Buckets" | "Goals" | "Tags" | "Entry Quer
  * Navigation the way a user does it, at either width.
  *
  * Above Tailwind's `md` (768px) the links live in the sidebar. Below it the
- * sidebar is `hidden`: four of the links sit in the tab bar at the bottom and
+ * sidebar is `hidden`: three of the links sit in the tab bar at the bottom and
  * the rest behind its Menu button, so the helper opens that when the link is
  * not visible. Tests call `nav.to("Buckets")` and never care which it was.
  */

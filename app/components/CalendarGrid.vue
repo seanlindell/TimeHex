@@ -72,7 +72,7 @@
 					]"
 					aria-hidden="true"
 				>{{ date.day }}</div>
-				<USkeleton v-if="loading" class="mt-2" :class="isWide ? 'h-20' : 'h-6'" />
+				<USkeleton v-if="loading" :class="isWide ? 'mt-2 h-20' : 'my-auto h-6'" />
 				<CalendarGridCell v-else :day-record="date.dayRecord" :variant="style" :in-progress="date.isToday" :compact="!isWide" class="flex-1" />
 			</NuxtLink>
 		</div>

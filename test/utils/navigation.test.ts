@@ -3,6 +3,6 @@ import { mainNavigation } from "~/utils/navigation";
 
 describe("mainNavigation", () => {
 	it("lists buckets before the goals that are built on them", () => {
-		expect(mainNavigation("2026-12-29").organize.map((item) => item.label)).toEqual(["Buckets", "Goals", "Tags"]);
+		expect(mainNavigation("2026-12-29").categorize.map((item) => item.label)).toEqual(["Buckets", "Goals", "Tags"]);
 	});
 });

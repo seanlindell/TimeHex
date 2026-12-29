@@ -204,7 +204,7 @@ test.describe("signed in", () => {
 		if (isMobile) {
 			await page.getByRole("button", { name: "Menu", exact: true }).click();
 			const menu = page.getByRole("dialog", { name: "Menu" });
-			await expect(menu.getByRole("link", { name: "Buckets" })).toBeVisible();
+			await expect(menu.getByRole("link")).toHaveText(["Buckets", "Goals", "Tags", "Entry Query", "Settings"]);
 			await expectNoViolations(page, "the tab bar's menu");
 			await page.keyboard.press("Escape");
 			await expect(menu).toBeHidden();

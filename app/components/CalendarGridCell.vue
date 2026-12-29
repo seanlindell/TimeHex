@@ -1,5 +1,6 @@
 <template>
-	<div v-if="dayRecord?.totalPercentage != null" class="flex flex-col min-w-0 pt-2" :class="compact ? 'justify-end gap-1.5' : 'gap-2'">
+	<!-- Narrow cells: in the middle of the room below the date. The cell's own middle would look too high, with the date above it. -->
+	<div v-if="dayRecord?.totalPercentage != null" class="flex flex-col min-w-0" :class="compact ? 'justify-center gap-1.5 pt-1.5' : 'gap-2 pt-2'">
 		<DayCompletion :percentage="dayRecord.totalPercentage" :variant="variant" :compact="compact" class="self-stretch" />
 
 		<!-- Narrow cells: one mark per goal, and the same in words for a screen reader. The Days view has the times. -->

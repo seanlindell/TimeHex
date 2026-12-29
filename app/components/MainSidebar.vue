@@ -51,10 +51,10 @@ import { mainNavigation, settingsNavigation, type NavItem } from "~/utils/naviga
 // "Today" is the account's day, not the device's — see useAccountTimezone.
 const { todayDateString } = useAccountTimezone();
 const groups = computed(() => {
-	const { track, organize } = mainNavigation(todayDateString.value);
+	const { track, categorize } = mainNavigation(todayDateString.value);
 	return [
 		{ label: "Activity", items: track },
-		{ label: "Organize", items: organize },
+		{ label: "Categorize", items: categorize },
 		{ label: "", items: [settingsNavigation] },
 	];
 });

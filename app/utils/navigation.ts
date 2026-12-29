@@ -7,7 +7,7 @@ export interface NavItem {
 }
 
 /** The signed-in app's pages, in the order the sidebar and the phone's menu list them. */
-export function mainNavigation(today: string): { track: NavItem[]; organize: NavItem[] } {
+export function mainNavigation(today: string): { track: NavItem[]; categorize: NavItem[] } {
 	return {
 		track: [
 			{ label: "Dashboard", icon: "i-lucide-layout-dashboard", to: "/dashboard", match: /^\/dashboard/ },
@@ -15,7 +15,7 @@ export function mainNavigation(today: string): { track: NavItem[]; organize: Nav
 			{ label: "Month Report", icon: "i-lucide-calendar-days", to: "/monthreport", match: /^\/monthreport/ },
 			{ label: "Entry Query", icon: "i-lucide-search", to: "/entryquery", match: /^\/entryquery/ },
 		],
-		organize: [
+		categorize: [
 			// Buckets first: everything else needs one.
 			{ label: "Buckets", icon: "i-lucide-archive", to: "/buckets", match: /^\/bucket/ },
 			{ label: "Goals", icon: "i-lucide-target", to: "/goals", match: /^\/goal/ },
