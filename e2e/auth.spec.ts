@@ -261,7 +261,7 @@ test.describe("email signup, login and logout", () => {
 		);
 
 		await page.goto("/verifyemail?token=00000000-0000-4000-8000-000000000000");
-		await expect(page.getByRole("status")).toContainText("This email is already verified.");
+		await expect(page.getByRole("status").filter({ hasText: "Email verified" })).toContainText("This email is already verified.");
 		await expect(page.getByRole("link", { name: "Go to sign in" })).toHaveAttribute("href", "/login");
 		await expect(page.getByText("Couldn't verify email")).toHaveCount(0);
 	});
