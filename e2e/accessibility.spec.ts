@@ -9,12 +9,6 @@ import { expect, test, type Page } from "./support/fixtures";
  *
  * Accepted exceptions, each with its reason here and in the Accessibility
  * section of CLAUDE.md:
- * - Text painted with an inline `color:` (`EXCLUDED`) is not contrast-checked.
- *   One thing is: the opt-in "Coloured percentage" day-completion style, the
- *   account's own choice on the settings page; every other style keeps the
- *   gradient out of text (`DayCompletion.vue`). Codes in a bucket's, tag's or
- *   goal's colour use the `ink` utility, which holds their lightness where it
- *   can be read, so they are checked like any other text.
  * - Reka UI's hidden native inputs (`input[data-hidden]`) are not scanned.
  *   Every named Nuxt UI control inside a form renders one so a native submit
  *   would carry its value; it is clipped off screen with `tabindex="-1"`,
@@ -25,8 +19,6 @@ import { expect, test, type Page } from "./support/fixtures";
 const DISABLED_RULES: string[] = [];
 
 const EXCLUDED = [
-	/** The "Coloured percentage" day-completion style; see the header. */
-	'[style^="color:"]',
 	/** Reka UI's hidden native form inputs; see the header. */
 	"input[data-hidden]",
 ];
@@ -185,7 +177,7 @@ test.describe("signed in", () => {
 
 	// Three tests rather than one: thirteen scans in a single body took 27 to
 	// 30 s on the CI runner, which is the whole test timeout (#206).
-	test("the dashboard, its menu and the add-widget dialog scan clean @mobile", async ({ page, nav, api }) => {
+	test("the dashboard, its menu and the add-widget dialog scan clean @mobile", async ({ page, nav, api, isMobile }) => {
 		const suffix = uniqueSuffix();
 		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });
 		await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, name: `Goal ${suffix}` });
@@ -196,13 +188,19 @@ test.describe("signed in", () => {
 		await expectNoViolations(page, "/dashboard");
 
 		// A "Main" navigation landmark at both widths: the sidebar above `md`,
-		// the link group inside the account menu below it.
-		if (!(await page.getByRole("navigation", { name: "Main" }).isVisible())) {
-			await nav.openAccountMenu();
-			await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-			await expectNoViolations(page, "the account menu");
+		// the tab bar below it, whose last tab opens the rest of the pages.
+		await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+		await nav.openAccountMenu();
+		await expectNoViolations(page, "the account menu");
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("button", { name: "Logout" })).toBeHidden();
+		if (isMobile) {
+			await page.getByRole("button", { name: "Menu", exact: true }).click();
+			const menu = page.getByRole("dialog", { name: "Menu" });
+			await expect(menu.getByRole("link", { name: "Buckets" })).toBeVisible();
+			await expectNoViolations(page, "the tab bar's menu");
 			await page.keyboard.press("Escape");
-			await expect(page.getByRole("button", { name: "Logout" })).toBeHidden();
+			await expect(menu).toBeHidden();
 		}
 
 		// The add-widget dialog has a name and a description.

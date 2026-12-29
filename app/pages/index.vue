@@ -135,6 +135,7 @@
 				<div class="flex flex-wrap lg:justify-end gap-3">
 					<UButton v-if="loggedIn" to="/dashboard" size="xl" color="neutral" class="bg-white text-primary-900 hover:bg-white/90">Open your dashboard</UButton>
 					<UButton v-else-if="signupsOpen" to="/signup" size="xl" color="neutral" class="bg-white text-primary-900 hover:bg-white/90">Create an account</UButton>
+					<p v-else class="self-center text-white/90">New sign-ups are closed right now.</p>
 					<UButton to="/pricing" size="xl" color="neutral" variant="outline" class="bg-transparent text-white ring-white/60 hover:bg-white/10">Read the pricing details</UButton>
 				</div>
 			</div>

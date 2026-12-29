@@ -71,7 +71,7 @@ const ticks = computed(() => {
 	const list: { at: number; left: string; label: string; major: boolean }[] = [];
 	for (let at = props.dayStart; at <= props.dayEnd; at += 3600) {
 		const hour = props.hourOf(at);
-		if (hour % 3 !== 0 || (at === props.dayStart && from.value === at) || at === props.dayEnd) continue;
+		if (hour % 3 !== 0 || (at === props.dayStart && from.value === at) || (at === props.dayEnd && to.value === at)) continue;
 		list.push({ at, left: percent(at), label: hour === 0 ? "12a" : hour === 12 ? "12p" : hour < 12 ? `${hour}a` : `${hour - 12}p`, major: hour % 6 === 0 });
 	}
 	return list;
@@ -81,5 +81,5 @@ const nowLeft = computed(() => (props.now != null && props.now > from.value && p
 
 const summary = computed(() => props.entries.length === 0
 	? "Nothing tracked on this day."
-	: `Timeline of ${props.entries.length} ${props.entries.length === 1 ? "entry" : "entries"}, from ${props.clock(props.entries[0]!.start)} to ${props.clock(props.entries.at(-1)!.end)}.`);
+	: `Timeline of ${props.entries.length} ${props.entries.length === 1 ? "entry" : "entries"}, from ${props.clock(Math.min(...props.entries.map((entry) => entry.start)))} to ${props.clock(Math.max(...props.entries.map((entry) => entry.end)))}.`);
 </script>

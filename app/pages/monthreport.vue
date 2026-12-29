@@ -14,7 +14,7 @@
 
 		<ClientOnly>
 			<div v-if="reportReady">
-				<div class="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_24rem] items-start">
+				<div class="grid gap-6">
 					<section class="panel p-3 sm:p-5 min-w-0">
 						<CollapsibleTitle v-model:open="calendarOpen" class="px-1 sm:px-0">Goal Completion Calendar</CollapsibleTitle>
 						<UCollapsible :open="calendarOpen" :unmount-on-hide="false">

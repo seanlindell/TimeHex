@@ -22,7 +22,8 @@
 					<template #body>
 						<ul class="grid grid-cols-2 gap-3 pb-[env(safe-area-inset-bottom)]">
 							<li v-for="item in menu" :key="item.label">
-								<NuxtLink :to="item.to" :aria-current="isCurrent(item) ? 'true' : undefined" class="flex items-center gap-3 p-4 rounded-xl border-2 border-default font-semibold text-highlighted aria-[current=true]:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+								<!-- Closed here too: a link to the page already open changes no route. -->
+								<NuxtLink :to="item.to" :aria-current="isCurrent(item) ? 'true' : undefined" class="flex items-center gap-3 p-4 rounded-xl border-2 border-default font-semibold text-highlighted aria-[current=true]:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="open = false">
 									<Icon :name="item.icon" class="text-xl text-primary" aria-hidden="true" />{{ item.label }}
 								</NuxtLink>
 							</li>

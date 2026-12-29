@@ -27,7 +27,7 @@
 					<template #content>
 						<div class="p-2 w-[min(16rem,calc(100vw-1rem))]">
 							<p class="px-2.5 pt-1.5 pb-2.5 font-semibold text-highlighted wrap-anywhere">{{ user?.username }}</p>
-							<UButton block color="neutral" variant="ghost" size="lg" class="justify-start" to="/settings" icon="i-lucide-settings">Settings</UButton>
+							<UButton block color="neutral" variant="ghost" size="lg" class="justify-start" to="/settings" icon="i-lucide-settings" @click="isOpen = false">Settings</UButton>
 							<UButton block color="neutral" variant="ghost" size="lg" class="justify-start cursor-pointer" icon="i-lucide-log-out" @click.prevent="logout">Logout</UButton>
 						</div>
 					</template>

@@ -182,12 +182,13 @@ const bandEntries = computed(() => (data.value?.entries ?? [])
 	.sort((a, b) => a.start - b.start));
 
 const buckets = computed(() => {
-	const totals = new Map<string, { code: string; name: string; color: string; seconds: number }>();
+	const totals = new Map<string, { id: string; code: string; name: string; color: string; seconds: number }>();
 	for (const entry of data.value?.entries ?? []) {
-		const code = entry.time_bucket_code ?? "";
-		const bucket = totals.get(code) ?? { code, name: entry.time_bucket_name ?? "", color: entry.time_bucket_color ?? "#94a3b8", seconds: 0 };
+		// By id: a bucket made after another was deleted can have the same code.
+		const id = String(entry.time_bucket_id ?? entry.time_bucket_code);
+		const bucket = totals.get(id) ?? { id, code: entry.time_bucket_code ?? "", name: entry.time_bucket_name ?? "", color: entry.time_bucket_color ?? "#94a3b8", seconds: 0 };
 		bucket.seconds += entry.owned_end_time - entry.owned_start_time;
-		totals.set(code, bucket);
+		totals.set(id, bucket);
 	}
 	return [...totals.values()].sort((a, b) => b.seconds - a.seconds);
 });

@@ -22,6 +22,8 @@
 		</div>
 
 		<ul v-if="!isWide && view === 'days'" class="divide-y divide-default border-t border-default">
+			<template v-if="loading"><li v-for="row in 7" :key="row" class="py-3"><USkeleton class="h-24" /></li></template>
+			<template v-else>
 			<li v-for="date in listedDays" :key="date.iso">
 				<NuxtLink
 					:to="`/day/${date.iso}`"
@@ -38,6 +40,7 @@
 				</NuxtLink>
 			</li>
 			<li v-if="listedDays.length === 0" class="py-6 text-center text-muted">No scored days in this month.</li>
+			</template>
 		</ul>
 
 		<template v-else>
@@ -65,7 +68,7 @@
 					class="font-bold leading-none tabular-nums"
 					:class="[
 						isWide ? 'text-base' : 'text-xs',
-						date.isToday ? ['grid place-items-center -m-0.5 rounded-full bg-primary text-inverted', isWide ? 'w-7 h-7' : 'w-5 h-5'] : date.isCurrentMonth ? 'pt-0.5 pl-0.5 text-highlighted' : 'pt-0.5 pl-0.5 text-muted',
+						date.isToday ? ['grid place-items-center -m-0.5 rounded-full bg-primary text-inverted', isWide ? 'w-7 h-7 -mb-2' : 'w-5 h-5 -mb-1'] : date.isCurrentMonth ? 'pt-0.5 pl-0.5 text-highlighted' : 'pt-0.5 pl-0.5 text-muted',
 					]"
 					aria-hidden="true"
 				>{{ date.day }}</div>

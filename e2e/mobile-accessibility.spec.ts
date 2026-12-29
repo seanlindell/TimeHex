@@ -31,7 +31,6 @@ async function axeRuleViolations(page: Page, rules: string[], within?: string): 
 	let builder = new AxeBuilder({ page })
 		.withTags(TAGS)
 		.withRules(rules)
-		.exclude('[style^="color:"]')
 		.exclude("input[data-hidden]");
 	if (within != null) builder = builder.include(within);
 	const results = await builder.analyze();

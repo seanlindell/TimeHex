@@ -5,7 +5,7 @@
 			<template #content>
 				<ul class="panel divide-y divide-default mt-3">
 					<li v-for="bucket in deletedBuckets" :key="bucket.Id" class="flex items-center gap-4 p-3">
-						<BucketCode :code="bucket.Code" :color="bucket.Color" class="opacity-60" />
+						<BucketCode :code="bucket.Code" :color="bucket.Color" />
 						<span class="flex-1 min-w-0 font-semibold wrap-anywhere">{{ bucket.Name }}</span>
 						<div class="flex gap-2 shrink-0">
 							<ConfirmationPopup :title="'Restore Bucket'" :body="'Are you sure you want to restore this bucket? You will be able to start new timers with it again.'" @confirm="async () => await restoreBucket(bucket.Id)">

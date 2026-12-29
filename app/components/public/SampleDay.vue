@@ -32,7 +32,7 @@
 				<li v-for="goal in goals" :key="goal.name" class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5">
 					<span class="font-semibold text-highlighted">{{ goal.name }} <span class="font-normal text-muted">{{ goal.target }}</span></span>
 					<span class="flex items-center gap-1.5 text-sm font-semibold tabular-nums" :class="goal.met ? 'text-primary' : 'text-error'">
-						{{ formatHoursMinutes(goal.duration) }}<Icon :name="goal.met ? 'i-lucide-check' : 'i-lucide-x'" :aria-label="goal.met ? 'met' : 'not met'" />
+						{{ formatHoursMinutes(goal.duration) }}<Icon :name="goal.met ? 'i-lucide-check' : 'i-lucide-x'" aria-hidden="true" /><span class="sr-only">{{ goal.met ? " met" : " not met" }}</span>
 					</span>
 					<span class="col-span-2 h-2 rounded-full bg-accented overflow-hidden" aria-hidden="true">
 						<span class="block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none" :style="{ width: `${goal.fill}%`, backgroundColor: goal.color }" />

@@ -478,13 +478,6 @@ The flow is **endpoint → service → repository → db**:
   entry-query and settings screens, and drives the collapsibles, cards and calendar from
   the keyboard. Accepted exceptions live at the top of that spec with a
   reason, and are mirrored here:
-  - The "Coloured percentage" day-completion style, an opt-in the account
-    picks on the settings page, paints a number in the completion gradient
-    with an inline `color:` style, which the contrast check excludes
-    (`EXCLUDED`). The default and every other style keep the gradient out of
-    text (`DayCompletion.vue`). Text in a bucket's, tag's or goal's colour is
-    checked like any other: paint it with the `ink` utility, never an inline
-    `color:` (see *Look and layout*).
   - Reka UI's hidden native form inputs (`input[data-hidden]`) are not
     scanned: every named Nuxt UI control inside a form renders one for a
     native submit, clipped and `tabindex="-1"` but not `aria-hidden`, so axe
