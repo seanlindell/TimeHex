@@ -1,33 +1,27 @@
 <template>
-	<div v-if="loadState === 'ready'">
-		<div>
-			<UForm :validate="validate" :state="formState" class="max-w-4xl" @submit="onSubmit">
-				<h1 class="display text-3xl md:text-4xl text-highlighted">{{ formState.id ? "Edit Bucket" : "Create Bucket" }}</h1>
+	<div v-if="loadState === 'ready'" class="@container max-w-2xl">
+		<PageHeader :title="formState.id ? 'Edit Bucket' : 'Create Bucket'" />
+		<UForm :validate="validate" :state="formState" class="panel space-y-5 p-4 @min-[36rem]:p-6" @submit="onSubmit">
+			<CatalogPreview :code="formState.code" :name="formState.name" :color="formState.color" />
+			<div class="grid gap-4 @min-[30rem]:grid-cols-[minmax(0,1fr)_10rem]">
+				<UFormField label="Name" name="name" placeholder="Bucket Name" size="xl">
+					<UInput v-model="formState.name" class="w-full" />
+				</UFormField>
+				<UFormField label="Code" name="code" placeholder="Bucket Code" size="xl">
+					<UInput v-model="formState.code" class="w-full" />
+				</UFormField>
+			</div>
+			<UFormField label="Color" name="color" size="xl">
+				<CatalogColorField v-model="formState.color" />
+			</UFormField>
 
-				<div class="panel p-5 sm:p-7 mt-6">
-					<div class="grid gap-8 md:grid-cols-[minmax(0,1fr)_15rem]">
-						<div class="space-y-6 min-w-0">
-							<UFormField label="Name" name="name" placeholder="Bucket Name" size="xl">
-								<UInput v-model="formState.name" class="w-full" />
-							</UFormField>
-							<UFormField label="Code" name="code" placeholder="Bucket Code" size="xl">
-								<UInput v-model="formState.code" class="w-full" />
-							</UFormField>
-							<UFormField label="Color" name="color" size="xl">
-								<CatalogColorField v-model="formState.color" />
-							</UFormField>
-						</div>
-						<CatalogPreview :code="formState.code" :name="formState.name" :color="formState.color" class="order-first md:order-none max-w-60 md:max-w-none" />
-					</div>
-					<div class="flex items-center justify-between gap-3 mt-6 pt-5 border-t border-default">
-						<UButton :loading="submitting" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-						<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this bucket? (Existing entries for this bucket will remain, but you will not be able to start new timers with this bucket)'" @confirm="async () => await deleteBucket()">
-							<UButton v-if="formState.id" :disabled="submitting" size="xl" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
-						</ConfirmationPopup>
-					</div>
-				</div>
-			</UForm>
-		</div>
+			<div class="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-default">
+				<UButton :loading="submitting" size="lg" class="cursor-pointer" type="submit">Save</UButton>
+				<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this bucket? (Existing entries for this bucket will remain, but you will not be able to start new timers with this bucket)'" @confirm="async () => await deleteBucket()">
+					<UButton v-if="formState.id" :disabled="submitting" size="lg" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
+				</ConfirmationPopup>
+			</div>
+		</UForm>
 	</div>
 	<div v-else-if="loadState === 'missing' || loadState === 'error'" class="space-y-4">
 		<h1 class="display text-3xl md:text-4xl text-highlighted">{{ loadState === 'missing' ? 'Bucket not found' : "Couldn't load bucket" }}</h1>

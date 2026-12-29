@@ -1,11 +1,11 @@
 <template>
-	<!-- The block being made, as every list and report will show it. Decorative: the fields beside it say the same. -->
-	<div aria-hidden="true">
-		<p class="text-sm font-medium mb-2">Preview</p>
-		<div class="flex flex-col justify-between gap-6 min-h-36 p-4 rounded-2xl border-4 border-solid edge" :style="{ '--ink': shown, backgroundColor: `color-mix(in oklab, ${shown} var(--th-tint), var(--ui-bg))` }">
-			<div class="code ink text-4xl wrap-anywhere" :style="{ '--ink': shown }">{{ code?.trim() || "CODE" }}</div>
-			<div class="font-semibold text-highlighted text-lg leading-tight wrap-anywhere">{{ name?.trim() || "Name" }}</div>
-		</div>
+	<div
+		aria-hidden="true"
+		class="edge flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border-4 border-solid ring ring-default px-4 py-3"
+		:style="{ '--ink': shown, backgroundColor: `color-mix(in oklab, ${shown} var(--th-tint), var(--ui-bg))` }"
+	>
+		<span class="code ink text-2xl @min-[36rem]:text-3xl wrap-anywhere">{{ code?.trim() || "CODE" }}</span>
+		<span class="font-semibold text-highlighted wrap-anywhere">{{ name?.trim() || "Name" }}</span>
 	</div>
 </template>
 

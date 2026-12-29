@@ -3,7 +3,7 @@
 		<UColorPicker :model-value="pickerColor" @update:model-value="onPickerUpdate" />
 		<div class="flex flex-wrap items-center gap-2">
 			<span
-				class="size-7 shrink-0 rounded-md border border-default"
+				class="swatch size-7 shrink-0 rounded-md border border-default"
 				:style="{ backgroundColor: previewColor }"
 				aria-hidden="true"
 			/>
@@ -32,7 +32,7 @@
 				v-for="preset in PRESET_COLORS"
 				:key="preset.hex"
 				type="button"
-				class="size-7 rounded-md border border-default cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+				class="swatch size-7 rounded-md border border-default cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				:class="isSelected(preset.hex) ? 'ring-2 ring-primary ring-offset-2 ring-offset-default' : ''"
 				:style="{ backgroundColor: preset.hex }"
 				:aria-label="`Choose ${preset.name} (${preset.hex})`"
