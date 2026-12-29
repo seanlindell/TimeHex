@@ -85,7 +85,7 @@
 					</SettingsSection>
 
 					<SettingsSection id="tracking" title="Time tracking" description="Which clock your days follow, and how entries and timers behave around it.">
-						<div class="grid grid-cols-1 gap-4 @min-[36rem]:grid-cols-2">
+						<div class="grid grid-cols-1 gap-4 @min-[36rem]:grid-cols-2 @min-[53rem]:grid-cols-3">
 							<UFormField label="Timezone" name="timezone" size="lg">
 								<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="Id" label-key="Name" class="w-full" />
 							</UFormField>
@@ -244,7 +244,7 @@
 					</SettingsSection>
 					<SettingsSection id="export" title="Export Your Data">
 						<div class="max-w-prose text-sm leading-relaxed">
-							Download everything in your account — every entry since you started, your buckets (deleted ones included), tags, goals, settings and dashboard layout. JSON is one file for programs and backups; CSV is a ZIP of spreadsheet-ready tables. If a download doesn’t start, wait 30 seconds and try again. The same exports are available through the
+							Download everything in your account — every entry since you started, your buckets (deleted ones included), tags, goals, settings and dashboard layout. JSON is one file for programs and backups. CSV is a ZIP of spreadsheet-ready tables. If a download doesn’t start, wait 30 seconds and try again. The same exports are available through the
 							<ULink href="/apidocumentation#export" class="underline">API</ULink>.
 						</div>
 						<!-- Plain links rather than fetches: the browser streams the file
