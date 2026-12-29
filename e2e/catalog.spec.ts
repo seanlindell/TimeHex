@@ -7,12 +7,12 @@ import { expect, test, type Page } from "./support/fixtures";
 
 const deleteButton = (page: Page) => page.getByRole("button", { name: "Delete", exact: true });
 
-/** Opens the edit form's Delete confirmation, checks its title, and backs out with No. */
+/** Opens the edit form's Delete confirmation, checks its title, and backs out with Cancel. */
 async function cancelDelete(page: Page, title: string): Promise<void> {
 	await deleteButton(page).click();
 	const dialog = page.getByRole("dialog", { name: title });
 	await expect(dialog).toBeVisible();
-	await dialog.getByRole("button", { name: "No", exact: true }).click();
+	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await expect(dialog).toHaveCount(0);
 }
 

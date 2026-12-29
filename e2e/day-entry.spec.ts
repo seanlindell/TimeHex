@@ -52,6 +52,20 @@ test.describe("adding an entry from a day", () => {
 		await expect(page.getByText(earlier)).toBeVisible();
 	});
 
+	test("on a phone, the entry count leads down to the entries @mobile", async ({ page, nav, api }, testInfo) => {
+		const bucket = await api.createBucket();
+		const day = pastDay(9);
+		await api.createEntry({ bucketId: bucket.Id, startTime: day.at(9), endTime: day.at(10) });
+		await nav.open(`/day/${day.date}`);
+		const link = page.getByRole("link", { name: /^\d+ entr(y|ies)$/ });
+		if (testInfo.project.name !== "mobile") {
+			await expect(link).toBeHidden();
+			return;
+		}
+		await link.click();
+		await expect(page.getByRole("heading", { name: "Entries" })).toBeInViewport();
+	});
+
 	test("stops where a running timer started", async ({ page, nav, api }) => {
 		// Six days back, a day no other spec writes to.
 		const { date, at } = pastDay(6);

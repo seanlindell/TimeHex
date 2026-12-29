@@ -1,5 +1,5 @@
 <template>
-	<div>
+	<div class="@container">
 		<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-5">
 			<div class="flex items-center gap-3 sm:gap-4 min-w-0">
 				<UFieldGroup class="shrink-0">
@@ -20,11 +20,13 @@
 					</template>
 				</UPopover>
 				<UButton :to="{ path: '/entry', query: { date: isoDate } }" label="Add entry" size="lg" icon="i-lucide-plus" />
+				<!-- In one column the entries come after the goals and the buckets. -->
+				<UButton v-if="data?.entries.length" href="#entries" external size="lg" color="neutral" variant="ghost" trailing-icon="i-lucide-arrow-down" class="@min-[56rem]:hidden">{{ data.entries.length === 1 ? "1 entry" : `${data.entries.length} entries` }}</UButton>
 			</div>
 		</div>
 
 		<!-- Not `status === 'success'`: a refresh would then swap the page for "Loading..." and back, losing the scroll position and any open dialog. A failed load clears `data`. -->
-		<div v-if="data != null" class="@container space-y-6">
+		<div v-if="data != null" class="space-y-6">
 			<DayBand
 				:entries="bandEntries"
 				:day-start="dayStart"
@@ -60,7 +62,7 @@
 						<BucketShareList :buckets="buckets" />
 					</section>
 				</aside>
-				<section aria-label="Entries" class="panel p-4 sm:p-5 @min-[56rem]:col-start-1 @min-[56rem]:row-start-1 min-w-0">
+				<section id="entries" aria-label="Entries" class="panel p-4 sm:p-5 @min-[56rem]:col-start-1 @min-[56rem]:row-start-1 min-w-0">
 					<ClientOnly>
 						<EntryList :date="isoDate">
 							<template #title><h2 class="display text-xl text-highlighted">Entries</h2></template>

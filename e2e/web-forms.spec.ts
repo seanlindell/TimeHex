@@ -69,7 +69,11 @@ test.describe("web forms", () => {
 		await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
 	});
 
-	test("FE-9: clearing the day list's minimum duration throws no error", async ({ page, nav }) => {
+	test("FE-9: clearing the day list's minimum duration throws no error", async ({ page, nav, api }) => {
+		// The filter shows once the day has something to filter.
+		const bucket = await api.createBucket();
+		const now = Math.floor(accountNow().toSeconds());
+		await api.createEntry({ bucketId: bucket.Id, startTime: now - 60, endTime: now });
 		const errors: string[] = [];
 		page.on("pageerror", (error) => errors.push(error.message));
 		page.on("console", (message) => {
@@ -147,6 +151,25 @@ test.describe("web forms", () => {
 		const saved = Object.fromEntries(body.goalRanges.map((range) => [range.TimeType, range.Minimum]));
 
 		expect(saved).toEqual(shown);
+		await expect(page).toHaveURL(/\/goals$/);
+	});
+
+	test("a goal saved for weekdays only shows its weekend without a limit, and gets one when it is set", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 7200, timeType: "weekdays" });
+		await nav.open("/goals");
+		await page.getByText(goal.Code, { exact: true }).click();
+
+		const weekend = page.getByRole("group", { name: "Weekend Goal" });
+		await weekend.getByRole("button", { name: "Set a minimum" }).click();
+		// The button is gone, so the keyboard goes on in the field that replaced it.
+		await expect(weekend.getByRole("spinbutton", { name: "hour", exact: true })).toBeFocused();
+		await page.keyboard.press("ArrowUp");
+
+		const request = page.waitForRequest((r) => r.url().endsWith("/api/goal/edit") && r.method() === "POST");
+		await page.getByRole("button", { name: "Save" }).click();
+		const body = (await request).postDataJSON() as { goalRanges: { TimeType: string; Minimum: number | null }[] };
+		expect(Object.fromEntries(body.goalRanges.map((range) => [range.TimeType, range.Minimum]))).toEqual({ weekdays: 7200, weekends: 3600 });
 		await expect(page).toHaveURL(/\/goals$/);
 	});
 

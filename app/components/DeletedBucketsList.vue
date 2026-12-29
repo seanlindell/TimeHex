@@ -8,10 +8,10 @@
 						<BucketCode :code="bucket.Code" :color="bucket.Color" />
 						<span class="flex-1 min-w-0 font-semibold wrap-anywhere">{{ bucket.Name }}</span>
 						<div class="flex gap-2 shrink-0">
-							<ConfirmationPopup :title="'Restore Bucket'" :body="'Are you sure you want to restore this bucket? You will be able to start new timers with it again.'" @confirm="async () => await restoreBucket(bucket.Id)">
+							<ConfirmationPopup :title="'Restore Bucket'" confirm-label="Restore" confirm-color="primary" :body="'Are you sure you want to restore this bucket? You will be able to start new timers with it again.'" @confirm="async () => await restoreBucket(bucket.Id)">
 								<UButton icon="i-lucide-archive-restore" aria-label="Restore bucket" size="lg" class="cursor-pointer" variant="outline" color="neutral" />
 							</ConfirmationPopup>
-							<ConfirmationPopup :title="'Permanently Delete Bucket'" :body="permanentDeleteBody(bucket.Id)" @confirm="async () => await permanentlyDeleteBucket(bucket.Id)">
+							<ConfirmationPopup :title="'Permanently Delete Bucket'" confirm-label="Permanently Delete" :body="permanentDeleteBody(bucket.Id)" @confirm="async () => await permanentlyDeleteBucket(bucket.Id)">
 								<UButton icon="i-lucide-trash-2" aria-label="Permanently delete bucket" size="lg" class="cursor-pointer" variant="outline" color="error" :disabled="deleteImpacts[bucket.Id] == undefined" />
 							</ConfirmationPopup>
 						</div>

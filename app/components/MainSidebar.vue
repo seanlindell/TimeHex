@@ -16,9 +16,11 @@
 			</NuxtLink>
 			<!-- One button per form: the server cannot know which one shows. -->
 			<UTooltip text="Expand sidebar" :content="{ side: 'right' }">
-				<UButton :class="choice === 'wide' ? 'hidden' : choice === 'auto' ? 'lg:hidden' : undefined" icon="i-lucide-panel-left-open" aria-label="Expand sidebar" aria-expanded="false" color="neutral" variant="ghost" size="lg" class="cursor-pointer text-muted" @click="choose('wide', $event)" />
+				<UButton :class="choice === 'wide' ? 'hidden' : choice === 'auto' ? 'lg:hidden' : undefined" icon="i-lucide-panel-left-open" aria-label="Expand sidebar" aria-expanded="false" color="neutral" variant="outline" size="lg" @click="choose('wide', $event)" />
 			</UTooltip>
-			<UButton :class="choice === 'compact' ? 'hidden' : choice === 'auto' ? 'max-lg:hidden' : undefined" icon="i-lucide-panel-left-close" aria-label="Collapse sidebar" aria-expanded="true" color="neutral" variant="ghost" size="lg" class="cursor-pointer text-muted" @click="choose('compact', $event)" />
+			<UTooltip text="Collapse sidebar" :content="{ side: 'right' }">
+				<UButton :class="choice === 'compact' ? 'hidden' : choice === 'auto' ? 'max-lg:hidden' : undefined" icon="i-lucide-panel-left-close" aria-label="Collapse sidebar" aria-expanded="true" color="neutral" variant="outline" size="lg" @click="choose('compact', $event)" />
+			</UTooltip>
 		</div>
 
 		<div v-for="group in groups" :key="group.label" class="pt-4 last:mt-auto">

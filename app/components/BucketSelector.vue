@@ -27,6 +27,12 @@
           :bucket-block="bucket" 
         />
       </button>
+      <div v-if="buckets?.length === 0" class="py-4 text-center">
+        <p class="font-bold text-highlighted">No buckets yet</p>
+        <p class="mt-1 text-sm text-muted">A bucket is a kind of time, like work or sleep.</p>
+        <UButton to="/bucket" icon="i-lucide-plus" class="mt-4" @click="emit('leave')">Create bucket</UButton>
+      </div>
+      <p v-else-if="buckets?.length && bucketSearchList.length === 0" class="py-4 text-center text-muted">No bucket matches “{{ searchInput }}”.</p>
     </div>
   </div>
 </template>
@@ -39,7 +45,7 @@ const props = defineProps<{
   buckets: Bucket[] | undefined,
 }>();
 
-const emit = defineEmits(['bucketSelected']);
+const emit = defineEmits(['bucketSelected', 'leave']);
 
 const bucketSearchList = computed(() => {
 	if (props.buckets == null) return [];

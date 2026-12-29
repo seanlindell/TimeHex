@@ -8,7 +8,7 @@
 				<UFormField v-if="tags != null && tags.length > 0" label="Tags" size="xl">
 					<USelect v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" size="xl" placeholder="Optional" class="w-full" />
 				</UFormField>
-				<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number | undefined) => start(bucketId)" />
+				<BucketSelector :buckets="buckets" @bucket-selected="(bucketId: number | undefined) => start(bucketId)" @leave="open = false" />
 			</div>
 		</template>
 	</UModal>

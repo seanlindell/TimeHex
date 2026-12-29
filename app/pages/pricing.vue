@@ -28,6 +28,10 @@
 							<p class="text-sm text-muted mt-1.5">
 								US dollars, billed once a {{ hostedPlan.period }}. About {{ hostedPlan.perMonth }} a month.
 							</p>
+							<p class="text-sm leading-relaxed mt-3">
+								<strong class="text-highlighted">Subscriptions aren't open yet.</strong> You can't buy the plan today, and creating an account
+								doesn't ask for a card.
+							</p>
 						</div>
 					</div>
 
@@ -44,13 +48,7 @@
 							<p class="text-sm font-semibold text-highlighted">30-day money-back guarantee on every payment.</p>
 						</div>
 
-						<div class="space-y-4 border-t border-default pt-5">
-							<p class="text-sm leading-relaxed">
-								<strong class="text-highlighted">Subscriptions aren't open yet.</strong> You can't buy the plan today, and creating an account
-								doesn't ask for a card.
-							</p>
-							<PublicSignupCta />
-						</div>
+						<PublicSignupCta class="border-t border-default pt-5" />
 					</div>
 				</section>
 

@@ -16,6 +16,7 @@
 			<div class="@container min-w-0 space-y-5">
 				<UForm method="post" :validate="validate" :state="formState" class="panel divide-y divide-default" @submit="onSubmit">
 					<SettingsSection id="account" title="Account" description="Your name in the app, and the address used for sign-in and password resets.">
+						<template #action><a v-if="changed.account" href="#save" :class="SAVE_LINK">Review and save <Icon name="i-lucide-arrow-down" aria-hidden="true" /></a></template>
 						<div v-if="saveError !== null" class="my-4" role="alert">
 							<UAlert title="Save Settings Error" icon="i-lucide-triangle-alert" :description="saveError ?? ''" color="error" variant="subtle" />
 						</div>
@@ -85,6 +86,7 @@
 					</SettingsSection>
 
 					<SettingsSection id="tracking" title="Time tracking" description="Which clock your days follow, and how entries and timers behave around it.">
+						<template #action><a v-if="changed.tracking" href="#save" :class="SAVE_LINK">Review and save <Icon name="i-lucide-arrow-down" aria-hidden="true" /></a></template>
 						<div class="grid grid-cols-1 gap-4 @min-[36rem]:grid-cols-2 @min-[53rem]:grid-cols-3">
 							<UFormField label="Timezone" name="timezone" size="lg">
 								<USelect v-model="formState.timezoneId" :ui="wrappingSelect" :items="timeZoneOptions" value-key="Id" label-key="Name" class="w-full" />
@@ -105,7 +107,7 @@
 							<DayStylePreview :variant="formState.dayCompletionStyle" />
 						</div>
 					</SettingsSection>
-					<div class="flex flex-wrap items-center gap-3 p-4 @min-[36rem]:px-6">
+					<div id="save" class="flex flex-wrap items-center gap-3 p-4 @min-[36rem]:px-6">
 						<p role="status" class="mr-auto text-sm text-muted">{{ hasChanges ? "You have unsaved changes." : "Account, time tracking and report settings save together." }}</p>
 						<UButton :loading="submitting" size="lg" class="px-6" type="submit">Save</UButton>
 					</div>
@@ -289,7 +291,7 @@
 						</UFormField>
 						<UButton color="error" size="lg" class="cursor-pointer" type="submit" :disabled="!deleteToken" :loading="deleting">Delete Account</UButton>
 					</form>
-					<ConfirmationPopup v-model:open="deleteConfirmOpen" title="Delete Account" body="Are you sure you want to permanently delete your account and all of its data?" @confirm="deleteAccount" />
+					<ConfirmationPopup v-model:open="deleteConfirmOpen" title="Delete Account" confirm-label="Delete Account" body="Are you sure you want to permanently delete your account and all of its data?" @confirm="deleteAccount" />
 				</SettingsSection>
 			</div>
 		</div>
@@ -445,17 +447,20 @@ async function unlinkGoogle() {
 }
 
 /** Whether Save has anything to send. */
-const hasChanges = computed(() => {
+const changed = computed(() => {
 	const saved = originalSettings.value;
-	return saved != null && (
-		formState.username !== saved.Username
-		|| formState.email !== saved.Email
-		|| formState.timezoneId !== saved.TimezoneId
-		|| formState.entryOwnership !== saved.EntryFillType
-		|| formState.dayCompletionStyle !== saved.DayCompletionStyle
-		|| formState.forgottenTimerHours !== saved.ForgottenTimerHours
-	);
+	return {
+		account: saved != null && (formState.username !== saved.Username || formState.email !== saved.Email),
+		tracking: saved != null && (
+			formState.timezoneId !== saved.TimezoneId
+			|| formState.entryOwnership !== saved.EntryFillType
+			|| formState.forgottenTimerHours !== saved.ForgottenTimerHours
+		),
+		reports: saved != null && formState.dayCompletionStyle !== saved.DayCompletionStyle,
+	};
 });
+const hasChanges = computed(() => changed.value.account || changed.value.tracking || changed.value.reports);
+const SAVE_LINK = "flex items-center gap-1 rounded-sm text-sm font-semibold text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 type Schema = typeof formState
 

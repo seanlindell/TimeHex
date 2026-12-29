@@ -11,7 +11,10 @@ test.describe("account settings", () => {
 		await nav.to("Settings");
 		await expect(page.getByText("Entry Day Ownership")).toBeVisible();
 
+		await expect(page.getByRole("link", { name: "Review and save" })).toHaveCount(0);
 		await page.getByLabel("Username").fill(username);
+		await page.getByRole("link", { name: "Review and save" }).click();
+		await expect(page.getByText("You have unsaved changes.")).toBeInViewport();
 		await page.getByRole("combobox", { name: "Entry Day Ownership" }).click();
 		await page.getByRole("option", { name: "The day the entry starts during" }).click();
 		await page.getByRole("button", { name: "Save" }).click();
@@ -173,7 +176,7 @@ test.describe("account settings", () => {
 		await row.getByRole("button", { name: "Delete" }).click();
 		const confirm = page.getByRole("dialog", { name: "Delete API Key" });
 		await expect(confirm).toContainText(`Are you sure you want to delete '${name}'?`);
-		await confirm.getByRole("button", { name: "Yes" }).click();
+		await confirm.getByRole("button", { name: "Delete" }).click();
 		await expect(page.getByText(name, { exact: true })).toHaveCount(0);
 	});
 
@@ -292,7 +295,7 @@ test.describe("account settings", () => {
 		await deletePassword.press("Enter");
 		const deleteDialog = page.getByRole("dialog", { name: "Delete Account" });
 		await expect(deleteDialog).toBeVisible();
-		await deleteDialog.getByRole("button", { name: "No" }).click();
+		await deleteDialog.getByRole("button", { name: "Cancel" }).click();
 		await expect(deleteDialog).toBeHidden();
 
 		// ACC-7: blank and >255-character usernames are rejected on the form.

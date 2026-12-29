@@ -13,9 +13,9 @@
 			<!-- The times take a line of their own when a goal between two bounds leaves the bar no room. -->
 			<span class="col-start-2 col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
 				<span class="relative h-2 flex-1 min-w-20 rounded-full bg-accented" aria-hidden="true">
-					<span class="swatch absolute inset-y-0 left-0 rounded-full" :style="{ width: `${fill}%`, backgroundColor: goal.color }" />
+					<span class="swatch absolute inset-y-0 left-0 rounded-full" :style="{ width: `${bar.fill}%`, backgroundColor: goal.color }" />
 					<!-- The target: a goal with a maximum too gets a second mark where the room ends. -->
-					<span v-for="mark in marks" :key="mark" class="absolute -inset-y-1 w-0.5 rounded-full bg-(--ui-text-highlighted)" :style="{ left: `calc(${mark}% - 1px)` }" />
+					<span v-for="mark in bar.marks" :key="mark" class="absolute -inset-y-1 w-0.5 rounded-full bg-(--ui-text-highlighted)" :style="{ left: `calc(${mark}% - 1px)` }" />
 				</span>
 				<!-- One width for the usual lengths, so the bars above each other are equally long. -->
 				<span class="min-w-[8rem] ml-auto text-right text-sm text-muted tabular-nums"><span class="font-semibold text-default">{{ formatHoursMinutes(goal.duration) }}</span>{{ target }}</span>
@@ -41,15 +41,11 @@ const target = computed(() => {
 	if (min != null && max != null) return ` of ${formatHoursMinutes(min)} to ${formatHoursMinutes(max)}`;
 	if (min != null) return ` of ${formatHoursMinutes(min)}`;
 	if (max != null) return ` of ${formatHoursMinutes(max)} max`;
-	return "";
+	// A goal can leave a day without a target (weekends, say); that day counts as met.
+	return ", no target";
 });
 
-// The track runs a little past the furthest bound, so overshooting shows.
-const scale = computed(() => Math.max(props.goal.duration, (props.goal.max ?? props.goal.min ?? 0) * (props.goal.max != null ? 1.15 : 1), 1));
-const fill = computed(() => Math.min(100, (props.goal.duration / scale.value) * 100));
-const marks = computed(() => [...new Set([props.goal.min, props.goal.max])]
-	.filter((bound): bound is number => bound != null && bound > 0 && bound < scale.value)
-	.map((bound) => (bound / scale.value) * 100));
+const bar = computed(() => goalBar(props.goal.duration, props.goal.min, props.goal.max));
 
 const state = computed(() => {
 	const { status, min, max, duration } = props.goal;

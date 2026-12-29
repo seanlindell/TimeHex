@@ -17,7 +17,7 @@
 
 			<div class="flex flex-wrap items-center justify-between gap-3 pt-3 @min-[36rem]:pt-5 border-t border-default">
 				<UButton :loading="submitting" size="lg" class="cursor-pointer" type="submit">Save</UButton>
-				<ConfirmationPopup :title="'Delete Bucket'" :body="'Are you sure you want to delete this bucket? (Existing entries for this bucket will remain, but you will not be able to start new timers with this bucket)'" @confirm="async () => await deleteBucket()">
+				<ConfirmationPopup :title="'Delete Bucket'" :body="`Delete ${storedIdentity?.name} (${storedIdentity?.code})? Its existing entries will remain, but you will not be able to start new timers with it.`" @confirm="async () => await deleteBucket()">
 					<UButton v-if="formState.id" :disabled="submitting" size="lg" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
 				</ConfirmationPopup>
 			</div>
@@ -141,6 +141,7 @@ async function deleteBucket() {
 
 onMounted(async () => {
 	if (!isExistingBucket.value) {
+		formState.color = randomPresetColor();
 		loadState.value = "ready";
 		return;
 	}

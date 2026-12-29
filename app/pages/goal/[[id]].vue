@@ -27,20 +27,20 @@
 			</div>
 			<div
 				class="grid gap-5 border-t border-default pt-5"
-				:class="{ '@min-[42rem]:grid-cols-2': formState.timeGoalRanges.length === 1 }"
+				:class="{ '@min-[42rem]:grid-cols-2': limits.length === 1 }"
 			>
 				<UFormField label="Goal Duration Limits" name="goalDurationLimits" size="xl">
 					<div class="mt-3 grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,16.5rem),1fr))]">
 						<div
-							v-for="range in formState.timeGoalRanges"
-							:key="`${range.TimeType}-${range.Id}`"
+							v-for="{ type, range } in limits"
+							:key="`${type}-${range?.Id ?? 0}`"
 							class="flex flex-col gap-2 rounded-xl bg-(--th-shell) p-3"
 							role="group"
-							:aria-label="goalTypeLabels[range.TimeType]"
+							:aria-label="goalTypeLabels[type]"
 						>
-							<span class="font-bold text-highlighted">{{ goalTypeLabels[range.TimeType] }}</span>
-							<GoalDurationLimit v-model="range.Minimum" limit="minimum" />
-							<GoalDurationLimit v-model="range.Maximum" limit="maximum" />
+							<span class="font-bold text-highlighted">{{ goalTypeLabels[type] }}</span>
+							<GoalDurationLimit :model-value="range?.Minimum ?? null" limit="minimum" @update:model-value="(value) => setLimit(type, range, { Minimum: value })" />
+							<GoalDurationLimit :model-value="range?.Maximum ?? null" limit="maximum" @update:model-value="(value) => setLimit(type, range, { Maximum: value })" />
 						</div>
 					</div>
 				</UFormField>
@@ -58,7 +58,7 @@
 			<div class="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-default">
 				<UButton :loading="submitting" size="lg" class="cursor-pointer" type="submit">Save</UButton>
 				<!-- Only a goal that has loaded can be deleted; the create form has nothing to delete. -->
-				<ConfirmationPopup v-if="formState.id" :title="'Delete Goal'" :body="'Are you sure you want to delete this goal?'" @confirm="async () => await deleteGoal()">
+				<ConfirmationPopup v-if="formState.id" :title="'Delete Goal'" :body="`Delete ${storedIdentity?.name} (${storedIdentity?.code})?`" @confirm="async () => await deleteGoal()">
 					<UButton :disabled="submitting" size="lg" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
 				</ConfirmationPopup>
 			</div>
@@ -172,6 +172,24 @@ const formState = reactive<{
 	buckets: new Array<number>(),
 	timeGoalRanges: new Array<GoalRange>()
 })
+
+// The days each goal type sets limits for. A saved goal can lack some of them
+// (weekdays only, say): those are shown as days without a limit, and get a
+// range of their own only when one is set.
+const RANGE_TYPES: Record<string, GoalRange["TimeType"][]> = {
+	alldays: ["all_days"],
+	weekend: ["weekdays", "weekends"],
+	separate: daysOfWeek,
+};
+const limits = computed(() => {
+	const ranges = formState.timeGoalRanges;
+	const missing = (RANGE_TYPES[goalType.value] ?? []).filter((type) => !ranges.some((range) => range.TimeType === type));
+	return [...ranges.map((range) => ({ type: range.TimeType, range })), ...missing.map((type) => ({ type, range: undefined }))];
+});
+function setLimit(type: GoalRange["TimeType"], range: GoalRange | undefined, limit: Partial<Pick<GoalRange, "Minimum" | "Maximum">>) {
+	if (range) Object.assign(range, limit);
+	else formState.timeGoalRanges.push({ Id: 0, TimeGoalId: 0, Minimum: null, Maximum: null, TimeType: type, ...limit });
+}
 
 // The signed-in layout's timer guard already loads the account's scoring preference.
 const { data: settings } = useNuxtData<SettingsView>("forgotten-timer-settings");
@@ -333,6 +351,7 @@ async function loadForm(): Promise<"ready" | "missing"> {
 	activeBuckets.value = await $fetch<Bucket[]>("/api/bucket/all");
 
 	if (!route.params.id) {
+		formState.color = randomPresetColor();
 		goalType.value = "alldays";
 
 		formState.timeGoalRanges.push({

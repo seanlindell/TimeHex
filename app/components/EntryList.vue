@@ -13,14 +13,19 @@
 					<slot name="title" />
 					<p v-if="entries?.length" class="text-sm text-muted">{{ countLabel }}</p>
 				</div>
-				<div class="flex items-center gap-2 text-sm text-muted">
+				<div v-if="entries?.length !== 0" class="flex items-center gap-2 text-sm text-muted">
 					<label :for="minimumId">Hide entries under</label>
 					<UInputNumber :id="minimumId" v-model="minimumMinutes" :min="0" size="sm" class="w-24" style="font-size: 16px;" :aria-describedby="`${minimumId}-unit`" />
 					<span :id="`${minimumId}-unit`">min</span>
 				</div>
 			</div>
 
-			<div v-if="entries?.length === 0" class="rounded-2xl border-2 border-dashed border-accented px-5 py-10 text-center">
+			<!-- An entry needs a bucket, so a new account is sent to make one first. -->
+			<EmptyState v-if="entries?.length === 0 && buckets?.length === 0" icon="i-lucide-archive" title="Start with a bucket" body="A bucket is a kind of time, like work or sleep. Create one, then start the timer or add an entry.">
+				<UButton to="/bucket" icon="i-lucide-plus" size="lg">Create bucket</UButton>
+				<UButton v-if="!date" to="/entry" size="lg" color="neutral" variant="outline">Add entry</UButton>
+			</EmptyState>
+			<div v-else-if="entries?.length === 0" class="rounded-2xl border-2 border-dashed border-accented px-5 py-10 text-center">
 				<p class="font-bold text-highlighted">Nothing tracked yet</p>
 				<p class="mt-1 text-sm text-muted">{{ date ? "Use Add entry to log time for this day." : "Start the timer above, or add an entry for time that has already passed." }}</p>
 				<UButton v-if="!date" to="/entry" icon="i-lucide-plus" class="mt-4">Add entry</UButton>
@@ -56,6 +61,7 @@
 
 <script setup lang="ts">
 import { DateTime } from "luxon";
+import type { Bucket } from "~~/shared/types/service/Bucket";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 
 const { date = undefined } = defineProps<{ date?: string }>();
@@ -76,6 +82,8 @@ const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/en
 const { watchFetchError } = useApi();
 const { data: entries, error: entriesError } = useFetch<EntryView[]>(apiUrl, { watch: [timezone] });
 watchFetchError(entriesError, "Couldn't load entries");
+// The header's own request, shared by its URL.
+const { data: buckets } = useFetch<Bucket[]>("/api/bucket/all");
 
 // The entry as it was listed when Split was pressed. A refresh of the list
 // under the open dialog leaves it alone.

@@ -19,7 +19,8 @@
 						<UButton to="/pricing" size="xl" color="neutral" variant="outline">See pricing</UButton>
 					</PublicSignupCta>
 					<p class="text-sm text-muted">
-						The hosted plan is {{ hostedPlan.price }} a {{ hostedPlan.period }}, with a 30-day money-back guarantee.
+						{{ hostedPlan.price }} a {{ hostedPlan.period }} once subscriptions open, with a 30-day money-back guarantee. An
+						account needs no card.
 					</p>
 				</div>
 			</div>

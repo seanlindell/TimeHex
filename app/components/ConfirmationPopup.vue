@@ -3,11 +3,9 @@
     <slot />
 
     <template #footer="{close}">
-        <div class="flex flex-col gap-2">
-            <div class="flex justify-end gap-6">
-                <UButton size="xl" class="cursor-pointer" variant="outline" color="error" @click="() => { props.onConfirm(); close(); }">Yes</UButton>
-                <UButton size="xl" class="cursor-pointer" variant="outline" color="neutral" @click="close">No</UButton>
-            </div>
+        <div class="flex w-full flex-wrap justify-end gap-3">
+            <UButton size="xl" color="neutral" variant="outline" @click="close">Cancel</UButton>
+            <UButton size="xl" :color="props.confirmColor" @click="() => { props.onConfirm(); close(); }">{{ props.confirmLabel }}</UButton>
         </div>
     </template>
   </UModal>
@@ -15,11 +13,14 @@
 
 <script setup lang="ts">
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     title: string,
     body: string
+    /** What the button does, in the words of the button that opened the dialog. */
+    confirmLabel?: string,
+    confirmColor?: "error" | "primary",
     onConfirm: () => void
-}>();
+}>(), { confirmLabel: "Delete", confirmColor: "error" });
 
 const open = defineModel<boolean>("open", { default: false });
 

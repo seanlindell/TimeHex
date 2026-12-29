@@ -23,6 +23,13 @@ test.describe("email signup, login and logout", () => {
 		await page.waitForURL("**/dashboard");
 		await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
+		// Nothing can be tracked without a bucket, so that is the first thing offered, on the page and behind Start.
+		await expect(page.getByRole("main").getByRole("link", { name: "Create bucket" })).toBeVisible();
+		await page.getByRole("button", { name: "Start", exact: true }).click();
+		await page.getByRole("dialog").getByRole("link", { name: "Create bucket" }).click();
+		await expect(page.getByRole("heading", { level: 1, name: "Create Bucket" })).toBeVisible();
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+
 		await nav.logout();
 		await expect(page.getByRole("button", { name: "Login" })).toBeVisible();
 

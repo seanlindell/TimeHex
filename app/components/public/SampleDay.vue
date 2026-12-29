@@ -5,7 +5,10 @@
 
 		<!-- Below lg the score sits beside the title, right above the choices, so a tap and what it changes are on one screen. -->
 		<div class="grid gap-x-6 lg:gap-x-10 gap-y-4 sm:gap-y-6 grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.1fr)_auto_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-			<h2 id="sample-day" class="display text-2xl md:text-3xl text-highlighted text-balance self-center lg:self-start">This Tuesday could go differently. Try it.</h2>
+			<div class="self-center lg:self-start">
+				<h2 id="sample-day" class="display text-2xl md:text-3xl text-highlighted text-balance">This Tuesday could go differently. Try it.</h2>
+				<p class="mt-2 text-muted text-pretty" role="status">{{ reason }}</p>
+			</div>
 			<div class="w-28 lg:w-42 lg:row-span-2 text-center" role="status">
 				<HexScore :value="score" :size="168" :stroke="8" />
 				<p class="mt-1.5 text-sm text-muted">{{ met }} of {{ goals.length }} goals met</p>
@@ -34,8 +37,9 @@
 					<span class="flex items-center gap-1.5 text-sm font-semibold tabular-nums" :class="goal.met ? 'text-primary' : 'text-error'">
 						{{ formatHoursMinutes(goal.duration) }}<Icon :name="goal.met ? 'i-lucide-check' : 'i-lucide-x'" aria-hidden="true" /><span class="sr-only">{{ goal.met ? " met" : " not met" }}</span>
 					</span>
-					<span class="col-span-2 h-2 rounded-full bg-accented overflow-hidden" aria-hidden="true">
-						<span class="block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none" :style="{ width: `${goal.fill}%`, backgroundColor: goal.color }" />
+					<span class="relative col-span-2 h-2 rounded-full bg-accented" aria-hidden="true">
+						<span class="block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none" :style="{ width: `${goal.bar.fill}%`, backgroundColor: goal.color }" />
+						<span v-for="mark in goal.bar.marks" :key="mark" class="absolute -inset-y-1 w-0.5 rounded-full bg-(--ui-text-highlighted)" :style="{ left: `calc(${mark}% - 1px)` }" />
 					</span>
 				</li>
 			</ul>
@@ -93,7 +97,7 @@ const goals = computed(() => ([
 		weight: 1,
 		color: KINDS[goal.kind].color,
 		met: goalDayStatus(duration, goal.min, goal.max) === "complete",
-		fill: Math.min(100, (duration / (goal.min ?? goal.max ?? HOUR)) * 100),
+		bar: goalBar(duration, goal.min, goal.max),
 	};
 }));
 
@@ -102,6 +106,15 @@ const score = computed(() => {
 	const shares = goals.value.map((goal) => goalPercentageShare(goal, "weight_per_goal"));
 	const numerator = shares.reduce((sum, share) => sum + share.numerator, 0);
 	return Math.max(0, Math.min(100, (numerator / shares.length) * 100));
+});
+
+// What stands between this day and 100%, the costliest first: time over a limit takes points away, time short of a goal only withholds them.
+const reason = computed(() => {
+	const over = goals.value.find((goal) => goal.max != null && goal.duration > goal.max);
+	if (over) return `${formatHoursMinutes(over.duration - over.max!)} over the screen limit lowers your score.`;
+	const short = goals.value.find((goal) => goal.min != null && goal.duration < goal.min);
+	if (short) return `${short.name} is ${formatHoursMinutes(short.min! - short.duration)} short of its goal.`;
+	return "Every goal is met.";
 });
 
 function clock(seconds: number): string {

@@ -17,7 +17,7 @@
 
 			<div class="flex flex-wrap items-center justify-between gap-3 pt-3 @min-[36rem]:pt-5 border-t border-default">
 				<UButton :loading="submitting" size="lg" class="cursor-pointer" type="submit">Save</UButton>
-				<ConfirmationPopup :title="'Delete Tag'" :body="'Are you sure you want to delete this tag? It will be removed from any entries it has been attached to and permanently deleted.'" @confirm="async () => await deleteTag()">
+				<ConfirmationPopup :title="'Delete Tag'" :body="`Delete ${storedIdentity?.name} (${storedIdentity?.code})? It will be removed from any entries it has been attached to and permanently deleted.`" @confirm="async () => await deleteTag()">
 					<UButton v-if="formState.id" :disabled="submitting" size="lg" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
 				</ConfirmationPopup>
 			</div>
@@ -141,6 +141,7 @@ async function deleteTag() {
 
 onMounted(async () => {
 	if (!isExistingTag.value) {
+		formState.color = randomPresetColor();
 		loadState.value = "ready";
 		return;
 	}

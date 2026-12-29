@@ -61,6 +61,8 @@
 	--th-shell: var(--color-pine-50);
 	/* How much of a bucket's colour tints a block's background. */
 	--th-tint: 9%;
+	/* Which of a score's two colours shows; see scoreColor(). */
+	--th-score-light: 100%;
 }
 
 .dark {
@@ -71,6 +73,7 @@
 	--ui-text: var(--color-pine-200);
 	--th-shell: var(--color-pine-950);
 	--th-tint: 16%;
+	--th-score-light: 0%;
 }
 
 @layer base {
