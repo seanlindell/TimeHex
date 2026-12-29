@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InvalidAccountDeletionTokenError } from "~~/app/utils/server/services/interfaces/IUserService";
+import { mockAppleTokenService } from "../helpers/mocks";
 import { AppleAuthService } from "~~/app/utils/server/services/AppleAuthService";
 
 // Password reset start, native Apple linking and the web Apple link/sign-in flow
@@ -102,6 +103,7 @@ const appleWebModule = await import("~~/server/api/auth/appleweb");
 const appleWebEntryHandler = appleWebModule.default as unknown as RedirectHandler;
 const appleWebHandler = appleWebModule.appleOAuthHandlers;
 
+const appleTokenService: Record<string, unknown> = mockAppleTokenService();
 const allow = { Allowed: true, RetryAfterSeconds: 0 };
 const notSignedIn = () => new MockHttpError({ statusCode: 401, statusMessage: "Unauthorized" });
 
@@ -109,12 +111,13 @@ function eventWith(services: Record<string, unknown>, headers: Record<string, st
 	return {
 		method,
 		headers: new Headers(headers),
-		context: { container: { resolve: (name: string) => services[name] } },
+		context: { container: { resolve: (name: string) => ({ appleTokenService, ...services })[name] } },
 	};
 }
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	Object.assign(appleTokenService, mockAppleTokenService());
 	// Isolate from any NUXT_SESSION_PASSWORD exported in the host shell so
 	// runtimeConfig.session.password fixture assertions are deterministic.
 	vi.stubEnv("NUXT_SESSION_PASSWORD", undefined);
@@ -198,8 +201,9 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 			},
 			userService: { getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null, SessionVersion: 0 }), tryLinkAppleAccount, findOrCreateAppleUser },
 			appleAuthService: {
+				exchangeNativeAuthorizationCode: vi.fn().mockResolvedValue("apple-refresh-token"),
 				verifyIdentityToken: vi.fn().mockResolvedValue({
-					AppleUserId: "someone-elses-apple-id", Email: "x@privaterelay.appleid.com", EmailVerified: true, IsPrivateEmail: true,
+					ClientId: "net.timehex.app", AppleUserId: "someone-elses-apple-id", Email: "x@privaterelay.appleid.com", EmailVerified: true, IsPrivateEmail: true,
 				}),
 			},
 		};
@@ -247,6 +251,47 @@ describe("POST /api/auth/apple links only for a browser session (SEC-3)", () => 
 		// Under the version read with the identity (#287).
 		expect(createApiKey).toHaveBeenCalledWith(9, "iPhone", "edit", 2);
 		expect(result.Success).toBe(true);
+	});
+
+	describe("the refresh token kept for revoking the sign-in later", () => {
+		const sealed = { ClientId: "net.timehex.app", SealedToken: "v1.sealed" };
+		const exchange = () => (services.appleAuthService as { exchangeNativeAuthorizationCode: ReturnType<typeof vi.fn> }).exchangeNativeAuthorizationCode;
+		const post = (body: Record<string, unknown> = {}) =>
+			readBody.mockResolvedValue({ identityToken: "identity-token", nonce: "raw-nonce", deviceName: "iPhone", ...body });
+
+		it("trades the authorization code for it and saves it on the account signed in to", async () => {
+			vi.mocked(appleTokenService.sealToken as () => unknown).mockReturnValue(sealed);
+			post({ authorizationCode: "apple-code" });
+
+			expect((await appleHandler(eventWith(services))).Success).toBe(true);
+
+			expect(exchange()).toHaveBeenCalledWith("apple-code", expect.objectContaining({ ClientId: "net.timehex.app" }));
+			expect(appleTokenService.sealToken).toHaveBeenCalledWith("net.timehex.app", "apple-refresh-token");
+			expect(appleTokenService.saveToken).toHaveBeenCalledWith(9, "someone-elses-apple-id", sealed);
+		});
+
+		it("signs in without one when Apple would not trade the code", async () => {
+			post({ authorizationCode: "stale-code" });
+			exchange().mockResolvedValue(null);
+
+			expect((await appleHandler(eventWith(services))).Success).toBe(true);
+			expect(createApiKey).toHaveBeenCalled();
+		});
+
+		it.each([undefined, null, "", 7, { a: 1 }])("signs in an app that sends %j for the code, asking Apple nothing", async (authorizationCode) => {
+			post({ authorizationCode });
+
+			expect((await appleHandler(eventWith(services))).Success).toBe(true);
+			expect(exchange()).not.toHaveBeenCalled();
+		});
+
+		it("spends no code on a refused sign-in", async () => {
+			post({ authorizationCode: "apple-code" });
+			findOrCreateAppleUser.mockResolvedValue({ Status: "signups_disabled" });
+
+			expect((await appleHandler(eventWith(services))).Success).toBe(false);
+			expect(exchange()).not.toHaveBeenCalled();
+		});
 	});
 
 	it("still links for a signed-in browser session", async () => {
@@ -467,11 +512,56 @@ describe("the web Apple sign-in and link flow (SEC2-1)", () => {
 			"oauth-state-1",
 			"id:sess-1|at:1000",
 			RUNTIME_SESSION_SECRET,
+			null,
 		);
 		expect(setCookie).toHaveBeenCalledWith(event, "apple_link_pending", "pending-for-7", expect.objectContaining({
 			sameSite: "lax", httpOnly: true, path: "/api/auth/applelinkfinish", maxAge: 120,
 		}));
 		expect(location).toBe("/api/auth/applelinkfinish?state=oauth-state-1");
+	});
+
+	it("saves the refresh token of a web sign-in on the account, under the Services ID", async () => {
+		const sealed = { ClientId: "net.timehex.web", SealedToken: "v1.sealed" };
+		vi.mocked(appleTokenService.sealToken as () => unknown).mockReturnValue(sealed);
+		const { event } = linkServices();
+
+		await appleWebHandler.onSuccess(event as never, {
+			flow: { Intent: "signin", State: "s", Timezone: null },
+			payload: { ...claims, refreshToken: "apple-refresh-token" },
+			clientId: "net.timehex.web",
+		});
+
+		expect(appleTokenService.sealToken).toHaveBeenCalledWith("net.timehex.web", "apple-refresh-token");
+		expect(appleTokenService.saveToken).toHaveBeenCalledWith(9, "apple-sub-1", sealed);
+	});
+
+	it("carries the encrypted refresh token of a web link to the finish step, and saves it only once linked", async () => {
+		const sealed = { ClientId: "net.timehex.web", SealedToken: "v1.sealed" };
+		vi.mocked(appleTokenService.sealToken as () => unknown).mockReturnValue(sealed);
+		const real = new AppleAuthService();
+		const { userService } = linkServices();
+		const jar = attachCookieJar();
+		const session = { id: "sess-1", signedInAt: 1000, user: { id: 7 } };
+
+		await appleWebHandler.onSuccess(eventWith({ userService, appleAuthService: real }) as never, {
+			flow: { Intent: "link", State: "s", UserId: 7, SessionKey: "id:sess-1|at:1000" },
+			payload: { ...claims, refreshToken: "apple-refresh-token" },
+			clientId: "net.timehex.web",
+		});
+		expect(appleTokenService.saveToken).not.toHaveBeenCalled();
+		const pendingCookie = jar.get("apple_link_pending")!;
+
+		requireUserSession.mockResolvedValue(session);
+		getQuery.mockReturnValue({ state: "s" });
+		expect(await appleLinkFinish(eventWith({ userService, appleAuthService: real }, {}, "GET"))).toBe("/settings");
+		expect(appleTokenService.saveToken).toHaveBeenCalledWith(7, "apple-sub-1", sealed);
+
+		// A link that is refused saves nothing.
+		vi.mocked(appleTokenService.saveToken as () => unknown).mockClear();
+		jar.set("apple_link_pending", pendingCookie);
+		userService.tryLinkAppleAccount.mockResolvedValue("conflict");
+		await appleLinkFinish(eventWith({ userService, appleAuthService: real }, {}, "GET"));
+		expect(appleTokenService.saveToken).not.toHaveBeenCalled();
 	});
 
 	it("refuses to sign in when an expired flow cookie disappeared before the callback returned", async () => {

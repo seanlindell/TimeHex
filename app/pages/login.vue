@@ -20,7 +20,7 @@
 					</UFormField>
 					<UCheckbox v-model="rememberMe" class="self-center" label="Remember me" />
 					<div v-if="notice !== null" class="my-4" role="status">
-						<UAlert title="Password Reset" icon="i-lucide-circle-check" :description="notice" color="primary" variant="subtle" />
+						<UAlert :title="notice.title" icon="i-lucide-circle-check" :description="notice.description" color="primary" variant="subtle" />
 					</div>
 					<div v-if="signInError !== null" class="my-4" role="alert">
 						<UAlert title="Login Error" icon="i-lucide-triangle-alert" :description="signInError ?? ''" color="error" variant="subtle" />
@@ -46,6 +46,7 @@
 </template>
 
 <script lang="ts" setup>
+import { APPLE_ACCESS_REMAINS_MESSAGE } from "~~/shared/utils/appleAccess";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
 definePageMeta({
@@ -68,9 +69,16 @@ const password = ref("");
 const rememberMe = ref(false);
 
 const signInError = ref<string | null>(resolveLoginError(query.error));
-// After a completed reset, which signs every browser out (#287).
-const notice = query.notice === "password_reset"
-	? "Your password has been reset and every device signed out. Sign in with the new password."
+const NOTICES = {
+	// After a completed reset, which signs every browser out (#287).
+	password_reset: {
+		title: "Password Reset",
+		description: "Your password has been reset and every device signed out. Sign in with the new password.",
+	},
+	apple_access_remains: { title: "Account Deleted", description: APPLE_ACCESS_REMAINS_MESSAGE },
+};
+const notice = query.notice === "password_reset" || query.notice === "apple_access_remains"
+	? NOTICES[query.notice]
 	: null;
 
 const { run } = useApi();

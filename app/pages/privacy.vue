@@ -19,7 +19,9 @@
 					address you asked to change it to while that change waits for confirmation, and your
 					password, which is stored only as a salted hash. If you sign in with Google or Apple, we store the account
 					identifier that provider gives us, and when you sign up that way we take your name and email address from
-					it. We receive nothing else from your Google or Apple account.
+					it. For Apple we also store, encrypted, the token it issues for your sign-in, and use it only to tell
+					Apple to end TimeHex's access when you delete your account or unlink Apple. We receive nothing else from
+					your Google or Apple account.
 				</li>
 				<li>
 					<strong>Your time-tracking data:</strong> buckets, tags, goals, time entries, the running timer, your
@@ -87,7 +89,8 @@
 					<strong>Google and Apple cookies:</strong> when you sign in or sign up with Google or Apple, or link either
 					one to your account, a few short-lived cookies hold that attempt for up to ten minutes. They tie the
 					provider's answer to your browser and record what you were doing, the account being linked, and the time
-					zone for a new account.
+					zone for a new account. While you link Apple, one of them also holds the encrypted token described
+					above, for up to two minutes.
 				</li>
 			</ul>
 			<p>Your browser also keeps some things for the website until you clear the site's data, even after you sign out:</p>
@@ -218,7 +221,8 @@
 				You can delete your account yourself at any time: sign in, open <strong>Settings</strong>, and use
 				<strong>Delete Account</strong>, confirming with your password or, for an account without one, a code we
 				email you. Deleting your account permanently removes your account and every item of
-				data stored with it, at once and in one step. If you have a subscription that will renew, cancel it first,
+				data stored with it, at once and in one step. If Sign in with Apple is linked, we also ask Apple to end
+				TimeHex's access to it, and tell you how to do that yourself if it could not be done. If you have a subscription that will renew, cancel it first,
 				because deleting the account does not stop Paddle from charging you. If you cannot sign in, email
 				<a :href="`mailto:${legalDetails.supportEmail}`">{{ legalDetails.supportEmail }}</a> from the address on the
 				account and we will delete it for you.

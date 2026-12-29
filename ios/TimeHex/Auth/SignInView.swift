@@ -234,18 +234,15 @@ struct SignInView: View {
             return
         }
         guard
-            let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-            let identityToken = AppleSignIn.identityToken(from: credential)
+            let appleID = authorization.credential as? ASAuthorizationAppleIDCredential,
+            let credential = AppleSignIn.credential(from: appleID, rawNonce: appleRawNonce)
         else {
             session.reportAppleSignInFailure(nil, isSignup: false)
             return
         }
 
-        let rawNonce = appleRawNonce
-        let fullName = AppleSignIn.fullName(from: credential)
-
         Task {
-            await session.signInWithApple(identityToken: identityToken, rawNonce: rawNonce, fullName: fullName)
+            await session.signInWithApple(credential)
         }
     }
 }

@@ -673,7 +673,7 @@ integrations* after the table. Database timeouts accept positive integers up to
 | `INVITATION_CODE` | Signup invitation code (invitation gating is currently commented out) |
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY` / `NUXT_TURNSTILE_SECRET_KEY` | Cloudflare CAPTCHA |
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth |
-| `APPLE_CLIENT_IDS` | Comma-separated audiences accepted for Sign in with Apple identity tokens posted by native clients (the iOS bundle ID, e.g. `net.timehex.app`) |
+| `APPLE_CLIENT_IDS` | Comma-separated audiences accepted for Sign in with Apple identity tokens posted by native clients (the iOS bundle ID, e.g. `net.timehex.app`). Revoking those sign-ins also needs the Apple signing key below |
 | `NUXT_OAUTH_APPLE_TEAM_ID` / `NUXT_OAUTH_APPLE_KEY_ID` / `NUXT_OAUTH_APPLE_PRIVATE_KEY` / `NUXT_OAUTH_APPLE_CLIENT_ID` / `NUXT_OAUTH_APPLE_REDIRECT_URL` | Web Sign in with Apple (nuxt-auth-utils): Services ID as client ID, `.p8` key contents, and the absolute `https://…/api/auth/appleweb` redirect URL |
 | `PADDLE_WEBHOOK_SECRET` | Paddle Billing webhook secret (`pdl_ntfset_…`). Enables `POST /api/billing/webhook`, which keeps `users.subscription_status` / `paid_through` in step with the hosted plan; unset, the endpoint answers 404 and every account reads as never subscribed |
 
@@ -703,6 +703,23 @@ them when a new optional integration is added.
   reports which integrations this instance has, and the frontend's
   `useAuthProviders()` hides the buttons and email-driven controls accordingly.
   Unlink buttons stay visible for already-linked accounts.
+- **Revoking Sign in with Apple** — deleting an account, or unlinking Apple,
+  revokes its Apple refresh tokens (`AppleTokenService`), as Apple asks of
+  apps (TN3194). A token comes from the authorization code: the web callback
+  exchanges one anyway, and the iOS app posts `authorizationCode` to
+  `/api/auth/apple`. It is stored in `apple_refresh_tokens`, one per account
+  and Apple client (bundle ID or Services ID), encrypted with a key derived
+  from `NUXT_SESSION_PASSWORD` (`sealedSecret.ts`), and used for nothing else.
+  It needs only the signing key (`NUXT_OAUTH_APPLE_TEAM_ID`, `_KEY_ID`,
+  `_PRIVATE_KEY`; `appleSigningKeyFromEnv()`), which has to belong to the
+  app's primary App ID with the web Services ID grouped under it. Three rules:
+  nothing about it may fail a sign-in or a deletion; the revocation runs after
+  the deletion has committed; and whatever clears `users.apple_id` deletes the
+  account's tokens in the same transaction, under `lockUserAuthTokens`. When a
+  linked account had no usable token (it last signed in before this existed,
+  the server has no key, the session password changed, or Apple refused),
+  `deleteAccount` still succeeds and its `ResponseObject` tells the person how
+  to remove TimeHex from their Apple Account.
 - **Billing (`PADDLE_WEBHOOK_SECRET`)** — `isBillingConfigured()` gates the
   webhook endpoint; `PaddleBillingService` (behind `IBillingService`,
   registered as `billingService`) verifies the `Paddle-Signature` header

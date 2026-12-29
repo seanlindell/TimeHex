@@ -1,7 +1,7 @@
 import { logServerError } from "~~/shared/server/errorLog";
 import { createHash } from "node:crypto";
-import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "jose";
-import type { JWTVerifyGetKey } from "jose";
+import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
+import type { JWTPayload, JWTVerifyGetKey } from "jose";
 import type {
     IAppleAuthService,
     AppleIdentity,
@@ -9,12 +9,17 @@ import type {
     AppleWebFlow,
     AppleWebOAuthConfig,
     AppleWebTokenPayload,
+    SealedAppleToken,
+    VerifiedAppleIdentity,
 } from "./interfaces/IAppleAuthService";
 import { normalizeEmail } from "~~/shared/utils/email";
+import type { AppleSigningKey } from "../appleClient";
+import { APPLE_ISSUER, AppleRequestError, appleSigningKeyFromEnv, createAppleClientSecret } from "../appleClient";
 
-const APPLE_ISSUER = "https://appleid.apple.com";
 const APPLE_TOKEN_URL = "https://appleid.apple.com/auth/token";
 const APPLE_JWKS = createRemoteJWKSet(new URL("https://appleid.apple.com/auth/keys"));
+// The sign-in waits for this exchange but does not depend on it.
+const NATIVE_EXCHANGE_TIMEOUT_MS = 5_000;
 const LINK_TOKEN_AUDIENCE = "timehex:apple-link";
 const FLOW_TOKEN_AUDIENCE = "timehex:apple-flow";
 const PENDING_LINK_TOKEN_AUDIENCE = "timehex:apple-link-pending";
@@ -39,7 +44,7 @@ export class AppleAuthService implements IAppleAuthService {
         return typeof envSecret === "string" && envSecret.length > 0 ? envSecret : null;
     }
 
-    async verifyIdentityToken(identityToken: string, rawNonce: string): Promise<AppleIdentity | null> {
+    async verifyIdentityToken(identityToken: string, rawNonce: string): Promise<VerifiedAppleIdentity | null> {
         // The nonce is what ties the token to the sign-in that asked for it;
         // without one a captured token could be replayed for its lifetime to
         // mint further device keys (#287, SEC-4).
@@ -69,8 +74,16 @@ export class AppleAuthService implements IAppleAuthService {
                 return null;
             }
 
+            // `jwtVerify` accepts a list when one entry matches; Apple sends a string.
+            const audiences = typeof payload.aud === "string" ? [payload.aud] : payload.aud ?? [];
+            const clientId = audiences.find((id) => allowedClientIds.includes(id));
+            if (clientId === undefined) {
+                return null;
+            }
+
             const normalizedEmail = typeof payload.email === "string" ? normalizeEmail(payload.email) : "";
             return {
+                ClientId: clientId,
                 AppleUserId: payload.sub,
                 Email: normalizedEmail.length > 0 ? normalizedEmail : null,
                 // Apple encodes these as booleans in newer tokens and as the strings "true"/"false" in older ones.
@@ -87,45 +100,9 @@ export class AppleAuthService implements IAppleAuthService {
         code: string,
         config: AppleWebOAuthConfig,
     ): Promise<AppleWebTokenPayload> {
-        const privateKey = await importPKCS8(config.privateKey.replace(/\\n/g, "\n"), "ES256");
-        const clientSecret = await new SignJWT({
-            iss: config.teamId,
-            aud: APPLE_ISSUER,
-            sub: config.clientId,
-        })
-            .setProtectedHeader({ alg: "ES256", kid: config.keyId })
-            .setIssuedAt()
-            .setExpirationTime("5m")
-            .sign(privateKey);
-
-        const body = new URLSearchParams({
-            client_id: config.clientId,
-            client_secret: clientSecret,
-            code,
-            grant_type: "authorization_code",
-            redirect_uri: config.redirectURL,
-        });
-
-        const response = await fetch(config.tokenURL || APPLE_TOKEN_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: body.toString(),
-        });
-
-        const tokenData = await response.json().catch(() => null) as {
-            id_token?: unknown;
-            error?: unknown;
-            error_description?: unknown;
-        } | null;
-
-        if (!response.ok || tokenData == null || tokenData.error || typeof tokenData.id_token !== "string") {
-            const detail = typeof tokenData?.error === "string" ? tokenData.error : `HTTP ${response.status}`;
-            throw new Error(`Apple token exchange failed: ${detail}`);
-        }
-
-        const { payload } = await jwtVerify(tokenData.id_token, this.getKeyResolver(), {
-            issuer: APPLE_ISSUER,
-            audience: config.clientId,
+        const { payload, refreshToken } = await this.exchangeCode(code, config, config.clientId, {
+            redirectURL: config.redirectURL,
+            tokenURL: config.tokenURL,
         });
 
         return {
@@ -133,6 +110,72 @@ export class AppleAuthService implements IAppleAuthService {
             email: payload.email,
             email_verified: payload.email_verified,
             is_private_email: payload.is_private_email,
+            refreshToken,
+        };
+    }
+
+    async exchangeNativeAuthorizationCode(code: string, identity: VerifiedAppleIdentity): Promise<string | null> {
+        const key = appleSigningKeyFromEnv();
+        if (key === null) return null;
+
+        try {
+            const { payload, refreshToken } = await this.exchangeCode(code, key, identity.ClientId, {
+                timeoutMs: NATIVE_EXCHANGE_TIMEOUT_MS,
+            });
+            // The code arrives beside the identity token, not inside it, so
+            // nothing else shows that both came from the same sign-in.
+            if (payload.sub !== identity.AppleUserId) {
+                console.error("AppleAuthService: authorization code belongs to another Apple user, ignoring it");
+                return null;
+            }
+            return refreshToken;
+        } catch (error) {
+            logServerError("AppleAuthService: native authorization code exchange failed", error);
+            return null;
+        }
+    }
+
+    private async exchangeCode(
+        code: string,
+        key: AppleSigningKey,
+        clientId: string,
+        options: { redirectURL?: string; tokenURL?: string; timeoutMs?: number },
+    ): Promise<{ payload: JWTPayload; refreshToken: string | null }> {
+        const body = new URLSearchParams({
+            client_id: clientId,
+            client_secret: await createAppleClientSecret(key, clientId),
+            code,
+            grant_type: "authorization_code",
+        });
+        // Only when the authorization request had one, which a native app's doesn't.
+        if (options.redirectURL !== undefined) body.set("redirect_uri", options.redirectURL);
+
+        const response = await fetch(options.tokenURL || APPLE_TOKEN_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: body.toString(),
+            ...(options.timeoutMs !== undefined ? { signal: AbortSignal.timeout(options.timeoutMs) } : {}),
+        });
+
+        const tokenData = await response.json().catch(() => null) as {
+            id_token?: unknown;
+            refresh_token?: unknown;
+            error?: unknown;
+        } | null;
+
+        if (!response.ok || tokenData == null || tokenData.error || typeof tokenData.id_token !== "string") {
+            throw new AppleRequestError("Apple token exchange", response.status, tokenData?.error);
+        }
+
+        const { payload } = await jwtVerify(tokenData.id_token, this.getKeyResolver(), {
+            issuer: APPLE_ISSUER,
+            audience: clientId,
+        });
+
+        const refreshToken = tokenData.refresh_token;
+        return {
+            payload,
+            refreshToken: typeof refreshToken === "string" && refreshToken.length > 0 ? refreshToken : null,
         };
     }
 
@@ -291,6 +334,7 @@ export class AppleAuthService implements IAppleAuthService {
         state: string,
         sessionKey: string | null = null,
         signingSecret?: string | null,
+        appleToken: SealedAppleToken | null = null,
     ): Promise<string | null> {
         const secret = this.resolveSigningSecret(signingSecret);
 
@@ -310,6 +354,8 @@ export class AppleAuthService implements IAppleAuthService {
             email: identity.Email,
             emailVerified: identity.EmailVerified,
             isPrivateEmail: identity.IsPrivateEmail,
+            appleClientId: appleToken?.ClientId,
+            sealedAppleToken: appleToken?.SealedToken,
         })
             .setProtectedHeader({ alg: "HS256" })
             .setSubject(String(userId))
@@ -354,6 +400,9 @@ export class AppleAuthService implements IAppleAuthService {
                     EmailVerified: payload.emailVerified === true,
                     IsPrivateEmail: payload.isPrivateEmail === true,
                 },
+                AppleToken: typeof payload.appleClientId === "string" && typeof payload.sealedAppleToken === "string"
+                    ? { ClientId: payload.appleClientId, SealedToken: payload.sealedAppleToken }
+                    : null,
             };
         } catch {
             return null;

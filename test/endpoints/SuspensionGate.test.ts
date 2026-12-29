@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockAppleTokenService } from "../helpers/mocks";
 import { AppleAuthService } from "~~/app/utils/server/services/AppleAuthService";
 
 // The endpoints that authenticate with `requireUserSession` directly
@@ -117,7 +118,7 @@ describe("the suspension gate on session-only endpoints", () => {
 				container: {
 					resolve: (name: string) => name === "appleAuthService"
 						? realAppleAuthService
-						: { findOrCreateAppleUser },
+						: name === "appleTokenService" ? mockAppleTokenService() : { findOrCreateAppleUser },
 				},
 			},
 		};
@@ -138,6 +139,7 @@ describe("the suspension gate on session-only endpoints", () => {
 			flow: verifiedFlow!,
 			user: undefined,
 			payload: { sub: "apple-kyiv", email: "kyiv@example.com", email_verified: true },
+			clientId: "net.timehex.web",
 		});
 		expect(findOrCreateAppleUser).toHaveBeenCalledWith(expect.anything(), undefined, "Europe/Kyiv", true);
 	});
@@ -245,6 +247,7 @@ describe("the suspension gate on session-only endpoints", () => {
 			};
 			const services: Record<string, unknown> = {
 				userService,
+				appleTokenService: mockAppleTokenService(),
 				appleAuthService: {
 					createPendingLinkToken: vi.fn().mockResolvedValue("pending-for-7"),
 				},
@@ -259,7 +262,7 @@ describe("the suspension gate on session-only endpoints", () => {
 		it("refuses to complete a link for an account suspended since it began", async () => {
 			const { event, userService } = callbackEventFor(Date.now() + 60_000);
 
-			const redirect = await appleWebHandler.onSuccess(event as never, { flow: linkFlow, user: undefined, payload: claims });
+			const redirect = await appleWebHandler.onSuccess(event as never, { flow: linkFlow, user: undefined, payload: claims, clientId: "net.timehex.web" });
 
 			expect(userService.tryLinkAppleAccount).not.toHaveBeenCalled();
 			expect(redirect).toContain("autherror");
@@ -270,7 +273,7 @@ describe("the suspension gate on session-only endpoints", () => {
 		it("hands an unsuspended account on to the finish step", async () => {
 			const { event, userService } = callbackEventFor(null);
 
-			const redirect = await appleWebHandler.onSuccess(event as never, { flow: linkFlow, user: undefined, payload: claims });
+			const redirect = await appleWebHandler.onSuccess(event as never, { flow: linkFlow, user: undefined, payload: claims, clientId: "net.timehex.web" });
 
 			expect(userService.tryLinkAppleAccount).not.toHaveBeenCalled();
 			expect(redirect).toBe("/api/auth/applelinkfinish?state=oauth-state-1");

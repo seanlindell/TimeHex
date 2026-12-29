@@ -417,7 +417,7 @@ describe("review pass 1 hardening against PostgreSQL", () => {
 			active: true,
 		});
 
-		expect(await resolve("userService").deleteAccount(user.id, { deletionToken: validToken })).toBe(true);
+		expect(await resolve("userService").deleteAccount(user.id, { deletionToken: validToken })).toEqual({ AppleAccessRemains: false });
 		expect(await countRows(sql`SELECT COUNT(*) AS count FROM users WHERE id = ${user.id}`)).toBe(0);
 		expect(await countRows(sql`SELECT COUNT(*) AS count FROM account_deletion_tokens WHERE user_id = ${user.id}`)).toBe(0);
 	});

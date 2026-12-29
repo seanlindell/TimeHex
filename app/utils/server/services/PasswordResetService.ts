@@ -6,6 +6,7 @@ import type { IPasswordResetTokenRepository } from "../repositories/interfaces/I
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { IApiKeyRepository } from "../repositories/interfaces/IApiKeyRepository";
 import type { IEmailChangeRequestRepository } from "../repositories/interfaces/IEmailChangeRequestRepository";
+import type { IAppleRefreshTokenRepository } from "../repositories/interfaces/IAppleRefreshTokenRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
 import { normalizeEmail, sameEmail } from "~~/shared/utils/email";
@@ -15,6 +16,7 @@ interface PasswordResetServiceDependencies {
   userRepository: IUserRepository;
   apiKeyRepository: IApiKeyRepository;
   emailChangeRequestRepository: IEmailChangeRequestRepository;
+  appleRefreshTokenRepository: IAppleRefreshTokenRepository;
   transactionManager: ITransactionManager;
 }
 
@@ -24,6 +26,7 @@ export class PasswordResetService implements IPasswordResetService {
     private userRepository: IUserRepository;
     private apiKeyRepository: IApiKeyRepository;
     private emailChangeRequestRepository: IEmailChangeRequestRepository;
+    private appleRefreshTokenRepository: IAppleRefreshTokenRepository;
     private transactionManager: ITransactionManager;
 
     constructor({
@@ -31,12 +34,14 @@ export class PasswordResetService implements IPasswordResetService {
         userRepository,
         apiKeyRepository,
         emailChangeRequestRepository,
+        appleRefreshTokenRepository,
         transactionManager,
     }: PasswordResetServiceDependencies) {
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.userRepository = userRepository;
         this.apiKeyRepository = apiKeyRepository;
         this.emailChangeRequestRepository = emailChangeRequestRepository;
+        this.appleRefreshTokenRepository = appleRefreshTokenRepository;
         this.transactionManager = transactionManager;
     }
 
@@ -202,6 +207,7 @@ export class PasswordResetService implements IPasswordResetService {
             if (!consumed) return false;
             await this.emailChangeRequestRepository.deleteRequestsByUserId(tokenRecord.user_id);
             if (await this.userRepository.resetPassword(tokenRecord.user_id, hashedPassword) == null) return false;
+            await this.appleRefreshTokenRepository.deleteTokensIfAppleUnlinked(tokenRecord.user_id);
             await this.apiKeyRepository.deleteApiKeysByUserId(tokenRecord.user_id);
             return true;
         });

@@ -634,6 +634,24 @@ export const clientAuthorizationCodes = pgTable("client_authorization_codes", {
 	index("client_authorization_codes_expires_at_idx").on(table.expires_at),
 ]);
 
+// The refresh token Apple issued for the account's Sign in with Apple, kept for
+// one purpose: revoking it when the account is deleted or Apple is unlinked.
+// One per Apple client, because the iOS app (its bundle ID) and the website
+// (its Services ID) are different clients and Apple revokes a token only for
+// the client it was issued to. `sealed_token` is encrypted (`sealedSecret.ts`),
+// never the token. An account has rows only while `users.apple_id` is set:
+// whatever clears that column deletes them.
+export const appleRefreshTokens = pgTable("apple_refresh_tokens", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer()
+		.references(() => users.id)
+		.notNull(),
+	client_id: varchar({ length: 255 }).notNull(),
+	sealed_token: text().notNull(),
+}, (table) => [
+	uniqueIndex("apple_refresh_tokens_user_id_client_id_idx").on(table.user_id, table.client_id),
+]);
+
 // Relations (Copy Pasted from drizzle/relations)
 
 export const timeGoalRangesRelations = relations(timeGoalRanges, ({one}) => ({

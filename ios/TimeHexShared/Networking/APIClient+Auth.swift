@@ -51,21 +51,19 @@ extension APIClient {
         )
     }
 
-    /// Exchanges a verified Apple identity token for a device token. `nonce`
-    /// is raw; the server compares its SHA-256 with the token claim.
+    /// Exchanges a verified Apple identity token for a device token.
     func signInWithApple(
-        identityToken: String,
-        nonce: String,
-        fullName: String?,
+        _ credential: AppleCredential,
         timezone: String,
         deviceName: String
     ) async throws -> ActionResult<NewApiKey> {
         try await post(
             "auth/apple",
             body: AppleSignInRequest(
-                identityToken: identityToken,
-                nonce: nonce,
-                fullName: fullName,
+                identityToken: credential.identityToken,
+                authorizationCode: credential.authorizationCode,
+                nonce: credential.rawNonce,
+                fullName: credential.fullName,
                 timezone: timezone,
                 deviceName: deviceName
             ),
@@ -113,10 +111,23 @@ extension APIClient {
     }
 
     /// Permanently deletes the account, everything in it and all of its device
-    /// tokens. `ResponseObject` says why it was refused, in words for the user.
+    /// tokens. `ResponseObject` is in words for the user: why it was refused, or
+    /// what a finished deletion leaves for them to do in their Apple Account.
     func deleteAccount(_ proof: AccountDeletionProof) async throws -> ActionResult<String> {
         try await post("user/deleteAccount", body: proof, expecting: String.self)
     }
+}
+
+/// What Sign in with Apple hands the app, in the form the server takes it.
+nonisolated struct AppleCredential: Equatable, Sendable {
+    let identityToken: String
+    /// Lets the server revoke the authorization when the account is deleted.
+    /// Signing in works without it.
+    var authorizationCode: String?
+    /// *Unhashed*: the server hashes it itself to compare against the identity
+    /// token's claim, while Apple was given the SHA-256 of the same value.
+    let rawNonce: String
+    var fullName: String?
 }
 
 /// `GET /api/auth/methods`, as far as the app cares.
@@ -175,6 +186,7 @@ private struct SignupRequest: Encodable {
 
 private struct AppleSignInRequest: Encodable {
     let identityToken: String
+    let authorizationCode: String?
     let nonce: String
     let fullName: String?
     let timezone: String

@@ -27,6 +27,8 @@ import type { ITransactionManager } from "~~/app/utils/server/interfaces/ITransa
 import type { IRateLimitService } from "~~/app/utils/server/services/interfaces/IRateLimitService";
 import type { IExportRepository } from "~~/app/utils/server/repositories/interfaces/IExportRepository";
 import type { IBrowserTriggerRepository } from "~~/app/utils/server/repositories/interfaces/IBrowserTriggerRepository";
+import type { IAppleRefreshTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAppleRefreshTokenRepository";
+import type { IAppleTokenService } from "~~/app/utils/server/services/interfaces/IAppleTokenService";
 import type { IClientAuthorizationCodeRepository } from "~~/app/utils/server/repositories/interfaces/IClientAuthorizationCodeRepository";
 
 /**
@@ -353,6 +355,23 @@ export function mockClientAuthorizationCodeRepository(): IClientAuthorizationCod
 		consumeCode: vi.fn(),
 		deleteExpiredCodes: vi.fn(),
 		deleteCodesByUserId: vi.fn(),
+	};
+}
+
+export function mockAppleRefreshTokenRepository(): IAppleRefreshTokenRepository {
+	return {
+		upsertToken: vi.fn(),
+		takeTokensByUserId: vi.fn().mockResolvedValue([]),
+		deleteTokensIfAppleUnlinked: vi.fn(),
+	};
+}
+
+export function mockAppleTokenService(): IAppleTokenService {
+	return {
+		sealToken: vi.fn().mockReturnValue(null),
+		saveToken: vi.fn(),
+		takeTokens: vi.fn().mockResolvedValue([]),
+		revokeTokens: vi.fn().mockResolvedValue(false),
 	};
 }
 

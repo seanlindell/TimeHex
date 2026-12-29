@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { PasswordResetService } from "~~/app/utils/server/services/PasswordResetService";
-import { mockApiKeyRepository, mockEmailChangeRequestRepository, mockPasswordResetTokenRepository, mockTransactionManager, mockUserRepository } from "../helpers/mocks";
+import { mockApiKeyRepository, mockAppleRefreshTokenRepository, mockEmailChangeRequestRepository, mockPasswordResetTokenRepository, mockTransactionManager, mockUserRepository } from "../helpers/mocks";
 import type { IApiKeyRepository } from "~~/app/utils/server/repositories/interfaces/IApiKeyRepository";
 import type { IEmailChangeRequestRepository } from "~~/app/utils/server/repositories/interfaces/IEmailChangeRequestRepository";
 import type { IPasswordResetTokenRepository } from "~~/app/utils/server/repositories/interfaces/IPasswordResetTokenRepository";
@@ -22,6 +22,7 @@ describe("PasswordResetService", () => {
 	let userRepository: IUserRepository;
 	let apiKeyRepository: IApiKeyRepository;
 	let emailChangeRequestRepository: IEmailChangeRequestRepository;
+	let appleRefreshTokenRepository: ReturnType<typeof mockAppleRefreshTokenRepository>;
 	let transactionManager: ITransactionManager;
 	let service: PasswordResetService;
 
@@ -42,11 +43,13 @@ describe("PasswordResetService", () => {
 		apiKeyRepository = mockApiKeyRepository();
 		transactionManager = mockTransactionManager();
 		emailChangeRequestRepository = mockEmailChangeRequestRepository();
+		appleRefreshTokenRepository = mockAppleRefreshTokenRepository();
 		service = new PasswordResetService({
 			passwordResetTokenRepository: tokenRepository,
 			userRepository,
 			apiKeyRepository,
 			emailChangeRequestRepository,
+			appleRefreshTokenRepository,
 			transactionManager,
 		});
 	});
@@ -258,6 +261,7 @@ describe("PasswordResetService", () => {
 				expect(apiKeyRepository.deleteApiKeysByUserId).toHaveBeenCalledWith(7);
 				// …and withdraws a pending email change (#319).
 				expect(emailChangeRequestRepository.deleteRequestsByUserId).toHaveBeenCalledWith(7);
+				expect(appleRefreshTokenRepository.deleteTokensIfAppleUnlinked).toHaveBeenCalledWith(7);
 				return value;
 			});
 

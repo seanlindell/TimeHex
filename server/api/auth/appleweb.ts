@@ -41,10 +41,11 @@ function asFormObject(raw: unknown): Record<string, unknown> | null {
 export const appleOAuthHandlers = {
 	async onSuccess(
 		event: H3Event,
-		{ flow, user, payload }: {
+		{ flow, user, payload, clientId }: {
 			flow: AppleWebFlow;
 			user?: unknown;
 			payload: AppleWebTokenPayload;
+			clientId: string;
 		},
 	) {
 		// payload holds the verified id_token claims; `user` is Apple's
@@ -65,7 +66,10 @@ export const appleOAuthHandlers = {
 
 		const userService = resolve(event, "userService");
 		const appleAuthService = resolve(event, "appleAuthService");
+		const appleTokenService = resolve(event, "appleTokenService");
 		const signingSecret = getAppleSigningSecret(event);
+		// Kept so that deleting the account can revoke it.
+		const appleToken = appleTokenService.sealToken(clientId, payload.refreshToken);
 
 		// Link flow: never links directly on Apple's cross-site form_post (where
 		// the SameSite=Lax session cookie is absent). Rechecks suspension by id
@@ -82,6 +86,7 @@ export const appleOAuthHandlers = {
 				flow.State,
 				flow.SessionKey,
 				signingSecret,
+				appleToken,
 			);
 			if (pendingToken == null) {
 				return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=apple_link_expired"));
@@ -127,6 +132,8 @@ export const appleOAuthHandlers = {
 		if (loginOutcome.Status === "unverified_account") {
 			return sendRedirect(event, withServerBaseUrl(event, "/login?error=apple_unverified_account"));
 		}
+
+		await appleTokenService.saveToken(loginOutcome.UserId, identity.AppleUserId, appleToken);
 
 		// Replaced, not merged into a session the browser still has (login.post.ts).
 		await replaceUserSession(
@@ -220,7 +227,7 @@ export default defineEventHandler(async (event) => {
 
 	try {
 		const payload = await appleAuthService.exchangeWebAuthorizationCode(body!.code as string, appleConfig);
-		return await appleOAuthHandlers.onSuccess(event, { flow, user: body?.user, payload });
+		return await appleOAuthHandlers.onSuccess(event, { flow, user: body?.user, payload, clientId: appleConfig.clientId });
 	} catch (error) {
 		return await appleOAuthHandlers.onError(event, error);
 	}

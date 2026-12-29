@@ -267,6 +267,13 @@
       "when": 1798085945049,
       "tag": "0040_browser_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798501890367,
+      "tag": "0041_apple_refresh_tokens",
+      "breakpoints": true
     }
   ]
 }
