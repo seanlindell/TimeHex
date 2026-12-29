@@ -27,12 +27,12 @@
 				Random Color
 			</UButton>
 		</div>
-		<div role="group" aria-label="Color presets" class="flex flex-wrap gap-1 @min-[24rem]:gap-1.5">
+		<div role="group" aria-label="Color presets" class="grid grid-cols-[repeat(5,1.75rem)] @min-[20rem]:grid-cols-[repeat(10,minmax(1.5rem,1.75rem))] gap-1 @min-[24rem]:gap-1.5">
 			<button
 				v-for="preset in PRESET_COLORS"
 				:key="preset.hex"
 				type="button"
-				class="swatch size-7 rounded-md border border-default cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+				class="swatch aspect-square rounded-md border border-default cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				:class="isSelected(preset.hex) ? 'ring-2 ring-primary ring-offset-2 ring-offset-default' : ''"
 				:style="{ backgroundColor: preset.hex }"
 				:aria-label="`Choose ${preset.name} (${preset.hex})`"
