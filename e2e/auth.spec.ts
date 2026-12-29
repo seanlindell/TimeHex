@@ -64,6 +64,44 @@ test.describe("email signup, login and logout", () => {
 		await expect(page).toHaveURL(/\/login$/);
 	});
 
+	test("signing in reaches the dashboard when the session can't be read back", async ({ page, nav, account }) => {
+		// The sign-in worked and set the cookie; only the page's own look at the
+		// session fails. It used to stay on the form without a word until a refresh.
+		await nav.open("/login");
+		await page.route("**/api/_auth/session", (route) => route.fulfill({ status: 502, body: "Bad Gateway" }));
+		await page.getByLabel("Email").fill(account.email);
+		await page.getByLabel("Password", { exact: true }).fill(account.password);
+		await page.getByRole("button", { name: "Login" }).click();
+
+		await page.waitForURL("**/dashboard");
+		await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+	});
+
+	test("what was typed before the page was ready is kept and signs in", async ({ page, account }) => {
+		// A quick typist or a password manager on a slow connection.
+		let release!: () => void;
+		const scripts = new Promise<void>((resolve) => { release = resolve; });
+		await page.route(/\/_nuxt\/.*\.js/, async (route) => { await scripts; await route.continue(); });
+		await page.goto("/login", { waitUntil: "commit" });
+		await page.getByLabel("Email").fill(account.email);
+		await page.getByLabel("Password", { exact: true }).fill(account.password);
+		release();
+
+		await page.getByRole("button", { name: "Login" }).click();
+		await page.waitForURL("**/dashboard");
+		await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+	});
+
+	test("the sign-in forms wait until the page can handle them", async ({ page }) => {
+		// Without its scripts the browser would send the form itself: the page
+		// reloads with empty fields and nobody is signed in.
+		await page.route(/\/_nuxt\/.*\.js/, (route) => route.abort());
+		for (const [path, button] of [["/login", "Login"], ["/signup", "Sign Up"]] as const) {
+			await page.goto(path);
+			await expect(page.getByRole("button", { name: button, exact: true })).toBeDisabled();
+		}
+	});
+
 	test("emails are normalized across signup and login, malformed addresses are refused, and concurrent duplicate signups refuse cleanly", async ({
 		page,
 		nav,

@@ -14,7 +14,7 @@
 			<div v-if="signInError !== null" role="alert">
 				<UAlert title="Login Error" icon="i-lucide-triangle-alert" :description="signInError ?? ''" color="error" variant="subtle" />
 			</div>
-			<UButton size="xl" block class="cursor-pointer mt-1" type="submit">Login</UButton>
+			<UButton size="xl" block class="cursor-pointer mt-1" :disabled="!ready" :loading="busy" type="submit">Login</UButton>
 			<div v-if="providers.Google || providers.Apple" class="relative py-1 flex items-center justify-center">
 				<span class="absolute inset-x-0 h-px bg-default border-t border-default" aria-hidden="true" />
 				<span class="relative bg-default px-3 text-xs text-muted">or</span>
@@ -61,8 +61,9 @@ const query = route.query;
 const { providers } = useAuthProviders();
 const signupsOpen = useSignupsOpen();
 
-const email = ref("");
-const password = ref("");
+const { typedEarly, ready, busy, openDashboard } = useSignInForm();
+const email = ref(typedEarly("email"));
+const password = ref(typedEarly("password"));
 const rememberMe = ref(false);
 
 const signInError = ref<string | null>(resolveLoginError(query.error));
@@ -79,7 +80,6 @@ const notice = query.notice === "password_reset" || query.notice === "apple_acce
 	: null;
 
 const { run } = useApi();
-const { fetch: refreshSession } = useUserSession();
 
 async function login() {
 	const response = await run(
@@ -91,17 +91,13 @@ async function login() {
 				rememberMe: rememberMe.value
 			},
 		}),
-		{ errorTitle: "Couldn't sign in" }
+		{ pending: busy, errorTitle: "Couldn't sign in" }
 	);
 
 	if (!response) return;
 
 	if (response.Success) {
-		// The response set the session cookie, but the client-side session state
-		// is still "logged out". Refresh it before navigating through the router,
-		// which also applies the base path on a sub-path deployment (#200).
-		await refreshSession();
-		await navigateTo("/dashboard");
+		await openDashboard();
 	}
 	else {
 		signInError.value = response.Message ?? "A login error occurred";

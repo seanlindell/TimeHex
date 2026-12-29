@@ -29,7 +29,7 @@
 			<div v-if="signupError !== null" role="alert">
 				<UAlert title="Signup Error" icon="i-lucide-triangle-alert" :description="signupError ?? ''" color="error" variant="subtle" />
 			</div>
-			<UButton size="xl" block class="cursor-pointer mt-1" type="submit">Sign Up</UButton>
+			<UButton size="xl" block class="cursor-pointer mt-1" :disabled="!ready" :loading="busy" type="submit">Sign Up</UButton>
 			<div v-if="providers.Google || providers.Apple" class="relative py-1 flex items-center justify-center">
 				<span class="absolute inset-x-0 h-px bg-default border-t border-default" aria-hidden="true" />
 				<span class="relative bg-default px-3 text-xs text-muted">or</span>
@@ -61,10 +61,11 @@ definePageMeta({
 
 useHead({ title: "Sign up" });
 
-const username = ref("");
-const email = ref("");
-const password = ref("");
-const retypePassword = ref("");
+const { typedEarly, ready, busy, openDashboard } = useSignInForm();
+const username = ref(typedEarly("username"));
+const email = ref(typedEarly("email"));
+const password = ref(typedEarly("password"));
+const retypePassword = ref(typedEarly("retypePassword"));
 // const invitationCode = ref("");
 
 const turnstileToken = ref("");
@@ -76,7 +77,6 @@ const { providers } = useAuthProviders();
 const signupsOpen = useSignupsOpen();
 
 const { run } = useApi();
-const { fetch: refreshSession } = useUserSession();
 
 async function onSubmit() {
 	// The same rule the server applies, so a refusal shows before the round trip.
@@ -100,7 +100,7 @@ async function onSubmit() {
 				turnstileToken: turnstileToken.value,
 			},
 		}),
-		{ errorTitle: "Couldn't sign up" }
+		{ pending: busy, errorTitle: "Couldn't sign up" }
 	);
 
 	if (!response) return;
@@ -109,11 +109,7 @@ async function onSubmit() {
 		signupError.value = response.Message ?? "A signup error occurred";
 	}
 	else {
-		// The response set the session cookie, but the client-side session state
-		// is still "logged out". Refresh it before navigating through the router,
-		// which also applies the base path on a sub-path deployment (#200).
-		await refreshSession();
-		await navigateTo("/dashboard");
+		await openDashboard();
 	}
 }
 </script>
