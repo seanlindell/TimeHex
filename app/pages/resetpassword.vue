@@ -1,6 +1,6 @@
 <template>
 	<AuthCard title="Reset Password">
-		<div v-if="!providers.Email && !hasToken" class="flex flex-col gap-2">
+		<div v-if="!providers.Email && !hasToken" class="flex flex-col gap-4">
 			<UAlert
 				title="Password reset unavailable"
 				icon="i-lucide-triangle-alert"
@@ -8,15 +8,12 @@
 				color="warning"
 				variant="subtle"
 			/>
-			<div class="text-center text-sm">
-				<ULink block class="cursor-pointer" to="/login">Back to sign in</ULink>
-			</div>
 		</div>
 		<form v-else method="post" class="flex flex-col gap-4" novalidate @submit.prevent="onSubmit">
-			<UFormField label="New Password" name="password" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
+			<UFormField label="New Password" name="password" size="lg" :help="`At least ${PASSWORD_MIN_LENGTH} characters.`">
 				<UInput v-model="password" size="xl" class="w-full" type="password" autocomplete="new-password" />
 			</UFormField>
-			<UFormField label="Retype Password" name="retypePassword">
+			<UFormField label="Retype Password" name="retypePassword" size="lg">
 				<UInput v-model="retypePassword" size="xl" class="w-full" type="password" autocomplete="new-password" />
 			</UFormField>
 			<div v-if="providers.Turnstile" class="flex justify-center">
@@ -25,8 +22,14 @@
 			<div v-if="resetError !== null" role="alert">
 				<UAlert title="Reset Error" icon="i-lucide-triangle-alert" :description="resetError ?? ''" color="error" variant="subtle" />
 			</div>
-			<UButton size="xl" block class="cursor-pointer" :loading="submitting" type="submit">Password Reset</UButton>
+			<UButton size="xl" block class="cursor-pointer mt-1" :loading="submitting" type="submit">Password Reset</UButton>
 		</form>
+
+		<template #footer>
+			<ULink class="cursor-pointer font-semibold text-primary hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" to="/login">
+				Back to sign in
+			</ULink>
+		</template>
 	</AuthCard>
 </template>
 

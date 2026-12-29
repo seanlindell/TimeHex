@@ -1,6 +1,6 @@
 <template>
 	<AuthCard title="Forgot Password">
-		<div v-if="!providers.Email" class="flex flex-col gap-2">
+		<div v-if="!providers.Email" class="flex flex-col gap-4">
 			<UAlert
 				title="Password reset unavailable"
 				icon="i-lucide-triangle-alert"
@@ -8,12 +8,9 @@
 				color="warning"
 				variant="subtle"
 			/>
-			<div class="text-center text-sm">
-				<ULink block class="cursor-pointer" to="/login">Back to sign in</ULink>
-			</div>
 		</div>
 		<form v-else method="post" class="flex flex-col gap-4" novalidate @submit.prevent="onSubmit">
-			<UFormField label="Email" name="email">
+			<UFormField label="Email" name="email" size="lg">
 				<UInput v-model="email" size="xl" class="w-full" type="email" autocomplete="email" />
 			</UFormField>
 			<div v-if="providers.Turnstile" class="flex justify-center">
@@ -22,8 +19,14 @@
 			<div v-if="forgotError !== null" role="alert">
 				<UAlert title="Forgot Error" icon="i-lucide-triangle-alert" :description="forgotError ?? ''" color="error" variant="subtle" />
 			</div>
-			<UButton size="xl" block class="cursor-pointer" :loading="submitting" type="submit">Send Reset Email</UButton>
+			<UButton size="xl" block class="cursor-pointer mt-1" :loading="submitting" type="submit">Send Reset Email</UButton>
 		</form>
+
+		<template #footer>
+			<ULink class="cursor-pointer font-semibold text-primary hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" to="/login">
+				Back to sign in
+			</ULink>
+		</template>
 	</AuthCard>
 </template>
 
