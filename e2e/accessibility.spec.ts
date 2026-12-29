@@ -9,12 +9,12 @@ import { expect, test, type Page } from "./support/fixtures";
  *
  * Accepted exceptions, each with its reason here and in the Accessibility
  * section of CLAUDE.md:
- * - Text painted in a bucket, tag or goal colour (`EXCLUDED`) is not
- *   contrast-checked. The colour is the user's own choice for their data, and
- *   the app has no say in it; the code beside it is always repeated in
- *   default-coloured text or in the control's accessible name. The only app
- *   colour painted that way is the opt-in "Coloured percentage" day-completion
- *   style; the default keeps the gradient out of text (`DayCompletion.vue`).
+ * - Text painted with an inline `color:` (`EXCLUDED`) is not contrast-checked.
+ *   One thing is: the opt-in "Coloured percentage" day-completion style, the
+ *   account's own choice on the settings page; every other style keeps the
+ *   gradient out of text (`DayCompletion.vue`). Codes in a bucket's, tag's or
+ *   goal's colour use the `ink` utility, which holds their lightness where it
+ *   can be read, so they are checked like any other text.
  * - Reka UI's hidden native inputs (`input[data-hidden]`) are not scanned.
  *   Every named Nuxt UI control inside a form renders one so a native submit
  *   would carry its value; it is clipped off screen with `tabindex="-1"`,
@@ -25,7 +25,7 @@ import { expect, test, type Page } from "./support/fixtures";
 const DISABLED_RULES: string[] = [];
 
 const EXCLUDED = [
-	/** User-coloured text: every such element gets its colour as an inline `color:` style. */
+	/** The "Coloured percentage" day-completion style; see the header. */
 	'[style^="color:"]',
 	/** Reka UI's hidden native form inputs; see the header. */
 	"input[data-hidden]",

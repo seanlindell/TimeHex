@@ -111,7 +111,8 @@
 /*
  * Text in a colour the user picked, given as `--ink`. The hue stays theirs;
  * the lightness is held where it can be read on this mode's surfaces, so a
- * white or a black bucket still has a legible code. Borders, bars and dots
+ * white or a black bucket still has a legible code: 4.5:1 or better for every
+ * colour on the page, a panel, a hovered row and their tints. Borders, bars and dots
  * keep the exact colour. A browser without relative colours (before 2024)
  * gets plain text colour.
  */
@@ -119,7 +120,7 @@
 	color: var(--ui-text-highlighted);
 
 	@supports (color: oklch(from white l c h)) {
-		color: oklch(from var(--ink) min(l, 0.49) c h);
+		color: oklch(from var(--ink) min(l, 0.46) c h);
 
 		.dark & {
 			color: oklch(from var(--ink) max(l, 0.79) c h);

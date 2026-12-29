@@ -23,12 +23,11 @@ test("the Goals widget, the day summary and today's calendar cell count the runn
 		const timerTime = /1h [1-9]m/;
 
 		await nav.open("/dashboard");
-		const widgetBlock = page.getByText(met.Name, { exact: true }).locator("xpath=..");
-		await expect(widgetBlock).toContainText(timerTime);
+		const goalRow = page.getByRole("link", { name: new RegExp(`^Edit goal .*${met.Name}`) });
+		await expect(goalRow).toContainText(timerTime);
 
 		await nav.open(`/day/${accountNow().toISODate()}`);
-		const dayBlock = page.getByText(met.Name, { exact: true }).locator("xpath=..");
-		await expect(dayBlock).toContainText(timerTime);
+		await expect(goalRow).toContainText(timerTime);
 
 		await nav.open("/dashboard");
 		await nav.to("Month Report");
