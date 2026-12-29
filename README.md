@@ -45,7 +45,7 @@ To run TimeHex rather than develop it, skip both and see
    | `RESEND_API_KEY` | Accounts are created unverified. Email verification, forgot/reset password and the emailed account-deletion code are hidden and report that email is not configured. |
    | Turnstile keys | The CAPTCHA widget isn't rendered and isn't required; the signup and password forms still submit. |
    | Google OAuth | The "Sign in with Google" buttons are hidden. |
-   | Apple (`APPLE_CLIENT_IDS`, `NUXT_OAUTH_APPLE_*`) | The "Sign in with Apple" buttons are hidden; `/api/auth/apple` rejects native identity tokens. |
+   | Apple (`APPLE_CLIENT_IDS`, `NUXT_OAUTH_APPLE_*`) | The "Sign in with Apple" buttons are hidden; `/api/auth/apple` rejects native identity tokens. With only the `NUXT_OAUTH_APPLE_*` signing key missing, the iOS app can still sign in, but deleting an account can't revoke its Sign in with Apple; the person is told how to do that themselves. |
    | `NUXT_PUBLIC_MARKETING_PAGES` | The home page is a short welcome, and the pricing page answers 404. Only the hosted instance needs it. |
    | `PADDLE_WEBHOOK_SECRET` | Billing is off: the Paddle webhook endpoint answers 404, every account reads as never subscribed, and every account is entitled to everything. Only the hosted instance needs it. |
 

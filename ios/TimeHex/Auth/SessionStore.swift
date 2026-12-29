@@ -349,9 +349,10 @@ extension SessionStore {
         await discardCredentials()
     }
 
-    func discardCredentials() async { // internal for `+AccountDeletion`
+    func discardCredentials(notice: String? = nil) async { // internal for `+AccountDeletion`
         discardCredentialsLocally()
         state = .signedOut
+        verificationNotice = notice // the sign-in screen shows it
     }
 
     /// Only the refused token is dead; a slow request can outlive a re-sign-in.
@@ -388,8 +389,7 @@ extension SessionStore {
     }
 
     func continueWithoutVerification() {
-        verificationError = nil
-        verificationNotice = nil
+        clearVerificationFeedback()
         state = .signedIn
     }
 

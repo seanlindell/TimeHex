@@ -1,9 +1,11 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import type { AccountDeletionOutcome } from "~/utils/server/services/interfaces/IUserService";
 import {
 	AccountStillSubscribedError,
 	InvalidAccountDeletionTokenError,
 } from "~/utils/server/services/interfaces/IUserService";
+import { APPLE_ACCESS_REMAINS_MESSAGE } from "~~/shared/utils/appleAccess";
 import { readJsonObject } from "~~/server/utils/readJsonObject";
 
 defineRouteMeta({
@@ -53,7 +55,7 @@ defineRouteMeta({
 										"string",
 										"null",
 									],
-									description: "Why the account was not deleted, in words for the user; null when it was",
+									description: "In words for the user: why the account was not deleted, or, when it was, what is left for them to do, if anything",
 								},
 							},
 						},
@@ -130,8 +132,9 @@ export default defineEventHandler(async (event) => {
 		}
 	}
 
+	let outcome: AccountDeletionOutcome;
 	try {
-		await userService.deleteAccount(
+		outcome = await userService.deleteAccount(
 			user.Id,
 			deletionToken !== undefined ? { deletionToken } : undefined,
 		);
@@ -154,5 +157,9 @@ export default defineEventHandler(async (event) => {
 	}
 	await clearUserSession(event);
 
-	return new ActionResult<null>(true, "Account deleted", null);
+	return new ActionResult<string | null>(
+		true,
+		"Account deleted",
+		outcome.AppleAccessRemains ? APPLE_ACCESS_REMAINS_MESSAGE : null,
+	);
 });

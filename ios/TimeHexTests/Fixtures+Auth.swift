@@ -73,6 +73,10 @@ extension Fixtures {
     { "Success": true, "Message": "Account deleted", "ResponseObject": null }
     """
 
+    static let accountDeletedAppleAccessRemains = """
+    { "Success": true, "Message": "Account deleted", "ResponseObject": "Remove TimeHex from your Apple Account." }
+    """
+
     static let accountDeletionWrongPassword = """
     { "Success": false, "Message": "Invalid password", "ResponseObject": "The password you entered is incorrect." }
     """

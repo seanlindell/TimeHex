@@ -626,7 +626,8 @@ async function deleteAccount() {
 
 	if (response.Success) {
 		await clear();
-		await navigateTo("/login");
+		// The only thing a finished deletion can leave to say.
+		await navigateTo(response.ResponseObject ? "/login?notice=apple_access_remains" : "/login");
 	}
 	else {
 		deleteError.value = response.ResponseObject ?? response.Message;

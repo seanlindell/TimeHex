@@ -7,6 +7,7 @@ import { getDb } from "~~/shared/db";
 import { settings, userTimezoneHistory, users } from "~~/shared/db/schema";
 import { createUser, createBucket, createDayRecord, createEntry, createGoal, timezoneIdFor } from "../helpers/factories";
 import { resolve } from "../helpers/container";
+import type { AccountDeletionOutcome } from "~~/app/utils/server/services/interfaces/IUserService";
 import { countRows, query, waitForBlockedStatement } from "../helpers/database";
 
 const seconds = (iso: string) => DateTime.fromISO(iso, { zone: "utc" }).toSeconds();
@@ -167,7 +168,7 @@ describe("timezone-history reports", () => {
             return row;
         });
         const change = resolve("settingsService").updateTimezoneByName(user.id, user.username, "America/Los_Angeles");
-        let deleting: Promise<boolean> | undefined;
+        let deleting: Promise<AccountDeletionOutcome> | undefined;
         try {
             await holding;
             deleting = resolve("userService").deleteAccount(user.id);
@@ -179,7 +180,7 @@ describe("timezone-history reports", () => {
         }
 
         expect((await change).Success).toBe(true);
-        expect(await deleting!).toBe(true);
+        expect(await deleting!).toEqual({ AppleAccessRemains: false });
         expect(await countRows(sql`SELECT COUNT(*) AS count FROM users WHERE id = ${user.id}`)).toBe(0);
         expect(await countRows(sql`SELECT COUNT(*) AS count FROM day_records WHERE user_id = ${user.id}`)).toBe(0);
     });

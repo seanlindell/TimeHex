@@ -50,8 +50,26 @@ struct AccountDeletionTests {
         #expect(session.state == .signedOut)
         #expect(tokens.load() == nil)
         #expect(store.error == nil)
+        #expect(session.verificationNotice == nil)
         // The key died with the account, so there is nothing to revoke.
         #expect(!recorder.requests.contains { $0.stubPath == "/api/user/deleteApiKey" })
+    }
+
+    @Test("what is left to do in the Apple Account is shown on the sign-in screen, until the next sign-in")
+    func appleAccessRemains() async {
+        let (session, _) = signedIn(answers: [
+            "/api/user/deleteAccount": Fixtures.accountDeletedAppleAccessRemains,
+            "/api/auth/token": Fixtures.deviceTokenSuccess,
+        ])
+
+        #expect(await session.deleteAccount(confirmedBy: .password("hunter22")) == nil)
+
+        #expect(session.state == .signedOut)
+        #expect(session.verificationNotice == "Remove TimeHex from your Apple Account.")
+
+        await session.signIn(email: "someone@example.com", password: "hunter22")
+        #expect(session.state == .signedIn)
+        #expect(session.verificationNotice == nil)
     }
 
     @Test("an account without a password is deleted with an emailed code")

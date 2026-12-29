@@ -66,6 +66,20 @@ export type ApiVersionEntry = {
 /** Newest first. */
 export const API_CHANGELOG: readonly ApiVersionEntry[] = [
 	{
+		version: 3,
+		date: "2026-12-28",
+		changes: [
+			{
+				kind: "added",
+				text: "`POST /api/auth/apple` accepts `authorizationCode`, the code Apple returns with the identity token. With it, the server can revoke the Sign in with Apple authorization when the account is deleted.",
+			},
+			{
+				kind: "changed",
+				text: "`POST /api/user/deleteAccount` can answer a successful deletion with text in `ResponseObject`: what is left for the person to do when Sign in with Apple could not be revoked. It was always null before.",
+			},
+		],
+	},
+	{
 		version: 2,
 		date: "2026-12-28",
 		changes: [

@@ -1,5 +1,5 @@
 {
-	"version": 2,
+	"version": 3,
 	"contract": {
 		"components": {
 			"parameters": {
@@ -1112,6 +1112,9 @@
 							"application/json": {
 								"schema": {
 									"properties": {
+										"authorizationCode": {
+											"type": "string"
+										},
 										"deviceName": {
 											"type": "string"
 										},

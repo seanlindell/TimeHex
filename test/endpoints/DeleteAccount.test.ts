@@ -41,7 +41,7 @@ function setup(account: { Password: string | null }) {
 		userService: {
 			getAccountAccess: vi.fn().mockResolvedValue({ Exists: true, SuspendedUntil: null, SessionVersion: 0 }),
 			getUserById: vi.fn().mockResolvedValue({ Id: 7, ...account }),
-			deleteAccount: vi.fn().mockResolvedValue(true),
+			deleteAccount: vi.fn().mockResolvedValue({ AppleAccessRemains: false }),
 		},
 		emailService: {
 			verifyAccountDeletionToken: vi.fn().mockResolvedValue({ Success: true, Message: "Token valid" }),
@@ -105,8 +105,20 @@ describe("POST /api/user/deleteAccount limits the proof it checks (SEC-1)", () =
 
 		const result = await deleteAccountHandler(event);
 
-		expect(result.Success).toBe(true);
+		expect(result).toMatchObject({ Success: true, ResponseObject: null });
 		expect(services.userService.deleteAccount).toHaveBeenCalledWith(7, undefined);
+		expect(clearUserSession).toHaveBeenCalled();
+	});
+
+	it("still succeeds when Apple's access could not be revoked, and says what to do about it", async () => {
+		const { services, event } = setup({ Password: "stored-hash" });
+		services.userService.deleteAccount.mockResolvedValue({ AppleAccessRemains: true });
+		readBody.mockResolvedValue({ password: "right" });
+		verifyPassword.mockResolvedValue(true);
+
+		const result = await deleteAccountHandler(event);
+
+		expect(result).toMatchObject({ Success: true, ResponseObject: expect.stringContaining("account.apple.com") });
 		expect(clearUserSession).toHaveBeenCalled();
 	});
 });

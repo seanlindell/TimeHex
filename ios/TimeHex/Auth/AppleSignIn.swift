@@ -63,7 +63,16 @@ nonisolated enum AppleSignIn {
         return "Sign in with Apple didn't finish. Please try again."
     }
 
-    static func identityToken(from credential: ASAuthorizationAppleIDCredential) -> String? {
-        credential.identityToken.flatMap { String(data: $0, encoding: .utf8) }
+    /// Everything the server wants from a finished ceremony, or nil when Apple
+    /// supplied no identity token.
+    static func credential(from credential: ASAuthorizationAppleIDCredential, rawNonce: String) -> AppleCredential? {
+        guard let identityToken = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
+        return AppleCredential(
+            identityToken: identityToken,
+            // Works once, within five minutes, so it goes out with the token.
+            authorizationCode: credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) },
+            rawNonce: rawNonce,
+            fullName: fullName(from: credential)
+        )
     }
 }

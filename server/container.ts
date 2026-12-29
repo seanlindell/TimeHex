@@ -87,6 +87,10 @@ import { DashboardWidgetService } from "../app/utils/server/services/DashboardWi
 import { PaddleBillingService } from "../app/utils/server/services/PaddleBillingService";
 import { DataExportService } from "../app/utils/server/services/DataExportService";
 import { TransactionManager } from "../app/utils/server/TransactionManager";
+import type { IAppleRefreshTokenRepository } from "../app/utils/server/repositories/interfaces/IAppleRefreshTokenRepository";
+import type { IAppleTokenService } from "../app/utils/server/services/interfaces/IAppleTokenService";
+import { AppleRefreshTokenRepository } from "../app/utils/server/repositories/AppleRefreshTokenRepository";
+import { AppleTokenService } from "../app/utils/server/services/AppleTokenService";
 import type { IBrowserTriggerRepository } from "../app/utils/server/repositories/interfaces/IBrowserTriggerRepository";
 import type { IClientAuthorizationCodeRepository } from "../app/utils/server/repositories/interfaces/IClientAuthorizationCodeRepository";
 import type { IBrowserTriggerService } from "../app/utils/server/services/interfaces/IBrowserTriggerService";
@@ -125,6 +129,7 @@ export interface AppContainer {
   exportRepository: IExportRepository;
   browserTriggerRepository: IBrowserTriggerRepository;
   clientAuthorizationCodeRepository: IClientAuthorizationCodeRepository;
+  appleRefreshTokenRepository: IAppleRefreshTokenRepository;
   apiKeyService: IApiKeyService;
   bucketService: IBucketService;
   flowService: IFlowService;
@@ -133,6 +138,7 @@ export interface AppContainer {
   settingsService: ISettingsService;
   userService: IUserService;
   appleAuthService: IAppleAuthService;
+  appleTokenService: IAppleTokenService;
   emailService: IEmailService;
   passwordResetService: IPasswordResetService;
   timezoneService: ITimezoneService;
@@ -185,6 +191,7 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     exportRepository: service(ExportRepository),
     browserTriggerRepository: service(BrowserTriggerRepository),
     clientAuthorizationCodeRepository: service(ClientAuthorizationCodeRepository),
+    appleRefreshTokenRepository: service(AppleRefreshTokenRepository),
     apiKeyService: service(ApiKeyService),
     bucketService: service(BucketService),
     flowService: service(FlowService),
@@ -193,6 +200,7 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     settingsService: service(SettingsService),
     userService: service(UserService),
     appleAuthService: service(AppleAuthService),
+    appleTokenService: service(AppleTokenService),
     emailService: service(EmailService),
     passwordResetService: service(PasswordResetService),
     timezoneService: service(TimezoneService),

@@ -95,15 +95,17 @@ struct SessionStoreTests {
             return (.stub(status: 200), Fixtures.data(Fixtures.deviceTokenSuccess))
         })
 
-        await session.signUpWithApple(
+        await session.signUpWithApple(AppleCredential(
             identityToken: "apple-identity-token",
+            authorizationCode: "apple-code",
             rawNonce: "raw-nonce",
             fullName: "Sean Lindell"
-        )
+        ))
 
         let request = try #require(recorder.requests.first)
         #expect(request.url?.path == "/api/auth/apple")
         #expect(request.jsonBody?["identityToken"] as? String == "apple-identity-token")
+        #expect(request.jsonBody?["authorizationCode"] as? String == "apple-code")
         #expect(request.jsonBody?["nonce"] as? String == "raw-nonce")
         #expect(request.jsonBody?["fullName"] as? String == "Sean Lindell")
         #expect(request.jsonBody?["timezone"] as? String == TimeZone.current.identifier)
@@ -123,11 +125,7 @@ struct SessionStoreTests {
             return (.stub(status: 200), Fixtures.data(fixture))
         })
 
-        await session.signUpWithApple(
-            identityToken: "apple-identity-token",
-            rawNonce: "raw-nonce",
-            fullName: nil
-        )
+        await session.signUpWithApple(AppleCredential(identityToken: "apple-identity-token", rawNonce: "raw-nonce"))
 
         #expect(recorder.requests.map(\.httpMethod) == ["POST", "GET"])
         #expect(session.signupAvailability == .disabled)

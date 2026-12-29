@@ -60,6 +60,7 @@ describe("AppleAuthService", () => {
 		const identity = await verify(await signToken({ is_private_email: "true" }));
 
 		expect(identity).toEqual({
+			ClientId: "net.timehex.app",
 			AppleUserId: "001234.abcdef.5678",
 			Email: "relay@privaterelay.appleid.com",
 			EmailVerified: true,
@@ -80,6 +81,7 @@ describe("AppleAuthService", () => {
 		const identity = await verify(token);
 
 		expect(identity).toEqual({
+			ClientId: "net.timehex.app",
 			AppleUserId: "001234.abcdef.5678",
 			Email: null,
 			EmailVerified: true,
@@ -94,7 +96,8 @@ describe("AppleAuthService", () => {
 			await signToken({}, { audience: "net.timehex.web" }),
 		);
 
-		expect(identity).not.toBeNull();
+		// The client matters: Apple revokes a token only for the one it was issued to.
+		expect(identity?.ClientId).toBe("net.timehex.web");
 	});
 
 	it("rejects a token for a different audience", async () => {
@@ -215,6 +218,7 @@ describe("AppleAuthService", () => {
 				State: "oauth-state-1",
 				SessionKey: "id:sess-1|at:1000",
 				Identity: identity,
+				AppleToken: null,
 			});
 		});
 
@@ -353,12 +357,13 @@ describe("AppleAuthService", () => {
 			let capturedBody = "";
 			vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_url, init) => {
 				capturedBody = String(init?.body ?? "");
-				return Response.json({ id_token: idToken });
+				return Response.json({ id_token: idToken, refresh_token: "apple-refresh-token" });
 			});
 
 			const payload = await service.exchangeWebAuthorizationCode("auth-code-123", config);
 
 			expect(payload.sub).toBe("001234.abcdef.5678");
+			expect(payload.refreshToken).toBe("apple-refresh-token");
 			const params = new URLSearchParams(capturedBody);
 			expect(params.get("code")).toBe("auth-code-123");
 			expect(params.get("client_id")).toBe("net.timehex.web");
@@ -430,6 +435,80 @@ describe("AppleAuthService", () => {
 
 			await expect(service.exchangeWebAuthorizationCode("auth-code-123", config))
 				.rejects.toMatchObject(expectedError);
+		});
+	});
+
+	describe("exchangeNativeAuthorizationCode", () => {
+		const identity = {
+			ClientId: "net.timehex.app",
+			AppleUserId: "001234.abcdef.5678",
+			Email: null,
+			EmailVerified: false,
+			IsPrivateEmail: false,
+		};
+		let clientSecretVerificationKey: CryptoKey;
+
+		beforeEach(async () => {
+			const { publicKey, privateKey } = await generateKeyPair("ES256", { extractable: true });
+			clientSecretVerificationKey = publicKey;
+			vi.stubEnv("NUXT_OAUTH_APPLE_TEAM_ID", "TEAM123");
+			vi.stubEnv("NUXT_OAUTH_APPLE_KEY_ID", "KEY123");
+			// As .env files hold it, with the line breaks escaped.
+			vi.stubEnv("NUXT_OAUTH_APPLE_PRIVATE_KEY", (await exportPKCS8(privateKey)).replaceAll("\n", "\\n"));
+		});
+
+		it("trades the code as the app's own client, without a redirect_uri", async () => {
+			const idToken = await signToken();
+			const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+				Response.json({ id_token: idToken, refresh_token: "apple-refresh-token" }),
+			);
+
+			expect(await service.exchangeNativeAuthorizationCode("native-code", identity)).toBe("apple-refresh-token");
+
+			const params = new URLSearchParams(String(fetchSpy.mock.calls[0]![1]?.body));
+			expect(params.get("code")).toBe("native-code");
+			expect(params.get("client_id")).toBe("net.timehex.app");
+			expect(params.has("redirect_uri")).toBe(false);
+			await jwtVerify(params.get("client_secret")!, clientSecretVerificationKey, {
+				issuer: "TEAM123",
+				audience: "https://appleid.apple.com",
+				subject: "net.timehex.app",
+			});
+		});
+
+		it("discards the token of a different Apple user", async () => {
+			const idToken = await signToken();
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+				Response.json({ id_token: idToken, refresh_token: "apple-refresh-token" }),
+			);
+
+			expect(await service.exchangeNativeAuthorizationCode("c", { ...identity, AppleUserId: "somebody-else" })).toBeNull();
+		});
+
+		it("asks Apple nothing without a signing key", async () => {
+			vi.stubEnv("NUXT_OAUTH_APPLE_KEY_ID", "");
+			const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+			expect(await service.exchangeNativeAuthorizationCode("c", identity)).toBeNull();
+			expect(fetchSpy).not.toHaveBeenCalled();
+		});
+
+		it("answers null and logs Apple's error code when it refuses, without the code itself", async () => {
+			const log = vi.spyOn(console, "error").mockImplementation(() => {});
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({ error: "invalid_client" }, { status: 400 }));
+
+			expect(await service.exchangeNativeAuthorizationCode("secret-code", identity)).toBeNull();
+			expect(log).toHaveBeenCalledWith(expect.objectContaining({ code: "INVALID_CLIENT" }));
+			expect(JSON.stringify(log.mock.calls)).not.toContain("secret-code");
+		});
+
+		it.each([
+			["Apple cannot be reached", () => Promise.reject(new TypeError("fetch failed"))],
+			["the answer has no refresh token", async () => Response.json({ id_token: await signToken() })],
+		])("answers null when %s", async (_name, answer) => {
+			vi.spyOn(globalThis, "fetch").mockImplementationOnce(answer as typeof fetch);
+
+			expect(await service.exchangeNativeAuthorizationCode("c", identity)).toBeNull();
 		});
 	});
 });

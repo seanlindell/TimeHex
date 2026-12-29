@@ -73,6 +73,15 @@ export type AccountAccess =
     SessionVersion: number;
   };
 
+export type AccountDeletionOutcome = {
+  /**
+   * The account had an Apple ID linked and its token was not revoked, because
+   * none was stored or Apple did not accept it. TimeHex stays listed in the
+   * person's Apple Account until they remove it there themselves.
+   */
+  AppleAccessRemains: boolean;
+};
+
 export type DeleteAccountOptions = {
   /**
    * When provided, `deleteAccount` verifies this active, unexpired confirmation
@@ -185,7 +194,8 @@ export interface IUserService {
 
   /**
    * Unlink Apple from the account only while another sign-in method
-   * (password or Google) remains, in one atomic conditional update (ACC-15).
+   * (password or Google) remains, in one atomic conditional update (ACC-15),
+   * and revoke the Apple tokens stored for it.
    */
   unlinkAppleAccount(userId: number): Promise<ProviderUnlinkOutcome>;
 
@@ -227,7 +237,9 @@ export interface IUserService {
    * `InvalidAccountDeletionTokenError` when `options.deletionToken` is passed
    * and no longer valid once the transaction holds the account locks.
    * Removes the violation-log rows keyed on the account's id or email with
-   * it, and clears the rate limiters' counters for both once it commits.
+   * it, and clears the rate limiters' counters for both once it commits. Then
+   * revokes the account's Sign in with Apple tokens; a failure there does not
+   * undo or fail the deletion, and is what the outcome reports.
    */
-  deleteAccount(userId: number, options?: DeleteAccountOptions): Promise<boolean>;
+  deleteAccount(userId: number, options?: DeleteAccountOptions): Promise<AccountDeletionOutcome>;
 }
