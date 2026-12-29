@@ -136,10 +136,10 @@ test.describe("nuxt dev", () => {
 
 // The clock setting (#356) is in the page the server renders, so the server and
 // the browser must write every time of day alike, whatever the browser's locale.
-for (const [clockFormat, locale, time] of [
-	["24_hour", "en-US", "15:05"],
-	["12_hour", "de-DE", "3:05 PM"],
-	["automatic", "de-DE", "3:05 PM"],
+for (const [clockFormat, locale, time, noon] of [
+	["24_hour", "en-US", "15:05", "12:00"],
+	["12_hour", "de-DE", "3:05 PM", "12p"],
+	["automatic", "de-DE", "3:05 PM", "12p"],
 ] as const) {
 	test.describe(`the ${clockFormat} clock in a ${locale} browser`, () => {
 		test.use({ locale, failOnHydrationMismatch: true });
@@ -153,6 +153,8 @@ for (const [clockFormat, locale, time] of [
 				for (const path of ["/dashboard", "/monthreport", "/entryquery", "/settings", `/entry/${id}`]) await expectHydrated(page, path);
 				await expectHydrated(page, `/day/${yesterday}`);
 				await expect(page.getByRole("link").filter({ hasText: bucket.Code }).filter({ hasText: time })).toBeVisible();
+				// Under the strip the server renders, too.
+				await expect(page.getByText(noon, { exact: true })).toBeVisible();
 			} finally {
 				await api.setClockFormat("automatic");
 			}

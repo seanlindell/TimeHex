@@ -67,6 +67,7 @@
 import { onClickOutside, useEventListener } from "@vueuse/core";
 import { inkOn } from "~/utils/inkOn";
 import { overlapLanes } from "~/utils/overlapLanes";
+import { formatHour, type HourCycle } from "~~/shared/utils/clockFormat";
 
 /** `name` is the bucket's, `note` what was written on the entry. */
 interface BandEntry { id: number; start: number; end: number; code: string; name: string; note?: string; color: string }
@@ -82,6 +83,8 @@ const props = defineProps<{
 	clock: (seconds: number, end?: boolean) => string;
 	/** Hour on that clock, its minutes as a fraction: 13.5 is half past one. */
 	hourOf: (seconds: number) => number;
+	/** What the hours under the strip are written on. */
+	hourCycle?: HourCycle;
 	/** The landing page's size. */
 	tall?: boolean;
 }>();
@@ -141,6 +144,8 @@ onBeforeUnmount(() => clearTimeout(hiding));
 onClickOutside(strip, hide);
 useEventListener("keydown", (event: KeyboardEvent) => { if (event.key === "Escape") hide(); });
 
+const hourLabel = (hour: number) => (props.hourCycle === "h23" ? formatHour(hour, "h23") : `${hour % 12 || 12}${hour < 12 ? "a" : "p"}`);
+
 // By quarters of an hour: a day that changes zone, or Lord Howe's half-hour
 // clock change, moves the full hours off the ones counted from midnight.
 const QUARTER = 900;
@@ -149,7 +154,7 @@ const ticks = computed(() => {
 	for (let at = Math.ceil(props.dayStart / QUARTER) * QUARTER; at <= props.dayEnd; at += QUARTER) {
 		const hour = props.hourOf(at);
 		if (hour % 3 !== 0 || (at === props.dayStart && from.value === at) || (at === props.dayEnd && to.value === at)) continue;
-		list.push({ at, left: percent(at), label: hour === 0 ? "12a" : hour === 12 ? "12p" : hour < 12 ? `${hour}a` : `${hour - 12}p`, major: hour % 6 === 0 });
+		list.push({ at, left: percent(at), label: hourLabel(hour), major: hour % 6 === 0 });
 	}
 	return list;
 });

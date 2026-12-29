@@ -17,6 +17,11 @@ function startField(page: Page) {
 	};
 }
 
+/** The day strip's picture, with the hours under it. */
+function strip(page: Page) {
+	return page.getByText(/^Timeline of /).locator("xpath=following-sibling::div");
+}
+
 test.describe("the clock setting", () => {
 	// The worker's other tests read times on the clock a new account has.
 	test.afterEach(async ({ api }) => {
@@ -35,12 +40,15 @@ test.describe("the clock setting", () => {
 			await nav.to("Settings");
 			await page.getByRole("combobox", { name: "Clock" }).click();
 			await page.getByRole("option", { name: option }).click();
+			await expect(page.getByText("You have unsaved changes.")).toBeVisible();
 			await page.getByRole("button", { name: "Save", exact: true }).click();
 			await page.waitForURL("**/dashboard");
 		}
 
 		await nav.open(`/day/${yesterday.toISODate()}`);
 		await expect(row).toContainText("3:05 PM");
+		await expect(strip(page)).toContainText("6p");
+		await expect(page.getByText(/^Timeline of /)).toContainText("to 4:10 PM.");
 
 		await choose("24-hour (15:05)");
 		// Without a reload: the page's copy of the settings was refreshed.
@@ -50,6 +58,9 @@ test.describe("the clock setting", () => {
 		await nav.open(`/day/${yesterday.toISODate()}`);
 		await expect(row).toContainText("15:05");
 		await expect(row).toContainText("16:10");
+		await expect(strip(page)).toContainText("18:00");
+		await expect(strip(page)).not.toContainText("6p");
+		await expect(page.getByText(/^Timeline of /)).toContainText("to 16:10.");
 		await expect(row).not.toContainText("PM");
 
 		await nav.open(`/entry/${id}`);
