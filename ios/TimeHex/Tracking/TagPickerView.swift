@@ -98,9 +98,12 @@ struct TagPickerSheet: View {
     let initialSelection: [Int]
     var catalogVersion: Int = 0
     var manageStore: TagManagementStore?
-    var onSave: ([Int]) -> Void
+    /// Receives both the desired tag ids and the pruned baseline (what the flow
+    /// had when the sheet opened, minus tags deleted from the catalog meanwhile).
+    var onSave: (_ tagIds: [Int], _ baselineTagIds: [Int]) -> Void
 
     @State private var selection: Set<Int>
+    @State private var baselineSelection: Set<Int>
     @Environment(\.dismiss) private var dismiss
 
     init(
@@ -108,7 +111,7 @@ struct TagPickerSheet: View {
         initialSelection: [Int],
         catalogVersion: Int = 0,
         manageStore: TagManagementStore? = nil,
-        onSave: @escaping ([Int]) -> Void
+        onSave: @escaping (_ tagIds: [Int], _ baselineTagIds: [Int]) -> Void
     ) {
         self.tags = tags
         self.initialSelection = initialSelection
@@ -116,6 +119,7 @@ struct TagPickerSheet: View {
         self.manageStore = manageStore
         self.onSave = onSave
         _selection = State(initialValue: Set(initialSelection))
+        _baselineSelection = State(initialValue: Set(initialSelection))
     }
 
     var body: some View {
@@ -132,9 +136,9 @@ struct TagPickerSheet: View {
                             dismiss()
                             // Sorted so the request body is stable and easy to
                             // read in a proxy or a test.
-                            onSave(selection.sorted())
+                            onSave(selection.sorted(), baselineSelection.sorted())
                         }
-                        .disabled(selection == Set(initialSelection))
+                        .disabled(selection == baselineSelection)
                     }
                 }
         }
@@ -142,6 +146,14 @@ struct TagPickerSheet: View {
             let pruned = TagPickerView.prunedSelection(selection, available: tags, catalogVersion: newVersion)
             if pruned != selection {
                 selection = pruned
+            }
+            let prunedBaseline = TagPickerView.prunedSelection(
+                baselineSelection,
+                available: tags,
+                catalogVersion: newVersion
+            )
+            if prunedBaseline != baselineSelection {
+                baselineSelection = prunedBaseline
             }
         }
     }
@@ -178,6 +190,6 @@ struct TagSummary: View {
             Tag(id: 4, name: "urgent", code: "urgent", color: "#ef4444", userId: 7),
         ],
         initialSelection: [3],
-        onSave: { _ in }
+        onSave: { _, _ in }
     )
 }

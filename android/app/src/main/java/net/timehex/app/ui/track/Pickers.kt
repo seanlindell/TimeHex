@@ -182,10 +182,11 @@ internal fun pruneDeletedTags(selection: Collection<Int>, available: List<Tag>, 
 class TagPickerScreen(
     private val model: SignedInModel,
     initialSelection: Collection<Int>,
-    private val onSave: ((List<Int>) -> Unit)? = null,
+    /** Receives both the desired tag ids and the pruned baseline. */
+    private val onSave: ((List<Int>, List<Int>) -> Unit)? = null,
     private val onChange: ((List<Int>) -> Unit)? = null,
 ) : Screen() {
-    private val initial = initialSelection.toSet()
+    private var baseline by mutableStateOf(initialSelection.toSet())
     private var selection by mutableStateOf(initialSelection.toSet())
     private var seenCatalogVersion = model.tracking.catalogVersion
     override val isForm: Boolean get() = onSave != null
@@ -205,6 +206,10 @@ class TagPickerScreen(
                     selection = pruned
                     onChange?.invoke(pruned.sorted())
                 }
+                val prunedBaseline = pruneDeletedTags(baseline, tags, catalogVersion).toSet()
+                if (prunedBaseline != baseline) {
+                    baseline = prunedBaseline
+                }
             }
         }
         Scaffold(
@@ -213,8 +218,8 @@ class TagPickerScreen(
                     if (onSave != null) {
                         TextButton(onClick = {
                             nav.dismiss(this@TagPickerScreen)
-                            onSave.invoke(selection.sorted())
-                        }, enabled = selection != initial) { Text("Save") }
+                            onSave.invoke(selection.sorted(), baseline.sorted())
+                        }, enabled = selection != baseline) { Text("Save") }
                     }
                 })
             },

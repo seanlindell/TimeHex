@@ -124,14 +124,7 @@ struct EntryEditorSheet: View {
             }
             .onChange(of: draft) { submissionError = nil }
             .onChange(of: catalogVersion) { _, newVersion in
-                let pruned = TagPickerView.prunedSelection(
-                    Set(draft.tagIds),
-                    available: tags,
-                    catalogVersion: newVersion
-                )
-                if pruned != Set(draft.tagIds) {
-                    draft.tagIds = pruned.sorted()
-                }
+                draft.pruneDeletedTags(available: tags, catalogVersion: newVersion)
             }
             .navigationTitle(isCreating ? "New entry" : "Edit entry")
             .navigationBarTitleDisplayMode(.inline)

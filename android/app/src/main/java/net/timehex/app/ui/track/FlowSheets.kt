@@ -33,6 +33,7 @@ class AdjustFlowScreen(private val model: SignedInModel, private val observed: C
     private var bucketId by mutableStateOf(observed.timeBucketId)
     private var description by mutableStateOf(observed.description.orEmpty())
     private var tagIds by mutableStateOf(observed.tags.sorted())
+    private var baselineObserved by mutableStateOf(observed)
     private var seenCatalogVersion = model.tracking.catalogVersion
 
     @Composable
@@ -44,12 +45,14 @@ class AdjustFlowScreen(private val model: SignedInModel, private val observed: C
                 seenCatalogVersion = catalogVersion
                 val pruned = pruneDeletedTags(tagIds, store.tags, catalogVersion)
                 if (pruned != tagIds) tagIds = pruned
+                val prunedBaseline = pruneDeletedTags(baselineObserved.tags, store.tags, catalogVersion)
+                if (prunedBaseline != baselineObserved.tags) baselineObserved = baselineObserved.copy(tags = prunedBaseline)
             }
         }
         FormScaffold("Adjust timer", nav, this, "Save", bucketId != null, onConfirm = {
             val bucket = bucketId ?: return@FormScaffold
             nav.dismiss(this)
-            model.launch { store.adjustFlow(bucket, description.trim(), tagIds, observed) }
+            model.launch { store.adjustFlow(bucket, description.trim(), tagIds, baselineObserved) }
         }) {
             FormSection("Bucket") {
                 NavigationRow("Bucket", onClick = {

@@ -168,7 +168,13 @@ class TrackScreen(private val model: SignedInModel) : Screen() {
                             onSplit = { nav.push(SplitFlowScreen(model, shown)) },
                             onStop = { model.launch { store.stopFlow() } },
                             onEditTags = {
-                                nav.push(TagPickerScreen(model, shown.tags, onSave = { ids -> model.launch { store.setFlowTags(ids, shown) } }))
+                                nav.push(
+                                    TagPickerScreen(
+                                        model,
+                                        shown.tags,
+                                        onSave = { ids, baseline -> model.launch { store.setFlowTags(ids, shown.copy(tags = baseline)) } },
+                                    ),
+                                )
                             },
                         )
                     }

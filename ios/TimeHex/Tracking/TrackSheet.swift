@@ -127,8 +127,10 @@ extension TrackView {
             initialSelection: shown.tags,
             catalogVersion: store.catalogVersion,
             manageStore: tagStore,
-            onSave: { tagIds in
-                Task { await store.setFlowTags(tagIds, observed: shown) }
+            onSave: { tagIds, baselineTagIds in
+                var observed = shown
+                observed.tags = baselineTagIds
+                Task { await store.setFlowTags(tagIds, observed: observed) }
             }
         )
         .task { await store.ensureCatalogLoaded() }

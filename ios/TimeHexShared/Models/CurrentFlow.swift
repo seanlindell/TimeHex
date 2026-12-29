@@ -29,7 +29,7 @@ nonisolated struct CurrentFlow: Decodable, Hashable, Sendable {
     let textVersion: String?
     let isRunning: Bool
     /// Tag *ids* only — unlike `Entry.tags`, this is not the expanded tag shape.
-    let tags: [Int]
+    var tags: [Int]
 
     enum CodingKeys: String, CodingKey {
         case id = "Id"
@@ -60,6 +60,16 @@ nonisolated struct CurrentFlow: Decodable, Hashable, Sendable {
     /// without refetching.
     func elapsed(asOf now: Date = Date()) -> TimeInterval? {
         startDate.map { now.timeIntervalSince($0) }
+    }
+
+    /// Drops tag ids removed from the account's catalog once a fresh catalog
+    /// has loaded (`catalogVersion > 0`).
+    func pruningTags(available tags: [Tag], catalogVersion: Int) -> CurrentFlow {
+        guard catalogVersion > 0 else { return self }
+        let validIds = Set(tags.map(\.id))
+        var copy = self
+        copy.tags = self.tags.filter { validIds.contains($0) }
+        return copy
     }
 
     /// The "nothing is running" response, useful for previews and as a default.

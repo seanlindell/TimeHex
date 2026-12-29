@@ -71,8 +71,8 @@ class EntryEditorScreen(
         LaunchedEffect(catalogVersion) {
             if (catalogVersion > 0 && catalogVersion != seenCatalogVersion) {
                 seenCatalogVersion = catalogVersion
-                val pruned = pruneDeletedTags(draft.tagIds, store.tags, catalogVersion)
-                if (pruned != draft.tagIds) update { it.copy(tagIds = pruned) }
+                val pruned = draft.pruneDeletedTags(store.tags, catalogVersion)
+                if (pruned != draft) update { pruned }
             }
         }
 

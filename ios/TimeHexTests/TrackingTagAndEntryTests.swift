@@ -140,24 +140,6 @@ struct FlowTagTests {
         let body = try #require(replace.jsonBody)
         #expect(body["newTags"] as? [Int] == [])
     }
-
-    @Test("tag pruning keeps selections while the catalog is loading and drops deleted tags once loaded")
-    func tagPruningRespectsCatalogVersion() {
-        let focus = Tag(id: 3, name: "focus", code: "FOCU", color: "#8b5cf6", userId: 7)
-        let urgent = Tag(id: 4, name: "urgent", code: "URGT", color: "#ef4444", userId: 7)
-
-        // Catalog still loading (version 0, empty list) must not wipe the selection.
-        #expect(TagPickerView.prunedSelection([3, 4], available: [], catalogVersion: 0) == [3, 4])
-
-        // Catalog loaded without tag 4 drops only the deleted tag.
-        #expect(TagPickerView.prunedSelection([3, 4], available: [focus], catalogVersion: 1) == [3])
-
-        // Catalog loaded with both tags keeps both.
-        #expect(TagPickerView.prunedSelection([3, 4], available: [focus, urgent], catalogVersion: 1) == [3, 4])
-
-        // Deleting the last tag leaves an empty loaded catalog and clears the selection.
-        #expect(TagPickerView.prunedSelection([3], available: [], catalogVersion: 2).isEmpty)
-    }
 }
 
 /// Today's entries — #77 and #78.

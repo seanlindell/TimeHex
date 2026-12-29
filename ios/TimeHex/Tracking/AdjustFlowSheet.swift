@@ -123,6 +123,7 @@ struct AdjustFlowSheet: View {
             if pruned != selectedTagIds {
                 selectedTagIds = pruned
             }
+            observed = observed.pruningTags(available: tags, catalogVersion: newVersion)
         }
     }
 }

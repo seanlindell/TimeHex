@@ -187,4 +187,68 @@ struct TrackingLoadParityTests {
         await harness.store.ensureCatalogLoaded()
         #expect(harness.api.requestCount == countAfterFresh)
     }
+
+    @Test("tag pruning keeps selections while the catalog is loading and drops deleted tags once loaded")
+    func tagPruningRespectsCatalogVersion() {
+        let focus = Tag(id: 3, name: "focus", code: "FOCU", color: "#8b5cf6", userId: 7)
+        let urgent = Tag(id: 4, name: "urgent", code: "URGT", color: "#ef4444", userId: 7)
+
+        #expect(TagPickerView.prunedSelection([3, 4], available: [], catalogVersion: 0) == [3, 4])
+        #expect(TagPickerView.prunedSelection([3, 4], available: [focus], catalogVersion: 1) == [3])
+        #expect(TagPickerView.prunedSelection([3, 4], available: [focus, urgent], catalogVersion: 1) == [3, 4])
+        #expect(TagPickerView.prunedSelection([3], available: [], catalogVersion: 2).isEmpty)
+    }
+
+    @Test("pruning a deleted tag updates both entry draft and baseline so saving succeeds")
+    func prunedEntryDraftBaselinePreservesSave() {
+        let focus = Tag(id: 3, name: "focus", code: "FOCU", color: "#8b5cf6", userId: 7)
+        let entry = Entry(
+            id: 41,
+            startTime: 1_770_000_000,
+            endTime: 1_770_003_600,
+            description: "Before",
+            timeBucketId: 1,
+            timeBucketName: "Deep Work",
+            timeBucketCode: "DW",
+            timeBucketColor: "#22c55e",
+            tags: [
+                EntryTag(id: 3, name: "focus", code: "FOCU", color: "#8b5cf6"),
+                EntryTag(id: 4, name: "urgent", code: "URGT", color: "#ef4444"),
+            ]
+        )
+
+        var draft = EntryDraft(entry: entry)
+        draft.description = "After"
+        draft.pruneDeletedTags(available: [focus], catalogVersion: 1)
+
+        let descEdit = draft.edit(from: entry)
+        #expect(descEdit.description?.value == "After")
+        #expect(descEdit.tagIds == nil)
+
+        draft.tagIds = [3, 5]
+        let tagEdit = draft.edit(from: entry)
+        #expect(tagEdit.tagIds?.value == [3, 5])
+        #expect(tagEdit.tagIds?.expected == [3])
+    }
+
+    @Test("pruning a deleted tag updates the observed flow baseline for tag sheet and adjust")
+    func prunedFlowBaselinePreservesTagAndAdjustSaves() async throws {
+        let focus = Tag(id: 3, name: "focus", code: "FOCU", color: "#8b5cf6", userId: 7)
+        let harness = TrackingHarness(flowJSON: TrackingStub.runningFlow(bucketId: 1, tagIds: [3]))
+        defer { harness.finish() }
+        await harness.store.load()
+
+        let opened = try JSONDecoder().decode(CurrentFlow.self, from: Fixtures.data(Fixtures.currentFlowRunning))
+        let prunedObserved = opened.pruningTags(available: [focus], catalogVersion: 1)
+        #expect(prunedObserved.tags == [3])
+
+        await harness.store.setFlowTags([3, 5], observed: prunedObserved)
+        #expect(harness.store.actionError == nil)
+        #expect(harness.requests(to: "/api/flow/add-tag").count == 1)
+
+        await harness.store.adjustFlow(bucketId: 1, description: "Updated", tagIds: [3], observed: prunedObserved)
+        let replace = try #require(harness.requests(to: "/api/flow/replace").first)
+        let body = try #require(replace.jsonBody)
+        #expect(!body.keys.contains("newTags"))
+    }
 }

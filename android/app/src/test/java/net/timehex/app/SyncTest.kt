@@ -14,6 +14,8 @@ import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.RetryPolicy
 import net.timehex.app.api.TimeHexJson
 import net.timehex.app.model.CurrentFlow
+import net.timehex.app.model.Entry
+import net.timehex.app.model.EntryTag
 import net.timehex.app.model.Tag
 import net.timehex.app.net.ConnectivityReporting
 import net.timehex.app.sync.BucketRecents
@@ -23,6 +25,7 @@ import net.timehex.app.sync.TrackingSnapshotLoader
 import net.timehex.app.sync.TrackingSnapshotStore
 import net.timehex.app.sync.TrackingSurfaces
 import net.timehex.app.sync.TrackingSync
+import net.timehex.app.tracking.EntryDraft
 import net.timehex.app.tracking.TrackingStore
 import net.timehex.app.ui.track.pruneDeletedTags
 import net.timehex.app.work.RequestedRefreshPacing
@@ -464,6 +467,33 @@ class TrackingStoreAdjustTest {
         tracking.load()
         assertEquals(2, tracking.catalogVersion)
         assertTrue(tracking.tags.isEmpty())
+    }
+
+    @Test
+    fun pruningEntryDraftUpdatesBaselineSoSavingAfterTagDeletionDoesNotConflict() {
+        val focus = Tag(id = 1, name = "Focus", code = "FOCU")
+        val entry = Entry(
+            id = 41,
+            startTime = 1_780_000_000.0,
+            endTime = 1_780_003_600.0,
+            description = "Before",
+            timeBucketId = 3,
+            tags = listOf(EntryTag(id = 1, name = "Focus", code = "FOCU"), EntryTag(id = 2, name = "Urgent", code = "URGT")),
+        )
+
+        val pruned = EntryDraft.of(entry)
+            .copy(description = "After")
+            .pruneDeletedTags(listOf(focus), catalogVersion = 1)
+
+        // Description-only save omits tagIds rather than sending a stale expectedTags.
+        val descEdit = pruned.edit(entry)
+        assertEquals("After", descEdit.description?.value)
+        assertNull(descEdit.tagIds)
+
+        // Adding another tag sends the pruned baseline [1] as expectedTags.
+        val tagEdit = pruned.copy(tagIds = listOf(1, 3)).edit(entry)
+        assertEquals(listOf(1, 3), tagEdit.tagIds?.value)
+        assertEquals(listOf(1), tagEdit.tagIds?.expected)
     }
 }
 
