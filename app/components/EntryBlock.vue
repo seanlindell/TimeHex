@@ -1,21 +1,19 @@
 <template>
 	<!-- The row holds two controls side by side: the link to the entry's form and the Split button, which a link cannot contain. -->
-	<div class="group flex items-center gap-1 rounded-2xl hover:bg-elevated transition-colors motion-reduce:transition-none">
+	<div class="@container flex items-center gap-1">
 		<NuxtLink
 			:to="`/entry/${entryBlock.id}`"
-			class="grid grid-cols-[5.25rem_minmax(0,1fr)] sm:grid-cols-[5.75rem_minmax(0,1fr)_auto] items-center gap-x-3 sm:gap-x-4 gap-y-0.5 flex-1 min-w-0 p-2 rounded-2xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			class="grid grid-cols-[5.25rem_minmax(0,1fr)_auto] @min-[36rem]:grid-cols-[5.75rem_minmax(0,1fr)_auto_4.5rem] items-center gap-x-3 @min-[36rem]:gap-x-4 flex-1 min-w-0 py-1.5 px-1.5 rounded-xl hover:bg-elevated transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 		>
-			<BucketCode :code="entryBlock.code" :color="entryBlock.color" class="w-full max-sm:text-base max-sm:px-1 row-span-2 sm:row-span-1" />{{ " " }}
-			<div class="min-w-0">
-				<div class="font-semibold text-highlighted wrap-anywhere leading-snug">{{ entryBlock.description }}</div>{{ " " }}
+			<BucketCode :code="entryBlock.code" :color="entryBlock.color" class="w-full max-sm:text-base max-sm:px-1 row-span-2 @min-[36rem]:row-span-1" />{{ " " }}
+			<div class="min-w-0 col-span-2 @min-[36rem]:col-span-1">
+				<div class="font-bold text-highlighted wrap-anywhere leading-snug">{{ entryBlock.description }}</div>{{ " " }}
 				<div v-if="entryBlock.tags.length" class="flex flex-wrap items-center gap-1 mt-1">
 					<TagChip v-for="tag in entryBlock.tags" :key="tag.id" :color="tag.color">{{ tag.code }}</TagChip>
 				</div>
 			</div>
-			<div class="col-start-2 sm:col-start-3 flex sm:flex-col items-baseline sm:items-end gap-x-3 tabular-nums">
-				<div class="display text-base sm:text-lg text-highlighted whitespace-nowrap order-2 sm:order-1 ml-auto sm:ml-0">{{ entryBlock.duration }}</div>{{ " " }}
-				<div class="text-xs sm:text-sm text-muted whitespace-nowrap order-1 sm:order-2">{{ entryBlock.start }} to {{ entryBlock.end }}</div>
-			</div>
+			<div class="self-baseline @min-[36rem]:self-center col-start-2 @min-[36rem]:col-start-3 text-xs @min-[36rem]:text-sm text-muted tabular-nums whitespace-nowrap">{{ entryBlock.start }} to {{ entryBlock.end }}</div>{{ " " }}
+			<div class="display self-baseline @min-[36rem]:self-center @min-[36rem]:text-lg text-highlighted text-right tabular-nums whitespace-nowrap">{{ entryBlock.duration }}</div>
 		</NuxtLink>
 		<UButton
 			size="lg"
@@ -25,7 +23,7 @@
 			class="shrink-0 cursor-pointer text-muted hover:text-highlighted"
 			:aria-label="splitLabel"
 			@click="emit('split')"
-		/>
+		><span class="hidden @min-[44rem]:inline">Split</span></UButton>
 	</div>
 </template>
 

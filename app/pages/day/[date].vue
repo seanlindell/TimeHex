@@ -1,11 +1,13 @@
 <template>
 	<div>
 		<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-5">
-			<div class="flex items-center gap-1 -ml-2 min-w-0">
-				<UButton color="neutral" variant="ghost" size="xl" icon="i-lucide-chevron-left" class="cursor-pointer rounded-xl" aria-label="Previous day" @click="previousDay" />
+			<div class="flex items-center gap-3 sm:gap-4 min-w-0">
+				<UFieldGroup class="shrink-0">
+					<UButton color="neutral" variant="outline" size="xl" icon="i-lucide-chevron-left" class="cursor-pointer" aria-label="Previous day" @click="previousDay" />
+					<UButton color="neutral" variant="outline" size="xl" icon="i-lucide-chevron-right" class="cursor-pointer" aria-label="Next day" @click="nextDay" />
+				</UFieldGroup>
 				<!-- On a phone the weekday takes a line of its own, above the date: one line has no room for "Wednesday, September 30, 2026". -->
 				<h1 class="display text-xl sm:text-3xl xl:text-4xl text-highlighted"><span class="block sm:inline text-sm sm:text-[1em] text-muted sm:text-highlighted mb-0.5">{{ formattedDate.split(" ")[0] }}{{ " " }}</span>{{ formattedDate.split(" ").slice(1).join(" ") }}</h1>
-				<UButton color="neutral" variant="ghost" size="xl" icon="i-lucide-chevron-right" class="cursor-pointer rounded-xl" aria-label="Next day" @click="nextDay" />
 			</div>
 			<div class="flex flex-wrap gap-2">
 				<UPopover>
@@ -32,7 +34,7 @@
 				:hour-of="hourOf"
 			/>
 
-			<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] items-start">
+			<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] items-start">
 				<aside class="lg:col-start-2 lg:row-start-1 grid gap-6 md:grid-cols-2 lg:grid-cols-1 items-start">
 					<section aria-labelledby="day-goals" class="panel p-5">
 						<div class="flex items-center gap-5">
@@ -40,26 +42,20 @@
 							<div>
 								<h2 id="day-goals" class="display text-xl text-highlighted">Goal Progress</h2>
 								<p class="mt-1.5 text-muted">{{ goalsMet }}</p>
+								<p class="text-muted tabular-nums">Time Tracked: <span class="font-bold text-highlighted">{{ formatHoursMinutes(timeTracked) }}</span></p>
 							</div>
 						</div>
 						<ul v-if="data.goalStatuses.length" class="mt-4 space-y-1">
 							<GoalProgressRow v-for="goal in data.goalStatuses" :key="goal.goalId" :goal="goal" />
 						</ul>
-						<UButton
-							:to="data.goalStatuses.length ? { path: '/goaloverride', query: { date: isoDate } } : '/goal'"
-							class="mt-4"
-							:label="data.goalStatuses.length ? 'Create Goal Override' : 'Create a goal'"
-							block
-							color="neutral"
-							variant="outline"
-							:icon="data.goalStatuses.length ? 'i-lucide-sliders-horizontal' : 'i-lucide-target'"
-						/>
+						<GoalShare :goals="data.goalStatuses" class="mt-3 pt-4 border-t border-default" />
+						<div class="grid gap-2 mt-5">
+							<UButton v-if="data.goalStatuses.length === 0" to="/goal" label="Create a goal" block color="neutral" variant="outline" icon="i-lucide-target" />
+							<UButton :to="{ path: '/goaloverride', query: { date: isoDate } }" label="Create Goal Override" block color="neutral" variant="outline" icon="i-lucide-sliders-horizontal" />
+						</div>
 					</section>
 					<section v-if="buckets.length" aria-labelledby="day-buckets" class="panel p-5">
-						<div class="flex items-baseline justify-between gap-3 mb-4">
-							<h2 id="day-buckets" class="display text-xl text-highlighted">Buckets</h2>
-							<p class="text-sm text-muted tabular-nums">Time Tracked: <span class="font-semibold text-highlighted">{{ formatHoursMinutes(timeTracked) }}</span></p>
-						</div>
+						<h2 id="day-buckets" class="display text-xl text-highlighted mb-4">Buckets</h2>
 						<BucketShareList :buckets="buckets" />
 					</section>
 				</aside>
@@ -168,7 +164,7 @@ const timeTracked = computed(() => (data.value?.entries ?? []).reduce((sum, entr
 
 const goalsMet = computed(() => {
 	const goals = data.value?.goalStatuses ?? [];
-	if (goals.length === 0) return "No goals on this day yet.";
+	if (goals.length === 0) return "No goals on this day.";
 	return `${goals.filter((goal) => goal.status === "complete").length} of ${goals.length} goals met`;
 });
 
@@ -180,7 +176,6 @@ const bandEntries = computed(() => (data.value?.entries ?? [])
 		code: entry.time_bucket_code ?? "",
 		name: entry.description || entry.time_bucket_name || "",
 		color: entry.time_bucket_color ?? "#94a3b8",
-		to: `/entry/${entry.id}`,
 	}))
 	.sort((a, b) => a.start - b.start));
 

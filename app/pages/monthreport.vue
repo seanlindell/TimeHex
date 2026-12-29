@@ -1,16 +1,19 @@
 <template>
 	<div>
-		<h1 class="sr-only">Month Report</h1>
+		<!-- The month waits for the account's time zone, so only the page's name is in the server's HTML. -->
+		<div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 sm:gap-x-4 min-h-14 sm:min-h-16 mb-5">
+			<h1 class="col-start-2 text-sm sm:text-base font-bold text-muted leading-tight">Month Report</h1>
+			<ClientOnly>
+				<UFieldGroup v-if="reportReady" class="col-start-1 row-start-1 row-span-2 self-center">
+					<UButton color="neutral" variant="outline" size="xl" icon="i-lucide-chevron-left" class="cursor-pointer" aria-label="Previous month" @click="previousMonth" />
+					<UButton color="neutral" variant="outline" size="xl" icon="i-lucide-chevron-right" class="cursor-pointer" aria-label="Next month" @click="nextMonth" />
+				</UFieldGroup>
+				<h2 v-if="reportReady" class="col-start-2 display text-2xl sm:text-3xl xl:text-4xl text-highlighted">{{ monthNames[currentMonth - 1] }} {{ currentYear }}</h2>
+			</ClientOnly>
+		</div>
 
 		<ClientOnly>
-			<div v-if="reportReady" class="space-y-6">
-				<div class="flex items-center gap-1 -ml-2">
-					<UButton color="neutral" variant="ghost" size="xl" icon="i-lucide-chevron-left" class="cursor-pointer rounded-xl" aria-label="Previous month" @click="previousMonth" />
-					<!-- Fixed from sm up, so the arrows stay under the pointer while stepping through months of different lengths. -->
-					<h2 class="display text-2xl sm:text-3xl xl:text-4xl text-highlighted sm:min-w-[11.5em] text-center">{{ monthNames[currentMonth - 1] }} {{ currentYear }}</h2>
-					<UButton color="neutral" variant="ghost" size="xl" icon="i-lucide-chevron-right" class="cursor-pointer rounded-xl" aria-label="Next month" @click="nextMonth" />
-				</div>
-
+			<div v-if="reportReady">
 				<div class="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_24rem] items-start">
 					<section class="panel p-3 sm:p-5 min-w-0">
 						<CollapsibleTitle v-model:open="calendarOpen" class="px-1 sm:px-0">Goal Completion Calendar</CollapsibleTitle>

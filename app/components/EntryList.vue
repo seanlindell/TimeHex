@@ -13,18 +13,24 @@
 					<slot name="title" />
 					<p v-if="entries?.length" class="text-sm text-muted">{{ countLabel }}</p>
 				</div>
-				<UFormField label="Hide entries under" orientation="horizontal" :ui="{ root: 'items-center gap-2', label: 'text-sm font-medium text-muted' }">
-					<UInputNumber v-model="minimumMinutes" :min="0" size="sm" class="w-28" style="font-size: 16px;" placeholder="Minutes" aria-label="Hide entries under this many minutes" />
-				</UFormField>
+				<div class="flex items-center gap-2 text-sm text-muted">
+					<label :for="minimumId">Hide entries under</label>
+					<UInputNumber :id="minimumId" v-model="minimumMinutes" :min="0" size="sm" class="w-24" style="font-size: 16px;" :aria-describedby="`${minimumId}-unit`" />
+					<span :id="`${minimumId}-unit`">min</span>
+				</div>
 			</div>
 
 			<div v-if="entries?.length === 0" class="rounded-2xl border-2 border-dashed border-accented px-5 py-10 text-center">
-				<p class="font-semibold text-highlighted">Nothing tracked yet</p>
-				<p class="mt-1 text-sm text-muted">Start the timer above, or add an entry for time that has already passed.</p>
+				<p class="font-bold text-highlighted">Nothing tracked yet</p>
+				<p class="mt-1 text-sm text-muted">{{ date ? "Use Add entry to log time for this day." : "Start the timer above, or add an entry for time that has already passed." }}</p>
+				<UButton v-if="!date" to="/entry" icon="i-lucide-plus" class="mt-4">Add entry</UButton>
 			</div>
-			<div v-for="entry in entries" :key="entry.Id" class="border-t border-default first-of-type:border-t-0 py-1">
+			<div v-else-if="entries && shown.length === 0" class="border-t border-default py-8 text-center">
+				<p class="text-muted">Every entry is shorter than {{ minimumMinutes }} {{ minimumMinutes === 1 ? "minute" : "minutes" }}.</p>
+				<UButton color="neutral" variant="outline" class="mt-3 cursor-pointer" @click="minimumMinutes = 0">Show all entries</UButton>
+			</div>
+			<div v-for="entry in shown" :key="entry.Id" class="border-t border-default py-1">
 				<EntryBlock
-					v-if="entry.OwnedEndTime - entry.OwnedStartTime >= minimumSeconds"
 					:entry-block="{
 						id: entry.Id,
 						code: entry.TimeBucketCode ?? '',
@@ -85,10 +91,12 @@ const storedMinimum = localStorage.getItem("minimumMiniutes");
 const minimumMinutes = ref(storedMinimum === null ? 5 : storedMinimum === "" ? undefined : Number(storedMinimum));
 const minimumSeconds = computed(() => (minimumMinutes.value || 0) * 60);
 
-const hiddenCount = computed(() => (entries.value ?? []).filter((entry) => entry.OwnedEndTime - entry.OwnedStartTime < minimumSeconds.value).length);
+const minimumId = useId();
+
+const shown = computed(() => (entries.value ?? []).filter((entry) => entry.OwnedEndTime - entry.OwnedStartTime >= minimumSeconds.value));
 const countLabel = computed(() => {
-	const total = entries.value?.length ?? 0;
-	return hiddenCount.value > 0 ? `${total - hiddenCount.value} of ${total} shown` : `${total}`;
+	const hidden = (entries.value?.length ?? 0) - shown.value.length;
+	return `${shown.value.length} ${shown.value.length === 1 ? "entry" : "entries"}${hidden > 0 ? `, ${hidden} hidden` : ""}`;
 });
 
 watch(minimumMinutes, (value) => {

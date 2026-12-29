@@ -16,7 +16,8 @@
 					<!-- The target: a goal with a maximum too gets a second mark where the room ends. -->
 					<span v-for="mark in marks" :key="mark" class="absolute -inset-y-1 w-0.5 rounded-full bg-(--ui-text-highlighted)" :style="{ left: `calc(${mark}% - 1px)` }" />
 				</span>
-				<span class="text-sm text-muted tabular-nums whitespace-nowrap"><span class="font-semibold text-default">{{ formatHoursMinutes(goal.duration) }}</span>{{ target }}</span>
+				<!-- One width for the usual lengths, so the bars above each other are equally long. -->
+				<span class="min-w-[8rem] text-right text-sm text-muted tabular-nums whitespace-nowrap"><span class="font-semibold text-default">{{ formatHoursMinutes(goal.duration) }}</span>{{ target }}</span>
 			</span>
 		</NuxtLink>
 		<UTooltip v-if="goal.overrideId != null" :text="goal.overrideReason ?? 'Goal override'">
@@ -37,7 +38,7 @@ const target = computed(() => {
 	const { min, max } = props.goal;
 	if (min != null && max != null) return ` of ${formatHoursMinutes(min)} to ${formatHoursMinutes(max)}`;
 	if (min != null) return ` of ${formatHoursMinutes(min)}`;
-	if (max != null) return ` of at most ${formatHoursMinutes(max)}`;
+	if (max != null) return ` of ${formatHoursMinutes(max)} max`;
 	return "";
 });
 

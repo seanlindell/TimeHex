@@ -49,5 +49,5 @@ const effective = computed<DayCompletionStyle | "plain">(() => {
 const label = computed(() => (props.compact ? `${Math.floor(props.percentage)}%` : `${props.percentage.toFixed(2)}%`));
 const dotSize = computed(() => (props.summary ? "14px" : props.compact ? "5px" : "10px"));
 const colour = computed(() => getGradientColor(props.percentage));
-const numberClass = computed(() => (props.summary ? "display text-3xl tabular-nums text-highlighted" : props.compact ? "text-[11px] font-bold leading-none tabular-nums text-highlighted" : "text-lg font-bold leading-tight tabular-nums text-highlighted"));
+const numberClass = computed(() => (props.summary ? "display text-2xl tabular-nums text-highlighted" : props.compact ? "text-[11px] font-bold leading-none tabular-nums text-highlighted" : "text-lg font-bold leading-tight tabular-nums text-highlighted"));
 </script>

@@ -1,10 +1,46 @@
 <template>
 	<div>
-		<p v-if="averagePercentage != null" class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4 text-lg text-muted">
-			<span>Average Goal Completion:{{ " " }}</span>
-			<DayCompletion :percentage="averagePercentage" :variant="style" summary />
-		</p>
+		<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-4">
+			<p v-if="averagePercentage != null" class="flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:text-lg text-muted">
+				<span>Average Goal Completion:{{ " " }}</span>
+				<DayCompletion :percentage="averagePercentage" :variant="style" summary />
+			</p>
+			<!-- A narrow cell has no room for each goal's time, so a narrow window gets a second view that does. -->
+			<UFieldGroup v-if="!isWide" role="group" aria-label="Calendar view" class="ml-auto">
+				<UButton
+					v-for="option in views"
+					:key="option.value"
+					:icon="option.icon"
+					:label="option.label"
+					:aria-pressed="view === option.value"
+					color="neutral"
+					:variant="view === option.value ? 'subtle' : 'outline'"
+					class="cursor-pointer"
+					@click="view = option.value"
+				/>
+			</UFieldGroup>
+		</div>
 
+		<ul v-if="!isWide && view === 'days'" class="divide-y divide-default border-t border-default">
+			<li v-for="date in listedDays" :key="date.iso">
+				<NuxtLink
+					:to="`/day/${date.iso}`"
+					class="relative overflow-hidden grid sm:grid-cols-[11rem_minmax(0,1fr)] gap-x-6 gap-y-2 py-3 px-2 -mx-2 hover:bg-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+					:style="dayCellTint(style, date.dayRecord?.totalPercentage)"
+				>
+					<DayCellChrome v-if="style !== 'corner_dot'" :variant="style" :percentage="date.dayRecord!.totalPercentage!" />
+					<div class="flex items-center justify-between sm:items-start sm:justify-start sm:flex-col gap-2">
+						<span class="font-bold" :class="date.isToday ? 'text-primary' : 'text-highlighted'">{{ date.date.toFormat("ccc, LLL d") }}</span>{{ " " }}
+						<!-- A dot in the corner would sit on the number here, so it goes beside it. -->
+						<DayCompletion :percentage="date.dayRecord!.totalPercentage!" :variant="style === 'corner_dot' ? 'dot' : style" />
+					</div>
+					<CalendarGoals :goals="date.dayRecord!.goalStatuses" :in-progress="date.isToday" class="grid grid-cols-2 gap-x-5 gap-y-1 text-sm" />
+				</NuxtLink>
+			</li>
+			<li v-if="listedDays.length === 0" class="py-6 text-center text-muted">No scored days in this month.</li>
+		</ul>
+
+		<template v-else>
 		<div class="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5" aria-hidden="true">
 			<div v-for="day in dayNames" :key="day" class="text-center text-xs sm:text-sm font-semibold text-muted">
 				{{ day.charAt(0) }}<span class="hidden sm:inline">{{ day.slice(1) }}</span>
@@ -25,14 +61,18 @@
 				<DayCellChrome v-if="date.dayRecord?.totalPercentage != null" :variant="style" :percentage="date.dayRecord.totalPercentage" />
 				<span class="sr-only">{{ date.date.toFormat("cccc, LLLL d, yyyy") }}</span>
 				<div
-					class="text-xs lg:text-base font-semibold leading-none pt-0.5 pl-0.5 tabular-nums"
-					:class="date.isToday ? 'text-primary' : date.isCurrentMonth ? 'text-highlighted' : 'text-muted'"
+					class="text-xs lg:text-base font-bold leading-none tabular-nums"
+					:class="date.isToday ? 'grid place-items-center w-5 h-5 lg:w-7 lg:h-7 -m-0.5 rounded-full bg-primary text-inverted' : date.isCurrentMonth ? 'pt-0.5 pl-0.5 text-highlighted' : 'pt-0.5 pl-0.5 text-muted'"
 					aria-hidden="true"
 				>{{ date.day }}</div>
 				<USkeleton v-if="loading" class="h-6 lg:h-20 mt-2" />
 				<CalendarGridCell v-else :day-record="date.dayRecord" :variant="style" :in-progress="date.isToday" :compact="!isWide" class="flex-1" />
 			</NuxtLink>
 		</div>
+		<p v-if="!isWide" class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-xs text-muted" aria-hidden="true">
+			<span v-for="mark in legend" :key="mark.label" class="flex items-center gap-1.5"><GoalDot color="var(--ui-text-muted)" :mark="mark.mark" />{{ mark.label }}</span>
+		</p>
+		</template>
 	</div>
 </template>
 
@@ -54,6 +94,16 @@ const { run } = useApi();
 const loading = ref(false);
 // Read only here, inside the page's ClientOnly: a narrow cell has room for the score but not for each goal's time.
 const isWide = useMediaQuery("(min-width: 64rem)");
+const view = ref<"month" | "days">("month");
+const views = [
+	{ value: "month", label: "Month", icon: "i-lucide-calendar-days" },
+	{ value: "days", label: "Days", icon: "i-lucide-list" },
+] as const;
+const legend = [
+	{ mark: "✅", label: "Goal met" },
+	{ mark: "❌", label: "Missed" },
+	{ mark: "—", label: "In progress" },
+] as const;
 const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // The range API returns one record per Gregorian label, including skipped
@@ -92,6 +142,9 @@ const calendarDays = computed(() => dates.value.map(date => {
     isToday: iso === todayDateString.value,
   };
 }));
+
+// The days with something to read, oldest first like the grid.
+const listedDays = computed(() => calendarDays.value.filter((date) => date.isCurrentMonth && date.dayRecord?.totalPercentage != null));
 
 // Today's partial score stays out until the day closes (#290).
 const averagePercentage = computed(() => {
