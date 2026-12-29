@@ -224,6 +224,46 @@ class TrackingSyncTest {
     }
 
     @Test
+    fun aReloadThatDidntReadTheCatalogLeavesItStaleForThePickers() = runTest {
+        val routes = FakeTransport()
+        routes.respond("flow/current", "{}")
+        routes.respond("entry/today", "[]")
+        routes.respond("bucket/all", "[]")
+        routes.respond("tag/all", """[{"Id":1,"Name":"Deep","Code":"DEEP","Color":"#3B82F6"}]""")
+        routes.respond("tag/all", "{}", status = 503)
+        var slowTags = false
+        val transport = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                if (slowTags && request.path == "tag/all") delay(5_000)
+                return routes.execute(request)
+            }
+        }
+        val api = ApiClient(ApiEnvironment.Custom("https://timehex.example.com"), transport, RetryPolicy.None, tokenProvider = { "token" })
+        val online = object : ConnectivityReporting {
+            override val isOnline = true
+        }
+        val tracking = TrackingStore(api, online, BucketRecents(prefs), TrackingSync(store, BucketRecents(prefs), surfaces))
+        tracking.load()
+        assertTrue(tracking.hasLoaded)
+        assertFalse(tracking.catalogStale)
+
+        // Track's reload is cancelled, as when a picker covers Track, before the tags answer.
+        slowTags = true
+        val reload = launch { tracking.load() }
+        advanceTimeBy(1_000)
+        reload.cancel()
+        reload.join()
+        assertTrue(tracking.hasLoaded)
+        assertTrue(tracking.catalogStale)
+
+        // A reload whose tag read fails leaves it stale too.
+        slowTags = false
+        tracking.load()
+        assertNotNull(tracking.loadError)
+        assertTrue(tracking.catalogStale)
+    }
+
+    @Test
     fun aTrackLoadWaitingOnItsEntriesDoesntPutBackATimerStoppedMeanwhile() = runTest {
         val shown = mutableListOf<TrackingSnapshot.Flow?>()
         val recording = object : TrackingSurfaces {

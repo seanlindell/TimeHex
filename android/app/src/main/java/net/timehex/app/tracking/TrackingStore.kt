@@ -110,7 +110,13 @@ class TrackingStore(
         load()
     }
 
-    suspend fun refresh() = load(includingCatalog = !hasLoaded || catalogPending)
+    /**
+     * True until a load has read the buckets and tags since one last asked for them: a load
+     * that failed, or was cancelled with the screen that started it, leaves it true.
+     */
+    val catalogStale: Boolean get() = !hasLoaded || catalogPending
+
+    suspend fun refresh() = load(includingCatalog = catalogStale)
 
     private suspend fun load(includingCatalog: Boolean) {
         generation += 1

@@ -71,9 +71,10 @@ class BucketPickerScreen(
 
     @Composable
     override fun Content(nav: Navigator) {
-        // Opened straight from the "Start tracking" shortcut, the picker covers Track before its
-        // load finishes, and that load ends with Track's composition; this one runs in the model's scope.
-        LaunchedEffect(Unit) { if (!model.tracking.hasLoaded) model.launch { model.tracking.load() } }
+        // Opened straight from the "Start tracking" shortcut, or while Track is reloading, the picker
+        // covers Track before its load reads the catalog, and that load ends with Track's composition;
+        // this one runs in the model's scope.
+        LaunchedEffect(Unit) { if (model.tracking.catalogStale) model.launch { model.tracking.load() } }
         val buckets = model.tracking.orderedBuckets
         val trimmed = query.trim()
         val matches = if (trimmed.isEmpty()) {
@@ -179,9 +180,9 @@ class TagPickerScreen(
 
     @Composable
     override fun Content(nav: Navigator) {
-        // Opened while Track's first load is still reading the catalog, the picker covers Track
-        // and that load ends with Track's composition; this one runs in the model's scope.
-        LaunchedEffect(Unit) { if (!model.tracking.hasLoaded) model.launch { model.tracking.load() } }
+        // Opened while Track's load is still reading the catalog, the picker covers Track and that
+        // load ends with Track's composition; this one runs in the model's scope.
+        LaunchedEffect(Unit) { if (model.tracking.catalogStale) model.launch { model.tracking.load() } }
         val tags = model.tracking.tags
         Scaffold(
             topBar = {
