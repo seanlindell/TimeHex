@@ -1,7 +1,7 @@
 <template>
 	<div v-if="!loading" class="@container/page max-w-[68rem]">
 		<PageHeader title="Settings" />
-		<div class="grid items-start gap-5 @min-[56rem]/page:grid-cols-[12rem_minmax(0,1fr)] @min-[56rem]/page:gap-8">
+		<div class="grid grid-cols-1 items-start gap-5 @min-[56rem]/page:grid-cols-[12rem_minmax(0,1fr)] @min-[56rem]/page:gap-8">
 			<nav aria-label="Settings sections" class="grid grid-cols-2 gap-1 @min-[36rem]/page:grid-cols-4 @min-[56rem]/page:sticky @min-[56rem]/page:top-24 @min-[56rem]/page:grid-cols-1 short:static!">
 				<a
 					v-for="section in SECTIONS"
@@ -87,10 +87,10 @@
 					<SettingsSection id="tracking" title="Time tracking" description="Which clock your days follow, and how entries and timers behave around it.">
 						<div class="grid grid-cols-1 gap-4 @min-[36rem]:grid-cols-2 @min-[53rem]:grid-cols-3">
 							<UFormField label="Timezone" name="timezone" size="lg">
-								<USelect v-model="formState.timezoneId" :items="timeZoneOptions" value-key="Id" label-key="Name" class="w-full" />
+								<USelect v-model="formState.timezoneId" :ui="wrappingSelect" :items="timeZoneOptions" value-key="Id" label-key="Name" class="w-full" />
 							</UFormField>
 							<UFormField label="Entry Day Ownership" name="entryOwnership" size="lg">
-								<USelect v-model="formState.entryOwnership" :items="entryBelongingOptions" value-key="value" label-key="label" class="w-full" />
+								<USelect v-model="formState.entryOwnership" :ui="wrappingSelect" :items="entryBelongingOptions" value-key="value" label-key="label" class="w-full" />
 							</UFormField>
 							<UFormField label="Forgotten timer reminder" name="forgottenTimerHours" size="lg" help="Remind after this many hours or at local midnight. Keep going snoozes until the next interval. Off disables both reminders.">
 								<USelect v-model="formState.forgottenTimerHours" :items="timerReminderOptions" class="w-full" />
@@ -98,9 +98,9 @@
 						</div>
 					</SettingsSection>
 					<SettingsSection id="reports" title="Reports">
-						<div class="grid items-center gap-4 @min-[36rem]:grid-cols-2">
+						<div class="grid grid-cols-1 items-center gap-4 @min-[36rem]:grid-cols-2">
 							<UFormField label="Day Completion on the Month Report" name="dayCompletionStyle" size="lg" help="How each day's goal completion is drawn on the calendar.">
-								<USelect v-model="formState.dayCompletionStyle" :items="DAY_COMPLETION_STYLE_OPTIONS" value-key="value" label-key="label" class="w-full" />
+								<USelect v-model="formState.dayCompletionStyle" :ui="wrappingSelect" :items="DAY_COMPLETION_STYLE_OPTIONS" value-key="value" label-key="label" class="w-full" />
 							</UFormField>
 							<DayStylePreview :variant="formState.dayCompletionStyle" />
 						</div>
@@ -212,7 +212,7 @@
 						<div v-if="apiKeyError !== null" role="alert">
 							<UAlert title="API Key Error" icon="i-lucide-triangle-alert" :description="apiKeyError" color="error" variant="subtle" />
 						</div>
-						<div class="grid items-end gap-3 @min-[34rem]:grid-cols-[minmax(0,1fr)_11rem_auto]">
+						<div class="grid grid-cols-1 items-end gap-3 @min-[34rem]:grid-cols-[minmax(0,1fr)_11rem_auto]">
 							<UFormField label="Name" size="lg">
 								<UInput v-model="newKeyName" placeholder="e.g. Home Server" class="w-full" />
 							</UFormField>
@@ -313,6 +313,8 @@ import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResul
 
 const colorMode = useColorMode();
 useHead({ title: "Settings" });
+
+const wrappingSelect = { value: "text-left whitespace-normal wrap-anywhere", itemLabel: "whitespace-normal wrap-anywhere" };
 
 const THEMES = [
 	{ value: "system", label: "System", icon: "i-lucide-monitor" },
