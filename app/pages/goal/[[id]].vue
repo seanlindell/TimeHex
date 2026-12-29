@@ -29,7 +29,7 @@
 				class="grid gap-5 border-t border-default pt-5"
 				:class="{ '@min-[42rem]:grid-cols-2': limits.length === 1 }"
 			>
-				<UFormField label="Goal Duration Limits" name="goalDurationLimits" size="xl">
+				<UFormField label="Goal Duration Limits" name="goalDurationLimits" :hint="limits.some(({ range }) => range && (range.Minimum !== null || range.Maximum !== null)) ? 'hh:mm:ss' : undefined" size="xl" :ui="{ labelWrapper: 'justify-start gap-3' }">
 					<div class="mt-3 grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,16.5rem),1fr))]">
 						<div
 							v-for="{ type, range } in limits"

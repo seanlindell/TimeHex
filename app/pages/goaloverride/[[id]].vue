@@ -21,7 +21,7 @@
 			<UFormField label="Reason" name="reason" size="xl">
 				<UInput v-model="formState.reason" placeholder="Why this day is different" class="w-full" />
 			</UFormField>
-			<UFormField label="Duration Limits for the Day" name="durationLimits" size="xl">
+			<UFormField label="Duration Limits for the Day" name="durationLimits" :hint="formState.minimum !== null || formState.maximum !== null ? 'hh:mm:ss' : undefined" size="xl" :ui="{ labelWrapper: 'justify-start gap-3' }">
 				<div class="mt-2 flex flex-wrap gap-x-6 gap-y-3 rounded-xl bg-(--th-shell) p-3">
 					<GoalDurationLimit v-model="formState.minimum" limit="minimum" />
 					<GoalDurationLimit v-model="formState.maximum" limit="maximum" />

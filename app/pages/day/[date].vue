@@ -21,7 +21,7 @@
 				</UPopover>
 				<UButton :to="{ path: '/entry', query: { date: isoDate } }" label="Add entry" size="lg" icon="i-lucide-plus" />
 				<!-- In one column the entries come after the goals and the buckets. -->
-				<UButton v-if="data?.entries.length" href="#entries" external size="lg" color="neutral" variant="ghost" trailing-icon="i-lucide-arrow-down" class="@min-[56rem]:hidden">{{ data.entries.length === 1 ? "1 entry" : `${data.entries.length} entries` }}</UButton>
+				<UButton v-if="data?.entries.length" href="#entries" external size="lg" color="neutral" variant="ghost" trailing-icon="i-lucide-arrow-down" class="@min-[45rem]:hidden">{{ data.entries.length === 1 ? "1 entry" : `${data.entries.length} entries` }}</UButton>
 			</div>
 		</div>
 
@@ -36,9 +36,9 @@
 				:hour-of="hourOf"
 			/>
 
-			<!-- By the room beside the sidebar, not the window's width: with the sidebar open, a 1024px window has none for two columns. -->
-			<div class="grid gap-6 @min-[56rem]:grid-cols-[minmax(0,1fr)_24rem] items-start">
-				<aside class="@min-[56rem]:col-start-2 @min-[56rem]:row-start-1 grid gap-6 @min-[42rem]:grid-cols-2 @min-[56rem]:grid-cols-1 items-start">
+			<!-- By the room beside the sidebar, not the window's width: with the sidebar open, a 1024px window just holds two columns, each as wide as a phone. -->
+			<div class="grid gap-6 @min-[45rem]:grid-cols-[minmax(0,1fr)_21.5rem] @min-[56rem]:grid-cols-[minmax(0,1fr)_24rem] items-start">
+				<aside class="@min-[45rem]:col-start-2 @min-[45rem]:row-start-1 grid gap-6 @min-[42rem]:grid-cols-2 @min-[45rem]:grid-cols-1 items-start">
 					<section aria-labelledby="day-goals" class="panel p-4 sm:p-5">
 						<div class="flex items-center gap-5">
 							<HexScore :value="data.dayPercentage" :size="124" :stroke="9" />
@@ -62,7 +62,7 @@
 						<BucketShareList :buckets="buckets" />
 					</section>
 				</aside>
-				<section id="entries" aria-label="Entries" class="panel p-4 sm:p-5 @min-[56rem]:col-start-1 @min-[56rem]:row-start-1 min-w-0">
+				<section id="entries" aria-label="Entries" class="panel p-4 sm:p-5 @min-[45rem]:col-start-1 @min-[45rem]:row-start-1 min-w-0">
 					<ClientOnly>
 						<EntryList :date="isoDate">
 							<template #title><h2 class="display text-xl text-highlighted">Entries</h2></template>

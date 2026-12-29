@@ -87,7 +87,7 @@
 
 					<SettingsSection id="tracking" title="Time tracking" description="Which clock your days follow, and how entries and timers behave around it.">
 						<template #action><a v-if="changed.tracking" href="#save" :class="SAVE_LINK">Review and save <Icon name="i-lucide-arrow-down" aria-hidden="true" /></a></template>
-						<div class="grid grid-cols-1 gap-4 @min-[36rem]:grid-cols-2 @min-[53rem]:grid-cols-3">
+						<div class="grid grid-cols-1 gap-4 @min-[36rem]:grid-cols-2">
 							<UFormField label="Timezone" name="timezone" size="lg">
 								<USelect v-model="formState.timezoneId" :ui="wrappingSelect" :items="timeZoneOptions" value-key="Id" label-key="Name" class="w-full" />
 							</UFormField>
@@ -329,10 +329,10 @@ const SECTIONS = [
 	{ id: "tracking", label: "Time tracking", icon: "i-lucide-timer" },
 	{ id: "reports", label: "Reports", icon: "i-lucide-calendar-days" },
 	{ id: "theme", label: "Theme", icon: "i-lucide-sun-moon" },
-	{ id: "signin", label: "Sign-in", icon: "i-lucide-key-round" },
-	{ id: "api", label: "API keys", icon: "i-lucide-code-xml" },
-	{ id: "data", label: "Data transfer", icon: "i-lucide-database" },
-	{ id: "delete", label: "Delete account", icon: "i-lucide-trash-2" },
+	{ id: "signin", label: "Authentication", icon: "i-lucide-key-round" },
+	{ id: "api", label: "API Access", icon: "i-lucide-code-xml" },
+	{ id: "data", label: "Import and export", icon: "i-lucide-database" },
+	{ id: "delete", label: "Delete Account", icon: "i-lucide-trash-2" },
 ];
 
 const loading = ref(true);
