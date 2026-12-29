@@ -160,11 +160,18 @@ test.describe("web forms", () => {
 		await nav.open("/goals");
 		await page.getByText(goal.Code, { exact: true }).click();
 
-		const weekend = page.getByRole("group", { name: "Weekend Goal" });
-		await weekend.getByRole("button", { name: "Set a minimum" }).click();
+		const weekend = page.getByRole("group", { name: "Weekend Goal", exact: true });
+		await weekend.getByRole("button", { name: "Set a minimum for Weekend Goal", exact: true }).click();
 		// The button is gone, so the keyboard goes on in the field that replaced it.
 		await expect(weekend.getByRole("spinbutton", { name: "hour", exact: true })).toBeFocused();
 		await page.keyboard.press("ArrowUp");
+
+		// Two schedules on one form: each one's controls say whose they are, and no two fields share an id.
+		await expect(page.getByRole("button", { name: "Remove the minimum for Weekday Goal", exact: true })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Remove the minimum for Weekend Goal", exact: true })).toBeVisible();
+		const ids = await page.getByRole("group", { name: /minimum$/ }).locator("[data-slot=base][id]").evaluateAll((fields) => fields.map((field) => field.id));
+		expect(ids).toHaveLength(2);
+		expect(new Set(ids).size).toBe(2);
 
 		const request = page.waitForRequest((r) => r.url().endsWith("/api/goal/edit") && r.method() === "POST");
 		await page.getByRole("button", { name: "Save" }).click();

@@ -39,8 +39,8 @@
 							:aria-label="goalTypeLabels[type]"
 						>
 							<span class="font-bold text-highlighted">{{ goalTypeLabels[type] }}</span>
-							<GoalDurationLimit :model-value="range?.Minimum ?? null" limit="minimum" @update:model-value="(value) => setLimit(type, range, { Minimum: value })" />
-							<GoalDurationLimit :model-value="range?.Maximum ?? null" limit="maximum" @update:model-value="(value) => setLimit(type, range, { Maximum: value })" />
+							<GoalDurationLimit :model-value="range?.Minimum ?? null" limit="minimum" :scope="limits.length > 1 ? goalTypeLabels[type] : undefined" @update:model-value="(value) => setLimit(type, range, { Minimum: value })" />
+							<GoalDurationLimit :model-value="range?.Maximum ?? null" limit="maximum" :scope="limits.length > 1 ? goalTypeLabels[type] : undefined" @update:model-value="(value) => setLimit(type, range, { Maximum: value })" />
 						</div>
 					</div>
 				</UFormField>
@@ -200,12 +200,12 @@ const weightHelp = computed(() => {
 
 	const percent = weight.toLocaleString("en-US", { style: "percent", maximumFractionDigits: 2 });
 	if (mode === "weight_per_goal") {
-		return `Your score uses weight per goal. At ${percent}, this goal counts ${weight}× as much as a goal at 100%.`;
+		return `Your score uses weight per goal. At ${percent}, this goal counts ${weight.toLocaleString("en-US", { maximumFractionDigits: 4 })}× as much as a goal at 100%.`;
 	}
 
 	const range = formState.timeGoalRanges.find(item => (item.Minimum ?? 0) > 0);
 	if (!range?.Minimum) {
-		return "Your score uses weight per minute. Without a minimum this goal adds no time to the total. If no goal has a positive minimum, the day uses weight per goal.";
+		return "Your score uses weight per minute. With no minimum above zero, this goal adds nothing to it, while time over a maximum still takes away. On a day when no goal has a minimum above zero, weight per goal is used instead.";
 	}
 	const example = range.TimeType === "all_days" ? "this goal" : goalTypeLabels[range.TimeType];
 	return `Your score uses weight per minute. For ${example}, the minimum counts as ${formatHoursMinutes(range.Minimum)} × ${percent}. The time target stays the same.`;

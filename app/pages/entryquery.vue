@@ -108,7 +108,7 @@
 				<div v-if="queryResults.Query.length > 0" class="@container">
 					<div class="grid gap-x-10 gap-y-4 items-start" :class="chartType === 'donut' ? '@min-[44rem]:grid-cols-[22rem_minmax(0,1fr)]' : '@min-[44rem]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]'">
 						<QueryResultChart class="min-w-0" :type="chartType" :categories="chartCategories" :label="chartGroupLabels[chartGroupBy]" />
-						<QueryTotals :key="`${submittedQueries}-${chartGroupBy}`" :categories="chartTotals" :unit="chartGroupBy" :total="queryDuration" />
+						<QueryTotals :key="`${answeredQueries}-${chartGroupBy}`" :categories="chartTotals" :unit="chartGroupBy" :total="queryDuration" />
 					</div>
 				</div>
 
@@ -441,14 +441,14 @@ let shownQuery: Record<string, unknown> | null = null;
 let requestedQuery: Record<string, unknown> | null = null;
 // Only the newest request's answer is shown.
 let queryGeneration = 0;
-// How many queries the form has sent. Each starts with the short list of totals
-// again, while a refresh of the one on screen leaves it as it is.
-const submittedQueries = ref(0);
+// How many of the form's queries were answered. Each starts with the short list
+// of totals again, while a refresh of the one on screen leaves it as it is.
+const answeredQueries = ref(0);
 
 /** Whether the query's answer was shown, it failed, or a newer one overtook it. */
 type QueryOutcome = "shown" | "failed" | "superseded";
 
-async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> {
+async function runQuery(params: Record<string, unknown>, fromForm = false): Promise<QueryOutcome> {
 	const mine = ++queryGeneration;
 	requestedQuery = params;
 	// Loading until the newest request settles, not the first one to finish.
@@ -465,6 +465,7 @@ async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> 
 	// query leaves the last results on screen, and a refresh reruns those.
 	if (!response) return "failed";
 	entryPage.value = 1;
+	if (fromForm) answeredQueries.value++;
 	queryResults.value = response;
 	shownQuery = params;
 	return "shown";
@@ -474,7 +475,6 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 	if (invalidTimes.value) return;
 	invalidatePendingReset();
 	entriesPanelOpen.value = false;
-	submittedQueries.value++;
 
 	await runQuery({
 		start: Math.floor(event.data.startTime),
@@ -485,7 +485,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		maxDuration: event.data.maxDuration ?? undefined,
 		tagIds: event.data.tagIds,
 		matchRule: event.data.matchRule
-	});
+	}, true);
 }
 
 const refreshed = useDataRefreshSignal();

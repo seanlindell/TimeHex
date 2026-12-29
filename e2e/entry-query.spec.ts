@@ -308,3 +308,32 @@ test("large results mount only the selected page of entry cards @mobile", async 
 	await toggle.click();
 	await expect(cards).toHaveCount(0);
 });
+
+test("the opened list of totals stays open when the next query fails, and closes when one is answered", async ({ page, nav }) => {
+	const entries = Array.from({ length: 12 }, (_, i) => ({
+		Id: 910000 + i, StartTime: november.StartTime + i * 120, EndTime: november.StartTime + i * 120 + 60,
+		TimeBucketId: i + 1, TimeBucketCode: `T${i}`, TimeBucketName: `Test ${i}`, TimeBucketColor: "#336699",
+		Description: "Test entry", Tags: [],
+	}));
+	let failing = false;
+	await page.route("**/api/query/custom?*", route => failing
+		? route.fulfill({ status: 500, json: { statusMessage: "No answer" } })
+		: route.fulfill({ json: { Query: entries, EntryCount: entries.length, TotalDuration: 720, FormattedDuration: "0:12:00" } }));
+	await nav.open("/entryquery");
+	await submitQuery(page);
+	const rows = page.getByRole("table", { name: "Time per bucket" }).getByRole("row");
+	await expect(rows).toHaveCount(11);
+	await page.getByRole("button", { name: "Show all 12 buckets" }).click();
+	await expect(rows).toHaveCount(13);
+
+	failing = true;
+	const refused = page.waitForResponse(response => response.url().includes("/api/query/custom") && response.status() === 500);
+	await submitQuery(page);
+	await refused;
+	await expect(page.getByText("Couldn't run query", { exact: true }).first()).toBeVisible();
+	await expect(rows).toHaveCount(13);
+
+	failing = false;
+	await submitQuery(page);
+	await expect(rows).toHaveCount(11);
+});

@@ -4,8 +4,8 @@
         <ol v-if="!result" class="grid grid-cols-3 gap-3 mb-5" aria-label="Import steps">
             <li
                 v-for="(label, stage, index) in stages" :key="stage"
-                class="border-t-4 pt-2 text-sm font-bold"
-                :class="step === stage ? 'border-primary text-primary' : 'border-accented text-muted'"
+                class="text-sm"
+                :class="step === stage ? 'border-t-4 pt-2 border-primary font-bold text-primary' : 'border-t-2 pt-2.5 border-accented font-medium text-muted'"
                 :aria-current="step === stage ? 'step' : undefined"
             >
                 {{ index + 1 }}. {{ label }}

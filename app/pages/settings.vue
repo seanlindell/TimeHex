@@ -136,7 +136,7 @@
 									</span>
 								</span>
 								<span class="flex items-center gap-1">
-									<Icon :name="theme.icon" class="hidden @min-[24rem]:inline text-base" aria-hidden="true" />
+									<span class="hidden @min-[24rem]:inline-flex text-base" aria-hidden="true"><Icon :name="theme.icon" /></span>
 									{{ theme.label }}
 								</span>
 							</label>
