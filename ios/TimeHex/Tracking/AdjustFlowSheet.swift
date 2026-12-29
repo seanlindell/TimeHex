@@ -15,6 +15,7 @@ struct AdjustFlowSheet: View {
     let flow: CurrentFlow
     let buckets: [Bucket]
     let tags: [Tag]
+    var catalogVersion: Int = 0
     var bucketStore: BucketManagementStore?
     var tagStore: TagManagementStore?
     /// `observed` is the flow the sheet opened on, which the edit is meant for.
@@ -32,6 +33,7 @@ struct AdjustFlowSheet: View {
         flow: CurrentFlow,
         buckets: [Bucket],
         tags: [Tag],
+        catalogVersion: Int = 0,
         bucketStore: BucketManagementStore? = nil,
         tagStore: TagManagementStore? = nil,
         onSave: @escaping (_ bucketId: Int, _ description: String, _ tagIds: [Int], _ observed: CurrentFlow) -> Void
@@ -39,6 +41,7 @@ struct AdjustFlowSheet: View {
         self.flow = flow
         self.buckets = buckets
         self.tags = tags
+        self.catalogVersion = catalogVersion
         self.bucketStore = bucketStore
         self.tagStore = tagStore
         self.onSave = onSave
@@ -79,9 +82,14 @@ struct AdjustFlowSheet: View {
 
                 Section {
                     NavigationLink {
-                        TagPickerView(tags: tags, selection: $selectedTagIds, manageStore: tagStore)
-                            .navigationTitle("Tags")
-                            .navigationBarTitleDisplayMode(.inline)
+                        TagPickerView(
+                            tags: tags,
+                            selection: $selectedTagIds,
+                            catalogVersion: catalogVersion,
+                            manageStore: tagStore
+                        )
+                        .navigationTitle("Tags")
+                        .navigationBarTitleDisplayMode(.inline)
                     } label: {
                         LabeledContent("Tags") { TagSummary(tags: selectedTags) }
                     }
@@ -108,6 +116,12 @@ struct AdjustFlowSheet: View {
                     }
                     .disabled(bucketId == nil)
                 }
+            }
+        }
+        .onChange(of: catalogVersion) { _, newVersion in
+            let pruned = TagPickerView.prunedSelection(selectedTagIds, available: tags, catalogVersion: newVersion)
+            if pruned != selectedTagIds {
+                selectedTagIds = pruned
             }
         }
     }

@@ -184,13 +184,33 @@ struct SessionStoreTests {
         #expect(request.url?.path == "/api/auth/signup")
         #expect(request.httpMethod == "POST")
         #expect(request.jsonBody?["username"] as? String == "Sean")
-        #expect(request.jsonBody?["email"] as? String == "sean@example.com")
+        #expect(request.jsonBody?["email"] as? String == "SEAN@example.com")
         #expect(request.jsonBody?["password"] as? String == "hunter22")
         #expect(request.jsonBody?["retypePassword"] as? String == "hunter22")
         #expect(request.jsonBody?["deviceName"] is String)
         #expect(request.jsonBody?["timezone"] as? String == TimeZone.current.identifier)
         #expect(store.load() == DeviceToken(key: "signup-device-key", apiKeyId: 8, server: "https://stub.timehex.test"))
-        #expect(session.state == .awaitingEmailVerification(email: "sean@example.com"))
+        #expect(session.state == .awaitingEmailVerification(email: "SEAN@example.com"))
+    }
+
+    @Test("signup sends the address as typed so the server folds A–Z only")
+    func signupPreservesCaseForServerFolding() async throws {
+        let recorder = RequestRecorder()
+        let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { request, _ in
+            _ = recorder.record(request)
+            return (.stub(status: 200), Fixtures.data(Fixtures.signupSuccess))
+        })
+
+        await session.signUp(
+            username: "Élodie",
+            email: "  Élodie@Example.com ",
+            password: "hunter22",
+            passwordConfirmation: "hunter22"
+        )
+
+        let request = try #require(recorder.requests.first)
+        #expect(request.jsonBody?["email"] as? String == "Élodie@Example.com")
+        #expect(session.state == .awaitingEmailVerification(email: "Élodie@Example.com"))
     }
 
     @Test("signup ignores a second submission while the first is in flight")

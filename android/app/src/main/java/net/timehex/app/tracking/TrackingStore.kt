@@ -71,6 +71,10 @@ class TrackingStore(
     var changeCount by mutableIntStateOf(0)
         private set
 
+    /** Bumped each time a fresh catalog (`buckets` and `tags`) commits from the server. */
+    var catalogVersion by mutableIntStateOf(0)
+        private set
+
     private var recentsRevision by mutableIntStateOf(0)
     private var catalogPending = true
     private var generation = 0
@@ -152,6 +156,7 @@ class TrackingStore(
                     buckets = loadedBuckets
                     tags = loadedTags
                     catalogPending = false
+                    catalogVersion += 1
                 }
                 // A failed flow read still lets the catalog land, so the pickers have it; then the load fails.
                 flowRead.getOrThrow()

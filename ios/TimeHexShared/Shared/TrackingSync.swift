@@ -21,8 +21,12 @@ nonisolated enum TrackingSync {
     /// not worth surfacing an error over. A successful flow read still updates the timer
     /// when other reads fail. A rejected credential clears the whole snapshot.
     @discardableResult
-    static func refresh(client: APIClient, store: TrackingSnapshotStore = TrackingSnapshotStore()) async -> TrackingSnapshot? {
-        let claim = store.claim()
+    static func refresh(
+        client: APIClient,
+        store: TrackingSnapshotStore = TrackingSnapshotStore(),
+        claim: TrackingSnapshotStore.Claim? = nil
+    ) async -> TrackingSnapshot? {
+        let claim = claim ?? store.claim()
         let snapshot: TrackingSnapshot
         do {
             snapshot = try await TrackingSnapshotLoader(client: client).fetch { flow in
@@ -36,8 +40,16 @@ nonisolated enum TrackingSync {
             return nil
         }
 
-        guard await apply(snapshot, store: store, claim: claim) else { return nil }
-        return snapshot
+        // The flow went out as it arrived; this adds the rest without writing
+        // that older reading over whatever a stop or start published while the
+        // reports were still loading.
+        guard let saved = store.merge(.goals, claim: claim, {
+            $0.goals = snapshot.goals
+            $0.overallPercentage = snapshot.overallPercentage
+            $0.quickStartBuckets = snapshot.quickStartBuckets
+        }) else { return nil }
+        reloadWidgets()
+        return saved
     }
 
     /// Publishes a snapshot the caller already has, without a second round-trip.
@@ -56,22 +68,20 @@ nonisolated enum TrackingSync {
         return true
     }
 
-    /// What the Track tab publishes after a load: it already has the flow and
-    /// the buckets, and re-fetching the goals here would double the tab's
-    /// request count for data the Goals tab is about to fetch anyway.
+    /// The Track tab's quick-start buckets, once its catalog and entries are in.
+    /// Its flow went out on its own (`publish(flow:store:claim:)`) as soon as it
+    /// was read, so a stop made meanwhile stays stopped.
     static func publish(
-        flow: TrackingSnapshot.Flow?,
-        orderedBuckets: [Bucket],
+        quickStartBuckets orderedBuckets: [Bucket],
         store: TrackingSnapshotStore = TrackingSnapshotStore(),
         claim: TrackingSnapshotStore.Claim? = nil
-    ) async {
+    ) {
         let written = store.merge(.flow, claim: claim) {
-            $0.flow = flow
             $0.quickStartBuckets = orderedBuckets.prefix(quickStartLimit).map(TrackingSnapshot.QuickStartBucket.init)
         }
-        guard written != nil else { return }
-        await FlowActivityController.sync(with: flow)
-        reloadWidgets()
+        if written != nil {
+            reloadWidgets()
+        }
     }
 
     /// Publishes a flow read on its own — the path of the background poll and

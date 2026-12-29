@@ -68,29 +68,42 @@ struct StubbedAPI {
     /// Every request the stub saw, in order.
     private let recorder: RequestRecorder
     private let token: String
+    private let concurrent: Bool
 
     /// - Parameters:
     ///   - retryPolicy: defaults to no retries so failure tests don't sleep.
+    ///   - concurrent: runs the handler off CFNetwork's protocol queue so a
+    ///     test can hold one response while sibling requests complete.
     ///   - respond: builds the response for each request.
     init(
         environment: APIEnvironment = .custom(URL(string: "https://stub.timehex.test")!),
         deviceToken: String? = nil,
         retryPolicy: RetryPolicy = .none,
+        concurrent: Bool = false,
         onUnauthorized: @escaping @Sendable (String) async -> Void = { _ in },
         respond: @escaping @Sendable (URLRequest, Int) throws -> (HTTPURLResponse, Data)
     ) {
         let recorder = RequestRecorder()
         self.recorder = recorder
-
-        token = StubURLProtocol.register { request in
-            let attempt = recorder.record(request)
-            return try respond(request, attempt)
-        }
+        self.concurrent = concurrent
 
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubURLProtocol.self]
-        // Tags every request from this session so the stub can find its handler.
-        configuration.httpAdditionalHeaders = [StubURLProtocol.tokenHeader: token]
+        if concurrent {
+            token = ConcurrentStubURLProtocol.register { request in
+                let attempt = recorder.record(request)
+                return try respond(request, attempt)
+            }
+            configuration.protocolClasses = [ConcurrentStubURLProtocol.self]
+            configuration.httpAdditionalHeaders = [ConcurrentStubURLProtocol.tokenHeader: token]
+        } else {
+            token = StubURLProtocol.register { request in
+                let attempt = recorder.record(request)
+                return try respond(request, attempt)
+            }
+            configuration.protocolClasses = [StubURLProtocol.self]
+            // Tags every request from this session so the stub can find its handler.
+            configuration.httpAdditionalHeaders = [StubURLProtocol.tokenHeader: token]
+        }
 
         client = APIClient(
             environment: environment,
@@ -110,7 +123,11 @@ struct StubbedAPI {
     }
 
     func finish() {
-        StubURLProtocol.unregister(token)
+        if concurrent {
+            ConcurrentStubURLProtocol.unregister(token)
+        } else {
+            StubURLProtocol.unregister(token)
+        }
     }
 }
 

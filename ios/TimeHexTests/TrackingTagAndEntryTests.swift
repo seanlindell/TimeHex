@@ -109,6 +109,55 @@ struct FlowTagTests {
         #expect(harness.requestPaths.contains("/api/flow/replace"))
         #expect(!harness.requestPaths.contains("/api/flow/clear-tags"))
     }
+
+    @Test("an adjust that leaves tags unchanged omits newTags")
+    func adjustUnchangedTagsOmitsNewTags() async throws {
+        let harness = TrackingHarness(flowJSON: TrackingStub.runningFlow(bucketId: 1, tagIds: [3, 4]))
+        defer { harness.finish() }
+
+        await harness.store.load()
+        let opened = harness.store.flow
+        // Same tag set in a different order; only the description changed.
+        await harness.store.adjustFlow(bucketId: 1, description: "Updated", tagIds: [4, 3], observed: opened)
+
+        let replace = try #require(harness.requests(to: "/api/flow/replace").first)
+        let body = try #require(replace.jsonBody)
+        #expect(!body.keys.contains("newTags"))
+        #expect(body["expectedFlowId"] as? Int == 12)
+        #expect(body["description"] as? String == "Updated")
+    }
+
+    @Test("an adjust that changes tags sends the full newTags list")
+    func adjustChangedTagsSendsNewTags() async throws {
+        let harness = TrackingHarness(flowJSON: TrackingStub.runningFlow(bucketId: 1, tagIds: [3]))
+        defer { harness.finish() }
+
+        await harness.store.load()
+        let opened = harness.store.flow
+        await harness.store.adjustFlow(bucketId: 1, description: "Updated", tagIds: [], observed: opened)
+
+        let replace = try #require(harness.requests(to: "/api/flow/replace").first)
+        let body = try #require(replace.jsonBody)
+        #expect(body["newTags"] as? [Int] == [])
+    }
+
+    @Test("tag pruning keeps selections while the catalog is loading and drops deleted tags once loaded")
+    func tagPruningRespectsCatalogVersion() {
+        let focus = Tag(id: 3, name: "focus", code: "FOCU", color: "#8b5cf6", userId: 7)
+        let urgent = Tag(id: 4, name: "urgent", code: "URGT", color: "#ef4444", userId: 7)
+
+        // Catalog still loading (version 0, empty list) must not wipe the selection.
+        #expect(TagPickerView.prunedSelection([3, 4], available: [], catalogVersion: 0) == [3, 4])
+
+        // Catalog loaded without tag 4 drops only the deleted tag.
+        #expect(TagPickerView.prunedSelection([3, 4], available: [focus], catalogVersion: 1) == [3])
+
+        // Catalog loaded with both tags keeps both.
+        #expect(TagPickerView.prunedSelection([3, 4], available: [focus, urgent], catalogVersion: 1) == [3, 4])
+
+        // Deleting the last tag leaves an empty loaded catalog and clears the selection.
+        #expect(TagPickerView.prunedSelection([3], available: [], catalogVersion: 2).isEmpty)
+    }
 }
 
 /// Today's entries — #77 and #78.

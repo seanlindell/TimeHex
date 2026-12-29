@@ -86,23 +86,27 @@ nonisolated struct StopFlowIntent: LiveActivityIntent {
         client: APIClient,
         snapshots: TrackingSnapshotStore = TrackingSnapshotStore()
     ) async throws -> String {
+        let claim = snapshots.claim()
         // Checked first so "stop" on an already-stopped flow reports the truth
         // instead of `flow/stop`'s developer-facing failure message.
         let flow = try await client.currentFlow()
         guard flow.isRunning else {
-            await TrackingSync.refresh(client: client, store: snapshots)
+            // The server says nothing runs: take down a timer the surfaces still show.
+            await TrackingSync.publish(flow: nil, store: snapshots, claim: claim)
+            await TrackingSync.refresh(client: client, store: snapshots, claim: claim)
             return "Nothing is running."
         }
         // The start just read goes with the stop, so the dialog below names the
         // timer that was stopped: one switched in the moment between the read
         // and the stop is refused rather than stopped under the wrong name.
         let result = try await client.stopFlow(expectedStartTime: flow.startSeconds)
-        if !result.success {
-            // Bring the widgets and the activity up to date before saying so.
-            await TrackingSync.refresh(client: client, store: snapshots)
+        if result.success {
+            // A confirmed stop takes the timer down now, so a refresh that fails
+            // can't leave the Live Activity and widgets counting.
+            await TrackingSync.publish(flow: nil, store: snapshots, claim: claim)
         }
+        await TrackingSync.refresh(client: client, store: snapshots, claim: claim)
         try FlowIntentSupport.check(result)
-        await TrackingSync.refresh(client: client, store: snapshots)
 
         let elapsed = flow.elapsed().map { DurationFormatter.compact(seconds: $0) }
         let bucket = flow.timeBucketName ?? "your flow"
@@ -173,7 +177,7 @@ nonisolated enum FlowIntentSupport {
         let claim = store.claim()
         let flow = try await speakable(store: store) { try await client.currentFlow() }
         await TrackingSync.publish(flow: TrackingSnapshot.Flow(flow), store: store, claim: claim)
-        await TrackingSync.refresh(client: client, store: store)
+        await TrackingSync.refresh(client: client, store: store, claim: claim)
 
         guard flow.isRunning else {
             return dialog(bucket: nil, elapsed: nil)

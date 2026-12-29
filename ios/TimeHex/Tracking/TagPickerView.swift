@@ -12,8 +12,20 @@ import SwiftUI
 struct TagPickerView: View {
     let tags: [Tag]
     @Binding var selection: Set<Int>
+    /// Incremented by `TrackingStore` on each completed catalog load; 0 means
+    /// still loading. Pruning runs only when this advances past 0.
+    var catalogVersion: Int = 0
     /// Supplied wherever the picker sits inside a navigation stack.
     var manageStore: TagManagementStore?
+
+    /// Drops ids that no longer exist in `tags` once a fresh catalog has
+    /// loaded (`catalogVersion > 0`). Never prunes while `catalogVersion == 0`,
+    /// so an empty, still-loading catalog cannot wipe a draft's selection.
+    static func prunedSelection(_ selection: Set<Int>, available tags: [Tag], catalogVersion: Int) -> Set<Int> {
+        guard catalogVersion > 0 else { return selection }
+        let validIds = Set(tags.map(\.id))
+        return selection.intersection(validIds)
+    }
 
     var body: some View {
         List {
@@ -51,6 +63,12 @@ struct TagPickerView: View {
                 }
             }
         }
+        .onChange(of: catalogVersion) { _, newVersion in
+            let pruned = Self.prunedSelection(selection, available: tags, catalogVersion: newVersion)
+            if pruned != selection {
+                selection = pruned
+            }
+        }
     }
 
     private var emptyState: some View {
@@ -78,15 +96,23 @@ struct TagPickerView: View {
 struct TagPickerSheet: View {
     let tags: [Tag]
     let initialSelection: [Int]
+    var catalogVersion: Int = 0
     var manageStore: TagManagementStore?
     var onSave: ([Int]) -> Void
 
     @State private var selection: Set<Int>
     @Environment(\.dismiss) private var dismiss
 
-    init(tags: [Tag], initialSelection: [Int], manageStore: TagManagementStore? = nil, onSave: @escaping ([Int]) -> Void) {
+    init(
+        tags: [Tag],
+        initialSelection: [Int],
+        catalogVersion: Int = 0,
+        manageStore: TagManagementStore? = nil,
+        onSave: @escaping ([Int]) -> Void
+    ) {
         self.tags = tags
         self.initialSelection = initialSelection
+        self.catalogVersion = catalogVersion
         self.manageStore = manageStore
         self.onSave = onSave
         _selection = State(initialValue: Set(initialSelection))
@@ -94,7 +120,7 @@ struct TagPickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            TagPickerView(tags: tags, selection: $selection, manageStore: manageStore)
+            TagPickerView(tags: tags, selection: $selection, catalogVersion: catalogVersion, manageStore: manageStore)
                 .navigationTitle("Tags")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -111,6 +137,12 @@ struct TagPickerSheet: View {
                         .disabled(selection == Set(initialSelection))
                     }
                 }
+        }
+        .onChange(of: catalogVersion) { _, newVersion in
+            let pruned = TagPickerView.prunedSelection(selection, available: tags, catalogVersion: newVersion)
+            if pruned != selection {
+                selection = pruned
+            }
         }
     }
 }

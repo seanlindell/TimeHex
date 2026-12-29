@@ -7,6 +7,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,10 +33,19 @@ class AdjustFlowScreen(private val model: SignedInModel, private val observed: C
     private var bucketId by mutableStateOf(observed.timeBucketId)
     private var description by mutableStateOf(observed.description.orEmpty())
     private var tagIds by mutableStateOf(observed.tags.sorted())
+    private var seenCatalogVersion = model.tracking.catalogVersion
 
     @Composable
     override fun Content(nav: Navigator) {
         val store = model.tracking
+        val catalogVersion = store.catalogVersion
+        LaunchedEffect(catalogVersion) {
+            if (catalogVersion > 0 && catalogVersion != seenCatalogVersion) {
+                seenCatalogVersion = catalogVersion
+                val pruned = pruneDeletedTags(tagIds, store.tags, catalogVersion)
+                if (pruned != tagIds) tagIds = pruned
+            }
+        }
         FormScaffold("Adjust timer", nav, this, "Save", bucketId != null, onConfirm = {
             val bucket = bucketId ?: return@FormScaffold
             nav.dismiss(this)

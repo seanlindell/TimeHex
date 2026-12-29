@@ -21,6 +21,7 @@ struct EntryEditorSheet: View {
     let buckets: [Bucket]
     let tags: [Tag]
     let timeZone: TimeZone
+    var catalogVersion: Int = 0
     var bucketStore: BucketManagementStore?
     var tagStore: TagManagementStore?
     var onSave: (EntryDraft) async -> ActionOutcome
@@ -40,6 +41,7 @@ struct EntryEditorSheet: View {
         buckets: [Bucket],
         tags: [Tag],
         timeZone: TimeZone,
+        catalogVersion: Int = 0,
         bucketStore: BucketManagementStore? = nil,
         tagStore: TagManagementStore? = nil,
         onSave: @escaping (EntryDraft) async -> ActionOutcome,
@@ -49,6 +51,7 @@ struct EntryEditorSheet: View {
         self.buckets = buckets
         self.tags = tags
         self.timeZone = timeZone
+        self.catalogVersion = catalogVersion
         self.bucketStore = bucketStore
         self.tagStore = tagStore
         self.onSave = onSave
@@ -120,6 +123,16 @@ struct EntryEditorSheet: View {
                 }
             }
             .onChange(of: draft) { submissionError = nil }
+            .onChange(of: catalogVersion) { _, newVersion in
+                let pruned = TagPickerView.prunedSelection(
+                    Set(draft.tagIds),
+                    available: tags,
+                    catalogVersion: newVersion
+                )
+                if pruned != Set(draft.tagIds) {
+                    draft.tagIds = pruned.sorted()
+                }
+            }
             .navigationTitle(isCreating ? "New entry" : "Edit entry")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -232,9 +245,14 @@ struct EntryEditorSheet: View {
     private var tagSection: some View {
         Section {
             NavigationLink {
-                TagPickerView(tags: tags, selection: tagSelection, manageStore: tagStore)
-                    .navigationTitle("Tags")
-                    .navigationBarTitleDisplayMode(.inline)
+                TagPickerView(
+                    tags: tags,
+                    selection: tagSelection,
+                    catalogVersion: catalogVersion,
+                    manageStore: tagStore
+                )
+                .navigationTitle("Tags")
+                .navigationBarTitleDisplayMode(.inline)
             } label: {
                 LabeledContent("Tags") { TagSummary(tags: selectedTags) }
             }
