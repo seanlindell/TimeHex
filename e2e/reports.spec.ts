@@ -45,6 +45,19 @@ test.describe("the day summary and the month report", () => {
 		await expect(tip).toHaveCount(0);
 	});
 
+	test("two entries over the same time can both be reached on the strip", async ({ page, nav, api }) => {
+		const suffix = uniqueSuffix();
+		const [first, second] = [await api.createBucket({ name: `First ${suffix}` }), await api.createBucket({ name: `Second ${suffix}` })];
+		for (const bucket of [first, second])
+			await api.createEntry({ bucketId: bucket.Id, startTime: accountTime(9, 9, 0), endTime: accountTime(9, 11, 0) });
+		await nav.open(`/day/${accountNow().minus({ days: 9 }).toISODate()}`);
+
+		for (const bucket of [first, second]) {
+			await page.locator(`[data-band-entry="${bucket.Code}"]`).hover();
+			await expect(page.locator("[data-band-tip]")).toContainText(bucket.Name);
+		}
+	});
+
 	test("a late-evening entry lands on the account's day, not the UTC day", async ({ page, nav, api }) => {
 		// 23:00 in New York is 03:00 or 04:00 UTC the next day. If any part of
 		// the read path used the wrong zone, this entry would show up a day late.

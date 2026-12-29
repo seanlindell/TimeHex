@@ -15,17 +15,18 @@
 					v-for="block in blocks"
 					:key="block.id"
 					:data-band-entry="block.code"
-					class="@container absolute inset-y-0 flex flex-col justify-end transition-[background-color,color,opacity] duration-200 motion-reduce:transition-none"
+					class="@container absolute flex flex-col justify-end overflow-hidden transition-[background-color,color,opacity] duration-200 motion-reduce:transition-none"
 					:class="{ 'opacity-75': active != null && active.id !== block.id }"
-					:style="{ left: block.left, width: block.width, backgroundColor: block.color, color: block.ink }"
+					:style="{ left: block.left, width: block.width, top: block.top, height: block.height, backgroundColor: block.color, color: block.ink }"
 					@pointerenter="show(block.id)"
 					@pointerleave="leave"
 				>
 					<!-- The room around the label is inside it: padding on the block would widen a short entry over its neighbours. -->
-					<span class="hidden @min-[3.6rem]:block p-1.5 md:p-2">
+					<span v-if="block.whole" class="hidden @min-[3.6rem]:block p-1.5 md:p-2">
 						<span class="code block text-xs @min-[5.5rem]:text-lg @min-[8rem]:text-2xl truncate">{{ block.code }}</span>
 						<span class="block mt-0.5 text-xs font-semibold truncate">{{ block.length }}</span>
 					</span>
+					<span v-else class="hidden @min-[3.6rem]:block px-1.5 py-0.5 md:px-2 code text-xs truncate">{{ block.code }}</span>
 				</div>
 				<div v-if="nowLeft" class="absolute inset-y-0 w-0.5 bg-(--ui-text-highlighted)" :style="{ left: nowLeft }" />
 			</div>
@@ -65,6 +66,7 @@
 <script setup lang="ts">
 import { onClickOutside, useEventListener } from "@vueuse/core";
 import { inkOn } from "~/utils/inkOn";
+import { overlapLanes } from "~/utils/overlapLanes";
 
 /** `name` is the bucket's, `note` what was written on the entry. */
 interface BandEntry { id: number; start: number; end: number; code: string; name: string; note?: string; color: string }
@@ -88,8 +90,11 @@ const from = computed(() => Math.min(props.dayStart, ...props.entries.map((entry
 const to = computed(() => Math.max(props.dayEnd, ...props.entries.map((entry) => entry.end)));
 const percent = (seconds: number) => `${(((seconds - from.value) / (to.value - from.value)) * 100).toFixed(3)}%`;
 
+// Nothing stops two entries from covering the same time: those share the height, or one would hide the other.
+const lanes = computed(() => overlapLanes(props.entries));
 const blocks = computed(() => props.entries.map((entry) => ({
 	id: entry.id,
+	...laneBox(entry.id),
 	code: entry.code,
 	color: entry.color,
 	ink: inkOn(entry.color),
@@ -102,6 +107,12 @@ const blocks = computed(() => props.entries.map((entry) => ({
 	length: formatHoursMinutes(entry.end - entry.start),
 	time: `${props.clock(entry.start)} to ${props.clock(entry.end, true)}`,
 })));
+
+function laneBox(id: number) {
+	const { lane, lanes: count } = lanes.value.get(id) ?? { lane: 0, lanes: 1 };
+	const share = 100 / count;
+	return { whole: count === 1, top: `${lane * share}%`, height: count === 1 ? "100%" : `calc(${share}% - 2px)` };
+}
 
 const strip = ref<HTMLElement | null>(null);
 const activeId = ref<number | null>(null);
