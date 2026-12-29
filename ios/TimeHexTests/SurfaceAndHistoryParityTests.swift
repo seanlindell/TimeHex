@@ -246,6 +246,42 @@ struct SurfaceAndHistoryParityTests {
         await store.loadIfNeeded(trackingRevision: 1, timeZone: tokyo)
         #expect(api.requests.count == 5)
     }
+
+    @Test("reconnecting after an offline month change recovers both the calendar and hourly activity")
+    func reconnectAfterOfflineMonthChangeRecoversHeatmap() async {
+        let isOffline = LockedBox(false)
+        let api = StubbedAPI { request, _ in
+            if isOffline.get() {
+                return (.stub(status: 503), Data())
+            }
+            return ReportingStub.read(request)
+        }
+        defer { api.finish() }
+        let store = HistoryStore(
+            client: api.client,
+            connectivity: StubConnectivity(),
+            timeZone: chicago,
+            now: Date(timeIntervalSince1970: 1_783_000_000)
+        )
+
+        await store.loadIfNeeded(trackingRevision: 1)
+        await store.loadHeatmap()
+        #expect(store.heatmap != nil)
+
+        isOffline.set(true)
+        await store.showMonth(offsetBy: -1)
+        await store.loadHeatmap()
+        #expect(store.loadError != nil)
+        #expect(store.heatmapFailed)
+
+        // Reconnect: refreshIfVisible must recover both the unloaded month and its failed heatmap.
+        isOffline.set(false)
+        await store.refreshIfVisible(trackingRevision: 1)
+
+        #expect(store.loadError == nil)
+        #expect(!store.heatmapFailed)
+        #expect(store.heatmap != nil)
+    }
 }
 
 private final class LockedBox<Value: Sendable>: @unchecked Sendable {

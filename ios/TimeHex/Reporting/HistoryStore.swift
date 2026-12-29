@@ -128,9 +128,9 @@ final class HistoryStore {
         requestedTrackingRevision = trackingRevision
         if let timeZone, timeZone != self.timeZone {
             await updateTimeZone(timeZone)
-        } else if !hasLoaded || loadedMonth != month {
+        } else if !hasLoaded {
             await load()
-        } else if trackingRevision != loadedTrackingRevision {
+        } else if loadedMonth != month || trackingRevision != loadedTrackingRevision {
             await reload()
         }
     }
