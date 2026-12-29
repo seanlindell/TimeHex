@@ -7,12 +7,12 @@ import { expect, test, type Page } from "./support/fixtures";
 
 const deleteButton = (page: Page) => page.getByRole("button", { name: "Delete", exact: true });
 
-/** Opens the edit form's Delete confirmation, checks its title, and backs out with No. */
+/** Opens the edit form's Delete confirmation, checks its title, and backs out with Cancel. */
 async function cancelDelete(page: Page, title: string): Promise<void> {
 	await deleteButton(page).click();
 	const dialog = page.getByRole("dialog", { name: title });
 	await expect(dialog).toBeVisible();
-	await dialog.getByRole("button", { name: "No", exact: true }).click();
+	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await expect(dialog).toHaveCount(0);
 }
 
@@ -130,5 +130,12 @@ test.describe("goals", () => {
 
 		await page.waitForURL("**/goals");
 		await expect(page.getByText(`Renamed ${suffix}`)).toBeVisible();
+	});
+
+	test("a goal's card names today's target", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 5400 });
+		await nav.open("/goals");
+		await expect(page.getByRole("link", { name: `Edit goal ${goal.Code} ${goal.Name} Today: at least 1h 30m` })).toBeVisible();
 	});
 });

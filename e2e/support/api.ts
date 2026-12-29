@@ -28,8 +28,9 @@ export class Api {
 		return this.findByCode(await this.get<Tag[]>("/api/tag/all"), code);
 	}
 
-	/** A goal on `bucketIds` wanting at least `minimumSeconds` every day. */
-	async createGoal(options: { bucketIds: number[]; minimumSeconds: number; name?: string; code?: string }): Promise<Goal> {
+	/** A goal on `bucketIds` wanting at least `minimumSeconds` every day, or on the days of `timeType` only. */
+	/** `minimumSeconds: null` makes a goal without any limits, which the API accepts and the form never sends. */
+	async createGoal(options: { bucketIds: number[]; minimumSeconds: number | null; name?: string; code?: string; timeType?: "all_days" | "weekdays" | "monday" }): Promise<Goal> {
 		const code = options.code ?? uniqueCode("G");
 		await this.post("/api/goal/create", {
 			name: options.name ?? `Goal ${uniqueSuffix()}`,
@@ -38,7 +39,7 @@ export class Api {
 			weight: 1,
 			favorite: false,
 			buckets: options.bucketIds,
-			goalRanges: [{ Minimum: options.minimumSeconds, Maximum: null, TimeType: "all_days" }],
+			goalRanges: options.minimumSeconds === null ? [] : [{ Minimum: options.minimumSeconds, Maximum: null, TimeType: options.timeType ?? "all_days" }],
 		});
 		return this.findByCode(await this.get<Goal[]>("/api/goal/all"), code);
 	}

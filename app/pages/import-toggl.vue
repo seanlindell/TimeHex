@@ -1,65 +1,91 @@
 <template>
-    <div class="m-4 max-w-4xl space-y-6">
-        <h1 class="text-3xl">Import from Toggl</h1>
-        <p>Upload a Toggl Track Detailed report CSV. Nothing is saved until you review the mappings and confirm.</p>
-        <div v-if="error" role="alert"><UAlert title="Import error" :description="error" color="error" /></div>
-        <div v-if="result" role="status" class="space-y-4">
-            <h2 class="text-xl">Import complete</h2>
+    <div class="@container max-w-4xl wrap-anywhere">
+        <PageHeader title="Import from Toggl" description="Upload a Toggl Track Detailed report CSV. Nothing is saved until you review the mappings and confirm." />
+        <ol v-if="!result" class="grid grid-cols-3 gap-3 mb-5" aria-label="Import steps">
+            <li
+                v-for="(label, stage, index) in stages" :key="stage"
+                class="text-sm"
+                :class="step === stage ? 'border-t-4 pt-2 border-primary font-bold text-primary' : 'border-t-2 pt-2.5 border-accented font-medium text-muted'"
+                :aria-current="step === stage ? 'step' : undefined"
+            >
+                {{ index + 1 }}. {{ label }}
+            </li>
+        </ol>
+        <div v-if="error" role="alert" class="mb-4"><UAlert title="Import error" :description="error" color="error" /></div>
+        <div v-if="result" role="status" class="panel p-4 @min-[36rem]:p-6 space-y-4">
+            <h2 class="display text-xl text-highlighted">Import complete</h2>
             <p>{{ result.Imported }} entries imported. {{ result.Skipped }} duplicate rows skipped.</p>
-            <UButton to="/dashboard">Go to dashboard</UButton>
-            <UButton color="neutral" @click="reset">Import another file</UButton>
+            <div class="flex flex-wrap gap-3">
+                <UButton to="/dashboard">Go to dashboard</UButton>
+                <UButton color="neutral" variant="outline" @click="reset">Import another file</UButton>
+            </div>
         </div>
-        <form v-else-if="step === 'upload'" class="space-y-4" @submit.prevent="upload">
-            <div class="space-y-1">
-                <label for="toggl-file" class="block text-sm font-medium">Toggl CSV file</label>
-                <input id="toggl-file" type="file" accept=".csv,text/csv" aria-describedby="toggl-file-help" :disabled="busy" class="block max-w-full focus-visible:outline-2 focus-visible:outline-primary" required @change="chooseFile" >
+        <form v-else-if="step === 'upload'" class="panel p-4 @min-[36rem]:p-6 space-y-5" @submit.prevent="upload">
+            <div class="space-y-2 rounded-xl border border-dashed border-accented p-4 bg-(--th-shell)">
+                <label for="toggl-file" class="block font-bold text-highlighted">Toggl CSV file</label>
+                <input id="toggl-file" type="file" accept=".csv,text/csv" aria-describedby="toggl-file-help" :disabled="busy" class="block w-full min-w-0 text-sm file:rounded-lg file:font-bold file:bg-default file:border file:border-default file:px-3 file:py-2 file:mr-3 file:cursor-pointer focus-visible:outline-2 focus-visible:outline-primary" required @change="chooseFile">
                 <p id="toggl-file-help" class="text-sm text-muted">UTF-8, comma-delimited, at most 16 MiB and 100,000 entries. Only import your own history.</p>
             </div>
-            <UFormField label="Date format" help="Choose the format in your export. Ambiguous dates are never guessed.">
-                <USelect v-model="options.DateFormat" :items="dateFormats" :disabled="busy" class="w-full" />
-            </UFormField>
-            <UFormField label="Repeated DST times" help="Nonexistent times during a clock change are always rejected. Earlier/later applies to every repeated clock time in this file.">
-                <USelect v-model="options.Overlap" :items="overlapChoices" :disabled="busy" class="w-full" />
-            </UFormField>
+            <div class="grid gap-5 @min-[38rem]:grid-cols-2">
+                <UFormField label="Date format" help="Choose the format in your export. Ambiguous dates are never guessed.">
+                    <USelect v-model="options.DateFormat" size="lg" :items="dateFormats" :disabled="busy" class="w-full" />
+                </UFormField>
+                <UFormField label="Repeated DST times" help="Nonexistent times during a clock change are always rejected. Earlier/later applies to every repeated clock time in this file.">
+                    <USelect v-model="options.Overlap" size="lg" :items="overlapChoices" :disabled="busy" class="w-full" />
+                </UFormField>
+            </div>
             <UCheckbox v-model="options.IncludeClient" label="Group buckets by Client and Project" :disabled="busy" />
-            <p class="text-sm">Supports 24-hour or AM/PM clocks, seconds optional; quoted commas/newlines; a UTF-8 BOM; and tags separated by commas or semicolons. Dates may drop leading zeros. Duration is calculated from start/end times; for entries in a repeated daylight-saving hour it is checked against them, so export with Toggl's Improved duration format. Billing, amount, task and user columns aren't imported. Descriptions over 255 characters must be shortened first.</p>
-            <UButton type="submit" :loading="busy" :disabled="!file">Upload and map</UButton>
+            <p class="text-sm text-muted leading-relaxed">Use a 24-hour or AM/PM clock, with or without seconds. Dates may omit leading zeros. The CSV may include a UTF-8 BOM and quoted commas or line breaks. Separate tags with commas or semicolons.</p>
+            <p class="text-sm text-muted leading-relaxed">Export with Toggl's Improved duration format. TimeHex calculates duration from start and end times and checks it against the exported duration during a repeated daylight-saving hour. Shorten descriptions over 255 characters before importing. Billing, amount, task and user columns aren't imported.</p>
+            <UButton type="submit" size="lg" :loading="busy" :disabled="!file" icon="i-lucide-upload">Upload and map</UButton>
         </form>
-        <form v-else-if="step === 'mapping'" class="space-y-6" @submit.prevent="review">
-            <h2 class="text-xl">Map projects and tags</h2>
-            <p>{{ preview?.Rows }} rows. Times use {{ preview?.Timezone }}. Day ownership: {{ preview?.EntryFillType }}.</p>
+        <form v-else-if="step === 'mapping'" class="panel p-4 @min-[36rem]:p-6 space-y-6" @submit.prevent="review">
+            <h2 class="display text-xl text-highlighted">Map projects and tags</h2>
+            <p class="font-semibold tabular-nums">{{ preview?.Rows }} rows. Times use {{ preview?.Timezone }}. {{ ownership }}</p>
             <div v-if="preview?.Errors.length" role="alert">
                 <p>{{ preview.ErrorCount }} problems found. Up to 50 row errors are shown; correct the CSV and upload again if needed.</p>
                 <ul class="list-disc pl-6"><li v-for="message in preview.Errors" :key="message">{{ message }}</li></ul>
             </div>
             <div v-for="group in groups" :key="group.kind" class="space-y-4">
-                <h3 class="text-lg">{{ group.label }}</h3>
-                <div v-for="mapping in group.mappings" :key="mapping.Source" class="border rounded p-3 space-y-3">
+                <h3 class="text-lg font-semibold text-highlighted">{{ group.label }}</h3>
+                <div v-for="mapping in group.mappings" :key="mapping.Source" class="bg-(--th-shell) rounded-xl p-4 space-y-3">
                     <p v-if="!group.needed.includes(mapping.Source)">{{ sourceLabel(mapping.Source, group.kind) }}: already imported; no mapping needed.</p>
                     <UFormField v-else :label="sourceLabel(mapping.Source, group.kind)">
                         <USelect v-model="mapping.ExistingId" :disabled="busy" :items="[{ label: 'Create new', value: 0 }, ...group.existing.map(item => ({ label: existingLabel(item, group.kind), value: item.Id }))]" class="w-full" />
                     </UFormField>
-                    <div v-if="group.needed.includes(mapping.Source) && !mapping.ExistingId" class="flex flex-wrap gap-3">
-                        <UFormField :label="`Name for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).name ?? undefined"><UInput v-model="mapping.Create.name" :disabled="busy" required /></UFormField>
-                        <UFormField :label="`Code for ${sourceLabel(mapping.Source, group.kind)}`" help="3–4 letters or digits; unique in this catalog." :error="createErrors(mapping).code ?? undefined"><UInput v-model="mapping.Create.code" :disabled="busy" required maxlength="4" /></UFormField>
-                        <UFormField :label="`Color for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).color ?? undefined"><UInput v-model="mapping.Create.color" :disabled="busy" type="color" /></UFormField>
+                    <div v-if="group.needed.includes(mapping.Source) && !mapping.ExistingId" class="grid gap-3 @min-[40rem]:grid-cols-[minmax(0,1fr)_12rem_9rem]">
+                        <UFormField :label="`Name for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).name ?? undefined">
+                            <UInput v-model="mapping.Create.name" class="w-full" :disabled="busy" required />
+                        </UFormField>
+                        <UFormField :label="`Code for ${sourceLabel(mapping.Source, group.kind)}`" help="3–4 letters or digits; unique in this catalog." :error="createErrors(mapping).code ?? undefined">
+                            <UInput v-model="mapping.Create.code" class="w-full" :disabled="busy" required maxlength="4" />
+                        </UFormField>
+                        <UFormField :label="`Color for ${sourceLabel(mapping.Source, group.kind)}`" :error="createErrors(mapping).color ?? undefined">
+                            <UInput v-model="mapping.Create.color" class="w-full" :disabled="busy" type="color" :ui="{ base: 'swatch min-h-10 cursor-pointer' }" />
+                        </UFormField>
                     </div>
                 </div>
             </div>
-            <div class="flex gap-3"><UButton type="submit" :loading="busy">Review import</UButton><UButton color="neutral" :disabled="busy" @click="reset">Choose another file</UButton></div>
+            <div class="flex flex-wrap gap-3 pt-4 border-t border-default">
+                <UButton type="submit" :loading="busy">Review import</UButton>
+                <UButton color="neutral" variant="outline" :disabled="busy" @click="reset">Choose another file</UButton>
+            </div>
         </form>
-        <div v-else-if="step === 'confirm' && preview" class="space-y-4">
-            <h2 class="text-xl">Confirm import</h2>
-            <p>{{ preview.Ready }} entries ready. {{ preview.Duplicates }} duplicate rows will be skipped. Timezone: {{ preview.Timezone }}. Day ownership: {{ preview.EntryFillType }}.</p>
-            <p>Entries keep their original interval. Reports apply your day ownership setting, including splitting time across days. New catalog items are created only for rows ready to import. Duplicate protection survives entry edits and deletions; identical source rows count once. New duplicates committed since this preview will also be skipped.</p>
-            <h3 class="text-lg">Reviewed mappings</h3>
+        <div v-else-if="step === 'confirm' && preview" class="panel p-4 @min-[36rem]:p-6 space-y-4">
+            <h2 class="display text-xl text-highlighted">Confirm import</h2>
+            <p class="font-semibold tabular-nums">{{ preview.Ready }} entries ready. {{ preview.Duplicates }} duplicate rows will be skipped. Timezone: {{ preview.Timezone }}. {{ ownership }}</p>
+            <p class="text-sm text-muted leading-relaxed">Entries keep their original interval. Reports use your day ownership setting. New catalog items are created only for rows ready to import. Duplicate protection survives entry edits and deletions; identical source rows count once. New duplicates committed since this preview will also be skipped.</p>
+            <h3 class="text-lg font-semibold text-highlighted">Reviewed mappings</h3>
             <ul class="list-disc pl-6"><li v-for="(mapping, index) in mappingSummary" :key="index">{{ mapping }}</li></ul>
-            <h3 class="text-lg">First {{ preview.Samples.length }} entries</h3>
-            <ul class="space-y-2"><li v-for="entry in preview.Samples" :key="entry.Fingerprint" class="border rounded p-2 break-words">
+            <h3 class="text-lg font-semibold text-highlighted">First {{ preview.Samples.length }} entries</h3>
+            <ul class="space-y-2"><li v-for="entry in preview.Samples" :key="entry.Fingerprint" class="bg-(--th-shell) rounded-xl p-3 text-sm">
                 Record {{ entry.Row }}: {{ local(entry.StartTime) }} → {{ local(entry.EndTime) }} · {{ sourceLabel(entry.Project, 'bucket') }} · {{ entry.Description || '(no description)' }} · Tags: {{ entry.Tags.join(', ') || 'none' }}
             </li></ul>
             <UCheckbox v-model="confirmed" label="I reviewed the timezone, mappings and preview and want to import these entries" />
-            <div class="flex gap-3"><UButton :disabled="!confirmed" :loading="busy" @click="commit">Confirm import</UButton><UButton color="neutral" :disabled="busy" @click="step = 'mapping'; confirmed = false">Back to mapping</UButton></div>
+            <div class="flex flex-wrap gap-3 pt-4 border-t border-default">
+                <UButton :disabled="!confirmed" :loading="busy" @click="commit">Confirm import</UButton>
+                <UButton color="neutral" variant="outline" :disabled="busy" @click="step = 'mapping'; confirmed = false">Back to mapping</UButton>
+            </div>
         </div>
     </div>
 </template>
@@ -75,9 +101,18 @@ import { catalogIdentityErrors } from "~~/shared/utils/catalogValidation";
 useHead({ title: "Import from Toggl" });
 type Mapping = { Source: string; ExistingId: number; Create: { name: string; code: string; color: string } };
 const file = ref<File | null>(null), csv = ref("");
-const step = ref<"upload" | "mapping" | "confirm">("upload");
+const stages = { upload: "Upload", mapping: "Map", confirm: "Confirm" };
+const step = ref<keyof typeof stages>("upload");
 const busy = ref(false), confirmed = ref(false), error = ref("");
 const preview = ref<ImportPreview | null>(null), result = ref<ImportResult | null>(null);
+const ownership = computed(() => {
+    switch (preview.value?.EntryFillType) {
+        case "start_time": return "Entries count toward the day they start.";
+        case "end_time": return "Entries count toward the day they end.";
+        case "split_time": return "Time is split across the days it spans.";
+        default: return preview.value?.EntryFillType;
+    }
+});
 const buckets = ref<Bucket[]>([]), tags = ref<Tag[]>([]);
 const bucketMappings = ref<Mapping[]>([]), tagMappings = ref<Mapping[]>([]);
 const options = reactive<ImportOptions>({ DateFormat: "yyyy-MM-dd", IncludeClient: false, Overlap: "reject" });

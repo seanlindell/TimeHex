@@ -6,6 +6,8 @@
  */
 export interface ChartCategory {
 	Label: string;
+	/** The full name behind a code, where the label is one. */
+	Name?: string;
 	Color: string;
 	Seconds: number;
 }

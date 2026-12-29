@@ -1,10 +1,18 @@
 <template>
-	<div class="min-h-screen flex flex-col items-center justify-center p-4">
-    <h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
-    <ULink class="text-xl mb-8 text-center max-w-2xl" :to="destination">
-      {{ message }}
-    </ULink>
-  </div>
+	<AuthCard title="Verify Your Email">
+		<div role="status">
+			<p v-if="!outcome" class="text-muted">Checking your link…</p>
+			<UAlert
+				v-else
+				:title="outcome.verified ? 'Email verified' : 'Couldn\'t verify email'"
+				:icon="outcome.verified ? 'i-lucide-circle-check' : 'i-lucide-triangle-alert'"
+				:description="outcome.message"
+				:color="outcome.verified ? 'success' : 'error'"
+				variant="subtle"
+			/>
+		</div>
+		<UButton v-if="outcome" size="xl" block class="mt-5" :to="loggedIn ? '/dashboard' : '/login'">{{ loggedIn ? "Go to dashboard" : "Go to sign in" }}</UButton>
+	</AuthCard>
 </template>
 
 <script setup lang="ts">
@@ -16,20 +24,18 @@ definePageMeta({
 
 useHead({ title: "Verify Email" });
 
-const message = ref("");
+const outcome = ref<{ verified: boolean; message: string } | null>(null);
 const route = useRoute();
 
 const { run } = useApi();
 const { loggedIn } = useUserSession();
-const destination = computed(() => loggedIn.value ? "/dashboard" : "/login");
-const actionPrompt = computed(() => loggedIn.value ? "Go to dashboard." : "Click here to sign in.");
 
 onMounted(async () => {
 	const rawToken = route.query.token;
 	const token = typeof rawToken === "string" ? rawToken.trim() : "";
 
 	if (!token) {
-		message.value = `Invalid verification link. ${actionPrompt.value}`;
+		outcome.value = { verified: false, message: "This link is missing its token. Make sure you copied the full link from the email." };
 		return;
 	}
 
@@ -41,23 +47,16 @@ onMounted(async () => {
 	);
 
 	if (!response) {
-		message.value = loggedIn.value
-			? "There was an error verifying your email. Go to dashboard."
-			: "There was an error verifying your email. Click here to try signing in.";
-		return;
+		outcome.value = { verified: false, message: "Something went wrong while checking the link. Open it again in a moment." };
 	}
-
-	if (response.Success) {
-		if (response.Message === "This email is already verified") {
-			message.value = `This email is already verified. ${actionPrompt.value}`;
-		}
-		else {
-			message.value = `Your email has been verified. ${actionPrompt.value}`;
-		}
+	else if (response.Success) {
+		outcome.value = {
+			verified: true,
+			message: response.Message === "This email is already verified" ? "This email is already verified." : "Your email has been verified.",
+		};
 	}
 	else {
-		message.value = "There was an error verifying your email: " + response.Message;
+		outcome.value = { verified: false, message: response.Message };
 	}
 });
-
 </script>

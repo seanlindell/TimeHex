@@ -1,9 +1,6 @@
 <template>
-	<div class="flex flex-col items-center gap-3">
-		<div class="w-full">
-			<ChartsBaseChart :option="option" :height="height" />
-		</div>
-		<ChartsChartLegend v-if="!hideLegend" :categories="categories" />
+	<div class="w-full">
+		<ChartsBaseChart :option="option" :height="height" />
 	</div>
 </template>
 
@@ -11,15 +8,11 @@
 import type { EChartsOption } from "echarts";
 import type { ChartCategory } from "~~/shared/types/view/ChartCategory";
 
-const props = withDefaults(
-	defineProps<{
-		categories: ChartCategory[];
-		/** Fixed, so the canvas never scales with the category count. */
-		height: number;
-		hideLegend?: boolean;
-	}>(),
-	{ hideLegend: false },
-);
+const props = defineProps<{
+	categories: ChartCategory[];
+	/** Fixed, so the canvas never scales with the category count. */
+	height: number;
+}>();
 
 const { mutedColor, borderColor } = useChartTheme();
 
@@ -28,7 +21,17 @@ const { mutedColor, borderColor } = useChartTheme();
 // period between the first and last entry when grouping by day/week), so the bars
 // get thinner rather than the canvas getting taller — a canvas that grows per
 // category blows past the browser's max backing-store size and renders blank.
-// Labels are hidden for the same reason; the legend and tooltip identify segments.
+// Labels are hidden for the same reason; the totals beside the chart and the tooltip identify segments.
+
+/** The seconds between two lines of the scale: a round length of time that draws at most five. ECharts would round the seconds themselves, and write 83.3 hours. */
+const scaleStep = computed(() => {
+	const longest = props.categories.reduce((max, category) => Math.max(max, category.Seconds), 0);
+	const steps = [1, 5, 15, 60, 120, 300, 600, 900, 1800, ...[1, 2, 3, 6, 12, 24].map((hours) => hours * 3600)];
+	for (let scale = 36000; steps.at(-1)! * 5 < longest; scale *= 10) steps.push(5 * scale, 10 * scale, 20 * scale);
+	// Past a minute the labels leave the seconds out, so each step is whole minutes.
+	return steps.find((step) => step * 5 >= longest && (longest <= 60 || step >= 60))!;
+});
+
 const option = computed<EChartsOption>(() => ({
 	grid: { left: 8, right: 8, top: 12, bottom: 8, containLabel: true },
 	tooltip: {
@@ -51,13 +54,11 @@ const option = computed<EChartsOption>(() => ({
 	},
 	yAxis: {
 		type: "value",
-		name: "Hours",
-		nameLocation: "middle",
-		nameGap: 34,
-		nameTextStyle: { color: mutedColor.value },
+		interval: scaleStep.value,
+		max: ({ max }) => Math.max(1, Math.ceil(max / scaleStep.value)) * scaleStep.value,
 		axisLabel: {
 			color: mutedColor.value,
-			formatter: (value: number) => (value / 3600).toFixed(1),
+			formatter: (value: number) => formatHoursMinutes(value),
 		},
 		splitLine: { lineStyle: { color: borderColor.value } },
 	},

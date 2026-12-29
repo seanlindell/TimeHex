@@ -6,10 +6,9 @@ const SMALL_DONUT = 150;
 const LARGE_DONUT = 325;
 
 /**
- * The duration donut's size in pixels, for the day summary and the entry
- * query: 325 from Tailwind's `md` up and 150 below it, but never wider than
- * the content box of `container`, the element the donut sits in, unless that
- * is narrower than 150. These are the sizes its placeholder's classes give it
+ * The duration donut's size in pixels, on the entry query: 325 from Tailwind's
+ * `md` up and 150 below it, but never wider than the content box of
+ * `container`, the element the donut sits in, unless that is narrower than 150. These are the sizes its placeholder's classes give it
  * (`aspect-square w-[150px] md:w-[325px] max-w-full min-w-[150px]`).
  *
  * `md` is 48rem, and in a media query a rem is the browser's default font

@@ -130,7 +130,7 @@ test.describe("nuxt dev", () => {
 		await expect(page.getByRole("link", { name: new RegExp(`Edit tag ${tag.Code}`) })).toBeVisible();
 
 		await expectHydrated(page, `/day/${accountToday()}`);
-		await expect(page.getByText(goal.Name)).toBeVisible();
+		await expect(page.getByRole("link", { name: new RegExp(`^Edit goal .*${goal.Name}`) })).toBeVisible();
 	});
 });
 

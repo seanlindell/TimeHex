@@ -1,67 +1,60 @@
 <template>
-	<div v-if="loadState === 'ready'">
-		<div class="m-4">
-			<UForm :validate="validate" :state="formState" class="space-y-4" @submit="onSubmit">
-				<h1 class="text-2xl">{{ formState.id ? "Edit Entry" : "Create Entry" }}</h1>
-
-				<div class="flex flex-wrap gap-10">
-					<UFormField label="Bucket" name="bucket" size="xl" class="w-full sm:w-auto">
-						<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-full sm:w-75" />
-					</UFormField>
-					<UFormField label="Include Deleted Buckets" size="xl">
-						<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
-					</UFormField>
-				</div>
+	<div v-if="loadState === 'ready'" class="@container max-w-4xl">
+		<PageHeader :title="formState.id ? 'Edit Entry' : 'Create Entry'" />
+		<UForm :validate="validate" :state="formState" class="panel space-y-3 p-4 @min-[36rem]:space-y-5 @min-[36rem]:p-6" @submit="onSubmit">
+			<div class="grid items-end gap-3 @min-[34rem]:grid-cols-[minmax(0,1fr)_auto] @min-[34rem]:gap-6">
+				<UFormField label="Bucket" name="bucket" size="xl" class="min-w-0">
+					<USelect v-model="formState.timeBucketId" :items="buckets" value-key="Id" label-key="Name" class="w-full" />
+					<NoBucketsNote v-if="buckets.length === 0" />
+				</UFormField>
+				<UCheckbox v-model="includeDeletedBuckets" size="lg" label="Include Deleted Buckets" class="@min-[34rem]:pb-2.5" />
+			</div>
+			<div class="grid grid-cols-1 gap-3 @min-[40rem]:grid-cols-2 @min-[40rem]:gap-4">
 				<UFormField label="Start Time" name="startTime" size="xl">
 					<InputTimestamp v-model="formState.startTime" v-model:invalid="startInvalid" />
 				</UFormField>
 				<UFormField label="End Time" name="endTime" size="xl">
 					<InputTimestamp v-model="formState.endTime" v-model:invalid="endInvalid" />
 				</UFormField>
-				<p class="text-lg" aria-live="polite">
-					<span class="text-muted">Duration:</span> {{ (invalidTimes ? null : entryLength) ?? "—" }}
-				</p>
-				<UFormField label="Description" name="description" size="xl">
-					<UInput v-model="formState.description" />
-				</UFormField>
-				<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl" class="w-full sm:w-auto">
-					<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" class="w-full sm:w-75" />
-
-					<div class="flex gap-3 mt-4 flex-wrap">
-						<span v-for="tag in formState.tags" :key="tag">
-							<div :style="{ color: getTagValue(tag)?.Color ?? '#FFFFFF' }" class="text-3xl font-bold border-3 p-2 rounded-2xl text-center hover:bg-elevated cursor-pointer">
-								{{ getTagValue(tag)?.Name ?? "" }}
-								<Icon :style="{color: getTagValue(tag)?.Color ?? '#FFFFFF'}" class="cursor-pointer" name="i-lucide-tag" :size="22" />
-							</div>
-						</span>
-					</div>
-				</UFormField>
-
-				<div class="flex justify-between">
-					<div class="flex gap-3">
-						<UButton :loading="submitting" :disabled="writing || invalidTimes" size="xl" class="cursor-pointer" type="submit">Save</UButton>
-						<UButton :disabled="writing" size="xl" color="neutral" variant="subtle" class="cursor-pointer" @click="leave">Cancel</UButton>
-					</div>
-					<ConfirmationPopup :title="'Delete Entry'" :body="'Are you sure you want to delete this entry?'" @confirm="async () => await deleteEntry()">
-						<UButton v-if="isExistingEntry" :disabled="writing" size="xl" class="cursor-pointer" color="error">Delete</UButton>
-					</ConfirmationPopup>
+			</div>
+			<p class="flex items-center gap-2 rounded-xl bg-(--th-shell) px-4 py-3 font-semibold tabular-nums" aria-live="polite">
+				<Icon name="i-lucide-clock" aria-hidden="true" class="text-lg text-primary" />
+				<span>Duration: <strong class="text-highlighted">{{ (invalidTimes ? null : entryLength) ?? "—" }}</strong></span>
+			</p>
+			<UFormField label="Description" name="description" size="xl">
+				<UInput v-model="formState.description" class="w-full" />
+			</UFormField>
+			<UFormField v-if="availableTags.length > 0" label="Tags" name="tags" size="xl">
+				<USelect v-model="formState.tags" :multiple="true" :items="availableTags" value-key="Id" label-key="Name" class="w-full" />
+				<div v-if="formState.tags.length" class="flex gap-2 mt-3 flex-wrap">
+					<TagChip v-for="tag in formState.tags" :key="tag" :color="getTagValue(tag)?.Color ?? 'gray'" class="text-sm px-2.5 py-1.5 wrap-anywhere">{{ getTagValue(tag)?.Name ?? "" }}</TagChip>
 				</div>
-			</UForm>
-		</div>
+			</UFormField>
+
+			<div class="flex flex-wrap items-center justify-between gap-3 pt-3 @min-[36rem]:pt-5 border-t border-default">
+				<div class="flex gap-2">
+					<UButton :loading="submitting" :disabled="writing || invalidTimes" size="lg" class="cursor-pointer" type="submit">Save</UButton>
+					<UButton :disabled="writing" size="lg" color="neutral" variant="outline" class="cursor-pointer" @click="leave">Cancel</UButton>
+				</div>
+				<ConfirmationPopup :title="'Delete Entry'" :body="'Are you sure you want to delete this entry?'" @confirm="async () => await deleteEntry()">
+					<UButton v-if="isExistingEntry" :disabled="writing" size="lg" class="cursor-pointer" color="error" variant="outline" icon="i-lucide-trash-2">Delete</UButton>
+				</ConfirmationPopup>
+			</div>
+		</UForm>
 	</div>
-	<div v-else-if="loadState === 'missing'" class="m-4 space-y-4">
-		<h1 class="text-2xl">Entry not found</h1>
+	<div v-else-if="loadState === 'missing'" class="space-y-4">
+		<h1 class="display text-3xl md:text-4xl text-highlighted">Entry not found</h1>
 		<UButton to="/entryquery" variant="subtle" color="neutral">Back to entry query</UButton>
 	</div>
-	<div v-else-if="loadState === 'skipped'" class="m-4 space-y-4">
-		<h1 class="text-2xl">Create Entry</h1>
+	<div v-else-if="loadState === 'skipped'" class="space-y-4">
+		<h1 class="display text-3xl md:text-4xl text-highlighted">Create Entry</h1>
 		<div role="alert" class="text-error">
 			That date was skipped when your time zone changed, so no entry can be logged on it.
 		</div>
 		<UButton size="xl" color="neutral" variant="subtle" class="cursor-pointer" @click="leave">Back</UButton>
 	</div>
-	<div v-else-if="loadState === 'error'" class="m-4 space-y-4">
-		<h1 class="text-2xl">{{ isExistingEntry ? 'Edit Entry' : 'Create Entry' }}</h1>
+	<div v-else-if="loadState === 'error'" class="space-y-4">
+		<h1 class="display text-3xl md:text-4xl text-highlighted">{{ isExistingEntry ? 'Edit Entry' : 'Create Entry' }}</h1>
 		<div role="alert" class="text-error">
 			<template v-if="isExistingEntry">Couldn't load entry.</template>
 			<template v-else>Couldn't work out the day for this entry: the day's entries, the timer or your account's time zone didn't load.</template>

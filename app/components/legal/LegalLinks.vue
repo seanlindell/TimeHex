@@ -4,7 +4,7 @@
 			<li v-for="page in legalPages" :key="page.to">
 				<NuxtLink
 					:to="page.to"
-					class="text-gray-700 dark:text-gray-300 underline-offset-4 hover:underline aria-[current=page]:font-semibold rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+					class="text-muted hover:text-highlighted underline-offset-4 hover:underline aria-[current=page]:font-semibold aria-[current=page]:text-primary rounded-sm transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				>
 					{{ page.label }}
 				</NuxtLink>

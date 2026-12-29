@@ -6,4 +6,9 @@ export interface DayBoundsView {
 	NextDayStart: number;
 	/** 09:00 on the day in its opening timezone, clamped to `[DayStart, NextDayStart]`. */
 	Morning: number;
+	/**
+	 * The zones the account has been in, oldest first, each from `Since` until
+	 * the next one. The first also covers all time before it.
+	 */
+	Zones: { Since: number; Name: string }[];
 }

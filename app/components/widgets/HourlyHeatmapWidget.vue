@@ -1,6 +1,6 @@
 <template>
 	<div>
-		<p class="text-center text-sm text-muted">{{ rangeLabel }}</p>
+		<p class="text-sm font-semibold mb-1">{{ rangeLabel }}</p>
 		<HourlyHeatmap :start-date="startDate" :end-date="endDate" :open="true" />
 	</div>
 </template>

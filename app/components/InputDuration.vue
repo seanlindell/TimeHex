@@ -1,13 +1,15 @@
 <template>
     <div>
         <!-- @vue-ignore -->
-        <UInputTime v-model="timeValue" granularity="second" :hour-cycle="24" size="xl"/>
+        <UInputTime :id="id" v-model="timeValue" granularity="second" :hour-cycle="24" size="xl"/>
     </div>
 </template>
 
 <script setup lang="ts">
 import { Time } from '@internationalized/date'
 
+// A form field gives every input inside it the same id, and one field can hold several durations.
+const id = useId();
 const duration = defineModel<number>({ required: true });
 
 const timeValue = ref(new Time(

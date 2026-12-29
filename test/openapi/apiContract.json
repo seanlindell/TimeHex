@@ -1,5 +1,5 @@
 {
-	"version": 4,
+	"version": 5,
 	"contract": {
 		"components": {
 			"parameters": {
@@ -5010,12 +5010,31 @@
 											},
 											"NextDayStart": {
 												"type": "integer"
+											},
+											"Zones": {
+												"items": {
+													"properties": {
+														"Name": {
+															"type": "string"
+														},
+														"Since": {
+															"type": "integer"
+														}
+													},
+													"required": [
+														"Name",
+														"Since"
+													],
+													"type": "object"
+												},
+												"type": "array"
 											}
 										},
 										"required": [
 											"DayStart",
 											"Morning",
-											"NextDayStart"
+											"NextDayStart",
+											"Zones"
 										],
 										"type": "object"
 									}

@@ -1,149 +1,168 @@
 <template>
-	<div v-if="!loading" class="m-4">
-		<h1 class="text-2xl mb-4">Entry Query</h1>
-
-		<UButton size="xl" class="cursor-pointer mb-6" icon="i-lucide-circle-plus" @click="() => { navigateTo('/entry') }">Create Manual Entry</UButton>
+	<div v-if="!loading">
+		<PageHeader title="Entry Query" description="Find entries by time, length, bucket, tag or words, and add them up.">
+			<UButton size="lg" color="neutral" variant="outline" class="cursor-pointer" icon="i-lucide-plus" @click="() => { navigateTo('/entry') }">Create Manual Entry</UButton>
+		</PageHeader>
 
 		<UForm
 			:validate="validate"
 			:state="formState"
-			class="space-y-4"
+			class="panel overflow-hidden"
 			@keydown.backspace.capture="invalidatePendingReset"
 			@submit="onSubmit"
 		>
-			<div :key="rangeRevision" class="flex flex-wrap gap-10">
-				<UFormField label="Start Time" name="startTime" size="xl">
-					<InputTimestamp v-model:invalid="startInvalid" :model-value="formState.startTime" @update:model-value="editRangeBound('startTime', $event)" />
-				</UFormField>
-				<UFormField label="End Time" name="endTime" size="xl">
-					<InputTimestamp v-model:invalid="endInvalid" :model-value="formState.endTime" @update:model-value="editRangeBound('endTime', $event)" />
-				</UFormField>
-			</div>
-			<div class="flex flex-wrap gap-10">
-				<UFormField label="Min Duration" name="minDuration" size="xl">
-					<InputDuration v-model="formState.minDuration" />
-				</UFormField>
-				<UFormField label="Max Duration" name="maxDuration" size="xl">
-					<div class="flex gap-1 items-center">
-						<template v-if="formState.maxDuration !== null">
-							<InputDuration v-model="formState.maxDuration" />
-							<UButton
-								class="p-3 cursor-pointer"
-								color="error"
-								icon="i-lucide-x"
-								size="xl"
-								aria-label="Remove max duration"
-								@click="formState.maxDuration = null"
-							/>
-						</template>
-						<UButton
-							v-else
-							variant="outline"
-							color="neutral"
-							size="xl"
-							class="cursor-pointer"
-							icon="i-lucide-plus"
-							@click="enableMaxDuration"
-						>No maximum</UButton>
+			<div class="p-4 sm:p-6 space-y-5">
+				<div :key="rangeRevision" class="flex flex-wrap items-start gap-x-8 gap-y-5">
+					<UFormField label="Start Time" name="startTime" size="lg" class="min-w-0">
+						<InputTimestamp v-model:invalid="startInvalid" :model-value="formState.startTime" @update:model-value="editRangeBound('startTime', $event)" />
+					</UFormField>
+					<UFormField label="End Time" name="endTime" size="lg" class="min-w-0">
+						<InputTimestamp v-model:invalid="endInvalid" :model-value="formState.endTime" @update:model-value="editRangeBound('endTime', $event)" />
+					</UFormField>
+				</div>
+
+				<div class="pt-5 border-t border-default space-y-5">
+					<div class="flex flex-wrap items-start gap-x-8 gap-y-5">
+						<UFormField label="Min Duration" name="minDuration" hint="hh:mm:ss" size="lg">
+							<InputDuration v-model="formState.minDuration" />
+						</UFormField>
+						<UFormField label="Max Duration" name="maxDuration" :hint="formState.maxDuration !== null ? 'hh:mm:ss' : undefined" size="lg">
+							<div class="flex flex-wrap gap-1.5 items-center">
+								<template v-if="formState.maxDuration !== null">
+									<InputDuration v-model="formState.maxDuration" />
+									<UButton
+										class="cursor-pointer"
+										color="neutral"
+										variant="ghost"
+										icon="i-lucide-x"
+										size="xl"
+										aria-label="Remove max duration"
+										@click="formState.maxDuration = null"
+									/>
+								</template>
+								<UButton
+									v-else
+									variant="outline"
+									color="neutral"
+									size="xl"
+									class="cursor-pointer"
+									icon="i-lucide-plus"
+									@click="enableMaxDuration"
+								>No maximum</UButton>
+							</div>
+						</UFormField>
+						<UFormField label="Description" name="description" size="lg" class="w-full sm:flex-1 sm:min-w-60">
+							<UInput v-model="formState.description" size="xl" class="w-full" />
+						</UFormField>
 					</div>
-				</UFormField>
-				<UFormField label="Description" name="description" size="xl" class="w-full sm:w-auto">
-					<UInput v-model="formState.description" class="w-full sm:w-75"/>
-				</UFormField>
+				</div>
+
+				<div class="pt-5 border-t border-default space-y-5">
+					<div class="flex flex-wrap items-start gap-x-8 gap-y-4">
+						<UFormField label="Buckets" name="buckets" size="lg" class="w-full md:flex-1 md:max-w-lg min-w-0">
+							<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" size="xl" placeholder="Any bucket" class="w-full" />
+						</UFormField>
+						<UCheckbox v-model="includeDeletedBuckets" size="lg" label="Include Deleted Buckets" class="md:mt-9" />
+					</div>
+					<div v-if="activeTags.length > 0" class="flex flex-wrap items-start gap-x-8 gap-y-5">
+						<UFormField label="Tags" name="tags" size="lg" class="w-full sm:w-72 min-w-0">
+							<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Any tag" class="w-full" />
+						</UFormField>
+						<UFormField label="Matching Rules" name="matchRule" size="lg" class="w-full sm:w-72 min-w-0">
+							<USelect v-model="formState.matchRule" :items="matchRuleOptions" size="xl" class="w-full" />
+						</UFormField>
+					</div>
+				</div>
 			</div>
-			<div class="flex flex-wrap gap-10">
-				<UFormField label="Buckets" name="buckets" size="xl" class="w-full md:w-auto">
-					<USelect v-model="formState.timeBucketIds" :items="buckets" :multiple="true" value-key="Id" label-key="Name" class="w-full md:w-125" />
-				</UFormField>
-				<UFormField label="Include Deleted Buckets" size="xl">
-					<UCheckbox v-model="includeDeletedBuckets" size="xl"/>
-				</UFormField>
-			</div>
-			<div v-if="activeTags.length > 0" class="flex flex-wrap gap-10">
-				<UFormField label="Tags" name="tags" size="xl" class="w-full sm:w-auto">
-					<USelect v-model="formState.tagIds" :multiple="true" :items="activeTags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-full sm:w-80" />
-				</UFormField>
-				<UFormField label="Matching Rules" name="matchRule" size="xl" class="w-full sm:w-auto">
-					<USelect v-model="formState.matchRule" :items="matchRuleOptions" class="w-full sm:w-75" />
-				</UFormField>
-			</div>
-			<div class="flex flex-wrap gap-3">
-				<UButton :loading="submitting" size="xl" class="cursor-pointer" :disabled="invalidTimes" type="submit" icon="i-lucide-search">Query</UButton>
-				<UButton :loading="resetting" size="xl" variant="outline" color="neutral" class="cursor-pointer" type="button" icon="i-lucide-rotate-ccw" @click="resetFilters">Reset</UButton>
+
+			<div class="flex flex-wrap items-center gap-3 px-4 sm:px-6 py-4 bg-(--th-shell) border-t border-default">
+				<UButton :loading="submitting" size="lg" class="cursor-pointer px-5" :disabled="invalidTimes" type="submit" icon="i-lucide-search">Query</UButton>
+				<UButton :loading="resetting" size="lg" variant="outline" color="neutral" class="cursor-pointer" type="button" icon="i-lucide-rotate-ccw" @click="resetFilters">Reset</UButton>
 			</div>
 		</UForm>
 
-		<div v-if="queryResults != null">
-			<div :style="{'borderColor': customColor as string}" class="p-2 rounded-xl border-6 m-1 sm:m-3 space-y-3">
-				<div class="text-4xl md:text-6xl font-bold text-center" :style="{'color': customColor as string}">Query Results</div>
-				<div class="text-2xl md:text-4xl text-center">Total Entries: <span class="font-bold">{{ queryResults.EntryCount }}</span></div>
-				<div class="text-2xl md:text-4xl text-center">Total Duration: <span class="font-bold">{{ queryResults.FormattedDuration }}</span></div>
-				<div v-if="queryResults.Query.length > 0" class="flex flex-wrap justify-center gap-x-10 gap-y-4">
-					<UFormField label="Chart Type" size="xl">
-						<USelect v-model="chartType" :items="chartTypeOptions" class="w-50" />
+		<section v-if="queryResults != null" aria-labelledby="query-results" class="panel mt-6 overflow-hidden">
+			<div class="p-4 sm:p-6 space-y-6">
+				<div class="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+					<h2 id="query-results" class="display text-2xl text-highlighted">Query Results</h2>
+					<div class="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-(--th-shell) border border-default px-4 py-2.5 text-sm text-muted tabular-nums">
+						<div>Total Entries: <strong class="display text-xl text-highlighted ml-1">{{ queryResults.EntryCount }}</strong></div>
+						<div>Total Duration: <strong class="display text-xl text-highlighted ml-1">{{ queryResults.FormattedDuration }}</strong></div>
+					</div>
+				</div>
+
+				<p v-if="!queryResults.EntryCount" class="text-sm text-muted">
+					No entries match these filters. Try a wider date range or reset the filters.
+				</p>
+
+				<div v-if="queryResults.Query.length > 0" class="flex flex-wrap gap-x-6 gap-y-4">
+					<UFormField label="Chart Type" size="lg">
+						<USelect v-model="chartType" :items="chartTypeOptions" class="w-48" />
 					</UFormField>
-					<UFormField label="Group Data By" size="xl">
-						<USelect v-model="chartGroupBy" :items="chartGroupByOptions" class="w-50" />
+					<UFormField label="Group Data By" size="lg">
+						<USelect v-model="chartGroupBy" :items="chartGroupByOptions" class="w-48" />
 					</UFormField>
 				</div>
-				<QueryResultChart
-					v-if="queryResults.Query.length > 0"
-					:type="chartType"
-					:categories="chartCategories"
-					:label="chartGroupLabels[chartGroupBy]"
-					:hide-legend="hideChartLegend"
-				/>
-				<CollapsibleTitle v-model:open="entriesPanelOpen">All Entries in Query</CollapsibleTitle>
-				<UCollapsible :open="entriesPanelOpen">
-					<template #content>
-						<div class="flex flex-wrap items-center gap-x-10 gap-y-4 mx-2 sm:mx-4 mb-2">
-							<UFormField label="Sort By" size="xl" class="w-full sm:w-auto min-w-0">
-								<USelect v-model="sortBy" :items="sortOptions" class="w-full sm:w-75" />
-							</UFormField>
-							<UFormField label="Show" size="xl">
-								<div class="flex flex-wrap gap-x-6 gap-y-2">
-									<UCheckbox v-model="displayOptions.description" label="Description" size="xl" />
-									<UCheckbox v-model="displayOptions.bucketName" label="Bucket Name" size="xl" />
-									<UCheckbox v-model="displayOptions.startTime" label="Start Time" size="xl" />
-									<UCheckbox v-model="displayOptions.startDate" label="Start Date" size="xl" />
-									<UCheckbox v-model="displayOptions.endTime" label="End Time" size="xl" />
-									<UCheckbox v-model="displayOptions.endDate" label="End Date" size="xl" />
-									<UCheckbox v-model="displayOptions.tags" label="Tags" size="xl" />
-								</div>
-							</UFormField>
-						</div>
-						<nav v-if="pageCount > 1" aria-label="Entry pages" class="flex flex-wrap items-center justify-center gap-3 my-4">
-							<UButton variant="outline" :disabled="entryPage === 1" @click="entryPage--">Previous</UButton>
-							<span aria-live="polite">Page {{ entryPage }} of {{ pageCount }}</span>
-							<UButton variant="outline" :disabled="entryPage === pageCount" @click="entryPage++">Next</UButton>
-						</nav>
-						<div class="flex flex-wrap gap-4 justify-center">
-							<NuxtLink
-								v-for="entry in pageEntries"
-								:key="entry.Id"
-								:to="`/entry/${entry.Id}`"
-								:style="{borderColor: entry.TimeBucketColor ?? undefined}"
-								class="md:p-2 p-1 rounded-xl md:border-4 border-2 text-center hover:bg-elevated cursor-pointer w-full sm:w-auto max-w-full sm:max-w-120 min-w-0 flex flex-col justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-							>
-								<div class="md:text-5xl text-lg font-bold wrap-anywhere" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketCode }}: {{ formatDuration(entry.EndTime - entry.StartTime) }}</div>
-								<div v-if="displayOptions.bucketName && entry.TimeBucketName" class="md:text-2xl text-sm font-bold wrap-anywhere" :style="'color: ' + entry.TimeBucketColor">{{ entry.TimeBucketName }}</div>
-								<div v-if="displayOptions.description && entry.Description" class="md:text-2xl text-sm font-bold wrap-anywhere">{{ entry.Description }}</div>
-								<div v-if="entryTimesLine(entry)" class="md:text-2xl text-sm font-bold">{{ entryTimesLine(entry) }}</div>
-								<div v-if="displayOptions.tags && entry.Tags.length" class="flex flex-wrap justify-center gap-1 mt-1">
-									<span
-										v-for="tag in entry.Tags"
-										:key="tag.Id"
-										class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
-										:style="{ color: tag.Color, backgroundColor: tag.Color + '22' }"
-									><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" />{{ tag.Code }}</span>
-								</div>
-							</NuxtLink>
-						</div>
-					</template>
-				</UCollapsible>
+
+				<!-- Side by side where the panel has the room; the bar chart, whose bars need the width, takes the larger part. -->
+				<div v-if="queryResults.Query.length > 0" class="@container">
+					<div class="grid gap-x-10 gap-y-4 items-start" :class="chartType === 'donut' ? '@min-[44rem]:grid-cols-[22rem_minmax(0,1fr)]' : '@min-[44rem]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]'">
+						<QueryResultChart class="min-w-0" :type="chartType" :categories="chartCategories" :label="chartGroupLabels[chartGroupBy]" />
+						<QueryTotals :key="`${answeredQueries}-${chartGroupBy}`" :categories="chartTotals" :unit="chartGroupBy" :total="queryDuration" />
+					</div>
+				</div>
+
+				<div class="pt-4 border-t border-default">
+					<CollapsibleTitle v-model:open="entriesPanelOpen" heading="h3">All Entries in Query</CollapsibleTitle>
+					<UCollapsible :open="entriesPanelOpen">
+						<template #content>
+							<div class="flex flex-wrap items-center gap-x-8 gap-y-4 mt-4 mb-4">
+								<UFormField label="Sort By" size="lg" class="w-full sm:w-auto min-w-0">
+									<USelect v-model="sortBy" :items="sortOptions" class="w-full sm:w-68" />
+								</UFormField>
+								<UFormField label="Show" size="lg">
+									<div class="flex flex-wrap gap-x-5 gap-y-2">
+										<UCheckbox v-model="displayOptions.description" label="Description" size="lg" />
+										<UCheckbox v-model="displayOptions.bucketName" label="Bucket Name" size="lg" />
+										<UCheckbox v-model="displayOptions.startTime" label="Start Time" size="lg" />
+										<UCheckbox v-model="displayOptions.startDate" label="Start Date" size="lg" />
+										<UCheckbox v-model="displayOptions.endTime" label="End Time" size="lg" />
+										<UCheckbox v-model="displayOptions.endDate" label="End Date" size="lg" />
+										<UCheckbox v-model="displayOptions.tags" label="Tags" size="lg" />
+									</div>
+								</UFormField>
+							</div>
+							<nav v-if="pageCount > 1" aria-label="Entry pages" class="flex flex-wrap items-center justify-center gap-3 my-4">
+								<UButton variant="outline" :disabled="entryPage === 1" @click="entryPage--">Previous</UButton>
+								<span class="text-sm text-muted tabular-nums" aria-live="polite">Page {{ entryPage }} of {{ pageCount }}</span>
+								<UButton variant="outline" :disabled="entryPage === pageCount" @click="entryPage++">Next</UButton>
+							</nav>
+							<div class="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(17rem,1fr))]">
+								<NuxtLink
+									v-for="entry in pageEntries"
+									:key="entry.Id"
+									:to="`/entry/${entry.Id}`"
+									class="flex flex-col gap-2 min-w-0 p-3.5 rounded-2xl border border-default bg-default hover:bg-elevated transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+								>
+									<div class="flex items-center justify-between gap-3">
+										<BucketCode :code="entry.TimeBucketCode ?? ''" :color="entry.TimeBucketColor ?? 'currentColor'" size="sm" />{{ " " }}
+										<span class="display text-lg text-highlighted tabular-nums">{{ formatDuration(entry.EndTime - entry.StartTime) }}</span>
+									</div>{{ " " }}
+									<div v-if="displayOptions.bucketName && entry.TimeBucketName" class="text-sm text-muted wrap-anywhere">{{ entry.TimeBucketName }}</div>{{ " " }}
+									<div v-if="displayOptions.description && entry.Description" class="font-semibold text-highlighted leading-snug wrap-anywhere">{{ entry.Description }}</div>{{ " " }}
+									<div v-if="entryTimesLine(entry)" class="text-sm text-muted tabular-nums">{{ entryTimesLine(entry) }}</div>
+									<div v-if="displayOptions.tags && entry.Tags.length" class="flex flex-wrap gap-1">
+										<TagChip v-for="tag in entry.Tags" :key="tag.Id" :color="tag.Color">{{ tag.Code }}</TagChip>
+									</div>
+								</NuxtLink>
+							</div>
+						</template>
+					</UCollapsible>
+				</div>
 			</div>
-		</div>
+		</section>
 	</div>
+	<h1 v-else class="sr-only">Loading Entry Query</h1>
 </template>
 
 <script setup lang="ts">
@@ -212,9 +231,9 @@ const { hourCycle } = useClockFormat();
 // The chart brings the chart engine, the largest file in the app, and this page
 // shows none until a query has results. So the form does not wait for it: it
 // loads right after the page is ready. If the results come first all the same, a
-// box the size of the donut holds its place (the legend below it comes with the
-// chart). `suspensible: false` is what lets that box and the message show: Nuxt
-// wraps every page in a <Suspense>, and Vue leaves both out inside one.
+// box the size of the donut holds its place. `suspensible: false` is what lets
+// that box and the message show: Nuxt wraps every page in a <Suspense>, and Vue
+// leaves both out inside one.
 const loadChart = () => import("~/components/QueryResultChart.vue");
 const QueryResultChart = defineAsyncComponent({
 	loader: loadChart,
@@ -423,11 +442,14 @@ let shownQuery: Record<string, unknown> | null = null;
 let requestedQuery: Record<string, unknown> | null = null;
 // Only the newest request's answer is shown.
 let queryGeneration = 0;
+// How many of the form's queries were answered. Each starts with the short list
+// of totals again, while a refresh of the one on screen leaves it as it is.
+const answeredQueries = ref(0);
 
 /** Whether the query's answer was shown, it failed, or a newer one overtook it. */
 type QueryOutcome = "shown" | "failed" | "superseded";
 
-async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> {
+async function runQuery(params: Record<string, unknown>, fromForm = false): Promise<QueryOutcome> {
 	const mine = ++queryGeneration;
 	requestedQuery = params;
 	// Loading until the newest request settles, not the first one to finish.
@@ -444,6 +466,7 @@ async function runQuery(params: Record<string, unknown>): Promise<QueryOutcome> 
 	// query leaves the last results on screen, and a refresh reruns those.
 	if (!response) return "failed";
 	entryPage.value = 1;
+	if (fromForm) answeredQueries.value++;
 	queryResults.value = response;
 	shownQuery = params;
 	return "shown";
@@ -463,7 +486,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		maxDuration: event.data.maxDuration ?? undefined,
 		tagIds: event.data.tagIds,
 		matchRule: event.data.matchRule
-	});
+	}, true);
 }
 
 const refreshed = useDataRefreshSignal();
@@ -490,7 +513,7 @@ function rgbToHex(r: number, g: number, b: number) {
   return "#" + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1);
 }
 
-/** Color of the most common bucket in the results (most entries; total duration breaks ties). */
+/** Color of the most common bucket in the results (most entries; total duration breaks ties). The time groupings shade it. */
 const customColor = computed(() => {
 	if (queryResults.value == null || queryResults.value.Query.length === 0) {
 		return null;
@@ -584,7 +607,7 @@ function shadeColor(hex: string, blend: number) {
 
 /** Total seconds per bucket (or per tag), sorted largest first. An entry with several tags counts toward each of them.
  * Time-period groupings are sorted chronologically instead, each segment a different brightness of the average bucket color. */
-const chartAggregates = computed(() => {
+const chartAggregates = computed<{ label: string; value: { value: number; color: string; name?: string } }[]>(() => {
 	if (queryResults.value == null) return [];
 
 	if (timePeriods.includes(chartGroupBy.value as TimePeriod)) {
@@ -629,10 +652,12 @@ const chartAggregates = computed(() => {
 		}));
 	}
 
-	const aggregatedMap = new Map<string, { value: number; color: string }>();
-	const addSeconds = (label: string, color: string, seconds: number) => {
-		const currentValue = aggregatedMap.get(label) || { value: 0, color };
+	const aggregatedMap = new Map<string, { value: number; color: string; name?: string }>();
+	const addSeconds = (label: string, color: string, seconds: number, name?: string | null) => {
+		const currentValue = aggregatedMap.get(label) || { value: 0, color, name: name ?? undefined };
 		currentValue.value += seconds;
+		// A code can be shared, by a deleted bucket and its successor say: then neither name stands for both.
+		if (currentValue.name !== (name ?? undefined)) currentValue.name = undefined;
 		aggregatedMap.set(label, currentValue);
 	};
 
@@ -645,12 +670,12 @@ const chartAggregates = computed(() => {
 			}
 			else {
 				for (const tag of entry.Tags) {
-					addSeconds(tag.Code, tag.Color, seconds);
+					addSeconds(tag.Code, tag.Color, seconds, tag.Name);
 				}
 			}
 		}
 		else {
-			addSeconds(entry.TimeBucketCode ?? "", entry.TimeBucketColor ?? "#FFFFFF", seconds);
+			addSeconds(entry.TimeBucketCode ?? "", entry.TimeBucketColor ?? "#FFFFFF", seconds, entry.TimeBucketName);
 		}
 	}
 
@@ -667,13 +692,15 @@ const chartAggregates = computed(() => {
 const chartCategories = computed<ChartCategory[]>(() =>
 	chartAggregates.value.map((entry) => ({
 		Label: entry.label,
+		Name: entry.value.name,
 		Color: entry.value.color,
 		Seconds: entry.value.value,
 	}))
 );
 
-// The legend wraps onto multiple lines when needed; past this many chips even wrapping gets unwieldy, so hide it (tooltips still identify segments).
-const hideChartLegend = computed(() => chartAggregates.value.length > 30);
+/** The rows beside the chart: the same categories, without the bar chart's empty periods. */
+const chartTotals = computed(() => chartCategories.value.filter((category) => category.Seconds > 0));
+const queryDuration = computed(() => (queryResults.value?.Query ?? []).reduce((sum, entry) => sum + entry.EndTime - entry.StartTime, 0));
 
 watch(formState, () => {
 	if (loading.value || applyingReset) return;

@@ -66,12 +66,22 @@ export type ApiVersionEntry = {
 /** Newest first. */
 export const API_CHANGELOG: readonly ApiVersionEntry[] = [
 	{
-		version: 4,
-		date: "2026-12-28",
+		version: 5,
+		date: "2026-12-29",
 		changes: [
 			{
 				kind: "added",
 				text: "`GET /api/user/settings` returns `ClockFormat`, how the account shows times of day: `automatic`, `12_hour` or `24_hour`. Treat `automatic`, and a server that sends no `ClockFormat`, as the device's own setting. The data export carries it with the other settings.",
+			},
+		],
+	},
+	{
+		version: 4,
+		date: "2026-12-29",
+		changes: [
+			{
+				kind: "added",
+				text: "`GET /api/user/day-bounds` also answers `Zones`: the time zones the account has been in and when each began, so a client can show an older day on the clock it was lived by.",
 			},
 		],
 	},

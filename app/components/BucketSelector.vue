@@ -5,6 +5,7 @@
       v-model="searchInput" 
       autofocus 
       aria-label="Search buckets"
+      size="xl"
       placeholder="Search Buckets" 
       icon="i-lucide-search"
       @keydown="handleSearchKeydown"
@@ -15,8 +16,8 @@
         :key="bucket.Id"
         :ref="el => setBucketRef(el, index)"
         type="button"
-        class="text-left focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none"
-        :class="{ 'bg-elevated rounded-xl  m-1': focusedIndex === index }"
+        class="text-left rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        :class="{ 'bg-elevated': focusedIndex === index }"
         @click="selectBucket(bucket.Id)"
         @mouseover="focusedIndex = index"
         @keydown="handleBucketKeydown($event, bucket.Id)"
@@ -26,6 +27,12 @@
           :bucket-block="bucket" 
         />
       </button>
+      <div v-if="buckets?.length === 0" class="py-4 text-center">
+        <p class="font-bold text-highlighted">No buckets yet</p>
+        <p class="mt-1 text-sm text-muted">A bucket is a kind of time, like work or sleep.</p>
+        <UButton to="/bucket" icon="i-lucide-plus" class="mt-4" @click="emit('leave')">Create bucket</UButton>
+      </div>
+      <p v-else-if="buckets?.length && bucketSearchList.length === 0" class="py-4 text-center text-muted">No bucket matches “{{ searchInput }}”.</p>
     </div>
   </div>
 </template>
@@ -38,7 +45,7 @@ const props = defineProps<{
   buckets: Bucket[] | undefined,
 }>();
 
-const emit = defineEmits(['bucketSelected']);
+const emit = defineEmits(['bucketSelected', 'leave']);
 
 const bucketSearchList = computed(() => {
 	if (props.buckets == null) return [];

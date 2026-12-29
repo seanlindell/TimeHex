@@ -281,10 +281,8 @@ test("time logged from Quick entry shows on the Month Report without a reload", 
 	const bucket = await api.createBucket({ name: `Logged ${uniqueSuffix()}` });
 	await nav.open("/monthreport");
 	await expect(page.getByText("Bucket Summaries")).toBeVisible();
-	const card = page
-		.locator("div.rounded-xl")
-		.filter({ hasText: bucket.Name });
-	await expect(card).toHaveCount(0);
+	const row = page.getByRole("row", { name: bucket.Name });
+	await expect(row).toHaveCount(0);
 
 	await page.keyboard.press("ControlOrMeta+k");
 	const dialog = page.getByRole("dialog", { name: "Quick entry" });
@@ -293,7 +291,7 @@ test("time logged from Quick entry shows on the Month Report without a reload", 
 	await command.fill(`${bucket.Code} 1h`);
 	await command.press("Enter");
 	await expect(dialog).toBeHidden();
-	await expect(card).toContainText("1 Hours Total");
+	await expect(row.getByRole("cell").first()).toHaveText("1");
 });
 
 test("the dialog stays above the pinned header on a short screen @mobile", async ({
@@ -319,6 +317,8 @@ test("the dialog stays above the pinned header on a short screen @mobile", async
 		dialog.getByRole("heading", { name: "Quick entry" }),
 		dialog.getByRole("button", { name: "Close" }),
 	]) {
+		// On a screen this short the dialog scrolls as one piece, and opens at its input.
+		await control.scrollIntoViewIfNeeded();
 		const onTop = await control.evaluate((element) => {
 			const { x, y, width, height } = element.getBoundingClientRect();
 			const hit = document.elementFromPoint(x + width / 2, y + height / 2);
@@ -384,7 +384,6 @@ test("an older heatmap answer arriving after a write does not replace the new on
 	});
 
 	await nav.open("/monthreport");
-	await page.getByRole("button", { name: "Hourly Activity Heatmap" }).click();
 	await staleRead;
 
 	await page.keyboard.press("ControlOrMeta+k");
@@ -756,8 +755,6 @@ test("removing a widget saves even when it brings back the layout last loaded", 
 		// Back to the layout the page loaded with: still an edit.
 		save = saved();
 		await page
-			.locator("div.rounded-lg")
-			.filter({ has: bucketTotals })
 			.getByRole("button", { name: "Remove Bucket Totals widget" })
 			.click();
 		await expect(bucketTotals).toHaveCount(0);
@@ -1170,7 +1167,6 @@ test("the heatmap keeps loading until its newest request settles", async ({
 	});
 	try {
 		await nav.open("/monthreport");
-		await page.getByRole("button", { name: "Hourly Activity Heatmap" }).click();
 		await holds[0]!.arrived;
 
 		await page.keyboard.press("ControlOrMeta+k");

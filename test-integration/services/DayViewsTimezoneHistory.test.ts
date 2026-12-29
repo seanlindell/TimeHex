@@ -364,7 +364,7 @@ describe("day views and today's views follow timezone history (#270)", () => {
 
 		// Entry form bounds from the server match the 23h skipped-midnight day.
 		const bounds = await timezoneService.getDayBounds(user.id, "2026-09-06");
-		expect(bounds).toEqual({
+		expect(bounds).toMatchObject({
 			DayStart: sec("2026-09-06T04:00:00Z"),
 			NextDayStart: sec("2026-09-07T03:00:00Z"),
 			Morning: sec("2026-09-06T12:00:00Z"),
@@ -392,6 +392,10 @@ describe("day views and today's views follow timezone history (#270)", () => {
 			DayStart: sec("2026-03-09T15:00:00Z"),
 			NextDayStart: sec("2026-03-10T15:00:00Z"),
 			Morning: sec("2026-03-10T00:00:00Z"),
+			Zones: [
+				{ Since: 0, Name: "Asia/Tokyo" },
+				{ Since: sec("2026-06-01T00:00:00Z"), Name: "America/New_York" },
+			],
 		});
 		const range = newEntryRange({
 			dayStart: bounds!.DayStart,

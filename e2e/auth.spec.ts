@@ -23,6 +23,18 @@ test.describe("email signup, login and logout", () => {
 		await page.waitForURL("**/dashboard");
 		await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
+		// Nothing can be tracked without a bucket, so that is the first thing offered, on the page and behind Start.
+		await expect(page.getByRole("main").getByRole("link", { name: "Create bucket" })).toBeVisible();
+		await page.getByRole("button", { name: "Start", exact: true }).click();
+		await page.getByRole("dialog").getByRole("link", { name: "Create bucket" }).click();
+		await expect(page.getByRole("heading", { level: 1, name: "Create Bucket" })).toBeVisible();
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		// The forms that need one say so too.
+		for (const form of ["/entry", "/goal"]) {
+			await nav.open(form);
+			await expect(page.getByRole("link", { name: "Create a bucket first" })).toHaveAttribute("href", "/bucket");
+		}
+
 		await nav.logout();
 		await expect(page.getByRole("button", { name: "Login" })).toBeVisible();
 
@@ -50,6 +62,44 @@ test.describe("email signup, login and logout", () => {
 		await expect(page.getByText("Login Error")).toBeVisible();
 		await expect(page.getByText("Invalid credentials")).toBeVisible();
 		await expect(page).toHaveURL(/\/login$/);
+	});
+
+	test("signing in reaches the dashboard when the session can't be read back", async ({ page, nav, account }) => {
+		// The sign-in worked and set the cookie; only the page's own look at the
+		// session fails. It used to stay on the form without a word until a refresh.
+		await nav.open("/login");
+		await page.route("**/api/_auth/session", (route) => route.fulfill({ status: 502, body: "Bad Gateway" }));
+		await page.getByLabel("Email").fill(account.email);
+		await page.getByLabel("Password", { exact: true }).fill(account.password);
+		await page.getByRole("button", { name: "Login" }).click();
+
+		await page.waitForURL("**/dashboard");
+		await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+	});
+
+	test("what was typed before the page was ready is kept and signs in", async ({ page, account }) => {
+		// A quick typist or a password manager on a slow connection.
+		let release!: () => void;
+		const scripts = new Promise<void>((resolve) => { release = resolve; });
+		await page.route(/\/_nuxt\/.*\.js/, async (route) => { await scripts; await route.continue(); });
+		await page.goto("/login", { waitUntil: "commit" });
+		await page.getByLabel("Email").fill(account.email);
+		await page.getByLabel("Password", { exact: true }).fill(account.password);
+		release();
+
+		await page.getByRole("button", { name: "Login" }).click();
+		await page.waitForURL("**/dashboard");
+		await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+	});
+
+	test("the sign-in forms wait until the page can handle them", async ({ page }) => {
+		// Without its scripts the browser would send the form itself: the page
+		// reloads with empty fields and nobody is signed in.
+		await page.route(/\/_nuxt\/.*\.js/, (route) => route.abort());
+		for (const [path, button] of [["/login", "Login"], ["/signup", "Sign Up"]] as const) {
+			await page.goto(path);
+			await expect(page.getByRole("button", { name: button, exact: true })).toBeDisabled();
+		}
 	});
 
 	test("emails are normalized across signup and login, malformed addresses are refused, and concurrent duplicate signups refuse cleanly", async ({
@@ -201,7 +251,7 @@ test.describe("email signup, login and logout", () => {
 			route.request().method() === "GET" ? route.fulfill({ json: { Enabled: false } }) : route.continue(),
 		);
 
-		await nav.open("/apidocumentation");
+		await nav.open("/confirmemailchange");
 		await page.evaluate(() => (window as unknown as { useNuxtApp: () => { $router: { push: (path: string) => Promise<void> } } }).useNuxtApp().$router.push("/login"));
 		await expect(page.getByRole("heading", { name: "Login" })).toBeVisible();
 		await expect(page.getByRole("link", { name: "Don't have an account? Sign Up" })).toBeHidden();
@@ -220,7 +270,7 @@ test.describe("email signup, login and logout", () => {
 		await nav.open("/resetpassword?token=00000000-0000-4000-8000-000000000000");
 		await page.getByLabel("New Password").fill("a-new-password-1");
 		await page.getByLabel("Retype Password").fill("a-new-password-1");
-		await page.getByRole("button", { name: "Password Reset" }).click();
+		await page.getByRole("button", { name: "Reset Password" }).click();
 
 		await page.waitForURL("**/login?notice=password_reset");
 		await expect(page.getByText(/Your password has been reset/)).toBeVisible();
@@ -249,8 +299,9 @@ test.describe("email signup, login and logout", () => {
 		);
 
 		await page.goto("/verifyemail?token=00000000-0000-4000-8000-000000000000");
-		await expect(page.getByRole("link", { name: "This email is already verified. Click here to sign in." })).toBeVisible();
-		await expect(page.getByText("There was an error")).toHaveCount(0);
+		await expect(page.getByRole("status").filter({ hasText: "Email verified" })).toContainText("This email is already verified.");
+		await expect(page.getByRole("link", { name: "Go to sign in" })).toHaveAttribute("href", "/login");
+		await expect(page.getByText("Couldn't verify email")).toHaveCount(0);
 	});
 });
 
