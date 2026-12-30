@@ -91,7 +91,7 @@
 							<UFormField label="Timezone" name="timezone" size="lg">
 								<USelect v-model="formState.timezoneId" :ui="wrappingSelect" :items="timeZoneOptions" value-key="Id" label-key="Name" class="w-full" />
 							</UFormField>
-							<UFormField label="Clock" name="clockFormat" size="lg" help="How times of day are shown and typed on the website and in the browser extension. The phone apps follow your device.">
+							<UFormField label="Clock" name="clockFormat" size="lg" help="How times of day are shown and typed on the website, in the browser extension and in the phone apps. In the phone apps, Automatic follows your device.">
 								<USelect v-model="formState.clockFormat" :items="CLOCK_FORMAT_OPTIONS" value-key="value" label-key="label" class="w-full" />
 							</UFormField>
 							<UFormField label="Entry Day Ownership" name="entryOwnership" size="lg">

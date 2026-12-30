@@ -39,10 +39,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import net.timehex.app.BuildConfig
-import net.timehex.app.api.settings
 import net.timehex.app.ui.LocalAppScope
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.auth.EmailVerificationContent
@@ -81,13 +79,11 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
     suspend fun loadAccountStatus(showLoading: Boolean = true) {
         val previous = accountStatus
         if (showLoading) accountStatus = AccountStatus.Loading
-        accountStatus = try {
-            val settings = model.client.settings()
-            AccountStatus.Loaded(settings.email, settings.emailVerified)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            if (!showLoading && previous is AccountStatus.Loaded) previous else AccountStatus.Failed
+        val settings = model.clock.refresh(model.client)
+        accountStatus = when {
+            settings != null -> AccountStatus.Loaded(settings.email, settings.emailVerified)
+            !showLoading && previous is AccountStatus.Loaded -> previous
+            else -> AccountStatus.Failed
         }
     }
 

@@ -1,9 +1,7 @@
 package net.timehex.app.api
 
+import net.timehex.app.format.ClockText
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** How a request failed to reach the server, mapped from the JVM's exceptions. */
 enum class TransportFailure {
@@ -62,9 +60,7 @@ sealed class ApiError(message: String) : Exception(message) {
             Unauthorized -> "Your session has expired. Please sign in again."
             ReadOnlyKey -> "This device is signed in with a read-only key and can't make changes."
             is AccountSuspended -> until?.let {
-                val text = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-                    .withZone(ZoneId.systemDefault()).format(it)
-                "This account is suspended until $text."
+                "This account is suspended until ${ClockText.dateAndTime(it, is24HourClock())}."
             } ?: "This account is suspended."
             is Http -> "TimeHex ran into a problem. Please try again."
             is Transport -> if (failure == TransportFailure.NotConnected) {
@@ -75,4 +71,14 @@ sealed class ApiError(message: String) : Exception(message) {
             is Decoding -> "TimeHex sent something this version of the app didn't understand."
             is InvalidUrl -> "That server address isn't valid."
         }
+
+    companion object {
+        /**
+         * The clock a message writes a time with. Set once by `AppGraph`,
+         * because messages are also worded where no screen can say: the last
+         * known choice while signed in, the device's clock otherwise.
+         */
+        @Volatile
+        var is24HourClock: () -> Boolean = { false }
+    }
 }

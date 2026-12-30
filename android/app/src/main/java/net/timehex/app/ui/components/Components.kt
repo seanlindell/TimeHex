@@ -57,11 +57,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.timehex.app.api.ApiError
+import net.timehex.app.format.ClockText
 import net.timehex.app.format.CompletionGradient
 import net.timehex.app.format.DurationFormatter
 import net.timehex.app.model.Entry
 import net.timehex.app.model.GoalStatusValue
 import net.timehex.app.time.DayBoundary
+import net.timehex.app.ui.LocalIs24HourClock
 import net.timehex.app.ui.theme.TimeHexTheme
 import net.timehex.app.ui.theme.TimeHexType
 import net.timehex.app.ui.theme.bucketColor
@@ -199,8 +201,9 @@ object DayOffsetMarker {
     }
 }
 
-fun clockFormatter(boundary: DayBoundary): DateTimeFormatter =
-    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(boundary.zone)
+/** Times of day in the account's zone, on the clock this part of the screen uses. */
+@Composable
+fun clockFormatter(boundary: DayBoundary): DateTimeFormatter = ClockText.formatter(LocalIs24HourClock.current, boundary.zone)
 
 fun dateFormatter(boundary: DayBoundary, style: FormatStyle = FormatStyle.MEDIUM): DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDate(style).withZone(boundary.zone)

@@ -40,6 +40,7 @@ class SignedInModel(val graph: AppGraph, val client: ApiClient, val scope: Corou
 
     val session get() = graph.session
     val timeZones get() = graph.timeZones
+    val clock get() = graph.clock
     val network get() = graph.network
 
     /** The day math every screen uses: the account's zone, never the device's. */

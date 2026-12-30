@@ -10,6 +10,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import java.time.Instant
 
@@ -482,7 +483,44 @@ data class UserSettings(
     @SerialName("TimezoneId") val timezoneId: Int? = null,
     @SerialName("EntryFillType") val entryFillType: String? = null,
     @SerialName("GoalPercentageCalculationType") val goalPercentageCalculationType: String? = null,
+    /** Automatic on a server from before the setting existed. */
+    @SerialName("ClockFormat") val clockFormat: ClockFormat = ClockFormat.Automatic,
 )
+
+/**
+ * The clock an account writes times of day with, as `shared/utils/clockFormat.ts`:
+ * its own choice, or the device's.
+ */
+@Serializable(with = ClockFormatSerializer::class)
+enum class ClockFormat(val value: String) {
+    Automatic("automatic"),
+    TwelveHour("12_hour"),
+    TwentyFourHour("24_hour"),
+    ;
+
+    fun is24Hour(deviceIs24Hour: Boolean): Boolean = when (this) {
+        Automatic -> deviceIs24Hour
+        TwelveHour -> false
+        TwentyFourHour -> true
+    }
+
+    companion object {
+        /** Automatic for a missing value, or one newer than this version of the app. */
+        fun of(value: String?): ClockFormat = entries.firstOrNull { it.value == value } ?: Automatic
+    }
+}
+
+/** Never throws, so a clock this version doesn't know can't take the other settings down with it. */
+object ClockFormatSerializer : KSerializer<ClockFormat> {
+    override val descriptor = PrimitiveSerialDescriptor("ClockFormat", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): ClockFormat {
+        val element = (decoder as JsonDecoder).decodeJsonElement()
+        return ClockFormat.of((element as? JsonPrimitive)?.contentOrNull)
+    }
+
+    override fun serialize(encoder: Encoder, value: ClockFormat) = encoder.encodeString(value.value)
+}
 
 @Serializable
 data class UserTimezone(
