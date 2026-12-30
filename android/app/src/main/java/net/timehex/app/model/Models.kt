@@ -143,6 +143,8 @@ data class Entry(
     @SerialName("EndTime") val endTime: Double,
     @SerialName("OwnedStartTime") private val ownedStartRaw: Double? = null,
     @SerialName("OwnedEndTime") private val ownedEndRaw: Double? = null,
+    @SerialName("OwnedStartZone") val ownedStartZone: String? = null,
+    @SerialName("OwnedEndZone") val ownedEndZone: String? = null,
     @SerialName("Description") val description: String? = null,
     @SerialName("TimeBucketId") val timeBucketId: Int? = null,
     @SerialName("TimeBucketName") val timeBucketName: String? = null,
