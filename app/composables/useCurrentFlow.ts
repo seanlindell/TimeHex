@@ -66,7 +66,7 @@ export async function useCurrentFlow() {
 		});
 	}
 
-	const fetchResult = await useFetch<CurrentFlowView>("/api/flow/current", {
+	const pendingFetch = useFetch<CurrentFlowView>("/api/flow/current", {
 		key: CURRENT_FLOW_KEY,
 		dedupe: state.inFlight ? "defer" : "cancel",
 		getCachedData: getInitialSsrCachedData,
@@ -89,9 +89,13 @@ export async function useCurrentFlow() {
 		},
 	});
 
-	watch(fetchResult.data, (view) => {
+	// Register synchronously before awaiting so Vue attaches this watcher to
+	// the caller's component effect scope and disposes it on unmount.
+	watch(pendingFetch.data, (view) => {
 		if (view != null) state.timer.adopt(view, state.fetchRead);
 	}, { immediate: true });
+
+	const fetchResult = await pendingFetch;
 
 	/**
 	 * Background 30-second poll: skips when another component already started a

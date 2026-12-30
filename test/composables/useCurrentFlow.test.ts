@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nextTick, ref, watch } from "vue";
+import { effectScope, nextTick, ref, watch } from "vue";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 
 function flow(id: number | null, start: number | null): CurrentFlowView {
@@ -149,6 +149,22 @@ describe("useCurrentFlow", () => {
 		// Late response from the logged-out account is ignored.
 		timer.adopt(flow(3, 300), staleInFlight);
 		expect(shown.value).toBeNull();
+	});
+
+	it("disposes its data watcher when the calling component scope stops", async () => {
+		const scope = effectScope();
+		const call = scope.run(() => useCurrentFlow())!;
+		const { timer } = await call;
+		const adoptSpy = vi.spyOn(timer, "adopt");
+
+		fetchData.value = flow(1, 100);
+		await nextTick();
+		expect(adoptSpy).toHaveBeenCalledTimes(1);
+
+		scope.stop();
+		fetchData.value = flow(2, 200);
+		await nextTick();
+		expect(adoptSpy).toHaveBeenCalledTimes(1);
 	});
 
 	it("returns SSR payload only for initial hydration/server reads, not later client navigations", () => {
