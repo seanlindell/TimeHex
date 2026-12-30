@@ -1,5 +1,8 @@
 package net.timehex.app
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.timehex.app.api.ApiClient
 import net.timehex.app.api.ApiEnvironment
@@ -103,6 +106,27 @@ class ServerCompatibilityTest {
         assertNull(session.versionMismatch)
         // Being locked out for a while signs nobody out.
         assertEquals(SessionStore.State.SignedIn, session.state)
+    }
+
+    @Test
+    fun anAnswerAskedForEarlierNeverReplacesALaterOne() = runTest {
+        val slowAnswer = CompletableDeferred<Unit>()
+        var asked = 0
+        val session = session { _: HttpRequest ->
+            asked += 1
+            if (asked == 1) {
+                slowAnswer.await()
+                HttpResponse(200, version(AppApiVersion.BUILT_FOR, 1).toByteArray())
+            } else {
+                HttpResponse(200, version(99, AppApiVersion.BUILT_FOR + 1).toByteArray())
+            }
+        }
+        val slow = launch { session.checkServerVersion() }
+        runCurrent()
+        session.checkServerVersion()
+        slowAnswer.complete(Unit)
+        slow.join()
+        assertEquals(VersionMismatch.AppTooOld, session.versionMismatch)
     }
 
     @Test

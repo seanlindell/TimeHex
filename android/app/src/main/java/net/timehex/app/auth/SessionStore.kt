@@ -125,6 +125,10 @@ class SessionStore(
     /** What the current server last said its version is; null until it has. */
     private var serverVersion: ServerVersion? by mutableStateOf(null)
 
+    // Checks can overlap: an answer asked for earlier never replaces one asked for later.
+    private var versionReadsStarted = 0
+    private var versionReadAnswered = 0
+
     /** Why nothing but the update screen may show; null while app and server fit, or while nobody could say. */
     val versionMismatch: VersionMismatch? get() = serverVersion?.mismatch
 
@@ -184,12 +188,15 @@ class SessionStore(
      */
     suspend fun checkServerVersion() {
         val client = client
+        val read = ++versionReadsStarted
         val version = try {
             client.serverVersion()
         } catch (_: ApiError) {
             return
         }
-        if (client === this.client) serverVersion = version
+        if (client !== this.client || read < versionReadAnswered) return
+        versionReadAnswered = read
+        serverVersion = version
     }
 
     /** Asked before credentials are sent, in case the check at launch hasn't answered yet. */

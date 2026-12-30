@@ -86,6 +86,17 @@ struct SessionStoreVersionTests {
         #expect(session.state == .signedIn)
     }
 
+    @Test("an answer asked for earlier never replaces one asked for later")
+    func overlappingReads() {
+        var reads = ServerVersionReads()
+        let (first, second) = (reads.start(), reads.start())
+
+        reads.finish(second, with: .beforeVersioning)
+        reads.finish(first, with: ServerAPIVersion(version: 5, minimumClient: 1))
+
+        #expect(reads.latest == .beforeVersioning)
+    }
+
     @Test("another server starts without the old one's mismatch")
     func changingServerForgetsTheVersion() async throws {
         let session = Self.session { request in

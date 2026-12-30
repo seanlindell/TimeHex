@@ -39,7 +39,7 @@ final class SessionStore {
     /// in, so nobody has to guess whose data they are looking at.
     private(set) var environment: APIEnvironment
 
-    var serverVersion: ServerAPIVersion? // as `client`'s server last reported it; internal for `+Version`
+    var versionReads = ServerVersionReads() // of `client`'s server; internal for `+Version`
     let tokenStore: any DeviceTokenStoring // internal for `+AccountDeletion`
     private let session: URLSession
     /// Injected so tests get their own defaults suite, not the App Group.
@@ -104,7 +104,7 @@ final class SessionStore {
             serverSelection.clear()
         }
         self.environment = target
-        serverVersion = nil // `RootView` asks the new server
+        versionReads = ServerVersionReads() // `RootView` asks the new server
         relay.setHandler { _ in } // the outgoing client's 401s no longer mean anything
         let relay = UnauthorizedRelay()
         self.relay = relay
