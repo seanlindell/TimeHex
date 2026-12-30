@@ -40,6 +40,7 @@ import net.timehex.app.PendingLink
 import net.timehex.app.auth.SessionStore
 import net.timehex.app.ui.auth.AwaitingVerificationRoot
 import net.timehex.app.ui.auth.SignedOutRoot
+import net.timehex.app.ui.auth.VersionMismatchRoot
 import net.timehex.app.ui.nav.Tab
 import net.timehex.app.ui.track.TrackScreen
 
@@ -60,6 +61,17 @@ fun AppRoot(viewModel: MainViewModel, requestNotificationPermission: () -> Unit)
     LifecycleResumeEffect(signedIn, session.client, viewModel.graph.network.reconnectCount) {
         val job = if (signedIn) scope.launch { viewModel.graph.settings.refresh(session.client) } else null
         onPauseOrDispose { job?.cancel() }
+    }
+
+    // A server can be updated, or rolled back, under a signed-in app.
+    LifecycleResumeEffect(session.client, viewModel.graph.network.reconnectCount) {
+        val job = scope.launch { session.checkServerVersion() }
+        onPauseOrDispose { job.cancel() }
+    }
+
+    session.versionMismatch?.let {
+        VersionMismatchRoot(session, it, viewModel.graph.network::currentlyOnline)
+        return
     }
 
     when (val state = session.state) {
@@ -143,14 +155,12 @@ private fun SignedInShell(model: SignedInModel, viewModel: MainViewModel) {
         seenZone = zone
         graph.catalogRevision.bump()
     }
-    val ownership = model.settings.settings?.entryFillType
+    val ownership = model.settings.entryFillType
     var seenOwnership by remember { mutableStateOf(ownership) }
     LaunchedEffect(ownership) {
-        if (ownership == null || ownership == seenOwnership) return@LaunchedEffect
-        // From null is the first read, not a change.
-        val isChange = seenOwnership != null
+        if (ownership == seenOwnership) return@LaunchedEffect
         seenOwnership = ownership
-        if (isChange) graph.catalogRevision.bump()
+        graph.catalogRevision.bump()
     }
 
     // Polls for flows started elsewhere: faster while one runs.

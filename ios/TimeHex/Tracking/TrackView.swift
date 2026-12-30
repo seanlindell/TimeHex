@@ -13,6 +13,7 @@ import SwiftUI
 struct TrackView: View {
     let store: TrackingStore
     let timeZoneStore: AccountTimeZoneStore
+    let settingsStore: AccountSettingsStore
     let monitor: NetworkMonitor
     /// Passed to the bucket and tag pickers so their footers can push
     /// management instead of linking out to the web.
@@ -54,7 +55,13 @@ struct TrackView: View {
             .listStyle(.insetGrouped)
             .navigationTitle("Track")
             .toolbar { toolbarContent }
-            .refreshable { await store.load() }
+            .refreshable {
+                // Today's entries follow the account's day ownership, so the
+                // running timer has to be counted under the same, current one.
+                async let settings = settingsStore.refresh(using: session.client)
+                await store.load()
+                _ = await settings
+            }
             .task(id: timeZone) {
                 let boundary = DayBoundary(timeZone: timeZone)
                 var day = boundary.startOfDay(for: Date())
@@ -172,8 +179,12 @@ struct TrackView: View {
                 // rendered to the minute, so a faster cadence would redraw the
                 // header sixty times for every change it can show.
                 TimelineView(.periodic(from: .now, by: 60)) { context in
-                    Text(DurationFormatter.compact(seconds: store.trackedToday(asOf: context.date)))
-                        .font(Theme.Typography.duration)
+                    Text(DurationFormatter.compact(seconds: store.trackedToday(
+                        asOf: context.date,
+                        boundary: timeZoneStore.dayBoundary,
+                        fillType: settingsStore.entryFillType
+                    )))
+                    .font(Theme.Typography.duration)
                 }
             }
         }

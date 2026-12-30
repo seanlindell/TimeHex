@@ -16,7 +16,7 @@ import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.RetryPolicy
 import net.timehex.app.api.TimeHexJson
 import net.timehex.app.model.ClockFormat
-import net.timehex.app.model.EntryDayOwnership
+import net.timehex.app.model.EntryFillType
 import net.timehex.app.model.SettingsChange
 import net.timehex.app.model.TimezoneOption
 import net.timehex.app.model.applying
@@ -63,7 +63,7 @@ class AccountSettingsTest {
     fun aSaveSendsPartialAndOnlyTheFieldThatChanged() = runTest {
         val changes = listOf(
             Triple(SettingsChange.Clock(ClockFormat.TwentyFourHour), "clockFormat", "24_hour"),
-            Triple(SettingsChange.EntryOwnership(EntryDayOwnership.StartTime), "entryFillType", "start_time"),
+            Triple(SettingsChange.EntryOwnership(EntryFillType.StartTime), "entryFillType", "start_time"),
             Triple(SettingsChange.Username("Robin"), "username", "Robin"),
         )
         for ((change, key, value) in changes) {
@@ -88,6 +88,18 @@ class AccountSettingsTest {
         store.save(SettingsChange.Clock(ClockFormat.TwentyFourHour), client(server))
         assertEquals(ClockFormat.TwentyFourHour, store.clockFormat)
         assertEquals(ClockFormat.TwentyFourHour, AccountSettingsStore(prefs).clockFormat)
+    }
+
+    @Test
+    fun aSavedDayOwnershipCountsTodayAtOnceAndIsRemembered() = runTest {
+        val server = Server({ stored() }, { saved })
+        val store = loadedStore(server)
+        store.save(SettingsChange.EntryOwnership(EntryFillType.StartTime), client(server))
+        assertEquals(EntryFillType.StartTime, store.entryFillType)
+        assertEquals(EntryFillType.StartTime, AccountSettingsStore(prefs).entryFillType)
+        server.save = { refusal("No") }
+        store.save(SettingsChange.EntryOwnership(EntryFillType.SplitTime), client(server))
+        assertEquals(EntryFillType.StartTime, store.entryFillType)
     }
 
     @Test

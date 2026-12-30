@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import net.timehex.app.ui.AppRoot
 import net.timehex.app.ui.LocalAppScope
 import net.timehex.app.ui.theme.TimeHexAppTheme
@@ -64,6 +65,8 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent) {
         val data = intent.data ?: return
         when {
+            data.scheme == "net.timehex.app" ->
+                viewModel.viewModelScope.launch { viewModel.session.finishBrowserSignIn(data.toString()) }
             data.scheme == "timehex" && data.host == "track" ->
                 viewModel.handle(PendingLink.Track(pickBucket = data.getQueryParameter("pick") == "bucket"))
             (data.scheme == "https" || data.scheme == "http") && data.path == "/verifyemail" ->

@@ -38,14 +38,6 @@ struct ClockFormatTests {
         #expect(settings.clockFormat == expected)
     }
 
-    /// The two are kept apart because a server without the setting can't save it (#384).
-    @Test("a missing clock is none", arguments: [nil, "null"] as [String?])
-    func decodesMissing(json: String?) throws {
-        let settings = try JSONDecoder().decode(UserSettings.self, from: Fixtures.data(Self.settingsJSON(clock: json)))
-        #expect(settings.clockFormat == nil)
-        #expect(settings.email == "sean@example.com")
-    }
-
     @Test("an unknown clock is automatic and leaves the other settings alone", arguments: [
         #""swatch_beats""#, #""""#, "24", "{}",
     ])
@@ -70,6 +62,18 @@ struct ClockFormatTests {
         let locale = clock.locale(from: device)
         #expect(plain(ClockText.time(Self.afternoon, timeZone: .gmt, locale: locale)) == time)
         #expect(plain(ClockText.hour(15, locale: locale)) == hour)
+    }
+
+    @Test("entry rows keep local clock times and overnight markers across a move")
+    func entryZones() throws {
+        let entries = try JSONDecoder().decode([Entry].self, from: Fixtures.data(Fixtures.travelEntries))
+        let zone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let rows = entries.map { EntryTimeRange(entry: $0, accountZone: zone, locale: Self.twentyFourHourDevice) }
+        // New York morning, midnight, a move during an entry, then missing/unknown zones.
+        #expect(rows.map(\.clockRange) == ["09:00 – 10:00", "23:00 – 00:00", "01:00 – 02:00", "03:00 – 04:00"])
+        #expect(rows.map(\.dayOffset) == [0, 1, 0, 0])
+        let first = EntryTimeRange(entry: entries[0], accountZone: zone, locale: Self.twelveHourDevice)
+        #expect(plain(first.clockRange) == "9:00 AM – 10:00 AM")
     }
 
     @Test("midnight and noon are written as each clock writes them")
@@ -114,6 +118,8 @@ struct ClockFormatTests {
         #expect(settings?.email == "sean@example.com")
         #expect(store.clockFormat == .twentyFourHour)
         #expect(AccountSettingsStore(defaults: defaults).clockFormat == .twentyFourHour)
+        #expect(store.entryFillType == .splitTime)
+        #expect(AccountSettingsStore(defaults: defaults).entryFillType == .splitTime)
         #expect(ClockFormat.cached(in: defaults) == .twentyFourHour)
     }
 
@@ -160,6 +166,8 @@ struct ClockFormatTests {
         _ = await read.value
 
         #expect(store.clockFormat == .automatic)
+        #expect(store.entryFillType == .endTime)
+        #expect(AccountSettingsStore(defaults: defaults).entryFillType == .endTime)
         #expect(AccountSettingsStore(defaults: defaults).clockFormat == .automatic)
     }
 

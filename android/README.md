@@ -61,6 +61,56 @@ the repo root is all it needs. A physical device can't reach the Mac's
 loopback; enter the Mac's LAN address in the server picker instead. Release
 builds default to `https://timehex.net`.
 
+## Releasing to Google Play
+
+Play signs what people install with a key Google holds. An upload is signed with
+our own _upload key_, which only proves who sent it: Google can replace a lost
+one from Play Console.
+
+### Once per machine: the upload key
+
+It lives in `~/.timehex`, outside the checkout, so every worktree finds it and
+no commit can include it:
+
+```bash
+mkdir -p ~/.timehex && chmod 700 ~/.timehex
+export UPLOAD_PASS=$(openssl rand -hex 24)
+$JAVA_HOME/bin/keytool -genkeypair -keystore ~/.timehex/android-upload.jks \
+  -storetype PKCS12 -alias upload -keyalg RSA -keysize 4096 -validity 10000 \
+  -dname "CN=TimeHex Android upload" -storepass:env UPLOAD_PASS &&
+  (umask 077 && printf 'storeFile=android-upload.jks\nstorePassword=%s\nkeyAlias=upload\n' \
+    "$UPLOAD_PASS" > ~/.timehex/android-upload.properties)
+unset UPLOAD_PASS
+```
+
+Back both files up in a password manager. On another machine, copy them instead
+of making a new key: Play accepts only the upload key it knows.
+`TIMEHEX_ANDROID_UPLOAD_KEY` names a different properties file, and `storeFile`
+is relative to it. Without a properties file, a release build still works but is
+unsigned, and Play refuses it.
+
+### Every release
+
+1. If the build relies on a server change, deploy that first.
+2. Raise `versionCode` in `app/build.gradle.kts` by one. Play refuses a number it
+   has seen, on any track. Change `versionName` when testers should see a new
+   version.
+3. Build the bundle, and check that the last command says `jar verified`:
+
+   ```bash
+   ./gradlew lintDebug testDebugUnitTest bundleRelease
+   $JAVA_HOME/bin/jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+   ```
+
+4. In Play Console, open **Test and release > Testing > Internal testing**,
+   choose **Create new release**, and upload `app-release.aab`.
+
+The release build is shrunk by R8 and the debug build is not, so try a release
+build on an emulator or a phone before sending it out: `./gradlew assembleRelease`
+makes an installable APK. A phone that has a build with another signature
+(a debug APK, or one signed with the upload key instead of Play's) has to
+uninstall it before it can install the app from Play.
+
 ## Choosing a server
 
 The same rules as the iOS app, because TimeHex is self-hostable:
@@ -71,6 +121,14 @@ The same rules as the iOS app, because TimeHex is self-hostable:
 - An address is normalized, then probed (`GET /api/auth/signup` has to answer as
   TimeHex) before it is saved. A host that can't be reached and a host that
   answers as something else get different messages.
+- **The API version has to fit** (`GET /api/version`; the rules are in
+  `shared/api/changelog.ts`, the app's two numbers in `ServerCompatibility.kt`).
+  The picker refuses a server that doesn't fit, naming what it needs, and the
+  app asks again before it sends credentials, whenever it comes to the front
+  and when a connection returns. While the two don't fit, an update screen
+  replaces the app, signed in or not; nobody is signed out. A read that fails
+  neither blocks the app nor lifts a mismatch already found. Widgets, the
+  notification's actions and the background refresh don't check.
 - Plain `http://` is only accepted for loopback, `.local`, unqualified names and
   the private address ranges (`ServerAddress.isLocalNetworkHost`). The platform
   allows cleartext (`res/xml/network_security_config.xml`) because its config
@@ -148,6 +206,15 @@ the screens instead of rebuilding their own.
 `shared/utils/timezoneAliases.json`. CI and `pnpm test` both fail when the two
 differ, so edit the shared file and copy it over.
 
+## Google sign-in
+
+**Continue with Google** appears when the selected server reports both `Google`
+and `NativeConnect` at `/api/auth/providers`. The server uses its existing web
+OAuth client. Sign in in the Custom Tab, check the account, choose **Connect**,
+then **Return to TimeHex**. That link targets the `net.timehex.app` package.
+The app checks the state and exchanges the one-time code with its in-memory
+PKCE verifier. If Android closed the app in the meantime, start again.
+
 ## Parity with iOS
 
 | iOS                                       | Android                                                                                                                                                                       |
@@ -161,15 +228,13 @@ differ, so edit the shared file and copy it over.
 
 ### Not on Android yet
 
-- **Sign in with Apple** has no Android SDK, and the app has no Google sign-in
-  (iOS doesn't either). An account that only ever signed in with Apple or Google
-  has no password to type here.
+- **Sign in with Apple** is tracked in #387.
 - **App Link verification** needs `https://timehex.net/.well-known/assetlinks.json`
-  listing the release signing certificate. Until it exists, a verification link
-  opens in the browser, and pasting it into the verification screen works as on
-  iOS.
-- **Release signing** isn't set up. `keystore.properties` and `*.jks` are
-  gitignored for when it is.
+  listing the certificate Play signs with (Play Console's app signing page shows
+  it), not the upload key's. Until it exists, a verification link opens in the
+  browser, and pasting it into the verification screen works as on iOS.
+- **A web address for account deletion requests**, which Play requires of an app
+  that creates accounts, besides the deletion the app's Settings already offers.
 - **Live updates are polled, not pushed**, as on iOS: there is no push service
   on the server.
 - `targetSdk` stays at 36 until the app has been checked against 37's behaviour

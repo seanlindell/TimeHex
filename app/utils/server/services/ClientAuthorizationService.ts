@@ -80,7 +80,7 @@ export class ClientAuthorizationService implements IClientAuthorizationService {
     async exchangeCode(code: unknown, codeVerifier: unknown): Promise<ClientTokenResult> {
         const refused: ClientTokenResult = {
             Success: false,
-            Message: "This sign-in link has expired or was already used. Start again from the extension.",
+            Message: "This sign-in link has expired or was already used. Start again from the app or extension.",
             Key: null,
         };
 

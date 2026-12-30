@@ -145,6 +145,14 @@ identical from the sign-in form.
   `GET /api/auth/signup` has to answer as TimeHex. Unreachable hosts and hosts
   that answer with something else are reported differently, because only one of
   them is worth retrying.
+- **The API version has to fit** (`GET /api/version`; the rules are in
+  `shared/api/changelog.ts`, the app's two numbers in `ServerCompatibility.swift`).
+  The picker refuses a server that doesn't fit, naming what it needs, and the
+  app asks again before it sends credentials, whenever it comes to the front
+  and when a connection returns. While the two don't fit, an update screen
+  replaces the app, signed in or not; nobody is signed out. A read that fails
+  neither blocks the app nor lifts a mismatch already found. Widgets, Siri
+  and the background refresh don't check.
 - **HTTPS is required off the local network.** `NSAllowsLocalNetworking`
   (`TimeHex/Info.plist`) lets plain HTTP reach loopback, `.local`, unqualified
   names, and the private IPv4 ranges, which covers a LAN box; App Transport
@@ -159,6 +167,15 @@ identical from the sign-in form.
 
 `APIEnvironment.default` resolves all of that; nothing should hardcode a base
 URL.
+
+### Google sign-in
+
+**Continue with Google** appears when the selected server reports both `Google`
+and `NativeConnect` at `/api/auth/providers`. It uses that server's web OAuth
+client. Check the account, choose **Connect**, then **Return to TimeHex**.
+The active system authentication session receives the callback without a
+global URL handler. The app checks the state and trades the one-time code
+and PKCE verifier for a device key on the server it started with.
 
 ### Local development
 

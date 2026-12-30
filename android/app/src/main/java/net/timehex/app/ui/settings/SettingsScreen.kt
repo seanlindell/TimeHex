@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.timehex.app.BuildConfig
 import net.timehex.app.model.ClockFormat
-import net.timehex.app.model.EntryDayOwnership
+import net.timehex.app.model.EntryFillType
 import net.timehex.app.model.SettingsChange
 import net.timehex.app.model.UserSettings
 import net.timehex.app.tracking.ActionOutcome
@@ -210,10 +210,10 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
                 }
                 RowDivider()
             }
-            val ownership = EntryDayOwnership.of(settings.entryFillType)
+            val ownership = EntryFillType.known(settings.entryFillType)
             SettingRow("Entry Day Ownership", ownership?.label ?: "Not set", enabled) {
                 nav.push(
-                    ChoiceScreen("Entry Day Ownership", EntryDayOwnership.entries, ownership, { it.label }) { save(SettingsChange.EntryOwnership(it)) },
+                    ChoiceScreen("Entry Day Ownership", EntryFillType.entries, ownership, { it.label }) { save(SettingsChange.EntryOwnership(it)) },
                 )
             }
         }

@@ -4,6 +4,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TimePickerState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.serialization.decodeFromString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -20,8 +21,10 @@ import net.timehex.app.api.RetryPolicy
 import net.timehex.app.api.TimeHexJson
 import net.timehex.app.format.ClockText
 import net.timehex.app.model.ClockFormat
+import net.timehex.app.model.Entry
 import net.timehex.app.model.UserSettings
 import net.timehex.app.time.AccountSettingsStore
+import net.timehex.app.ui.components.EntryTimeRange
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -86,6 +89,29 @@ class ClockFormatTest {
     }
 
     // Formatting
+
+    @Test
+    fun entryRowsKeepLocalClockTimesAndOvernightMarkersAcrossAMove() {
+        val entries = TimeHexJson.decodeFromString<List<Entry>>(
+            """[
+            {"Id":1,"StartTime":1767276000,"EndTime":1767279600,"Tags":[],
+             "OwnedStartZone":"America/New_York","OwnedEndZone":"America/New_York"},
+            {"Id":2,"StartTime":1767326400,"EndTime":1767333600,"OwnedEndTime":1767330000,"Tags":[],
+             "OwnedStartZone":"America/New_York","OwnedEndZone":"America/New_York"},
+            {"Id":3,"StartTime":1767333600,"EndTime":1767348000,"Tags":[],
+             "OwnedStartZone":"America/New_York","OwnedEndZone":"America/Los_Angeles"},
+            {"Id":4,"StartTime":1767351600,"EndTime":1767355200,"Tags":[],"OwnedEndZone":"Unknown/Zone"}
+            ]""",
+        )
+        val zone = ZoneId.of("America/Los_Angeles")
+        val clock = ClockText.formatter(true, zone, Locale.US)
+        val rows = entries.map { EntryTimeRange(it, clock) }
+        // New York morning, midnight, a move during an entry, then missing/unknown zones.
+        assertEquals(listOf("09:00 – 10:00", "23:00 – 00:00", "01:00 – 02:00", "03:00 – 04:00"), rows.map { it.range })
+        assertEquals(listOf(0L, 1L, 0L, 0L), rows.map { it.offset })
+        val first = EntryTimeRange(entries.first(), ClockText.formatter(false, zone, Locale.US))
+        assertEquals("9:00 AM – 10:00 AM", plain(first.range))
+    }
 
     @Test
     fun theSettingOverridesTheDeviceAndAutomaticFollowsIt() {

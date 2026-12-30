@@ -13,11 +13,15 @@ import net.timehex.app.api.ApiEnvironment
 import net.timehex.app.api.ApiError
 import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.ServerSelection
+import net.timehex.app.api.ServerVersion
+import net.timehex.app.api.VersionMismatch
 import net.timehex.app.api.authProviders
 import net.timehex.app.api.completeEmailVerification
 import net.timehex.app.api.createDeviceToken
 import net.timehex.app.api.deleteAccount
 import net.timehex.app.api.deleteApiKey
+import net.timehex.app.api.exchangeCode
+import net.timehex.app.api.serverVersion
 import net.timehex.app.api.signUp
 import net.timehex.app.api.signupAvailability
 import net.timehex.app.api.startEmailVerification
@@ -119,6 +123,16 @@ class SessionStore(
     var client: ApiClient by mutableStateOf(makeClient(environment))
         private set
 
+    /** What the current server last said its version is; null until it has. */
+    private var serverVersion: ServerVersion? by mutableStateOf(null)
+
+    // Checks can overlap: an answer asked for earlier never replaces one asked for later.
+    private var versionReadsStarted = 0
+    private var versionReadAnswered = 0
+
+    /** Why nothing but the update screen may show; null while app and server fit, or while nobody could say. */
+    val versionMismatch: VersionMismatch? get() = serverVersion?.mismatch
+
     private var lastCompletedVerificationToken: String? = null
 
     /**
@@ -158,13 +172,72 @@ class SessionStore(
         if (target is ApiEnvironment.Custom) serverSelection.select(target.baseUrl) else serverSelection.clear()
         environment = target
         client = makeClient(target)
+        serverVersion = null // `AppRoot` asks the new server
         state = State.SignedOut
 
         clearSurfaces()
         loadSignupAvailability()
     }
 
+    /**
+     * Asks the server for its version: when the app comes forward, when a
+     * connection returns, and when the server changes.
+     *
+     * A read that fails changes nothing. It doesn't keep anyone out, since
+     * being offline says nothing about the server's version, and it doesn't
+     * lift a mismatch the last answer established.
+     */
+    suspend fun checkServerVersion() {
+        val client = client
+        val read = ++versionReadsStarted
+        val version = try {
+            client.serverVersion()
+        } catch (_: ApiError) {
+            return
+        }
+        if (client !== this.client || read < versionReadAnswered) return
+        versionReadAnswered = read
+        serverVersion = version
+    }
+
+    /** Asked before credentials are sent, in case the check at launch hasn't answered yet. */
+    private suspend fun fitsServer(): Boolean {
+        if (serverVersion == null) checkServerVersion()
+        return versionMismatch == null
+    }
+
     // Sign in
+
+    private var pending: BrowserSignIn? = null
+
+    suspend fun googleAvailable(): Boolean {
+        val client = client
+        val providers = runCatching { client.authProviders() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+        return client === this.client && providers?.google == true && providers.nativeConnect
+    }
+
+    fun startBrowserSignIn(open: (String) -> Unit) {
+        if (state != State.SignedOut || isSigningIn || isSigningUp) return
+        signInError = null
+        val attempt = BrowserSignIn(environment.baseUrl)
+        pending = attempt
+        try {
+            open(attempt.url)
+        } catch (_: android.content.ActivityNotFoundException) {
+            pending = null
+            signInError = "Couldn't open a browser. Install a browser and try again."
+        }
+    }
+
+    suspend fun finishBrowserSignIn(link: String) {
+        val attempt = pending ?: return
+        val code = attempt.code(link) ?: return
+        pending = null
+        if (state != State.SignedOut || isSigningUp) return
+        performSignIn { it.exchangeCode(code, attempt.verifier) }
+    }
 
     suspend fun signIn(email: String, password: String) {
         val trimmed = email.trim()
@@ -189,10 +262,12 @@ class SessionStore(
         }
 
         isSigningUp = true
+        pending = null
         signupError = null
         signInError = null
         val client = client
         try {
+            if (!fitsServer() || client !== this.client) return
             val result = client.signUp(name, address, password, TimeZone.getDefault().id, deviceName())
             // As in performSignIn: an account on a server just left isn't this session's.
             if (client !== this.client) return
@@ -232,6 +307,7 @@ class SessionStore(
     }
 
     fun resetSignup() {
+        pending = null
         signupError = null
         signInError = null
         verificationError = null
@@ -322,12 +398,14 @@ class SessionStore(
     private suspend fun performSignIn(request: suspend (ApiClient) -> ActionResult<NewApiKey>) {
         if (isSigningIn) return
         isSigningIn = true
+        pending = null
         signInError = null
         signupError = null
         verificationNotice = null
         verificationError = null
         val client = client
         try {
+            if (!fitsServer() || client !== this.client) return
             val result = request(client)
             // Servers changed in flight: the key stays on the old account, as if the app died.
             if (client !== this.client) return
@@ -470,6 +548,7 @@ class SessionStore(
 
     private fun discardCredentialsLocally() {
         tokenStore.clear()
+        pending = null
         emailDelivery = EmailDelivery.Unknown
         signInError = null
         signupError = null

@@ -1,5 +1,5 @@
 <template>
-	<AuthCard title="Extension Approved">
+	<AuthCard title="Connection Approved">
 		<div class="flex flex-col gap-4">
 			<p>
 				The TimeHex extension finishes signing in by itself and closes this tab. If the tab stays open, you can
@@ -48,7 +48,7 @@ definePageMeta({
 	layout: "auth",
 });
 
-useHead({ title: "Extension Approved" });
+useHead({ title: "Connection Approved" });
 
 const code = ref("");
 const copied = ref(false);

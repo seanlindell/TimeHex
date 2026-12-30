@@ -126,6 +126,21 @@ data class CurrentFlow(
     fun elapsed(now: Instant = Instant.now()): Double? =
         startInstant?.let { (now.toEpochMilli() - it.toEpochMilli()) / 1000.0 }
 
+    /**
+     * The part of the elapsed seconds that belongs to the day `now` is in, which
+     * began at `dayStart`: what that day would own if the timer stopped now.
+     * Mirrors `ownedRunningFlow` in `entryOwnership.ts`. Zero when idle.
+     */
+    fun ownedElapsed(now: Instant, dayStart: Instant, fillType: EntryFillType): Double {
+        val start = startInstant ?: return 0.0
+        val ownedStart = when (fillType) {
+            EntryFillType.EndTime -> start
+            EntryFillType.StartTime -> if (start >= dayStart) start else now
+            EntryFillType.SplitTime -> maxOf(start, dayStart)
+        }
+        return ((now.toEpochMilli() - ownedStart.toEpochMilli()) / 1000.0).coerceAtLeast(0.0)
+    }
+
     companion object {
         val Idle = CurrentFlow()
     }
@@ -143,6 +158,8 @@ data class Entry(
     @SerialName("EndTime") val endTime: Double,
     @SerialName("OwnedStartTime") private val ownedStartRaw: Double? = null,
     @SerialName("OwnedEndTime") private val ownedEndRaw: Double? = null,
+    @SerialName("OwnedStartZone") val ownedStartZone: String? = null,
+    @SerialName("OwnedEndZone") val ownedEndZone: String? = null,
     @SerialName("Description") val description: String? = null,
     @SerialName("TimeBucketId") val timeBucketId: Int? = null,
     @SerialName("TimeBucketName") val timeBucketName: String? = null,
@@ -473,7 +490,11 @@ data class SignupAvailability(
 
 /** `auth/providers`, as far as the app cares: whether the server can send email. */
 @Serializable
-data class AuthProviders(@SerialName("Email") val email: Boolean = false)
+data class AuthProviders(
+    @SerialName("Email") val email: Boolean = false,
+    @SerialName("Google") val google: Boolean = false,
+    @SerialName("NativeConnect") val nativeConnect: Boolean = false,
+)
 
 /** `GET /api/auth/methods`, as far as the app cares. */
 @Serializable
@@ -485,7 +506,7 @@ data class UserSettings(
     @SerialName("Email") val email: String = "",
     @SerialName("EmailVerified") val emailVerified: Boolean = false,
     @SerialName("TimezoneId") val timezoneId: Int? = null,
-    /** An [EntryDayOwnership] value; kept as text so an unknown one can't take the other settings down with it. */
+    /** An [EntryFillType] value; kept as text so an unknown one can't take the other settings down with it. */
     @SerialName("EntryFillType") val entryFillType: String? = null,
     @SerialName("GoalPercentageCalculationType") val goalPercentageCalculationType: String? = null,
     /**
@@ -499,7 +520,7 @@ data class UserSettings(
 /** One setting the app can change, as `POST /api/user/settings` takes it. */
 sealed interface SettingsChange {
     data class Username(val value: String) : SettingsChange
-    data class EntryOwnership(val value: EntryDayOwnership) : SettingsChange
+    data class EntryOwnership(val value: EntryFillType) : SettingsChange
     data class Clock(val value: ClockFormat) : SettingsChange
 }
 
@@ -509,24 +530,28 @@ fun UserSettings.applying(change: SettingsChange): UserSettings = when (change) 
     is SettingsChange.Clock -> copy(clockFormat = change.value)
 }
 
-/** The day an entry that crosses midnight counts toward (`entry_split_type`), in the website's wording. */
-enum class EntryDayOwnership(val value: String, val label: String) {
-    EndTime("end_time", "The day the entry ends during"),
-    StartTime("start_time", "The day the entry starts during"),
-    SplitTime("split_time", "Split the entry across the days"),
-    ;
-
-    companion object {
-        fun of(value: String?): EntryDayOwnership? = entries.firstOrNull { it.value == value }
-    }
-}
-
 /** One row of the timezone table, `GET /api/utilities/timezones`. */
 @Serializable
 data class TimezoneOption(
     @SerialName("Id") val id: Int,
     @SerialName("Name") val name: String,
 )
+
+/** Which day an entry that crosses midnight counts towards: the account's "Entry Day Ownership", in the website's wording. */
+enum class EntryFillType(val value: String, val label: String) {
+    EndTime("end_time", "The day the entry ends during"),
+    StartTime("start_time", "The day the entry starts during"),
+    SplitTime("split_time", "Split the entry across the days"),
+    ;
+
+    companion object {
+        /** Null for a missing value, or one newer than this version of the app. */
+        fun known(value: String?): EntryFillType? = entries.firstOrNull { it.value == value }
+
+        /** The server's default for a missing value, or one newer than this version of the app. */
+        fun of(value: String?): EntryFillType = known(value) ?: EndTime
+    }
+}
 
 /**
  * The clock an account writes times of day with, as `shared/utils/clockFormat.ts`:

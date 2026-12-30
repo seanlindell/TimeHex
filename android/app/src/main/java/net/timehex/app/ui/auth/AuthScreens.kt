@@ -1,6 +1,11 @@
 package net.timehex.app.ui.auth
 
 import androidx.activity.compose.BackHandler
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,7 +94,7 @@ fun SignedOutRoot(session: SessionStore, isOnline: () -> Boolean) {
 
 /** A centred column, at most 420dp wide, that scrolls above the keyboard. */
 @Composable
-private fun AuthColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun AuthColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Box(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(20.dp),
@@ -133,6 +138,8 @@ internal fun PrimaryButton(label: String, busy: Boolean, enabled: Boolean, onCli
 private fun SignInContent(session: SessionStore, onSignup: () -> Unit, onServer: () -> Unit) {
     val scope = LocalAppScope.current
     val focus = LocalFocusManager.current
+    val context = LocalContext.current
+    val google by produceState(false, session.client) { value = session.googleAvailable() }
     var email by rememberSaveable { mutableStateOf("") }
     val password = rememberTextFieldState()
     val submit = {
@@ -177,6 +184,16 @@ private fun SignInContent(session: SessionStore, onSignup: () -> Unit, onServer:
             session.verificationError?.let { ErrorLine(it) }
             session.signInError?.let { ErrorLine(it) }
             PrimaryButton("Sign in", session.isSigningIn, enabled = true, onClick = submit)
+            if (google) {
+                OutlinedButton(
+                    onClick = {
+                        focus.clearFocus()
+                        session.startBrowserSignIn { CustomTabsIntent.Builder().build().launchUrl(context, it.toUri()) }
+                    },
+                    enabled = !session.isSigningIn,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                ) { Text("Continue with Google") }
+            }
             Column(Modifier.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Don't have an account?", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when (session.signupAvailability) {

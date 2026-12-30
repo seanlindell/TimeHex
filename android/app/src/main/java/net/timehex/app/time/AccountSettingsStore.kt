@@ -10,6 +10,7 @@ import net.timehex.app.api.ApiClient
 import net.timehex.app.api.settings
 import net.timehex.app.api.updateSettings
 import net.timehex.app.model.ClockFormat
+import net.timehex.app.model.EntryFillType
 import net.timehex.app.model.SettingsChange
 import net.timehex.app.model.UserSettings
 import net.timehex.app.model.applying
@@ -21,12 +22,20 @@ import net.timehex.app.tracking.outcome
  * times with (#356), and the ones the Settings tab can change (#384). The
  * timezone has a store of its own, [AccountTimeZoneStore].
  *
- * Only the clock is cached, like the account's timezone, so a cold launch or
- * an offline one already draws times the way the account asked for.
+ * The clock and the day ownership are cached, like the account's timezone, so
+ * a cold launch or an offline one already draws times, and counts today, the
+ * way the account asked for.
  */
 class AccountSettingsStore(private val prefs: SharedPreferences) {
     /** The clock to draw times with. The device's until the account's is known. */
     var clockFormat: ClockFormat by mutableStateOf(ClockFormat.of(prefs.getString(CACHED_CLOCK, null)))
+        private set
+
+    /**
+     * Which day an entry that crosses midnight counts towards (#369). The
+     * server's default until the account's is known.
+     */
+    var entryFillType: EntryFillType by mutableStateOf(EntryFillType.of(prefs.getString(CACHED_FILL_TYPE, null)))
         private set
 
     /** As the server last had them; null until a read has succeeded. */
@@ -126,17 +135,26 @@ class AccountSettingsStore(private val prefs: SharedPreferences) {
         settings = null
         lastReadFailed = false
         clockFormat = ClockFormat.Automatic
-        prefs.edit { remove(CACHED_CLOCK) }
+        entryFillType = EntryFillType.EndTime
+        prefs.edit {
+            remove(CACHED_CLOCK)
+            remove(CACHED_FILL_TYPE)
+        }
     }
 
     private fun apply(new: UserSettings) {
         settings = new
         clockFormat = new.clockFormat ?: ClockFormat.Automatic
-        prefs.edit { putString(CACHED_CLOCK, clockFormat.value) }
+        entryFillType = EntryFillType.of(new.entryFillType)
+        prefs.edit {
+            putString(CACHED_CLOCK, clockFormat.value)
+            putString(CACHED_FILL_TYPE, entryFillType.value)
+        }
     }
 
     private companion object {
         const val CACHED_CLOCK = "timehex.clockFormat"
+        const val CACHED_FILL_TYPE = "timehex.entryFillType"
         const val SAVE_FAILED = "Couldn't save this setting. Please try again."
     }
 }

@@ -13,11 +13,15 @@ defineRouteMeta({
 							type: "object",
 							required: [
 								"Google",
+								"NativeConnect",
 								"Apple",
 								"Email",
 								"Turnstile",
 							],
 							properties: {
+								NativeConnect: {
+									type: "boolean",
+								},
 								Google: {
 									type: "boolean",
 								},
@@ -45,6 +49,7 @@ defineRouteMeta({
 // fail. The endpoints themselves stay authoritative.
 export default defineEventHandler((event): AuthProvidersView => ({
 	Google: isGoogleOAuthConfigured(),
+	NativeConnect: true,
 	Apple: isAppleWebOAuthConfigured(),
 	Email: isEmailDeliveryConfigured(),
 	Turnstile: isTurnstileConfigured(event),

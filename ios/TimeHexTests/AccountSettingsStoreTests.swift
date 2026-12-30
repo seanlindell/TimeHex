@@ -33,6 +33,15 @@ struct AccountSettingsStoreTests {
         UserDefaults(suiteName: "timehex.tests.\(UUID().uuidString)")!
     }
 
+    /// Kept apart from an unknown clock because a server without the setting can't save it.
+    @Test("a missing clock is none", arguments: ["", "  \"ClockFormat\": null,\n"])
+    func decodesMissingClock(field: String) throws {
+        let json = Fixtures.settings.replacingOccurrences(of: "{\n", with: "{\n" + field)
+        let settings = try JSONDecoder().decode(UserSettings.self, from: Fixtures.data(json))
+        #expect(settings.clockFormat == nil)
+        #expect(settings.email == "sean@example.com")
+    }
+
     @Test("a save sends partial and only the field that changed", arguments: [
         (UserSettings.Change.clockFormat(.twentyFourHour), "clockFormat", "24_hour"),
         (.entryFillType(.startTime), "entryFillType", "start_time"),
@@ -68,6 +77,19 @@ struct AccountSettingsStoreTests {
 
         #expect(store.clockFormat == .twentyFourHour)
         #expect(ClockFormat.cached(in: defaults) == .twentyFourHour)
+    }
+
+    @Test("a saved day ownership counts today at once and is remembered for the next launch")
+    func savedOwnershipIsFollowed() async {
+        let api = api { (.stub(status: 200), Data(Self.saved.utf8)) }
+        defer { api.finish() }
+        let defaults = Self.makeDefaults()
+        let store = await loadedStore(api, defaults: defaults)
+
+        _ = await store.save(.entryFillType(.startTime), using: api.client)
+
+        #expect(store.entryFillType == .startTime)
+        #expect(AccountSettingsStore(defaults: defaults).entryFillType == .startTime)
     }
 
     @Test("a refused save says why and goes back to the stored value")

@@ -10,13 +10,19 @@ import Observation
 /// times with (#356), and the ones the Settings tab can change (#384). The
 /// timezone has a store of its own, `AccountTimeZoneStore`.
 ///
-/// Only the clock is cached, like the account's timezone, so a cold launch or
-/// an offline one already draws times the way the account asked for.
+/// The clock and the day ownership are cached, like the account's timezone, so
+/// a cold launch or an offline one already draws times, and counts today, the
+/// way the account asked for.
 @MainActor
 @Observable
 final class AccountSettingsStore {
+    private static let entryFillTypeKey = "timehex.entryFillType"
+
     /// The clock to draw times with. The device's until the account's is known.
     private(set) var clockFormat: ClockFormat
+    /// Which day an entry that crosses midnight counts towards (#369). The
+    /// server's default until the account's is known.
+    private(set) var entryFillType: UserSettings.EntryFillType
     /// As the server last had them; nil until a read has succeeded.
     private(set) var settings: UserSettings?
     /// The latest read failed, so with no `settings` there is nothing to wait for.
@@ -37,6 +43,8 @@ final class AccountSettingsStore {
     init(defaults: UserDefaults = AppGroup.defaults) {
         self.defaults = defaults
         clockFormat = ClockFormat.cached(in: defaults)
+        entryFillType = defaults.string(forKey: Self.entryFillTypeKey)
+            .flatMap(UserSettings.EntryFillType.init(rawValue:)) ?? .endTime
     }
 
     /// What the controls show: the stored settings, with the change being saved
@@ -118,11 +126,15 @@ final class AccountSettingsStore {
         lastReadFailed = false
         clockFormat = .automatic
         defaults.removeObject(forKey: ClockFormat.cacheKey)
+        entryFillType = .endTime
+        defaults.removeObject(forKey: Self.entryFillTypeKey)
     }
 
     private func apply(_ new: UserSettings) {
         settings = new
         clockFormat = new.clockFormat ?? .automatic
         defaults.set(clockFormat.rawValue, forKey: ClockFormat.cacheKey)
+        entryFillType = new.entryFillType
+        defaults.set(entryFillType.rawValue, forKey: Self.entryFillTypeKey)
     }
 }

@@ -84,6 +84,7 @@ struct AppShell: View {
             TrackView(
                 store: trackingStore,
                 timeZoneStore: timeZoneStore,
+                settingsStore: settingsStore,
                 monitor: monitor,
                 bucketStore: bucketStore,
                 tagStore: tagStore,
@@ -172,12 +173,7 @@ struct AppShell: View {
             }
         }
         .onChange(of: timeZoneStore.timeZone) { _, _ in catalog.bump() }
-        .onChange(of: settingsStore.settings?.entryFillType) { old, _ in
-            // From nil is the first read, not a change.
-            if old != nil {
-                catalog.bump()
-            }
-        }
+        .onChange(of: settingsStore.entryFillType) { _, _ in catalog.bump() }
     }
 
     private var verificationFeedbackIsPresented: Binding<Bool> {

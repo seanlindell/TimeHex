@@ -27,12 +27,14 @@ import net.timehex.app.api.todayEntries
 import net.timehex.app.model.Bucket
 import net.timehex.app.model.CurrentFlow
 import net.timehex.app.model.Entry
+import net.timehex.app.model.EntryFillType
 import net.timehex.app.model.Tag
 import net.timehex.app.net.ConnectivityReporting
 import net.timehex.app.sync.BucketOrdering
 import net.timehex.app.sync.BucketRecents
 import net.timehex.app.sync.TrackingSnapshot
 import net.timehex.app.sync.TrackingSync
+import net.timehex.app.time.DayBoundary
 import java.time.Instant
 
 /**
@@ -78,7 +80,7 @@ class TrackingStore(
     private var recentsRevision by mutableIntStateOf(0)
     private var catalogPending = true
     private var generation = 0
-    private var displayedDay: Instant? = null
+    private var displayedDay by mutableStateOf<Instant?>(null)
 
     val isOffline: Boolean get() = !connectivity.isOnline || loadError?.isOffline == true
 
@@ -96,8 +98,16 @@ class TrackingStore(
             return flow.tags.mapNotNull { byId[it] }
         }
 
-    fun trackedToday(now: Instant = Instant.now()): Double =
-        entries.sumOf { it.ownedDuration } + (flow.elapsed(now)?.coerceAtLeast(0.0) ?: 0.0)
+    /**
+     * Everything tracked today, including what today owns of the running flow so far.
+     * The entries arrive already cut to that.
+     */
+    fun trackedToday(now: Instant, boundary: DayBoundary, fillType: EntryFillType): Double {
+        // The screen's clock ticks once a minute, so just after midnight it can still
+        // read yesterday while `entries` are already the new day's.
+        val current = maxOf(now, displayedDay ?: now)
+        return entries.sumOf { it.ownedDuration } + flow.ownedElapsed(current, boundary.startOfDay(current), fillType)
+    }
 
     /** End of today's latest entry: the default start for a manually added one. */
     val lastEntryEnd: Instant? get() = entries.maxOfOrNull { it.end }
