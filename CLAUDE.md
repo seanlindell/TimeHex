@@ -42,8 +42,8 @@ When a change touches `extension/` or `shared/triggers/`, run the extension's
 *Browser extension* under Architecture.
 
 `docker compose up -d --build` is the self-host path: `Dockerfile` builds the
-app into a runtime image holding only `.output/`, `drizzle/` and
-`THIRD_PARTY_NOTICES.md`, and
+app into a runtime image holding only `.output/`, `drizzle/`, `LICENSE`,
+`NOTICE` and `THIRD_PARTY_NOTICES.md`, and
 `docker-compose.yml` runs it against a `postgres:17-alpine` service, wired to
 `.env` (see the README, *Self-hosting with Docker Compose*). The image's
 `HEALTHCHECK` calls `GET /api/health` (LS Layerbase's health probe over
@@ -535,7 +535,7 @@ The flow is **endpoint → service → repository → db**:
 
 **Legal pages** — `/terms`, `/privacy`, `/refund` and `/contact` (#124) are public: the `auth` layout and no middleware, so neither a guest nor a signed-in user is redirected. They share `LegalPage.vue`, and every fact about who runs the hosted service (the operator, which must match the Paddle account exactly, the support address, the hosting provider, the backup retention, the last-updated date) lives once in `app/utils/legal.ts`. Change a policy's wording there and bump `lastUpdated`. The refund guarantee stays unconditional — `test/legal/legalPages.test.ts` fails on a qualifier — and the privacy policy has to keep matching what the schema stores and what `UserService.deleteAccount` removes. Any change to what the app keeps in the browser (a cookie added, removed, or given a new purpose or lifetime; a localStorage or sessionStorage key added, removed, or holding something new) updates the privacy policy's *Cookies and local storage* section and `lastUpdated` in the same change. `test/legal/browserStorage.test.ts` fails when the source writes a cookie or storage key missing from its list, or when the policy no longer mentions what the list expects. It counts only plain writes whose name it can read, so that harmless code never fails it: an unusual write, a changed lifetime or purpose, and what a dependency stores are yours to check by hand.
 
-**Landing and pricing pages** — `/` and `/pricing` (#123) use the `public` layout (`PublicHeader`, `PublicFooter`; the legal pages reuse both). Paddle's domain review reads them, so they describe only what the app does today. Both are off unless `NUXT_PUBLIC_MARKETING_PAGES` is `"true"` (runtime config, so no rebuild; read it with `useMarketingPages()`): `/` is then a short welcome, `/pricing` a 404, and nothing may link to it or name the price, so put any new pricing text behind the same check. Paddle's review needs them on. The browser suite runs with them on, and one test in `e2e/landing.spec.ts` covers them off. The price lives once in `app/utils/pricing.ts`; the payment answers on `/pricing` restate `/terms` and `/refund`, and `test/legal/pricing.test.ts` fails when they part. There is no checkout until #133, so the page says subscriptions aren't open; #133, the App Store release and the public source release (#125) each have a sentence there to replace. `useSignupsOpen()` hides the signup buttons on an instance that refuses signups. The screenshots (`app/assets/screenshots`, a light and a dark file each, shown by `PublicScreenshot`) are the real web and iOS apps on a scratch database of invented data: retake them when those screens change, and never from a real account. A new public page also goes into `ANONYMOUS_PUBLIC_PAGES` (`server/utils/requestSecurity.ts`).
+**Landing and pricing pages** — `/` and `/pricing` (#123) use the `public` layout (`PublicHeader`, `PublicFooter`; the legal pages reuse both). Paddle's domain review reads them, so they describe only what the app does today. Both are off unless `NUXT_PUBLIC_MARKETING_PAGES` is `"true"` (runtime config, so no rebuild; read it with `useMarketingPages()`): `/` is then a short welcome, `/pricing` a 404, and nothing may link to it or name the price, so put any new pricing text behind the same check. Paddle's review needs them on. The browser suite runs with them on, and one test in `e2e/landing.spec.ts` covers them off. The price lives once in `app/utils/pricing.ts`; the payment answers on `/pricing` restate `/terms` and `/refund`, and `test/legal/pricing.test.ts` fails when they part. There is no checkout until #133, so the page says subscriptions aren't open; #133 and the App Store release each have a sentence there to replace. Both pages link to the source code through `sourceCodeUrl` (`app/utils/sourceCode.ts`). `useSignupsOpen()` hides the signup buttons on an instance that refuses signups. The screenshots (`app/assets/screenshots`, a light and a dark file each, shown by `PublicScreenshot`) are the real web and iOS apps on a scratch database of invented data: retake them when those screens change, and never from a real account. A new public page also goes into `ANONYMOUS_PUBLIC_PAGES` (`server/utils/requestSecurity.ts`).
 
 When adding a feature, work bottom-up: add the repository method(s) → the service method (logic + model mapping) → register anything new in the container → call the service from a thin endpoint → type the frontend call. Use an existing slice (e.g. `TagService`/`TagRepository`, `BucketService`, `EntryService`) as a template.
 
@@ -701,6 +701,15 @@ The skills this repository relies on are **machine-level**, not checked in: they
 
 - **`review-loop`** — performs the pull request review gate above as a loop until clean, keeping a ledger in `.ai/review-loop.md` and producing the final findings/dispositions report.
 - **`work-finder`** — read-only backlog triage: lists every unblocked quick win and recommends two or three high-benefit bigger issues, scoring bug disruption, end-user value and how many issues each one unblocks. It checks `main`, merged PRs and other worktrees first, because open issues here are often already fixed.
+
+### License and contributions
+
+The code is Apache-2.0, copyright Lindell Solutions LLC (`LICENSE`, `NOTICE`);
+the name and logo are not covered (`TRADEMARK.md`). `LICENSE` stays the
+unmodified standard text, so GitHub recognizes it. A dependency or a bundled
+asset has to be compatible with that license. Outside contributors sign off
+their commits (`CONTRIBUTING.md`). Never add a `Signed-off-by` line on
+somebody's behalf: it is a statement only that person can make.
 
 ### Environment Variables
 
