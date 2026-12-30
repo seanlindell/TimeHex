@@ -1,6 +1,6 @@
 <template>
 	<div class="min-h-screen bg-default flex flex-col">
-		<PublicHeader />
+		<PublicHeader v-if="!isAppView" />
 
 		<article class="legal-body flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-10 md:py-14 space-y-6">
 			<div class="space-y-2 pb-4 border-b border-default">
@@ -10,7 +10,7 @@
 			<slot />
 		</article>
 
-		<PublicFooter />
+		<PublicFooter :app-view="isAppView" />
 	</div>
 </template>
 
@@ -18,8 +18,10 @@
 // The shell every public legal page shares: a heading, the date the policies
 // last changed, the page's sections, and the legal links. Reachable without
 // signing in, so it uses the public header (the default layout's header would
-// send a guest to /login).
+// send a guest to /login). In app view (`?app=1`, #401) the header is omitted
+// so nothing reachable from the iOS or Android apps leads to pricing or signup.
 const props = defineProps<{ title: string }>();
+const { isAppView } = useLegalView();
 
 useHead({ title: () => props.title });
 </script>

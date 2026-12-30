@@ -16,8 +16,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MarkEmailUnread
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.timehex.app.BuildConfig
+import net.timehex.app.api.LegalUrls
 import net.timehex.app.model.ClockFormat
 import net.timehex.app.model.EntryFillType
 import net.timehex.app.model.SettingsChange
@@ -58,6 +61,7 @@ import net.timehex.app.ui.components.FooterText
 import net.timehex.app.ui.components.FormBottomSpacer
 import net.timehex.app.ui.components.FormSection
 import net.timehex.app.ui.components.LabeledValue
+import net.timehex.app.ui.components.LegalLinkRow
 import net.timehex.app.ui.components.RowDivider
 import net.timehex.app.ui.auth.ServerPickerScreen
 import net.timehex.app.ui.manage.BucketManagementScreen
@@ -169,6 +173,11 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
                     IconRow(Icons.Default.Delete, "Delete account", tint = TimeHexTheme.colors.danger, labelColor = TimeHexTheme.colors.danger) {
                         nav.push(AccountDeletionScreen(model))
                     }
+                }
+                FormSection("Legal") {
+                    LegalLinkRow(Icons.Default.PrivacyTip, "Privacy Policy", LegalUrls.PRIVACY_POLICY)
+                    RowDivider()
+                    LegalLinkRow(Icons.Default.Description, "Terms of Service", LegalUrls.TERMS_OF_SERVICE)
                 }
                 FormSection(footer = { FooterText("Signing out revokes this device's token on the server.") }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

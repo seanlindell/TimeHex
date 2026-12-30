@@ -3,7 +3,7 @@
 		<p>
 			This policy explains what the hosted TimeHex service at {{ legalDetails.domain }} collects about you, why, who
 			else handles it, how long it is kept, and how to delete it. It covers the website, the API, the TimeHex iOS
-			app and the TimeHex browser extension. TimeHex is operated by {{ legalDetails.operator }}, which is responsible for your data
+			and Android apps, and the TimeHex browser extension. TimeHex is operated by {{ legalDetails.operator }}, which is responsible for your data
 			(the "data controller").
 		</p>
 		<p>
@@ -38,10 +38,10 @@
 					The extension never sends us the pages you visit; it only acts on your timer, the way you could by hand.
 				</li>
 				<li>
-					<strong>API keys:</strong> the name and permission of each key you create, and of each key the iOS app or
-					the browser extension creates when you sign in to it. The key itself is stored only as a hash. Connecting
-					the browser extension also stores, for at most five minutes, a one-time code (as a hash) and the name of
-					the browser it is for.
+					<strong>API keys:</strong> the name and permission of each key you create, and of each key the iOS app,
+					the Android app or the browser extension creates when you sign in to it. The key itself is stored only as a
+					hash. Signing in with Google in the iOS or Android app, or connecting the browser extension, also stores,
+					for at most five minutes, a one-time code (as a hash) and the name of the app or browser it is for.
 				</li>
 				<li>
 					<strong>Connected apps:</strong> when you connect an AI assistant or another app to your account, the name it
@@ -140,8 +140,12 @@
 				its bot check. None of the cookies or stored items described here are used for advertising or tracking.
 			</p>
 			<p>
-				The iOS app keeps its sign-in key in the device keychain, and a small copy of your running timer and buckets
-				on the device so its widgets and Live Activities can show them.
+				The iOS and Android apps keep their sign-in key on the device — in the device keychain on iOS, and encrypted
+				with a key held in the Android Keystore on Android. Both also keep on the device a copy of your running
+				timer (with its description), today's goals and score, and your quick-start buckets (for widgets, Live
+				Activities, the Android notification and launcher shortcuts), your recently used buckets, your account's
+				time zone (and any time zone prompt you declined), clock and day ownership settings, and the address of a
+				self-hosted server if you chose one.
 			</p>
 			<p>
 				The browser extension keeps, in your browser's extension storage, the address of your TimeHex server, its
@@ -230,14 +234,14 @@
 		<section aria-labelledby="privacy-delete" class="space-y-4">
 			<h2 id="privacy-delete">Deleting your account and data</h2>
 			<p>
-				You can delete your account yourself at any time: sign in, open <strong>Settings</strong>, and use
-				<strong>Delete Account</strong>, confirming with your password or, for an account without one, a code we
-				email you. Deleting your account permanently removes your account and every item of
+				You can delete your account yourself at any time on the website or in the iOS or Android app: sign in, open
+				<strong>Settings</strong>, and use <strong>Delete Account</strong>, confirming with your password or, for an
+				account without one, a code we email you. Deleting your account permanently removes your account and every item of
 				data stored with it, at once and in one step. If Sign in with Apple is linked, we also ask Apple to end
 				TimeHex's access to it, and tell you how to do that yourself if it could not be done. If you have a subscription that will renew, cancel it first,
 				because deleting the account does not stop Paddle from charging you. If you cannot sign in, email
-				<a :href="`mailto:${legalDetails.supportEmail}`">{{ legalDetails.supportEmail }}</a> from the address on the
-				account and we will delete it for you.
+				<a :href="`mailto:${legalDetails.supportEmail}`">{{ legalDetails.supportEmail }}</a> and we will confirm the
+				request through the email address on the account before deleting anything.
 			</p>
 		</section>
 

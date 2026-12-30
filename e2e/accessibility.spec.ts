@@ -124,13 +124,15 @@ test.describe("signed out", () => {
 	});
 
 	test("the legal pages scan clean in light and dark mode @mobile", async ({ page, nav }) => {
-		for (const path of ["/terms", "/privacy", "/refund", "/contact"]) {
+		for (const path of ["/terms", "/privacy", "/refund", "/contact", "/terms?app=1", "/privacy?app=1"]) {
 			await nav.open(path);
 			await expectNoViolations(page, path);
 		}
 
 		await page.emulateMedia({ colorScheme: "dark" });
 		await expect(page.locator("html")).toHaveClass(/dark/);
+		await expectNoViolations(page, "/privacy?app=1 in dark mode");
+		await nav.open("/contact");
 		await expectNoViolations(page, "/contact in dark mode");
 		await nav.open("/privacy");
 		await expectNoViolations(page, "/privacy in dark mode");

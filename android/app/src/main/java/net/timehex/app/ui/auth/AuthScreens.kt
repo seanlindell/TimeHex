@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.timehex.app.auth.SessionStore
 import net.timehex.app.ui.LocalAppScope
+import net.timehex.app.ui.components.LegalLinksFooter
 import net.timehex.app.ui.theme.TimeHexTheme
 
 /** The signed-out flow: sign in, with sign-up and the server picker over it. */
@@ -216,6 +217,7 @@ private fun SignInContent(session: SessionStore, onSignup: () -> Unit, onServer:
                     modifier = Modifier.padding(start = 6.dp),
                 )
             }
+            LegalLinksFooter()
         }
     }
 }
@@ -284,6 +286,7 @@ private fun SignupContent(session: SessionStore, onCancel: () -> Unit) {
                 color = MaterialTheme.colorScheme.outline,
                 textAlign = TextAlign.Center,
             )
+            LegalLinksFooter()
         }
     }
 }

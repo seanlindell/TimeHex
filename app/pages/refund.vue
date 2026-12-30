@@ -18,7 +18,7 @@
 				</li>
 				<li>
 					Contact Paddle, our reseller and Merchant of Record, through the link in your receipt or at
-					<a href="https://paddle.net" rel="noopener">paddle.net</a>.
+					<a v-if="!isAppView" href="https://paddle.net" rel="noopener">paddle.net</a><template v-else>paddle.net</template>.
 				</li>
 			</ul>
 			<p>The refund goes back to the payment method you paid with.</p>
@@ -41,4 +41,6 @@
 definePageMeta({
 	layout: "auth",
 });
+
+const { isAppView } = useLegalView();
 </script>
