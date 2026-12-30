@@ -6,7 +6,7 @@
 			<path
 				v-if="shown > 0"
 				:d="HEXAGON"
-				:stroke="scoreColor(value)"
+				:stroke="getGradientColor(value)"
 				:stroke-width="stroke"
 				stroke-linejoin="round"
 				stroke-linecap="round"

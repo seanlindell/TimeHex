@@ -16,9 +16,6 @@ const props = defineProps<{
 	height?: number;
 }>();
 
-const colorMode = useColorMode();
-const background = computed(() => (colorMode.value === "dark" ? "dark" : "light"));
-
 // Build the horizontal gradient stops: each segment takes the colour of its
 // starting sample (red→cyan via getGradientColor). We only emit a stop where the
 // colour changes — holding the previous colour up to the boundary then switching —
@@ -30,11 +27,11 @@ const gradientStops = computed<{ offset: number; color: string }[]>(() => {
 	if (count < 2) return [];
 
 	const stops: { offset: number; color: string }[] = [];
-	let previous = getGradientColor(points[0]!.Completion, background.value);
+	let previous = getGradientColor(points[0]!.Completion);
 	stops.push({ offset: 0, color: previous });
 
 	for (let i = 1; i < count; i++) {
-		const color = getGradientColor(points[i]!.Completion, background.value);
+		const color = getGradientColor(points[i]!.Completion);
 		if (color !== previous) {
 			const offset = i / (count - 1);
 			stops.push({ offset, color: previous });
