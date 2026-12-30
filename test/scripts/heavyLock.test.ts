@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -49,14 +49,40 @@ describe("the heavy-work lock", () => {
 		expect(await exitCode).toBe(7);
 	});
 
-	it("stops the command when it is told to stop", async () => {
+	it("keeps the lock until everything the command started has stopped", async () => {
 		const log = join(home, "log");
-		const { child, exitCode } = locked(`trap 'echo stopped >> "${log}"; exit 8' TERM; echo ready >> '${log}'; while :; do sleep 0.05; done`);
+		const entries = () => readFileSync(log, { encoding: "utf8", flag: "a+" });
+		// Like `nuxt build && playwright test`: the work is a child of the shell, and takes a moment to stop.
+		const work = join(home, "work.mjs");
+		writeFileSync(work, `
+			import { appendFileSync } from "node:fs";
+			const log = (entry) => appendFileSync(${JSON.stringify(log)}, entry + "\\n");
+			process.on("SIGINT", () => setTimeout(() => { log("stopped"); process.exit(1); }, 200));
+			setInterval(() => {}, 1000);
+			log("ready");
+		`);
+		const first = locked(`'${process.execPath}' '${work}' && echo next step >> '${log}'`);
+		await expect.poll(entries).toBe("ready\n");
+		const second = locked(`echo second run >> '${log}'`);
+
+		first.child.kill("SIGTERM");
+		await Promise.all([first.exitCode, second.exitCode]);
+
+		expect(await first.exitCode).not.toBe(0);
+		expect(entries()).toBe("ready\nstopped\nsecond run\n");
+	});
+
+	it("stops waiting for the lock when it is told to stop", async () => {
+		const log = join(home, "log");
+		const first = locked(`echo ready > '${log}'; sleep 1`);
 		await expect.poll(() => readFileSync(log, { encoding: "utf8", flag: "a+" })).toBe("ready\n");
+		const { child, exitCode } = locked(`echo second run >> '${log}'`);
+		await new Promise((done) => setTimeout(done, 400));
 
 		child.kill("SIGTERM");
 
-		expect(await exitCode).toBe(8);
-		expect(readFileSync(log, "utf8")).toBe("ready\nstopped\n");
+		expect(await exitCode).not.toBe(0);
+		await first.exitCode;
+		expect(readFileSync(log, "utf8")).toBe("ready\n");
 	});
 });
