@@ -36,8 +36,10 @@ struct GoalCompletionWidgetView: View {
                 small
             case .systemLarge:
                 large
+                    .dynamicTypeSize(...GoalCompletionWidgetLayout.maxLargeDynamicTypeSize)
             default:
                 medium
+                    .dynamicTypeSize(...GoalCompletionWidgetLayout.maxMediumDynamicTypeSize)
             }
         }
     }
@@ -103,38 +105,49 @@ struct GoalCompletionWidgetView: View {
     private func mediumHeader(overflowCount: Int) -> some View {
         let goals = entry.snapshot.goals
         return HStack(spacing: 8) {
-            CompletionProgressRing(
-                percentage: entry.snapshot.displayPercentage,
-                lineWidth: 3.5,
-                isAccented: isAccented
-            )
-            .frame(width: 24, height: 24)
+            HStack(spacing: 8) {
+                CompletionProgressRing(
+                    percentage: entry.snapshot.displayPercentage,
+                    lineWidth: 3.5,
+                    isAccented: isAccented
+                )
+                .frame(width: 24, height: 24)
 
-            Text(percentageText)
-                .font(.system(.headline, design: .rounded).weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(Theme.Colors.label)
-                .lineLimit(1)
-                .layoutPriority(2)
+                Text(percentageText)
+                    .font(.system(.headline, design: .rounded).weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.Colors.label)
+                    .lineLimit(1)
+                    .layoutPriority(2)
 
-            Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) met")
-                .font(.caption)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .layoutPriority(1)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) met")
+                        .font(.caption)
+                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .layoutPriority(1)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(headerAccessibilityLabel))
 
             Spacer(minLength: 4)
 
-            if entry.isFromCache {
+            if entry.isFromCache, overflowCount > 0 {
+                // Extreme accessibility size where bottom footer could not fit
+                // alongside a row: keep both indicators compact in the header.
+                VStack(alignment: .trailing, spacing: 1) {
+                    StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .trailing)
+                    overflowText(overflowCount, font: .caption2.weight(.medium))
+                }
+            } else if entry.isFromCache {
                 StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .trailing)
             } else if overflowCount > 0 {
                 overflowText(overflowCount, font: .caption2.weight(.medium))
                     .layoutPriority(1)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(headerAccessibilityLabel))
     }
 
     // MARK: - Large
@@ -182,27 +195,31 @@ struct GoalCompletionWidgetView: View {
     private var largeHeader: some View {
         let goals = entry.snapshot.goals
         return HStack(spacing: 10) {
-            CompletionProgressRing(
-                percentage: entry.snapshot.displayPercentage,
-                lineWidth: 4.5,
-                isAccented: isAccented
-            )
-            .frame(width: 34, height: 34)
+            HStack(spacing: 10) {
+                CompletionProgressRing(
+                    percentage: entry.snapshot.displayPercentage,
+                    lineWidth: 4.5,
+                    isAccented: isAccented
+                )
+                .frame(width: 34, height: 34)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(percentageText)
-                    .font(.system(.title3, design: .rounded).weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.Colors.label)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(percentageText)
+                        .font(.system(.title3, design: .rounded).weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.Colors.label)
+                        .lineLimit(1)
 
-                Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) goals met")
-                    .font(.caption)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) goals met")
+                        .font(.caption)
+                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
             }
             .layoutPriority(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(headerAccessibilityLabel))
 
             Spacer(minLength: 4)
 
@@ -210,8 +227,6 @@ struct GoalCompletionWidgetView: View {
                 StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .trailing)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(headerAccessibilityLabel))
     }
 
     // MARK: - Shared pieces
@@ -274,6 +289,8 @@ struct GoalCompletionWidgetView: View {
             .font(font)
             .foregroundStyle(Theme.Colors.tertiaryLabel)
             .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .accessibilityLabel(Text("\(count) more \(count == 1 ? "goal" : "goals")"))
     }
 
     private var metGoals: Int {

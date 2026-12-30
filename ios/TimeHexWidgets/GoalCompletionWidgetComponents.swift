@@ -223,13 +223,15 @@ struct GoalProgressBar: View {
                         .fill(tint)
                         .frame(width: fillWidth)
                         .widgetAccentable()
-
-                    if let mark = goal.minimumMarkFraction {
-                        RoundedRectangle(cornerRadius: 0.75)
-                            .fill(isAccented ? Color.primary.opacity(0.8) : Theme.Colors.label.opacity(0.65))
-                            .frame(width: 1.5, height: height + 3)
-                            .offset(x: max(0, min(width - 1.5, width * mark - 0.75)))
-                    }
+                }
+            }
+            .frame(height: height)
+            .overlay(alignment: .leading) {
+                if let mark = goal.minimumMarkFraction, !(isAccented && goal.barFraction >= mark) {
+                    RoundedRectangle(cornerRadius: 0.75)
+                        .fill(isAccented ? Color.primary.opacity(0.8) : Theme.Colors.label.opacity(0.65))
+                        .frame(width: 1.5, height: height + 3)
+                        .offset(x: max(0, min(width - 1.5, width * mark - 0.75)))
                 }
             }
         }

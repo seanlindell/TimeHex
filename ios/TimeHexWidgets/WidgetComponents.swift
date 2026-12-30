@@ -97,8 +97,10 @@ struct StaleBadge: View {
         Group {
             if let capturedAt {
                 Text("\(Image(systemName: "wifi.slash").renderingMode(.template)) \(capturedAt, style: .relative)")
+                    .accessibilityLabel(Text("Offline, updated \(capturedAt, style: .relative) ago"))
             } else {
                 Text("\(Image(systemName: "wifi.slash").renderingMode(.template)) Offline")
+                    .accessibilityLabel(Text("Offline"))
             }
         }
         .font(.system(size: 10))
