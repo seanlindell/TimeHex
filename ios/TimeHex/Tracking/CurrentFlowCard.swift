@@ -33,6 +33,8 @@ struct CurrentFlowCard: View {
     var onStop: () -> Void
     var onEditTags: () -> Void
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
         Group {
             if flow.isRunning, let start = flow.startDate {
@@ -78,7 +80,7 @@ struct CurrentFlowCard: View {
 
             ElapsedTimerText(start: start)
 
-            Text("Started \(start.formatted(clockStyle))")
+            Text("Started \(ClockText.time(start, timeZone: timeZone, locale: locale))")
                 .font(.caption)
                 .foregroundStyle(Theme.Colors.tertiaryLabel)
 
@@ -221,14 +223,6 @@ struct CurrentFlowCard: View {
         Button("Adjust Timer…", systemImage: "pencil", action: onAdjust)
         Button("Split Timer…", systemImage: "scissors", action: onSplit)
         Button("Edit Tags…", systemImage: "tag", action: onEditTags)
-    }
-
-    private var clockStyle: Date.FormatStyle {
-        // Set on the style, not with the `.timeZone()` builder, which appends an
-        // abbreviation instead of changing the zone.
-        var style = Date.FormatStyle(date: .omitted, time: .shortened)
-        style.timeZone = timeZone
-        return style
     }
 
     // MARK: - Idle

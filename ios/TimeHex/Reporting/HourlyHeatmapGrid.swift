@@ -12,6 +12,7 @@ import SwiftUI
 /// the width, so the combined column is the default on a phone.
 struct HourlyHeatmapGrid: View {
     let heatmap: HourlyHeatmap
+    @Environment(\.locale) private var locale
     @State private var splitByDay = false
     /// Set by tapping a cell — there is no hover on iOS, so the bucket name
     /// appears under the grid instead of in a tooltip.
@@ -121,11 +122,8 @@ struct HourlyHeatmapGrid: View {
         }
     }
 
-    /// Hour of day in the user's own 12/24-hour preference.
     private func hourLabel(_ hour: Int) -> String {
-        var style = Date.FormatStyle().hour()
-        style.timeZone = .gmt
-        return Date(timeIntervalSince1970: Double(hour * 3600)).formatted(style)
+        ClockText.hour(hour, locale: locale)
     }
 
     private func cellDescription(hour: Int, dayIndex: Int?, bucket: HeatmapBucket?) -> String {
