@@ -44,6 +44,8 @@ export type CreateEntryInput = {
   newTags: number[];
   /** Completed time only. Reuses the ID of an exact match. */
   quickEntry?: boolean;
+  /** Reuses the ID of an exact match, as `quickEntry` does, but time that has not passed yet is fine. */
+  reuseIdentical?: boolean;
 };
 
 /** Body for editing an entry. */

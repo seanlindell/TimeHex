@@ -281,6 +281,13 @@
       "when": 1798508475817,
       "tag": "0042_clock_format",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798590561497,
+      "tag": "0043_oauth_mcp",
+      "breakpoints": true
     }
   ]
 }

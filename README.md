@@ -122,6 +122,12 @@ pnpm --dir extension build    # Chrome, Firefox and Safari builds in extension/.
 
 See [docs/browser-extension.md](docs/browser-extension.md).
 
+## AI assistants (MCP)
+
+Every instance serves an MCP server at `/mcp`, so ChatGPT, Claude, Gemini and
+other assistants can read your time and, if you allow it, track it for you. See
+[docs/mcp.md](docs/mcp.md).
+
 ## Database
 
 PostgreSQL + Drizzle ORM. The schema in

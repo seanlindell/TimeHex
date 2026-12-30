@@ -30,6 +30,7 @@ import type { IBrowserTriggerRepository } from "~~/app/utils/server/repositories
 import type { IAppleRefreshTokenRepository } from "~~/app/utils/server/repositories/interfaces/IAppleRefreshTokenRepository";
 import type { IAppleTokenService } from "~~/app/utils/server/services/interfaces/IAppleTokenService";
 import type { IClientAuthorizationCodeRepository } from "~~/app/utils/server/repositories/interfaces/IClientAuthorizationCodeRepository";
+import type { IOAuthRepository } from "~~/app/utils/server/repositories/interfaces/IOAuthRepository";
 
 /**
  * Each factory returns a fully-mocked implementation of the corresponding
@@ -355,6 +356,30 @@ export function mockClientAuthorizationCodeRepository(): IClientAuthorizationCod
 		consumeCode: vi.fn(),
 		deleteExpiredCodes: vi.fn(),
 		deleteCodesByUserId: vi.fn(),
+	};
+}
+
+export function mockOAuthRepository(): IOAuthRepository {
+	return {
+		insertClient: vi.fn(),
+		getClientByClientId: vi.fn(),
+		touchClient: vi.fn(),
+		deleteUnusedClients: vi.fn(),
+		insertCode: vi.fn(),
+		consumeCode: vi.fn(),
+		deleteExpiredCodes: vi.fn(),
+		upsertGrant: vi.fn(),
+		touchGrant: vi.fn(),
+		getGrantsByUserId: vi.fn(),
+		deleteGrant: vi.fn(),
+		deleteGrantById: vi.fn(),
+		deleteAllByUserId: vi.fn(),
+		insertTokens: vi.fn(),
+		deleteTokensByGrantId: vi.fn(),
+		deleteExpiredTokens: vi.fn(),
+		getRefreshTokenForUpdate: vi.fn(),
+		markTokenUsed: vi.fn(),
+		getAuthByAccessToken: vi.fn(),
 	};
 }
 

@@ -20,6 +20,22 @@ const CSRF_EXEMPT_PATHS = new Set([
 ]);
 
 /**
+ * What an AI assistant calls (docs/mcp.md). Some run in a web page of their
+ * own, so any origin may call these, and `01.mcpCors.ts` lets it read the
+ * answer. That is safe because none of them looks at the session cookie: the
+ * credential is the token, key or code the caller sends itself, so there is
+ * nothing to forge. Never add a route here that reads the session.
+ */
+const MCP_CLIENT_PATHS = new Set([
+	"/mcp",
+	"/oauth/register",
+	"/oauth/token",
+	"/.well-known/oauth-authorization-server",
+	"/.well-known/oauth-protected-resource",
+	"/.well-known/oauth-protected-resource/mcp",
+]);
+
+/**
  * CORS-safelisted content types that a plain cross-site HTML `<form>` or
  * `no-cors` fetch can send without triggering a preflight. Every non-exempt
  * `/api/*` mutation in TimeHex uses JSON or an empty body (web `$fetch`,
@@ -133,6 +149,10 @@ export function isBrowserExtensionOrigin(origin: string | undefined): boolean {
 
 export function isTokenPagePath(normalizedPath: string): boolean {
 	return TOKEN_PAGE_PATHS.has(normalizedPath.toLowerCase());
+}
+
+export function isMcpClientPath(normalizedPath: string): boolean {
+	return MCP_CLIENT_PATHS.has(normalizedPath.toLowerCase());
 }
 
 export function isApiPath(normalizedPath: string): boolean {
@@ -250,7 +270,7 @@ export function checkCsrfRequest(input: CsrfCheckInput): CsrfCheckResult {
 	}
 
 	const lowerPath = input.normalizedPath.toLowerCase();
-	if (CSRF_EXEMPT_PATHS.has(lowerPath)) {
+	if (CSRF_EXEMPT_PATHS.has(lowerPath) || isMcpClientPath(lowerPath)) {
 		return { ok: true };
 	}
 

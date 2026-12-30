@@ -22,7 +22,9 @@ export type RateLimitAction =
   | "passwordChange"
   | "dataImport"
   | "clientAuthorize"
-  | "clientTokenIp";
+  | "clientTokenIp"
+  | "oauthRegisterIp"
+  | "oauthTokenIp";
 
 /** The outcome of attempting to consume a point against a rate limit. */
 export type RateLimitOutcome = {

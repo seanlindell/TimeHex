@@ -99,6 +99,12 @@ import { BrowserTriggerRepository } from "../app/utils/server/repositories/Brows
 import { ClientAuthorizationCodeRepository } from "../app/utils/server/repositories/ClientAuthorizationCodeRepository";
 import { BrowserTriggerService } from "../app/utils/server/services/BrowserTriggerService";
 import { ClientAuthorizationService } from "../app/utils/server/services/ClientAuthorizationService";
+import type { IOAuthRepository } from "../app/utils/server/repositories/interfaces/IOAuthRepository";
+import { OAuthRepository } from "../app/utils/server/repositories/OAuthRepository";
+import type { IOAuthService } from "../app/utils/server/services/interfaces/IOAuthService";
+import { OAuthService } from "../app/utils/server/services/OAuthService";
+import type { IMcpService } from "../app/utils/server/services/interfaces/IMcpService";
+import { McpService } from "../app/utils/server/services/McpService";
 
 /**
  * Every registration the app resolves, by name. `resolve(event, name)`
@@ -129,6 +135,7 @@ export interface AppContainer {
   exportRepository: IExportRepository;
   browserTriggerRepository: IBrowserTriggerRepository;
   clientAuthorizationCodeRepository: IClientAuthorizationCodeRepository;
+  oauthRepository: IOAuthRepository;
   appleRefreshTokenRepository: IAppleRefreshTokenRepository;
   apiKeyService: IApiKeyService;
   bucketService: IBucketService;
@@ -153,6 +160,8 @@ export interface AppContainer {
   dataExportService: IDataExportService;
   browserTriggerService: IBrowserTriggerService;
   clientAuthorizationService: IClientAuthorizationService;
+  oauthService: IOAuthService;
+  mcpService: IMcpService;
   // Bound to one provider here; the rest of the app only sees IBillingService.
   billingService: IBillingService;
   transactionManager: ITransactionManager;
@@ -191,6 +200,7 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     exportRepository: service(ExportRepository),
     browserTriggerRepository: service(BrowserTriggerRepository),
     clientAuthorizationCodeRepository: service(ClientAuthorizationCodeRepository),
+    oauthRepository: service(OAuthRepository),
     appleRefreshTokenRepository: service(AppleRefreshTokenRepository),
     apiKeyService: service(ApiKeyService),
     bucketService: service(BucketService),
@@ -215,6 +225,8 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     dataExportService: service(DataExportService),
     browserTriggerService: service(BrowserTriggerService),
     clientAuthorizationService: service(ClientAuthorizationService),
+    oauthService: service(OAuthService),
+    mcpService: service(McpService),
     billingService: service(PaddleBillingService),
     transactionManager: service(TransactionManager),
   });

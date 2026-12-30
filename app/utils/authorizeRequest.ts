@@ -13,7 +13,7 @@ const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * `data.code` is what clients branch on: the read-only-key rejection below is
  * also a 403, and the two need different handling.
  */
-function assertNotSuspended(suspendedUntil: number | null): void {
+export function assertNotSuspended(suspendedUntil: number | null): void {
 	if (suspendedUntil !== null && suspendedUntil > Date.now()) {
 		throw createError({
 			statusCode: 403,

@@ -14,6 +14,7 @@ import {
 	mockGoalOverrideRepository,
 	mockBucketRepository,
 	mockApiKeyRepository,
+	mockOAuthRepository,
 	mockEmailVerificationTokenRepository,
 	mockPasswordResetTokenRepository,
 	mockAccountDeletionTokenRepository,
@@ -65,6 +66,7 @@ describe("UserService", () => {
 	let goalOverrideRepository: IGoalOverrideRepository;
 	let bucketRepository: IBucketRepository;
 	let apiKeyRepository: IApiKeyRepository;
+	let oauthRepository: ReturnType<typeof mockOAuthRepository>;
 	let emailVerificationTokenRepository: IEmailVerificationTokenRepository;
 	let passwordResetTokenRepository: IPasswordResetTokenRepository;
 	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
@@ -97,6 +99,7 @@ describe("UserService", () => {
 		goalOverrideRepository = mockGoalOverrideRepository();
 		bucketRepository = mockBucketRepository();
 		apiKeyRepository = mockApiKeyRepository();
+		oauthRepository = mockOAuthRepository();
 		emailVerificationTokenRepository = mockEmailVerificationTokenRepository();
 		passwordResetTokenRepository = mockPasswordResetTokenRepository();
 		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
@@ -120,6 +123,7 @@ describe("UserService", () => {
 			goalOverrideRepository,
 			bucketRepository,
 			apiKeyRepository,
+			oauthRepository,
 			emailVerificationTokenRepository,
 			passwordResetTokenRepository,
 			accountDeletionTokenRepository,
@@ -503,6 +507,7 @@ describe("UserService", () => {
 			expect(timezoneRepository.deleteTimezoneHistoryByUserId).toHaveBeenCalledWith(7);
 			// API keys, email tokens, and dashboard widgets.
 			expect(apiKeyRepository.deleteApiKeysByUserId).toHaveBeenCalledWith(7);
+			expect(oauthRepository.deleteAllByUserId).toHaveBeenCalledWith(7);
 			expect(emailVerificationTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
 			expect(passwordResetTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
 			expect(emailChangeRequestRepository.deleteRequestsByUserId).toHaveBeenCalledWith(7);
