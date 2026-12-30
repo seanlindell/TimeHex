@@ -1,3 +1,4 @@
+import type { ApiVersionView } from "../../shared/types/view/ApiVersionView";
 import type { BrowserTriggerView } from "../../shared/types/view/BrowserTriggerView";
 import type { CurrentFlowView } from "../../shared/types/view/CurrentFlowView";
 import type { GoalProgressView } from "../../shared/types/view/GoalProgressView";
@@ -46,6 +47,14 @@ export class RequestFailedError extends Error {
 		super(message);
 		this.name = "RequestFailedError";
 		this.status = status;
+	}
+}
+
+/** The server and the extension don't fit (`version.ts`), so nothing is asked of it. */
+export class VersionMismatchError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "VersionMismatchError";
 	}
 }
 
@@ -113,6 +122,11 @@ export class TimeHexApi {
 			throw error;
 		});
 		return result.Status === "ok";
+	}
+
+	/** Needs no key. A server from before versioning answers 404; `version.ts` reads that. */
+	getVersion(): Promise<ApiVersionView> {
+		return this.request("GET", "/api/version");
 	}
 
 	exchangeCode(code: string, codeVerifier: string): Promise<ActionResult<NewApiKeyView | null>> {
@@ -211,7 +225,12 @@ export class TimeHexApi {
 
 /** A message fit to show for any failure of a call above. */
 export function describeError(error: unknown): string {
-	if (error instanceof SignedOutError || error instanceof ServerUnavailableError || error instanceof RequestFailedError) {
+	if (
+		error instanceof SignedOutError
+		|| error instanceof ServerUnavailableError
+		|| error instanceof RequestFailedError
+		|| error instanceof VersionMismatchError
+	) {
 		return error.message;
 	}
 	return "Something went wrong talking to TimeHex.";

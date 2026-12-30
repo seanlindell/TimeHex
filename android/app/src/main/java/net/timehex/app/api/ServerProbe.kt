@@ -11,6 +11,9 @@ class ServerProbe(private val transport: HttpTransport = UrlConnectionTransport(
         data class Unreachable(val error: ApiError) : Outcome()
         data object NotTimeHex : Outcome()
 
+        /** A TimeHex server this app doesn't fit; `server` is its display name. */
+        data class Incompatible(val mismatch: VersionMismatch, val server: String) : Outcome()
+
         val message: String
             get() = when (this) {
                 is Reachable -> ""
@@ -20,6 +23,7 @@ class ServerProbe(private val transport: HttpTransport = UrlConnectionTransport(
                     "Couldn't reach that server. Check the address and that it's running."
                 }
                 NotTimeHex -> "That address answered, but it isn't a TimeHex server."
+                is Incompatible -> mismatch.message(server)
             }
     }
 
@@ -27,7 +31,14 @@ class ServerProbe(private val transport: HttpTransport = UrlConnectionTransport(
         // No token and no retries: a wrong address shouldn't cost three timeouts.
         val client = ApiClient(ApiEnvironment.Custom(baseUrl), transport, RetryPolicy.None, isOnline)
         return try {
-            Outcome.Reachable(client.signupAvailability().enabled)
+            val signupEnabled = client.signupAvailability().enabled
+            // A version that can't be read doesn't stand in the way (`SessionStore.checkServerVersion`).
+            val mismatch = try {
+                client.serverVersion().mismatch
+            } catch (_: ApiError) {
+                null
+            }
+            mismatch?.let { Outcome.Incompatible(it, client.environment.displayName) } ?: Outcome.Reachable(signupEnabled)
         } catch (error: ApiError) {
             when (error) {
                 is ApiError.Transport -> Outcome.Unreachable(error)

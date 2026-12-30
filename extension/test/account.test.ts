@@ -60,7 +60,7 @@ describe("refreshCache", () => {
 
 		const cache = await refreshCache({ today: true });
 		expect(cache?.today).toEqual({ Goals: [], Percentage: 100 });
-		expect(server.calls.map((call) => call.path).sort()).toEqual(["/api/composite/percentage", "/api/goal/progress"]);
+		expect(server.calls.map((call) => call.path).sort()).toEqual(["/api/composite/percentage", "/api/goal/progress", "/api/version"]);
 	});
 
 	it("fetches what a cache stored by an earlier version lacks", async () => {

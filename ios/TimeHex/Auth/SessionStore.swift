@@ -39,6 +39,7 @@ final class SessionStore {
     /// in, so nobody has to guess whose data they are looking at.
     private(set) var environment: APIEnvironment
 
+    var versionReads = ServerVersionReads() // of `client`'s server; internal for `+Version`
     let tokenStore: any DeviceTokenStoring // internal for `+AccountDeletion`
     private let session: URLSession
     /// Injected so tests get their own defaults suite, not the App Group.
@@ -103,6 +104,7 @@ final class SessionStore {
             serverSelection.clear()
         }
         self.environment = target
+        versionReads = ServerVersionReads() // `RootView` asks the new server
         relay.setHandler { _ in } // the outgoing client's 401s no longer mean anything
         let relay = UnauthorizedRelay()
         self.relay = relay
@@ -151,6 +153,7 @@ final class SessionStore {
         (signupError, signInError) = (nil, nil) // the signup screen shows either
         defer { isSigningUp = false }
         let client = client
+        guard await fitsServer(), client === self.client else { return }
 
         do {
             let result = try await client.signUp(
@@ -186,10 +189,8 @@ final class SessionStore {
     }
 
     func resetSignup() {
-        signupError = nil
-        signInError = nil
-        verificationError = nil
-        verificationNotice = nil
+        (signupError, signInError) = (nil, nil)
+        clearVerificationFeedback()
     }
 
     // MARK: - Email verification
@@ -266,6 +267,7 @@ final class SessionStore {
         defer { isSigningIn = false }
 
         let client = client
+        guard await fitsServer(), client === self.client else { return }
 
         do {
             let result = try await request()
@@ -381,10 +383,8 @@ extension SessionStore {
     private func discardCredentialsLocally() {
         try? tokenStore.clear()
         emailDelivery = .unknown
-        signInError = nil
-        signupError = nil
-        verificationError = nil
-        verificationNotice = nil
+        (signInError, signupError) = (nil, nil)
+        clearVerificationFeedback()
         lastCompletedVerificationToken = nil
     }
 
