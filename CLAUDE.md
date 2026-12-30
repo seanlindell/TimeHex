@@ -610,6 +610,9 @@ how it is built. When changing it:
   SDK's `legacy` serving on.
 - **OAuth tokens open `/mcp` only.** `authorizeRequest` must not accept them,
   and `/mcp` must not accept a session cookie (`server/utils/mcpAuth.ts`).
+  That is what lets any origin call it: the routes in `MCP_CLIENT_PATHS`
+  (`requestSecurity.ts`) answer CORS and skip the CSRF check, so none of them
+  may ever read the session.
 - A connected app counts as an API key does: a password reset and an account
   deletion remove it (`oauthRepository.deleteAllByUserId`), a password change
   does not.

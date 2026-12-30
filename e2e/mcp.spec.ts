@@ -1,3 +1,6 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Client, StreamableHTTPClientTransport, UnauthorizedError, type OAuthClientProvider } from "@modelcontextprotocol/client";
 import AxeBuilder from "@axe-core/playwright";
 import { uniqueCode } from "./support/data";
@@ -138,4 +141,43 @@ test("a session cookie alone does not open /mcp", async ({ page }) => {
 	const response = await page.request.post("/mcp", { data: { jsonrpc: "2.0", id: 1, method: "tools/list" } });
 	expect(response.status()).toBe(401);
 	expect(response.headers()["www-authenticate"]).toContain("/.well-known/oauth-protected-resource");
+});
+
+test("an assistant that runs in a web page of its own can find the sign-in and use the tools", async ({ page, account, baseURL }) => {
+	// A real server: with `page.route`, Playwright answers the preflights itself.
+	const site = createServer((_, res) => res.setHeader("Content-Type", "text/html").end("<title>Assistant</title>")).listen(0, "127.0.0.1");
+	await once(site, "listening");
+	await page.goto(`http://127.0.0.1:${(site.address() as AddressInfo).port}/`);
+
+	const seen = await page.evaluate(async ({ server, key }) => {
+		const call = (headers: Record<string, string>) => fetch(`${server}/mcp`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18", ...headers },
+			body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+		});
+		const refused = await call({});
+		const metadata = await fetch(`${server}/.well-known/oauth-authorization-server`, { headers: { "MCP-Protocol-Version": "2025-06-18" } });
+		const registered = await fetch(`${server}/oauth/register`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ client_name: "Web Assistant", redirect_uris: ["http://localhost:3118/callback"] }),
+		});
+		const token = await fetch(`${server}/oauth/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code: "wrong" }) });
+		return {
+			refused: refused.status,
+			signIn: refused.headers.get("WWW-Authenticate"),
+			issuer: ((await metadata.json()) as { issuer: string }).issuer,
+			registered: registered.status,
+			token: token.status,
+			tools: await (await call({ Authorization: key })).text(),
+			// The session belongs to the person, not to whatever page they are on.
+			approval: await fetch(`${server}/api/auth/oauthapprove`, { method: "POST", credentials: "include" }).then(() => "readable", () => "blocked"),
+		};
+	}, { server: baseURL!, key: account.apiKey });
+
+	site.close();
+
+	expect(seen).toMatchObject({ refused: 401, issuer: baseURL, registered: 201, token: 400, approval: "blocked" });
+	expect(seen.signIn).toContain("/.well-known/oauth-protected-resource");
+	expect(seen.tools).toContain("get_current_timer");
 });

@@ -76,6 +76,9 @@ deletes anything, edits an existing entry, or reaches account settings.
   handles IDs and epoch seconds badly.
 - `server/utils/mcpAuth.ts` accepts an API key or an OAuth token, never the
   session cookie.
+- `server/middleware/01.mcpCors.ts` lets an assistant that runs in a web page
+  call `/mcp`, `/oauth/register`, `/oauth/token` and the metadata from any
+  origin, without cookies. The approval stays same-origin.
 - `OAuthService` is the OAuth 2.1 server: `/oauth/register`,
   `/oauth/authorize` (a page), `/oauth/token`, and the metadata under
   `/.well-known/`. Access tokens last an hour and open `/mcp` only. Refresh
