@@ -109,12 +109,16 @@ jobs:
 
       # Building and running the unit tests in one invocation; UI tests are
       # skipped in CI (slow and flaky on simulators without a host app cache).
+      # One simulator: left to itself, Xcode starts up to three and runs every
+      # test on the first, while the others slow a small runner down. The tests
+      # run side by side inside that one, and time out when it stalls.
       - name: Build & run unit tests
         run: |
           set -o pipefail
           xcodebuild -project TimeHex.xcodeproj -scheme TimeHex \
             -destination 'platform=iOS Simulator,name=iPhone 17' \
             -skip-testing:TimeHexUITests \
+            -parallel-testing-worker-count 1 \
             test | xcbeautify --renderer github-actions
 
       # The Mac app exists only to carry the Safari extension on macOS.

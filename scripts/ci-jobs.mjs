@@ -89,7 +89,7 @@ export const JOBS = [
 			{ name: "SwiftFormat (lint only)", run: "swiftformat --lint .", cwd: "ios" },
 			{
 				name: "Build & run unit tests",
-				run: "xcodebuild -project TimeHex.xcodeproj -scheme TimeHex -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath DerivedData -skip-testing:TimeHexUITests test | xcbeautify",
+				run: "xcodebuild -project TimeHex.xcodeproj -scheme TimeHex -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath DerivedData -skip-testing:TimeHexUITests -parallel-testing-worker-count 1 test | xcbeautify",
 				cwd: "ios",
 			},
 			{
