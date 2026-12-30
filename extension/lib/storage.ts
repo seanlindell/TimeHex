@@ -80,6 +80,9 @@ export type AccountCache = {
 	timezone: string | null;
 	/** The account's 12-hour / 24-hour setting. */
 	clockFormat: ClockFormat;
+	/** Why the server and this extension don't fit (`version.ts`), worded for the person; null while they do. */
+	mismatch: string | null;
+	versionAt: number;
 	/** The last refresh's failure, worded for the person; null when it worked. */
 	error: string | null;
 };

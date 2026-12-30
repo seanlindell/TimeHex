@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import type { CurrentFlow } from "../lib/api";
+import { BUILT_FOR_API_VERSION } from "../lib/version";
 import { flow } from "./helpers";
 
 type Call = { method: string; path: string; body: unknown; authorization: string | null };
@@ -13,6 +14,9 @@ export function fakeServer(options: { flow?: CurrentFlow } = {}) {
 	const state = {
 		/** What `GET /api/user/settings` answers; a server older than the clock setting sends no `ClockFormat`. */
 		settings: {} as Record<string, unknown>,
+		/** What `GET /api/version` answers; null for a server from before versioning. */
+		version: { ApiVersion: BUILT_FOR_API_VERSION, MinimumClientApiVersion: 1 } as null | { ApiVersion: number; MinimumClientApiVersion: number },
+		healthy: true,
 		flow: options.flow ?? flow({ IsRunning: false, StartTime: null, TimeBucketId: null, Tags: [] }),
 		nextStart: 1_800_001_000,
 		percentage: 10,
@@ -34,7 +38,9 @@ export function fakeServer(options: { flow?: CurrentFlow } = {}) {
 
 		switch (`${method} ${url.pathname}`) {
 			case "GET /api/health":
-				return json({ Status: "ok" });
+				return state.healthy ? json({ Status: "ok" }) : json({ statusMessage: "Not found" }, 404);
+			case "GET /api/version":
+				return state.version == null ? json({ statusMessage: "Not found" }, 404) : json(state.version);
 			case "GET /api/flow/current":
 				return json({ ...state.flow, ServerTime: 1_800_002_000 });
 			case "GET /api/goal/progress":

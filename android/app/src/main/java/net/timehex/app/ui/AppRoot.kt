@@ -40,6 +40,7 @@ import net.timehex.app.PendingLink
 import net.timehex.app.auth.SessionStore
 import net.timehex.app.ui.auth.AwaitingVerificationRoot
 import net.timehex.app.ui.auth.SignedOutRoot
+import net.timehex.app.ui.auth.VersionMismatchRoot
 import net.timehex.app.ui.nav.Tab
 import net.timehex.app.ui.track.TrackScreen
 
@@ -60,6 +61,17 @@ fun AppRoot(viewModel: MainViewModel, requestNotificationPermission: () -> Unit)
     LifecycleResumeEffect(signedIn, session.client, viewModel.graph.network.reconnectCount) {
         val job = if (signedIn) scope.launch { viewModel.graph.clock.refresh(session.client) } else null
         onPauseOrDispose { job?.cancel() }
+    }
+
+    // A server can be updated, or rolled back, under a signed-in app.
+    LifecycleResumeEffect(session.client, viewModel.graph.network.reconnectCount) {
+        val job = scope.launch { session.checkServerVersion() }
+        onPauseOrDispose { job.cancel() }
+    }
+
+    session.versionMismatch?.let {
+        VersionMismatchRoot(session, it, viewModel.graph.network::currentlyOnline)
+        return
     }
 
     when (val state = session.state) {
