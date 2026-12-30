@@ -134,7 +134,7 @@ export async function refreshCache(parts: RefreshParts = { flow: true, today: tr
 	// follows from the timer.
 	const cache = await readCache(account);
 	const fetchedAt = Date.now();
-	if (mismatch !== undefined) Object.assign(cache, { mismatch, versionAt: fetchedAt });
+	if (mismatch !== undefined && cache.versionAt <= askedAt) Object.assign(cache, { mismatch, versionAt: fetchedAt });
 	if (cache.mismatch != null) answers = null;
 	const [flow, today, buckets, tags, timezone, settings] = answers ?? [null, null, null, null, null, null];
 	const timerMovedOn = cache.flowAt > askedAt;

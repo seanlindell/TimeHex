@@ -85,6 +85,28 @@ describe("while signed in", () => {
 		expect((await refreshCache({ version: true }))?.mismatch).toContain("no longer works");
 	});
 
+	it("keeps what a later read found when an earlier one answers last", async () => {
+		const server = fakeServer();
+		await signIn();
+		const answer = server.fetchMock.getMockImplementation()!;
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		server.fetchMock.mockImplementationOnce(async (input: string, init?: RequestInit) => {
+			const early = await answer(input, init);
+			await held;
+			return early;
+		});
+
+		const slow = refreshCache({ version: true });
+		await vi.waitFor(() => expect(paths(server)).toEqual(["/api/version"]));
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		server.state.version = TOO_NEW;
+		await refreshCache({ version: true });
+		release();
+
+		expect((await slow)?.mismatch).toContain("no longer works");
+	});
+
 	it("leaves the timer alone, saying why, and still runs tab actions", async () => {
 		vi.spyOn(fakeBrowser.tabs, "update").mockResolvedValue({} as never);
 		vi.spyOn(fakeBrowser.tabs, "get").mockResolvedValue({ id: 1, url: "https://www.youtube.com/" } as never);
