@@ -75,13 +75,15 @@ it.
 
 ```
 TimeHex/                 the app target
-  App/           RootView (auth gate), the tab shell, the Siri phrase list
+  App/           RootView (auth gate), the tab shell, the account settings, the
+                 Siri phrase list
   Auth/          SessionStore, sign-in screen, Sign in with Apple, the server
                  picker, deleting the account
   Intents/       BucketEntity and the intents Siri and Shortcuts use
   Networking/    Reachability (NetworkMonitor)
   Timezone/      Account-timezone store, day-boundary math, mismatch prompt, and
-                 the account's 12/24-hour clock
+                 the store for the account's other settings, its 12/24-hour
+                 clock among them
   DesignSystem/  App-only components (entry rows, bucket chips, offline banner)
   Tracking/      The Track tab: TrackingStore, the current-flow screen, today's
                  entries, and the bucket/tag/entry pickers and editors

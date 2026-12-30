@@ -254,6 +254,12 @@ extension APIClient {
         try await get("user/settings")
     }
 
+    /// Changes one setting. A refusal comes back as `Success == false` with a
+    /// `Message` fit to show.
+    func updateSettings(_ change: UserSettings.Change) async throws -> ActionResult<NoResponseObject> {
+        try await post("user/settings", body: SettingsChangeRequest(change: change))
+    }
+
     /// The account's saved timezone. Returns nil when the account has none set.
     func userTimezone() async throws -> UserTimezone? {
         try await get("user/timezone", as: UserTimezone?.self)
@@ -273,6 +279,26 @@ extension APIClient {
 
 private struct IdRequest: Encodable {
     let id: Int
+}
+
+/// Without `partial` the server also requires the email, the timezone and the
+/// Entry Day Ownership.
+private struct SettingsChangeRequest: Encodable {
+    let change: UserSettings.Change
+
+    enum CodingKeys: String, CodingKey {
+        case partial, username, entryFillType, clockFormat
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(true, forKey: .partial)
+        switch change {
+        case let .username(username): try container.encode(username, forKey: .username)
+        case let .entryFillType(type): try container.encode(type.rawValue, forKey: .entryFillType)
+        case let .clockFormat(format): try container.encode(format.rawValue, forKey: .clockFormat)
+        }
+    }
 }
 
 private struct TimezoneRequest: Encodable {

@@ -56,9 +56,9 @@ fun AppRoot(viewModel: MainViewModel, requestNotificationPermission: () -> Unit)
         onPauseOrDispose { job?.cancel() }
     }
 
-    // So can its clock. Also when a connection returns, in case that read is the one that failed.
+    // So can its other settings. Also when a connection returns, in case that read is the one that failed.
     LifecycleResumeEffect(signedIn, session.client, viewModel.graph.network.reconnectCount) {
-        val job = if (signedIn) scope.launch { viewModel.graph.clock.refresh(session.client) } else null
+        val job = if (signedIn) scope.launch { viewModel.graph.settings.refresh(session.client) } else null
         onPauseOrDispose { job?.cancel() }
     }
 
@@ -69,7 +69,7 @@ fun AppRoot(viewModel: MainViewModel, requestNotificationPermission: () -> Unit)
         SessionStore.State.SignedIn -> {
             val model = remember(session.client) { viewModel.signedInModel(session.client) }
             model.requestNotificationPermission = requestNotificationPermission
-            ProvideClock(viewModel.graph.clock.format) { SignedInShell(model, viewModel) }
+            ProvideClock(viewModel.graph.settings.clockFormat) { SignedInShell(model, viewModel) }
         }
     }
 }
@@ -132,6 +132,25 @@ private fun SignedInShell(model: SignedInModel, viewModel: MainViewModel) {
             model.history.refreshIfVisible(currentHistoryRevision)
             model.goals.load()
         }
+    }
+
+    // So do the two settings that decide which day an entry counts toward,
+    // changed here or on the website.
+    val zone = model.timeZones.zone
+    var seenZone by remember { mutableStateOf(zone) }
+    LaunchedEffect(zone) {
+        if (zone == seenZone) return@LaunchedEffect
+        seenZone = zone
+        graph.catalogRevision.bump()
+    }
+    val ownership = model.settings.settings?.entryFillType
+    var seenOwnership by remember { mutableStateOf(ownership) }
+    LaunchedEffect(ownership) {
+        if (ownership == null || ownership == seenOwnership) return@LaunchedEffect
+        // From null is the first read, not a change.
+        val isChange = seenOwnership != null
+        seenOwnership = ownership
+        if (isChange) graph.catalogRevision.bump()
     }
 
     // Polls for flows started elsewhere: faster while one runs.

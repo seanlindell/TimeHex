@@ -38,10 +38,18 @@ struct ClockFormatTests {
         #expect(settings.clockFormat == expected)
     }
 
-    @Test("a missing or unknown clock is automatic and leaves the other settings alone", arguments: [
-        nil, "null", #""swatch_beats""#, #""""#, "24", "{}",
-    ] as [String?])
-    func decodesLeniently(json: String?) throws {
+    /// The two are kept apart because a server without the setting can't save it (#384).
+    @Test("a missing clock is none", arguments: [nil, "null"] as [String?])
+    func decodesMissing(json: String?) throws {
+        let settings = try JSONDecoder().decode(UserSettings.self, from: Fixtures.data(Self.settingsJSON(clock: json)))
+        #expect(settings.clockFormat == nil)
+        #expect(settings.email == "sean@example.com")
+    }
+
+    @Test("an unknown clock is automatic and leaves the other settings alone", arguments: [
+        #""swatch_beats""#, #""""#, "24", "{}",
+    ])
+    func decodesLeniently(json: String) throws {
         let settings = try JSONDecoder().decode(UserSettings.self, from: Fixtures.data(Self.settingsJSON(clock: json)))
         #expect(settings.clockFormat == .automatic)
         #expect(settings.email == "sean@example.com")
@@ -98,43 +106,43 @@ struct ClockFormatTests {
     @Test("a refresh takes the account's clock and remembers it for the next launch")
     func refreshCaches() async {
         let defaults = Self.makeDefaults()
-        let store = AccountClockStore(defaults: defaults)
-        #expect(store.format == .automatic)
+        let store = AccountSettingsStore(defaults: defaults)
+        #expect(store.clockFormat == .automatic)
 
         let settings = await store.refresh(using: Self.client(returning: Self.settingsJSON(clock: #""24_hour""#)))
 
         #expect(settings?.email == "sean@example.com")
-        #expect(store.format == .twentyFourHour)
-        #expect(AccountClockStore(defaults: defaults).format == .twentyFourHour)
+        #expect(store.clockFormat == .twentyFourHour)
+        #expect(AccountSettingsStore(defaults: defaults).clockFormat == .twentyFourHour)
         #expect(ClockFormat.cached(in: defaults) == .twentyFourHour)
     }
 
     @Test("a failed read keeps the last known clock")
     func failureKeepsClock() async {
-        let store = AccountClockStore(defaults: Self.makeDefaults())
+        let store = AccountSettingsStore(defaults: Self.makeDefaults())
         await store.refresh(using: Self.client(returning: Self.settingsJSON(clock: #""12_hour""#)))
 
         let settings = await store.refresh(using: Self.client { throw URLError(.notConnectedToInternet) })
 
         #expect(settings == nil)
-        #expect(store.format == .twelveHour)
+        #expect(store.clockFormat == .twelveHour)
     }
 
     @Test("a setting turned back to automatic is followed too")
     func backToAutomatic() async {
         let defaults = Self.makeDefaults()
-        let store = AccountClockStore(defaults: defaults)
+        let store = AccountSettingsStore(defaults: defaults)
         await store.refresh(using: Self.client(returning: Self.settingsJSON(clock: #""12_hour""#)))
         await store.refresh(using: Self.client(returning: Self.settingsJSON(clock: #""automatic""#)))
 
-        #expect(store.format == .automatic)
-        #expect(AccountClockStore(defaults: defaults).format == .automatic)
+        #expect(store.clockFormat == .automatic)
+        #expect(AccountSettingsStore(defaults: defaults).clockFormat == .automatic)
     }
 
     @Test("signing out forgets the clock, and a read still under way can't bring it back")
     func clearOutlivesReads() async {
         let defaults = Self.makeDefaults()
-        let store = AccountClockStore(defaults: defaults)
+        let store = AccountSettingsStore(defaults: defaults)
         await store.refresh(using: Self.client(returning: Self.settingsJSON(clock: #""24_hour""#)))
 
         let gate = DispatchSemaphore(value: 0)
@@ -151,15 +159,15 @@ struct ClockFormatTests {
         gate.signal()
         _ = await read.value
 
-        #expect(store.format == .automatic)
-        #expect(AccountClockStore(defaults: defaults).format == .automatic)
+        #expect(store.clockFormat == .automatic)
+        #expect(AccountSettingsStore(defaults: defaults).clockFormat == .automatic)
     }
 
     // MARK: - Screens that are already open
 
     @Test("an open entry form's pickers move to a clock changed meanwhile")
     func openPickersFollow() async throws {
-        let store = AccountClockStore(defaults: Self.makeDefaults())
+        let store = AccountSettingsStore(defaults: Self.makeDefaults())
         let host = Self.host(ClockHost(store: store) {
             EntryEditorSheet(
                 mode: .create,
@@ -186,7 +194,7 @@ struct ClockFormatTests {
 
     @Test("text already on screen is redrawn on a clock changed meanwhile")
     func openTextFollows() async throws {
-        let store = AccountClockStore(defaults: Self.makeDefaults())
+        let store = AccountSettingsStore(defaults: Self.makeDefaults())
         let seen = SeenTexts()
         let host = Self.host(ClockHost(store: store) { ClockProbe(date: Self.afternoon, seen: seen) })
         defer { host.isHidden = true }
@@ -202,7 +210,7 @@ struct ClockFormatTests {
     func openScreenFollowsDevice() async throws {
         let device = Device()
         let seen = SeenTexts()
-        let host = Self.host(ClockHost(store: AccountClockStore(defaults: Self.makeDefaults()), device: device) {
+        let host = Self.host(ClockHost(store: AccountSettingsStore(defaults: Self.makeDefaults()), device: device) {
             VStack {
                 ClockProbe(date: Self.afternoon, seen: seen)
                 DatePicker("At", selection: .constant(Self.afternoon))
@@ -222,12 +230,12 @@ struct ClockFormatTests {
 
     /// The app's own wiring: the store drives the environment below it.
     private struct ClockHost<Content: View>: View {
-        let store: AccountClockStore
+        let store: AccountSettingsStore
         var device = Device()
         @ViewBuilder var content: Content
 
         var body: some View {
-            content.accountClock(store.format, device: device.locale)
+            content.accountClock(store.clockFormat, device: device.locale)
         }
     }
 

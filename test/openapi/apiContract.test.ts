@@ -50,20 +50,48 @@ function sourceFiles(directory: string): string[] {
 
 describe("the internal routes clients call", () => {
 	const internal = routeFiles().filter((file) => !isPublicApiRoute(file.route));
-	const listed = new Set([...CLIENT_ROUTES].map((entry) => entry.split(" ")[1]!));
+	const listedPaths = new Set([...CLIENT_ROUTES].map((entry) => entry.split(" ")[1]!));
+	const source = CLIENT_SOURCES.flatMap(sourceFiles).map((path) => readFileSync(path, "utf8")).join("\n");
+
+	/**
+	 * How the clients' sources name a route: the apps write `get("auth/token")`
+	 * or `postAction("auth/token")`, the extension `"POST", "/api/auth/token"`,
+	 * either path possibly in a template string. A bare `auth/token` is a
+	 * comment. The method is null where the text before the path names none.
+	 */
+	function calls(route: string): (string | null)[] {
+		const path = route.replace(/^\/api\//, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		return [...source.matchAll(new RegExp(`(?:"|["\`]?/api/)${path}(?=["\`?])`, "g"))].map((match) => {
+			const before = source.slice(Math.max(0, match.index - 80), match.index);
+			const method = /\b(get|post)\w*(?:<[^()]*>)?\(\s*$/.exec(before)?.[1] ?? /"([A-Z]+)",\s*$/.exec(before)?.[1];
+			return method?.toUpperCase() ?? null;
+		});
+	}
+
+	const called = [...new Set(internal.map((file) => file.route))]
+		.map((route) => ({ route, methods: calls(route) }))
+		.filter(({ methods }) => methods.length > 0);
 
 	it("are all in CLIENT_ROUTES", () => {
-		const source = CLIENT_SOURCES.flatMap(sourceFiles).map((path) => readFileSync(path, "utf8")).join("\n");
-		const called = [...new Set(internal.map((file) => file.route))].filter((route) => {
-			// The apps write "auth/token", the extension "/api/auth/token", either
-			// one possibly in a template string. A bare `auth/token` is a comment.
-			const path = route.replace(/^\/api\//, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-			return new RegExp(`(?:"|/api/)${path}(?=["\`?])`).test(source);
-		});
+		const paths = called.map(({ route }) => route);
+		expect(paths).toContain("/api/auth/token");
+		expect(paths).toContain("/api/auth/clienttoken");
+		expect(paths.filter((route) => !listedPaths.has(route))).toEqual([]);
+	});
 
-		expect(called).toContain("/api/auth/token");
-		expect(called).toContain("/api/auth/clienttoken");
-		expect(called.filter((route) => !listed.has(route))).toEqual([]);
+	it("are listed for each method they are called with", () => {
+		const requests = called.flatMap(({ route, methods }) =>
+			[...new Set(methods)].filter((method) => method != null).map((method) => `${method} ${route}`));
+
+		// One of each way of writing a call, so a pattern that stops matching fails here.
+		expect(requests).toEqual(expect.arrayContaining([
+			"GET /api/user/settings",
+			"POST /api/user/settings",
+			"POST /api/auth/signup",
+			"POST /api/auth/clienttoken",
+			"GET /api/user/day-bounds",
+		]));
+		expect(requests.filter((request) => !CLIENT_ROUTES.has(request))).toEqual([]);
 	});
 
 	it("all exist", () => {

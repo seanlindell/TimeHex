@@ -12,6 +12,9 @@ import kotlinx.serialization.json.Json
 import net.timehex.app.api.ApiClient
 import net.timehex.app.api.updateTimezone
 import net.timehex.app.api.userTimezone
+import net.timehex.app.model.TimezoneOption
+import net.timehex.app.tracking.ActionOutcome
+import net.timehex.app.tracking.outcome
 import java.time.ZoneId
 
 /**
@@ -41,8 +44,11 @@ class AccountTimeZoneStore(
         private set
     var isPromptingForMismatch by mutableStateOf(false)
         private set
-    var isUpdating by mutableStateOf(false)
+
+    /** The zone being saved, which Settings shows until the answer is in. */
+    var updatingTo: String? by mutableStateOf(null)
         private set
+    val isUpdating: Boolean get() = updatingTo != null
 
     private var revision = 0
 
@@ -94,26 +100,61 @@ class AccountTimeZoneStore(
     }
 
     /** Accepts the prompt: points the account at the device's zone. */
-    suspend fun adoptDeviceTimeZone(client: ApiClient): Boolean {
-        if (isUpdating) return false
+    suspend fun adoptDeviceTimeZone(client: ApiClient): Boolean = update(deviceTimeZoneName, client).success
+
+    /** Points the account at [name]. When it fails, the saved zone stays and the outcome's message says why. */
+    suspend fun update(name: String, client: ApiClient): ActionOutcome {
+        if (isUpdating) return ActionOutcome(false, UPDATE_FAILED)
         revision += 1
         val update = revision
-        val device = deviceTimeZoneName
-        isUpdating = true
+        updatingTo = name
         try {
-            val result = client.updateTimezone(device)
-            if (!result.success || revision != update) return false
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            return false
+            var outcome = try {
+                client.updateTimezone(name).outcome
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                ActionOutcome.failure(error, UPDATE_FAILED)
+            }
+            // The answer was lost, but maybe the save wasn't.
+            if (outcome.isUnconfirmed && storedName(client) == name) outcome = ActionOutcome.Ok
+            if (!outcome.success) return outcome.copy(message = outcome.message.ifEmpty { UPDATE_FAILED })
+            if (revision != update) return ActionOutcome(false, UPDATE_FAILED)
         } finally {
-            isUpdating = false
+            updatingTo = null
         }
-        setAccountTimeZone(device)
-        prefs.edit { remove(DISMISSED) }
-        isPromptingForMismatch = false
-        return true
+        setAccountTimeZone(name)
+        if (hasMismatch) {
+            // Picking another zone than the device's is an answer to the prompt too.
+            dismissMismatch()
+        } else {
+            prefs.edit { remove(DISMISSED) }
+            isPromptingForMismatch = false
+        }
+        return ActionOutcome.Ok
+    }
+
+    private suspend fun storedName(client: ApiClient): String? = try {
+        client.userTimezone()?.timezoneName
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * The zones to choose from: every one the server knows, each once. A zone
+     * with several names is listed under its current one, or under the name the
+     * account has saved. The website's list is made the same way.
+     */
+    fun selectable(options: List<TimezoneOption>): List<TimezoneOption> {
+        val names = options.mapTo(HashSet()) { it.name.lowercase() }
+        val current = accountTimeZoneName?.let(aliases::canonical)
+        return options.filter { option ->
+            val canonical = aliases.canonical(option.name)
+            option.name == accountTimeZoneName ||
+                (canonical != current && (canonical == option.name.lowercase() || canonical !in names))
+        }
     }
 
     /** Closing the dialog alone carries no decision. */
@@ -145,5 +186,6 @@ class AccountTimeZoneStore(
     companion object {
         const val CACHED = "timehex.accountTimezone"
         const val DISMISSED = "timehex.dismissedTimezone"
+        private const val UPDATE_FAILED = "Couldn't update timezone. Please try again."
     }
 }

@@ -24,7 +24,7 @@ struct AppShell: View {
 
     let session: SessionStore
     @Bindable var timeZoneStore: AccountTimeZoneStore
-    let clockStore: AccountClockStore
+    let settingsStore: AccountSettingsStore
     let monitor: NetworkMonitor
 
     /// Stores are owned here rather than inside their screens so switching tabs
@@ -44,10 +44,10 @@ struct AppShell: View {
     @State private var goalManagementStore: GoalManagementStore
     @State private var isVerificationScreenVisible = false
 
-    init(session: SessionStore, timeZoneStore: AccountTimeZoneStore, clockStore: AccountClockStore, monitor: NetworkMonitor) {
+    init(session: SessionStore, timeZoneStore: AccountTimeZoneStore, settingsStore: AccountSettingsStore, monitor: NetworkMonitor) {
         self.session = session
         self.timeZoneStore = timeZoneStore
-        self.clockStore = clockStore
+        self.settingsStore = settingsStore
         self.monitor = monitor
         _trackingStore = State(
             initialValue: TrackingStore(client: session.client, connectivity: monitor)
@@ -116,7 +116,7 @@ struct AppShell: View {
             SettingsTab(
                 session: session,
                 timeZoneStore: timeZoneStore,
-                clockStore: clockStore,
+                settingsStore: settingsStore,
                 bucketStore: bucketStore,
                 tagStore: tagStore,
                 goalStore: goalManagementStore,
@@ -157,6 +157,9 @@ struct AppShell: View {
         // today: an override rewrites one past day's percentage, and a
         // permanent bucket delete removes its entries from every day in the
         // calendar and the heatmap.
+        //
+        // So do the two settings that decide which day an entry counts toward
+        // (below), changed here or on the website.
         .onChange(of: catalog.value) { _, _ in
             Task {
                 await trackingStore.load()
@@ -166,6 +169,13 @@ struct AppShell: View {
                 // loads once — so without this a bucket added or renamed
                 // elsewhere never reaches the picker.
                 await goalManagementStore.load()
+            }
+        }
+        .onChange(of: timeZoneStore.timeZone) { _, _ in catalog.bump() }
+        .onChange(of: settingsStore.settings?.entryFillType) { old, _ in
+            // From nil is the first read, not a change.
+            if old != nil {
+                catalog.bump()
             }
         }
     }
@@ -190,22 +200,17 @@ struct AppShell: View {
 private struct SettingsTab: View {
     let session: SessionStore
     @Bindable var timeZoneStore: AccountTimeZoneStore
-    let clockStore: AccountClockStore
+    let settingsStore: AccountSettingsStore
     let bucketStore: BucketManagementStore
     let tagStore: TagManagementStore
     let goalStore: GoalManagementStore
     @Binding var isVerificationScreenVisible: Bool
 
-    @State private var timezoneFailed = false
+    /// Why the last change to a setting was not saved, shown as an alert.
+    @State private var saveError: String?
+    @State private var isEditingUsername = false
     @State private var isSigningOut = false
     @State private var isShowingServerPicker = false
-    @State private var accountStatus: AccountStatus = .loading
-
-    private enum AccountStatus {
-        case loading
-        case loaded(email: String, isVerified: Bool)
-        case failed
-    }
 
     var body: some View {
         NavigationStack {
@@ -229,19 +234,23 @@ private struct SettingsTab: View {
                 }
 
                 Section("Timezone") {
-                    LabeledContent("Account", value: timeZoneStore.accountTimeZoneName ?? "Not set")
+                    NavigationLink {
+                        TimezonePickerView(store: timeZoneStore, client: session.client, onSelect: saveTimeZone)
+                    } label: {
+                        LabeledContent("Account", value: timeZoneStore.updatingTo ?? timeZoneStore.accountTimeZoneName ?? "Not set")
+                    }
+                    .disabled(timeZoneStore.isUpdating)
                     LabeledContent("This device", value: timeZoneStore.deviceTimeZoneName)
 
                     if timeZoneStore.hasMismatch {
                         Button("Use this device's timezone") {
-                            Task { timezoneFailed = await !timeZoneStore.adoptDeviceTimeZone(using: session.client) }
+                            saveTimeZone(timeZoneStore.deviceTimeZoneName)
                         }
                         .disabled(timeZoneStore.isUpdating)
-                        if timezoneFailed {
-                            Text("Couldn’t update timezone. Please try again.").foregroundStyle(Theme.Colors.danger)
-                        }
                     }
                 }
+
+                TimeTrackingSection(store: settingsStore, client: session.client, saveError: $saveError)
 
                 Section {
                     Button {
@@ -263,34 +272,28 @@ private struct SettingsTab: View {
                 SafariExtensionSection()
 
                 Section("Account") {
-                    switch accountStatus {
-                    case let .loaded(email, false):
-                        NavigationLink {
-                            EmailVerificationView(session: session, email: email, context: .settings)
-                                .onAppear { isVerificationScreenVisible = true }
-                                .onDisappear {
-                                    isVerificationScreenVisible = false
-                                    session.clearVerificationFeedback()
-                                    Task { await loadAccountStatus(showLoading: false) }
-                                }
-                        } label: {
-                            Label("Verify email", systemImage: "envelope.badge")
-                        }
-                    case .loaded(_, true):
-                        Label("Email verified", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(Theme.Colors.primary)
-                    case .loading:
-                        ProgressView()
-                            .accessibilityLabel("Loading account status")
-                    case .failed:
+                    if let settings = settingsStore.settings {
                         Button {
-                            Task { await loadAccountStatus() }
+                            isEditingUsername = true
+                        } label: {
+                            LabeledContent("Username", value: settings.username)
+                        }
+                        .tint(Theme.Colors.label)
+                        .disabled(settingsStore.saving != nil)
+
+                        emailStatus(settings)
+                    } else if settingsStore.lastReadFailed {
+                        Button {
+                            Task { await settingsStore.refresh(using: session.client) }
                         } label: {
                             Label("Retry account status", systemImage: "arrow.clockwise")
                         }
+                    } else {
+                        ProgressView()
+                            .accessibilityLabel("Loading account status")
                     }
 
-                    // Outside the switch: deleting must stay reachable whatever
+                    // Outside the condition: deleting must stay reachable whatever
                     // the status request did.
                     NavigationLink {
                         AccountDeletionView(session: session)
@@ -325,26 +328,63 @@ private struct SettingsTab: View {
             .sheet(isPresented: $isShowingServerPicker) {
                 ServerPickerView(session: session)
             }
-            .task { await loadAccountStatus() }
+            .sheet(isPresented: $isEditingUsername) {
+                UsernameEditorSheet(stored: settingsStore.settings?.username ?? "") {
+                    await settingsStore.save(.username($0), using: session.client)
+                }
+            }
+            .alert("Couldn't save", isPresented: saveErrorIsPresented) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(saveError ?? "")
+            }
+            .task { await settingsStore.refresh(using: session.client) }
             .onChange(of: session.emailVerificationRevision) { _, _ in
                 guard !isVerificationScreenVisible else { return }
-                if case let .loaded(email, _) = accountStatus {
-                    accountStatus = .loaded(email: email, isVerified: true)
+                if settingsStore.settings == nil {
+                    Task { await settingsStore.refresh(using: session.client) }
                 } else {
-                    Task { await loadAccountStatus() }
+                    settingsStore.markEmailVerified()
                 }
             }
         }
     }
 
-    private func loadAccountStatus(showLoading: Bool = true) async {
-        if showLoading {
-            accountStatus = .loading
+    @ViewBuilder
+    private func emailStatus(_ settings: UserSettings) -> some View {
+        if settings.emailVerified {
+            Label("Email verified", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(Theme.Colors.primary)
+        } else {
+            NavigationLink {
+                EmailVerificationView(session: session, email: settings.email, context: .settings)
+                    .onAppear { isVerificationScreenVisible = true }
+                    .onDisappear {
+                        isVerificationScreenVisible = false
+                        session.clearVerificationFeedback()
+                        Task { await settingsStore.refresh(using: session.client) }
+                    }
+            } label: {
+                Label("Verify email", systemImage: "envelope.badge")
+            }
         }
-        guard let settings = await clockStore.refresh(using: session.client) else {
-            accountStatus = .failed
-            return
+    }
+
+    private func saveTimeZone(_ name: String) {
+        Task {
+            let outcome = await timeZoneStore.update(to: name, using: session.client)
+            saveError = outcome.success ? nil : outcome.message
         }
-        accountStatus = .loaded(email: settings.email, isVerified: settings.emailVerified)
+    }
+
+    private var saveErrorIsPresented: Binding<Bool> {
+        Binding(
+            get: { saveError != nil },
+            set: {
+                if !$0 {
+                    saveError = nil
+                }
+            }
+        )
     }
 }

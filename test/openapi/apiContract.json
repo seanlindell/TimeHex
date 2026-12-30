@@ -1,5 +1,5 @@
 {
-	"version": 5,
+	"version": 6,
 	"contract": {
 		"components": {
 			"parameters": {
@@ -5244,6 +5244,131 @@
 						},
 						"403": {
 							"$ref": "#/components/responses/Forbidden"
+						}
+					}
+				},
+				"post": {
+					"requestBody": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"properties": {
+										"clockFormat": {
+											"enum": [
+												"12_hour",
+												"24_hour",
+												"automatic"
+											],
+											"type": "string"
+										},
+										"currentPassword": {
+											"type": "string"
+										},
+										"dayCompletionStyle": {
+											"enum": [
+												"bar",
+												"blocks",
+												"colored_text",
+												"corner_dot",
+												"dot",
+												"left_rail",
+												"ticks",
+												"tint",
+												"tint_border",
+												"top_stripe",
+												"underline"
+											],
+											"type": "string"
+										},
+										"email": {
+											"type": "string"
+										},
+										"entryFillType": {
+											"enum": [
+												"end_time",
+												"split_time",
+												"start_time"
+											],
+											"type": "string"
+										},
+										"forgottenTimerHours": {
+											"maximum": 24,
+											"minimum": 0,
+											"type": "integer"
+										},
+										"partial": {
+											"type": "boolean"
+										},
+										"percentage_calculation_type": {
+											"enum": [
+												"weight_per_goal",
+												"weight_per_minute"
+											],
+											"type": "string"
+										},
+										"timeZoneId": {
+											"maximum": 2147483647,
+											"minimum": 1,
+											"type": "integer"
+										},
+										"username": {
+											"type": "string"
+										}
+									},
+									"type": "object"
+								}
+							}
+						},
+						"required": true
+					},
+					"responses": {
+						"200": {
+							"content": {
+								"application/json": {
+									"schema": {
+										"properties": {
+											"Message": {
+												"type": "string"
+											},
+											"ResponseObject": {
+												"properties": {
+													"PendingEmail": {
+														"type": [
+															"null",
+															"string"
+														]
+													}
+												},
+												"required": [
+													"PendingEmail"
+												],
+												"type": [
+													"null",
+													"object"
+												]
+											},
+											"Success": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"Message",
+											"ResponseObject",
+											"Success"
+										],
+										"type": "object"
+									}
+								}
+							}
+						},
+						"401": {
+							"$ref": "#/components/responses/Unauthorized"
+						},
+						"403": {
+							"$ref": "#/components/responses/Forbidden"
+						},
+						"413": {
+							"$ref": "#/components/responses/BodyTooLarge"
 						}
 					}
 				}

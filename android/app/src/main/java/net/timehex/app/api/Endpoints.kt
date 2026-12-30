@@ -30,8 +30,10 @@ import net.timehex.app.model.GoalRange
 import net.timehex.app.model.HourlyHeatmap
 import net.timehex.app.model.LoginMethods
 import net.timehex.app.model.NewApiKey
+import net.timehex.app.model.SettingsChange
 import net.timehex.app.model.SignupAvailability
 import net.timehex.app.model.Tag
+import net.timehex.app.model.TimezoneOption
 import net.timehex.app.model.UserSettings
 import net.timehex.app.model.UserTimezone
 import java.time.Instant
@@ -290,11 +292,29 @@ suspend fun ApiClient.hourlyHeatmap(start: String, end: String): HourlyHeatmap =
 
 suspend fun ApiClient.settings(): UserSettings = get("user/settings")
 
+/**
+ * Changes one setting. Without `partial` the server also requires the email,
+ * the timezone and the Entry Day Ownership. A refusal's `Message` is fit to show.
+ */
+suspend fun ApiClient.updateSettings(change: SettingsChange) = postAction(
+    "user/settings",
+    buildJsonObject {
+        put("partial", true)
+        when (change) {
+            is SettingsChange.Username -> put("username", change.value)
+            is SettingsChange.EntryOwnership -> put("entryFillType", change.value.value)
+            is SettingsChange.Clock -> put("clockFormat", change.value.value)
+        }
+    },
+)
+
 suspend fun ApiClient.userTimezone(): UserTimezone? =
     getDecoded("user/timezone", UserTimezone.serializer().nullable)
 
 suspend fun ApiClient.updateTimezone(name: String) =
     postAction("user/timezone", buildJsonObject { put("timezoneName", name) })
+
+suspend fun ApiClient.timezoneOptions(): List<TimezoneOption> = get("utilities/timezones")
 
 // MARK: Management
 

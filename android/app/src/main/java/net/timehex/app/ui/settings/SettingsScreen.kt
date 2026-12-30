@@ -43,11 +43,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.timehex.app.BuildConfig
+import net.timehex.app.model.ClockFormat
+import net.timehex.app.model.EntryDayOwnership
+import net.timehex.app.model.SettingsChange
+import net.timehex.app.model.UserSettings
+import net.timehex.app.tracking.ActionOutcome
 import net.timehex.app.ui.LocalAppScope
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.auth.EmailVerificationContent
 import net.timehex.app.ui.auth.VerificationContext
 import net.timehex.app.ui.auth.VerificationVisibility
+import net.timehex.app.ui.components.ErrorDialog
 import net.timehex.app.ui.components.FooterText
 import net.timehex.app.ui.components.FormBottomSpacer
 import net.timehex.app.ui.components.FormSection
@@ -62,32 +68,24 @@ import net.timehex.app.ui.nav.Screen
 import net.timehex.app.ui.nav.ScreenTopBar
 import net.timehex.app.ui.theme.TimeHexTheme
 
-private sealed interface AccountStatus {
-    data object Loading : AccountStatus
-    data class Loaded(val email: String, val isVerified: Boolean) : AccountStatus
-    data object Failed : AccountStatus
-}
-
 /** The management screens, the timezone, the server and the account. */
 class SettingsScreen(private val model: SignedInModel) : Screen() {
-    private var accountStatus by mutableStateOf<AccountStatus>(AccountStatus.Loading)
-
     /** The verification revision already reflected here; it outlives a sign-out. */
     private var seenVerificationRevision = model.session.emailVerificationRevision
-    private var timezoneFailed by mutableStateOf(false)
     private var isSigningOut by mutableStateOf(false)
 
-    /** Without the spinner, a failed re-read keeps what was already loaded. */
-    suspend fun loadAccountStatus(showLoading: Boolean = true) {
-        val previous = accountStatus
-        if (showLoading) accountStatus = AccountStatus.Loading
-        val settings = model.clock.refresh(model.client)
-        accountStatus = when {
-            settings != null -> AccountStatus.Loaded(settings.email, settings.emailVerified)
-            !showLoading && previous is AccountStatus.Loaded -> previous
-            else -> AccountStatus.Failed
-        }
+    /** Why the last change to a setting was not saved. */
+    private var saveError by mutableStateOf<String?>(null)
+
+    private fun save(change: SettingsChange) {
+        model.launch { saveError = model.settings.save(change, model.client).failureMessage }
     }
+
+    private fun saveTimeZone(name: String) {
+        model.launch { saveError = model.timeZones.update(name, model.client).failureMessage }
+    }
+
+    private val ActionOutcome.failureMessage: String? get() = if (success) null else message
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -96,16 +94,13 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
         val session = model.session
         val timeZones = model.timeZones
         // Every visit re-reads it, as iOS does: the address may have been verified in a browser meanwhile.
-        LaunchedEffect(Unit) { loadAccountStatus(showLoading = accountStatus !is AccountStatus.Loaded) }
+        LaunchedEffect(Unit) { model.settings.refresh(model.client) }
         LaunchedEffect(session.emailVerificationRevision) {
             // Also runs each time Settings comes back on screen, so only a revision not yet applied counts.
             val revision = session.emailVerificationRevision
             if (revision == seenVerificationRevision || model.isVerificationScreenVisible) return@LaunchedEffect
             seenVerificationRevision = revision
-            when (val status = accountStatus) {
-                is AccountStatus.Loaded -> accountStatus = status.copy(isVerified = true)
-                else -> loadAccountStatus()
-            }
+            if (model.settings.settings == null) model.settings.refresh(model.client) else model.settings.markEmailVerified()
         }
 
         Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
@@ -118,20 +113,19 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
                     IconRow(Icons.Default.TrackChanges, "Goals") { nav.push(GoalManagementScreen(model)) }
                 }
                 FormSection("Timezone") {
-                    LabeledValue("Account", timeZones.accountTimeZoneName ?: "Not set")
+                    SettingRow("Account", timeZones.updatingTo ?: timeZones.accountTimeZoneName ?: "Not set", enabled = !timeZones.isUpdating) {
+                        nav.push(TimezonePickerScreen(model, ::saveTimeZone))
+                    }
                     RowDivider()
                     LabeledValue("This device", timeZones.deviceTimeZoneName)
                     if (timeZones.hasMismatch) {
                         RowDivider()
-                        TextButton(
-                            onClick = { appScope.launch { timezoneFailed = !timeZones.adoptDeviceTimeZone(model.client) } },
-                            enabled = !timeZones.isUpdating,
-                        ) { Text("Use this device's timezone") }
-                        if (timezoneFailed) {
-                            Text("Couldn’t update timezone. Please try again.", color = TimeHexTheme.colors.danger, modifier = Modifier.padding(bottom = 8.dp))
+                        TextButton(onClick = { saveTimeZone(timeZones.deviceTimeZoneName) }, enabled = !timeZones.isUpdating) {
+                            Text("Use this device's timezone")
                         }
                     }
                 }
+                model.settings.shown?.let { TimeTrackingSection(it, nav) }
                 FormSection(
                     "Server",
                     footer = {
@@ -153,29 +147,25 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
                     }
                 }
                 FormSection("Account") {
-                    when (val status = accountStatus) {
-                        is AccountStatus.Loaded -> if (status.isVerified) {
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text("Email verified", color = MaterialTheme.colorScheme.primary)
-                            }
-                        } else {
-                            IconRow(Icons.Default.MarkEmailUnread, "Verify email") { nav.push(EmailVerificationScreen(model, status.email, this@SettingsScreen)) }
+                    val settings = model.settings.shown
+                    if (settings != null) {
+                        SettingRow("Username", settings.username, enabled = model.settings.saving == null) {
+                            nav.push(UsernameEditorScreen(model, settings.username))
                         }
-                        AccountStatus.Loading -> CircularProgressIndicator(
+                        RowDivider()
+                        EmailStatus(settings, nav)
+                    } else if (model.settings.lastReadFailed) {
+                        IconRow(Icons.Default.Refresh, "Retry account status", chevron = false) {
+                            model.launch { model.settings.refresh(model.client) }
+                        }
+                    } else {
+                        CircularProgressIndicator(
                             Modifier.padding(12.dp).size(24.dp).semantics { contentDescription = "Loading account status" },
                             strokeWidth = 2.dp,
                         )
-                        AccountStatus.Failed -> IconRow(Icons.Default.Refresh, "Retry account status", chevron = false) {
-                            model.launch { loadAccountStatus() }
-                        }
                     }
                     RowDivider()
-                    // Outside the when: deleting must stay reachable whatever the status request did.
+                    // Outside the condition: deleting must stay reachable whatever the status request did.
                     IconRow(Icons.Default.Delete, "Delete account", tint = TimeHexTheme.colors.danger, labelColor = TimeHexTheme.colors.danger) {
                         nav.push(AccountDeletionScreen(model))
                     }
@@ -204,6 +194,45 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
                 FormBottomSpacer()
             }
         }
+        ErrorDialog("Couldn't save", saveError) { saveError = null }
+    }
+
+    /** A choice is saved as it is made; one the server didn't take goes back, and a dialog says why. */
+    @Composable
+    private fun TimeTrackingSection(settings: UserSettings, nav: Navigator) {
+        val enabled = model.settings.saving == null
+        // A server that sends no clock would ignore a change to it.
+        val clock = settings.clockFormat
+        FormSection("Time tracking", footer = { if (clock != null) FooterText("Automatic shows times of day the way this device does.") }) {
+            if (clock != null) {
+                SettingRow("Clock", clock.label, enabled) {
+                    nav.push(ChoiceScreen("Clock", ClockFormat.entries, clock, { it.label }) { save(SettingsChange.Clock(it)) })
+                }
+                RowDivider()
+            }
+            val ownership = EntryDayOwnership.of(settings.entryFillType)
+            SettingRow("Entry Day Ownership", ownership?.label ?: "Not set", enabled) {
+                nav.push(
+                    ChoiceScreen("Entry Day Ownership", EntryDayOwnership.entries, ownership, { it.label }) { save(SettingsChange.EntryOwnership(it)) },
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun EmailStatus(settings: UserSettings, nav: Navigator) {
+        if (settings.emailVerified) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Email verified", color = MaterialTheme.colorScheme.primary)
+            }
+        } else {
+            IconRow(Icons.Default.MarkEmailUnread, "Verify email") { nav.push(EmailVerificationScreen(model, settings.email)) }
+        }
     }
 
     @Composable
@@ -231,7 +260,6 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
 class EmailVerificationScreen(
     private val model: SignedInModel,
     private val email: String,
-    private val settings: SettingsScreen,
 ) : Screen() {
     @Composable
     override fun Content(nav: Navigator) {
@@ -239,7 +267,7 @@ class EmailVerificationScreen(
             model.isVerificationScreenVisible = visible
             if (!visible) {
                 model.session.clearVerificationFeedback()
-                model.launch { settings.loadAccountStatus(showLoading = false) }
+                model.launch { model.settings.refresh(model.client) }
             }
         }
         Scaffold(topBar = { ScreenTopBar("Verify email", nav, this) }) { padding ->
