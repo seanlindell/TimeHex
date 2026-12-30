@@ -138,6 +138,7 @@ struct TimezonePickerView: View {
     @State private var options: [TimezoneOption] = []
     @State private var loadError: APIError?
     @State private var query = ""
+    @State private var searching = false
     @Environment(\.dismiss) private var dismiss
 
     /// Zones whose name holds what was typed. `New York` finds `America/New_York`.
@@ -153,6 +154,8 @@ struct TimezonePickerView: View {
         let matches = Self.matches(store.selectable(options), query: query)
         List(matches) { option in
             Button {
+                // Left active, the search bar stays on screen over Settings.
+                searching = false
                 dismiss()
                 if option.name != store.accountTimeZoneName {
                     onSelect(option.name)
@@ -170,7 +173,12 @@ struct TimezonePickerView: View {
                 ContentUnavailableView.search(text: query)
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a timezone")
+        .searchable(
+            text: $query,
+            isPresented: $searching,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Find a timezone"
+        )
         .autocorrectionDisabled()
         .navigationTitle("Timezone")
         .navigationBarTitleDisplayMode(.inline)
