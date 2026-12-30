@@ -142,7 +142,7 @@ class TrackScreen(private val model: SignedInModel) : Screen() {
                         refreshing = true
                         // Today's entries follow the account's day ownership, so the running
                         // timer has to be counted under the same, current one.
-                        val settings = launch { model.clock.refresh(model.client) }
+                        val settings = launch { model.settings.refresh(model.client) }
                         store.load()
                         settings.join()
                         refreshing = false
@@ -182,7 +182,7 @@ class TrackScreen(private val model: SignedInModel) : Screen() {
                             },
                         )
                     }
-                    item { TodayHeader(store.trackedToday(rememberNow(60_000), boundary, model.clock.entryFillType)) }
+                    item { TodayHeader(store.trackedToday(rememberNow(60_000), boundary, model.settings.entryFillType)) }
                     if (store.entries.isEmpty() && (store.hasLoaded || store.loadError == null)) {
                         item {
                             Text(

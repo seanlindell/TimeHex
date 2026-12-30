@@ -506,27 +506,50 @@ data class UserSettings(
     @SerialName("Email") val email: String = "",
     @SerialName("EmailVerified") val emailVerified: Boolean = false,
     @SerialName("TimezoneId") val timezoneId: Int? = null,
+    /** An [EntryFillType] value; kept as text so an unknown one can't take the other settings down with it. */
     @SerialName("EntryFillType") val entryFillType: String? = null,
     @SerialName("GoalPercentageCalculationType") val goalPercentageCalculationType: String? = null,
-    /** Automatic on a server from before the setting existed. */
-    @SerialName("ClockFormat") val clockFormat: ClockFormat = ClockFormat.Automatic,
+    /**
+     * Null on a server from before the setting existed (#374), which would
+     * ignore a change to it and still report success. Show times as under
+     * Automatic then, and don't offer the setting.
+     */
+    @SerialName("ClockFormat") val clockFormat: ClockFormat? = null,
 )
 
-/** Which day an entry that crosses midnight counts towards: the account's "Entry Day Ownership". */
-enum class EntryFillType(val value: String) {
-    /** The day it ended in. */
-    EndTime("end_time"),
+/** One setting the app can change, as `POST /api/user/settings` takes it. */
+sealed interface SettingsChange {
+    data class Username(val value: String) : SettingsChange
+    data class EntryOwnership(val value: EntryFillType) : SettingsChange
+    data class Clock(val value: ClockFormat) : SettingsChange
+}
 
-    /** The day it started in. */
-    StartTime("start_time"),
+fun UserSettings.applying(change: SettingsChange): UserSettings = when (change) {
+    is SettingsChange.Username -> copy(username = change.value)
+    is SettingsChange.EntryOwnership -> copy(entryFillType = change.value.value)
+    is SettingsChange.Clock -> copy(clockFormat = change.value)
+}
 
-    /** Each day gets its own part. */
-    SplitTime("split_time"),
+/** One row of the timezone table, `GET /api/utilities/timezones`. */
+@Serializable
+data class TimezoneOption(
+    @SerialName("Id") val id: Int,
+    @SerialName("Name") val name: String,
+)
+
+/** Which day an entry that crosses midnight counts towards: the account's "Entry Day Ownership", in the website's wording. */
+enum class EntryFillType(val value: String, val label: String) {
+    EndTime("end_time", "The day the entry ends during"),
+    StartTime("start_time", "The day the entry starts during"),
+    SplitTime("split_time", "Split the entry across the days"),
     ;
 
     companion object {
+        /** Null for a missing value, or one newer than this version of the app. */
+        fun known(value: String?): EntryFillType? = entries.firstOrNull { it.value == value }
+
         /** The server's default for a missing value, or one newer than this version of the app. */
-        fun of(value: String?): EntryFillType = entries.firstOrNull { it.value == value } ?: EndTime
+        fun of(value: String?): EntryFillType = known(value) ?: EndTime
     }
 }
 
@@ -535,10 +558,10 @@ enum class EntryFillType(val value: String) {
  * its own choice, or the device's.
  */
 @Serializable(with = ClockFormatSerializer::class)
-enum class ClockFormat(val value: String) {
-    Automatic("automatic"),
-    TwelveHour("12_hour"),
-    TwentyFourHour("24_hour"),
+enum class ClockFormat(val value: String, val label: String) {
+    Automatic("automatic", "Automatic"),
+    TwelveHour("12_hour", "12-hour (3:05 PM)"),
+    TwentyFourHour("24_hour", "24-hour (15:05)"),
     ;
 
     fun is24Hour(deviceIs24Hour: Boolean): Boolean = when (this) {

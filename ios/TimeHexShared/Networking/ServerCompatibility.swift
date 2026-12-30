@@ -12,7 +12,7 @@ nonisolated enum AppAPIVersion {
     /// The newest API version this app was written against. Raise it once the
     /// app has stopped using everything deprecated up to that version: a
     /// server that has removed those things goes by this number.
-    static let builtFor = 6
+    static let builtFor = 7
 
     /// The oldest server this app still works with. Raise it only when the app
     /// can't do without something a later version added.

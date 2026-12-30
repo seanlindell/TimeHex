@@ -23,7 +23,7 @@ import net.timehex.app.format.ClockText
 import net.timehex.app.model.ClockFormat
 import net.timehex.app.model.Entry
 import net.timehex.app.model.UserSettings
-import net.timehex.app.time.AccountClockStore
+import net.timehex.app.time.AccountSettingsStore
 import net.timehex.app.ui.components.EntryTimeRange
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -70,9 +70,17 @@ class ClockFormatTest {
         }
     }
 
+    /** The two are kept apart because a server without the setting can't save it (#384). */
     @Test
-    fun aMissingOrUnknownClockIsAutomaticAndLeavesTheOtherSettingsAlone() {
-        for (json in listOf(null, "null", "\"swatch_beats\"", "\"\"", "24", "true", "{}", "[\"24_hour\"]")) {
+    fun aMissingClockIsNone() {
+        for (json in listOf(null, "null")) {
+            assertNull(TimeHexJson.decodeFromString(UserSettings.serializer(), settingsJson(json)).clockFormat)
+        }
+    }
+
+    @Test
+    fun anUnknownClockIsAutomaticAndLeavesTheOtherSettingsAlone() {
+        for (json in listOf("\"swatch_beats\"", "\"\"", "24", "true", "{}", "[\"24_hour\"]")) {
             val settings = TimeHexJson.decodeFromString(UserSettings.serializer(), settingsJson(json))
             assertEquals(json, ClockFormat.Automatic, settings.clockFormat)
             assertEquals("sean@example.com", settings.email)
@@ -155,47 +163,47 @@ class ClockFormatTest {
     @Test
     fun aRefreshTakesTheClockAndRemembersItForTheNextLaunch() = runTest {
         transport.respond("user/settings", settingsJson("\"24_hour\""))
-        val store = AccountClockStore(prefs)
-        assertEquals(ClockFormat.Automatic, store.format)
+        val store = AccountSettingsStore(prefs)
+        assertEquals(ClockFormat.Automatic, store.clockFormat)
         assertEquals("sean@example.com", store.refresh(client())?.email)
-        assertEquals(ClockFormat.TwentyFourHour, store.format)
-        assertEquals(ClockFormat.TwentyFourHour, AccountClockStore(prefs).format)
+        assertEquals(ClockFormat.TwentyFourHour, store.clockFormat)
+        assertEquals(ClockFormat.TwentyFourHour, AccountSettingsStore(prefs).clockFormat)
     }
 
     @Test
     fun aFailedReadKeepsTheLastKnownClock() = runTest {
         transport.respond("user/settings", settingsJson("\"12_hour\""))
         transport.respond("user/settings", "nope", status = 500)
-        val store = AccountClockStore(prefs)
+        val store = AccountSettingsStore(prefs)
         store.refresh(client())
         assertNull(store.refresh(client()))
-        assertEquals(ClockFormat.TwelveHour, store.format)
+        assertEquals(ClockFormat.TwelveHour, store.clockFormat)
     }
 
     @Test
     fun anOvertakenReadCannotPutBackAnOlderClock() = runTest(UnconfinedTestDispatcher()) {
         val slow = HeldTransport()
-        val store = AccountClockStore(prefs)
+        val store = AccountSettingsStore(prefs)
         val first = launch { store.refresh(client(slow)) }
         transport.respond("user/settings", settingsJson("\"24_hour\""))
         store.refresh(client())
         slow.answer.complete(settingsJson("\"12_hour\""))
         first.join()
-        assertEquals(ClockFormat.TwentyFourHour, store.format)
+        assertEquals(ClockFormat.TwentyFourHour, store.clockFormat)
     }
 
     @Test
     fun signingOutForgetsTheClockEvenWithAReadStillUnderWay() = runTest(UnconfinedTestDispatcher()) {
         transport.respond("user/settings", settingsJson("\"24_hour\""))
-        val store = AccountClockStore(prefs)
+        val store = AccountSettingsStore(prefs)
         store.refresh(client())
         val slow = HeldTransport()
         val read = launch { store.refresh(client(slow)) }
         store.clear()
         slow.answer.complete(settingsJson("\"24_hour\""))
         read.join()
-        assertEquals(ClockFormat.Automatic, store.format)
-        assertEquals(ClockFormat.Automatic, AccountClockStore(prefs).format)
+        assertEquals(ClockFormat.Automatic, store.clockFormat)
+        assertEquals(ClockFormat.Automatic, AccountSettingsStore(prefs).clockFormat)
     }
 
     // What is already on screen
@@ -206,9 +214,9 @@ class ClockFormatTest {
     fun textAlreadyDrawnIsDrawnAgainWhenTheClockChanges() = runTest(UnconfinedTestDispatcher()) {
         transport.respond("user/settings", settingsJson("\"24_hour\""))
         transport.respond("user/settings", settingsJson("\"12_hour\""))
-        val store = AccountClockStore(prefs)
+        val store = AccountSettingsStore(prefs)
         val drawn = mutableListOf<String>()
-        val screen = launch { snapshotFlow { time(store.format.is24Hour(deviceIs24Hour = false)) }.toList(drawn) }
+        val screen = launch { snapshotFlow { time(store.clockFormat.is24Hour(deviceIs24Hour = false)) }.toList(drawn) }
         repeat(2) {
             store.refresh(client())
             Snapshot.sendApplyNotifications()

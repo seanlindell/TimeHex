@@ -69,6 +69,7 @@ export const CLIENT_ROUTES: ReadonlySet<string> = new Set([
 	"POST /api/user/deleteAccount",
 	"POST /api/user/deleteApiKey",
 	"GET /api/user/settings",
+	"POST /api/user/settings",
 	"GET /api/user/timezone",
 	"POST /api/user/timezone",
 	"GET /api/utilities/timezones",

@@ -7,7 +7,7 @@ import net.timehex.app.api.RetryPolicy
 import net.timehex.app.model.EntryFillType
 import net.timehex.app.net.ConnectivityReporting
 import net.timehex.app.sync.BucketRecents
-import net.timehex.app.time.AccountClockStore
+import net.timehex.app.time.AccountSettingsStore
 import net.timehex.app.time.DayBoundary
 import net.timehex.app.tracking.TrackingStore
 import org.junit.Assert.assertEquals
@@ -64,16 +64,16 @@ class TrackedTodayTest {
         transport.respond("user/settings", """{"EntryFillType":"split_time"}""")
         transport.respond("user/settings", """{"EntryFillType":"newer_than_this_app"}""")
         transport.respond("user/settings", """{"EntryFillType":"start_time"}""")
-        val settings = AccountClockStore(prefs)
+        val settings = AccountSettingsStore(prefs)
         assertEquals(EntryFillType.EndTime, settings.entryFillType)
         for (expected in listOf(EntryFillType.SplitTime, EntryFillType.EndTime, EntryFillType.StartTime)) {
             settings.refresh(client)
             assertEquals(expected, settings.entryFillType)
-            assertEquals(expected, AccountClockStore(prefs).entryFillType)
+            assertEquals(expected, AccountSettingsStore(prefs).entryFillType)
         }
 
         settings.clear()
         assertEquals(EntryFillType.EndTime, settings.entryFillType)
-        assertEquals(EntryFillType.EndTime, AccountClockStore(prefs).entryFillType)
+        assertEquals(EntryFillType.EndTime, AccountSettingsStore(prefs).entryFillType)
     }
 }

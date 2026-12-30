@@ -182,7 +182,8 @@ api/         ApiClient, the HTTP transport, typed errors, the endpoints, and
 auth/        SessionStore (sign-in, signup, verification, sign-out) and the
              Keystore-encrypted device token
 model/       kotlinx.serialization mirrors of the API's view and service models
-time/        DayBoundary, the account timezone store and the account clock store
+time/        DayBoundary, the account timezone store and the store for the
+             account's other settings, its clock among them
 tracking/    TrackingStore (the Track tab's state) and entry drafts
 manage/      Bucket, tag and goal stores, and GoalDraft
 reporting/   The Goals, History and day-detail stores

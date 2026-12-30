@@ -23,7 +23,7 @@ struct RootView: View {
     }()
 
     @State private var timeZoneStore = AccountTimeZoneStore()
-    @State private var clockStore = AccountClockStore()
+    @State private var settingsStore = AccountSettingsStore()
     /// A snapshot, taken again when the device's settings change: the
     /// autoupdating locale always equals itself, so with that one, text
     /// already on screen would keep the old clock.
@@ -51,12 +51,12 @@ struct RootView: View {
                 await timeZoneStore.refresh(using: session.client)
             }
         }
-        // The clock can be changed on the web while the app sits open, so it is
+        // The settings can be changed on the web while the app sits open, so they are
         // re-read whenever the app comes forward, and when a connection returns
         // in case that read is the one that failed.
-        .task(id: ClockRead(isActive: session.state == .signedIn && scenePhase == .active, reconnects: monitor.reconnectCount)) {
+        .task(id: SettingsRead(isActive: session.state == .signedIn && scenePhase == .active, reconnects: monitor.reconnectCount)) {
             if session.state == .signedIn, scenePhase == .active {
-                await clockStore.refresh(using: session.client)
+                await settingsStore.refresh(using: session.client)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in
@@ -71,12 +71,12 @@ struct RootView: View {
         }
         .onChange(of: session.state) { _, newState in
             // Don't let the next account inherit the previous one's day
-            // boundaries or its clock, its bucket ids in the picker's recents, or — now that
+            // boundaries or its settings, its bucket ids in the picker's recents, or — now that
             // TimeHex is on the Home Screen and the Lock Screen — its goals and
             // running flow.
             if newState == .signedOut {
                 timeZoneStore.clear()
-                clockStore.clear()
+                settingsStore.clear()
                 Task { await TrackingSync.signOut() }
             }
         }
@@ -92,8 +92,8 @@ struct RootView: View {
         case let .awaitingEmailVerification(email):
             EmailVerificationView(session: session, email: email)
         case .signedIn:
-            AppShell(session: session, timeZoneStore: timeZoneStore, clockStore: clockStore, monitor: monitor)
-                .accountClock(clockStore.format, device: deviceLocale)
+            AppShell(session: session, timeZoneStore: timeZoneStore, settingsStore: settingsStore, monitor: monitor)
+                .accountClock(settingsStore.clockFormat, device: deviceLocale)
         }
     }
 
@@ -103,7 +103,7 @@ struct RootView: View {
         let reconnects: Int
     }
 
-    private struct ClockRead: Equatable {
+    private struct SettingsRead: Equatable {
         let isActive: Bool
         let reconnects: Int
     }

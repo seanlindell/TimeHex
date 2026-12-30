@@ -13,7 +13,7 @@ import SwiftUI
 struct TrackView: View {
     let store: TrackingStore
     let timeZoneStore: AccountTimeZoneStore
-    let clockStore: AccountClockStore
+    let settingsStore: AccountSettingsStore
     let monitor: NetworkMonitor
     /// Passed to the bucket and tag pickers so their footers can push
     /// management instead of linking out to the web.
@@ -58,7 +58,7 @@ struct TrackView: View {
             .refreshable {
                 // Today's entries follow the account's day ownership, so the
                 // running timer has to be counted under the same, current one.
-                async let settings = clockStore.refresh(using: session.client)
+                async let settings = settingsStore.refresh(using: session.client)
                 await store.load()
                 _ = await settings
             }
@@ -182,7 +182,7 @@ struct TrackView: View {
                     Text(DurationFormatter.compact(seconds: store.trackedToday(
                         asOf: context.date,
                         boundary: timeZoneStore.dayBoundary,
-                        fillType: clockStore.entryFillType
+                        fillType: settingsStore.entryFillType
                     )))
                     .font(Theme.Typography.duration)
                 }

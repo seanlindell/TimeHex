@@ -16,6 +16,15 @@ nonisolated enum ClockFormat: String, Decodable, CaseIterable, Sendable {
     case twelveHour = "12_hour"
     case twentyFourHour = "24_hour"
 
+    /// The website's wording (`CLOCK_FORMAT_OPTIONS`).
+    var label: String {
+        switch self {
+        case .automatic: "Automatic"
+        case .twelveHour: "12-hour (3:05 PM)"
+        case .twentyFourHour: "24-hour (15:05)"
+        }
+    }
+
     /// Where the last known choice is kept: in the App Group, because an error
     /// can be worded in the widget extension too.
     static let cacheKey = "timehex.clockFormat"

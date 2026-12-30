@@ -77,6 +77,16 @@ export type ApiVersionEntry = {
 /** Newest first. */
 export const API_CHANGELOG: readonly ApiVersionEntry[] = [
 	{
+		version: 7,
+		date: "2026-12-29",
+		changes: [
+			{
+				kind: "added",
+				text: "`POST /api/user/settings` is now covered by these version rules, because the phone apps use it to change the account's settings. It works as it did before: send `partial: true` with only the fields to change.",
+			},
+		],
+	},
+	{
 		version: 6,
 		date: "2026-12-29",
 		changes: [{

@@ -14,7 +14,7 @@ object AppApiVersion {
      * app has stopped using everything deprecated up to that version: a server
      * that has removed those things goes by this number.
      */
-    const val BUILT_FOR = 6
+    const val BUILT_FOR = 7
 
     /**
      * The oldest server this app still works with. Raise it only when the app
