@@ -3,7 +3,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { refreshCache } from "../lib/account";
 import { connectWithApiKey, startConnect } from "../lib/connect";
 import { runTriggers } from "../lib/runner";
-import { accountItem, localTriggersItem, pendingConnectItem } from "../lib/storage";
+import { accountItem, cacheItem, localTriggersItem, pendingConnectItem } from "../lib/storage";
 import { saveTrigger, syncTriggers } from "../lib/triggers";
 import { BUILT_FOR_API_VERSION, OLDEST_SERVER_API_VERSION, versionMismatch } from "../lib/version";
 import { fakeServer } from "./fakeServer";
@@ -85,26 +85,31 @@ describe("while signed in", () => {
 		expect((await refreshCache({ version: true }))?.mismatch).toContain("no longer works");
 	});
 
-	it("keeps what a later read found when an earlier one answers last", async () => {
+	it.each(["earlier", "later"])("keeps what the later of two overlapping reads found when the %s one answers last", async (last) => {
 		const server = fakeServer();
 		await signIn();
 		const answer = server.fetchMock.getMockImplementation()!;
-		let release!: () => void;
-		const held = new Promise<void>((resolve) => (release = resolve));
-		server.fetchMock.mockImplementationOnce(async (input: string, init?: RequestInit) => {
-			const early = await answer(input, init);
-			await held;
-			return early;
+		const release: Array<() => void> = [];
+		server.fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+			const response = await answer(input, init);
+			await new Promise<void>((resolve) => release.push(resolve));
+			return response;
 		});
 
-		const slow = refreshCache({ version: true });
-		await vi.waitFor(() => expect(paths(server)).toEqual(["/api/version"]));
+		const first = refreshCache({ version: true });
+		await vi.waitFor(() => expect(release).toHaveLength(1));
 		await new Promise((resolve) => setTimeout(resolve, 5));
 		server.state.version = TOO_NEW;
-		await refreshCache({ version: true });
-		release();
+		const second = refreshCache({ version: true });
+		await vi.waitFor(() => expect(release).toHaveLength(2));
+		const order = last === "earlier" ? [1, 0] : [0, 1];
+		for (const index of order) {
+			release[index]!();
+			await [first, second][index];
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
 
-		expect((await slow)?.mismatch).toContain("no longer works");
+		expect((await cacheItem.getValue())?.mismatch).toContain("no longer works");
 	});
 
 	it("leaves the timer alone, saying why, and still runs tab actions", async () => {

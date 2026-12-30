@@ -82,6 +82,7 @@ export type AccountCache = {
 	clockFormat: ClockFormat;
 	/** Why the server and this extension don't fit (`version.ts`), worded for the person; null while they do. */
 	mismatch: string | null;
+	/** When the version behind `mismatch` was asked for. */
 	versionAt: number;
 	/** The last refresh's failure, worded for the person; null when it worked. */
 	error: string | null;
