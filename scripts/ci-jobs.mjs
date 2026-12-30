@@ -68,8 +68,7 @@ export const JOBS = [
 			{ name: "Dev server check", run: "pnpm test:dev" },
 			{
 				name: "Browser tests",
-				// CI's two workers suit GitHub's small runners; use half this machine's cores.
-				run: "pnpm test:e2e --workers=50%",
+				run: "pnpm test:e2e",
 				env: { NODE_OPTIONS: "--max-old-space-size=4096" },
 			},
 		],

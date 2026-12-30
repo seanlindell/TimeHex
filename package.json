@@ -26,9 +26,9 @@
 		"test:watch": "vitest",
 		"test:integration": "vitest run --config vitest.integration.config.ts",
 		"test:integration:watch": "vitest --config vitest.integration.config.ts",
-		"test:e2e": "nuxt build && playwright test",
-		"test:e2e:only": "playwright test",
-		"test:dev": "playwright test --config playwright.dev.config.ts",
+		"test:e2e": "node scripts/heavy-lock.mjs sh -c 'nuxt build && playwright test \"$@\"' test:e2e",
+		"test:e2e:only": "node scripts/heavy-lock.mjs playwright test",
+		"test:dev": "node scripts/heavy-lock.mjs playwright test --config playwright.dev.config.ts",
 		"ci:local": "node scripts/ci-local.mjs"
 	},
 	"dependencies": {

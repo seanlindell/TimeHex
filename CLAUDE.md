@@ -270,6 +270,24 @@ and `snapshots:` sections of `pnpm-lock.yaml` and run `pnpm install`, which
 re-resolves just that subtree. `pnpm update` rewrites unrelated `package.json`
 ranges on pnpm 9, and `pnpm.overrides` does not move a stale snapshot.
 
+### The heavy-work lock
+
+`pnpm test:e2e`, `test:e2e:only` and `test:dev` run one at a time on a machine:
+each takes `~/.timehex-hackathon/heavy.lock` through `scripts/heavy-lock.mjs`,
+and a second one waits. A browser suite next to an Xcode build overloads the
+machine, and then both fail on timeouts. Run other heavy work, an `xcodebuild`
+or a Gradle build, under the same lock:
+
+```bash
+node scripts/heavy-lock.mjs xcodebuild ...
+```
+
+- A run may wait several minutes before it starts, so run it in the background.
+- `lockf -k ~/.timehex-hackathon/heavy.lock pnpm test:e2e` still works: the
+  script sees that its parent holds the lock and does not wait for it.
+- Never run `pnpm ci:local` under this lock. It holds a lock of its own while
+  its browser job waits for this one, so two runs could wait for each other.
+
 ### Running CI
 
 ```bash
