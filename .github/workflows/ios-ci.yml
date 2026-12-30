@@ -33,13 +33,14 @@ concurrency:
 permissions:
   contents: read
 
-# Off while CI runs on our own machine (`pnpm ci:local`, see "Running CI" in
-# CLAUDE.md). Setting the repository variable RUN_GITHUB_CI to true turns the
-# jobs back on for pushes and pull requests; a manual run always works.
+# Setting the repository variable RUN_GITHUB_CI to false turns the jobs off for
+# pushes and pull requests (see "Running CI" in CLAUDE.md); a manual run always
+# works. Keep "off" the special value: GitHub gives no repository variables to
+# pull requests from forks, so asking for "true" would skip every job there.
 jobs:
   build-test:
     name: Lint, build & test
-    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.RUN_GITHUB_CI != 'false' || github.event_name == 'workflow_dispatch'
     # Xcode 26 is required (ios/README.md); it ships on the macOS 26 image.
     runs-on: macos-26
     defaults:

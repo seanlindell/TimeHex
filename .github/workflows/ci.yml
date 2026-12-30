@@ -23,13 +23,14 @@ concurrency:
 permissions:
   contents: read
 
-# Off while CI runs on our own machine (`pnpm ci:local`, see "Running CI" in
-# CLAUDE.md). Setting the repository variable RUN_GITHUB_CI to true turns the
-# jobs back on for pushes and pull requests; a manual run always works.
+# Setting the repository variable RUN_GITHUB_CI to false turns the jobs off for
+# pushes and pull requests (see "Running CI" in CLAUDE.md); a manual run always
+# works. Keep "off" the special value: GitHub gives no repository variables to
+# pull requests from forks, so asking for "true" would skip every job there.
 jobs:
   checks:
     name: Lint, typecheck & test
-    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.RUN_GITHUB_CI != 'false' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -65,7 +66,7 @@ jobs:
   # tests and builds it for every browser it ships to.
   extension:
     name: Browser extension
-    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.RUN_GITHUB_CI != 'false' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -101,7 +102,7 @@ jobs:
 
   integration:
     name: Integration tests (PostgreSQL)
-    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.RUN_GITHUB_CI != 'false' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     # A database of this job's own. Nothing here can reach a developer's
@@ -151,7 +152,7 @@ jobs:
 
   e2e:
     name: Browser tests (Playwright)
-    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.RUN_GITHUB_CI != 'false' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     # The same isolated database server as the integration job; the suite

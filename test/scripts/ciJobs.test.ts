@@ -20,8 +20,8 @@ describe("the local CI jobs", () => {
 		expect(JOBS.map((job) => job.name).sort()).toEqual(workflowJobs().map((job) => job.name).sort());
 	});
 
-	it.each(workflowJobs())("$name runs on GitHub only when it is switched on or started by hand", ({ text }) => {
-		expect(text).toContain("\n    if: vars.RUN_GITHUB_CI == 'true' || github.event_name == 'workflow_dispatch'\n");
+	it.each(workflowJobs())("$name runs on GitHub unless it is switched off, also where the variable is missing", ({ text }) => {
+		expect(text).toContain("\n    if: vars.RUN_GITHUB_CI != 'false' || github.event_name == 'workflow_dispatch'\n");
 	});
 
 	const web = ["CI / Lint, typecheck & test", "CI / Browser extension", "CI / Integration tests (PostgreSQL)", "CI / Browser tests (Playwright)"];
