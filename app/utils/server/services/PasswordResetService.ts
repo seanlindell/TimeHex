@@ -5,6 +5,7 @@ import type { IPasswordResetService, PasswordResetResult } from "./interfaces/IP
 import type { IPasswordResetTokenRepository } from "../repositories/interfaces/IPasswordResetTokenRepository";
 import type { IUserRepository } from "../repositories/interfaces/IUserRepository";
 import type { IApiKeyRepository } from "../repositories/interfaces/IApiKeyRepository";
+import type { IOAuthRepository } from "../repositories/interfaces/IOAuthRepository";
 import type { IEmailChangeRequestRepository } from "../repositories/interfaces/IEmailChangeRequestRepository";
 import type { IAppleRefreshTokenRepository } from "../repositories/interfaces/IAppleRefreshTokenRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
@@ -15,6 +16,7 @@ interface PasswordResetServiceDependencies {
   passwordResetTokenRepository: IPasswordResetTokenRepository;
   userRepository: IUserRepository;
   apiKeyRepository: IApiKeyRepository;
+  oauthRepository: IOAuthRepository;
   emailChangeRequestRepository: IEmailChangeRequestRepository;
   appleRefreshTokenRepository: IAppleRefreshTokenRepository;
   transactionManager: ITransactionManager;
@@ -25,6 +27,7 @@ export class PasswordResetService implements IPasswordResetService {
     private passwordResetTokenRepository: IPasswordResetTokenRepository;
     private userRepository: IUserRepository;
     private apiKeyRepository: IApiKeyRepository;
+    private oauthRepository: IOAuthRepository;
     private emailChangeRequestRepository: IEmailChangeRequestRepository;
     private appleRefreshTokenRepository: IAppleRefreshTokenRepository;
     private transactionManager: ITransactionManager;
@@ -33,6 +36,7 @@ export class PasswordResetService implements IPasswordResetService {
         passwordResetTokenRepository,
         userRepository,
         apiKeyRepository,
+        oauthRepository,
         emailChangeRequestRepository,
         appleRefreshTokenRepository,
         transactionManager,
@@ -40,6 +44,7 @@ export class PasswordResetService implements IPasswordResetService {
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.userRepository = userRepository;
         this.apiKeyRepository = apiKeyRepository;
+        this.oauthRepository = oauthRepository;
         this.emailChangeRequestRepository = emailChangeRequestRepository;
         this.appleRefreshTokenRepository = appleRefreshTokenRepository;
         this.transactionManager = transactionManager;
@@ -209,6 +214,8 @@ export class PasswordResetService implements IPasswordResetService {
             if (await this.userRepository.resetPassword(tokenRecord.user_id, hashedPassword) == null) return false;
             await this.appleRefreshTokenRepository.deleteTokensIfAppleUnlinked(tokenRecord.user_id);
             await this.apiKeyRepository.deleteApiKeysByUserId(tokenRecord.user_id);
+            // An app connected over OAuth is a way back in like a key is.
+            await this.oauthRepository.deleteAllByUserId(tokenRecord.user_id);
             return true;
         });
 

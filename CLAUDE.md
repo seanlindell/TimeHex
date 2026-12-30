@@ -594,6 +594,29 @@ with it:
   address is typed into it; the tracker (`extension/lib/engine/tracker.ts`)
   reads that as one tab moving, and its tests cover it.
 
+### MCP server (AI assistants)
+
+`/mcp` lets an AI assistant use an account; `docs/mcp.md` has the user guide and
+how it is built. When changing it:
+
+- **Tools** are declared in `server/utils/mcpTools.ts` and implemented in
+  `McpService`, over the other services. Add one per thing a person would ask
+  for, not one per endpoint. Take and return codes, local times and readable
+  durations, never epoch seconds. Throw `McpToolError` for what the assistant
+  can put right; any other error is logged and answered generically. A tool that
+  writes goes below the `permission !== "edit"` line. None deletes.
+- **It has to work with every vendor's client.** ChatGPT cannot send an API
+  key, so OAuth is not optional; Gemini CLI speaks a 2025 protocol, so keep the
+  SDK's `legacy` serving on.
+- **OAuth tokens open `/mcp` only.** `authorizeRequest` must not accept them,
+  and `/mcp` must not accept a session cookie (`server/utils/mcpAuth.ts`).
+- A connected app counts as an API key does: a password reset and an account
+  deletion remove it (`oauthRepository.deleteAllByUserId`), a password change
+  does not.
+- `/mcp` and `/oauth/*` are outside `/api`, so outside `API_CHANGELOG` and the
+  API contract. Renaming a tool or an input is still a break for whoever has
+  one in a saved prompt.
+
 ### Database
 
 PostgreSQL + Drizzle ORM. Connection via `DATABASE_URL` env var. Schema defined in `shared/db/schema.ts` is the source of truth.
@@ -630,7 +653,7 @@ Dual auth: session-based (nuxt-auth-utils) for the browser app, API-key-based fo
 
 The account security policy (#287):
 - **Ending sessions.** A session cookie is sealed, not stored, so it can't be deleted from the server. Instead, `users.session_version` is stamped into the cookie (`sessionVersion`) by every sign-in handler. `assertAccountActive` and the `fetch` session hook (`server/plugins/03.sessionStanding.ts`) refuse a cookie carrying any other version, with a 401 and `data.code: "session_revoked"`.
-- **A completed password reset** raises the version, deletes every API key and marks the address verified (the link proved the mailbox).
+- **A completed password reset** raises the version, deletes every API key and connected app and marks the address verified (the link proved the mailbox).
 - **An in-app password change** (`POST /api/user/changePassword`) is session-only and takes the current password. It raises the version, stamps the new version into its own cookie, cancels outstanding reset links and keeps API keys.
 - **Who can reset.** Unverified accounts may reset, so an address squatted at signup can be taken back.
 - **The password rule.** `shared/utils/password.ts` (8–1,024 characters) applies to signup, reset and change, never to sign-in.

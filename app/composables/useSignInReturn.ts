@@ -5,7 +5,7 @@
  * on `/dashboard`, and the OAuth ones round-trip through another site, so a
  * `?redirect=` would have to survive the provider and the server's own
  * redirects. Instead the page that needs the person signed in (the browser
- * extension's `/connect`) remembers itself in this tab's `sessionStorage`,
+ * extension's `/connect`, an AI assistant's `/oauth/authorize`) remembers itself in this tab's `sessionStorage`,
  * which survives those round trips within the tab, and the dashboard sends
  * the person back on arrival.
  *
@@ -14,7 +14,7 @@
  */
 const STORAGE_KEY = "timehex.signInReturn";
 const LIFETIME_MS = 15 * 60 * 1000;
-const ALLOWED_PREFIXES = ["/connect?", "/connect/"];
+const ALLOWED_PREFIXES = ["/connect?", "/connect/", "/oauth/authorize?"];
 
 function isAllowedPath(path: unknown): path is string {
 	return typeof path === "string" && ALLOWED_PREFIXES.some((prefix) => path.startsWith(prefix)) && !path.startsWith("//");
@@ -27,7 +27,7 @@ export function useSignInReturn() {
 			sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ path, at: Date.now() }));
 		} catch {
 			// Storage refused (private mode, quota): the person signs in and
-			// starts again from the extension, which is all this saves.
+			// starts again from the extension or app, which is all this saves.
 		}
 	}
 

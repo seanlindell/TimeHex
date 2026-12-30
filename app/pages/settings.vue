@@ -243,6 +243,29 @@
 					</div>
 				</SettingsSection>
 
+				<SettingsSection id="assistants" title="AI Assistants" description="Let ChatGPT, Claude, Gemini or another assistant that supports MCP read your time and, if you allow it, track it for you." class="panel">
+					<UFormField label="Server address" size="lg" help="Add this address to your assistant as a connector or MCP server. It opens TimeHex, where you choose what it can do.">
+						<div class="flex gap-2">
+							<UInput :model-value="mcpAddress" readonly class="w-full font-mono" />
+							<UButton color="neutral" variant="outline" icon="i-lucide-copy" aria-label="Copy the server address" class="cursor-pointer" @click="copyMcpAddress" />
+						</div>
+					</UFormField>
+
+					<div class="space-y-2">
+						<h3 class="text-lg font-bold">Connected Apps</h3>
+						<div v-if="connectedApps.length === 0" class="text-sm text-muted">No apps connected yet. An assistant that uses one of your API keys isn’t listed here.</div>
+						<div v-for="connectedApp in connectedApps" :key="connectedApp.Id" class="flex items-center gap-4 justify-between border border-default rounded-xl p-3">
+							<div class="min-w-0">
+								<div class="font-medium wrap-anywhere">{{ connectedApp.Name }}</div>
+								<div class="text-xs text-muted">{{ connectedApp.Permission === 'edit' ? 'Read and Change' : 'Read Only' }} · Connected {{ new Date(connectedApp.CreatedAt).toLocaleDateString() }} · Last used {{ new Date(connectedApp.LastUsedAt).toLocaleDateString() }}</div>
+							</div>
+							<ConfirmationPopup title="Disconnect App" confirm-label="Disconnect" :body="`Disconnect ${connectedApp.Name}? It loses access to your account right away.`" @confirm="() => disconnectApp(connectedApp.Id)">
+								<UButton color="error" variant="outline" size="sm" class="cursor-pointer shrink-0">Disconnect</UButton>
+							</ConfirmationPopup>
+						</div>
+					</div>
+				</SettingsSection>
+
 				<div id="data" class="panel divide-y divide-default scroll-mt-24 short:scroll-mt-2">
 					<SettingsSection id="import" title="Import Your Data" description="Bring in your tracking history from a Toggl Track CSV.">
 						<UButton to="/import-toggl" icon="i-lucide-upload" size="lg" color="neutral" variant="outline">Import from Toggl</UButton>
@@ -313,6 +336,7 @@ import { canonicalTimezoneName } from "~~/shared/utils/timezoneNames";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import type { ApiKeyView } from "~~/shared/types/view/ApiKeyView";
 import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
+import type { ConnectedAppView } from "~~/shared/types/view/OAuthViews";
 import type { LoginMethodsView } from "~~/shared/types/view/LoginMethodsView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
@@ -334,6 +358,7 @@ const SECTIONS = [
 	{ id: "theme", label: "Theme", icon: "i-lucide-sun-moon" },
 	{ id: "signin", label: "Authentication", icon: "i-lucide-key-round" },
 	{ id: "api", label: "API Access", icon: "i-lucide-code-xml" },
+	{ id: "assistants", label: "AI Assistants", icon: "i-lucide-bot" },
 	{ id: "data", label: "Import and export", icon: "i-lucide-database" },
 	{ id: "delete", label: "Delete Account", icon: "i-lucide-trash-2" },
 ];
@@ -345,7 +370,7 @@ const submitting = ref(false);
 // on this page are hidden when the integration behind them is unconfigured.
 const { providers } = useAuthProviders();
 
-const { run, notifySuccess } = useApi();
+const { run, notifySuccess, notifyError } = useApi();
 const { refresh: refreshAccountTimezone } = useAccountTimezone();
 const { refresh: refreshAccountSettings } = useAccountSettings();
 const { chosen: chosenClock } = useClockFormat();
@@ -547,6 +572,9 @@ const permissionOptions = [
 	{ label: "Full Access", value: "edit" },
 ];
 const apiKeyList = ref<ApiKeyView[]>([]);
+const connectedApps = ref<ConnectedAppView[]>([]);
+// Set in the browser, which knows the address this server was reached at.
+const mcpAddress = ref("");
 
 const entryBelongingOptions = [
 	{ label: "The day the entry ends during", value: "end_time" },
@@ -587,6 +615,8 @@ onMounted(() => run(async () => {
 	pendingEmailExpiresAt.value = currentUserSettings.PendingEmailExpiresAt;
 
 	apiKeyList.value = await $fetch<ApiKeyView[]>(`/api/user/apikeys`);
+	connectedApps.value = await $fetch<ConnectedAppView[]>(`/api/user/connectedapps`);
+	mcpAddress.value = `${window.location.origin}${withAppBaseUrl("/mcp", useRuntimeConfig().app.baseURL)}`;
 }, { pending: loading, errorTitle: "Couldn't load settings" }));
 
 async function createApiKey() {
@@ -608,6 +638,29 @@ async function createApiKey() {
 		newKeyPermission.value = "read_only";
 		apiKeyList.value = await $fetch<ApiKeyView[]>(`/api/user/apikeys`);
 	}, { errorTitle: "Couldn't create API key" });
+}
+
+async function copyMcpAddress() {
+	// Missing on an instance reached over plain http, where the field can still be selected.
+	try {
+		await navigator.clipboard.writeText(mcpAddress.value);
+		notifySuccess("Address copied");
+	} catch {
+		notifyError("Select the address and copy it yourself.", "Couldn't copy the address");
+	}
+}
+
+async function disconnectApp(id: number) {
+	const response = await run(
+		() => $fetch<IActionResult<null>>(`/api/user/disconnectapp`, {
+			method: "POST",
+			body: { id },
+		}),
+		{ errorTitle: "Couldn't disconnect the app" }
+	);
+	if (!response?.Success) return;
+
+	connectedApps.value = connectedApps.value.filter((connectedApp) => connectedApp.Id !== id);
 }
 
 async function deleteKey(id: number) {

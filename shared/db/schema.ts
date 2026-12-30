@@ -638,6 +638,72 @@ export const clientAuthorizationCodes = pgTable("client_authorization_codes", {
 	index("client_authorization_codes_expires_at_idx").on(table.expires_at),
 ]);
 
+// OAuth sign-in for AI assistants and other MCP clients (`/mcp`, docs/mcp.md).
+// A client registers itself (RFC 7591) with no proof of who it is, so a row
+// says only what the client claimed and where its codes may be sent. Rows no
+// account is connected through are swept once `last_used_at` is old.
+export const oauthClients = pgTable("oauth_clients", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	/** The public identifier the client sends; not a secret. */
+	client_id: varchar({ length: 64 }).notNull().unique(),
+	name: varchar({ length: 255 }).notNull(),
+	redirect_uris: text().array().notNull(),
+	created_at: bigint({ mode: "number" }).notNull(),
+	last_used_at: bigint({ mode: "number" }).notNull(),
+});
+
+// One approval on `/oauth/authorize`, waiting to be traded for tokens. As with
+// `client_authorization_codes`: `code` is a `hashOneTimeToken` digest, the
+// session version makes a password reset void it, and using it deletes it.
+export const oauthAuthorizationCodes = pgTable("oauth_authorization_codes", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer().references(() => users.id).notNull(),
+	oauth_client_id: integer().references(() => oauthClients.id, { onDelete: "cascade" }).notNull(),
+	code: varchar({ length: 64 }).notNull().unique(),
+	code_challenge: varchar({ length: 64 }).notNull(),
+	redirect_uri: text().notNull(),
+	permission: apiKeyPermissionEnum().notNull(),
+	session_version: integer().notNull(),
+	expires_at: bigint({ mode: "number" }).notNull(),
+}, (table) => [
+	index("oauth_authorization_codes_user_id_idx").on(table.user_id),
+	index("oauth_authorization_codes_oauth_client_id_idx").on(table.oauth_client_id),
+	index("oauth_authorization_codes_expires_at_idx").on(table.expires_at),
+]);
+
+// An app connected to an account: what the settings page lists, and what
+// disconnecting deletes, tokens included. Treated like an API key: a password
+// reset removes it, a password change does not.
+export const oauthGrants = pgTable("oauth_grants", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	user_id: integer().references(() => users.id).notNull(),
+	oauth_client_id: integer().references(() => oauthClients.id, { onDelete: "cascade" }).notNull(),
+	permission: apiKeyPermissionEnum().notNull(),
+	created_at: bigint({ mode: "number" }).notNull(),
+	/** When tokens were last issued, so accurate to about an hour. */
+	last_used_at: bigint({ mode: "number" }).notNull(),
+}, (table) => [
+	uniqueIndex("oauth_grants_user_client_idx").on(table.user_id, table.oauth_client_id),
+	index("oauth_grants_oauth_client_id_idx").on(table.oauth_client_id),
+]);
+
+export const oauthTokenKindEnum = pgEnum("oauth_token_kind", ["access", "refresh"]);
+
+// The tokens of a grant, as `hashOneTimeToken` digests. `used_at` is set on a
+// refresh token when it is traded: the row stays, so that a second use long
+// after the first is recognized as a stolen token.
+export const oauthTokens = pgTable("oauth_tokens", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity(),
+	oauth_grant_id: integer().references(() => oauthGrants.id, { onDelete: "cascade" }).notNull(),
+	kind: oauthTokenKindEnum().notNull(),
+	token_hash: varchar({ length: 64 }).notNull().unique(),
+	expires_at: bigint({ mode: "number" }).notNull(),
+	used_at: bigint({ mode: "number" }),
+}, (table) => [
+	index("oauth_tokens_oauth_grant_id_idx").on(table.oauth_grant_id),
+	index("oauth_tokens_expires_at_idx").on(table.expires_at),
+]);
+
 // The refresh token Apple issued for the account's Sign in with Apple, kept for
 // one purpose: revoking it when the account is deleted or Apple is unlinked.
 // One per Apple client, because the iOS app (its bundle ID) and the website
