@@ -158,10 +158,12 @@ nonisolated struct DayBoundary: Equatable, Sendable {
         isSameDay(date, now)
     }
 
-    /// Number of days `date` sits before/after today, in account-local days.
-    func dayOffset(from date: Date, to other: Date) -> Int {
-        let from = startOfDay(for: date)
-        let to = startOfDay(for: other)
+    /// Compare local dates, even when the account moved between the two instants.
+    func dayOffset(from date: Date, to other: Date, endZone: TimeZone? = nil) -> Int {
+        let fields: Set<Calendar.Component> = [.year, .month, .day]
+        let from = calendar.dateComponents(fields, from: date)
+        let end = DayBoundary(timeZone: endZone ?? timeZone)
+        let to = end.calendar.dateComponents(fields, from: other)
         return calendar.dateComponents([.day], from: from, to: to).day ?? 0
     }
 }

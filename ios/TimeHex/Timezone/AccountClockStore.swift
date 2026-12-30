@@ -7,14 +7,19 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Source of truth for the clock the signed-in account shows times with.
+/// Source of truth for the clock the signed-in account shows times with, and
+/// for which day it counts an entry that crosses midnight towards.
 ///
 /// Cached, like the account's timezone, so a cold launch or an offline one
 /// already draws times the way the account asked for.
 @MainActor
 @Observable
 final class AccountClockStore {
+    private static let entryFillTypeKey = "timehex.entryFillType"
+
     private(set) var format: ClockFormat
+    /// The account's "Entry Day Ownership"; the server's default until read.
+    private(set) var entryFillType: UserSettings.EntryFillType
 
     @ObservationIgnored private let defaults: UserDefaults
     /// Numbers the reads, so one that is overtaken by a later read can't put
@@ -25,11 +30,13 @@ final class AccountClockStore {
     init(defaults: UserDefaults = AppGroup.defaults) {
         self.defaults = defaults
         format = ClockFormat.cached(in: defaults)
+        entryFillType = defaults.string(forKey: Self.entryFillTypeKey)
+            .flatMap(UserSettings.EntryFillType.init(rawValue:)) ?? .endTime
     }
 
-    /// Re-reads the account's settings and takes the clock from them. Returns
-    /// them for a caller that needs the rest, or nil when the read failed, in
-    /// which case the last known clock stays.
+    /// Re-reads the account's settings and takes the clock and the day
+    /// ownership from them. Returns them for a caller that needs the rest, or
+    /// nil when the read failed, in which case the last known ones stay.
     @discardableResult
     func refresh(using client: APIClient) async -> UserSettings? {
         lastStarted += 1
@@ -40,16 +47,20 @@ final class AccountClockStore {
             lastApplied = read
             format = settings.clockFormat
             defaults.set(settings.clockFormat.rawValue, forKey: ClockFormat.cacheKey)
+            entryFillType = settings.entryFillType
+            defaults.set(settings.entryFillType.rawValue, forKey: Self.entryFillTypeKey)
         }
         return settings
     }
 
     /// Called at sign-out, so the next account on this device doesn't inherit
-    /// this one's clock — not even from a read still on its way.
+    /// this one's settings — not even from a read still on its way.
     func clear() {
         lastApplied = lastStarted
         format = .automatic
         defaults.removeObject(forKey: ClockFormat.cacheKey)
+        entryFillType = .endTime
+        defaults.removeObject(forKey: Self.entryFillTypeKey)
     }
 }
 

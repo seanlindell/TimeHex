@@ -34,16 +34,16 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            switch session.state {
-            case .restoring:
-                launchPlaceholder
-            case .signedOut:
-                SignInView(session: session)
-            case let .awaitingEmailVerification(email):
-                EmailVerificationView(session: session, email: email)
-            case .signedIn:
-                AppShell(session: session, timeZoneStore: timeZoneStore, clockStore: clockStore, monitor: monitor)
-                    .accountClock(clockStore.format, device: deviceLocale)
+            if let mismatch = session.versionMismatch {
+                VersionMismatchView(session: session, mismatch: mismatch)
+            } else {
+                sessionContent
+            }
+        }
+        // A server can be updated, or rolled back, under a signed-in app.
+        .task(id: VersionRead(isActive: scenePhase == .active, server: session.environment, reconnects: monitor.reconnectCount)) {
+            if scenePhase == .active {
+                await session.checkServerVersion()
             }
         }
         .task(id: session.state == .signedIn && scenePhase == .active) {
@@ -80,6 +80,27 @@ struct RootView: View {
                 Task { await TrackingSync.signOut() }
             }
         }
+    }
+
+    @ViewBuilder
+    private var sessionContent: some View {
+        switch session.state {
+        case .restoring:
+            launchPlaceholder
+        case .signedOut:
+            SignInView(session: session)
+        case let .awaitingEmailVerification(email):
+            EmailVerificationView(session: session, email: email)
+        case .signedIn:
+            AppShell(session: session, timeZoneStore: timeZoneStore, clockStore: clockStore, monitor: monitor)
+                .accountClock(clockStore.format, device: deviceLocale)
+        }
+    }
+
+    private struct VersionRead: Equatable {
+        let isActive: Bool
+        let server: APIEnvironment
+        let reconnects: Int
     }
 
     private struct ClockRead: Equatable {

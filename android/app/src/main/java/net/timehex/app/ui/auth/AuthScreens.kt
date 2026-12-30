@@ -94,7 +94,7 @@ fun SignedOutRoot(session: SessionStore, isOnline: () -> Boolean) {
 
 /** A centred column, at most 420dp wide, that scrolls above the keyboard. */
 @Composable
-private fun AuthColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun AuthColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Box(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(20.dp),

@@ -7,6 +7,7 @@
 		</div>
 
 		<template v-if="account">
+			<div v-if="mismatch" role="alert" class="alert-error">{{ mismatch }}</div>
 			<div class="card flex flex-col gap-2">
 				<p class="text-sm">Signed in to <strong>{{ serverDisplayName(account.server) }}</strong></p>
 				<p class="muted text-sm">
@@ -67,10 +68,13 @@ import { LogIn, LogOut } from "@lucide/vue";
 import { cancelConnect, ConnectError, connectWithApiKey, finishConnectWithCode, signOut, startConnect } from "../lib/connect";
 import { isConnectRequestLive, type ConnectRequest } from "../lib/pkce";
 import { DEFAULT_SERVER, serverDisplayName } from "../lib/server";
-import { accountItem, connectOutcomeItem, pendingConnectItem, type Account } from "../lib/storage";
+import { readCache, refreshCache } from "../lib/account";
+import { accountItem, cacheItem, connectOutcomeItem, pendingConnectItem, type Account } from "../lib/storage";
 
 const id = useId();
 const account = ref<Account | null>(null);
+/** Why the server signed in to and this extension don't fit, while they don't. */
+const mismatch = ref<string | null>(null);
 const pending = ref<ConnectRequest | null>(null);
 const outcome = ref<{ ok: boolean; message: string } | null>(null);
 const server = ref(DEFAULT_SERVER);
@@ -81,11 +85,16 @@ const error = ref<string | null>(null);
 
 async function load() {
 	account.value = await accountItem.getValue();
+	await loadMismatch();
 	const request = await pendingConnectItem.getValue();
 	pending.value = isConnectRequestLive(request) ? request : null;
 	if (pending.value) server.value = pending.value.server;
 	const last = await connectOutcomeItem.getValue();
 	if (last != null && Date.now() - last.at < 5 * 60_000) outcome.value = last;
+}
+
+async function loadMismatch() {
+	mismatch.value = account.value == null ? null : (await readCache(account.value)).mismatch;
 }
 
 async function run(work: () => Promise<unknown>) {
@@ -119,8 +128,10 @@ const unwatch: Array<() => void> = [];
 onMounted(async () => {
 	await load();
 	unwatch.push(accountItem.watch(() => void load()));
+	unwatch.push(cacheItem.watch(() => void loadMismatch()));
 	unwatch.push(pendingConnectItem.watch(() => void load()));
 	unwatch.push(connectOutcomeItem.watch(() => void load()));
+	void refreshCache({ version: true });
 });
 onUnmounted(() => unwatch.forEach((stop) => stop()));
 </script>

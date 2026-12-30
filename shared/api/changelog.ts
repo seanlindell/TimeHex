@@ -9,7 +9,18 @@
  * `MINIMUM_CLIENT_API_VERSION` (otherwise the app needs an update) and the
  * server's `API_VERSION` is at least the client's oldest supported version
  * (otherwise the server does). A server without the endpoint predates
- * versioning: version 0.
+ * versioning: version 0. A 404 alone doesn't prove that, since a proxy answers
+ * one too while TimeHex restarts, so clients also check that another public
+ * route answers.
+ *
+ * Each client reads the version before it signs in and again whenever it comes
+ * to the front, and stops at an update screen while the two don't fit. A read
+ * that fails (offline, a timeout, an error) changes nothing: it never blocks a
+ * client, because it says nothing about the version, and it never lifts a
+ * mismatch the server's last answer established.
+ *
+ * The clients keep their numbers in `ServerCompatibility.swift` (iOS),
+ * `ServerCompatibility.kt` (Android) and `extension/lib/version.ts`.
  *
  * Changing the API:
  *

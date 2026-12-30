@@ -65,7 +65,8 @@ data class DayBoundary(val zone: ZoneId) {
     fun isToday(instant: Instant, now: Instant = Instant.now()) = isSameDay(instant, now)
 
     /** Account-local days from `from` to `to`. */
-    fun dayOffset(from: Instant, to: Instant): Long = ChronoUnit.DAYS.between(localDate(from), localDate(to))
+    fun dayOffset(from: Instant, to: Instant, endZone: ZoneId = zone): Long =
+        ChronoUnit.DAYS.between(localDate(from), to.atZone(endZone).toLocalDate())
 
     /** The instant at `time` on `date`, resolving DST gaps forward like the platform does. */
     fun instant(date: LocalDate, time: LocalTime): Instant = ZonedDateTime.of(date, time, zone).toInstant()

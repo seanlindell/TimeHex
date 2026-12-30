@@ -7,7 +7,7 @@ import {
 	type TriggerDefinition,
 } from "../../shared/triggers/definition";
 import { describeError, SignedOutError, type BrowserTriggerView } from "./api";
-import { apiFor, currentAccount, forgetAccount, stillSignedInAs } from "./account";
+import { apiFor, currentAccount, forgetAccount, requireFittingServer, stillSignedInAs } from "./account";
 import { localTriggersItem, pausedHereItem, syncedTriggersItem, type Account, type LocalTrigger } from "./storage";
 
 /**
@@ -82,6 +82,7 @@ async function requireAccount(): Promise<Account> {
 /** Runs a call to the server for `account`, turning its failures into a message for the settings page. */
 async function onServer<T>(account: Account, work: () => Promise<T>): Promise<T> {
 	try {
+		await requireFittingServer(account);
 		return await work();
 	} catch (error) {
 		if (error instanceof TriggerSaveError) throw error;
@@ -100,12 +101,13 @@ function upsert(triggers: BrowserTriggerView[], trigger: BrowserTriggerView): Br
 	return [...triggers.filter((candidate) => candidate.Id !== trigger.Id), trigger];
 }
 
-/** Fetches the account's triggers into the browser's copy. Returns false when signed out or offline. */
+/** Fetches the account's triggers into the browser's copy. Returns false when signed out, offline, or the server doesn't fit. */
 export async function syncTriggers(): Promise<boolean> {
 	const account = await currentAccount();
 	if (account == null) return false;
 	const askedAt = Date.now();
 	try {
+		await requireFittingServer(account);
 		const triggers = await apiFor(account).getTriggers();
 		if (!(await stillSignedInAs(account))) return false;
 		// A save written while the list was on its way is newer than the list.

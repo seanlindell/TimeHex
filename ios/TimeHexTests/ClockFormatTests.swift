@@ -64,6 +64,18 @@ struct ClockFormatTests {
         #expect(plain(ClockText.hour(15, locale: locale)) == hour)
     }
 
+    @Test("entry rows keep local clock times and overnight markers across a move")
+    func entryZones() throws {
+        let entries = try JSONDecoder().decode([Entry].self, from: Fixtures.data(Fixtures.travelEntries))
+        let zone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let rows = entries.map { EntryTimeRange(entry: $0, accountZone: zone, locale: Self.twentyFourHourDevice) }
+        // New York morning, midnight, a move during an entry, then missing/unknown zones.
+        #expect(rows.map(\.clockRange) == ["09:00 – 10:00", "23:00 – 00:00", "01:00 – 02:00", "03:00 – 04:00"])
+        #expect(rows.map(\.dayOffset) == [0, 1, 0, 0])
+        let first = EntryTimeRange(entry: entries[0], accountZone: zone, locale: Self.twelveHourDevice)
+        #expect(plain(first.clockRange) == "9:00 AM – 10:00 AM")
+    }
+
     @Test("midnight and noon are written as each clock writes them")
     func midnightAndNoon() {
         let twelve = ClockFormat.twelveHour.locale(from: Self.twentyFourHourDevice)
@@ -106,6 +118,8 @@ struct ClockFormatTests {
         #expect(settings?.email == "sean@example.com")
         #expect(store.format == .twentyFourHour)
         #expect(AccountClockStore(defaults: defaults).format == .twentyFourHour)
+        #expect(store.entryFillType == .splitTime)
+        #expect(AccountClockStore(defaults: defaults).entryFillType == .splitTime)
         #expect(ClockFormat.cached(in: defaults) == .twentyFourHour)
     }
 
@@ -152,6 +166,8 @@ struct ClockFormatTests {
         _ = await read.value
 
         #expect(store.format == .automatic)
+        #expect(store.entryFillType == .endTime)
+        #expect(AccountClockStore(defaults: defaults).entryFillType == .endTime)
         #expect(AccountClockStore(defaults: defaults).format == .automatic)
     }
 

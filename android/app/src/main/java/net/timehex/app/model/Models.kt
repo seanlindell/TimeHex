@@ -126,6 +126,21 @@ data class CurrentFlow(
     fun elapsed(now: Instant = Instant.now()): Double? =
         startInstant?.let { (now.toEpochMilli() - it.toEpochMilli()) / 1000.0 }
 
+    /**
+     * The part of the elapsed seconds that belongs to the day `now` is in, which
+     * began at `dayStart`: what that day would own if the timer stopped now.
+     * Mirrors `ownedRunningFlow` in `entryOwnership.ts`. Zero when idle.
+     */
+    fun ownedElapsed(now: Instant, dayStart: Instant, fillType: EntryFillType): Double {
+        val start = startInstant ?: return 0.0
+        val ownedStart = when (fillType) {
+            EntryFillType.EndTime -> start
+            EntryFillType.StartTime -> if (start >= dayStart) start else now
+            EntryFillType.SplitTime -> maxOf(start, dayStart)
+        }
+        return ((now.toEpochMilli() - ownedStart.toEpochMilli()) / 1000.0).coerceAtLeast(0.0)
+    }
+
     companion object {
         val Idle = CurrentFlow()
     }
@@ -143,6 +158,8 @@ data class Entry(
     @SerialName("EndTime") val endTime: Double,
     @SerialName("OwnedStartTime") private val ownedStartRaw: Double? = null,
     @SerialName("OwnedEndTime") private val ownedEndRaw: Double? = null,
+    @SerialName("OwnedStartZone") val ownedStartZone: String? = null,
+    @SerialName("OwnedEndZone") val ownedEndZone: String? = null,
     @SerialName("Description") val description: String? = null,
     @SerialName("TimeBucketId") val timeBucketId: Int? = null,
     @SerialName("TimeBucketName") val timeBucketName: String? = null,
@@ -494,6 +511,24 @@ data class UserSettings(
     /** Automatic on a server from before the setting existed. */
     @SerialName("ClockFormat") val clockFormat: ClockFormat = ClockFormat.Automatic,
 )
+
+/** Which day an entry that crosses midnight counts towards: the account's "Entry Day Ownership". */
+enum class EntryFillType(val value: String) {
+    /** The day it ended in. */
+    EndTime("end_time"),
+
+    /** The day it started in. */
+    StartTime("start_time"),
+
+    /** Each day gets its own part. */
+    SplitTime("split_time"),
+    ;
+
+    companion object {
+        /** The server's default for a missing value, or one newer than this version of the app. */
+        fun of(value: String?): EntryFillType = entries.firstOrNull { it.value == value } ?: EndTime
+    }
+}
 
 /**
  * The clock an account writes times of day with, as `shared/utils/clockFormat.ts`:

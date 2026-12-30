@@ -71,6 +71,14 @@ The same rules as the iOS app, because TimeHex is self-hostable:
 - An address is normalized, then probed (`GET /api/auth/signup` has to answer as
   TimeHex) before it is saved. A host that can't be reached and a host that
   answers as something else get different messages.
+- **The API version has to fit** (`GET /api/version`; the rules are in
+  `shared/api/changelog.ts`, the app's two numbers in `ServerCompatibility.kt`).
+  The picker refuses a server that doesn't fit, naming what it needs, and the
+  app asks again before it sends credentials, whenever it comes to the front
+  and when a connection returns. While the two don't fit, an update screen
+  replaces the app, signed in or not; nobody is signed out. A read that fails
+  neither blocks the app nor lifts a mismatch already found. Widgets, the
+  notification's actions and the background refresh don't check.
 - Plain `http://` is only accepted for loopback, `.local`, unqualified names and
   the private address ranges (`ServerAddress.isLocalNetworkHost`). The platform
   allows cleartext (`res/xml/network_security_config.xml`) because its config
