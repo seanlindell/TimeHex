@@ -7,7 +7,7 @@
              </div>
              <div class="min-w-0">
                  <!-- @vue-ignore -->
-                 <UInputTime :model-value="timeValue" granularity="second" :size="fieldSize" @update:model-value="setTime" />
+                 <UInputTime :key="fieldHourCycle ?? 'automatic'" :model-value="timeValue" granularity="second" :hour-cycle="fieldHourCycle" :size="fieldSize" @update:model-value="setTime" />
              </div>
         </div>
         <p v-if="invalid" role="alert" class="text-sm text-error mt-1">
@@ -47,6 +47,12 @@ const timestamp = defineModel<number>({ required: true });
 // the device's. Reading and writing in the browser zone instead would move an
 // edited entry by the offset between the two.
 const { fromSeconds, fromObject, timezone } = useAccountTimezone();
+
+// Under Automatic the field picks the clock itself, from the app's locale.
+// The field reads its clock only as it is created, and would go on typing on the
+// old one, so its `key` replaces it when the setting changes.
+const { chosen: chosenClock } = useClockFormat();
+const fieldHourCycle = computed(() => chosenClock.value == null ? undefined : chosenClock.value === "h12" ? 12 : 24);
 
 const invalid = defineModel<boolean>("invalid", { required: true });
 const calendarValue = shallowRef<CalendarDate>();

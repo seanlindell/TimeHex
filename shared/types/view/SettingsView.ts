@@ -1,3 +1,4 @@
+import type { ClockFormat } from "../../utils/clockFormat";
 import type { DayCompletionStyle } from "../../utils/dayCompletionStyle";
 
 export type SettingsView = {
@@ -9,6 +10,8 @@ export type SettingsView = {
     GoalPercentageCalculationType: "weight_per_goal" | "weight_per_minute";
     ForgottenTimerHours: number;
     DayCompletionStyle: DayCompletionStyle;
+    /** How times of day are shown: `automatic` leaves it to each client (its locale or its device's setting). */
+    ClockFormat: ClockFormat;
     /**
      * The address an email change is waiting on (#319), or null when none is
      * pending. `Email` stays the account's address until this one confirms.

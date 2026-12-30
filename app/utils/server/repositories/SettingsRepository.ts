@@ -49,6 +49,7 @@ export class SettingsRepository implements ISettingsRepository {
                 goal_percentage_calculation_type: settings.goal_percentage_calculation_type,
                 day_completion_style: settings.day_completion_style,
                 forgotten_timer_hours: settings.forgotten_timer_hours,
+                clock_format: settings.clock_format,
             })
             .from(settings)
             .leftJoin(users, eq(settings.user_id, users.id))
@@ -57,7 +58,7 @@ export class SettingsRepository implements ISettingsRepository {
         return result.length > 0 ? result[0]! : null;
     }
 
-    async createSettings(newSettings: Omit<Settings, "id" | "goal_percentage_calculation_type" | "day_completion_style" | "forgotten_timer_hours">): Promise<boolean> {
+    async createSettings(newSettings: Omit<Settings, "id" | "goal_percentage_calculation_type" | "day_completion_style" | "forgotten_timer_hours" | "clock_format">): Promise<boolean> {
         await getDb()
             .insert(settings)
             .values(newSettings);
@@ -67,7 +68,7 @@ export class SettingsRepository implements ISettingsRepository {
 
     async updateSettings(
         userId: number,
-        fields: Partial<Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type" | "day_completion_style" | "forgotten_timer_hours">>,
+        fields: Partial<Pick<Settings, "timezone_id" | "entry_fill_type" | "goal_percentage_calculation_type" | "day_completion_style" | "forgotten_timer_hours" | "clock_format">>,
     ): Promise<boolean> {
         await getDb()
             .update(settings)

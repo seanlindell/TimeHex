@@ -21,7 +21,7 @@
 </template>
 
 <script lang="ts" setup>
-import { DateTime } from "luxon";
+import { formatClock } from "~~/shared/utils/clockFormat";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 
@@ -41,6 +41,7 @@ const open = defineModel<boolean>("open", { required: true });
 
 const { run, notifyError } = useApi();
 const { fromSeconds } = useAccountTimezone();
+const { hourCycle } = useClockFormat();
 
 const invalidTime = ref(false);
 const splitPoint = ref(0);
@@ -66,14 +67,10 @@ const canSplit = computed(() => !invalidTime.value && splitError.value == null);
 
 // A stopped timer's entry starts and ends on any second, and the split point is
 // held to those seconds, so they are shown whenever there are any.
-const rangeFormat = computed(() =>
-	props.entry.StartTime % 60 === 0 && props.entry.EndTime % 60 === 0
-		? DateTime.DATETIME_MED
-		: DateTime.DATETIME_MED_WITH_SECONDS,
-);
+const showSeconds = computed(() => props.entry.StartTime % 60 !== 0 || props.entry.EndTime % 60 !== 0);
 
 function displayTime(seconds: number) {
-	return fromSeconds(seconds).setLocale("en-US").toLocaleString(rangeFormat.value);
+	return formatClock(fromSeconds(seconds), hourCycle("h12"), { date: "LLL d, yyyy", seconds: showSeconds.value });
 }
 
 const entryRange = computed(() => `The entry runs ${displayTime(props.entry.StartTime)} → ${displayTime(props.entry.EndTime)}.`);

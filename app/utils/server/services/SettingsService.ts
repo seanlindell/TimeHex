@@ -19,6 +19,7 @@ import type { IPasswordResetTokenRepository } from "../repositories/interfaces/I
 import type { IAccountDeletionTokenRepository } from "../repositories/interfaces/IAccountDeletionTokenRepository";
 import type { IEmailChangeRequestRepository } from "../repositories/interfaces/IEmailChangeRequestRepository";
 import type { User as RepositoryUser } from "~~/shared/types/repository/User";
+import { isClockFormat } from "~~/shared/utils/clockFormat";
 import { isDayCompletionStyle } from "~~/shared/utils/dayCompletionStyle";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 import { isForgottenTimerHours } from "~~/shared/utils/forgottenTimer";
@@ -118,6 +119,7 @@ export class SettingsService implements ISettingsService {
             GoalPercentageCalculationType: settings.goal_percentage_calculation_type,
             DayCompletionStyle: settings.day_completion_style,
             ForgottenTimerHours: settings.forgotten_timer_hours,
+            ClockFormat: settings.clock_format,
             PendingEmail: pendingLive ? pending.new_email : null,
             PendingEmailExpiresAt: pendingLive ? pending.expires_at : null,
         };
@@ -199,6 +201,11 @@ export class SettingsService implements ISettingsService {
             return { Success: false, Message: "Timer reminder must be off (0) or 1–24 whole hours", MarkEmailVerified: false };
         }
 
+        const clockFormat = input.clockFormat;
+        if (clockFormat !== undefined && !isClockFormat(clockFormat)) {
+            return refused("Unknown clock format");
+        }
+
         // The stored row, not the caller's copy: a session cookie keeps the
         // email it was sealed with, and an API key's copy is only as fresh as
         // its lookup.
@@ -266,6 +273,8 @@ export class SettingsService implements ISettingsService {
                 ? { day_completion_style: dayCompletionStyle } : {}),
             ...(forgottenTimerHours !== undefined && forgottenTimerHours !== previousSettings.forgotten_timer_hours
                 ? { forgotten_timer_hours: forgottenTimerHours } : {}),
+            ...(clockFormat !== undefined && clockFormat !== previousSettings.clock_format
+                ? { clock_format: clockFormat } : {}),
         };
         if (Object.keys(settingsFields).length > 0) {
             await this.settingsRepository.updateSettings(currentUser.id, settingsFields);

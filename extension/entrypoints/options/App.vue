@@ -78,7 +78,7 @@
 						@remove="remove"
 					/>
 
-					<ActivityList />
+					<ActivityList :clock-format="catalog.clockFormat" />
 
 					<section class="card flex flex-col gap-3" aria-labelledby="transfer-heading">
 						<h3 id="transfer-heading" class="font-semibold">Import and export</h3>
@@ -162,6 +162,7 @@ import {
 	type TriggerScope,
 } from "../../lib/triggers";
 import type { TriggerDefinition } from "../../../shared/triggers/definition";
+import { chosenHourCycle, DEFAULT_CLOCK_FORMAT, formatWallClock, isClockFormat } from "../../../shared/utils/clockFormat";
 
 type Section = "account" | "triggers" | "settings";
 const TABS: { id: Section; label: string }[] = [
@@ -179,7 +180,7 @@ const section = ref<Section>(sectionFromHash());
 const account = ref<Account | null>(null);
 const signedIn = computed(() => account.value != null);
 const lists = reactive<{ synced: TriggerItem[]; local: TriggerItem[] }>({ synced: [], local: [] });
-const catalog = reactive<Catalog>({ buckets: [], tags: [], goals: [] });
+const catalog = reactive<Catalog>({ buckets: [], tags: [], goals: [], clockFormat: DEFAULT_CLOCK_FORMAT });
 const settings = reactive<Settings>({ ...DEFAULT_SETTINGS });
 const busy = ref(false);
 const message = ref<string | null>(null);
@@ -196,6 +197,7 @@ const names = computed<Names>(() => ({
 	bucket: nameFrom(catalog.buckets, "bucket"),
 	tag: nameFrom(catalog.tags, "tag"),
 	goal: nameFrom(catalog.goals, "goal"),
+	time: (value) => formatWallClock(value, chosenHourCycle(catalog.clockFormat) ?? "h23"),
 }));
 
 async function loadLists() {
@@ -208,7 +210,7 @@ async function loadCatalog() {
 	const wasSignedIn = account.value != null;
 	account.value = await currentAccount();
 	if (account.value == null) {
-		Object.assign(catalog, { buckets: [], tags: [], goals: [] });
+		Object.assign(catalog, { buckets: [], tags: [], goals: [], clockFormat: DEFAULT_CLOCK_FORMAT });
 		importScope.value = "local";
 		return;
 	}
@@ -217,12 +219,14 @@ async function loadCatalog() {
 	const cache = await readCache(account.value);
 	catalog.buckets = cache.buckets;
 	catalog.tags = cache.tags;
+	catalog.clockFormat = cache.clockFormat;
 	try {
 		const api = apiFor(account.value);
-		const [buckets, tags, goals] = await Promise.all([api.getBuckets(), api.getTags(), api.getGoals()]);
+		const [buckets, tags, goals, accountSettings] = await Promise.all([api.getBuckets(), api.getTags(), api.getGoals(), api.getAccountSettings()]);
 		catalog.buckets = buckets.filter((bucket) => !bucket.Deleted);
 		catalog.tags = tags;
 		catalog.goals = goals;
+		catalog.clockFormat = isClockFormat(accountSettings?.ClockFormat) ? accountSettings.ClockFormat : DEFAULT_CLOCK_FORMAT;
 	} catch {
 		// Offline: the cached buckets and tags will do; goals stay empty.
 	}

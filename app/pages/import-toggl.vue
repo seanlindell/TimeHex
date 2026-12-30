@@ -133,7 +133,8 @@ function sourceName(source: string, kind: string) {
     return kind === "bucket" ? (JSON.parse(source) as string[]).map(s => s || "(none)").join(" / ") : source;
 }
 const mappingSummary = computed(() => groups.value.flatMap(group => group.mappings.map(m => `${sourceLabel(m.Source, group.kind)} → ${!group.needed.includes(m.Source) ? 'already imported' : m.ExistingId ? existingLabel(group.existing.find(i => i.Id === m.ExistingId), group.kind) : `${m.Create.name} (${m.Create.code}, ${m.Create.color}) [new]`}`)));
-const local = (seconds: number) => DateTime.fromSeconds(seconds, { zone: preview.value?.Timezone }).toFormat("yyyy-MM-dd HH:mm:ss ZZZZ");
+const { hourCycle } = useClockFormat();
+const local = (seconds: number) => DateTime.fromSeconds(seconds, { zone: preview.value?.Timezone }).toFormat(`yyyy-MM-dd ${clockPattern(hourCycle("h23"), { seconds: true })} ZZZZ`);
 function chooseFile(event: Event) { file.value = (event.target as HTMLInputElement).files?.[0] ?? null; }
 function reset() { step.value = "upload"; result.value = null; preview.value = null; csv.value = ""; file.value = null; confirmed.value = false; error.value = ""; }
 function payload(mappings: Mapping[]): ImportTarget[] {

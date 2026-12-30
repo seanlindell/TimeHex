@@ -84,6 +84,30 @@ test.describe("the browser extension", () => {
 				await expect(options.getByLabel("Imported triggers go")).toHaveValue("synced");
 			});
 
+			await test.step("a trigger's times are typed and listed on the account's clock (#356)", async () => {
+				await api.setClockFormat("12_hour");
+				const options = await context.newPage();
+				await options.goto(`chrome-extension://${extensionId}/options.html#triggers`);
+				await options.getByLabel("Start from").selectOption("work-hours");
+				await options.getByRole("button", { name: "New trigger" }).click();
+				await options.getByLabel("Keep it").selectOption("local");
+
+				const until = options.getByRole("group", { name: "Until" });
+				await expect(until.getByLabel("Until, hour").locator("option:checked")).toHaveText("5");
+				await expect(until.getByLabel("Until, AM or PM")).toHaveValue("PM");
+				await until.getByLabel("Until, minute").selectOption("30");
+				await until.getByLabel("Until, AM or PM").selectOption("AM");
+				await until.getByLabel("Until, hour").selectOption({ label: "11" });
+				await options.getByRole("button", { name: "Save" }).click();
+				await expect(options.getByText(/between 9:00 AM and 11:30 AM/)).toBeVisible();
+
+				await api.setClockFormat("24_hour");
+				await options.reload();
+				await expect(options.getByText(/between 09:00 and 11:30/)).toBeVisible();
+				await api.setClockFormat("automatic");
+				await options.close();
+			});
+
 			await test.step("a trigger starts a timer and redirects the tab", async () => {
 				const now = Date.now();
 				await worker.evaluate(async ({ server, bucketId, at }) => {
@@ -126,6 +150,7 @@ test.describe("the browser extension", () => {
 				expect((await api.currentFlow()).IsRunning).toBe(false);
 			});
 		} finally {
+			await api.setClockFormat("automatic");
 			await context.close();
 		}
 	});

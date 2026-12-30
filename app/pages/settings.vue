@@ -91,6 +91,9 @@
 							<UFormField label="Timezone" name="timezone" size="lg">
 								<USelect v-model="formState.timezoneId" :ui="wrappingSelect" :items="timeZoneOptions" value-key="Id" label-key="Name" class="w-full" />
 							</UFormField>
+							<UFormField label="Clock" name="clockFormat" size="lg" help="How times of day are shown and typed on the website and in the browser extension. The phone apps follow your device.">
+								<USelect v-model="formState.clockFormat" :items="CLOCK_FORMAT_OPTIONS" value-key="value" label-key="label" class="w-full" />
+							</UFormField>
 							<UFormField label="Entry Day Ownership" name="entryOwnership" size="lg">
 								<USelect v-model="formState.entryOwnership" :ui="wrappingSelect" :items="entryBelongingOptions" value-key="value" label-key="label" class="w-full" />
 							</UFormField>
@@ -344,6 +347,8 @@ const { providers } = useAuthProviders();
 
 const { run, notifySuccess } = useApi();
 const { refresh: refreshAccountTimezone } = useAccountTimezone();
+const { refresh: refreshAccountSettings } = useAccountSettings();
+const { chosen: chosenClock } = useClockFormat();
 
 const emailVerified = ref(false);
 const pendingEmail = ref<string | null>(null);
@@ -351,7 +356,7 @@ const pendingEmailExpiresAt = ref<number | null>(null);
 const cancellingEmailChange = ref(false);
 const pendingEmailExpiry = computed(() => pendingEmailExpiresAt.value == null
 	? `in ${EMAIL_CHANGE_LIFETIME_TEXT}`
-	: `at ${new Date(pendingEmailExpiresAt.value * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`);
+	: `at ${new Date(pendingEmailExpiresAt.value * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", hourCycle: chosenClock.value })}`);
 const emailVerificationSent = ref(false);
 const sendingVerification = ref(false);
 const emailVerificationError = ref<string | null>(null);
@@ -376,6 +381,7 @@ const formState = reactive<{
 	timezoneId: number | undefined;
 	entryOwnership: string | undefined;
 	dayCompletionStyle: DayCompletionStyle;
+	clockFormat: ClockFormat;
 	currentPassword: string;
 	forgottenTimerHours: number;
 }>({
@@ -384,6 +390,7 @@ const formState = reactive<{
 	timezoneId: undefined,
 	entryOwnership: undefined,
 	dayCompletionStyle: DEFAULT_DAY_COMPLETION_STYLE,
+	clockFormat: DEFAULT_CLOCK_FORMAT,
 	currentPassword: "",
 	forgottenTimerHours: 4,
 });
@@ -453,6 +460,7 @@ const changed = computed(() => {
 		account: saved != null && (formState.username !== saved.Username || formState.email !== saved.Email),
 		tracking: saved != null && (
 			formState.timezoneId !== saved.TimezoneId
+			|| formState.clockFormat !== saved.ClockFormat
 			|| formState.entryOwnership !== saved.EntryFillType
 			|| formState.forgottenTimerHours !== saved.ForgottenTimerHours
 		),
@@ -487,7 +495,7 @@ function validate(state: Partial<Schema>): FormError[] {
 async function onSubmit(event: FormSubmitEvent<Schema>) {
 	const initial = originalSettings.value;
 	if (!initial) return;
-	const { username, email, timezoneId, entryOwnership, dayCompletionStyle, forgottenTimerHours, currentPassword } = event.data;
+	const { username, email, timezoneId, entryOwnership, dayCompletionStyle, clockFormat, forgottenTimerHours, currentPassword } = event.data;
 	const response = await run(
 		() => $fetch<IActionResult<SettingsSaveView | null>>(`/api/user/settings`, {
 			method: "POST",
@@ -498,6 +506,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 				timeZoneId: timezoneId !== initial.TimezoneId ? timezoneId : undefined,
 				entryFillType: entryOwnership !== initial.EntryFillType ? entryOwnership : undefined,
 				dayCompletionStyle: dayCompletionStyle !== initial.DayCompletionStyle ? dayCompletionStyle : undefined,
+				clockFormat: clockFormat !== initial.ClockFormat ? clockFormat : undefined,
 				forgottenTimerHours: forgottenTimerHours !== initial.ForgottenTimerHours ? forgottenTimerHours : undefined,
 				currentPassword: emailChanged.value ? currentPassword : undefined,
 			},
@@ -512,7 +521,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 		// account menu shows a renamed username immediately without a hard reload (USE-10).
 		await refreshSession();
 		await refreshAccountTimezone();
-		await refreshNuxtData("forgotten-timer-settings");
+		await refreshAccountSettings({ dedupe: "cancel" });
 		const pending = response.ResponseObject?.PendingEmail;
 		if (pending) {
 			notifySuccess(
@@ -570,6 +579,7 @@ onMounted(() => run(async () => {
 	formState.timezoneId = currentUserSettings.TimezoneId;
 	formState.entryOwnership = currentUserSettings.EntryFillType;
 	formState.dayCompletionStyle = currentUserSettings.DayCompletionStyle;
+	formState.clockFormat = currentUserSettings.ClockFormat;
 	formState.forgottenTimerHours = currentUserSettings.ForgottenTimerHours;
 
 	emailVerified.value = currentUserSettings.EmailVerified;

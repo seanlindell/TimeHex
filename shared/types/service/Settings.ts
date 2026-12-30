@@ -1,3 +1,4 @@
+import type { ClockFormat } from "../../utils/clockFormat";
 import type { DayCompletionStyle } from "../../utils/dayCompletionStyle";
 
 export type Settings = {
@@ -8,4 +9,5 @@ export type Settings = {
     GoalPercentageCalculationType: "weight_per_goal" | "weight_per_minute";
     ForgottenTimerHours: number;
     DayCompletionStyle: DayCompletionStyle;
+    ClockFormat: ClockFormat;
 };

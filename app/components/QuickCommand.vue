@@ -115,6 +115,7 @@ import { quickCommandRequest } from "~/utils/quickCommandRequest";
 
 const { open, takeOpener } = useQuickCommand();
 const { timezone, refresh: refreshTimezone } = useAccountTimezone();
+const { hourCycle } = useClockFormat();
 const { run, notifySuccess, notifyError } = useApi();
 const text = ref("");
 const buckets = ref<Bucket[]>([]);
@@ -203,7 +204,7 @@ const result = computed(() =>
 	}),
 );
 const preview = computed(() =>
-	result.value.Ok ? describeIntent(result.value.Intent, timezone.value!, now.value) : "",
+	result.value.Ok ? describeIntent(result.value.Intent, timezone.value!, now.value, hourCycle("h23")) : "",
 );
 
 const suggestions = computed(() => {

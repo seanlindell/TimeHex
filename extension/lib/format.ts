@@ -31,6 +31,8 @@ export type Names = {
 	bucket: (id: number) => string;
 	tag: (id: number) => string;
 	goal: (id: number) => string;
+	/** A trigger's `HH:mm`, as the account writes times. */
+	time: (value: string) => string;
 };
 
 const EVENT_WORDS: Record<TriggerEvent, string> = {
@@ -76,7 +78,7 @@ export function describeCondition(condition: TriggerCondition, names: Names): st
 			return condition.match === "none" ? `not (${parts.join(" or ")})` : parts.length > 1 ? `(${joined})` : joined;
 		}
 		case "timeOfDay":
-			return `between ${condition.from} and ${condition.to}`;
+			return `between ${names.time(condition.from)} and ${names.time(condition.to)}`;
 		case "weekday":
 			return `on ${condition.days.map((day) => day.slice(0, 3)).join(", ")}`;
 		case "timerRunning":

@@ -8,6 +8,7 @@ import {
 	type Tag,
 	type TodayProgress,
 } from "./api";
+import { DEFAULT_CLOCK_FORMAT, isClockFormat } from "../../shared/utils/clockFormat";
 import { accountItem, cacheItem, syncedTriggersItem, type Account, type AccountCache } from "./storage";
 
 /** How old each part of the cache may be before it is fetched again. */
@@ -34,6 +35,7 @@ function emptyCache(server: string): AccountCache {
 		tags: [],
 		catalogAt: 0,
 		timezone: null,
+		clockFormat: DEFAULT_CLOCK_FORMAT,
 		error: null,
 	};
 }
@@ -89,6 +91,7 @@ export async function refreshCache(parts: RefreshParts = { flow: true, today: tr
 		parts.catalog && stale(before.catalogAt, CATALOG_MAX_AGE_MS) ? api.getBuckets() : null,
 		parts.catalog && stale(before.catalogAt, CATALOG_MAX_AGE_MS) ? api.getTags() : null,
 		parts.catalog && stale(before.catalogAt, CATALOG_MAX_AGE_MS) ? api.getTimezone() : null,
+		parts.catalog && stale(before.catalogAt, CATALOG_MAX_AGE_MS) ? api.getAccountSettings() : null,
 	]);
 	let answers: Awaited<ReturnType<typeof ask>> | null = null;
 	let error: string | null = null;
@@ -109,7 +112,7 @@ export async function refreshCache(parts: RefreshParts = { flow: true, today: tr
 	// a timer change stored meanwhile (`storeFlow`) or another refresh that
 	// landed first is newer than these answers, and so is everything that
 	// follows from the timer.
-	const [flow, today, buckets, tags, timezone] = answers ?? [null, null, null, null, null];
+	const [flow, today, buckets, tags, timezone, settings] = answers ?? [null, null, null, null, null, null];
 	const cache = await readCache(account);
 	const fetchedAt = Date.now();
 	const timerMovedOn = cache.flowAt > askedAt;
@@ -120,6 +123,7 @@ export async function refreshCache(parts: RefreshParts = { flow: true, today: tr
 			buckets: buckets.filter((bucket) => !bucket.Deleted),
 			tags,
 			timezone: timezone?.TimezoneName ?? null,
+			clockFormat: isClockFormat(settings?.ClockFormat) ? settings.ClockFormat : DEFAULT_CLOCK_FORMAT,
 			catalogAt: fetchedAt,
 		});
 	}

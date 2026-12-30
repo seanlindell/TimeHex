@@ -11,6 +11,8 @@ type Call = { method: string; path: string; body: unknown; authorization: string
 export function fakeServer(options: { flow?: CurrentFlow } = {}) {
 	const calls: Call[] = [];
 	const state = {
+		/** What `GET /api/user/settings` answers; a server older than the clock setting sends no `ClockFormat`. */
+		settings: {} as Record<string, unknown>,
 		flow: options.flow ?? flow({ IsRunning: false, StartTime: null, TimeBucketId: null, Tags: [] }),
 		nextStart: 1_800_001_000,
 		percentage: 10,
@@ -45,6 +47,8 @@ export function fakeServer(options: { flow?: CurrentFlow } = {}) {
 				return json([]);
 			case "GET /api/user/timezone":
 				return json({ TimezoneId: 1, TimezoneName: "America/New_York" });
+			case "GET /api/user/settings":
+				return json(state.settings);
 			case "POST /api/flow/new": {
 				const expected = (body as { expectedStartTime?: number | null }).expectedStartTime;
 				if (expected !== undefined && expected !== (state.flow.IsRunning ? state.flow.StartTime : null)) {

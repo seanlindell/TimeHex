@@ -21,17 +21,22 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
+import { chosenHourCycle, type ClockFormat } from "../../shared/utils/clockFormat";
 import { activityItem, type ActivityEntry } from "../lib/storage";
+
+const props = defineProps<{ clockFormat: ClockFormat }>();
 
 const entries = ref<ActivityEntry[]>([]);
 let unwatch: (() => void) | undefined;
 
 function timeOf(at: number): string {
 	const date = new Date(at);
+	// Undefined under Automatic, which leaves the clock to the browser's locale.
+	const hourCycle = chosenHourCycle(props.clockFormat);
 	const sameDay = date.toDateString() === new Date().toDateString();
 	return sameDay
-		? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-		: date.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+		? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hourCycle })
+		: date.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hourCycle });
 }
 
 function describeOutcome(entry: ActivityEntry): string {

@@ -35,6 +35,7 @@
 				:now="clockRuns ? nowSeconds : null"
 				:clock="clock"
 				:hour-of="hourOf"
+				:hour-cycle="hourCycle('h12')"
 			/>
 
 			<!-- By the room beside the sidebar, not the window's width: with the sidebar open, a 1024px window just holds two columns, each as wide as a phone. -->
@@ -87,6 +88,7 @@ import { DateTime } from "luxon";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
 import type { DayBoundsView } from "~~/shared/types/view/DayBoundsView";
+import { formatClock } from "~~/shared/utils/clockFormat";
 
 const route = useRoute();
 const rawDate = route.params.date;
@@ -148,6 +150,7 @@ const previousDay = () => goToDay(currentDay.minus({ days: 1 }));
 const nextDay = () => goToDay(currentDay.plus({ days: 1 }));
 
 const { timezone, todayDateString, fromSeconds } = useAccountTimezone();
+const { hourCycle } = useClockFormat();
 const { watchFetchError } = useApi();
 const dayRequest = { params: { date: isoDate }, immediate: parsedDay != null, watch: [timezone] };
 const [
@@ -214,8 +217,7 @@ function onDayClock(seconds: number, end = false) {
 	const historical = zone ? current.setZone(zone.Name) : current;
 	return historical.isValid ? historical : current;
 }
-// `toFormat` rather than `toLocaleString`: the server's and the browser's ICU put different spaces before "AM".
-const clock = (seconds: number, end?: boolean) => onDayClock(seconds, end).toFormat("h:mm a", { locale: "en-US" });
+const clock = (seconds: number, end?: boolean) => formatClock(onDayClock(seconds, end), hourCycle("h12"));
 const hourOf = (seconds: number) => {
 	const time = onDayClock(seconds);
 	return time.hour + time.minute / 60;

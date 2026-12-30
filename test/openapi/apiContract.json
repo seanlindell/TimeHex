@@ -1,5 +1,5 @@
 {
-	"version": 4,
+	"version": 5,
 	"contract": {
 		"components": {
 			"parameters": {
@@ -394,6 +394,9 @@
 				},
 				"DataExportSettings": {
 					"properties": {
+						"ClockFormat": {
+							"type": "string"
+						},
 						"DayCompletionStyle": {
 							"type": "string"
 						},
@@ -5151,6 +5154,14 @@
 								"application/json": {
 									"schema": {
 										"properties": {
+											"ClockFormat": {
+												"enum": [
+													"12_hour",
+													"24_hour",
+													"automatic"
+												],
+												"type": "string"
+											},
 											"DayCompletionStyle": {
 												"enum": [
 													"bar",
@@ -5211,6 +5222,7 @@
 											}
 										},
 										"required": [
+											"ClockFormat",
 											"DayCompletionStyle",
 											"Email",
 											"EmailVerified",

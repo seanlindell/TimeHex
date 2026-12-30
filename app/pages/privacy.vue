@@ -140,8 +140,8 @@
 			<p>
 				The browser extension keeps, in your browser's extension storage, the address of your TimeHex server, its
 				sign-in key, its settings, the triggers you keep in that browser only, a copy of your synced triggers, and a
-				short-lived copy of your running timer, buckets, tags and today's goals so triggers can decide quickly. It
-				also keeps when each trigger last ran, the sites you chose to continue to from its pause page (for the minutes
+				short-lived copy of your running timer, buckets, tags, clock setting and today's goals so triggers can decide
+				quickly. It also keeps when each trigger last ran, the sites you chose to continue to from its pause page (for the minutes
 				you chose), a list of the last 30 things your triggers did with the site each happened on, and, while you
 				sign in, the one-time values that tie the sign-in to it. Until you close the browser, it keeps the address
 				of each open tab, so it can tell when you open, leave or close a page a trigger watches. None of this is sent

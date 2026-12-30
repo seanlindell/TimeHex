@@ -18,6 +18,7 @@ import { sql } from "drizzle-orm";
 import { relations } from "drizzle-orm/relations";
 import type { DashboardWidgetConfig } from "~~/shared/widgets/config";
 import type { TriggerDefinition } from "../triggers/definition";
+import { CLOCK_FORMAT_VALUES } from "../utils/clockFormat";
 import { DAY_COMPLETION_STYLE_VALUES } from "../utils/dayCompletionStyle";
 
 export const goalTimeTypeEnum = pgEnum("goal_time_type", [
@@ -47,6 +48,8 @@ export const goalPercentageCalculationTypeEnum = pgEnum("percentage_calculation_
 export const apiKeyPermissionEnum = pgEnum("api_key_permission", ["read_only", "edit"]);
 
 export const dayCompletionStyleEnum = pgEnum("day_completion_style", DAY_COMPLETION_STYLE_VALUES);
+
+export const clockFormatEnum = pgEnum("clock_format", CLOCK_FORMAT_VALUES);
 
 // What a rate-limit key identifies, so a violation row can be grouped without
 // re-deriving it from the action name.
@@ -342,6 +345,7 @@ export const settings = pgTable("settings", {
 	goal_percentage_calculation_type: goalPercentageCalculationTypeEnum().notNull().default("weight_per_goal"),
 	day_completion_style: dayCompletionStyleEnum().notNull().default("dot"),
 	forgotten_timer_hours: integer().notNull().default(4),
+	clock_format: clockFormatEnum().notNull().default("automatic"),
 }, (table) => [
 	// Read by user_id on nearly every request (timezone, split type), and the
 	// table holds a row for every account.

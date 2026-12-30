@@ -72,6 +72,18 @@ describe("refreshCache", () => {
 		expect((await refreshCache({ today: true }))?.today).toEqual({ Goals: [], Percentage: 10 });
 	});
 
+	it("reads the account's clock setting, and takes a server without one, or with one it doesn't know, as automatic", async () => {
+		const server = fakeServer();
+		await signIn("key-1");
+		expect((await refreshCache({ catalog: true, force: true }))?.clockFormat).toBe("automatic");
+
+		server.state.settings = { ClockFormat: "24_hour" };
+		expect((await refreshCache({ catalog: true, force: true }))?.clockFormat).toBe("24_hour");
+
+		server.state.settings = { ClockFormat: "sundial" };
+		expect((await refreshCache({ catalog: true, force: true }))?.clockFormat).toBe("automatic");
+	});
+
 	it("signs out when the server refuses the key in use", async () => {
 		fakeServer();
 		await signIn("revoked");

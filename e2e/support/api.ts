@@ -4,6 +4,7 @@ import type { Bucket } from "../../shared/types/service/Bucket";
 import type { Goal } from "../../shared/types/service/Goal";
 import type { Tag } from "../../shared/types/service/Tag";
 import type { CurrentFlowView } from "../../shared/types/view/CurrentFlowView";
+import type { ClockFormat } from "../../shared/utils/clockFormat";
 import { randomHexColor } from "../../shared/utils/color";
 import { uniqueCode, uniqueSuffix } from "./data";
 
@@ -112,6 +113,11 @@ export class Api {
 	/** Replaces the dashboard's widgets with `widgets`, in that order. */
 	async setWidgets(widgets: { widgetType: string; config?: unknown }[]): Promise<void> {
 		await this.post<null>("/api/dashboard/widgets", { widgets });
+	}
+
+	/** Sets the account's clock. The account is shared by the worker's tests, so put `automatic` back. */
+	async setClockFormat(clockFormat: ClockFormat): Promise<void> {
+		await this.post("/api/user/settings", { partial: true, clockFormat });
 	}
 
 	private async get<T>(path: string): Promise<T> {

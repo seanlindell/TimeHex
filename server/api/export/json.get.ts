@@ -172,6 +172,10 @@ defineRouteMeta({
 							DayCompletionStyle: {
 								type: "string",
 							},
+							ClockFormat: {
+								type: "string",
+								description: "How the account shows times of day: automatic, 12_hour or 24_hour",
+							},
 							TimezoneHistory: {
 								type: "array",
 								description: "Oldest first",

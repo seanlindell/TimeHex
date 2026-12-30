@@ -1,4 +1,3 @@
-import type { SettingsView } from "~~/shared/types/view/SettingsView";
 import { DEFAULT_DAY_COMPLETION_STYLE, type DayCompletionStyle } from "~~/shared/utils/dayCompletionStyle";
 
 /**
@@ -7,7 +6,7 @@ import { DEFAULT_DAY_COMPLETION_STYLE, type DayCompletionStyle } from "~~/shared
  * waits on it.
  */
 export function useDayCompletionStyle() {
-	const { data } = useFetch<SettingsView>("/api/user/settings", { key: "user-settings" });
-	const style = computed<DayCompletionStyle>(() => data.value?.DayCompletionStyle ?? DEFAULT_DAY_COMPLETION_STYLE);
+	const { settings } = useAccountSettings();
+	const style = computed<DayCompletionStyle>(() => settings.value?.DayCompletionStyle ?? DEFAULT_DAY_COMPLETION_STYLE);
 	return { style };
 }

@@ -98,6 +98,7 @@
 </template>
 
 <script lang="ts" setup>
+import { formatHour } from '~~/shared/utils/clockFormat';
 import type { HourlyHeatmapView } from '~~/shared/types/view/HourlyHeatmapView';
 
 const props = defineProps<{
@@ -213,19 +214,18 @@ function cellStyle(bucketId: number | null) {
   return { backgroundColor: colorById.value.get(bucketId) ?? '#888888' };
 }
 
+// The grid is drawn only once the browser has loaded its hours, so its clock
+// can follow the reader's locale.
+const { localClock } = useClockFormat();
+const clock = computed(() => localClock());
+
 function hourLabel(hour: number): string {
   if (hour % 3 !== 0) return '';
-  return formatHour(hour);
-}
-
-function formatHour(hour: number): string {
-  const period = hour < 12 ? 'am' : 'pm';
-  const display = hour % 12 === 0 ? 12 : hour % 12;
-  return `${display}${period}`;
+  return formatHour(hour, clock.value);
 }
 
 function cellTimeLabel(hour: number, colIndex: number): string {
-  const range = `${formatHour(hour)} – ${formatHour((hour + 1) % 24)}`;
+  const range = `${formatHour(hour, clock.value)} – ${formatHour((hour + 1) % 24, clock.value)}`;
   return splitByDay.value ? `${dayFullLabels[colIndex]} · ${range}` : range;
 }
 

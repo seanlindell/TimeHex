@@ -1,6 +1,7 @@
 import { storage } from "wxt/utils/storage";
 import type { Bucket, BrowserTriggerView, CurrentFlow, Tag, TodayProgress } from "./api";
 import type { ConnectRequest } from "./pkce";
+import type { ClockFormat } from "../../shared/utils/clockFormat";
 import type { TriggerDefinition } from "../../shared/triggers/definition";
 
 /**
@@ -77,6 +78,8 @@ export type AccountCache = {
 	tags: Tag[];
 	catalogAt: number;
 	timezone: string | null;
+	/** The account's 12-hour / 24-hour setting. */
+	clockFormat: ClockFormat;
 	/** The last refresh's failure, worded for the person; null when it worked. */
 	error: string | null;
 };
