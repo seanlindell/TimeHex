@@ -59,6 +59,11 @@ struct RootView: View {
                 await settingsStore.refresh(using: session.client)
             }
         }
+        .task(id: WatchAnnouncement(isActive: scenePhase == .active, state: session.state)) {
+            if scenePhase == .active, session.state != .restoring {
+                PhoneWatchLink.shared.announceSignIn()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in
             deviceLocale = .current
         }
@@ -101,6 +106,11 @@ struct RootView: View {
         let isActive: Bool
         let server: APIEnvironment
         let reconnects: Int
+    }
+
+    private struct WatchAnnouncement: Equatable {
+        let isActive: Bool
+        let state: SessionStore.State
     }
 
     private struct SettingsRead: Equatable {

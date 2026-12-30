@@ -189,6 +189,22 @@ extension TrackingSnapshot.Goal {
             maximum: progress.max
         )
     }
+
+    /// A given day's outcome, which the watch draws the way it draws today's.
+    nonisolated init(_ status: DayGoalStatus) {
+        self.init(
+            id: status.goalId,
+            name: status.name,
+            code: status.code,
+            colorHex: status.color,
+            status: status.status,
+            fractionOfMinimum: status.fractionOfMinimum,
+            formattedDuration: status.formattedDuration,
+            duration: status.duration,
+            minimum: status.min,
+            maximum: status.max
+        )
+    }
 }
 
 extension TrackingSnapshot.QuickStartBucket {

@@ -563,7 +563,7 @@ What stays in the app, and why:
 - `test-integration/` — the PostgreSQL-backed suite (`pnpm test:integration`); `setup/` brings the database up and down, `helpers/` holds the row factories and the direct-SQL assertions
 - `e2e/` — the Playwright browser suite (`pnpm test:e2e`); `global-setup.ts` brings the database and the built app up and down, `support/` holds the fixtures, the API-assisted setup and the navigation helper; `playwright.config.ts` at the root
 - `extension/` — the browser extension (WXT, Vue), a separate package; `shared/triggers/` holds the trigger rules it shares with the server
-- `ios/` — the native iOS app, which also carries the Safari build of the extension, plus the Mac app that carries it to Safari on macOS (`ios/README.md`)
+- `ios/` — the native iOS app, which also carries the Safari build of the extension and the Apple Watch app, plus the Mac app that carries it to Safari on macOS (`ios/README.md`)
 
 ### Browser extension
 

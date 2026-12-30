@@ -25,20 +25,32 @@ enum Theme {
         /// For filled surfaces where the primary is the background, not the text.
         static let primarySurface = adaptive(light: hex(0x22C55E), dark: hex(0x22C55E))
 
-        /// Surfaces and text deliberately track the *system* colors rather than
-        /// Tailwind's slate scale. Native containers (List, NavigationStack, the
-        /// tab bar) paint themselves with system colors, so a hand-picked slate
-        /// put two different blacks in the same app — the sign-in screen on
-        /// slate-950 against a pure-black tab shell. Deferring to the system also
-        /// picks up Increase Contrast and future OS changes for free.
-        static let background = Color(.systemBackground)
-        /// Cards and rows lifted off the background.
-        static let elevated = Color(.secondarySystemGroupedBackground)
-        static let separator = Color(.separator)
+        // Surfaces and text deliberately track the *system* colors rather than
+        // Tailwind's slate scale. Native containers (List, NavigationStack, the
+        // tab bar) paint themselves with system colors, so a hand-picked slate
+        // put two different blacks in the same app — the sign-in screen on
+        // slate-950 against a pure-black tab shell. Deferring to the system also
+        // picks up Increase Contrast and future OS changes for free.
+        //
+        // watchOS has no such colors: it is always dark, on black.
+        #if os(watchOS)
+            static let background = Color.black
+            static let elevated = Color.white.opacity(0.12)
+            static let separator = Color.white.opacity(0.18)
 
-        static let label = Color(.label)
-        static let secondaryLabel = Color(.secondaryLabel)
-        static let tertiaryLabel = Color(.tertiaryLabel)
+            static let label = Color.primary
+            static let secondaryLabel = Color.secondary
+            static let tertiaryLabel = Color.secondary
+        #else
+            static let background = Color(.systemBackground)
+            /// Cards and rows lifted off the background.
+            static let elevated = Color(.secondarySystemGroupedBackground)
+            static let separator = Color(.separator)
+
+            static let label = Color(.label)
+            static let secondaryLabel = Color(.secondaryLabel)
+            static let tertiaryLabel = Color(.tertiaryLabel)
+        #endif
 
         static let success = adaptive(light: hex(0x16A34A), dark: hex(0x4ADE80))
         /// Goals that ran past their maximum.
@@ -61,7 +73,9 @@ enum Theme {
 
         /// Resolves per-trait so light/dark both work without an asset catalog.
         private static func adaptive(light: Color, dark: Color) -> Color {
-            #if canImport(UIKit)
+            #if os(watchOS)
+                dark
+            #elseif canImport(UIKit)
                 Color(UIColor { traits in
                     traits.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light)
                 })

@@ -26,10 +26,17 @@ nonisolated enum AppGroup {
         default: "group.net.timehex.app"
     )
 
-    /// Falls back to `.standard` rather than trapping: a missing App Group
-    /// entitlement should degrade to a widget with no cached data, not a crash
-    /// on the app's launch path.
-    static let defaults: UserDefaults = .init(suiteName: identifier) ?? .standard
+    // Falls back to `.standard` rather than trapping: a missing App Group
+    // entitlement should degrade to a widget with no cached data, not a crash
+    // on the app's launch path.
+    //
+    // The watch app is one process on a device of its own, with nothing to
+    // share a container with, so it has no App Group.
+    #if os(watchOS)
+        static let defaults: UserDefaults = .standard
+    #else
+        static let defaults: UserDefaults = .init(suiteName: identifier) ?? .standard
+    #endif
 
     /// The keychain access group the device token is filed under, so the widget
     /// extension can read the same credential the app signed in with.

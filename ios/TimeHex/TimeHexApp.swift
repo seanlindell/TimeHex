@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         FlowRefreshTask.register()
+        PhoneWatchLink.shared.activate()
         return true
     }
 }
