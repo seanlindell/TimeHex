@@ -220,7 +220,7 @@ function historicalZoneAt(seconds: number, end = false): string | undefined {
 // another device after the header loaded the catalog.
 const tagsAskedFor = new Set<number>();
 watch([data, availableTags], ([day, tagList]) => {
-	if (day == null || tagList == null) return;
+	if (import.meta.server || day == null || tagList == null) return;
 	const known = new Set(tagList.map((tag) => tag.Id));
 	const unknown = day.entries
 		.flatMap((entry) => entry.tag_ids ?? [])
@@ -229,7 +229,7 @@ watch([data, availableTags], ([day, tagList]) => {
 		for (const tagId of unknown) tagsAskedFor.add(tagId);
 		void refreshTags();
 	}
-});
+}, { immediate: true });
 
 const dayEntries = computed<EntryView[]>(() => {
 	const tagsById = new Map((availableTags.value ?? []).map((tag) => [
