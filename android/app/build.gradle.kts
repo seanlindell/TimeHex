@@ -29,7 +29,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // Google Play refuses a versionCode it has seen: raise it for every upload.
-        versionCode = 1
+        versionCode = 2
         versionName = "0.1.0"
     }
 
