@@ -34,7 +34,7 @@ struct BrowserSignInTests {
             let state = try #require(items?.first { $0.name == "state" }?.value)
             return try #require(URL(string: "net.timehex.app://connect?code=\(code)&state=\(state)"))
         }
-        let request = try #require(recorded.requests.first)
+        let request = try #require(recorded.requests.first { $0.stubPath != "/api/version" })
         #expect(request.stubPath == "/api/auth/clienttoken")
         #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
         let body = request.jsonBody
