@@ -37,6 +37,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import net.timehex.app.format.DurationFormatter
 import net.timehex.app.format.HexColor
 import net.timehex.app.time.DayBoundary
+import net.timehex.app.ui.LocalIs24HourClock
 import net.timehex.app.ui.theme.TimeHexTheme
 import java.time.Instant
 import java.time.LocalDate
@@ -295,11 +296,16 @@ fun DateTimeField(
         }
     }
     if (pickingTime) {
-        val state = rememberTimePickerState(zoned.hour, zoned.minute, android.text.format.DateFormat.is24HourFormat(LocalContext.current))
+        val is24Hour = LocalIs24HourClock.current
+        val picked = rememberTimePickerState(zoned.hour, zoned.minute, is24Hour)
+        // The clock can change while this dialog is open. The state takes it only when it is
+        // created and the dial doesn't watch it, so move the state over, keeping the time
+        // picked so far, and build the dial again.
+        val state = remember(picked, is24Hour) { picked.apply { is24hour = is24Hour } }
         AlertDialog(
             onDismissRequest = { pickingTime = false },
             title = { Text(label) },
-            text = { TimePicker(state) },
+            text = { key(is24Hour) { TimePicker(state) } },
             confirmButton = {
                 TextButton(onClick = {
                     pickingTime = false

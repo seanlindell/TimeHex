@@ -56,6 +56,12 @@ fun AppRoot(viewModel: MainViewModel, requestNotificationPermission: () -> Unit)
         onPauseOrDispose { job?.cancel() }
     }
 
+    // So can its clock. Also when a connection returns, in case that read is the one that failed.
+    LifecycleResumeEffect(signedIn, session.client, viewModel.graph.network.reconnectCount) {
+        val job = if (signedIn) scope.launch { viewModel.graph.clock.refresh(session.client) } else null
+        onPauseOrDispose { job?.cancel() }
+    }
+
     when (val state = session.state) {
         SessionStore.State.Restoring -> LaunchPlaceholder()
         SessionStore.State.SignedOut -> SignedOutRoot(session, viewModel.graph.network::currentlyOnline)
@@ -63,7 +69,7 @@ fun AppRoot(viewModel: MainViewModel, requestNotificationPermission: () -> Unit)
         SessionStore.State.SignedIn -> {
             val model = remember(session.client) { viewModel.signedInModel(session.client) }
             model.requestNotificationPermission = requestNotificationPermission
-            SignedInShell(model, viewModel)
+            ProvideClock(viewModel.graph.clock.format) { SignedInShell(model, viewModel) }
         }
     }
 }

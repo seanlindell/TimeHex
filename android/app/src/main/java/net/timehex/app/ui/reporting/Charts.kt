@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import net.timehex.app.format.ClockText
 import net.timehex.app.format.CompletionGradient
 import net.timehex.app.format.DurationFormatter
 import net.timehex.app.model.BucketSlice
@@ -46,14 +47,13 @@ import net.timehex.app.model.DayRecord
 import net.timehex.app.model.HeatmapBucket
 import net.timehex.app.model.HourlyHeatmap
 import net.timehex.app.time.DayBoundary
+import net.timehex.app.ui.LocalIs24HourClock
 import net.timehex.app.ui.components.ColorDot
 import net.timehex.app.ui.components.SwitchRow
 import net.timehex.app.ui.components.dateFormatter
 import net.timehex.app.ui.theme.TimeHexType
 import net.timehex.app.ui.theme.bucketColor
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 private val weekdayInitials = listOf("S", "M", "T", "W", "T", "F", "S")
@@ -149,7 +149,7 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
     var splitByDay by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf<HeatmapBucket?>(null) }
     val columns = if (splitByDay) 7 else 1
-    val hourFormat = remember { DateTimeFormatter.ofPattern("h a") }
+    val is24Hour = LocalIs24HourClock.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SwitchRow("Split by day", splitByDay, { splitByDay = it })
         if (!heatmap.hasData) {
@@ -179,7 +179,7 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
                 }
             }
             for (hour in 0 until 24) {
-                val hourLabel = LocalTime.of(hour, 0).format(hourFormat)
+                val hourLabel = ClockText.hour(hour, is24Hour)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         hourLabel,
