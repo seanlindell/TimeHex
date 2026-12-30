@@ -376,8 +376,7 @@ export class McpService implements IMcpService {
 		const description = this.checkDescription(input.description);
 		const startTime = parseTime(timeline, input.start, "start");
 		const endTime = parseTime(timeline, input.end, "end");
-		const now = nowSeconds();
-		const problem = entryIntervalProblem(startTime, endTime, now);
+		const problem = entryIntervalProblem(startTime, endTime, nowSeconds());
 		if (problem != null) throw new McpToolError(`${problem}.`);
 
 		const id = await this.services.entryService.createEntry(userId, {
@@ -386,9 +385,8 @@ export class McpService implements IMcpService {
 			endTime,
 			description,
 			newTags: tags.map((tag) => tag.Id),
-			// Returns the entry that is already there when a request is
-			// repeated, but accepts completed time only.
-			quickEntry: endTime <= now,
+			// An assistant that lost the answer repeats the request.
+			reuseIdentical: true,
 		});
 		if (id == null) throw new McpToolError("The entry could not be saved. Its bucket or one of its tags may have just been deleted.");
 

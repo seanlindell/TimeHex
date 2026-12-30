@@ -69,6 +69,13 @@ describe("entries", () => {
 		const input = { bucket: "WRK", start: "2026-01-15T09:00", end: "2026-01-15T10:00" };
 		const first = await mcp().addEntry(id, input);
 		expect((await mcp().addEntry(id, input)).id).toBe(first.id);
+
+		// Also one that has not ended yet, such as a meeting under way.
+		const now = Date.now();
+		const underWay = { bucket: "WRK", start: new Date(now - 600_000).toISOString(), end: new Date(now + 3_600_000).toISOString(), tags: [] };
+		const planned = await mcp().addEntry(id, underWay);
+		expect((await mcp().addEntry(id, underWay)).id).toBe(planned.id);
+		expect((await mcp().addEntry(id, { ...underWay, description: "Another" })).id).not.toBe(planned.id);
 	});
 
 	it("searches whole days on the account's clock, newest first, and totals what it cuts off", async () => {
