@@ -622,41 +622,101 @@ describe("PercentageService", () => {
 		});
 	});
 
-	describe("getRecentDayPercentages", () => {
-		it("returns seven formatted day percentages ending with today using one timeline read", async () => {
-			const fromRange = vi
-				.spyOn(service, "calculateDayPercentageFromRange")
-				.mockResolvedValue({ totalPercentage: 42.7, goalStatuses: [] });
+	describe("calculateDayPercentages", () => {
+		const timeline = new TimezoneTimeline([], ZONE);
 
-			const result = await service.getRecentDayPercentages(7);
-
-			expect(result).toHaveLength(7);
-			expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
-			expect(fromRange).toHaveBeenCalledTimes(7);
-			expect(result.every((d) => d.percentage === "43%")).toBe(true);
-			expect(result[6]).toMatchObject({ date: "06/13", day: "Sat" });
-			expect(result[0]).toMatchObject({ date: "06/07" });
+		it("returns empty without querying when given no days", async () => {
+			expect(await service.calculateDayPercentages(7, [])).toEqual([]);
+			expect(settingsRepository.getSettingsByUserId).not.toHaveBeenCalled();
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).not.toHaveBeenCalled();
+			expect(goalService.getGoalsWithRelationsActiveBetween).not.toHaveBeenCalled();
 		});
 
-		it("bounds each of the seven days in the timezone active on that day", async () => {
-			const changeAt = DateTime.fromISO("2026-06-11T12:00:00Z").toSeconds();
-			const timeline = new TimezoneTimeline([
-				{ ChangedAt: 0, Zone: "Asia/Tokyo" },
-				{ ChangedAt: changeAt, Zone: ZONE },
-			], ZONE);
-			vi.mocked(timezoneService.getTimeline).mockResolvedValue(timeline);
-			const fromRange = vi
-				.spyOn(service, "calculateDayPercentageFromRange")
-				.mockResolvedValue({ totalPercentage: 100, goalStatuses: [] });
+		it("loads entries, goals and overrides once across multiple days and matches per-day scoring", async () => {
+			const settings = settingsWith("weight_per_minute")!;
+			const day1 = timeline.bounds("2026-06-10");
+			const day2 = timeline.bounds("2026-06-11");
+			const day3 = timeline.bounds("2026-06-12");
 
-			await service.getRecentDayPercentages(7);
+			// Goal 1 was edited at the start of 2026-06-11 (superseded by goal 2).
+			const oldGoal = buildFullTimeGoal({
+				id: 1,
+				weight: "1",
+				bucketIds: [10],
+				ranges: [{ minimum: 3600, maximum: null, time_type: "all_days" }],
+				periodStart: day1.dayStart - 86400,
+				periodEnd: day2.dayStart,
+			});
+			const newGoal = buildFullTimeGoal({
+				id: 2,
+				weight: "2",
+				bucketIds: [10],
+				ranges: [{ minimum: 7200, maximum: null, time_type: "all_days" }],
+				periodStart: day2.dayStart,
+				periodEnd: null,
+			});
 
-			expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
-			// 2026-06-07 (Tokyo) vs 2026-06-13 (New York)
-			const firstBounds = timeline.bounds("2026-06-07");
-			const lastBounds = timeline.bounds("2026-06-13");
-			expect(fromRange.mock.calls[0]!.slice(2, 5)).toEqual([firstBounds.dayStart, firstBounds.nextDayStart, true]);
-			expect(fromRange.mock.calls[6]!.slice(2, 5)).toEqual([lastBounds.dayStart, lastBounds.nextDayStart, false]);
+			// Entry crossing midnight from 2026-06-10 23:00 to 2026-06-11 01:00 (owned by 06-11 under end_time).
+			const entries = [
+				buildEntryWithBucket({ id: 1, time_bucket_id: 10, start_time: day1.dayStart + 3600, end_time: day1.dayStart + 5400 }),
+				buildEntryWithBucket({ id: 2, time_bucket_id: 10, start_time: day2.dayStart - 3600, end_time: day2.dayStart + 3600 }),
+			];
+			const override = buildGoalOverride({ id: 9, time_goal_id: 2, date: "2026-06-12", minimum: 0, maximum: 600, reason: "Rest" });
+
+			vi.mocked(entryRepository.getEntriesWithBucketOverlappingRange).mockResolvedValue(entries);
+			vi.mocked(goalService.getGoalsWithRelationsActiveBetween).mockResolvedValue([oldGoal, newGoal]);
+			vi.mocked(goalOverrideRepository.getOverridesByGoalIdsAndDates).mockResolvedValue([override]);
+
+			const results = await service.calculateDayPercentages(
+				7,
+				[
+					{ date: DateTime.fromISO("2026-06-10", { zone: "utc" }), ...day1, markIncompleteAsFail: true },
+					{ date: DateTime.fromISO("2026-06-11", { zone: "utc" }), ...day2, markIncompleteAsFail: true },
+					{ date: DateTime.fromISO("2026-06-12", { zone: "utc" }), ...day3, markIncompleteAsFail: true },
+				],
+				{ settings },
+			);
+
+			expect(settingsRepository.getSettingsByUserId).not.toHaveBeenCalled();
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledTimes(1);
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledWith(7, day1.dayStart, day3.nextDayStart);
+			expect(goalService.getGoalsWithRelationsActiveBetween).toHaveBeenCalledTimes(1);
+			expect(goalOverrideRepository.getOverridesByGoalIdsAndDates).toHaveBeenCalledTimes(1);
+			expect(flowRepository.getCurrentFlow).not.toHaveBeenCalled();
+
+			// Day 1: oldGoal (min 3600), 1800s logged → 50%, fail
+			expect(results[0]!.totalPercentage).toBe(50);
+			expect(results[0]!.goalStatuses.map((g) => g.goalId)).toEqual([1]);
+			// Day 2: newGoal (min 7200), 7200s overnight entry ends on day 2 → 100%, added/updated
+			expect(results[1]!.totalPercentage).toBe(100);
+			expect(results[1]!.goalStatuses[0]).toMatchObject({ goalId: 2, goalAddedUpdated: true, status: "complete" });
+			// Day 3: newGoal with override [0, 600], 0s logged → 100%
+			expect(results[2]!.totalPercentage).toBe(100);
+			expect(results[2]!.goalStatuses[0]).toMatchObject({ goalId: 2, overrideId: 9, overrideReason: "Rest", status: "complete" });
+		});
+
+		it("reuses preloaded settings and countedEntries in calculateDayPercentageFromRange", async () => {
+			const settings = settingsWith("weight_per_goal")!;
+			const day = timeline.bounds("2026-06-10");
+			vi.mocked(goalService.getActiveGoalsWithRelations).mockResolvedValue([
+				buildFullTimeGoal({ id: 1, weight: "1", bucketIds: [10], ranges: [{ minimum: 100, maximum: null, time_type: "all_days" }] }),
+			]);
+
+			const result = await service.calculateDayPercentageFromRange(
+				7,
+				DateTime.fromISO("2026-06-10", { zone: "utc" }),
+				day.dayStart,
+				day.nextDayStart,
+				true,
+				{
+					settings,
+					countedEntries: [{ time_bucket_id: 10, start_time: day.dayStart, end_time: day.dayStart + 50 }],
+				},
+			);
+
+			expect(settingsRepository.getSettingsByUserId).not.toHaveBeenCalled();
+			expect(entryRepository.getEntriesWithBucketOverlappingRange).not.toHaveBeenCalled();
+			expect(result.totalPercentage).toBe(50);
 		});
 	});
 });

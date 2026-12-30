@@ -1,12 +1,30 @@
 import type { DateTime } from "luxon";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import type { GoalCompletionPointView } from "~~/shared/types/view/GoalCompletionPointView";
+import type { Settings } from "~~/shared/types/repository/Settings";
+import type { CountedEntry } from "../entryOwnership";
 
 /** A single day's percentage entry for the watch view. */
 export type WatchDayPercentage = {
   date: string;
   day: string;
   percentage: string;
+};
+
+/** One day requested from `calculateDayPercentages`. */
+export type DayCalculationTarget = {
+  date: DateTime;
+  dayStart: number;
+  nextDayStart: number;
+  markIncompleteAsFail: boolean;
+};
+
+/** Optional inputs already fetched by a caller in the same transaction/snapshot. */
+export type PreloadedDayInputs = {
+  settings?: Settings | null;
+  /** Entries already filtered and clamped to the day via `ownedEntries` (excluding the running timer). */
+  countedEntries?: CountedEntry[];
+  now?: number;
 };
 
 /** A day's per-goal breakdown plus the overall completion percentage. */
@@ -51,7 +69,20 @@ export interface IPercentageService {
     dayStart: number,
     nextDayStart: number,
     markIncompleteAsFail: boolean,
+    preloaded?: PreloadedDayInputs,
   ): Promise<CalculatedDayPercentage>;
+
+  /**
+   * Batch counterpart to `calculateDayPercentageFromRange`: loads entries,
+   * goals, overrides, settings and (when an open day is included) the running
+   * timer once for the whole span, then scores each day with the exact same
+   * formula. Returns one result per requested day in the same order.
+   */
+  calculateDayPercentages(
+    userId: number,
+    days: readonly DayCalculationTarget[],
+    options?: Pick<PreloadedDayInputs, "settings" | "now">,
+  ): Promise<CalculatedDayPercentage[]>;
 
   getTodayPercentage(userId: number): Promise<number>;
 
@@ -72,6 +103,4 @@ export interface IPercentageService {
    * continue with a negative slope — mirroring the day-percentage formula.
    */
   getTodayGoalCompletionSeries(userId: number): Promise<GoalCompletionPointView[]>;
-
-  getRecentDayPercentages(userId: number): Promise<WatchDayPercentage[]>;
 }

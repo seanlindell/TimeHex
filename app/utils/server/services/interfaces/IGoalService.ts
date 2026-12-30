@@ -37,5 +37,7 @@ export interface IGoalService {
 
   getActiveGoalsWithRelations(userId: number, timestamp?: number): Promise<fullTimeGoalType[]>;
 
+  getGoalsWithRelationsActiveBetween(userId: number, startTime: number, endTime: number): Promise<fullTimeGoalType[]>;
+
   getProgress(userId: number): Promise<GoalProgressView[]>;
 }

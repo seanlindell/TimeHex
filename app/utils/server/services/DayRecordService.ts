@@ -2,7 +2,12 @@ import type { DayCacheService } from "./DayCacheService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import { DateTime } from "luxon";
 import type { IDayRecordService } from "./interfaces/IDayRecordService";
-import type { IPercentageService, CalculatedDayPercentage } from "./interfaces/IPercentageService";
+import type {
+    IPercentageService,
+    CalculatedDayPercentage,
+    DayCalculationTarget,
+    WatchDayPercentage,
+} from "./interfaces/IPercentageService";
 import type { ITimezoneService } from "./interfaces/ITimezoneService";
 import type { DayRecord } from "~~/shared/types/repository/DayRecord";
 import type { Settings } from "~~/shared/types/repository/Settings";
@@ -11,6 +16,7 @@ import type { IEntryRepository } from "../repositories/interfaces/IEntryReposito
 import type { dayRecordType } from "~~/shared/types/dayRecord.interface";
 import type { DayBounds, TimezoneTimeline } from "./timezoneTimeline";
 import { entryFillTypeOf, firstOwnedDate } from "./entryOwnership";
+import { dayPercentageParts, finitePercentage, finiteWeight, isPercentageCalculationType } from "../dayPercentageMath";
 
 interface DayRecordServiceDependencies {
   dayCacheService: DayCacheService;
@@ -57,9 +63,9 @@ export class DayRecordService implements IDayRecordService {
 
     private async getDayRecordLocked(userId: number, date: DateTime, settings: Settings | null, forceUpdate: boolean = false): Promise<dayRecordType> {
         const timeline = await this.timezoneService.getTimeline(userId);
-        const now = DateTime.now().toSeconds();
+        const now = Math.floor(DateTime.now().toSeconds());
         const firstDay = await this.getFirstReportableDay(userId, timeline, now, settings);
-        return await this.resolveDayRecord(userId, date, timeline.bounds(date.toISODate()!), now, timeline.dateAt(now), firstDay, forceUpdate);
+        return await this.resolveDayRecord(userId, date, timeline.bounds(date.toISODate()!), now, timeline.dateAt(now), firstDay, settings, forceUpdate);
     }
 
     async getDayRecordsForRange(userId: number, startDate: string, endDate: string): Promise<dayRecordType[]> {
@@ -80,12 +86,133 @@ export class DayRecordService implements IDayRecordService {
         });
     }
 
+    async getRecentDayPercentages(userId: number): Promise<WatchDayPercentage[]> {
+        return await this.dayCacheService.read(userId, async () => {
+            const settings = await this.settingsRepository.getSettingsByUserIdForUpdate(userId);
+            const timeline = await this.timezoneService.getTimeline(userId);
+            const now = Math.floor(DateTime.now().toSeconds());
+            const currentDate = timeline.dateAt(now);
+            const today = DateTime.fromISO(currentDate, { zone: "utc" });
+            const firstReportableDay = await this.getFirstReportableDay(userId, timeline, now, settings);
+
+            const dates: DateTime[] = [];
+            for (let i = 6; i >= 0; i--) {
+                dates.push(today.minus({ days: i }));
+            }
+
+            const pastLabels = dates.slice(0, 6).map((date) => date.toISODate()!);
+            const records = await this.dayRecordRepository.getDayRecordsByDates(userId, pastLabels);
+            const byDate = new Map(records.map((record) => [record.date, record]));
+
+            const cachedRecordIds: number[] = [];
+            const toCalculate: { index: number; label: string; persist: boolean; target: DayCalculationTarget }[] = [];
+            const resolvedPercentages: (number | null)[] = Array.from({ length: dates.length }, () => null);
+            const cachedIndices: { index: number; recordId: number }[] = [];
+
+            for (let index = 0; index < dates.length; index++) {
+                const date = dates[index]!;
+                const label = date.toISODate()!;
+                const bounds = timeline.bounds(label);
+                const record = byDate.get(label) ?? null;
+
+                if (bounds.dayStart === bounds.nextDayStart) {
+                    await this.clearDayRecord(userId, record);
+                    resolvedPercentages[index] = 0;
+                    continue;
+                }
+
+                if (label === currentDate) {
+                    await this.clearDayRecord(userId, record);
+                    toCalculate.push({
+                        index,
+                        label,
+                        persist: false,
+                        target: { date, dayStart: bounds.dayStart, nextDayStart: bounds.nextDayStart, markIncompleteAsFail: false },
+                    });
+                    continue;
+                }
+
+                // Days before the first entry stay uncached (so a month report
+                // keeps them blank), but are still scored in memory so an
+                // account with a maximum-only goal and no entries keeps its
+                // exact 100% watch score rather than turning into 0%.
+                if (this.isBeforeFirstEntry(date, firstReportableDay)) {
+                    await this.clearDayRecord(userId, record);
+                    toCalculate.push({
+                        index,
+                        label,
+                        persist: false,
+                        target: { date, dayStart: bounds.dayStart, nextDayStart: bounds.nextDayStart, markIncompleteAsFail: true },
+                    });
+                    continue;
+                }
+
+                if (record != null && Number.isFinite(Number(record.cached_percentage))) {
+                    cachedRecordIds.push(record.id);
+                    cachedIndices.push({ index, recordId: record.id });
+                    continue;
+                }
+
+                await this.clearDayRecord(userId, record);
+                toCalculate.push({
+                    index,
+                    label,
+                    persist: true,
+                    target: { date, dayStart: bounds.dayStart, nextDayStart: bounds.nextDayStart, markIncompleteAsFail: true },
+                });
+            }
+
+            if (cachedRecordIds.length > 0) {
+                // Recomputing from cached goal instances avoids double-rounding
+                // `cached_percentage` (stored at 2 decimals, formatted at 0),
+                // e.g. 49.49625% → 49.50 → 50% instead of 49%. Note: this
+                // relies on each goal row having one `time_goal_periods` row,
+                // matching the assumption in `getGoalInstancesForRecords`.
+                const instances = await this.dayRecordRepository.getGoalInstancesForRecords(cachedRecordIds);
+                const byRecord = new Map<number, DayRecordGoalInstanceWithGoal[]>();
+                for (const instance of instances) {
+                    const group = byRecord.get(instance.day_record_id) ?? [];
+                    group.push(instance);
+                    byRecord.set(instance.day_record_id, group);
+                }
+
+                for (const { index, recordId } of cachedIndices) {
+                    resolvedPercentages[index] = percentageFromCachedInstances(byRecord.get(recordId) ?? [], settings);
+                }
+            }
+
+            if (toCalculate.length > 0) {
+                const calculated = await this.percentageService.calculateDayPercentages(
+                    userId,
+                    toCalculate.map((item) => item.target),
+                    { settings, now },
+                );
+
+                const toPersist: { date: string; calculated: CalculatedDayRecord }[] = [];
+                for (let i = 0; i < toCalculate.length; i++) {
+                    const item = toCalculate[i]!;
+                    const result = calculated[i]!;
+                    resolvedPercentages[item.index] = result.totalPercentage;
+                    if (item.persist) {
+                        toPersist.push({ date: item.label, calculated: result });
+                    }
+                }
+
+                await this.persistDayRecords(userId, toPersist);
+            }
+
+            return dates.map((day, index) => ({
+                date: day.toFormat("MM/dd"),
+                day: day.toFormat("ccc"),
+                percentage: (resolvedPercentages[index] ?? 0).toFixed(0) + "%",
+            }));
+        });
+    }
+
     private async getDayRecordsForRangeLocked(userId: number, startDate: string, endDate: string, settings: Settings | null): Promise<dayRecordType[]> {
         const timeline = await this.timezoneService.getTimeline(userId);
-        const now = DateTime.now().toSeconds();
+        const now = Math.floor(DateTime.now().toSeconds());
         const firstReportableDay = await this.getFirstReportableDay(userId, timeline, now, settings);
-
-        const dayRecords: dayRecordType[] = [];
 
         // The response carries no dates, so clients match records to days by
         // position: it has to hold exactly one record per calendar date. Walk
@@ -111,16 +238,71 @@ export class DayRecordService implements IDayRecordService {
         }
 
         const currentDate = timeline.dateAt(now);
-        for (const date of dates) {
+        const dayRecords: (dayRecordType | null)[] = Array.from({ length: dates.length }, () => null);
+        const toCalculate: { index: number; label: string; persist: boolean; target: DayCalculationTarget }[] = [];
+
+        for (let index = 0; index < dates.length; index++) {
+            const date = dates[index]!;
             const label = date.toISODate()!;
+            const bounds = timeline.bounds(label);
             const record = byDate.get(label) ?? null;
-            dayRecords.push(await this.resolveDayRecord(
-                userId, date, timeline.bounds(label), now, currentDate, firstReportableDay,
-                false, record, record ? byRecord.get(record.id) ?? [] : [],
-            ));
+
+            // Compare ISO reporting labels in the account timeline, never date.toSeconds().
+            if (label > currentDate || bounds.dayStart === bounds.nextDayStart || this.isBeforeFirstEntry(date, firstReportableDay)) {
+                await this.clearDayRecord(userId, record);
+                dayRecords[index] = {
+                    totalPercentage: null,
+                    goalStatuses: [],
+                };
+                continue;
+            }
+
+            if (label === currentDate) {
+                await this.clearDayRecord(userId, record);
+                toCalculate.push({
+                    index,
+                    label,
+                    persist: false,
+                    target: { date, dayStart: bounds.dayStart, nextDayStart: bounds.nextDayStart, markIncompleteAsFail: false },
+                });
+                continue;
+            }
+
+            if (record == null || !Number.isFinite(Number(record.cached_percentage))) {
+                await this.clearDayRecord(userId, record);
+                toCalculate.push({
+                    index,
+                    label,
+                    persist: true,
+                    target: { date, dayStart: bounds.dayStart, nextDayStart: bounds.nextDayStart, markIncompleteAsFail: true },
+                });
+                continue;
+            }
+
+            dayRecords[index] = this.cachedDayRecord(record, byRecord.get(record.id) ?? [], bounds);
         }
 
-        return dayRecords;
+        if (toCalculate.length > 0) {
+            const calculated = await this.percentageService.calculateDayPercentages(
+                userId,
+                toCalculate.map((item) => item.target),
+                { settings, now },
+            );
+
+            const toPersist: { date: string; calculated: CalculatedDayRecord }[] = [];
+            for (let i = 0; i < toCalculate.length; i++) {
+                const item = toCalculate[i]!;
+                const result = calculated[i]!;
+                dayRecords[item.index] = this.toDayRecord(result);
+                if (item.persist) {
+                    toPersist.push({ date: item.label, calculated: result });
+                }
+            }
+
+            await this.persistDayRecords(userId, toPersist);
+        }
+
+        return dayRecords as dayRecordType[];
     }
 
     private async resolveDayRecord(
@@ -130,6 +312,7 @@ export class DayRecordService implements IDayRecordService {
         now: number,
         currentDate: string,
         firstReportableDay: string | null,
+        settings: Settings | null,
         forceUpdate: boolean = false,
         prefetched?: DayRecord | null,
         instances?: DayRecordGoalInstanceWithGoal[],
@@ -148,11 +331,11 @@ export class DayRecordService implements IDayRecordService {
 
         if (date.toISODate() === currentDate) {
             await this.clearDayRecord(userId, record);
-            return this.toDayRecord(await this.calculateDayRecord(userId, date, bounds, now));
+            return this.toDayRecord(await this.calculateDayRecord(userId, date, bounds, now, settings));
         }
         if (forceUpdate || record == null || !Number.isFinite(Number(record.cached_percentage))) {
             await this.clearDayRecord(userId, record);
-            return this.toDayRecord(await this.createOrUpdateDayRecord(userId, date, bounds, now));
+            return this.toDayRecord(await this.createOrUpdateDayRecord(userId, date, bounds, now, settings));
         }
         const statuses = instances ?? await this.dayRecordRepository.getDayRecordGoalInstancesWithGoal(record.id);
         return this.cachedDayRecord(record, statuses, bounds);
@@ -230,13 +413,50 @@ export class DayRecordService implements IDayRecordService {
         };
     }
 
-    private async createOrUpdateDayRecord(userId: number, date: DateTime, bounds: DayBounds, now: number): Promise<CalculatedDayRecord> {
+    private async persistDayRecords(
+        userId: number,
+        entries: readonly { date: string; calculated: CalculatedDayRecord }[],
+    ): Promise<void> {
+        if (entries.length === 0) return;
+
+        for (const { calculated } of entries) {
+            if (!Number.isFinite(calculated.totalPercentage)) throw new Error("Non-finite day score");
+        }
+
+        const updatedAt = DateTime.now().toISO({ includeOffset: false }) ?? "";
+        const inserted = await this.dayRecordRepository.createDayRecords(
+            entries.map(({ date, calculated }) => ({
+                user_id: userId,
+                date,
+                cached_percentage: calculated.totalPercentage.toFixed(2),
+                last_updated: updatedAt,
+            })),
+        );
+
+        const idByDate = new Map(inserted.map((row) => [row.date, row.id]));
+        const instances = entries.flatMap(({ date, calculated }) => {
+            const dayRecordId = idByDate.get(date);
+            if (dayRecordId == null) throw new Error(`Missing inserted day record for ${date}`);
+            return calculated.goalStatuses.map((goalStatus) => ({
+                day_record_id: dayRecordId,
+                time_goal_id: goalStatus.goalId,
+                last_updated: updatedAt,
+                duration: goalStatus.duration,
+                cached_time_minimum: goalStatus.min,
+                cached_time_maximum: goalStatus.max,
+            }));
+        });
+
+        await this.dayRecordRepository.createDayRecordGoalInstances(instances);
+    }
+
+    private async createOrUpdateDayRecord(userId: number, date: DateTime, bounds: DayBounds, now: number, settings: Settings | null): Promise<CalculatedDayRecord> {
         const validIsoDate = date.toISODate();
 
         if (validIsoDate == null)
             throw new Error("Invalid date");
 
-        const newRecord = await this.calculateDayRecord(userId, date, bounds, now);
+        const newRecord = await this.calculateDayRecord(userId, date, bounds, now, settings);
 
         if (!Number.isFinite(newRecord.totalPercentage)) throw new Error("Non-finite day score");
 
@@ -268,11 +488,35 @@ export class DayRecordService implements IDayRecordService {
         }
     }
 
-    private async calculateDayRecord(userId: number, date: DateTime, bounds: DayBounds, now: number): Promise<CalculatedDayRecord> {
+    private async calculateDayRecord(userId: number, date: DateTime, bounds: DayBounds, now: number, settings: Settings | null): Promise<CalculatedDayRecord> {
         // The date is a calendar label; bounds carry its historical civil clock.
         // Only a day that has closed should mark an unmet goal as failed.
         return await this.percentageService.calculateDayPercentageFromRange(
-            userId, date, bounds.dayStart, bounds.nextDayStart, now >= bounds.nextDayStart,
+            userId, date, bounds.dayStart, bounds.nextDayStart, now >= bounds.nextDayStart, { settings, now },
         );
     }
+}
+
+/**
+ * Unrounded percentage from cached goal instances, sorted by `goal_id` to match
+ * the live goal query order (`ORDER BY time_goals.id`).
+ */
+function percentageFromCachedInstances(
+    instances: readonly DayRecordGoalInstanceWithGoal[],
+    settings: Settings | null,
+): number {
+    const calculationType = settings?.goal_percentage_calculation_type;
+    if (instances.length === 0 || !isPercentageCalculationType(calculationType)) return 0;
+
+    const sorted = [...instances].sort((a, b) => a.goal_id - b.goal_id);
+    const { numerator, denominator } = dayPercentageParts(
+        sorted.map((status) => ({
+            duration: status.duration,
+            min: status.min,
+            max: status.max,
+            weight: finiteWeight(status.weight ?? 0),
+        })),
+        calculationType,
+    );
+    return finitePercentage(numerator, denominator);
 }

@@ -45,6 +45,9 @@ export interface IGoalRepository {
     /** Ids of the user's goals whose period contains `timestamp`. */
     getActiveGoalIdsAt(userId: number, timestamp: number): Promise<number[]>;
 
+    /** Ids of the user's goals whose period overlaps `[startTime, endTime]`. */
+    getGoalIdsActiveBetween(userId: number, startTime: number, endTime: number): Promise<number[]>;
+
     /** Full goals (with ranges, buckets, and periods) for the given goal ids. */
     getGoalsWithRelationsByIds(goalIds: number[]): Promise<fullTimeGoalType[]>;
 

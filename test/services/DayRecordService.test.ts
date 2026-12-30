@@ -388,7 +388,10 @@ describe("DayRecordService", () => {
 		describe("one record per calendar date (#250)", () => {
 			beforeEach(() => {
 				mockCachedDates();
-				vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
+				vi.mocked(percentageService.calculateDayPercentages).mockImplementation(async (_userId, targets) =>
+					targets.map(() => calcResult));
+				vi.mocked(dayRecordRepository.createDayRecords).mockImplementation(async (rows) =>
+					rows.map((row, idx) => ({ id: 800 + idx, date: row.date })));
 			});
 
             function zoneHistory(before: string, after: string, switchDate: string) {
@@ -476,6 +479,151 @@ describe("DayRecordService", () => {
 				expect(results).toEqual([]);
 			});
 		});
+
+		describe("batch calculation and caching", () => {
+			it("loads missing days and today in a single calculateDayPercentages call and bulk-persists only past days", async () => {
+				const settings = { id: 1, user_id: 7, timezone_id: 1, entry_fill_type: "end_time" as const, goal_percentage_calculation_type: "weight_per_goal" as const };
+				vi.mocked(settingsRepository.getSettingsByUserIdForUpdate).mockResolvedValue(settings);
+				// 06-10 is cached as 0.00 (a valid hit, must not recompute); 06-11 and 06-12 are missing; 06-13 is today.
+				vi.mocked(dayRecordRepository.getDayRecordsByDates).mockResolvedValue([
+					dayRecord({ id: 10, date: "2026-06-10", cached_percentage: "0.00" }),
+				]);
+				vi.mocked(percentageService.calculateDayPercentages).mockResolvedValue([
+					{ ...calcResult, totalPercentage: 40 },
+					{ ...calcResult, totalPercentage: 60 },
+					{ ...calcResult, totalPercentage: 80 },
+				]);
+				vi.mocked(dayRecordRepository.createDayRecords).mockResolvedValue([
+					{ id: 101, date: "2026-06-11" },
+					{ id: 102, date: "2026-06-12" },
+				]);
+
+				const results = await service.getDayRecordsForRange(7, "2026-06-10", "2026-06-13");
+
+				expect(results.map((r) => r.totalPercentage)).toEqual([0, 40, 60, 80]);
+				expect(percentageService.calculateDayPercentages).toHaveBeenCalledTimes(1);
+				const [, targets, opts] = vi.mocked(percentageService.calculateDayPercentages).mock.calls[0]!;
+				expect(targets.map((t) => [t.date.toISODate(), t.markIncompleteAsFail])).toEqual([
+					["2026-06-11", true],
+					["2026-06-12", true],
+					["2026-06-13", false],
+				]);
+				expect(opts?.settings).toBe(settings);
+				expect(dayRecordRepository.createDayRecords).toHaveBeenCalledTimes(1);
+				expect(vi.mocked(dayRecordRepository.createDayRecords).mock.calls[0]![0].map((r) => [r.date, r.cached_percentage])).toEqual([
+					["2026-06-11", "40.00"],
+					["2026-06-12", "60.00"],
+				]);
+				expect(dayRecordRepository.createDayRecordGoalInstances).toHaveBeenCalledTimes(1);
+				expect(vi.mocked(dayRecordRepository.createDayRecordGoalInstances).mock.calls[0]![0]).toHaveLength(2);
+			});
+
+			it("skips calculateDayPercentages entirely when every past day is cached", async () => {
+				mockCachedDates();
+
+				await service.getDayRecordsForRange(7, "2026-06-08", "2026-06-12");
+
+				expect(percentageService.calculateDayPercentages).not.toHaveBeenCalled();
+				expect(dayRecordRepository.createDayRecords).not.toHaveBeenCalled();
+			});
+		});
+	});
+
+	describe("getRecentDayPercentages", () => {
+		const settings = { id: 1, user_id: 7, timezone_id: 1, entry_fill_type: "end_time" as const, goal_percentage_calculation_type: "weight_per_goal" as const };
+
+		beforeEach(() => {
+			vi.mocked(settingsRepository.getSettingsByUserIdForUpdate).mockResolvedValue(settings);
+			vi.mocked(dayRecordRepository.createDayRecords).mockImplementation(async (rows) =>
+				rows.map((row, idx) => ({ id: 900 + idx, date: row.date })));
+		});
+
+		it("returns seven formatted day percentages ending with today using one timeline read and caches the six past days", async () => {
+			vi.mocked(percentageService.calculateDayPercentages).mockImplementation(async (_userId, targets) =>
+				targets.map(() => ({ ...calcResult, totalPercentage: 42.7 })));
+
+			const result = await service.getRecentDayPercentages(7);
+
+			expect(result).toHaveLength(7);
+			expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
+			expect(percentageService.calculateDayPercentages).toHaveBeenCalledTimes(1);
+			expect(vi.mocked(percentageService.calculateDayPercentages).mock.calls[0]![1]).toHaveLength(7);
+			expect(dayRecordRepository.createDayRecords).toHaveBeenCalledTimes(1);
+			expect(vi.mocked(dayRecordRepository.createDayRecords).mock.calls[0]![0]).toHaveLength(6);
+			expect(dayRecordRepository.createDayRecordGoalInstances).toHaveBeenCalledTimes(1);
+			expect(result.every((d) => d.percentage === "43%")).toBe(true);
+			expect(result[6]).toMatchObject({ date: "06/13", day: "Sat" });
+			expect(result[0]).toMatchObject({ date: "06/07" });
+		});
+
+		it("bounds each of the seven days in the timezone active on that day", async () => {
+			const changeAt = DateTime.fromISO("2026-06-11T12:00:00Z").toSeconds();
+			const timeline = new TimezoneTimeline([
+				{ ChangedAt: 0, Zone: "Asia/Tokyo" },
+				{ ChangedAt: changeAt, Zone: ZONE },
+			], ZONE);
+			vi.mocked(timezoneService.getTimeline).mockResolvedValue(timeline);
+			vi.mocked(percentageService.calculateDayPercentages).mockImplementation(async (_userId, targets) =>
+				targets.map(() => ({ totalPercentage: 100, goalStatuses: [] })));
+
+			await service.getRecentDayPercentages(7);
+
+			expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
+			const targets = vi.mocked(percentageService.calculateDayPercentages).mock.calls[0]![1];
+			const firstBounds = timeline.bounds("2026-06-07");
+			const lastBounds = timeline.bounds("2026-06-13");
+			expect(targets[0]).toMatchObject({ dayStart: firstBounds.dayStart, nextDayStart: firstBounds.nextDayStart, markIncompleteAsFail: true });
+			expect(targets[6]).toMatchObject({ dayStart: lastBounds.dayStart, nextDayStart: lastBounds.nextDayStart, markIncompleteAsFail: false });
+		});
+
+		it("reads cached past days from instances without double-rounding (49.49625% stays 49%) and calculates only today", async () => {
+			// 39597 / 80000 = 49.49625% → cached_percentage stores "49.50", which
+			// would double-round to "50%", whereas recomputing from instances keeps "49%".
+			const pastDates = ["2026-06-07", "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12"];
+			vi.mocked(dayRecordRepository.getDayRecordsByDates).mockResolvedValue(
+				pastDates.map((d, idx) => dayRecord({ id: 50 + idx, date: d, cached_percentage: "49.50" })),
+			);
+			vi.mocked(dayRecordRepository.getGoalInstancesForRecords).mockResolvedValue(
+				pastDates.map((_, idx) => ({
+					day_record_id: 50 + idx,
+					goal_id: 1,
+					name: "G",
+					code: "G",
+					color: "#fff",
+					weight: "1",
+					min: 80000,
+					max: null,
+					duration: 39597,
+					override_id: null,
+					override_reason: null,
+					period_start: 0,
+				})),
+			);
+			vi.mocked(percentageService.calculateDayPercentages).mockResolvedValue([
+				{ totalPercentage: 75, goalStatuses: [] },
+			]);
+
+			const result = await service.getRecentDayPercentages(7);
+
+			expect(percentageService.calculateDayPercentages).toHaveBeenCalledTimes(1);
+			const targets = vi.mocked(percentageService.calculateDayPercentages).mock.calls[0]![1];
+			expect(targets).toHaveLength(1);
+			expect(targets[0]!.date.toISODate()).toBe("2026-06-13");
+			expect(dayRecordRepository.createDayRecords).not.toHaveBeenCalled();
+			expect(result.slice(0, 6).every((d) => d.percentage === "49%")).toBe(true);
+			expect(result[6]!.percentage).toBe("75%");
+		});
+
+		it("scores days before the first entry in memory without caching them", async () => {
+			vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(null);
+			vi.mocked(percentageService.calculateDayPercentages).mockImplementation(async (_userId, targets) =>
+				targets.map(() => ({ totalPercentage: 100, goalStatuses: [] })));
+
+			const result = await service.getRecentDayPercentages(7);
+
+			expect(result.every((d) => d.percentage === "100%")).toBe(true);
+			expect(dayRecordRepository.createDayRecords).not.toHaveBeenCalled();
+		});
 	});
 });
 
@@ -495,13 +643,19 @@ describe("DayRecordService historical range decisions", () => {
         ], "America/Los_Angeles"));
         vi.mocked(entryRepository.getFirstEntryTimes).mockResolvedValue(firstEnding(Date.parse("2026-11-08T12:00Z") / 1000));
         vi.mocked(dayRecordRepository.getDayRecordsByDates).mockResolvedValue([]);
-        vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue({ totalPercentage: 50, goalStatuses: [] });
+        vi.mocked(dayRecordRepository.createDayRecords).mockResolvedValue([{ id: 50, date: "2026-11-08" }]);
+        vi.mocked(percentageService.calculateDayPercentages).mockResolvedValue([
+            { totalPercentage: 50, goalStatuses: [] },
+            { totalPercentage: 50, goalStatuses: [] },
+        ]);
         const service = new DayRecordService({ dayCacheService: mockDayCacheService(), settingsRepository: mockSettingsRepository(), timezoneService, entryRepository, dayRecordRepository, percentageService });
         const records = await service.getDayRecordsForRange(7, "2026-11-08", "2026-11-10");
         expect(records.map((r) => r.totalPercentage)).toEqual([50, 50, null]);
-        expect(percentageService.calculateDayPercentageFromRange).toHaveBeenNthCalledWith(2, 7, expect.anything(), Date.parse("2026-11-09T05:00Z") / 1000, Date.parse("2026-11-10T08:00Z") / 1000, false);
-        expect(percentageService.calculateDayPercentageFromRange).toHaveBeenNthCalledWith(1, 7, expect.anything(), expect.any(Number), expect.any(Number), true);
-        expect(dayRecordRepository.createDayRecord).toHaveBeenCalledTimes(1);
+        const targets = vi.mocked(percentageService.calculateDayPercentages).mock.calls[0]![1];
+        expect(targets[0]).toMatchObject({ markIncompleteAsFail: true });
+        expect(targets[1]).toMatchObject({ dayStart: Date.parse("2026-11-09T05:00Z") / 1000, nextDayStart: Date.parse("2026-11-10T08:00Z") / 1000, markIncompleteAsFail: false });
+        expect(dayRecordRepository.createDayRecords).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(dayRecordRepository.createDayRecords).mock.calls[0]![0]).toHaveLength(1);
 
         // Once closed and cached, a goal added after NY midnight is still a Nov 9 update.
         vi.setSystemTime(new Date("2026-11-11T12:00Z"));
