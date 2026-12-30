@@ -80,7 +80,8 @@ TimeHex/                 the app target
                  picker, deleting the account
   Intents/       BucketEntity and the intents Siri and Shortcuts use
   Networking/    Reachability (NetworkMonitor)
-  Timezone/      Account-timezone store, day-boundary math, mismatch prompt
+  Timezone/      Account-timezone store, day-boundary math, mismatch prompt, and
+                 the account's 12/24-hour clock
   DesignSystem/  App-only components (entry rows, bucket chips, offline banner)
   Tracking/      The Track tab: TrackingStore, the current-flow screen, today's
                  entries, and the bucket/tag/entry pickers and editors

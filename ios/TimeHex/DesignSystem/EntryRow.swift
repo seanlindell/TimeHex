@@ -46,6 +46,7 @@ nonisolated enum DayOffsetMarker {
 struct EntryRow: View {
     let entry: Entry
     let timeZone: TimeZone
+    @Environment(\.locale) private var locale
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Metrics.rowSpacing) {
@@ -107,12 +108,9 @@ struct EntryRow: View {
     }
 
     private var clockRange: String {
-        // `.timeZone` must be set on the style; the `.timeZone()` *builder*
-        // method appends a zone abbreviation instead of changing the zone.
-        // `.shortened` keeps the user's 12h/24h locale preference.
-        var style = Date.FormatStyle(date: .omitted, time: .shortened)
-        style.timeZone = timeZone
-        return "\(entry.ownedStartDate.formatted(style)) – \(entry.ownedEndDate.formatted(style))"
+        let start = ClockText.time(entry.ownedStartDate, timeZone: timeZone, locale: locale)
+        let end = ClockText.time(entry.ownedEndDate, timeZone: timeZone, locale: locale)
+        return "\(start) – \(end)"
     }
 
     /// Calendar days between the two ends, in the **account** timezone — an

@@ -23,6 +23,11 @@ struct RootView: View {
     }()
 
     @State private var timeZoneStore = AccountTimeZoneStore()
+    @State private var clockStore = AccountClockStore()
+    /// A snapshot, taken again when the device's settings change: the
+    /// autoupdating locale always equals itself, so with that one, text
+    /// already on screen would keep the old clock.
+    @State private var deviceLocale = Locale.current
     /// One monitor for the whole app: `NWPathMonitor` reports a device-wide
     /// condition, and a second instance would only duplicate its callbacks.
     @State private var monitor = NetworkMonitor()
@@ -37,13 +42,25 @@ struct RootView: View {
             case let .awaitingEmailVerification(email):
                 EmailVerificationView(session: session, email: email)
             case .signedIn:
-                AppShell(session: session, timeZoneStore: timeZoneStore, monitor: monitor)
+                AppShell(session: session, timeZoneStore: timeZoneStore, clockStore: clockStore, monitor: monitor)
+                    .accountClock(clockStore.format, device: deviceLocale)
             }
         }
         .task(id: session.state == .signedIn && scenePhase == .active) {
             if session.state == .signedIn, scenePhase == .active {
                 await timeZoneStore.refresh(using: session.client)
             }
+        }
+        // The clock can be changed on the web while the app sits open, so it is
+        // re-read whenever the app comes forward, and when a connection returns
+        // in case that read is the one that failed.
+        .task(id: ClockRead(isActive: session.state == .signedIn && scenePhase == .active, reconnects: monitor.reconnectCount)) {
+            if session.state == .signedIn, scenePhase == .active {
+                await clockStore.refresh(using: session.client)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in
+            deviceLocale = .current
         }
         .onAppear {
             monitor.start()
@@ -54,14 +71,20 @@ struct RootView: View {
         }
         .onChange(of: session.state) { _, newState in
             // Don't let the next account inherit the previous one's day
-            // boundaries, its bucket ids in the picker's recents, or — now that
+            // boundaries or its clock, its bucket ids in the picker's recents, or — now that
             // TimeHex is on the Home Screen and the Lock Screen — its goals and
             // running flow.
             if newState == .signedOut {
                 timeZoneStore.clear()
+                clockStore.clear()
                 Task { await TrackingSync.signOut() }
             }
         }
+    }
+
+    private struct ClockRead: Equatable {
+        let isActive: Bool
+        let reconnects: Int
     }
 
     private var launchPlaceholder: some View {
