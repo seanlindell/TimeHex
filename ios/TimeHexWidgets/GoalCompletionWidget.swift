@@ -74,8 +74,9 @@ struct GoalCompletionWidgetView: View {
                 isStale: entry.isFromCache
             )
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 0) {
                 mediumHeader(overflowCount: plan.usesBottomOverflowFooter ? 0 : plan.overflowCount)
+                    .padding(.bottom, 6)
 
                 if goals.isEmpty {
                     emptyState(showIcon: false)
@@ -89,12 +90,12 @@ struct GoalCompletionWidgetView: View {
                         }
                     }
 
+                    Spacer(minLength: 0)
+
                     if plan.usesBottomOverflowFooter, plan.overflowCount > 0 {
-                        Spacer(minLength: 0)
                         overflowText(plan.overflowCount, font: .caption2.weight(.medium))
                             .frame(maxWidth: .infinity, alignment: .trailing)
-                    } else {
-                        Spacer(minLength: 0)
+                            .padding(.top, 4)
                     }
                 }
             }
@@ -129,6 +130,7 @@ struct GoalCompletionWidgetView: View {
                         .layoutPriority(1)
                 }
             }
+            .layoutPriority(1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(headerAccessibilityLabel))
 

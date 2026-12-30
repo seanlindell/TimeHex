@@ -11,8 +11,10 @@ import Testing
 @Suite("Goal widget layout capacity")
 struct GoalCompletionWidgetLayoutTests {
     private let standardMedium = CGSize(width: 328, height: 136)
+    private let midMedium = CGSize(width: 306, height: 126)
     private let compactMedium = CGSize(width: 260, height: 109)
     private let standardLarge = CGSize(width: 328, height: 344)
+    private let midLarge = CGSize(width: 306, height: 322)
     private let compactLarge = CGSize(width: 260, height: 279)
 
     @Test("medium widget shows at least six goals at default text size on standard and compact phones")
@@ -121,7 +123,7 @@ struct GoalCompletionWidgetLayoutTests {
     ])
     func overflowAndHeightFitAcrossDynamicType(size: DynamicTypeSize) {
         for count in [0, 1, 2, 3, 6, 8, 12] {
-            for available in [standardMedium, compactMedium] {
+            for available in [standardMedium, midMedium, compactMedium] {
                 for isStale in [false, true] {
                     let medium = GoalCompletionWidgetLayout.mediumPlan(
                         goalCount: count,
@@ -137,7 +139,7 @@ struct GoalCompletionWidgetLayoutTests {
                 }
             }
 
-            for available in [standardLarge, compactLarge] {
+            for available in [standardLarge, midLarge, compactLarge] {
                 let large = GoalCompletionWidgetLayout.largePlan(
                     goalCount: count,
                     availableSize: available,
