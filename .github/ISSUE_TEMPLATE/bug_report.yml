@@ -1,0 +1,53 @@
+name: Bug report
+description: Something doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Found a security problem? Don't report it here. See [SECURITY.md](https://github.com/seanlindell/TimeHex/blob/main/SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include what you expected instead. Screenshots help, but this issue is public, so hide personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Select …
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - Web app
+        - iOS app
+        - Android app
+        - Browser extension
+        - API
+        - MCP server (AI assistants)
+        - Installing or updating a self-hosted instance
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: Which server do you use?
+      options:
+        - timehex.net
+        - Self-hosted
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Versions and logs
+      description: Your browser or device, the app version, the commit if you self-host, and any error text. Remove passwords and API keys.

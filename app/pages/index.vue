@@ -118,8 +118,8 @@
 					has the details.
 				</p>
 				<p>
-					TimeHex is also built to run on your own server, with Docker Compose and PostgreSQL. The source code isn't
-					public yet. When it is, we'll link to it here.
+					TimeHex is open source, and you can run it on your own server with Docker Compose and PostgreSQL. The
+					<a :href="sourceCodeUrl" rel="noopener" class="underline underline-offset-2 text-primary rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">source code is on GitHub</a>.
 				</p>
 			</div>
 		</section>
@@ -148,7 +148,7 @@
 // The public landing page (#123), or a short welcome while the marketing pages
 // are off. Paddle's domain review reads the landing page, so it only describes
 // what the app does today, and says so where something isn't out yet (the App
-// Store release, the source code).
+// Store release).
 definePageMeta({
 	middleware: "block-guest-route",
 	layout: "public",
