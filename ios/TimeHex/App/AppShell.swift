@@ -299,6 +299,8 @@ private struct SettingsTab: View {
                     }
                 }
 
+                LegalSettingsSection()
+
                 Section {
                     Button(role: .destructive) {
                         isSigningOut = true

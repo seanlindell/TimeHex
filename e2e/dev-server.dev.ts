@@ -60,7 +60,8 @@ async function expectHydrated(page: Page, path: string): Promise<void> {
 		if (await page.evaluate(nuxtHasHydrated).catch(() => false)) {
 			// `goto` follows redirects, and a page can redirect once it runs: the
 			// page that hydrated has to be the one asked for.
-			expect(new URL(page.url()).pathname, `${path} ended up at ${page.url()}`).toBe(path);
+			const actual = new URL(page.url());
+			expect(actual.pathname + actual.search, `${path} ended up at ${page.url()}`).toBe(path);
 			return;
 		}
 
@@ -88,7 +89,7 @@ test.describe("nuxt dev", () => {
 		test.use({ storageState: { cookies: [], origins: [] } });
 
 		test("the landing and pricing pages hydrate without a mismatch @mobile", async ({ page }) => {
-			for (const path of ["/", "/pricing"]) await expectHydrated(page, path);
+			for (const path of ["/", "/pricing", "/privacy?app=1", "/terms?app=1"]) await expectHydrated(page, path);
 		});
 
 		test("the login and signup pages hydrate", async ({ page }) => {

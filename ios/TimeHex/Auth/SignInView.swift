@@ -82,6 +82,7 @@ struct SignInView: View {
                 appleButton
                 signupFooter
                 serverFooter
+                LegalLinksFooter()
             }
             .padding(Theme.Metrics.contentPadding)
             .frame(maxWidth: 420)

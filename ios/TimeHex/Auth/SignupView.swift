@@ -100,6 +100,8 @@ struct SignupView: View {
                         .font(.caption)
                         .foregroundStyle(Theme.Colors.tertiaryLabel)
                         .multilineTextAlignment(.center)
+
+                    LegalLinksFooter()
                 }
                 .padding(Theme.Metrics.contentPadding)
                 .frame(maxWidth: 420)
