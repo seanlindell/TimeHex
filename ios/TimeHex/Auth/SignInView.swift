@@ -11,6 +11,8 @@ import SwiftUI
 struct SignInView: View {
     let session: SessionStore
 
+    @Environment(\.webAuthenticationSession) private var browser
+    @State private var googleServer: APIEnvironment?
     @State private var email = ""
     @State private var password = ""
     /// Held across the Apple ceremony so the raw value can be posted afterwards.
@@ -63,6 +65,20 @@ struct SignInView: View {
 
                 signInButton
                 divider
+                if googleServer == session.environment {
+                    Button {
+                        focusedField = nil
+                        Task {
+                            await session.browserSignIn { url in
+                                try await browser.authenticate(using: url, callbackURLScheme: BrowserSignIn.scheme)
+                            }
+                        }
+                    } label: {
+                        Text("Continue with Google").bold().frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(session.isSigningIn)
+                }
                 appleButton
                 signupFooter
                 serverFooter
@@ -75,6 +91,14 @@ struct SignInView: View {
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $isShowingSignup) {
             SignupView(session: session)
+        }
+        .task(id: session.environment) {
+            googleServer = nil
+            let client = session.client
+            if let providers = try? await client.authProviders(), providers.canSignInWithGoogle,
+               !Task.isCancelled, session.client === client {
+                googleServer = session.environment
+            }
         }
         .task(id: session.environment) {
             // `.unavailable` means the last check never got an answer (offline

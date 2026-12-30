@@ -66,6 +66,14 @@ export type ApiVersionEntry = {
 /** Newest first. */
 export const API_CHANGELOG: readonly ApiVersionEntry[] = [
 	{
+		version: 6,
+		date: "2026-12-29",
+		changes: [{
+			kind: "added",
+			text: "`GET /api/auth/providers` reports `NativeConnect` when the browser can return a sign-in code to the Android and iOS apps.",
+		}],
+	},
+	{
 		version: 5,
 		date: "2026-12-29",
 		changes: [

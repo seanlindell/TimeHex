@@ -18,6 +18,7 @@ import net.timehex.app.api.completeEmailVerification
 import net.timehex.app.api.createDeviceToken
 import net.timehex.app.api.deleteAccount
 import net.timehex.app.api.deleteApiKey
+import net.timehex.app.api.exchangeCode
 import net.timehex.app.api.signUp
 import net.timehex.app.api.signupAvailability
 import net.timehex.app.api.startEmailVerification
@@ -166,6 +167,37 @@ class SessionStore(
 
     // Sign in
 
+    private var pending: BrowserSignIn? = null
+
+    suspend fun googleAvailable(): Boolean {
+        val client = client
+        val providers = runCatching { client.authProviders() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+        return client === this.client && providers?.google == true && providers.nativeConnect
+    }
+
+    fun startBrowserSignIn(open: (String) -> Unit) {
+        if (state != State.SignedOut || isSigningIn || isSigningUp) return
+        signInError = null
+        val attempt = BrowserSignIn(environment.baseUrl)
+        pending = attempt
+        try {
+            open(attempt.url)
+        } catch (_: android.content.ActivityNotFoundException) {
+            pending = null
+            signInError = "Couldn't open a browser. Install a browser and try again."
+        }
+    }
+
+    suspend fun finishBrowserSignIn(link: String) {
+        val attempt = pending ?: return
+        val code = attempt.code(link) ?: return
+        pending = null
+        if (state != State.SignedOut || isSigningUp) return
+        performSignIn { it.exchangeCode(code, attempt.verifier) }
+    }
+
     suspend fun signIn(email: String, password: String) {
         val trimmed = email.trim()
         if (trimmed.isEmpty() || password.isEmpty()) {
@@ -189,6 +221,7 @@ class SessionStore(
         }
 
         isSigningUp = true
+        pending = null
         signupError = null
         signInError = null
         val client = client
@@ -232,6 +265,7 @@ class SessionStore(
     }
 
     fun resetSignup() {
+        pending = null
         signupError = null
         signInError = null
         verificationError = null
@@ -322,6 +356,7 @@ class SessionStore(
     private suspend fun performSignIn(request: suspend (ApiClient) -> ActionResult<NewApiKey>) {
         if (isSigningIn) return
         isSigningIn = true
+        pending = null
         signInError = null
         signupError = null
         verificationNotice = null
@@ -470,6 +505,7 @@ class SessionStore(
 
     private fun discardCredentialsLocally() {
         tokenStore.clear()
+        pending = null
         emailDelivery = EmailDelivery.Unknown
         signInError = null
         signupError = null

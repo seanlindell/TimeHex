@@ -158,6 +158,15 @@ identical from the sign-in form.
 `APIEnvironment.default` resolves all of that; nothing should hardcode a base
 URL.
 
+### Google sign-in
+
+**Continue with Google** appears when the selected server reports both `Google`
+and `NativeConnect` at `/api/auth/providers`. It uses that server's web OAuth
+client. Check the account, choose **Connect**, then **Return to TimeHex**.
+The active system authentication session receives the callback without a
+global URL handler. The app checks the state and trades the one-time code
+and PKCE verifier for a device key on the server it started with.
+
 ### Local development
 
 Debug builds fall back to `http://localhost:3000` when no server has been

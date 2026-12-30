@@ -147,6 +147,15 @@ the screens instead of rebuilding their own.
 `shared/utils/timezoneAliases.json`. CI and `pnpm test` both fail when the two
 differ, so edit the shared file and copy it over.
 
+## Google sign-in
+
+**Continue with Google** appears when the selected server reports both `Google`
+and `NativeConnect` at `/api/auth/providers`. The server uses its existing web
+OAuth client. Sign in in the Custom Tab, check the account, choose **Connect**,
+then **Return to TimeHex**. That link targets the `net.timehex.app` package.
+The app checks the state and exchanges the one-time code with its in-memory
+PKCE verifier. If Android closed the app in the meantime, start again.
+
 ## Parity with iOS
 
 | iOS                                       | Android                                                                                                                                                                       |
@@ -160,9 +169,7 @@ differ, so edit the shared file and copy it over.
 
 ### Not on Android yet
 
-- **Sign in with Apple** has no Android SDK, and the app has no Google sign-in
-  (iOS doesn't either). An account that only ever signed in with Apple or Google
-  has no password to type here.
+- **Sign in with Apple** is tracked in #387.
 - **App Link verification** needs `https://timehex.net/.well-known/assetlinks.json`
   listing the release signing certificate. Until it exists, a verification link
   opens in the browser, and pasting it into the verification screen works as on
