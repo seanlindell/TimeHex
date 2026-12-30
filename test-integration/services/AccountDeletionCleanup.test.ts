@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { resolve } from "../helpers/container";
 import { query, waitForBlockedStatement } from "../helpers/database";
 import { createUser } from "../helpers/factories";
+import type { AccountDeletionOutcome } from "~~/app/utils/server/services/interfaces/IUserService";
 import { sha256Hex } from "~~/app/utils/server/rateLimitKeys";
 
 /**
@@ -56,7 +57,7 @@ describe("account deletion and the rate-limit records", () => {
 		expect(await violationKeys(violations)).toEqual([...violations].sort());
 		expect(await counterKeys(counters)).toEqual([...counters].sort());
 
-		expect(await resolve("userService").deleteAccount(user.id)).toBe(true);
+		expect(await resolve("userService").deleteAccount(user.id)).toEqual({ AppleAccessRemains: false });
 
 		expect(await violationKeys(violations)).toEqual([ip, String(other.id)].sort());
 		expect(await counterKeys(counters)).toEqual([`li_ip:${ip}`, `export:${other.id}`].sort());
@@ -109,7 +110,7 @@ describe("a dashboard save racing an account deletion", () => {
 		});
 
 		const saving = resolve("dashboardWidgetService").saveDashboardWidgets(user.id, [{ widgetType: "current-flow" }]);
-		let deleting: Promise<boolean> | undefined;
+		let deleting: Promise<AccountDeletionOutcome> | undefined;
 		try {
 			await Promise.race([reachedInsert, saving]);
 			deleting = resolve("userService").deleteAccount(user.id);
@@ -120,7 +121,7 @@ describe("a dashboard save racing an account deletion", () => {
 		}
 
 		expect((await saving).Success).toBe(true);
-		expect(await deleting).toBe(true);
+		expect(await deleting).toEqual({ AppleAccessRemains: false });
 		expect(await query(sql`SELECT id FROM dashboard_widgets WHERE user_id = ${user.id}`)).toHaveLength(0);
 		expect(await query(sql`SELECT id FROM users WHERE id = ${user.id}`)).toHaveLength(0);
 	});

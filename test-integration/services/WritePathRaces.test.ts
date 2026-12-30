@@ -244,7 +244,7 @@ describe("write path races", () => {
 	// delete that took them the other way round would deadlock with it.
 	for (const [name, remove] of [
 		["a permanent delete of its bucket", (userId: number, bucketId: number) => resolve("bucketService").permanentlyDeleteBucket(bucketId, userId)],
-		["an account delete", (userId: number) => resolve("userService").deleteAccount(userId)],
+		["an account delete", async (userId: number) => (await resolve("userService").deleteAccount(userId)) != null],
 	] as const) {
 		it(`clearing a timer's tags and ${name} take the timer first`, async () => {
 			const user = await createUser();

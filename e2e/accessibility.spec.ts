@@ -9,12 +9,6 @@ import { expect, test, type Page } from "./support/fixtures";
  *
  * Accepted exceptions, each with its reason here and in the Accessibility
  * section of CLAUDE.md:
- * - Text painted in a bucket, tag or goal colour (`EXCLUDED`) is not
- *   contrast-checked. The colour is the user's own choice for their data, and
- *   the app has no say in it; the code beside it is always repeated in
- *   default-coloured text or in the control's accessible name. The only app
- *   colour painted that way is the opt-in "Coloured percentage" day-completion
- *   style; the default keeps the gradient out of text (`DayCompletion.vue`).
  * - Reka UI's hidden native inputs (`input[data-hidden]`) are not scanned.
  *   Every named Nuxt UI control inside a form renders one so a native submit
  *   would carry its value; it is clipped off screen with `tabindex="-1"`,
@@ -25,8 +19,6 @@ import { expect, test, type Page } from "./support/fixtures";
 const DISABLED_RULES: string[] = [];
 
 const EXCLUDED = [
-	/** User-coloured text: every such element gets its colour as an inline `color:` style. */
-	'[style^="color:"]',
 	/** Reka UI's hidden native form inputs; see the header. */
 	"input[data-hidden]",
 ];
@@ -100,6 +92,13 @@ test.describe("signed out", () => {
 		}
 	});
 
+	test("an email link that worked says so in a colour that reads @mobile", async ({ page, nav }) => {
+		await page.route("**/api/email/completeVerification*", (route) => route.fulfill({ json: { Success: true, Message: "", ResponseObject: null } }));
+		await nav.open("/verifyemail?token=00000000-0000-4000-8000-000000000000");
+		await expect(page.getByText("Your email has been verified.")).toBeVisible();
+		await expectNoViolations(page, "/verifyemail after it worked");
+	});
+
 	test("the API documentation scans clean @mobile", async ({ page, nav }) => {
 		await nav.open("/apidocumentation");
 		await expect(page.getByRole("heading", { level: 1, name: "TimeHex API Documentation" })).toBeVisible();
@@ -118,14 +117,22 @@ test.describe("signed out", () => {
 		}
 	});
 
+	test("the home page without the marketing pages scans clean @mobile", async ({ page, nav }) => {
+		await nav.openWithoutMarketingPages("/");
+		await expect(page.getByRole("main").getByRole("link", { name: "Log in" })).toBeVisible();
+		await expectNoViolations(page, "/ with the marketing pages off");
+	});
+
 	test("the legal pages scan clean in light and dark mode @mobile", async ({ page, nav }) => {
-		for (const path of ["/terms", "/privacy", "/refund", "/contact"]) {
+		for (const path of ["/terms", "/privacy", "/refund", "/contact", "/terms?app=1", "/privacy?app=1"]) {
 			await nav.open(path);
 			await expectNoViolations(page, path);
 		}
 
 		await page.emulateMedia({ colorScheme: "dark" });
 		await expect(page.locator("html")).toHaveClass(/dark/);
+		await expectNoViolations(page, "/privacy?app=1 in dark mode");
+		await nav.open("/contact");
 		await expectNoViolations(page, "/contact in dark mode");
 		await nav.open("/privacy");
 		await expectNoViolations(page, "/privacy in dark mode");
@@ -179,7 +186,7 @@ test.describe("signed in", () => {
 
 	// Three tests rather than one: thirteen scans in a single body took 27 to
 	// 30 s on the CI runner, which is the whole test timeout (#206).
-	test("the dashboard, its menu and the add-widget dialog scan clean @mobile", async ({ page, nav, api }) => {
+	test("the dashboard, its menu and the add-widget dialog scan clean @mobile", async ({ page, nav, api, isMobile }) => {
 		const suffix = uniqueSuffix();
 		const bucket = await api.createBucket({ name: `Bucket ${suffix}` });
 		await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, name: `Goal ${suffix}` });
@@ -190,13 +197,19 @@ test.describe("signed in", () => {
 		await expectNoViolations(page, "/dashboard");
 
 		// A "Main" navigation landmark at both widths: the sidebar above `md`,
-		// the link group inside the account menu below it.
-		if (!(await page.getByRole("navigation", { name: "Main" }).isVisible())) {
-			await nav.openAccountMenu();
-			await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-			await expectNoViolations(page, "the account menu");
+		// the tab bar below it, whose last tab opens the rest of the pages.
+		await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+		await nav.openAccountMenu();
+		await expectNoViolations(page, "the account menu");
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("button", { name: "Logout" })).toBeHidden();
+		if (isMobile) {
+			await page.getByRole("button", { name: "Menu", exact: true }).click();
+			const menu = page.getByRole("dialog", { name: "Menu" });
+			await expect(menu.getByRole("link")).toHaveText(["Buckets", "Goals", "Tags", "Entry Query", "Settings"]);
+			await expectNoViolations(page, "the tab bar's menu");
 			await page.keyboard.press("Escape");
-			await expect(page.getByRole("button", { name: "Logout" })).toBeHidden();
+			await expect(menu).toBeHidden();
 		}
 
 		// The add-widget dialog has a name and a description.
@@ -378,10 +391,17 @@ test.describe("signed in", () => {
 		await expect(page.getByText(`Morning ${suffix}`)).toBeVisible();
 		await expectNoViolations(page, `/day/${accountToday()}`);
 
+		await page.getByRole("button", { name: `Split entry ${bucket.Code} Morning ${suffix}` }).click();
+		const splitDialog = page.getByRole("dialog", { name: "Split entry" });
+		await expect(splitDialog).toBeVisible();
+		await expectNoViolations(page, "the Split entry dialog", '[role="dialog"]');
+		await page.keyboard.press("Escape");
+		await expect(splitDialog).toBeHidden();
+
 		await nav.to("Month Report");
 		// Every calendar cell is named by its full date at any width, before its data arrives.
 		await expect(page.getByRole("link", { name: accountNow().toFormat("cccc, LLLL d, yyyy") })).toBeAttached();
-		await expect(page.getByText(`Bucket ${suffix}`)).toBeVisible();
+		await expect(page.getByText(`Bucket ${suffix}`).first()).toBeVisible();
 		const heatmap = page.getByRole("button", { name: "Hourly Activity Heatmap" });
 		await expect(heatmap).toHaveAttribute("aria-expanded", /true|false/);
 		const wasOpen = (await heatmap.getAttribute("aria-expanded")) === "true";

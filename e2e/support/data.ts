@@ -16,16 +16,33 @@ export function uniqueSuffix(): string {
 }
 
 /**
+ * The codes this worker has handed out. The worker's account is signed up in
+ * this process and lives as long as it does, so remembering them here is
+ * remembering every code the account holds.
+ */
+const issuedCodes = new Set<string>();
+
+/**
  * A catalog code the validation rules accept (`/^[A-Z0-9]{3,4}$/`) that no
  * other test in the account will have picked.
+ *
+ * Three random characters leave 39,304 codes, and the app accepts two buckets
+ * with one code, so a repeat is checked for, not left to chance: a quick entry
+ * typing a code two buckets share is refused as ambiguous.
  */
-export function uniqueCode(prefix: "B" | "T" | "G"): string {
+export function uniqueCode(prefix: "B" | "T" | "G" | "C"): string {
 	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789";
-	let code = prefix;
-	for (const byte of randomBytes(3)) {
-		code += alphabet[byte % alphabet.length];
+	for (let attempt = 0; attempt < 1000; attempt++) {
+		let code = prefix;
+		for (const byte of randomBytes(3)) {
+			code += alphabet[byte % alphabet.length];
+		}
+		if (!issuedCodes.has(code)) {
+			issuedCodes.add(code);
+			return code;
+		}
 	}
-	return code;
+	throw new Error(`This worker has used nearly every ${prefix} code; give the account fewer catalog items.`);
 }
 
 /** Now, on the account's clock. */

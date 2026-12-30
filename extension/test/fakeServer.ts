@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import type { CurrentFlow } from "../lib/api";
+import { BUILT_FOR_API_VERSION } from "../lib/version";
 import { flow } from "./helpers";
 
 type Call = { method: string; path: string; body: unknown; authorization: string | null };
@@ -11,8 +12,14 @@ type Call = { method: string; path: string; body: unknown; authorization: string
 export function fakeServer(options: { flow?: CurrentFlow } = {}) {
 	const calls: Call[] = [];
 	const state = {
+		/** What `GET /api/user/settings` answers; a server older than the clock setting sends no `ClockFormat`. */
+		settings: {} as Record<string, unknown>,
+		/** What `GET /api/version` answers; null for a server from before versioning. */
+		version: { ApiVersion: BUILT_FOR_API_VERSION, MinimumClientApiVersion: 1 } as null | { ApiVersion: number; MinimumClientApiVersion: number },
+		healthy: true,
 		flow: options.flow ?? flow({ IsRunning: false, StartTime: null, TimeBucketId: null, Tags: [] }),
 		nextStart: 1_800_001_000,
+		percentage: 10,
 		triggers: [] as Array<Record<string, unknown>>,
 		refuseNextEdit: null as null | "conflict",
 	};
@@ -31,17 +38,23 @@ export function fakeServer(options: { flow?: CurrentFlow } = {}) {
 
 		switch (`${method} ${url.pathname}`) {
 			case "GET /api/health":
-				return json({ Status: "ok" });
+				return state.healthy ? json({ Status: "ok" }) : json({ statusMessage: "Not found" }, 404);
+			case "GET /api/version":
+				return state.version == null ? json({ statusMessage: "Not found" }, 404) : json(state.version);
 			case "GET /api/flow/current":
 				return json({ ...state.flow, ServerTime: 1_800_002_000 });
-			case "GET /api/goal/whatnext":
-				return json({ CurrentPercentage: 10, Goals: [], Suggestions: [] });
+			case "GET /api/goal/progress":
+				return json([]);
+			case "GET /api/composite/percentage":
+				return json({ percentage: state.percentage });
 			case "GET /api/bucket/all":
 				return json([{ Id: 3, Name: "Leisure", Code: "LSR", Color: "#22c55e", Deleted: false }]);
 			case "GET /api/tag/all":
 				return json([]);
 			case "GET /api/user/timezone":
 				return json({ TimezoneId: 1, TimezoneName: "America/New_York" });
+			case "GET /api/user/settings":
+				return json(state.settings);
 			case "POST /api/flow/new": {
 				const expected = (body as { expectedStartTime?: number | null }).expectedStartTime;
 				if (expected !== undefined && expected !== (state.flow.IsRunning ? state.flow.StartTime : null)) {

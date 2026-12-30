@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The running flow's elapsed time, advanced by the system every second
+  (Glance has no chronometer of its own). Its base is set per render.
+-->
+<Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/chronometer"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:fontFeatureSettings="tnum"
+    android:maxLines="1"
+    android:textColor="@color/widget_text_primary"
+    android:textSize="26sp"
+    android:textStyle="bold" />

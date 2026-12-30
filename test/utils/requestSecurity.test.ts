@@ -333,3 +333,25 @@ describe("browser extension requests", () => {
 		}
 	});
 });
+
+describe("AI assistants that run in a web page", () => {
+	const post = (normalizedPath: string, contentType: string) => checkCsrfRequest({
+		method: "POST",
+		normalizedPath,
+		secFetchSite: "cross-site",
+		origin: "https://assistant.example",
+		host: "timehex.example",
+		contentType,
+	});
+
+	it("may post to the routes that take a token of their own", () => {
+		expect(post("/mcp", "application/json")).toEqual({ ok: true });
+		expect(post("/oauth/register", "application/json")).toEqual({ ok: true });
+		expect(post("/oauth/token", "application/x-www-form-urlencoded")).toEqual({ ok: true });
+	});
+
+	it("may not approve themselves, which the session does", () => {
+		expect(post("/api/auth/oauthapprove", "application/json")).toMatchObject({ ok: false, statusCode: 403 });
+		expect(post("/oauth/authorize", "application/json")).toMatchObject({ ok: false, statusCode: 403 });
+	});
+});

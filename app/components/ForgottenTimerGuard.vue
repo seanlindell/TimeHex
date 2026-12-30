@@ -4,10 +4,12 @@
              announced: a live region inserted with its text already in it
              may not be. -->
         <p role="status" class="sr-only">{{ visible ? "Still going? Your timer needs a check." : "" }}</p>
-        <section v-if="visible" aria-label="Timer reminder" class="m-4 p-4 rounded-lg border border-warning space-y-3">
-            <p aria-hidden="true">Still going? Your timer needs a check.</p>
-            <p>Running for {{ duration }}</p>
-            <p class="text-sm text-muted">{{ flow?.TimeBucketName }} · {{ crossedMidnight ? 'This timer crossed local midnight.' : 'Longer than your reminder interval.' }}</p>
+        <section v-if="visible" aria-label="Timer reminder" class="panel border-warning mb-5 md:mb-7 p-4 sm:px-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <div class="min-w-0 flex-1 basis-72 wrap-anywhere">
+                <p aria-hidden="true" class="font-bold text-highlighted">Still going? Your timer needs a check.</p>
+                <p class="mt-0.5 font-semibold tabular-nums">Running for {{ duration }}</p>
+                <p class="text-sm text-muted">{{ flow?.TimeBucketName }} · {{ crossedMidnight ? 'This timer crossed local midnight.' : 'Longer than your reminder interval.' }}</p>
+            </div>
             <div class="flex flex-wrap gap-2">
                 <UButton color="neutral" variant="outline" :disabled="pending" @click="keepGoing">Keep going</UButton>
                 <UModal v-model:open="open" title="Stop timer at…" description="Choose when this session actually ended. Time after that will be discarded.">
@@ -15,7 +17,7 @@
                     <template #body>
                         <form class="space-y-4" @submit.prevent="!invalidTime && stopAt(endTime, target?.start)">
                             <p>{{ suggestionReason }}</p>
-                            <p class="text-sm">Started {{ target != null ? fromSeconds(target.start).toFormat('MMM d, HH:mm:ss') : '' }}.</p>
+                            <p class="text-sm">Started {{ target != null ? formatClock(fromSeconds(target.start), hourCycle('h23'), { date: 'MMM d', seconds: true }) : '' }}.</p>
                             <UFormField label="End time" size="xl">
                                 <InputTimestamp v-model:invalid="invalidTime" v-model="endTime" />
                             </UFormField>
@@ -26,7 +28,7 @@
                 </UModal>
                 <UButton color="warning" :loading="pending" @click="stopAt(undefined, flow?.StartTime ?? undefined)">Stop now</UButton>
             </div>
-            <p v-if="error && !open" role="alert" class="text-error">{{ error }}</p>
+            <p v-if="error && !open" role="alert" class="basis-full text-error">{{ error }}</p>
         </section>
     </ClientOnly>
 </template>
@@ -34,7 +36,7 @@
 <script setup lang="ts">
 import { useEventListener, useIntervalFn, useLocalStorage, useThrottleFn } from "@vueuse/core";
 import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
-import type { SettingsView } from "~~/shared/types/view/SettingsView";
+import { formatClock } from "~~/shared/utils/clockFormat";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
 import { shouldRemind, nextReminder, suggestedStop, laterReading, serverSecondsAt, type ServerClockReading } from "~~/shared/utils/forgottenTimer";
 
@@ -42,7 +44,10 @@ const { loggedIn, user } = useUserSession();
 const { timezone, timezoneView, fromSeconds, refresh: refreshTimezone } = useAccountTimezone();
 const { run } = useApi();
 const { data: flow, refresh } = await useFetch<CurrentFlowView>("/api/flow/current");
-const { data: settings, refresh: refreshSettings } = await useFetch<SettingsView | null>("/api/user/settings", { key: "forgotten-timer-settings" });
+// The latest read, not the last known one: after a failed read, whether the
+// reminder is due can't be told.
+const { data: settings, refresh: refreshSettings } = useAccountSettings();
+const { hourCycle } = useClockFormat();
 // When the timer was last read, to estimate the server's clock from the
 // `Duration` it reported then. `performance.now()` rather than the device
 // clock, which can be corrected in between.
@@ -147,8 +152,9 @@ async function refreshAll() {
 }
 useEventListener(() => import.meta.client ? document : undefined, "visibilitychange", () => { if (!document.hidden) { now.value = clockNow(); refreshAll(); } });
 useIntervalFn(() => { now.value = clockNow(); }, 1000);
-// This fetch has its own Nuxt key. Follow changes made by iOS/another tab,
-// even when the page stays visible and nobody opens a timer dialog here.
+// Follow changes made by iOS/another tab, in the timer and in the settings
+// the whole page shares, even when the page stays visible and nobody opens a
+// timer dialog here.
 useIntervalFn(() => { if (!document.hidden && !open.value) refreshAll(); }, 30000);
 
 function keepGoing() {

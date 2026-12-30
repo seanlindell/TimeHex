@@ -45,6 +45,17 @@ extension needs no per-site permission for a self-hosted server. A reverse
 proxy in front of it must pass `OPTIONS` requests and the `Origin` header
 through.
 
+**The server's API version.** Before it opens the sign-in page, the extension
+reads `GET /api/version` and refuses a server that is too old for it, or that
+no longer supports it, saying which one needs the update. Once signed in it
+reads the version again whenever the popup or the account page opens, and
+every ten minutes in the background. While the two don't fit, the popup shows
+why instead of the timer, synced triggers aren't read or saved, and timer
+actions are listed as failed under *Recent activity*; redirects, pauses and the
+other tab actions keep working. A read that fails (offline, a timeout) neither
+blocks anything nor lifts a mismatch already found. The extension's two numbers
+are in `extension/lib/version.ts`, and the rules in `shared/api/changelog.ts`.
+
 **Self-hosting on a local network with Chrome.** Chrome's Local Network Access
 rules limit requests from public sites to private addresses. Extensions are
 exempt for the hosts they have permission for, and the Chrome build asks for
@@ -66,7 +77,8 @@ A trigger has:
   address contains, a wildcard pattern, or a regular expression. Each can also
   have pages to skip.
 - **Conditions**, in nested *all* / *any* / *none* groups:
-  - the time of day and the weekday;
+  - the time of day (typed and listed on the clock chosen in your TimeHex
+    settings) and the weekday;
   - whether a timer runs, and its bucket, tag or duration;
   - a goal's status or progress today;
   - today's completion percentage;
@@ -149,8 +161,8 @@ typechecks, tests and builds it.
 - `lib/connect.ts`, `lib/pkce.ts`: sign-in.
 - `lib/storage.ts`: everything kept in browser storage.
 
-`shared/triggers/` is imported by relative path, so it must stay free of Nuxt
-and Node imports.
+`shared/triggers/` and `shared/utils/clockFormat.ts` are imported by relative
+path, so they must stay free of Nuxt and Node imports.
 
 `e2e/extension.spec.ts` loads the Chrome build into Chromium against the app
 the browser suite runs. It signs in through `/connect`, fires a trigger that

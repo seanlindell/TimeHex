@@ -5,19 +5,19 @@
       v-model="searchInput" 
       autofocus 
       aria-label="Search buckets"
+      size="xl"
       placeholder="Search Buckets" 
       icon="i-lucide-search"
       @keydown="handleSearchKeydown"
     />
-    <p v-if="loading" role="status" class="py-4 text-muted">Loading bucket suggestions…</p>
-    <div v-else ref="listContainerRef" class="flex flex-col max-h-110 overflow-y-auto py-4">
+    <div ref="listContainerRef" class="flex flex-col max-h-110 overflow-y-auto py-4">
       <button 
         v-for="(bucket, index) in bucketSearchList"
         :key="bucket.Id"
         :ref="el => setBucketRef(el, index)"
         type="button"
-        class="text-left focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none"
-        :class="{ 'bg-elevated rounded-xl  m-1': focusedIndex === index }"
+        class="text-left rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        :class="{ 'bg-elevated': focusedIndex === index }"
         @click="selectBucket(bucket.Id)"
         @mouseover="focusedIndex = index"
         @keydown="handleBucketKeydown($event, bucket.Id)"
@@ -25,10 +25,14 @@
       >
         <CompactBucketBlock 
           :bucket-block="bucket" 
-
-        />{{ " " }}
-        <span v-if="annotations?.[bucket.Id]" class="block px-3 pb-2 text-sm text-muted">{{ annotations[bucket.Id] }}</span>
+        />
       </button>
+      <div v-if="buckets?.length === 0" class="py-4 text-center">
+        <p class="font-bold text-highlighted">No buckets yet</p>
+        <p class="mt-1 text-sm text-muted">A bucket is a kind of time, like work or sleep.</p>
+        <UButton to="/bucket" icon="i-lucide-plus" class="mt-4" @click="emit('leave')">Create bucket</UButton>
+      </div>
+      <p v-else-if="buckets?.length && bucketSearchList.length === 0" class="py-4 text-center text-muted">No bucket matches “{{ searchInput }}”.</p>
     </div>
   </div>
 </template>
@@ -39,16 +43,9 @@ import type { Bucket } from "~~/shared/types/service/Bucket";
 
 const props = defineProps<{
   buckets: Bucket[] | undefined,
-  annotations?: Record<number, string>,
-  /**
-   * While true, the search box is there (and focused) but the buckets are
-   * not shown, so nothing can be clicked in an order about to change. Enter
-   * on a single match still picks it: that does not depend on the order.
-   */
-  loading?: boolean,
 }>();
 
-const emit = defineEmits(['bucketSelected']);
+const emit = defineEmits(['bucketSelected', 'leave']);
 
 const bucketSearchList = computed(() => {
 	if (props.buckets == null) return [];
@@ -86,7 +83,6 @@ const handleSearchKeydown = (event: KeyboardEvent) => {
     selectBucket(bucketSearchList.value[0]!.Id);
     return;
   }
-  if (props.loading) return;
   if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
     if (bucketSearchList.value.length > 0) {
       event.preventDefault();

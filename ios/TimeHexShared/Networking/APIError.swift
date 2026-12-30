@@ -65,12 +65,15 @@ nonisolated enum APIError: Error, Equatable {
         return false
     }
 
-    private static let suspensionFormatter: DateFormatter = {
+    /// `clock` is the last known one: a suspended account's settings can't be
+    /// read, and with nobody signed in it is the device's.
+    static func suspensionMessage(until: Date, clock: ClockFormat = .cached()) -> String {
         let formatter = DateFormatter()
+        formatter.locale = clock.locale()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
-        return formatter
-    }()
+        return "This account is suspended until \(formatter.string(from: until))."
+    }
 
     /// Copy safe to show a user. Deliberately vague about server internals.
     var userMessage: String {
@@ -81,7 +84,7 @@ nonisolated enum APIError: Error, Equatable {
             "This device is signed in with a read-only key and can't make changes."
         case let .accountSuspended(until):
             if let until {
-                "This account is suspended until \(Self.suspensionFormatter.string(from: until))."
+                Self.suspensionMessage(until: until)
             } else {
                 "This account is suspended."
             }

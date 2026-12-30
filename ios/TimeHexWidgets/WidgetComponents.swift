@@ -91,18 +91,21 @@ struct WidgetSignedOutView: View {
 /// showing an hour-old flow doesn't claim to be live.
 struct StaleBadge: View {
     let capturedAt: Date?
+    var alignment: TextAlignment = .leading
 
     var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "wifi.slash")
+        Group {
             if let capturedAt {
-                Text(capturedAt, style: .relative)
+                Text("\(Image(systemName: "wifi.slash").renderingMode(.template)) \(capturedAt, style: .relative)")
+                    .accessibilityLabel(Text("Offline, updated \(capturedAt, style: .relative) ago"))
             } else {
-                Text("Offline")
+                Text("\(Image(systemName: "wifi.slash").renderingMode(.template)) Offline")
+                    .accessibilityLabel(Text("Offline"))
             }
         }
         .font(.system(size: 10))
         .foregroundStyle(Theme.Colors.tertiaryLabel)
+        .multilineTextAlignment(alignment)
         .lineLimit(1)
     }
 }

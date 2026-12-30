@@ -170,13 +170,13 @@ describe("checkout and account deletion against a fake Paddle", () => {
 		await expect(userService.deleteAccount(user.id)).rejects.toBeInstanceOf(AccountStillSubscribedError);
 
 		paddle.subscriptions.get(older)!.status = "canceled";
-		expect(await userService.deleteAccount(user.id)).toBe(true);
+		expect(await userService.deleteAccount(user.id)).toEqual({ AppleAccessRemains: false });
 	});
 
 	it("cancels an open checkout along with the account", async () => {
 		const user = await verifiedUser();
 		const opened = await checkout(user.id);
-		expect(await userService.deleteAccount(user.id)).toBe(true);
+		expect(await userService.deleteAccount(user.id)).toEqual({ AppleAccessRemains: false });
 		expect(paddle.transactions.get(opened)!.status).toBe("canceled");
 	});
 
@@ -198,11 +198,11 @@ describe("checkout and account deletion against a fake Paddle", () => {
 		paddle.down = true;
 		const asked = paddle.requests;
 
-		expect(await userService.deleteAccount(never.id)).toBe(true);
+		expect(await userService.deleteAccount(never.id)).toEqual({ AppleAccessRemains: false });
 		expect(paddle.requests).toBe(asked);
 
 		await expect(userService.deleteAccount(buyer.id)).rejects.toBeInstanceOf(AccountBillingUnconfirmedError);
 		paddle.down = false;
-		expect(await userService.deleteAccount(buyer.id)).toBe(true);
+		expect(await userService.deleteAccount(buyer.id)).toEqual({ AppleAccessRemains: false });
 	});
 });

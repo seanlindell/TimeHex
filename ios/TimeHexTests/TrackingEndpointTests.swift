@@ -51,7 +51,7 @@ struct TrackingEndpointTests {
         #expect(try #require(api.requests.first?.jsonBody)["startTime"] as? Int == 1_770_000_000)
     }
 
-    @Test("flow/replace carries the description through")
+    @Test("flow/replace carries the description through and omits newTags when nil")
     func replaceFlow() async throws {
         let api = stub()
         defer { api.finish() }
@@ -59,12 +59,18 @@ struct TrackingEndpointTests {
         // The endpoint writes `description` as-is, so a caller that forgets it
         // wipes the running flow's description.
         _ = try await api.client.replaceFlow(bucketId: 2, description: "Kept", tagIds: [])
+        _ = try await api.client.replaceFlow(bucketId: 2, description: "Kept", tagIds: nil)
 
-        let body = try #require(api.requests.first?.jsonBody)
+        let clearedBody = try #require(api.requests.first?.jsonBody)
         #expect(api.requests.first?.stubPath == "/api/flow/replace")
-        #expect(body["timeBucketId"] as? Int == 2)
-        #expect(body["description"] as? String == "Kept")
-        #expect(body["newTags"] as? [Int] == [])
+        #expect(clearedBody["timeBucketId"] as? Int == 2)
+        #expect(clearedBody["description"] as? String == "Kept")
+        #expect(clearedBody["newTags"] as? [Int] == [])
+
+        let unchangedBody = try #require(api.requests.last?.jsonBody)
+        #expect(unchangedBody["timeBucketId"] as? Int == 2)
+        #expect(unchangedBody["description"] as? String == "Kept")
+        #expect(!unchangedBody.keys.contains("newTags"))
     }
 
     @Test("flow/stop and flow/clear-tags take no body")

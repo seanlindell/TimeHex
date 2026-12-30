@@ -14,6 +14,7 @@ import {
 	mockGoalOverrideRepository,
 	mockBucketRepository,
 	mockApiKeyRepository,
+	mockOAuthRepository,
 	mockEmailVerificationTokenRepository,
 	mockPasswordResetTokenRepository,
 	mockAccountDeletionTokenRepository,
@@ -23,6 +24,7 @@ import {
 	mockBillingService,
 	mockRateLimitService,
 	mockBrowserTriggerRepository,
+	mockAppleTokenService,
 	mockClientAuthorizationCodeRepository,
 } from "../helpers/mocks";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
@@ -65,11 +67,13 @@ describe("UserService", () => {
 	let goalOverrideRepository: IGoalOverrideRepository;
 	let bucketRepository: IBucketRepository;
 	let apiKeyRepository: IApiKeyRepository;
+	let oauthRepository: ReturnType<typeof mockOAuthRepository>;
 	let emailVerificationTokenRepository: IEmailVerificationTokenRepository;
 	let passwordResetTokenRepository: IPasswordResetTokenRepository;
 	let accountDeletionTokenRepository: IAccountDeletionTokenRepository;
 	let emailChangeRequestRepository: ReturnType<typeof mockEmailChangeRequestRepository>;
 	let browserTriggerRepository: ReturnType<typeof mockBrowserTriggerRepository>;
+	let appleTokenService: ReturnType<typeof mockAppleTokenService>;
 	let clientAuthorizationCodeRepository: ReturnType<typeof mockClientAuthorizationCodeRepository>;
 	let billingService: IBillingService;
 	let rateLimitService: IRateLimitService;
@@ -96,11 +100,13 @@ describe("UserService", () => {
 		goalOverrideRepository = mockGoalOverrideRepository();
 		bucketRepository = mockBucketRepository();
 		apiKeyRepository = mockApiKeyRepository();
+		oauthRepository = mockOAuthRepository();
 		emailVerificationTokenRepository = mockEmailVerificationTokenRepository();
 		passwordResetTokenRepository = mockPasswordResetTokenRepository();
 		accountDeletionTokenRepository = mockAccountDeletionTokenRepository();
 		emailChangeRequestRepository = mockEmailChangeRequestRepository();
 		browserTriggerRepository = mockBrowserTriggerRepository();
+		appleTokenService = mockAppleTokenService();
 		clientAuthorizationCodeRepository = mockClientAuthorizationCodeRepository();
 		billingService = mockBillingService();
 		rateLimitService = mockRateLimitService();
@@ -118,12 +124,14 @@ describe("UserService", () => {
 			goalOverrideRepository,
 			bucketRepository,
 			apiKeyRepository,
+			oauthRepository,
 			emailVerificationTokenRepository,
 			passwordResetTokenRepository,
 			accountDeletionTokenRepository,
 			emailChangeRequestRepository,
 			browserTriggerRepository,
 			clientAuthorizationCodeRepository,
+			appleTokenService,
 			billingService,
 			rateLimitService,
 			transactionManager,
@@ -475,7 +483,7 @@ describe("UserService", () => {
 		it("deletes every row the user owns, then the user, inside one transaction", async () => {
 			const result = await service.deleteAccount(7);
 
-			expect(result).toBe(true);
+			expect(result).toEqual({ AppleAccessRemains: false });
 			expect(transactionManager.run).toHaveBeenCalledTimes(1);
 
 			// Tag joins for the user's entries and flows, then the tags themselves.
@@ -500,6 +508,7 @@ describe("UserService", () => {
 			expect(timezoneRepository.deleteTimezoneHistoryByUserId).toHaveBeenCalledWith(7);
 			// API keys, email tokens, and dashboard widgets.
 			expect(apiKeyRepository.deleteApiKeysByUserId).toHaveBeenCalledWith(7);
+			expect(oauthRepository.deleteAllByUserId).toHaveBeenCalledWith(7);
 			expect(emailVerificationTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
 			expect(passwordResetTokenRepository.deleteTokensByUserId).toHaveBeenCalledWith(7);
 			expect(emailChangeRequestRepository.deleteRequestsByUserId).toHaveBeenCalledWith(7);
@@ -527,12 +536,52 @@ describe("UserService", () => {
 			});
 			vi.mocked(rateLimitService.clearAccountLimits).mockImplementation(async () => { order.push("counters"); });
 
-			expect(await service.deleteAccount(7)).toBe(true);
+			expect(await service.deleteAccount(7)).toEqual({ AppleAccessRemains: false });
 			expect(transactionManager.run).toHaveBeenCalledWith(expect.any(Function), 7);
 
 			expect(rateLimitService.deleteAccountViolations).toHaveBeenCalledWith(7, "sean@example.com");
 			expect(rateLimitService.clearAccountLimits).toHaveBeenCalledWith(7, "sean@example.com");
 			expect(order).toEqual(["violations", "user", "commit", "counters"]);
+		});
+
+		describe("and the account's Sign in with Apple tokens", () => {
+			const stored = [{ id: 1, user_id: 7, client_id: "net.timehex.app", sealed_token: "v1.sealed" }];
+
+			it("takes them with the account and revokes them only once it is gone", async () => {
+				vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ apple_id: "a-1" }));
+				vi.mocked(appleTokenService.takeTokens).mockResolvedValue(stored);
+				const order: string[] = [];
+				vi.mocked(transactionManager.run).mockImplementation(async (work) => {
+					const result = await work();
+					order.push("commit");
+					return result;
+				});
+				vi.mocked(appleTokenService.revokeTokens).mockImplementation(async () => { order.push("revoke"); return true; });
+
+				expect(await service.deleteAccount(7)).toEqual({ AppleAccessRemains: false });
+
+				expect(appleTokenService.takeTokens).toHaveBeenCalledWith(7);
+				expect(appleTokenService.revokeTokens).toHaveBeenCalledWith(stored);
+				expect(order).toEqual(["commit", "revoke"]);
+			});
+
+			it("reports that access remains when a linked account's token was not revoked", async () => {
+				vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ apple_id: "a-1" }));
+				vi.mocked(appleTokenService.takeTokens).mockResolvedValue(stored);
+				vi.mocked(appleTokenService.revokeTokens).mockResolvedValue(false);
+
+				expect(await service.deleteAccount(7)).toEqual({ AppleAccessRemains: true });
+				expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);
+			});
+
+			it("revokes nothing when the deletion rolls back", async () => {
+				vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ apple_id: "a-1" }));
+				vi.mocked(appleTokenService.takeTokens).mockResolvedValue(stored);
+				vi.mocked(userRepository.deleteUserById).mockRejectedValue(new Error("foreign key"));
+
+				await expect(service.deleteAccount(7)).rejects.toThrow("foreign key");
+				expect(appleTokenService.revokeTokens).not.toHaveBeenCalled();
+			});
 		});
 
 		it("leaves the counters alone when the deletion rolls back", async () => {
@@ -601,7 +650,7 @@ describe("UserService", () => {
 		it("deletes an account the provider will not charge again, however far it is paid through", async () => {
 			vi.mocked(billingService.clearForDeletion).mockResolvedValue({ Status: "clear", Snapshot: null });
 
-			expect(await service.deleteAccount(7)).toBe(true);
+			expect(await service.deleteAccount(7)).toEqual({ AppleAccessRemains: false });
 			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);
 		});
 
@@ -651,7 +700,7 @@ describe("UserService", () => {
 
 			const result = await service.deleteAccount(7, { deletionToken: "  valid-code-123  " });
 
-			expect(result).toBe(true);
+			expect(result).toEqual({ AppleAccessRemains: false });
 			expect(order).toEqual(["authTokens", "check:valid-code-123", "delete"]);
 			expect(accountDeletionTokenRepository.getTokenByToken).toHaveBeenCalledWith("valid-code-123");
 			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);
@@ -962,7 +1011,13 @@ describe("UserService", () => {
 		it("unlinks atomically when another sign-in method remains", async () => {
 			vi.mocked(userRepository.unlinkAppleIdIfOtherMethodExists).mockResolvedValue(true);
 
+			const stored = [{ id: 1, user_id: 7, client_id: "net.timehex.web", sealed_token: "v1.sealed" }];
+			vi.mocked(appleTokenService.takeTokens).mockResolvedValue(stored);
+
 			expect(await service.unlinkAppleAccount(7)).toBe("unlinked");
+			// Even though Apple did not accept it here (the mock answers false).
+			expect(appleTokenService.revokeTokens).toHaveBeenCalledWith(stored);
+			expect(userRepository.lockUserAuthTokens).toHaveBeenCalledWith(7);
 			expect(userRepository.unlinkAppleIdIfOtherMethodExists).toHaveBeenCalledWith(7);
 			expect(userRepository.getUserById).not.toHaveBeenCalled();
 		});
@@ -979,6 +1034,8 @@ describe("UserService", () => {
 			vi.mocked(userRepository.getUserById).mockResolvedValue(repoUser({ password: null, google_id: null, apple_id: "a-1" }));
 
 			expect(await service.unlinkAppleAccount(7)).toBe("only_method");
+			expect(appleTokenService.takeTokens).not.toHaveBeenCalled();
+			expect(appleTokenService.revokeTokens).not.toHaveBeenCalled();
 		});
 
 		it("reports not_found when the account no longer exists", async () => {

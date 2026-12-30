@@ -1,50 +1,37 @@
 <template>
-	<div class="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
-		<div class="text-center">
-			<h1 class="md:text-8xl text-6xl font-bold mb-4"><span class="text-primary">Time</span>Hex</h1>
-		</div>
-		<div class="mt-10 sm:mx-auto sm:w-full sm:max-w-md">
-			<UCard>
-				<div class="flex justify-center gap-3 mt-3">
-					<UIcon name="i-lucide-circle-check" size="48" aria-hidden="true" />
-				</div>
-				<div class="flex justify-center gap-3 mb-6">
-					<h2 class="text-3xl font-bold text-center">Extension Approved</h2>
-				</div>
-				<div class="flex flex-col gap-4">
-					<p>
-						The TimeHex extension finishes signing in by itself and closes this tab. If the tab stays open, you can
-						close it.
-					</p>
-					<ClientOnly>
-						<UCollapsible v-if="code" class="flex flex-col gap-2">
-							<UButton variant="link" color="neutral" class="cursor-pointer self-start p-0" trailing-icon="i-lucide-chevron-down">
-								The extension didn't sign in?
+	<AuthCard title="Connection Approved">
+		<div class="flex flex-col gap-4">
+			<p>
+				The TimeHex extension finishes signing in by itself and closes this tab. If the tab stays open, you can
+				close it.
+			</p>
+			<ClientOnly>
+				<UCollapsible v-if="code" class="flex flex-col gap-2">
+					<UButton variant="link" color="neutral" class="cursor-pointer self-start p-0" trailing-icon="i-lucide-chevron-down">
+						The extension didn't sign in?
+					</UButton>
+					<template #content>
+						<div class="flex flex-col gap-2 text-sm">
+							<p>
+								Paste this code into the extension's settings page, under <strong>Or paste the sign-in code the
+								page shows</strong>, within five minutes. It only works in the browser that asked for it.
+							</p>
+							<p class="font-semibold">
+								Never give this code to anyone, including someone who says they are from TimeHex: it signs
+								their extension in to your account.
+							</p>
+							<UFormField label="Sign-in code">
+								<UInput :model-value="code" readonly class="w-full font-mono" @focus="selectAll" />
+							</UFormField>
+							<UButton class="cursor-pointer self-start" icon="i-lucide-copy" variant="outline" @click="copy">
+								{{ copied ? "Copied" : "Copy code" }}
 							</UButton>
-							<template #content>
-								<div class="flex flex-col gap-2 text-sm">
-									<p>
-										Paste this code into the extension's settings page, under <strong>Or paste the sign-in code the
-										page shows</strong>, within five minutes. It only works in the browser that asked for it.
-									</p>
-									<p class="font-semibold">
-										Never give this code to anyone, including someone who says they are from TimeHex: it signs
-										their extension in to your account.
-									</p>
-									<UFormField label="Sign-in code">
-										<UInput :model-value="code" readonly class="w-full font-mono" @focus="selectAll" />
-									</UFormField>
-									<UButton class="cursor-pointer self-start" icon="i-lucide-copy" variant="outline" @click="copy">
-										{{ copied ? "Copied" : "Copy code" }}
-									</UButton>
-								</div>
-							</template>
-						</UCollapsible>
-					</ClientOnly>
-				</div>
-			</UCard>
+						</div>
+					</template>
+				</UCollapsible>
+			</ClientOnly>
 		</div>
-	</div>
+	</AuthCard>
 </template>
 
 <script setup lang="ts">
@@ -61,7 +48,7 @@ definePageMeta({
 	layout: "auth",
 });
 
-useHead({ title: "Extension Approved" });
+useHead({ title: "Connection Approved" });
 
 const code = ref("");
 const copied = ref(false);

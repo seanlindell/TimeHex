@@ -14,6 +14,7 @@ import {
 } from "./pkce";
 import { accountItem, pendingConnectItem } from "./storage";
 import { syncTriggers } from "./triggers";
+import { readVersionMismatch } from "./version";
 
 export class ConnectError extends Error {
 	constructor(message: string) {
@@ -23,15 +24,18 @@ export class ConnectError extends Error {
 }
 
 async function checkServer(server: string): Promise<void> {
+	const api = new TimeHexApi({ server, apiKey: null });
 	let healthy: boolean;
 	try {
-		healthy = await new TimeHexApi({ server, apiKey: null }).health();
+		healthy = await api.health();
 	} catch (error) {
 		throw new ConnectError(error instanceof RequestFailedError && error.status === 404
 			? "There's no TimeHex server at that address."
 			: describeError(error));
 	}
 	if (!healthy) throw new ConnectError("That TimeHex server is starting up or can't reach its database. Try again shortly.");
+	const mismatch = await readVersionMismatch(api);
+	if (mismatch != null) throw new ConnectError(mismatch);
 }
 
 function readServer(input: string): string {
@@ -48,8 +52,8 @@ export function thisBrowserName(): string {
 }
 
 /**
- * Starts signing in: checks a TimeHex server answers at the address, then
- * opens its `/connect` page in a new tab. The background finishes once that
+ * Starts signing in: checks a TimeHex server this extension fits answers at
+ * the address, then opens its `/connect` page in a new tab. The background finishes once that
  * tab reaches `/connect/done` (`finishConnectFromTab`); a person whose
  * browser does not report it can paste the code instead (`finishConnectWithCode`).
  */
@@ -89,7 +93,7 @@ async function exchange(request: ConnectRequest, code: string): Promise<void> {
 	// pick these up from storage as they land.
 	void (async () => {
 		if (previous != null) await revokeQuietly(previous.server, previous.apiKey, previous.keyId);
-		await Promise.all([syncTriggers(), refreshCache({ flow: true, whatNext: true, catalog: true, force: true })]);
+		await Promise.all([syncTriggers(), refreshCache({ flow: true, today: true, catalog: true, force: true })]);
 	})();
 }
 
@@ -147,7 +151,7 @@ export async function connectWithApiKey(serverInput: string, keyInput: string): 
 	await forgetAccount();
 	// The id isn't known for a pasted key, so signing out leaves it in place.
 	await accountItem.setValue({ server, apiKey, keyId: null, clientName: "API key", connectedAt: Date.now() });
-	void Promise.all([syncTriggers(), refreshCache({ flow: true, whatNext: true, catalog: true, force: true })]);
+	void Promise.all([syncTriggers(), refreshCache({ flow: true, today: true, catalog: true, force: true })]);
 }
 
 async function revokeQuietly(server: string, apiKey: string, keyId: number | null): Promise<void> {

@@ -22,6 +22,8 @@ nonisolated struct ServerProbe: Sendable {
         case unreachable(APIError)
         /// Something answered, but it isn't TimeHex. Retrying won't help.
         case notTimeHex
+        /// A TimeHex server this app doesn't fit; `server` is its display name.
+        case incompatible(VersionMismatch, server: String)
 
         var message: String {
             switch self {
@@ -33,6 +35,8 @@ nonisolated struct ServerProbe: Sendable {
                     : "Couldn't reach that server. Check the address and that it's running."
             case .notTimeHex:
                 "That address answered, but it isn't a TimeHex server."
+            case let .incompatible(mismatch, server):
+                mismatch.message(server: server)
             }
         }
     }
@@ -63,6 +67,11 @@ nonisolated struct ServerProbe: Sendable {
 
         do {
             let availability = try await client.signupAvailability()
+            // A version that can't be read doesn't stand in the way
+            // (`SessionStore.checkServerVersion`).
+            if let mismatch = await (try? client.serverVersion())?.mismatch {
+                return .incompatible(mismatch, server: client.environment.displayName)
+            }
             return .reachable(signupEnabled: availability.enabled)
         } catch let error as APIError {
             return outcome(for: error)

@@ -147,6 +147,7 @@ export class ExportRepository implements IExportRepository {
                 goal_percentage_calculation_type: settings.goal_percentage_calculation_type,
                 day_completion_style: settings.day_completion_style,
                 forgotten_timer_hours: settings.forgotten_timer_hours,
+                clock_format: settings.clock_format,
             })
             .from(settings)
             .leftJoin(timeZones, eq(settings.timezone_id, timeZones.id))

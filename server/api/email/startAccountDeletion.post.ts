@@ -1,6 +1,44 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
+defineRouteMeta({
+	openAPI: {
+		summary: "Email the code that confirms deleting the account",
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							type: "object",
+							required: [
+								"Success",
+								"Message",
+								"ResponseObject",
+							],
+							properties: {
+								Success: {
+									type: "boolean",
+								},
+								Message: {
+									type: "string",
+								},
+								ResponseObject: {
+									type: [
+										"string",
+										"null",
+									],
+									description: "Why nothing was sent, in words for the user; null when it was",
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 // Emails the signed-in user a confirmation code for deleting their account.
 // Only needed for OAuth-only accounts, which have no password to re-enter.
 // Accepts session or device-token auth so native clients can offer in-app

@@ -109,6 +109,12 @@ const LIMITS: Record<
     // bits and spent by its first attempt, so this bounds load, not guessing;
     // it fails closed like the other credential endpoints.
     clientTokenIp: { keyPrefix: "ct_ip", keyType: "ip", points: 30, duration: 60 * 60, failClosed: true },
+    // The OAuth endpoints behind `/mcp`. Hosted assistants (ChatGPT, Claude)
+    // call from a few shared addresses on behalf of everyone who uses them, so
+    // these are far looser than the other credential limits. Codes and tokens
+    // are 256 random bits: the limits bound load and rows, not guessing.
+    oauthRegisterIp: { keyPrefix: "or_ip", keyType: "ip", points: 200, duration: 60 * 60 },
+    oauthTokenIp: { keyPrefix: "ot_ip", keyType: "ip", points: 3000, duration: 60 * 60 },
 };
 
 /**

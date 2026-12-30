@@ -58,10 +58,9 @@ extension APIClient {
     /// nothing is saved as an entry. Use it to fix a flow started in the wrong
     /// bucket, or to change its description or tags.
     ///
-    /// Two server-side quirks the caller has to respect: `description` is
-    /// written as-is, so passing nil **clears** the flow's description; and an
-    /// empty `tagIds` leaves the existing tags alone rather than removing them
-    /// (`clearFlowTags` is the only way to remove them all).
+    /// `description` is written as-is, so passing nil **clears** the flow's
+    /// description. Passing `tagIds: nil` omits `newTags` and leaves the flow's
+    /// tags unchanged; a non-nil list replaces them (an empty list clears them).
     ///
     /// `expectedFlowId` is the `CurrentFlow.id` the user was looking at. With
     /// it the server refuses (`Success == false`) once that timer has stopped,
@@ -70,7 +69,7 @@ extension APIClient {
     func replaceFlow(
         bucketId: Int,
         description: String?,
-        tagIds: [Int],
+        tagIds: [Int]?,
         startTime: Date? = nil,
         expectedFlowId: Int? = nil
     ) async throws -> ActionResult<NoResponseObject> {
@@ -255,6 +254,12 @@ extension APIClient {
         try await get("user/settings")
     }
 
+    /// Changes one setting. A refusal comes back as `Success == false` with a
+    /// `Message` fit to show.
+    func updateSettings(_ change: UserSettings.Change) async throws -> ActionResult<NoResponseObject> {
+        try await post("user/settings", body: SettingsChangeRequest(change: change))
+    }
+
     /// The account's saved timezone. Returns nil when the account has none set.
     func userTimezone() async throws -> UserTimezone? {
         try await get("user/timezone", as: UserTimezone?.self)
@@ -276,6 +281,26 @@ private struct IdRequest: Encodable {
     let id: Int
 }
 
+/// Without `partial` the server also requires the email, the timezone and the
+/// Entry Day Ownership.
+private struct SettingsChangeRequest: Encodable {
+    let change: UserSettings.Change
+
+    enum CodingKeys: String, CodingKey {
+        case partial, username, entryFillType, clockFormat
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(true, forKey: .partial)
+        switch change {
+        case let .username(username): try container.encode(username, forKey: .username)
+        case let .entryFillType(type): try container.encode(type.rawValue, forKey: .entryFillType)
+        case let .clockFormat(format): try container.encode(format.rawValue, forKey: .clockFormat)
+        }
+    }
+}
+
 private struct TimezoneRequest: Encodable {
     let timezoneName: String
 }
@@ -289,7 +314,7 @@ private struct FlowRequest: Encodable {
     let timeBucketId: Int
     let description: String?
     let startTime: Int?
-    let newTags: [Int]
+    let newTags: [Int]?
     /// `flow/replace` only; nil (omitted) for `flow/new`.
     var expectedFlowId: Int?
 }

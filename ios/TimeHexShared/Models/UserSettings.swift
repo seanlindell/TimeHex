@@ -9,12 +9,16 @@ import Foundation
 ///
 /// Mirrors `shared/types/view/SettingsView.ts`.
 nonisolated struct UserSettings: Decodable, Hashable, Sendable {
-    let username: String
+    private(set) var username: String
     let email: String
-    let emailVerified: Bool
+    var emailVerified: Bool
     let timezoneId: Int
-    let entryFillType: EntryFillType
+    private(set) var entryFillType: EntryFillType
     let goalPercentageCalculationType: PercentageCalculationType
+    /// Nil on a server from before the setting existed (#374), which would
+    /// ignore a change to it and still report success. Show times as under
+    /// Automatic then, and don't offer the setting.
+    private(set) var clockFormat: ClockFormat?
 
     enum CodingKeys: String, CodingKey {
         case username = "Username"
@@ -23,6 +27,38 @@ nonisolated struct UserSettings: Decodable, Hashable, Sendable {
         case timezoneId = "TimezoneId"
         case entryFillType = "EntryFillType"
         case goalPercentageCalculationType = "GoalPercentageCalculationType"
+        case clockFormat = "ClockFormat"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        username = try container.decode(String.self, forKey: .username)
+        email = try container.decode(String.self, forKey: .email)
+        emailVerified = try container.decode(Bool.self, forKey: .emailVerified)
+        timezoneId = try container.decode(Int.self, forKey: .timezoneId)
+        entryFillType = try container.decode(EntryFillType.self, forKey: .entryFillType)
+        goalPercentageCalculationType = try container.decode(
+            PercentageCalculationType.self,
+            forKey: .goalPercentageCalculationType
+        )
+        clockFormat = try container.decodeIfPresent(ClockFormat.self, forKey: .clockFormat)
+    }
+
+    /// One setting the app can change, as `POST /api/user/settings` takes it.
+    enum Change: Hashable, Sendable {
+        case username(String)
+        case entryFillType(EntryFillType)
+        case clockFormat(ClockFormat)
+    }
+
+    func applying(_ change: Change) -> UserSettings {
+        var settings = self
+        switch change {
+        case let .username(username): settings.username = username
+        case let .entryFillType(type): settings.entryFillType = type
+        case let .clockFormat(format): settings.clockFormat = format
+        }
+        return settings
     }
 
     /// How an entry that crosses midnight is attributed to a day.
@@ -34,6 +70,15 @@ nonisolated struct UserSettings: Decodable, Hashable, Sendable {
         case startTime = "start_time"
         /// The entry is split at midnight across both days.
         case splitTime = "split_time"
+
+        /// The website's wording (`app/pages/settings.vue`).
+        var label: String {
+            switch self {
+            case .endTime: "The day the entry ends during"
+            case .startTime: "The day the entry starts during"
+            case .splitTime: "Split the entry across the days"
+            }
+        }
     }
 
     /// Matches the `percentage_calculation_type` enum in `shared/db/schema.ts`.

@@ -1,6 +1,7 @@
 import { storage } from "wxt/utils/storage";
-import type { Bucket, BrowserTriggerView, CurrentFlow, Tag, WhatNextView } from "./api";
+import type { Bucket, BrowserTriggerView, CurrentFlow, Tag, TodayProgress } from "./api";
 import type { ConnectRequest } from "./pkce";
+import type { ClockFormat } from "../../shared/utils/clockFormat";
 import type { TriggerDefinition } from "../../shared/triggers/definition";
 
 /**
@@ -71,12 +72,18 @@ export type AccountCache = {
 	server: string;
 	flow: CurrentFlow | null;
 	flowAt: number;
-	whatNext: WhatNextView | null;
-	whatNextAt: number;
+	today: TodayProgress | null;
+	todayAt: number;
 	buckets: Bucket[];
 	tags: Tag[];
 	catalogAt: number;
 	timezone: string | null;
+	/** The account's 12-hour / 24-hour setting. */
+	clockFormat: ClockFormat;
+	/** Why the server and this extension don't fit (`version.ts`), worded for the person; null while they do. */
+	mismatch: string | null;
+	/** When the version behind `mismatch` was asked for. */
+	versionAt: number;
 	/** The last refresh's failure, worded for the person; null when it worked. */
 	error: string | null;
 };

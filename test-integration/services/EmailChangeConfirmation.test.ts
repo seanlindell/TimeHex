@@ -188,7 +188,7 @@ describe("a held email change (#319)", () => {
 		const user = await createUser({ emailVerified: true });
 		await requestChange(user, `new_${user.email}`);
 
-		expect(await resolve("userService").deleteAccount(user.id)).toBe(true);
+		expect(await resolve("userService").deleteAccount(user.id)).toEqual({ AppleAccessRemains: false });
 
 		expect(await countRows(sql`SELECT COUNT(*) AS count FROM email_change_requests WHERE user_id = ${user.id}`)).toBe(0);
 	});

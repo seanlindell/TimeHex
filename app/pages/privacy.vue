@@ -3,7 +3,7 @@
 		<p>
 			This policy explains what the hosted TimeHex service at {{ legalDetails.domain }} collects about you, why, who
 			else handles it, how long it is kept, and how to delete it. It covers the website, the API, the TimeHex iOS
-			app and the TimeHex browser extension. TimeHex is operated by {{ legalDetails.operator }}, which is responsible for your data
+			and Android apps, and the TimeHex browser extension. TimeHex is operated by {{ legalDetails.operator }}, which is responsible for your data
 			(the "data controller").
 		</p>
 		<p>
@@ -19,7 +19,9 @@
 					address you asked to change it to while that change waits for confirmation, and your
 					password, which is stored only as a salted hash. If you sign in with Google or Apple, we store the account
 					identifier that provider gives us, and when you sign up that way we take your name and email address from
-					it. We receive nothing else from your Google or Apple account.
+					it. For Apple we also store, encrypted, the token it issues for your sign-in, and use it only to tell
+					Apple to end TimeHex's access when you delete your account or unlink Apple. We receive nothing else from
+					your Google or Apple account.
 				</li>
 				<li>
 					<strong>Your time-tracking data:</strong> buckets, tags, goals, time entries, the running timer, your
@@ -36,10 +38,16 @@
 					The extension never sends us the pages you visit; it only acts on your timer, the way you could by hand.
 				</li>
 				<li>
-					<strong>API keys:</strong> the name and permission of each key you create, and of each key the iOS app or
-					the browser extension creates when you sign in to it. The key itself is stored only as a hash. Connecting
-					the browser extension also stores, for at most five minutes, a one-time code (as a hash) and the name of
-					the browser it is for.
+					<strong>API keys:</strong> the name and permission of each key you create, and of each key the iOS app,
+					the Android app or the browser extension creates when you sign in to it. The key itself is stored only as a
+					hash. Signing in with Google in the iOS or Android app, or connecting the browser extension, also stores,
+					for at most five minutes, a one-time code (as a hash) and the name of the app or browser it is for.
+				</li>
+				<li>
+					<strong>Connected apps:</strong> when you connect an AI assistant or another app to your account, the name it
+					gives itself, the addresses it may send you back to, whether it may change your data, and when you connected
+					it and it last renewed its access. The codes and tokens that give it access are stored only as hashes.
+					Disconnecting it in the settings deletes its tokens.
 				</li>
 				<li>
 					<strong>Subscription details:</strong> if you buy a paid plan, the status of your subscription, the date
@@ -88,7 +96,8 @@
 					<strong>Google and Apple cookies:</strong> when you sign in or sign up with Google or Apple, or link either
 					one to your account, a few short-lived cookies hold that attempt for up to ten minutes. They tie the
 					provider's answer to your browser and record what you were doing, the account being linked, and the time
-					zone for a new account.
+					zone for a new account. While you link Apple, one of them also holds the encrypted token described
+					above, for up to two minutes.
 				</li>
 			</ul>
 			<p>Your browser also keeps some things for the website until you clear the site's data, even after you sign out:</p>
@@ -118,8 +127,8 @@
 					your sign-in details, such as your name and email address.
 				</li>
 				<li>
-					<strong>Where to return after signing in:</strong> when the browser extension sends you to sign in, the
-					address of the page that connects it, for up to 15 minutes.
+					<strong>Where to return after signing in:</strong> when the browser extension or an app you are connecting
+					sends you to sign in, the address of the page that connects it, for up to 15 minutes.
 				</li>
 			</ul>
 			<p>
@@ -134,14 +143,18 @@
 				for advertising or tracking.
 			</p>
 			<p>
-				The iOS app keeps its sign-in key in the device keychain, and a small copy of your running timer and buckets
-				on the device so its widgets and Live Activities can show them.
+				The iOS and Android apps keep their sign-in key on the device — in the device keychain on iOS, and encrypted
+				with a key held in the Android Keystore on Android. Both also keep on the device a copy of your running
+				timer (with its description), today's goals and score, and your quick-start buckets (for widgets, Live
+				Activities, the Android notification and launcher shortcuts), your recently used buckets, your account's
+				time zone (and any time zone prompt you declined), clock and day ownership settings, and the address of a
+				self-hosted server if you chose one.
 			</p>
 			<p>
 				The browser extension keeps, in your browser's extension storage, the address of your TimeHex server, its
 				sign-in key, its settings, the triggers you keep in that browser only, a copy of your synced triggers, and a
-				short-lived copy of your running timer, buckets, tags and today's goals so triggers can decide quickly. It
-				also keeps when each trigger last ran, the sites you chose to continue to from its pause page (for the minutes
+				short-lived copy of your running timer, buckets, tags, clock setting and today's goals so triggers can decide
+				quickly. It also keeps when each trigger last ran, the sites you chose to continue to from its pause page (for the minutes
 				you chose), a list of the last 30 things your triggers did with the site each happened on, and, while you
 				sign in, the one-time values that tie the sign-in to it. Until you close the browser, it keeps the address
 				of each open tab, so it can tell when you open, leave or close a page a trigger watches. None of this is sent
@@ -178,6 +191,12 @@
 				If you choose to sign in with <strong>Google</strong> or <strong>Apple</strong>, that provider confirms who
 				you are to us under its own privacy policy. Some of these companies process data outside your country; where
 				that happens, they do so under the safeguards the law requires, such as standard contractual clauses.
+			</p>
+			<p>
+				If you connect an <strong>AI assistant or another app</strong> to your account, we give it the data it asks
+				for within what you allowed: your timer, entries, buckets, tags and goals, never your account settings. The
+				company that runs the app handles that data under its own privacy policy. We send nothing to any assistant
+				you have not connected.
 			</p>
 			<p>
 				We do not sell your data or share it with anyone else, unless the law requires us to.
@@ -220,14 +239,15 @@
 		<section aria-labelledby="privacy-delete" class="space-y-4">
 			<h2 id="privacy-delete">Deleting your account and data</h2>
 			<p>
-				You can delete your account yourself at any time: sign in, open <strong>Settings</strong>, and use
-				<strong>Delete Account</strong>, confirming with your password or, for an account without one, a code we
-				email you. Deleting your account permanently removes your account and every item of
-				data stored with it, at once and in one step. If you have a subscription that will renew, cancel it first,
+				You can delete your account yourself at any time on the website or in the iOS or Android app: sign in, open
+				<strong>Settings</strong>, and use <strong>Delete Account</strong>, confirming with your password or, for an
+				account without one, a code we email you. Deleting your account permanently removes your account and every item of
+				data stored with it, at once and in one step. If Sign in with Apple is linked, we also ask Apple to end
+				TimeHex's access to it, and tell you how to do that yourself if it could not be done. If you have a subscription that will renew, cancel it first,
 				because deleting the account does not stop Paddle from charging you. We check with Paddle first, and if
 				it can't be reached the deletion has to wait until it can. If you cannot sign in, email
-				<a :href="`mailto:${legalDetails.supportEmail}`">{{ legalDetails.supportEmail }}</a> from the address on the
-				account and we will delete it for you.
+				<a :href="`mailto:${legalDetails.supportEmail}`">{{ legalDetails.supportEmail }}</a> and we will confirm the
+				request through the email address on the account before deleting anything.
 			</p>
 		</section>
 

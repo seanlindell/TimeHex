@@ -47,7 +47,6 @@ import type { IDashboardWidgetService } from "../app/utils/server/services/inter
 import type { IPaddleApiService } from "../app/utils/server/services/interfaces/IPaddleApiService";
 import type { IBillingService } from "../app/utils/server/services/interfaces/IBillingService";
 import type { IDataExportService } from "../app/utils/server/services/interfaces/IDataExportService";
-import type { ISuggestionService } from "../app/utils/server/services/interfaces/ISuggestionService";
 import type { ITransactionManager } from "../app/utils/server/interfaces/ITransactionManager";
 import { ApiKeyRepository } from "../app/utils/server/repositories/ApiKeyRepository";
 import { BucketRepository } from "../app/utils/server/repositories/BucketRepository";
@@ -89,8 +88,11 @@ import { DashboardWidgetService } from "../app/utils/server/services/DashboardWi
 import { PaddleApiService } from "../app/utils/server/services/PaddleApiService";
 import { PaddleBillingService } from "../app/utils/server/services/PaddleBillingService";
 import { DataExportService } from "../app/utils/server/services/DataExportService";
-import { SuggestionService } from "../app/utils/server/services/SuggestionService";
 import { TransactionManager } from "../app/utils/server/TransactionManager";
+import type { IAppleRefreshTokenRepository } from "../app/utils/server/repositories/interfaces/IAppleRefreshTokenRepository";
+import type { IAppleTokenService } from "../app/utils/server/services/interfaces/IAppleTokenService";
+import { AppleRefreshTokenRepository } from "../app/utils/server/repositories/AppleRefreshTokenRepository";
+import { AppleTokenService } from "../app/utils/server/services/AppleTokenService";
 import type { IBrowserTriggerRepository } from "../app/utils/server/repositories/interfaces/IBrowserTriggerRepository";
 import type { IClientAuthorizationCodeRepository } from "../app/utils/server/repositories/interfaces/IClientAuthorizationCodeRepository";
 import type { IBrowserTriggerService } from "../app/utils/server/services/interfaces/IBrowserTriggerService";
@@ -99,6 +101,12 @@ import { BrowserTriggerRepository } from "../app/utils/server/repositories/Brows
 import { ClientAuthorizationCodeRepository } from "../app/utils/server/repositories/ClientAuthorizationCodeRepository";
 import { BrowserTriggerService } from "../app/utils/server/services/BrowserTriggerService";
 import { ClientAuthorizationService } from "../app/utils/server/services/ClientAuthorizationService";
+import type { IOAuthRepository } from "../app/utils/server/repositories/interfaces/IOAuthRepository";
+import { OAuthRepository } from "../app/utils/server/repositories/OAuthRepository";
+import type { IOAuthService } from "../app/utils/server/services/interfaces/IOAuthService";
+import { OAuthService } from "../app/utils/server/services/OAuthService";
+import type { IMcpService } from "../app/utils/server/services/interfaces/IMcpService";
+import { McpService } from "../app/utils/server/services/McpService";
 
 /**
  * Every registration the app resolves, by name. `resolve(event, name)`
@@ -129,6 +137,8 @@ export interface AppContainer {
   exportRepository: IExportRepository;
   browserTriggerRepository: IBrowserTriggerRepository;
   clientAuthorizationCodeRepository: IClientAuthorizationCodeRepository;
+  oauthRepository: IOAuthRepository;
+  appleRefreshTokenRepository: IAppleRefreshTokenRepository;
   apiKeyService: IApiKeyService;
   bucketService: IBucketService;
   flowService: IFlowService;
@@ -137,6 +147,7 @@ export interface AppContainer {
   settingsService: ISettingsService;
   userService: IUserService;
   appleAuthService: IAppleAuthService;
+  appleTokenService: IAppleTokenService;
   emailService: IEmailService;
   passwordResetService: IPasswordResetService;
   timezoneService: ITimezoneService;
@@ -149,9 +160,10 @@ export interface AppContainer {
   rateLimitService: IRateLimitService;
   dashboardWidgetService: IDashboardWidgetService;
   dataExportService: IDataExportService;
-  suggestionService: ISuggestionService;
   browserTriggerService: IBrowserTriggerService;
   clientAuthorizationService: IClientAuthorizationService;
+  oauthService: IOAuthService;
+  mcpService: IMcpService;
   // Bound to one provider here; the rest of the app only sees IBillingService.
   billingService: IBillingService;
   paddleApiService: IPaddleApiService;
@@ -191,6 +203,8 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     exportRepository: service(ExportRepository),
     browserTriggerRepository: service(BrowserTriggerRepository),
     clientAuthorizationCodeRepository: service(ClientAuthorizationCodeRepository),
+    oauthRepository: service(OAuthRepository),
+    appleRefreshTokenRepository: service(AppleRefreshTokenRepository),
     apiKeyService: service(ApiKeyService),
     bucketService: service(BucketService),
     flowService: service(FlowService),
@@ -199,6 +213,7 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     settingsService: service(SettingsService),
     userService: service(UserService),
     appleAuthService: service(AppleAuthService),
+    appleTokenService: service(AppleTokenService),
     emailService: service(EmailService),
     passwordResetService: service(PasswordResetService),
     timezoneService: service(TimezoneService),
@@ -211,9 +226,10 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     rateLimitService: service(RateLimitService),
     dashboardWidgetService: service(DashboardWidgetService),
     dataExportService: service(DataExportService),
-    suggestionService: service(SuggestionService),
     browserTriggerService: service(BrowserTriggerService),
     clientAuthorizationService: service(ClientAuthorizationService),
+    oauthService: service(OAuthService),
+    mcpService: service(McpService),
     billingService: service(PaddleBillingService),
     paddleApiService: service(PaddleApiService),
     transactionManager: service(TransactionManager),

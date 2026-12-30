@@ -26,49 +26,51 @@
 			</section>
 
 			<template v-else>
-				<div v-if="message" role="alert" class="alert-error">{{ message }}</div>
+				<div v-if="message ?? cache?.mismatch" role="alert" class="alert-error">{{ message ?? cache?.mismatch }}</div>
 
-				<section class="card flex flex-col gap-3" aria-labelledby="timer-heading">
-					<h2 id="timer-heading" class="sr-only">Timer</h2>
-					<div v-if="flow?.IsRunning" class="flex items-start gap-3">
-						<span class="mt-1 h-10 w-1.5 shrink-0 rounded-full" :style="{ backgroundColor: bucketColor }" aria-hidden="true" />
-						<div class="min-w-0 flex-1">
-							<p class="truncate font-semibold">{{ flow.TimeBucketName }}</p>
-							<p class="muted font-mono text-xs">{{ flow.TimeBucketCode }}</p>
-							<p v-if="flow.Description" class="muted truncate text-xs">{{ flow.Description }}</p>
+				<template v-if="cache?.mismatch == null">
+					<section class="card flex flex-col gap-3" aria-labelledby="timer-heading">
+						<h2 id="timer-heading" class="sr-only">Timer</h2>
+						<div v-if="flow?.IsRunning" class="flex items-start gap-3">
+							<span class="mt-1 h-10 w-1.5 shrink-0 rounded-full" :style="{ backgroundColor: bucketColor }" aria-hidden="true" />
+							<div class="min-w-0 flex-1">
+								<p class="truncate font-semibold">{{ flow.TimeBucketName }}</p>
+								<p class="muted font-mono text-xs">{{ flow.TimeBucketCode }}</p>
+								<p v-if="flow.Description" class="muted truncate text-xs">{{ flow.Description }}</p>
+							</div>
+							<p class="text-2xl font-semibold tabular-nums" aria-label="Running for">{{ formatClock(elapsed) }}</p>
 						</div>
-						<p class="text-2xl font-semibold tabular-nums" aria-label="Running for">{{ formatClock(elapsed) }}</p>
-					</div>
-					<p v-else class="muted text-sm">No timer is running.</p>
+						<p v-else class="muted text-sm">No timer is running.</p>
 
-					<ul v-if="flow?.IsRunning && flowTags.length > 0" class="flex flex-wrap gap-1" aria-label="Tags">
-						<li v-for="tag in flowTags" :key="tag.Id" class="inline-flex items-center gap-1 rounded-full border border-neutral-300 px-2 py-0.5 text-xs dark:border-neutral-600">
-							<ColorDot :color="tag.Color" />{{ tag.Name }}
-						</li>
-					</ul>
+						<ul v-if="flow?.IsRunning && flowTags.length > 0" class="flex flex-wrap gap-1" aria-label="Tags">
+							<li v-for="tag in flowTags" :key="tag.Id" class="inline-flex items-center gap-1 rounded-full border border-neutral-300 px-2 py-0.5 text-xs dark:border-neutral-600">
+								<ColorDot :color="tag.Color" />{{ tag.Name }}
+							</li>
+						</ul>
 
-					<div class="flex flex-wrap gap-2">
-						<button v-if="flow?.IsRunning" type="button" class="btn-outline" :disabled="busy" @click="stop">
-							<Square class="size-4" aria-hidden="true" />Stop
-						</button>
-						<button type="button" class="btn-primary" :disabled="busy" :aria-expanded="panel === 'buckets'" @click="toggle('buckets')">
-							<component :is="flow?.IsRunning ? ArrowLeftRight : Play" class="size-4" aria-hidden="true" />{{ flow?.IsRunning ? "Switch" : "Start" }}
-						</button>
-						<button v-if="flow?.IsRunning" type="button" class="btn-outline" :disabled="busy" :aria-expanded="panel === 'tags'" @click="toggle('tags')">
-							<TagIcon class="size-4" aria-hidden="true" />Tag
-						</button>
-					</div>
+						<div class="flex flex-wrap gap-2">
+							<button v-if="flow?.IsRunning" type="button" class="btn-outline" :disabled="busy" @click="stop">
+								<Square class="size-4" aria-hidden="true" />Stop
+							</button>
+							<button type="button" class="btn-primary" :disabled="busy" :aria-expanded="panel === 'buckets'" @click="toggle('buckets')">
+								<component :is="flow?.IsRunning ? ArrowLeftRight : Play" class="size-4" aria-hidden="true" />{{ flow?.IsRunning ? "Switch" : "Start" }}
+							</button>
+							<button v-if="flow?.IsRunning" type="button" class="btn-outline" :disabled="busy" :aria-expanded="panel === 'tags'" @click="toggle('tags')">
+								<TagIcon class="size-4" aria-hidden="true" />Tag
+							</button>
+						</div>
 
-					<ItemPicker v-if="panel === 'buckets'" :items="bucketItems" label="Find a bucket" :action-label="flow?.IsRunning ? 'Switch to' : 'Start'" @pick="start" />
-					<div v-if="panel === 'tags'" class="flex flex-col gap-2">
-						<ItemPicker :items="tagItems" label="Find a tag" action-label="Add tag" @pick="addTag" />
-						<button v-if="flowTags.length > 0" type="button" class="btn-outline self-start" :disabled="busy" @click="clearTags">Remove all tags</button>
-					</div>
-				</section>
+						<ItemPicker v-if="panel === 'buckets'" :items="bucketItems" label="Find a bucket" :action-label="flow?.IsRunning ? 'Switch to' : 'Start'" @pick="start" />
+						<div v-if="panel === 'tags'" class="flex flex-col gap-2">
+							<ItemPicker :items="tagItems" label="Find a tag" action-label="Add tag" @pick="addTag" />
+							<button v-if="flowTags.length > 0" type="button" class="btn-outline self-start" :disabled="busy" @click="clearTags">Remove all tags</button>
+						</div>
+					</section>
 
-				<section class="card">
-					<GoalList :what-next="whatNext" />
-				</section>
+					<section class="card">
+						<GoalList :today="today" />
+					</section>
+				</template>
 			</template>
 		</main>
 
@@ -103,7 +105,7 @@ const now = ref(Date.now());
 const triggerCount = ref(0);
 
 const flow = computed(() => cache.value?.flow ?? null);
-const whatNext = computed(() => cache.value?.whatNext ?? null);
+const today = computed(() => cache.value?.today ?? null);
 const bucketColor = computed(() => {
 	const color = flow.value?.TimeBucketColor;
 	return color != null && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color) ? color : "#a3a3a3";
@@ -117,14 +119,7 @@ const flowTags = computed(() => {
 	return (cache.value?.tags ?? []).filter((tag) => ids.has(tag.Id));
 });
 
-/** Buckets for the picker, the "what next" suggestions first. */
-const bucketItems = computed<PickerItem[]>(() => {
-	const buckets = (cache.value?.buckets ?? []).filter((bucket) => bucket.Id !== flow.value?.TimeBucketId);
-	const rank = new Map((whatNext.value?.Suggestions ?? []).slice(0, 3).map((suggestion, index) => [suggestion.BucketId, index]));
-	return buckets
-		.map((bucket) => ({ ...bucket, Note: rank.has(bucket.Id) ? "Suggested" : undefined }))
-		.sort((a, b) => (rank.get(a.Id) ?? 99) - (rank.get(b.Id) ?? 99));
-});
+const bucketItems = computed<PickerItem[]>(() => (cache.value?.buckets ?? []).filter((bucket) => bucket.Id !== flow.value?.TimeBucketId));
 const tagItems = computed<PickerItem[]>(() => {
 	const ids = new Set(flow.value?.Tags ?? []);
 	return (cache.value?.tags ?? []).filter((tag) => !ids.has(tag.Id));
@@ -148,7 +143,7 @@ async function refresh(force = false): Promise<void> {
 	busy.value = true;
 	try {
 		const [fresh] = await Promise.all([
-			refreshCache({ flow: true, whatNext: true, catalog: true, force }),
+			refreshCache({ flow: true, today: true, catalog: true, version: true, force }),
 			force ? syncTriggers() : Promise.resolve(false),
 		]);
 		account.value = await currentAccount();

@@ -7,6 +7,7 @@ import {
 	forgetAccount,
 	readCache,
 	refreshCache,
+	requireFittingServer,
 	serverNowSeconds,
 	storeFlow,
 	todayIn,
@@ -34,11 +35,11 @@ async function conditionContext(triggers: readonly RunnableTrigger[], forTimer: 
 	const needs = mergeNeeds(triggers.map((trigger) => conditionNeeds(trigger.definition.conditions)));
 	const account = await currentAccount();
 	const now = new Date();
-	const unknown: ConditionContext = { now, serverNowSeconds: Math.floor(now.getTime() / 1000), flow: undefined, whatNext: undefined, bucketSeconds: () => undefined };
-	if (!needs.flow && !needs.whatNext && !needs.bucketTotals && !forTimer) return { context: unknown, problem: null };
+	const unknown: ConditionContext = { now, serverNowSeconds: Math.floor(now.getTime() / 1000), flow: undefined, today: undefined, bucketSeconds: () => undefined };
+	if (!needs.flow && !needs.today && !needs.bucketTotals && !forTimer) return { context: unknown, problem: null };
 	if (account == null) return { context: unknown, problem: "Not signed in to TimeHex." };
 
-	const cache = await refreshCache({ flow: needs.flow || forTimer, whatNext: needs.whatNext, catalog: needs.bucketTotals });
+	const cache = await refreshCache({ flow: needs.flow || forTimer, today: needs.today, catalog: needs.bucketTotals });
 	// A refresh that failed leaves the old values in place; trust them only when it worked.
 	if (cache == null) return { context: unknown, problem: "Not signed in to TimeHex." };
 	if (cache.error != null) return { context: unknown, problem: cache.error };
@@ -62,7 +63,7 @@ async function conditionContext(triggers: readonly RunnableTrigger[], forTimer: 
 			now,
 			serverNowSeconds: serverNow,
 			flow: cache.flow ?? undefined,
-			whatNext: cache.whatNext ?? undefined,
+			today: cache.today ?? undefined,
 			bucketSeconds,
 		},
 		problem: null,
@@ -200,6 +201,7 @@ async function perform({ trigger, action, tabId, url, from }: PlannedAction, acc
 	}
 
 	if (account == null) return false;
+	await requireFittingServer(account);
 	const api = apiFor(account);
 
 	switch (action.type) {

@@ -53,6 +53,11 @@ export class TimezoneTimeline {
         return this.changes[this.firstChangeAfter(timestamp) - 1]?.Zone ?? this.initialZone;
     }
 
+    /** Every zone with the moment it began, oldest first. The first also covers all time before it. */
+    zones(): readonly TimezoneChange[] {
+        return this.changes.length > 0 ? this.changes : [{ ChangedAt: 0, Zone: this.initialZone }];
+    }
+
     private firstChangeAfter(timestamp: number): number {
         let lo = 0;
         let hi = this.changes.length;

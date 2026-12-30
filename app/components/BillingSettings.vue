@@ -1,52 +1,57 @@
 <template>
-	<section v-if="billing.Enabled" id="subscription" ref="section" aria-labelledby="subscription-title" class="scroll-mt-20 space-y-4">
-		<h2 id="subscription-title" class="text-3xl">Subscription</h2>
-
-		<div v-if="confirming" role="status" class="text-sm text-primary">
-			{{ confirmationText }}
-		</div>
-
-		<div v-if="loadFailed" role="alert" class="flex flex-wrap items-center gap-3 text-sm text-error">
-			Couldn't load your subscription.
-			<UButton size="sm" color="neutral" variant="outline" class="cursor-pointer" @click="load">Try again</UButton>
-		</div>
-
-		<template v-else-if="subscription">
-			<div v-if="subscription.Complimentary" class="max-w-lg">
-				<p class="text-xl font-semibold">Complimentary plan</p>
-				<p class="text-sm">
-					{{ subscription.ComplimentaryUntil === null
-						? "Your account has the full plan for free."
-						: `Your account has the full plan for free until ${formatDate(subscription.ComplimentaryUntil)}.` }}
-				</p>
-			</div>
-			<div v-if="!subscription.Complimentary || subscription.Status !== null" class="max-w-lg">
-				<p class="text-xl font-semibold" :class="{ 'text-warning': summary.Warning }">{{ summary.Label }}</p>
-				<p class="text-sm">{{ summary.Detail }}</p>
+	<!-- The wrapper is what the page scrolls to; SettingsSection carries the id the nav links to. -->
+	<div v-if="billing.Enabled" ref="section" class="panel scroll-mt-24 short:scroll-mt-2">
+		<SettingsSection id="subscription" title="Subscription">
+			<div v-if="confirming" role="status" class="text-sm text-primary">
+				{{ confirmationText }}
 			</div>
 
-			<div v-if="actionError !== null" role="alert">
-				<UAlert title="Subscription Error" icon="i-lucide-triangle-alert" :description="actionError" color="error" variant="subtle" />
+			<div v-if="loadFailed" role="alert" class="flex flex-wrap items-center gap-3 text-sm text-error">
+				Couldn't load your subscription.
+				<UButton size="sm" color="neutral" variant="outline" class="cursor-pointer" @click="load">Try again</UButton>
 			</div>
 
-			<div v-if="canSubscribe" class="space-y-2">
-				<p class="text-sm max-w-lg">
-					{{ hostedPlan.price }} per {{ hostedPlan.period }}, with every feature and a 30-day money-back guarantee.
-					Any taxes are shown at checkout before you pay.
-				</p>
-				<UButton size="xl" class="cursor-pointer" :loading="opening" @click="subscribe">Subscribe</UButton>
-			</div>
+			<template v-else-if="subscription">
+				<div v-if="subscription.Complimentary" class="max-w-lg">
+					<p class="text-xl font-semibold">Complimentary plan</p>
+					<p class="text-sm">
+						{{ subscription.ComplimentaryUntil === null
+							? "Your account has the full plan for free."
+							: `Your account has the full plan for free until ${formatDate(subscription.ComplimentaryUntil)}.` }}
+					</p>
+				</div>
+				<div v-if="!subscription.Complimentary || subscription.Status !== null" class="max-w-lg">
+					<p class="text-xl font-semibold" :class="{ 'text-warning': summary.Warning }">{{ summary.Label }}</p>
+					<p class="text-sm">{{ summary.Detail }}</p>
+				</div>
 
-			<div v-if="billing.PortalOpen && (subscription.Status !== null || subscribedElsewhere)" class="space-y-2">
-				<p class="text-sm max-w-lg">
-					Payment methods, invoices and cancellation are in Paddle's customer portal.
-				</p>
-				<UButton size="xl" color="neutral" variant="outline" class="cursor-pointer" :loading="opening" @click="openPortal">
-					Manage Subscription
-				</UButton>
-			</div>
-		</template>
-	</section>
+				<div v-if="actionError !== null" role="alert">
+					<UAlert title="Subscription Error" icon="i-lucide-triangle-alert" :description="actionError" color="error" variant="subtle" />
+				</div>
+
+				<div v-if="canSubscribe" class="space-y-2">
+					<!-- The price stays behind the marketing-pages switch, like /pricing (#354). -->
+					<p v-if="marketingPages" class="text-sm max-w-lg">
+						{{ hostedPlan.price }} per {{ hostedPlan.period }}, with every feature and a 30-day money-back guarantee.
+						Any taxes are shown at checkout before you pay.
+					</p>
+					<p v-else class="text-sm max-w-lg">
+						Every feature, with a 30-day money-back guarantee. The price and any taxes are shown at checkout before you pay.
+					</p>
+					<UButton size="lg" class="cursor-pointer" :loading="opening" @click="subscribe">Subscribe</UButton>
+				</div>
+
+				<div v-if="billing.PortalOpen && (subscription.Status !== null || subscribedElsewhere)" class="space-y-2">
+					<p class="text-sm max-w-lg">
+						Payment methods, invoices and cancellation are in Paddle's customer portal.
+					</p>
+					<UButton size="lg" color="neutral" variant="outline" class="cursor-pointer" :loading="opening" @click="openPortal">
+						Manage Subscription
+					</UButton>
+				</div>
+			</template>
+		</SettingsSection>
+	</div>
 </template>
 
 <script lang="ts" setup>
@@ -58,6 +63,7 @@ import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResul
 // off. Paying happens on /checkout and everything after that in Paddle's portal.
 
 const { billing } = useBillingConfig();
+const marketingPages = useMarketingPages();
 const { run } = useApi();
 const route = useRoute();
 

@@ -48,7 +48,7 @@ const props = defineProps<{
 
 const heightStyle = computed(() => (props.height == null ? "100%" : `${props.height}px`));
 
-const { textColor, borderColor, bgColor } = useChartTheme();
+const { textColor, borderColor, bgColor, fontFamily } = useChartTheme();
 
 // echarts paints to a canvas, so it can't consume our CSS custom properties: the
 // theme tokens are resolved to concrete values and merged into the caller's option.
@@ -61,7 +61,7 @@ const themedOption = computed<EChartsOption>(() => {
 
 	return {
 		...base,
-		textStyle: { color: textColor.value, ...(base.textStyle ?? {}) },
+		textStyle: { color: textColor.value, fontFamily: fontFamily.value, ...(base.textStyle ?? {}) },
 		tooltip: base.tooltip
 			? {
 					// `confine` is the whole reason for this migration: echarts keeps the

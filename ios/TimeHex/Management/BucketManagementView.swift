@@ -168,10 +168,19 @@ struct BucketManagementView: View {
     }
 
     private func eraseWarning(for bucket: Bucket) -> String {
-        let count = store.deleteImpacts[bucket.id] ?? 0
+        let impact = store.deleteImpacts[bucket.id] ?? BucketDeleteImpact(entryCount: 0)
+        return Self.eraseWarning(for: bucket, impact: impact)
+    }
+
+    static func eraseWarning(for bucket: Bucket, impact: BucketDeleteImpact) -> String {
+        let count = impact.entryCount
         let entries = count == 1 ? "1 entry" : "\(count) entries"
+        // As the web says it: the running timer's time is lost, not saved as an entry.
+        let timer = impact.hasRunningTimer
+            ? "A timer is running on \(bucket.name). It will be deleted without saving an entry. "
+            : ""
         return """
-        This cannot be undone. \(entries) logged against \(bucket.name) will be deleted too, \
+        This cannot be undone. \(timer)\(entries) logged against \(bucket.name) will be deleted too, \
         along with the goals' links to it, and your day totals will be recalculated.
         """
     }

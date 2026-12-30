@@ -6,6 +6,7 @@ import type {
 	OpenApiParameter,
 	OpenApiTag,
 } from "~~/shared/types/openApi";
+import { API_VERSION } from "~~/shared/api/changelog";
 import { openApiServerUrl } from "~~/shared/utils/appUrl";
 
 /**
@@ -44,6 +45,38 @@ export const INTERNAL_ROUTE_PREFIXES = [
 	"/api/billing/webhook",
 	"/api/health",
 ] as const;
+
+/**
+ * The internal routes TimeHex's own clients call (the mobile apps and the
+ * browser extension). They stay out of the public documentation, but an
+ * installed app breaks when one changes, so they are held to the same API
+ * version as the public routes: each declares `defineRouteMeta({ openAPI })`,
+ * and its shape is part of the recorded contract
+ * (`test/openapi/apiContract.json`). `test/openapi/apiContract.test.ts` fails
+ * when a client's source names an internal route that is missing here.
+ */
+export const CLIENT_ROUTES: ReadonlySet<string> = new Set([
+	"POST /api/auth/apple",
+	"POST /api/auth/clienttoken",
+	"GET /api/auth/methods",
+	"GET /api/auth/providers",
+	"GET /api/auth/signup",
+	"POST /api/auth/signup",
+	"POST /api/auth/token",
+	"GET /api/email/completeVerification",
+	"POST /api/email/startAccountDeletion",
+	"POST /api/email/startVerification",
+	"GET /api/health",
+	"GET /api/user/apikeys",
+	"GET /api/user/day-bounds",
+	"POST /api/user/deleteAccount",
+	"POST /api/user/deleteApiKey",
+	"GET /api/user/settings",
+	"POST /api/user/settings",
+	"GET /api/user/timezone",
+	"POST /api/user/timezone",
+	"GET /api/utilities/timezones",
+]);
 
 /**
  * The sections of the documentation, in page order, with the paragraph shown
@@ -119,6 +152,11 @@ export const PUBLIC_API_TAGS: OpenApiTag[] = [
 		description:
 			"The hosted plan's subscription state. On an instance without billing configured, every account reads as never subscribed.",
 	},
+	{
+		name: "Server",
+		description:
+			"What the server itself supports, for a client to check before it signs in.",
+	},
 ];
 
 /** Shapes and responses every domain uses, so no single route has to own them. */
@@ -189,6 +227,11 @@ export function isPublicApiRoute(route: string): boolean {
 	);
 }
 
+/** Whether one of TimeHex's own clients calls this internal route (`CLIENT_ROUTES`). */
+export function isClientRoute(route: string, method: string | undefined): boolean {
+	return CLIENT_ROUTES.has(`${(method ?? "get").toUpperCase()} ${route}`);
+}
+
 /** Nitro's `/api/bucket/:id` → OpenAPI's `/api/bucket/{id}`, plus the path parameters it implies. */
 function normalizeRoute(route: string): {
 	path: string;
@@ -239,7 +282,11 @@ function compareOperations(
 
 export function buildPublicApiSpec(
 	handlers: readonly HandlerMetaEntry[],
-	options?: { baseURL?: string },
+	options?: {
+		baseURL?: string;
+		/** Adds `CLIENT_ROUTES`, for the recorded contract. Never for a document the server hands out. */
+		includeClientRoutes?: boolean;
+	},
 ): OpenApiDocument {
 	const components: OpenApiComponents = structuredClone(COMMON_COMPONENTS);
 	const operations: {
@@ -253,7 +300,11 @@ export function buildPublicApiSpec(
 		if (
 			meta == null ||
 			handler.route == null ||
-			!isPublicApiRoute(handler.route)
+			!(
+				isPublicApiRoute(handler.route) ||
+				(options?.includeClientRoutes === true &&
+					isClientRoute(handler.route, handler.method))
+			)
 		)
 			continue;
 
@@ -283,8 +334,13 @@ export function buildPublicApiSpec(
 				responses: {
 					200: { description: "OK" },
 					...declared.responses,
-					401: { $ref: "#/components/responses/Unauthorized" },
-					403: { $ref: "#/components/responses/Forbidden" },
+					// `security: []` is OpenAPI for "needs no authentication".
+					...(declared.security?.length === 0
+						? {}
+						: {
+								401: { $ref: "#/components/responses/Unauthorized" },
+								403: { $ref: "#/components/responses/Forbidden" },
+							}),
 					// The body cap (`server/middleware/00.bodyLimit.ts`) answers
 					// before any route that takes a body.
 					...(PAYLOAD_METHODS.has((handler.method ?? "get").toLowerCase())
@@ -316,7 +372,7 @@ export function buildPublicApiSpec(
 		openapi: "3.1.0",
 		info: {
 			title: "TimeHex API",
-			version: "1",
+			version: String(API_VERSION),
 			description:
 				"The TimeHex public API. Authenticate with an API key in the Authorization header. Response objects use PascalCase field names, except the reporting endpoints that say otherwise; POST request bodies use camelCase.",
 		},

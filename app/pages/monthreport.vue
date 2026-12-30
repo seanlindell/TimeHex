@@ -1,59 +1,52 @@
 <template>
-  <div>
-    <h1 class="text-4xl text-center font-bold py-2">
-      Month Report
-    </h1>
+	<div>
+		<!-- The month waits for the account's time zone, so only the page's name is in the server's HTML. -->
+		<div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 sm:gap-x-4 min-h-14 sm:min-h-16 mb-5">
+			<h1 class="col-start-2 text-sm sm:text-base font-bold text-muted leading-tight">Month Report</h1>
+			<ClientOnly>
+				<UFieldGroup v-if="reportReady" class="col-start-1 row-start-1 row-span-2 self-center">
+					<UButton color="neutral" variant="outline" size="xl" icon="i-lucide-chevron-left" class="cursor-pointer" aria-label="Previous month" @click="previousMonth" />
+					<UButton color="neutral" variant="outline" size="xl" icon="i-lucide-chevron-right" class="cursor-pointer" aria-label="Next month" @click="nextMonth" />
+				</UFieldGroup>
+				<h2 v-if="reportReady" class="col-start-2 display text-2xl sm:text-3xl xl:text-4xl text-highlighted">{{ monthNames[currentMonth - 1] }} {{ currentYear }}</h2>
+			</ClientOnly>
+		</div>
 
-    <ClientOnly>
-      <template v-if="reportReady">
-      <div class="flex items-center justify-around">
-        <button 
-          class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-          aria-label="Previous month"
-          @click="previousMonth"
-        >
-          <Icon name="i-lucide-chevron-left" size="48" class="block" aria-hidden="true" />
-        </button>
-        
-        <!-- Smaller below md: at 48px "September" plus the two arrows is wider than a phone, and the row cannot wrap a word. -->
-        <h2 class="text-3xl md:text-5xl font-semibold flex items-center flex-col text-center">
-          {{ monthNames[(currentMonth - 1)] }} {{ currentYear }}
-        </h2>
-        
-        <button 
-          class="p-2 hover:bg-elevated rounded-full transition-colors cursor-pointer"
-          aria-label="Next month"
-          @click="nextMonth"
-        >
-          <Icon name="i-lucide-chevron-right" size="48" class="block" aria-hidden="true" />
-        </button>
-      </div>
+		<ClientOnly>
+			<div v-if="reportReady">
+				<div class="grid gap-6">
+					<section class="panel p-3 sm:p-5 min-w-0">
+						<CollapsibleTitle v-model:open="calendarOpen" class="px-1 sm:px-0">Goal Completion Calendar</CollapsibleTitle>
+						<UCollapsible :open="calendarOpen" :unmount-on-hide="false">
+							<template #content>
+								<CalendarGrid :month="currentMonth" :year="currentYear" class="pt-4" />
+							</template>
+						</UCollapsible>
+					</section>
 
-      <CollapsibleTitle v-model:open="summariesOpen" class="mt-4">Bucket Summaries</CollapsibleTitle>
-      <UCollapsible :open="summariesOpen" :unmount-on-hide="false">
-        <template #content>
-          <div class="text-center md:text-lg md:font-medium py-2">
-            <BucketTotalsList :year="currentYear" :month="currentMonth" />
-          </div>
-        </template>
-      </UCollapsible>
+					<div class="grid gap-6 min-w-0">
+						<section class="panel p-4 sm:p-5 min-w-0">
+							<CollapsibleTitle v-model:open="summariesOpen">Bucket Summaries</CollapsibleTitle>
+							<UCollapsible :open="summariesOpen" :unmount-on-hide="false">
+								<template #content>
+									<BucketTotalsList :year="currentYear" :month="currentMonth" class="pt-3" />
+								</template>
+							</UCollapsible>
+						</section>
 
-      <CollapsibleTitle v-model:open="calendarOpen" class="mt-4">Goal Completion Calendar</CollapsibleTitle>
-      <UCollapsible :open="calendarOpen" :unmount-on-hide="false">
-        <template #content>
-          <CalendarGrid :month="currentMonth" :year="currentYear" />
-        </template>
-      </UCollapsible>
-
-      <CollapsibleTitle v-model:open="heatmapOpen" class="mt-4">Hourly Activity Heatmap</CollapsibleTitle>
-      <UCollapsible :open="heatmapOpen" :unmount-on-hide="false">
-        <template #content>
-          <HourlyHeatmap :start-date="heatmapStart" :end-date="heatmapEnd" :open="heatmapOpen" />
-        </template>
-      </UCollapsible>
-      </template>
-    </ClientOnly>
-  </div>
+						<section class="panel p-4 sm:p-5 min-w-0">
+							<CollapsibleTitle v-model:open="heatmapOpen">Hourly Activity Heatmap</CollapsibleTitle>
+							<UCollapsible :open="heatmapOpen" :unmount-on-hide="false">
+								<template #content>
+									<HourlyHeatmap :start-date="heatmapStart" :end-date="heatmapEnd" :open="heatmapOpen" class="pt-3" />
+								</template>
+							</UCollapsible>
+						</section>
+					</div>
+				</div>
+			</div>
+		</ClientOnly>
+	</div>
 </template>
 
 <script lang="ts" setup>
@@ -78,9 +71,7 @@ const heatmapEnd = computed(() => heatmapRange.value.endDate);
 // Open by default, matching the dashboard's collapsible.
 const summariesOpen = ref(true);
 const calendarOpen = ref(true);
-
-// Closed by default — the heatmap only fetches its data once expanded.
-const heatmapOpen = ref(false);
+const heatmapOpen = ref(true);
 
 const monthNames = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -133,6 +124,3 @@ const nextMonth = () => {
 
 </script>
 
-<style>
-
-</style>

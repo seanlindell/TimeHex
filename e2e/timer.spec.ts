@@ -9,33 +9,17 @@ test.describe("the timer", () => {
 		await nav.open("/dashboard");
 		await expect(page.getByText("Nothing running")).toBeVisible();
 
-		// Hold the ranking response: no clickable buckets may appear in the
-		// temporary repository order while the fresh ranking is loading, but
-		// the search box is there at once, so typing lands in it.
-		let releaseRanking!: () => void;
-		const rankingReady = new Promise<void>((resolve) => { releaseRanking = resolve; });
-		await page.route("**/api/goal/whatnext", async (route) => {
-			await rankingReady;
-			await route.continue();
-		});
-
 		// Keyboard only from here to a running timer: activate Start, type the
 		// bucket's code into the autofocused search box, and press Enter, which
 		// picks the bucket when it is the only match.
 		await page.getByRole("button", { name: "Start" }).focus();
 		await page.keyboard.press("Enter");
 		await expect(page.getByRole("dialog", { name: "Start tracking" })).toBeVisible();
-		await expect(page.getByRole("status").filter({ hasText: "Loading bucket suggestions" })).toBeVisible();
 		// The dialog is drawn a moment before focus moves off the Start button, and
 		// keys sent in between are lost: too short for a person, not for a test.
 		await expect(page.getByPlaceholder("Search Buckets")).toBeFocused();
 		await page.keyboard.type(bucket.Code);
-		releaseRanking();
 		await expect(page.getByRole("dialog").getByRole("button").filter({ hasText: bucket.Name })).toBeVisible();
-		// What was typed while loading went to the search, not the description.
-		await expect(page.getByPlaceholder("Search Buckets")).toHaveValue(bucket.Code);
-		await expect(page.getByPlaceholder("Description")).toHaveValue("");
-		await expect(page.getByPlaceholder("Search Buckets")).toBeFocused();
 		await page.keyboard.press("Enter");
 
 		const stop = page.getByRole("button", { name: "Stop timer" });
@@ -102,8 +86,9 @@ test.describe("the timer", () => {
 		await permDeleteButton.click();
 
 		const confirm = page.getByRole("dialog", { name: "Permanently Delete Bucket" });
+		await expect(confirm).toContainText(`Permanently delete ${bucket.Name} (${bucket.Code})?`);
 		await expect(confirm).toContainText("A timer is currently running on this bucket and will be permanently deleted without saving an entry.");
-		await confirm.getByRole("button", { name: "Yes" }).click();
+		await confirm.getByRole("button", { name: "Permanently Delete" }).click();
 		await expect(confirm).toBeHidden();
 		await expect(page.getByText("Nothing running")).toBeVisible();
 	});

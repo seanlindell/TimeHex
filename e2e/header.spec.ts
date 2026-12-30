@@ -71,7 +71,8 @@ async function openWithTimer(page: Page, nav: Nav, path: string): Promise<void> 
 async function expectTimerClearOfButtons(page: Page, where: string): Promise<void> {
 	const { timerRight, buttonsLeft } = await page.locator("header").evaluate((header) => {
 		let right = 0;
-		for (const el of header.firstElementChild!.querySelectorAll("*")) {
+		// The timer is the first of the two groups in the header's row.
+		for (const el of header.firstElementChild!.firstElementChild!.querySelectorAll("*")) {
 			right = Math.max(right, el.getBoundingClientRect().right);
 		}
 		const left = (name: string) => header.querySelector(`[aria-label='${name}']`)!.getBoundingClientRect().left;
@@ -237,4 +238,15 @@ test.describe("the header", () => {
 			await api.discardFlow(bucket.Id);
 		}
 	});
+});
+
+test("a phone switches between light and dark from the account menu", async ({ page, nav }) => {
+	// The header has room for the switch itself only from md up.
+	await page.setViewportSize({ width: 390, height: 844 });
+	await nav.open("/dashboard");
+	await expect(page.getByRole("button", { name: "Switch to dark mode" })).toBeHidden();
+	await page.getByRole("button", { name: "Account menu" }).click();
+	await page.getByRole("button", { name: "Switch to dark mode" }).click();
+	await expect(page.locator("html")).toHaveClass(/dark/);
+	await expect(page.getByRole("button", { name: "Switch to light mode" })).toBeVisible();
 });

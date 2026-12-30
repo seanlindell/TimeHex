@@ -95,15 +95,17 @@ struct SessionStoreTests {
             return (.stub(status: 200), Fixtures.data(Fixtures.deviceTokenSuccess))
         })
 
-        await session.signUpWithApple(
+        await session.signUpWithApple(AppleCredential(
             identityToken: "apple-identity-token",
+            authorizationCode: "apple-code",
             rawNonce: "raw-nonce",
             fullName: "Sean Lindell"
-        )
+        ))
 
-        let request = try #require(recorder.requests.first)
+        let request = try #require(recorder.requests.first { $0.stubPath != "/api/version" })
         #expect(request.url?.path == "/api/auth/apple")
         #expect(request.jsonBody?["identityToken"] as? String == "apple-identity-token")
+        #expect(request.jsonBody?["authorizationCode"] as? String == "apple-code")
         #expect(request.jsonBody?["nonce"] as? String == "raw-nonce")
         #expect(request.jsonBody?["fullName"] as? String == "Sean Lindell")
         #expect(request.jsonBody?["timezone"] as? String == TimeZone.current.identifier)
@@ -123,13 +125,9 @@ struct SessionStoreTests {
             return (.stub(status: 200), Fixtures.data(fixture))
         })
 
-        await session.signUpWithApple(
-            identityToken: "apple-identity-token",
-            rawNonce: "raw-nonce",
-            fullName: nil
-        )
+        await session.signUpWithApple(AppleCredential(identityToken: "apple-identity-token", rawNonce: "raw-nonce"))
 
-        #expect(recorder.requests.map(\.httpMethod) == ["POST", "GET"])
+        #expect(recorder.requests.map(\.stubPath) == ["/api/version", "/api/auth/apple", "/api/auth/signup"])
         #expect(session.signupAvailability == .disabled)
         #expect(session.signInError == "TimeHex isn't accepting new accounts right now.")
     }
@@ -182,17 +180,37 @@ struct SessionStoreTests {
             passwordConfirmation: "hunter22"
         )
 
-        let request = try #require(recorder.requests.first)
+        let request = try #require(recorder.requests.first { $0.stubPath != "/api/version" })
         #expect(request.url?.path == "/api/auth/signup")
         #expect(request.httpMethod == "POST")
         #expect(request.jsonBody?["username"] as? String == "Sean")
-        #expect(request.jsonBody?["email"] as? String == "sean@example.com")
+        #expect(request.jsonBody?["email"] as? String == "SEAN@example.com")
         #expect(request.jsonBody?["password"] as? String == "hunter22")
         #expect(request.jsonBody?["retypePassword"] as? String == "hunter22")
         #expect(request.jsonBody?["deviceName"] is String)
         #expect(request.jsonBody?["timezone"] as? String == TimeZone.current.identifier)
         #expect(store.load() == DeviceToken(key: "signup-device-key", apiKeyId: 8, server: "https://stub.timehex.test"))
-        #expect(session.state == .awaitingEmailVerification(email: "sean@example.com"))
+        #expect(session.state == .awaitingEmailVerification(email: "SEAN@example.com"))
+    }
+
+    @Test("signup sends the address as typed so the server folds A–Z only")
+    func signupPreservesCaseForServerFolding() async throws {
+        let recorder = RequestRecorder()
+        let session = SessionStore(tokenStore: InMemoryDeviceTokenStore(), responder: { request, _ in
+            _ = recorder.record(request)
+            return (.stub(status: 200), Fixtures.data(Fixtures.signupSuccess))
+        })
+
+        await session.signUp(
+            username: "Élodie",
+            email: "  Élodie@Example.com ",
+            password: "hunter22",
+            passwordConfirmation: "hunter22"
+        )
+
+        let request = try #require(recorder.requests.first { $0.stubPath != "/api/version" })
+        #expect(request.jsonBody?["email"] as? String == "Élodie@Example.com")
+        #expect(session.state == .awaitingEmailVerification(email: "Élodie@Example.com"))
     }
 
     @Test("signup ignores a second submission while the first is in flight")
@@ -204,6 +222,9 @@ struct SessionStoreTests {
             // After a signup, the app asks whether the server can send email.
             if request.stubPath == "/api/auth/providers" {
                 return (.stub(status: 200), Fixtures.data(#"{"Email":true}"#))
+            }
+            if request.stubPath == "/api/version" {
+                return (.stub(status: 200), Fixtures.data(#"{"ApiVersion":1,"MinimumClientApiVersion":1}"#))
             }
             _ = recorder.record(request)
             requestStarted.signal()
@@ -268,7 +289,7 @@ struct SessionStoreTests {
 
         #expect(session.signupAvailability == .disabled)
         #expect(session.signupError == "TimeHex isn't accepting new accounts right now.")
-        #expect(recorder.requests.map(\.httpMethod) == ["POST", "GET"])
+        #expect(recorder.requests.map(\.stubPath) == ["/api/version", "/api/auth/signup", "/api/auth/signup"])
         #expect(store.load() == nil)
         #expect(session.state == .signedOut)
     }

@@ -42,6 +42,13 @@
 		<string>$(TIMEHEX_APP_BUNDLE_ID).flow-refresh</string>
 	</array>
 
+	<!-- Export compliance, answered here so App Store Connect doesn't hold every
+	     upload to ask. The app has no encryption of its own: HTTPS, the Keychain
+	     and the SHA-256 of a sign-in nonce all come from iOS, which is exempt.
+	     Revisit this if the app ever ships its own cryptography. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
 	<!-- The App Group and keychain group, so `AppGroup` can read at runtime the
 	     same values the entitlements were signed with. Both come from
 	     Config/TimeHex.xcconfig. -->

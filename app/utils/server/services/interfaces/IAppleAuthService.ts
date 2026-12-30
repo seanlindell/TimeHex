@@ -13,6 +13,18 @@ export type AppleIdentity = {
   IsPrivateEmail: boolean;
 };
 
+/** An identity read from a native client's identity token. */
+export type VerifiedAppleIdentity = AppleIdentity & {
+  /** The Apple client the token was issued to (its `aud`), e.g. the iOS bundle ID. */
+  ClientId: string;
+};
+
+/** A refresh token already encrypted for storage, and the client it belongs to. */
+export type SealedAppleToken = {
+  ClientId: string;
+  SealedToken: string;
+};
+
 /**
  * Signed state carried in the single `apple_oauth_flow` cookie from
  * `/api/auth/applestart` or `/api/auth/applelink` through Apple's cross-site
@@ -37,6 +49,8 @@ export type ApplePendingLink = {
   State: string;
   SessionKey: string | null;
   Identity: AppleIdentity;
+  /** The refresh token of this authorization, saved once the link is made. */
+  AppleToken: SealedAppleToken | null;
 };
 
 /** Configuration required to exchange an Apple web OAuth authorization code. */
@@ -49,12 +63,13 @@ export type AppleWebOAuthConfig = {
   tokenURL?: string;
 };
 
-/** Verified `id_token` claims returned by Apple's token endpoint. */
+/** Verified `id_token` claims returned by Apple's token endpoint, and its refresh token. */
 export type AppleWebTokenPayload = {
   sub?: unknown;
   email?: unknown;
   email_verified?: unknown;
   is_private_email?: unknown;
+  refreshToken?: string | null;
 };
 
 export interface IAppleAuthService {
@@ -65,7 +80,7 @@ export interface IAppleAuthService {
    * digest of `rawNonce` (the client passes that digest to
    * ASAuthorizationRequest); an empty `rawNonce` is refused (#287, SEC-4).
    */
-  verifyIdentityToken(identityToken: string, rawNonce: string): Promise<AppleIdentity | null>;
+  verifyIdentityToken(identityToken: string, rawNonce: string): Promise<VerifiedAppleIdentity | null>;
 
   /**
    * Exchange a web Sign in with Apple authorization code at Apple's token
@@ -77,6 +92,15 @@ export interface IAppleAuthService {
     code: string,
     config: AppleWebOAuthConfig,
   ): Promise<AppleWebTokenPayload>;
+
+  /**
+   * Exchange the authorization code a native client received beside its
+   * identity token for Apple's refresh token. Null when this instance has no
+   * Apple signing key, when Apple refuses or does not answer in time, or when
+   * the code belongs to a different Apple user than `identity`. Never throws:
+   * the sign-in does not depend on it.
+   */
+  exchangeNativeAuthorizationCode(code: string, identity: VerifiedAppleIdentity): Promise<string | null>;
 
   /**
    * Mint a short-lived signed token carrying `userId`, used by Google OAuth
@@ -125,9 +149,10 @@ export interface IAppleAuthService {
 
   /**
    * Mint a two-minute signed token carrying the account, attempt `state`,
-   * initiating sign-in `sessionKey`, and verified Apple identity for the
-   * same-site finish step (`/api/auth/applelinkfinish`). Null when the session
-   * secret isn't configured.
+   * initiating sign-in `sessionKey`, verified Apple identity and, when there
+   * is one, the encrypted refresh token for the same-site finish step
+   * (`/api/auth/applelinkfinish`). Null when the session secret isn't
+   * configured.
    */
   createPendingLinkToken(
     userId: number,
@@ -135,6 +160,7 @@ export interface IAppleAuthService {
     state: string,
     sessionKey?: string | null,
     signingSecret?: string | null,
+    appleToken?: SealedAppleToken | null,
   ): Promise<string | null>;
 
   /** Verify a pending-link token, or null when invalid/expired. */

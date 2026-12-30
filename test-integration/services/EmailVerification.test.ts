@@ -5,6 +5,7 @@ import { getDb } from "~~/shared/db";
 import { users } from "~~/shared/db/schema";
 import { countRows, query, waitForBlockedStatement } from "../helpers/database";
 import { resolve } from "../helpers/container";
+import type { AccountDeletionOutcome } from "~~/app/utils/server/services/interfaces/IUserService";
 import { createUser, type TestUser } from "../helpers/factories";
 import { ACCOUNT_CHANGED_WHILE_SAVING } from "~~/app/utils/server/services/SettingsService";
 
@@ -215,7 +216,7 @@ describe("email verification is bound to the address it was sent to", () => {
 		});
 
 		const verifying = resolve("emailService").completeVerification(token);
-		let deleting: Promise<boolean> | undefined;
+		let deleting: Promise<AccountDeletionOutcome> | undefined;
 		try {
 			await reached.promise;
 			// Started from the test, outside the verification's transaction, so
@@ -229,7 +230,7 @@ describe("email verification is bound to the address it was sent to", () => {
 		}
 
 		expect((await verifying).Success).toBe(true);
-		expect(await deleting!).toBe(true);
+		expect(await deleting!).toEqual({ AppleAccessRemains: false });
 		expect(await countRows(sql`SELECT COUNT(*) AS count FROM users WHERE id = ${user.id}`)).toBe(0);
 	});
 

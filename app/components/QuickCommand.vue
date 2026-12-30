@@ -44,7 +44,7 @@
 					<div
 						v-if="result.Ok"
 						role="status"
-						class="rounded-lg border border-primary p-3 text-sm break-words"
+						class="rounded-xl border border-primary bg-primary/8 p-3 text-sm font-semibold text-highlighted break-words"
 					>
 						{{ preview }}
 					</div>
@@ -59,7 +59,7 @@
 						:id="listId"
 						role="listbox"
 						aria-label="Command suggestions"
-						class="max-h-52 overflow-auto rounded-lg border"
+						class="max-h-52 overflow-auto rounded-xl border border-default p-1"
 					>
 						<UButton
 							v-for="(item, index) in suggestions"
@@ -115,6 +115,7 @@ import { quickCommandRequest } from "~/utils/quickCommandRequest";
 
 const { open, takeOpener } = useQuickCommand();
 const { timezone, refresh: refreshTimezone } = useAccountTimezone();
+const { hourCycle } = useClockFormat();
 const { run, notifySuccess, notifyError } = useApi();
 const text = ref("");
 const buckets = ref<Bucket[]>([]);
@@ -203,7 +204,7 @@ const result = computed(() =>
 	}),
 );
 const preview = computed(() =>
-	result.value.Ok ? describeIntent(result.value.Intent, timezone.value!, now.value) : "",
+	result.value.Ok ? describeIntent(result.value.Intent, timezone.value!, now.value, hourCycle("h23")) : "",
 );
 
 const suggestions = computed(() => {

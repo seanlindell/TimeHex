@@ -69,5 +69,7 @@ export default defineEventHandler(async (event) => {
 		return sendRedirect(event, withServerBaseUrl(event, "/settings?autherror=link_conflict"));
 	}
 
+	await resolve(event, "appleTokenService").saveToken(pending.UserId, pending.Identity.AppleUserId, pending.AppleToken);
+
 	return sendRedirect(event, withServerBaseUrl(event, "/settings"));
 });

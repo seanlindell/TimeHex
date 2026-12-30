@@ -11,6 +11,8 @@ import SwiftUI
 struct SignInView: View {
     let session: SessionStore
 
+    @Environment(\.webAuthenticationSession) private var browser
+    @State private var googleServer: APIEnvironment?
     @State private var email = ""
     @State private var password = ""
     /// Held across the Apple ceremony so the raw value can be posted afterwards.
@@ -63,9 +65,24 @@ struct SignInView: View {
 
                 signInButton
                 divider
+                if googleServer == session.environment {
+                    Button {
+                        focusedField = nil
+                        Task {
+                            await session.browserSignIn { url in
+                                try await browser.authenticate(using: url, callbackURLScheme: BrowserSignIn.scheme)
+                            }
+                        }
+                    } label: {
+                        Text("Continue with Google").bold().frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(session.isSigningIn)
+                }
                 appleButton
                 signupFooter
                 serverFooter
+                LegalLinksFooter()
             }
             .padding(Theme.Metrics.contentPadding)
             .frame(maxWidth: 420)
@@ -75,6 +92,14 @@ struct SignInView: View {
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $isShowingSignup) {
             SignupView(session: session)
+        }
+        .task(id: session.environment) {
+            googleServer = nil
+            let client = session.client
+            if let providers = try? await client.authProviders(), providers.canSignInWithGoogle,
+               !Task.isCancelled, session.client === client {
+                googleServer = session.environment
+            }
         }
         .task(id: session.environment) {
             // `.unavailable` means the last check never got an answer (offline
@@ -234,18 +259,15 @@ struct SignInView: View {
             return
         }
         guard
-            let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-            let identityToken = AppleSignIn.identityToken(from: credential)
+            let appleID = authorization.credential as? ASAuthorizationAppleIDCredential,
+            let credential = AppleSignIn.credential(from: appleID, rawNonce: appleRawNonce)
         else {
             session.reportAppleSignInFailure(nil, isSignup: false)
             return
         }
 
-        let rawNonce = appleRawNonce
-        let fullName = AppleSignIn.fullName(from: credential)
-
         Task {
-            await session.signInWithApple(identityToken: identityToken, rawNonce: rawNonce, fullName: fullName)
+            await session.signInWithApple(credential)
         }
     }
 }

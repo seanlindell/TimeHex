@@ -203,7 +203,7 @@ struct CredentialIsolationTests {
             username: "u", email: "a@example.test", password: "p", timezone: "UTC", deviceName: "d"
         )
         _ = try await api.client.signInWithApple(
-            identityToken: "t", nonce: "n", fullName: nil, timezone: "UTC", deviceName: "d"
+            AppleCredential(identityToken: "t", rawNonce: "n"), timezone: "UTC", deviceName: "d"
         )
         _ = try await api.client.completeEmailVerification(token: "v")
         _ = try await api.client.buckets()

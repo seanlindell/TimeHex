@@ -18,7 +18,8 @@ import { resolveEffectiveSessionSecret } from "./sessionSecret";
 //    SameSite=None because Apple's callback is a cross-site form_post.
 // 2. `apple_link_pending` — two-minute SameSite=Lax cookie set by the callback
 //    with the verified Apple identity, account id, attempt `state`, and
-//    initiating sign-in `sessionKey`, read by `/api/auth/applelinkfinish?state=...`.
+//    initiating sign-in `sessionKey`, and Apple's refresh token (encrypted),
+//    read by `/api/auth/applelinkfinish?state=...`.
 //    Because that request is a top-level GET in the same browser, the session
 //    cookie arrives with it: the link commits only when the live browser
 //    session still belongs to the same account AND same sign-in session, and

@@ -162,6 +162,57 @@ struct AccountTimeZoneStoreTests {
         #expect(store.accountTimeZoneName == "America/Chicago")
     }
 
+    @Test("a zone picked in Settings is saved, and doesn't bring the prompt up")
+    func updateToAnotherZone() async throws {
+        let defaults = makeDefaults()
+        let store = makeStore(defaults: defaults, device: "Asia/Tokyo")
+        await store.refresh(using: Self.client(returning: Fixtures.userTimezone))
+        let api = StubbedAPI { _, _ in (.stub(status: 200), Fixtures.data(Fixtures.actionResultNull)) }
+        defer { api.finish() }
+
+        #expect(await store.update(to: "Europe/Berlin", using: api.client).success)
+
+        #expect(try #require(api.requests.last).jsonBody?["timezoneName"] as? String == "Europe/Berlin")
+        #expect(store.timeZone.identifier == "Europe/Berlin")
+        #expect(store.updatingTo == nil)
+        store.evaluateMismatch()
+        #expect(store.hasMismatch)
+        #expect(!store.isPromptingForMismatch)
+    }
+
+    @Test("a refused zone says why and keeps the saved one")
+    func refusedUpdate() async {
+        let store = makeStore(defaults: makeDefaults())
+        await store.refresh(using: Self.client(returning: Fixtures.userTimezone))
+        let refusal = #"{"Success": false, "Message": "Unknown timezone: Mars/Base", "ResponseObject": null}"#
+
+        let outcome = await store.update(to: "Mars/Base", using: Self.client(returning: refusal))
+
+        #expect(outcome.message == "Unknown timezone: Mars/Base")
+        #expect(store.accountTimeZoneName == "America/Chicago")
+    }
+
+    @Test("a zone with several names is offered once, under the saved name if that is one of them")
+    func selectableZones() async {
+        let options = ["Asia/Calcutta", "Asia/Kolkata", "Asia/Tokyo", "Europe/Kiev", "Europe/Kyiv"]
+            .enumerated().map { TimezoneOption(id: $0.offset, name: $0.element) }
+        let store = makeStore(defaults: makeDefaults())
+        #expect(store.selectable(options).map(\.name) == ["Asia/Kolkata", "Asia/Tokyo", "Europe/Kyiv"])
+
+        await store.refresh(using: Self.client(returning: #"{"TimezoneId": 1, "TimezoneName": "Asia/Calcutta"}"#))
+        #expect(store.selectable(options).map(\.name) == ["Asia/Calcutta", "Asia/Tokyo", "Europe/Kyiv"])
+    }
+
+    @Test("the search ignores case and takes a space for an underscore", arguments: [
+        ("new york", ["America/New_York"]), ("New_Y", ["America/New_York"]), ("america", ["America/New_York", "America/Lima"]),
+        ("  ", ["America/New_York", "America/Lima", "Asia/Tokyo"]), ("mars", []),
+    ])
+    func search(query: String, expected: [String]) {
+        let options = ["America/New_York", "America/Lima", "Asia/Tokyo"]
+            .enumerated().map { TimezoneOption(id: $0.offset, name: $0.element) }
+        #expect(TimezonePickerView.matches(options, query: query).map(\.name) == expected)
+    }
+
     @Test("a failed refresh keeps the cached zone instead of reverting to device")
     func refreshFailureKeepsCache() async {
         let defaults = makeDefaults()

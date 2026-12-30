@@ -5,6 +5,101 @@ import { normalizeEmail } from "~~/shared/utils/email";
 import { readJsonObject } from "~~/server/utils/readJsonObject";
 import { parseApiKeyName, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 
+defineRouteMeta({
+	openAPI: {
+		summary: "Trade an email and password for an API key",
+		security: [],
+		requestBody: {
+			required: true,
+			content: {
+				"application/json": {
+					schema: {
+						type: "object",
+						required: [
+							"email",
+							"password",
+							"deviceName",
+						],
+						properties: {
+							email: {
+								type: "string",
+							},
+							password: {
+								type: "string",
+							},
+							deviceName: {
+								type: "string",
+								description: "Names the API key",
+							},
+						},
+					},
+				},
+			},
+		},
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							type: "object",
+							required: [
+								"Success",
+								"Message",
+								"ResponseObject",
+							],
+							properties: {
+								Success: {
+									type: "boolean",
+								},
+								Message: {
+									type: "string",
+								},
+								ResponseObject: {
+									type: [
+										"object",
+										"null",
+									],
+									oneOf: [
+										{
+											$ref: "#/components/schemas/NewApiKey",
+										},
+										{
+											type: "null",
+										},
+									],
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		$global: {
+			components: {
+				schemas: {
+					NewApiKey: {
+						type: "object",
+						required: [
+							"Id",
+							"Key",
+						],
+						properties: {
+							Id: {
+								type: "integer",
+							},
+							Key: {
+								type: "string",
+								description: "Shown this once",
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 // Device-token login for native clients (iOS): verifies email + password the
 // same way as login.post.ts, but instead of opening a session it mints a
 // long-lived, full-permission API key labeled with the device name. The client

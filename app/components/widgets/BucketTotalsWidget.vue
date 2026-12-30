@@ -1,10 +1,12 @@
 <template>
-	<div class="text-center">
+	<div>
+		<p class="text-sm font-semibold mb-3">{{ monthLabel }}</p>
 		<BucketTotalsList :year="year" :month="month" />
 	</div>
 </template>
 
 <script setup lang="ts">
+import { DateTime } from "luxon";
 import BucketTotalsList from "~/components/BucketTotalsList.vue";
 import type { DashboardWidgetConfig } from "~~/shared/widgets/config";
 import { monthFromNow } from "~~/shared/reports/monthRange";
@@ -21,4 +23,5 @@ const target = computed(() => {
 });
 const year = computed(() => target.value.year);
 const month = computed(() => target.value.month);
+const monthLabel = computed(() => DateTime.utc(target.value.year, target.value.month).setLocale("en-US").toFormat("LLLL yyyy"));
 </script>

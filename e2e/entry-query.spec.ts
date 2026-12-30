@@ -68,6 +68,29 @@ test.describe("entry query regressions (GOAL-4, TST-3, USE-7, USE-9, FE-8, COR-9
 		}
 	});
 
+	test("the results list each bucket's and each tag's time and share beside the chart", async ({ page, nav, api }) => {
+		const description = `Shares ${uniqueSuffix()}`;
+		const [long, short] = [await api.createBucket({ name: `Long ${uniqueSuffix()}` }), await api.createBucket({ name: `Short ${uniqueSuffix()}` })];
+		const tag = await api.createTag();
+		await api.createEntry({ bucketId: long.Id, startTime: accountTime(0, 8, 0), endTime: accountTime(0, 11, 0), description, tagIds: [tag.Id] });
+		await api.createEntry({ bucketId: short.Id, startTime: accountTime(0, 11, 0), endTime: accountTime(0, 12, 0), description });
+
+		await nav.open("/entryquery");
+		await page.getByLabel("Description").fill(description);
+		await submitQuery(page);
+		// Largest first, below the heading row.
+		const buckets = page.getByRole("table", { name: "Time per bucket" }).getByRole("row");
+		await expect(buckets).toHaveCount(3);
+		await expect(buckets.nth(1)).toHaveText(new RegExp(`${long.Code}.*${long.Name}.*3:00:00.*75%`));
+		await expect(buckets.nth(2)).toHaveText(new RegExp(`${short.Code}.*${short.Name}.*1:00:00.*25%`));
+
+		await page.getByRole("combobox", { name: "Group Data By" }).click();
+		await page.getByRole("option", { name: "Tag" }).click();
+		const tags = page.getByRole("table", { name: "Time per tag" }).getByRole("row");
+		await expect(tags.nth(1)).toHaveText(new RegExp(`${tag.Code}.*3:00:00.*75%`));
+		await expect(tags.nth(2)).toHaveText(/Untagged.*1:00:00.*25%/);
+	});
+
 	test("USE-9: Entry Query persists the Include Deleted Buckets toggle across reloads", async ({ page, nav, api }) => {
 		const bucket = await api.createBucket({ name: `DelPersist ${uniqueSuffix()}` });
 		await page.request.post("/api/bucket/delete", { data: { id: bucket.Id } });
@@ -284,4 +307,33 @@ test("large results mount only the selected page of entry cards @mobile", async 
 	await expect(cards.first()).toHaveAttribute("href", "/entry/900000");
 	await toggle.click();
 	await expect(cards).toHaveCount(0);
+});
+
+test("the opened list of totals stays open when the next query fails, and closes when one is answered", async ({ page, nav }) => {
+	const entries = Array.from({ length: 12 }, (_, i) => ({
+		Id: 910000 + i, StartTime: november.StartTime + i * 120, EndTime: november.StartTime + i * 120 + 60,
+		TimeBucketId: i + 1, TimeBucketCode: `T${i}`, TimeBucketName: `Test ${i}`, TimeBucketColor: "#336699",
+		Description: "Test entry", Tags: [],
+	}));
+	let failing = false;
+	await page.route("**/api/query/custom?*", route => failing
+		? route.fulfill({ status: 500, json: { statusMessage: "No answer" } })
+		: route.fulfill({ json: { Query: entries, EntryCount: entries.length, TotalDuration: 720, FormattedDuration: "0:12:00" } }));
+	await nav.open("/entryquery");
+	await submitQuery(page);
+	const rows = page.getByRole("table", { name: "Time per bucket" }).getByRole("row");
+	await expect(rows).toHaveCount(11);
+	await page.getByRole("button", { name: "Show all 12 buckets" }).click();
+	await expect(rows).toHaveCount(13);
+
+	failing = true;
+	const refused = page.waitForResponse(response => response.url().includes("/api/query/custom") && response.status() === 500);
+	await submitQuery(page);
+	await refused;
+	await expect(page.getByText("Couldn't run query", { exact: true }).first()).toBeVisible();
+	await expect(rows).toHaveCount(13);
+
+	failing = false;
+	await submitQuery(page);
+	await expect(rows).toHaveCount(11);
 });

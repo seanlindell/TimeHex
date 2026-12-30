@@ -15,6 +15,8 @@ export type UpdateSettingsInput = {
   dayCompletionStyle?: unknown;
   /** 0 disables reminders; otherwise 1–24 whole hours. Omitted keeps the stored value. */
   forgottenTimerHours?: unknown;
+  /** Omitted leaves the stored format unchanged; anything not in the list is rejected. */
+  clockFormat?: unknown;
 };
 
 /** The identity of the user whose settings are being updated. */

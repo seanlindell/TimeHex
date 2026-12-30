@@ -1,5 +1,34 @@
 import { ActionResult } from "~~/shared/types/view/ActionResult";
 
+defineRouteMeta({
+	openAPI: {
+		summary: "Verify an email address with the token from the link",
+		security: [],
+		parameters: [
+			{
+				name: "token",
+				in: "query",
+				required: true,
+				schema: {
+					type: "string",
+				},
+			},
+		],
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							$ref: "#/components/schemas/ActionResult",
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 export default defineEventHandler(async (event) => {
     const { token } = getQuery(event);
 

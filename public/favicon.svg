@@ -1,17 +1,15 @@
 <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-	<path
-		d="M16 2.5 28 9.25v13.5L16 29.5 4 22.75V9.25L16 2.5Z"
-		fill="none"
-		stroke="#059669"
-		stroke-width="2.5"
-		stroke-linejoin="round"
-	/>
-	<path
-		d="M16 10v6.75l4.75 2.75"
-		fill="none"
-		stroke="#059669"
-		stroke-width="2.5"
-		stroke-linecap="round"
-		stroke-linejoin="round"
-	/>
+	<defs>
+		<linearGradient id="emerald" x2=".3" y2="1">
+			<stop stop-color="#0abc87"/>
+			<stop offset="1" stop-color="#007452"/>
+		</linearGradient>
+	</defs>
+	<g transform="translate(0 0) scale(1)">
+		<rect width="32" height="32" rx="7" fill="url(#emerald)"/>
+		<g fill="none" stroke="white" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+			<path d="M16 5.335 25.48 10.6675v10.665L16 26.665 6.52 21.3325V10.6675Z"/>
+			<path d="M16 10.65v5.7l4.3 2.5"/>
+		</g>
+	</g>
 </svg>

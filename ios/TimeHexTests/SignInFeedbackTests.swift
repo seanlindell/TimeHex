@@ -202,7 +202,7 @@ struct CredentialFollowUpTests {
         session.reportAppleSignInFailure(ASAuthorizationError(.failed), isSignup: true)
         #expect(session.signupError != nil)
 
-        await session.signUpWithApple(identityToken: "token", rawNonce: "nonce", fullName: nil)
+        await session.signUpWithApple(AppleCredential(identityToken: "token", rawNonce: "nonce"))
 
         #expect(session.signupError == nil)
         #expect(session.signInError == "Invalid credentials")

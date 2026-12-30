@@ -15,6 +15,7 @@ export function useAuthProviders() {
 		key: "auth-providers",
 		default: (): AuthProvidersView => ({
 			Google: false,
+			NativeConnect: false,
 			Apple: false,
 			Email: false,
 			Turnstile: false,

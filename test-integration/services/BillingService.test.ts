@@ -68,7 +68,7 @@ describe("billing service — complimentary plans", () => {
 		await billingService.grantComplimentary(user.id, null, "Existing account at billing launch");
 
 		expect(await billingService.isStillBilling(user.id)).toBe(false);
-		expect(await userService.deleteAccount(user.id)).toBe(true);
+		expect(await userService.deleteAccount(user.id)).toEqual({ AppleAccessRemains: false });
 	});
 
 	it("still refuses to delete a comped account whose subscription the provider keeps charging", async () => {

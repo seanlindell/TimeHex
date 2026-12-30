@@ -37,6 +37,14 @@ export default defineNuxtConfig({
 		siteKey: "",
 		secretKey: "",
 	},
+	runtimeConfig: {
+		public: {
+			// The landing page and the pricing page, off until the hosted plan is on
+			// sale. Set at runtime with NUXT_PUBLIC_MARKETING_PAGES=true; read it
+			// through useMarketingPages().
+			marketingPages: false,
+		},
+	},
 	css: ["~/assets/css/main.css"],
 	icon: {
 		// Every icon comes from the locally installed Lucide collection
@@ -59,6 +67,16 @@ export default defineNuxtConfig({
 		cssLayer: "",
 	},
 	hooks: {
+		// Nuxt lists every file a page might use as a hint in its HTML, and the
+		// browser downloads them all once the page is ready.
+		"build:manifest"(manifest) {
+			for (const resource of Object.values(manifest)) {
+				// Images: the landing page has each screenshot in both color modes, and
+				// the hints would fetch the hidden half too. The browser fetches the
+				// ones it shows without them (PublicScreenshot.vue).
+				if (resource.resourceType === "image") resource.prefetch = false;
+			}
+		},
 		"nitro:config"(config) {
 			if (config.dev || typeof config.errorHandler !== "string") return;
 			config.alias ??= {};

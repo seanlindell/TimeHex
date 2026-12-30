@@ -105,6 +105,7 @@ describe("SettingsService", () => {
 		goal_percentage_calculation_type: "weight_per_goal",
 		day_completion_style: "dot",
 		forgotten_timer_hours: 4,
+		clock_format: "automatic",
 		...overrides,
 	});
 
@@ -125,6 +126,7 @@ describe("SettingsService", () => {
 				goal_percentage_calculation_type: "weight_per_minute",
 				day_completion_style: "bar",
 				forgotten_timer_hours: 4,
+				clock_format: "24_hour",
 			});
 
 			expect(await service.getUserSettings(7)).toEqual({
@@ -136,6 +138,7 @@ describe("SettingsService", () => {
 				GoalPercentageCalculationType: "weight_per_minute",
 				DayCompletionStyle: "bar",
 				ForgottenTimerHours: 4,
+				ClockFormat: "24_hour",
 				PendingEmail: null,
 				PendingEmailExpiresAt: null,
 			});
@@ -150,6 +153,7 @@ describe("SettingsService", () => {
 			goal_percentage_calculation_type: "weight_per_goal" as const,
 			day_completion_style: "dot" as const,
 			forgotten_timer_hours: 4,
+			clock_format: "automatic" as const,
 		};
 		const pendingRow = (expiresAt: number) => ({
 			id: 3,
@@ -337,6 +341,27 @@ describe("SettingsService", () => {
 			const result = await service.updateUserSettings(currentUser, { ...input, dayCompletionStyle: undefined }, noProof);
 
 			expect(result.Success).toBe(true);
+			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
+		});
+
+		it("stores a chosen clock format, and nothing when it is the stored one or left out (#356)", async () => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+			const save = (clockFormat?: unknown) => service.updateUserSettings(currentUser, { partial: true, clockFormat }, noProof);
+
+			expect((await save("24_hour")).Success).toBe(true);
+			expect(settingsRepository.updateSettings).toHaveBeenCalledExactlyOnceWith(7, { clock_format: "24_hour" });
+
+			expect((await save("automatic")).Success).toBe(true);
+			expect((await save()).Success).toBe(true);
+			expect(settingsRepository.updateSettings).toHaveBeenCalledOnce();
+		});
+
+		it.each(["24", "h23", "", null, 24])("rejects the clock format %s", async (clockFormat) => {
+			vi.mocked(userRepository.getOtherUserByEmail).mockResolvedValue([]);
+
+			const result = await service.updateUserSettings(currentUser, { partial: true, clockFormat }, noProof);
+
+			expect(result).toEqual({ Success: false, Message: "Unknown clock format", MarkEmailVerified: false });
 			expect(settingsRepository.updateSettings).not.toHaveBeenCalled();
 		});
 

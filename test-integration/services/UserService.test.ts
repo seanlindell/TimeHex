@@ -137,7 +137,7 @@ describe("UserService.deleteAccount", () => {
 		const before = await remainingRowsByTable(user.id);
 		expect(Object.entries(before).filter(([, count]) => count === 0)).toEqual([]);
 
-		expect(await userService.deleteAccount(user.id)).toBe(true);
+		expect(await userService.deleteAccount(user.id)).toEqual({ AppleAccessRemains: false });
 
 		// Compared table by table in one assertion, so a failure names every
 		// table that still has rows rather than the first one.

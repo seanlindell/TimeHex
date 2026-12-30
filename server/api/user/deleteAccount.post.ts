@@ -1,11 +1,71 @@
 import authorizeRequest from "~/utils/authorizeRequest";
 import { ActionResult } from "~~/shared/types/view/ActionResult";
+import type { AccountDeletionOutcome } from "~/utils/server/services/interfaces/IUserService";
 import {
 	AccountBillingUnconfirmedError,
 	AccountStillSubscribedError,
 	InvalidAccountDeletionTokenError,
 } from "~/utils/server/services/interfaces/IUserService";
+import { APPLE_ACCESS_REMAINS_MESSAGE } from "~~/shared/utils/appleAccess";
 import { readJsonObject } from "~~/server/utils/readJsonObject";
+
+defineRouteMeta({
+	openAPI: {
+		summary: "Delete the account and everything in it",
+		requestBody: {
+			required: true,
+			content: {
+				"application/json": {
+					schema: {
+						type: "object",
+						properties: {
+							password: {
+								type: "string",
+								description: "Required for an account that has a password",
+							},
+							token: {
+								type: "string",
+								description: "The emailed code, required for an account without a password",
+							},
+						},
+					},
+				},
+			},
+		},
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							type: "object",
+							required: [
+								"Success",
+								"Message",
+								"ResponseObject",
+							],
+							properties: {
+								Success: {
+									type: "boolean",
+								},
+								Message: {
+									type: "string",
+								},
+								ResponseObject: {
+									type: [
+										"string",
+										"null",
+									],
+									description: "In words for the user: why the account was not deleted, or, when it was, what is left for them to do, if anything",
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
 
 // Permanently deletes the signed-in user's account and all of their data.
 // Accepts session or device-token auth (App Store guideline 5.1.1(v) requires
@@ -73,8 +133,9 @@ export default defineEventHandler(async (event) => {
 		}
 	}
 
+	let outcome: AccountDeletionOutcome;
 	try {
-		await userService.deleteAccount(
+		outcome = await userService.deleteAccount(
 			user.Id,
 			deletionToken !== undefined ? { deletionToken } : undefined,
 		);
@@ -104,5 +165,9 @@ export default defineEventHandler(async (event) => {
 	}
 	await clearUserSession(event);
 
-	return new ActionResult<null>(true, "Account deleted", null);
+	return new ActionResult<string | null>(
+		true,
+		"Account deleted",
+		outcome.AppleAccessRemains ? APPLE_ACCESS_REMAINS_MESSAGE : null,
+	);
 });

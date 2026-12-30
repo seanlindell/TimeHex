@@ -22,9 +22,9 @@ final class BucketManagementStore: CatalogMutating {
     /// Soft-deleted buckets: still on every entry that used them, but no longer
     /// startable. Restorable, or erasable outright.
     private(set) var deleted: [Bucket] = []
-    /// Entries that a permanent delete would take with it, by bucket id, so the
-    /// confirmation can name a number instead of saying "some".
-    private(set) var deleteImpacts: [Int: Int] = [:]
+    /// What a permanent delete would take with it (entries, a running timer), by
+    /// bucket id, so the confirmation can warn specifically instead of guessing.
+    private(set) var deleteImpacts: [Int: BucketDeleteImpact] = [:]
 
     private(set) var hasLoaded = false
     private(set) var loadError: APIError?
@@ -80,12 +80,12 @@ final class BucketManagementStore: CatalogMutating {
         guard canEdit else { return false }
         isMutating = true
         defer { isMutating = false }
-        guard let count = try? await client.bucketDeleteImpact(id: id)?.entryCount,
+        guard let impact = try? await client.bucketDeleteImpact(id: id),
               deleted.contains(where: { $0.id == id }) else {
             actionError = "Couldn't check how many entries would be deleted. Please try again."
             return false
         }
-        deleteImpacts[id] = count
+        deleteImpacts[id] = impact
         return true
     }
 

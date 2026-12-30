@@ -69,7 +69,11 @@ test.describe("web forms", () => {
 		await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
 	});
 
-	test("FE-9: clearing the day list's minimum duration throws no error", async ({ page, nav }) => {
+	test("FE-9: clearing the day list's minimum duration throws no error", async ({ page, nav, api }) => {
+		// The filter shows once the day has something to filter.
+		const bucket = await api.createBucket();
+		const now = Math.floor(accountNow().toSeconds());
+		await api.createEntry({ bucketId: bucket.Id, startTime: now - 60, endTime: now });
 		const errors: string[] = [];
 		page.on("pageerror", (error) => errors.push(error.message));
 		page.on("console", (message) => {
@@ -77,7 +81,7 @@ test.describe("web forms", () => {
 		});
 
 		await nav.open(`/day/${accountToday()}`);
-		const minimum = page.getByPlaceholder("Minimum Minutes");
+		const minimum = page.getByLabel("Hide entries under");
 		await expect(minimum).toBeVisible();
 		await minimum.fill("");
 		await minimum.blur();
@@ -132,7 +136,7 @@ test.describe("web forms", () => {
 		await expect(rangeBox(page, "Goal").getByRole("spinbutton", { name: "hour", exact: true })).toHaveText("01");
 
 		// …then decide weekdays and weekends should be separate.
-		await page.getByRole("radio", { name: "Seperate weekend/weekday goals" }).check();
+		await page.getByRole("radio", { name: "Separate weekend/weekday goals" }).check();
 		const weekdayHour = rangeBox(page, "Weekday Goal").getByRole("spinbutton", { name: "hour", exact: true });
 		const weekendHour = rangeBox(page, "Weekend Goal").getByRole("spinbutton", { name: "hour", exact: true });
 		await expect(weekendHour).toBeVisible();
@@ -148,6 +152,72 @@ test.describe("web forms", () => {
 
 		expect(saved).toEqual(shown);
 		await expect(page).toHaveURL(/\/goals$/);
+	});
+
+	test("a goal without limits opens as one for all days, and changing its type leaves nothing behind", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: null });
+		await nav.open("/goals");
+		await page.getByText(goal.Code, { exact: true }).click();
+
+		await expect(page.getByRole("radio", { name: "Goal for all days" })).toBeChecked();
+		await page.getByRole("radio", { name: "Separate weekend/weekday goals" }).check();
+		await expect(page.getByRole("group", { name: "Weekend Goal", exact: true })).toBeVisible();
+		await expect(page.getByRole("group", { name: "Goal", exact: true })).toHaveCount(0);
+
+		const request = page.waitForRequest((r) => r.url().endsWith("/api/goal/edit") && r.method() === "POST");
+		await page.getByRole("button", { name: "Save" }).click();
+		const body = (await request).postDataJSON() as { goalRanges: { TimeType: string }[] };
+		expect(body.goalRanges.map((range) => range.TimeType).sort()).toEqual(["weekdays", "weekends"]);
+		await expect(page).toHaveURL(/\/goals$/);
+	});
+
+	test("a goal saved for weekdays only shows its weekend without a limit, and gets one when it is set", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 7200, timeType: "weekdays" });
+		await nav.open("/goals");
+		await page.getByText(goal.Code, { exact: true }).click();
+
+		const weekend = page.getByRole("group", { name: "Weekend Goal", exact: true });
+		await weekend.getByRole("button", { name: "Set a minimum for Weekend Goal", exact: true }).click();
+		// The button is gone, so the keyboard goes on in the field that replaced it.
+		await expect(weekend.getByRole("spinbutton", { name: "hour", exact: true })).toBeFocused();
+		await page.keyboard.press("ArrowUp");
+
+		// Two schedules on one form: each one's controls say whose they are, and no two fields share an id.
+		await expect(page.getByRole("button", { name: "Remove the minimum for Weekday Goal", exact: true })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Remove the minimum for Weekend Goal", exact: true })).toBeVisible();
+		const repeated = await page.locator("form [id]").evaluateAll((all) => all.map(({ id }) => id).filter((id, i, ids) => ids.indexOf(id) !== i));
+		expect(repeated).toEqual([]);
+
+		const request = page.waitForRequest((r) => r.url().endsWith("/api/goal/edit") && r.method() === "POST");
+		await page.getByRole("button", { name: "Save" }).click();
+		const body = (await request).postDataJSON() as { goalRanges: { TimeType: string; Minimum: number | null }[] };
+		expect(Object.fromEntries(body.goalRanges.map((range) => [range.TimeType, range.Minimum]))).toEqual({ weekdays: 7200, weekends: 3600 });
+		await expect(page).toHaveURL(/\/goals$/);
+	});
+
+	test("the goal form says how its weight counts under the account's scoring", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600 });
+		await nav.open(`/goal/${goal.Id}`);
+		await expect(page.getByText(/^Your score uses weight per (goal|minute)\./)).toBeVisible();
+	});
+
+	test("a day that gets its first limit keeps its place in the week", async ({ page, nav, api }) => {
+		const bucket = await api.createBucket();
+		const goal = await api.createGoal({ bucketIds: [bucket.Id], minimumSeconds: 3600, timeType: "monday" });
+		await nav.open("/goals");
+		await page.getByText(goal.Code, { exact: true }).click();
+
+		const days = page.getByRole("group", { name: /^\w+day$/ });
+		const week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+		const names = () => days.evaluateAll((groups) => groups.map((group) => group.getAttribute("aria-label")));
+		await expect(days).toHaveCount(7);
+		expect(await names()).toEqual(week);
+		await page.getByRole("button", { name: "Set a minimum for Friday" }).click();
+		await expect(page.getByRole("group", { name: "Friday minimum" }).getByRole("spinbutton", { name: "hour", exact: true })).toBeFocused();
+		expect(await names()).toEqual(week);
 	});
 
 	test("USE2-12: restoring one bucket while the list loads keeps Permanent Delete enabled for the other bucket", async ({ page, nav, api }) => {

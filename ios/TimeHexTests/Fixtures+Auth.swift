@@ -40,4 +40,44 @@ extension Fixtures {
     static let verificationComplete = """
     { "Success": true, "Message": "Email verified", "ResponseObject": null }
     """
+
+    static let loginMethodsPassword = """
+    { "Google": false, "Apple": true, "Password": true }
+    """
+
+    static let loginMethodsAppleOnly = """
+    { "Google": false, "Apple": true, "Password": false }
+    """
+
+    static let authProvidersWithEmail = """
+    { "Google": true, "Apple": true, "Email": true, "Turnstile": true }
+    """
+
+    static let authProvidersWithoutEmail = """
+    { "Google": false, "Apple": false, "Email": false, "Turnstile": false }
+    """
+
+    static let accountDeletionCodeSent = """
+    { "Success": true, "Message": "Account deletion email sent", "ResponseObject": null }
+    """
+
+    static let accountDeletionCodeRateLimited = """
+    {
+        "Success": false,
+        "Message": "Rate limit exceeded (accountDeletionEmail)",
+        "ResponseObject": "Too many requests. Please wait a while before trying again."
+    }
+    """
+
+    static let accountDeleted = """
+    { "Success": true, "Message": "Account deleted", "ResponseObject": null }
+    """
+
+    static let accountDeletedAppleAccessRemains = """
+    { "Success": true, "Message": "Account deleted", "ResponseObject": "Remove TimeHex from your Apple Account." }
+    """
+
+    static let accountDeletionWrongPassword = """
+    { "Success": false, "Message": "Invalid password", "ResponseObject": "The password you entered is incorrect." }
+    """
 }

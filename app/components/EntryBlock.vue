@@ -1,49 +1,48 @@
 <template>
-  <NuxtLink :to="`/entry/${props.entryBlock.id}`" :style="borderStyle" class="block p-2 rounded-xl border-4 my-3 mx-1 md:m-4 hover:bg-elevated cursor-pointer transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-    <!-- Mobile: colored code as a badge on the left, details stacked on the right with the times kept together on one line. md+: original single-row grid (md:contents dissolves the mobile wrapper so its children become grid cells). -->
-    <div class="flex items-center gap-3 md:grid md:grid-cols-20 lg:grid-cols-22 md:gap-0">
-      <div class="text-2xl md:text-5xl font-bold shrink-0 px-2 md:px-0 md:col-span-4" :style="'color: ' + props.entryBlock.color">{{ props.entryBlock.code }}</div>
-
-      <div class="flex flex-col gap-1 flex-1 min-w-0 md:contents">
-        <div class="flex flex-col gap-1 md:gap-2 min-w-0 md:col-span-5">
-          <div class="text-lg md:text-2xl font-bold wrap-anywhere">{{ props.entryBlock.description }}</div>
-          <div class="text-lg md:text-3xl font-bold">{{ props.entryBlock.duration }}</div>
-          <div v-if="props.entryBlock.tags.length" class="flex flex-wrap items-center gap-1">
-            <span
-              v-for="tag in props.entryBlock.tags"
-              :key="tag.id"
-              class="flex items-center gap-0.5 text-[10px] md:text-xs font-semibold leading-none px-1.5 py-0.5 rounded-full"
-              :style="{ color: tag.color, backgroundColor: tag.color + '22' }"
-            ><Icon name="i-lucide-tag" class="shrink-0" aria-hidden="true" />{{ tag.code }}</span>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-2 md:justify-between md:gap-5 md:col-span-11">
-          <div class="text-lg md:text-xl lg:text-3xl font-bold">{{ props.entryBlock.start }}</div>
-          <div class="flex items-center shrink-0"><Icon name="i-lucide-arrow-right" class="text-[25px] md:text-[50px]" aria-hidden="true" /></div>
-          <div class="text-lg md:text-xl lg:text-3xl font-bold">{{ props.entryBlock.end }}</div>
-        </div>
-      </div>
-    </div>
-  </NuxtLink>
+	<!-- The row holds two controls side by side: the link to the entry's form and the Split button, which a link cannot contain. -->
+	<div class="@container flex items-center gap-1">
+		<NuxtLink
+			:to="`/entry/${entryBlock.id}`"
+			class="grid grid-cols-[3.75rem_minmax(0,1fr)_auto] @min-[19rem]:grid-cols-[5.25rem_minmax(0,1fr)_auto] @min-[36rem]:grid-cols-[5.75rem_minmax(0,1fr)_auto_4.5rem] items-center gap-x-3 @min-[36rem]:gap-x-4 flex-1 min-w-0 py-1.5 px-1.5 rounded-xl hover:bg-elevated transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+		>
+			<BucketCode :code="entryBlock.code" :color="entryBlock.color" size="row" class="row-span-2 @min-[36rem]:row-span-1 self-start @min-[36rem]:self-center" />{{ " " }}
+			<div class="min-w-0 self-baseline @min-[36rem]:self-center">
+				<div class="font-bold text-highlighted wrap-anywhere leading-snug">{{ entryBlock.description }}</div>{{ " " }}
+				<div v-if="entryBlock.tags.length" class="flex flex-wrap items-center gap-1 mt-1">
+					<TagChip v-for="tag in entryBlock.tags" :key="tag.id" :color="tag.color">{{ tag.code }}</TagChip>
+				</div>
+			</div>
+			<div class="self-start @min-[36rem]:self-center col-span-2 col-start-2 row-start-2 @min-[36rem]:col-span-1 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 mt-0.5 @min-[36rem]:mt-0 text-xs @min-[36rem]:text-sm text-muted tabular-nums"><span class="whitespace-nowrap">{{ entryBlock.start }} to</span> <span class="whitespace-nowrap">{{ entryBlock.end }}</span></div>{{ " " }}
+			<div class="display self-baseline @min-[36rem]:self-center col-start-3 row-start-1 @min-[36rem]:col-start-4 leading-snug @min-[36rem]:text-lg text-highlighted text-right tabular-nums whitespace-nowrap">{{ entryBlock.duration }}</div>
+		</NuxtLink>
+		<UButton
+			size="lg"
+			color="neutral"
+			variant="ghost"
+			icon="i-lucide-scissors"
+			class="shrink-0 cursor-pointer text-muted hover:text-highlighted"
+			:aria-label="splitLabel"
+			@click="emit('split')"
+		><span class="hidden @min-[44rem]:inline">Split</span></UButton>
+	</div>
 </template>
 
 <script lang="ts" setup>
-const props = defineProps<
-{ 
-  entryBlock: {
-    id: number,
-    code: string,
-    color: string,
-    description: string,
-    start: string,
-    end: string,
-    duration: string,
-    tags: { id: number, code: string, color: string }[]
-  }
+const props = defineProps<{
+	entryBlock: {
+		id: number,
+		code: string,
+		color: string,
+		description: string,
+		start: string,
+		end: string,
+		duration: string,
+		tags: { id: number, code: string, color: string }[]
+	}
 }>();
 
-const borderStyle = computed(() => ({
-  borderColor: props.entryBlock.color,
-}));
+const emit = defineEmits<{ split: [] }>();
+
+// Names the entry, since every row has the same button.
+const splitLabel = computed(() => `Split entry ${props.entryBlock.code} ${props.entryBlock.description}, ${props.entryBlock.start}`);
 </script>

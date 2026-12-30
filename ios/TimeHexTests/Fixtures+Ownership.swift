@@ -7,6 +7,18 @@ import Foundation
 
 /// Responses from a server that applies Entry Day Ownership to every report.
 extension Fixtures {
+    static let travelEntries = """
+    [
+        {"Id":1,"StartTime":1767276000,"EndTime":1767279600,"Tags":[],
+         "OwnedStartZone":"America/New_York","OwnedEndZone":"America/New_York"},
+        {"Id":2,"StartTime":1767326400,"EndTime":1767333600,"OwnedEndTime":1767330000,"Tags":[],
+         "OwnedStartZone":"America/New_York","OwnedEndZone":"America/New_York"},
+        {"Id":3,"StartTime":1767333600,"EndTime":1767348000,"Tags":[],
+         "OwnedStartZone":"America/New_York","OwnedEndZone":"America/Los_Angeles"},
+        {"Id":4,"StartTime":1767351600,"EndTime":1767355200,"Tags":[],"OwnedEndZone":"Unknown/Zone"}
+    ]
+    """
+
     /// `entry/today` under `split_time`: a 23:00–01:00 entry, of which today
     /// counts 00:00–01:00. `StartTime`/`EndTime` are the stored times.
     static let splitDayEntries = """

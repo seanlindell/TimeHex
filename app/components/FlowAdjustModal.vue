@@ -12,7 +12,7 @@
 					<UInput v-model="description" size="xl" placeholder="What are you working on?" class="w-full" />
 				</UFormField>
 				<UFormField v-if="tags != null && tags.length > 0" label="Tags" size="xl">
-					<USelect v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" size="xl" placeholder="Tags" class="w-full" />
+					<USelect v-model="tagIds" :multiple="true" :items="tags" value-key="Id" label-key="Name" size="xl" placeholder="Optional" class="w-full" />
 				</UFormField>
 			</div>
 		</template>

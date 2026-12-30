@@ -5,6 +5,90 @@ import type { NewApiKeyView } from "~~/shared/types/view/NewApiKeyView";
 import { readJsonObject } from "~~/server/utils/readJsonObject";
 import { parseApiKeyName, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 
+defineRouteMeta({
+	openAPI: {
+		summary: "Sign in with an Apple identity token",
+		security: [],
+		requestBody: {
+			required: true,
+			content: {
+				"application/json": {
+					schema: {
+						type: "object",
+						required: [
+							"identityToken",
+							"nonce",
+						],
+						properties: {
+							identityToken: {
+								type: "string",
+							},
+							nonce: {
+								type: "string",
+							},
+							authorizationCode: {
+								type: "string",
+								description: "The code Apple returned with the token. The server uses it only so it can revoke the sign-in when the account is deleted.",
+							},
+							fullName: {
+								type: "string",
+								description: "Apple gives it on the first authorization only",
+							},
+							timezone: {
+								type: "string",
+								description: "IANA name, for a new account",
+							},
+							deviceName: {
+								type: "string",
+								description: "Names the API key the response then carries. Without it a browser session is opened instead.",
+							},
+						},
+					},
+				},
+			},
+		},
+		responses: {
+			200: {
+				description: "An ActionResult; check Success.",
+				content: {
+					"application/json": {
+						schema: {
+							type: "object",
+							required: [
+								"Success",
+								"Message",
+								"ResponseObject",
+							],
+							properties: {
+								Success: {
+									type: "boolean",
+								},
+								Message: {
+									type: "string",
+								},
+								ResponseObject: {
+									type: [
+										"object",
+										"null",
+									],
+									oneOf: [
+										{
+											$ref: "#/components/schemas/NewApiKey",
+										},
+										{
+											type: "null",
+										},
+									],
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 // Sign in with Apple for native clients (iOS). The client performs the Apple
 // authorization ceremony (ASAuthorizationController) and posts the resulting
 // identity token here; the server verifies it against Apple's JWKS and then
@@ -21,12 +105,16 @@ import { parseApiKeyName, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValida
 // may be a private-relay address (@privaterelay.appleid.com); it is treated
 // like any other email.
 //
+// `authorizationCode` is optional and never decides the sign-in: it is traded
+// for the refresh token that deleting the account revokes
+// (`IAppleTokenService`), and apps from before it send none.
+//
 // When `deviceName` is present the response carries a long-lived device token
 // (a full-permission API key, exactly like /api/auth/token); otherwise a
 // browser session is opened.
 export default defineEventHandler(async (event) => {
 	const body = await readJsonObject(event);
-	const { identityToken, nonce, fullName, timezone, deviceName } = body ?? {};
+	const { identityToken, nonce, authorizationCode, fullName, timezone, deviceName } = body ?? {};
 
 	if (typeof identityToken !== "string" || identityToken.length === 0) {
 		return new ActionResult<null>(false, "identityToken is required", null);
@@ -68,6 +156,19 @@ export default defineEventHandler(async (event) => {
 	if (identity == null) {
 		return new ActionResult<null>(false, "Invalid Apple identity token", null);
 	}
+
+	// Once the identity is on an account, not before: a refused sign-in has
+	// nothing to revoke later.
+	const keepAppleToken = async (userId: number) => {
+		if (typeof authorizationCode !== "string" || authorizationCode.length === 0) return;
+		const appleTokenService = resolve(event, "appleTokenService");
+		const refreshToken = await appleAuthService.exchangeNativeAuthorizationCode(authorizationCode, identity);
+		await appleTokenService.saveToken(
+			userId,
+			identity.AppleUserId,
+			appleTokenService.sealToken(identity.ClientId, refreshToken),
+		);
+	};
 
 	const userService = resolve(event, "userService");
 	let authorized: AuthorizedRequest | null = null;
@@ -115,6 +216,8 @@ export default defineEventHandler(async (event) => {
 			);
 		}
 
+		await keepAppleToken(authorized.user.id);
+
 		return new ActionResult<null>(true, "Apple account linked", null);
 	}
 
@@ -150,6 +253,8 @@ export default defineEventHandler(async (event) => {
 		// Apple sign-in is configured on this instance.
 		return new ActionResult<null>(false, unverifiedAccountMessage("Apple", isAppleWebOAuthConfigured()), null);
 	}
+
+	await keepAppleToken(loginOutcome.UserId);
 
 	if (validatedDeviceName != null) {
 		const apiKeyService = resolve(event, "apiKeyService");

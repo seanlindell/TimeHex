@@ -37,9 +37,23 @@ nonisolated struct Bucket: Decodable, Identifiable, Hashable, Sendable {
 nonisolated struct BucketDeleteImpact: Decodable, Hashable, Sendable {
     /// Entries that would be deleted along with the bucket.
     let entryCount: Int
+    /// Whether a timer is currently running on this bucket (erased without saving an entry).
+    let hasRunningTimer: Bool
+
+    init(entryCount: Int, hasRunningTimer: Bool = false) {
+        self.entryCount = entryCount
+        self.hasRunningTimer = hasRunningTimer
+    }
 
     enum CodingKeys: String, CodingKey {
         case entryCount = "EntryCount"
+        case hasRunningTimer = "HasRunningTimer"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        entryCount = try container.decode(Int.self, forKey: .entryCount)
+        hasRunningTimer = try container.decodeIfPresent(Bool.self, forKey: .hasRunningTimer) ?? false
     }
 }
 

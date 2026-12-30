@@ -2,7 +2,7 @@
 	<div ref="containerEl" class="grid grid-cols-1 md:grid-cols-2 gap-4">
 		<!-- No items-start: grid items stretch, so paired small widgets share a row height. -->
 		<div v-for="widget in widgets" :key="widget.uid" :class="cellClass(widget.widgetType)">
-			<div class="border border-default rounded-lg p-4 relative h-full">
+			<div class="panel p-4 sm:p-5 relative h-full flex flex-col" :class="editMode ? 'border-dashed border-accented' : ''">
 				<!-- Edit controls sit in their own top row so they never overlap the widget title on narrow screens, stay >= 24px (WCAG 2.5.8), and separate Remove from the drag handle (MOB-10, DASH-4). -->
 				<div v-if="editMode" class="flex items-center justify-end gap-1.5 mb-2">
 					<UButton
@@ -39,7 +39,9 @@
 
 				<CollapsibleTitle :open="!isCollapsed(widget.uid)" class="mb-3" @update:open="toggleCollapsed(widget.uid)">{{ registry[widget.widgetType].title }}</CollapsibleTitle>
 
-				<UCollapsible :open="!isCollapsed(widget.uid)" :unmount-on-hide="false">
+				<!-- The content takes the whole panel, so a widget beside a taller one can use the room (`grow`). -->
+				<!-- `flex` only while it is not hidden: a browser without hidden="until-found" hides it with display: none, which flex would undo. -->
+				<UCollapsible :open="!isCollapsed(widget.uid)" :unmount-on-hide="false" :ui="{ root: 'grow flex flex-col', content: 'grow not-[[hidden]]:flex flex-col' }">
 					<template #content>
 						<component :is="registry[widget.widgetType].component" :config="widget.config" />
 					</template>

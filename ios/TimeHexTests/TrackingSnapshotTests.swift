@@ -178,6 +178,77 @@ struct TrackingSnapshotTests {
         #expect(decoded.capturedAt(of: .goals) == written)
     }
 
+    /// A cache written by the previous build has goals without `duration`,
+    /// `minimum`, or `maximum`, and must still decode cleanly.
+    @Test("A cache written by the previous build without goal targets still decodes")
+    func cacheWithoutGoalTargetFieldsDecodes() throws {
+        let written = Date(timeIntervalSince1970: 1_770_100_000)
+        let json = """
+        {
+          "goals": [
+            {
+              "id": 1,
+              "name": "Deep Work",
+              "code": "DW",
+              "colorHex": "#22c55e",
+              "status": "incomplete",
+              "fractionOfMinimum": 0.62,
+              "formattedDuration": "2:29:00"
+            },
+            {
+              "id": 2,
+              "name": "Email",
+              "code": "EM",
+              "colorHex": "#f59e0b",
+              "status": "over",
+              "formattedDuration": "1:10:00"
+            }
+          ],
+          "overallPercentage": 68,
+          "quickStartBuckets": [],
+          "capturedAt": \(written.timeIntervalSinceReferenceDate)
+        }
+        """
+
+        let decoded = try JSONDecoder().decode(TrackingSnapshot.self, from: Data(json.utf8))
+
+        #expect(decoded.goals.count == 2)
+        let first = try #require(decoded.goals.first)
+        #expect(first.duration == nil)
+        #expect(first.minimum == nil)
+        #expect(first.maximum == nil)
+        #expect(first.barFraction == 0.62)
+        #expect(GoalWidgetFormatting.trackedText(for: first) == "2:29:00")
+        #expect(GoalWidgetFormatting.trackedAgainstTargetText(for: first) == "2:29:00")
+        #expect(GoalWidgetFormatting.statusSummary(for: first).text == "In progress")
+
+        let second = decoded.goals[1]
+        #expect(second.barFraction == 1)
+        #expect(GoalWidgetFormatting.statusSummary(for: second).text == "Over")
+    }
+
+    @Test("Mapping GoalProgress preserves duration and bounds in the snapshot")
+    func goalProgressMapsTargetFields() {
+        let progress = GoalProgress(
+            goalId: 7,
+            name: "Meetings",
+            code: "MTG",
+            color: "#8b5cf6",
+            min: 3600,
+            max: 7200,
+            status: .complete,
+            duration: 5400,
+            formattedDuration: "1:30:00"
+        )
+
+        let goal = TrackingSnapshot.Goal(progress)
+        #expect(goal.duration == 5400)
+        #expect(goal.minimum == 3600)
+        #expect(goal.maximum == 7200)
+        #expect(goal.barFraction == 0.75)
+        #expect(goal.minimumMarkFraction == 0.5)
+    }
+
     @Test("Merging into a cache without the per-part timestamps keeps its age for the other part")
     func mergeIntoCacheWithoutPartStamps() throws {
         let store = store()

@@ -263,7 +263,7 @@ export class EntryService implements IEntryService {
             start_time: input.startTime,
             end_time: input.endTime,
         };
-        if (input.quickEntry) {
+        if (input.quickEntry || input.reuseIdentical) {
             // The cache mutation holds the account lock through commit. A
             // simultaneous submission checks after the first entry and its
             // tags are visible, including across separate server instances.

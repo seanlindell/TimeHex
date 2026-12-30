@@ -75,12 +75,15 @@ it.
 
 ```
 TimeHex/                 the app target
-  App/           RootView (auth gate), the tab shell, the Siri phrase list
+  App/           RootView (auth gate), the tab shell, the account settings, the
+                 Siri phrase list
   Auth/          SessionStore, sign-in screen, Sign in with Apple, the server
-                 picker
+                 picker, deleting the account
   Intents/       BucketEntity and the intents Siri and Shortcuts use
   Networking/    Reachability (NetworkMonitor)
-  Timezone/      Account-timezone store, day-boundary math, mismatch prompt
+  Timezone/      Account-timezone store, day-boundary math, mismatch prompt, and
+                 the store for the account's other settings, its 12/24-hour
+                 clock among them
   DesignSystem/  App-only components (entry rows, bucket chips, offline banner)
   Tracking/      The Track tab: TrackingStore, the current-flow screen, today's
                  entries, and the bucket/tag/entry pickers and editors
@@ -142,6 +145,14 @@ identical from the sign-in form.
   `GET /api/auth/signup` has to answer as TimeHex. Unreachable hosts and hosts
   that answer with something else are reported differently, because only one of
   them is worth retrying.
+- **The API version has to fit** (`GET /api/version`; the rules are in
+  `shared/api/changelog.ts`, the app's two numbers in `ServerCompatibility.swift`).
+  The picker refuses a server that doesn't fit, naming what it needs, and the
+  app asks again before it sends credentials, whenever it comes to the front
+  and when a connection returns. While the two don't fit, an update screen
+  replaces the app, signed in or not; nobody is signed out. A read that fails
+  neither blocks the app nor lifts a mismatch already found. Widgets, Siri
+  and the background refresh don't check.
 - **HTTPS is required off the local network.** `NSAllowsLocalNetworking`
   (`TimeHex/Info.plist`) lets plain HTTP reach loopback, `.local`, unqualified
   names, and the private IPv4 ranges, which covers a LAN box; App Transport
@@ -156,6 +167,15 @@ identical from the sign-in form.
 
 `APIEnvironment.default` resolves all of that; nothing should hardcode a base
 URL.
+
+### Google sign-in
+
+**Continue with Google** appears when the selected server reports both `Google`
+and `NativeConnect` at `/api/auth/providers`. It uses that server's web OAuth
+client. Check the account, choose **Connect**, then **Return to TimeHex**.
+The active system authentication session receives the callback without a
+global URL handler. The app checks the state and trades the one-time code
+and PKCE verifier for a device key on the server it started with.
 
 ### Local development
 
@@ -193,6 +213,33 @@ nothing else needs editing.
 
 A fork pointing the app at its own server also wants `TIMEHEX_ASSOCIATED_DOMAIN`
 (see "Choosing a server" above for the runtime half of that).
+
+## Releasing to TestFlight
+
+Uploading needs a Mac whose Xcode is signed in to the team in
+`Config/TimeHex.xcconfig`.
+
+1. Build the Safari extension (see *Building*). Archiving copies whatever is in
+   `extension/.output/safari-mv3`, and only warns when it is out of date.
+2. If the build relies on a server change, deploy that first.
+3. In Xcode, choose the `TimeHex` scheme and **Any iOS Device**, then
+   **Product → Archive**.
+4. In the Organizer, choose **Distribute App → App Store Connect**. Leave
+   *Manage Version and Build Number* on: App Store Connect refuses a build
+   number it has seen for the same version, and Xcode then picks the next one.
+   A "TestFlight Internal Only" build can never go to external testers.
+5. In App Store Connect, add the build to its tester groups. A build can be
+   tested for 90 days.
+
+Two answers App Store Connect wants are in the project, and have to stay true:
+
+- `TimeHexShared/PrivacyInfo.xcprivacy`, the privacy manifest, goes into the app
+  and the widget extension. Update it when the app collects something new or
+  starts using another of Apple's
+  [required-reason APIs](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api),
+  and keep it in step with `/privacy` and the App Privacy answers.
+- `ITSAppUsesNonExemptEncryption` in `TimeHex/Info.plist` says the app uses no
+  encryption beyond what iOS provides.
 
 ## Identifiers & capabilities
 

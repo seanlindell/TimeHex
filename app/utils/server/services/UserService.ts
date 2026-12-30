@@ -6,6 +6,7 @@ import type {
     RegisterUserInput,
     AppleLoginOutcome,
     AccountAccess,
+    AccountDeletionOutcome,
     DeleteAccountOptions,
     GoogleIdentity,
     GoogleLoginOutcome,
@@ -43,8 +44,10 @@ import { DEFAULT_DASHBOARD } from "~~/shared/widgets/catalog";
 import { normalizeEmail, sameEmail } from "~~/shared/utils/email";
 import { parseBoundedString, VARCHAR_MAX_LENGTH } from "~~/shared/utils/inputValidation";
 import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
+import type { IAppleTokenService } from "./interfaces/IAppleTokenService";
 import type { IBrowserTriggerRepository } from "../repositories/interfaces/IBrowserTriggerRepository";
 import type { IClientAuthorizationCodeRepository } from "../repositories/interfaces/IClientAuthorizationCodeRepository";
+import type { IOAuthRepository } from "../repositories/interfaces/IOAuthRepository";
 
 interface UserServiceDependencies {
   userRepository: IUserRepository;
@@ -65,6 +68,8 @@ interface UserServiceDependencies {
   emailChangeRequestRepository: IEmailChangeRequestRepository;
   browserTriggerRepository: IBrowserTriggerRepository;
   clientAuthorizationCodeRepository: IClientAuthorizationCodeRepository;
+  oauthRepository: IOAuthRepository;
+  appleTokenService: IAppleTokenService;
   billingService: IBillingService;
   rateLimitService: IRateLimitService;
   transactionManager: ITransactionManager;
@@ -90,6 +95,8 @@ export class UserService implements IUserService {
     private emailChangeRequestRepository: IEmailChangeRequestRepository;
     private browserTriggerRepository: IBrowserTriggerRepository;
     private clientAuthorizationCodeRepository: IClientAuthorizationCodeRepository;
+    private oauthRepository: IOAuthRepository;
+    private appleTokenService: IAppleTokenService;
     private billingService: IBillingService;
     private rateLimitService: IRateLimitService;
     private transactionManager: ITransactionManager;
@@ -113,6 +120,8 @@ export class UserService implements IUserService {
         emailChangeRequestRepository,
         browserTriggerRepository,
         clientAuthorizationCodeRepository,
+        oauthRepository,
+        appleTokenService,
         billingService,
         rateLimitService,
         transactionManager,
@@ -135,6 +144,8 @@ export class UserService implements IUserService {
         this.emailChangeRequestRepository = emailChangeRequestRepository;
         this.browserTriggerRepository = browserTriggerRepository;
         this.clientAuthorizationCodeRepository = clientAuthorizationCodeRepository;
+        this.oauthRepository = oauthRepository;
+        this.appleTokenService = appleTokenService;
         this.billingService = billingService;
         this.rateLimitService = rateLimitService;
         this.transactionManager = transactionManager;
@@ -379,7 +390,15 @@ export class UserService implements IUserService {
     }
 
     async unlinkAppleAccount(userId: number): Promise<ProviderUnlinkOutcome> {
-        if (await this.userRepository.unlinkAppleIdIfOtherMethodExists(userId)) {
+        const tokens = await this.transactionManager.run(async () => {
+            await this.userRepository.lockUserAuthTokens(userId);
+            if (!await this.userRepository.unlinkAppleIdIfOtherMethodExists(userId)) return null;
+            return await this.appleTokenService.takeTokens(userId);
+        });
+        if (tokens !== null) {
+            // Now rather than when the account is deleted: by then the token
+            // could belong to an Apple ID that signs in to another account.
+            await this.appleTokenService.revokeTokens(tokens);
             return "unlinked";
         }
         const user = await this.userRepository.getUserById(userId);
@@ -627,7 +646,7 @@ export class UserService implements IUserService {
         };
     }
 
-    async deleteAccount(userId: number, options?: DeleteAccountOptions): Promise<boolean> {
+    async deleteAccount(userId: number, options?: DeleteAccountOptions): Promise<AccountDeletionOutcome> {
         // Deleting the account does not tell the billing provider anything, so
         // a subscription it will charge again would go on billing a customer
         // who no longer exists here. The customer cancels first. The provider
@@ -641,7 +660,7 @@ export class UserService implements IUserService {
 
         // Every row the user owns must disappear together — one transaction,
         // deleting children before their parents to satisfy FK constraints.
-        const email = await this.transactionManager.run(async () => {
+        const deleted = await this.transactionManager.run(async () => {
             // The account's cache lock, then its settings row: the order every
             // scoring write, zone change and day-cache refresh takes them in,
             // so a delete racing one of them waits for it instead of
@@ -696,6 +715,8 @@ export class UserService implements IUserService {
             await this.dashboardWidgetRepository.deleteWidgetsByUserId(userId);
             await this.browserTriggerRepository.deleteTriggersByUserId(userId);
             await this.clientAuthorizationCodeRepository.deleteCodesByUserId(userId);
+            await this.oauthRepository.deleteAllByUserId(userId);
+            const appleTokens = await this.appleTokenService.takeTokens(userId);
             // The violation log is not linked to `users`, so nothing cascades
             // to it: its rows that name this account (by id or by email) go
             // here, with the account, as the privacy policy says. The email
@@ -712,16 +733,21 @@ export class UserService implements IUserService {
                 throw new AccountBillingUnconfirmedError();
             }
             await this.userRepository.deleteUserById(userId);
-            return user?.email ?? null;
+            return { email: user?.email ?? null, appleLinked: user?.apple_id != null, appleTokens };
         }, userId);
 
         // The limiters' counters live outside the transaction (the limiter
         // has its own connection), so they are cleared once the account is
         // really gone. Never throws.
-        if (email !== null) {
-            await this.rateLimitService.clearAccountLimits(userId, email);
+        if (deleted.email !== null) {
+            await this.rateLimitService.clearAccountLimits(userId, deleted.email);
         }
 
-        return true;
+        // Last, so that nothing Apple answers, or fails to, can keep the
+        // account from being deleted. What could not be revoked, or was never
+        // stored, is left for the person to remove from their Apple Account.
+        const appleRevoked = await this.appleTokenService.revokeTokens(deleted.appleTokens);
+
+        return { AppleAccessRemains: deleted.appleLinked && !appleRevoked };
     }
 }

@@ -62,3 +62,32 @@ test("deleting an account signs its other browsers out", async ({ page, context,
 	await page.goto("/buckets");
 	await page.waitForURL("**/login");
 });
+
+// The server answers a finished deletion with text only when Sign in with Apple
+// could not be revoked, which needs an Apple ID, so its answer is a stub here.
+// What is real is that the instructions survive the way to the sign-in page.
+test("a deletion that leaves something to do in the Apple Account says so", async ({ page, nav }) => {
+	const suffix = uniqueSuffix();
+	const password = `delete-password-${suffix}`;
+	const signup = (await (await page.request.post("/api/auth/signup", {
+		data: {
+			username: `Apple ${suffix}`,
+			email: `delete-apple-${suffix}@e2e.test`,
+			password,
+			retypePassword: password,
+			timezone: ACCOUNT_TIMEZONE,
+		},
+	})).json()) as IActionResult<null>;
+	expect(signup.Success, signup.Message).toBe(true);
+	await page.route("**/api/user/deleteAccount", (route) => route.fulfill({
+		json: { Success: true, Message: "Account deleted", ResponseObject: "Remove TimeHex from your Apple Account." },
+	}));
+
+	await nav.open("/settings");
+	await page.getByLabel("Confirm your password").fill(password);
+	await page.getByRole("button", { name: "Delete Account" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Delete Account" }).click();
+
+	await page.waitForURL("**/login?notice=apple_access_remains");
+	await expect(page.getByRole("status").filter({ hasText: "account.apple.com" })).toBeVisible();
+});

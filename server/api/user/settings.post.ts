@@ -5,6 +5,135 @@ import type { SettingsSaveView } from "~~/shared/types/view/SettingsSaveView";
 import type { UpdateSettingsInput } from "~/utils/server/services/interfaces/ISettingsService";
 import { readJsonObject } from "~~/server/utils/readJsonObject";
 
+defineRouteMeta({
+	openAPI: {
+		summary: "Change the account's settings",
+		requestBody: {
+			required: true,
+			content: {
+				"application/json": {
+					schema: {
+						type: "object",
+						properties: {
+							partial: {
+								type: "boolean",
+								description: "Send `true` to change only the fields present. Without it, `email`, `timeZoneId` and `entryFillType` are required.",
+							},
+							username: {
+								type: "string",
+								description: "1 to 255 characters",
+							},
+							email: {
+								type: "string",
+								description: "Changing it takes `currentPassword` or, for an account without a password, a recent browser sign-in. It then waits for the new address to confirm it, unless the server sends no email.",
+							},
+							currentPassword: {
+								type: "string",
+								description: "Needed only to change `email`",
+							},
+							timeZoneId: {
+								type: "integer",
+								minimum: 1,
+								maximum: 2147483647,
+								description: "An `Id` from `GET /api/utilities/timezones`",
+							},
+							entryFillType: {
+								type: "string",
+								enum: [
+									"end_time",
+									"start_time",
+									"split_time",
+								],
+							},
+							percentage_calculation_type: {
+								type: "string",
+								enum: [
+									"weight_per_goal",
+									"weight_per_minute",
+								],
+							},
+							dayCompletionStyle: {
+								type: "string",
+								enum: [
+									"dot",
+									"corner_dot",
+									"bar",
+									"blocks",
+									"ticks",
+									"underline",
+									"top_stripe",
+									"left_rail",
+									"tint",
+									"tint_border",
+									"colored_text",
+								],
+							},
+							forgottenTimerHours: {
+								type: "integer",
+								minimum: 0,
+								maximum: 24,
+								description: "0 turns the reminder off",
+							},
+							clockFormat: {
+								type: "string",
+								enum: [
+									"automatic",
+									"12_hour",
+									"24_hour",
+								],
+							},
+						},
+					},
+				},
+			},
+		},
+		responses: {
+			200: {
+				description: "An ActionResult; check Success. A refused save changes nothing and says why in Message, except that when only the confirmation email of an address change could not be sent, the other fields were saved.",
+				content: {
+					"application/json": {
+						schema: {
+							type: "object",
+							required: [
+								"Success",
+								"Message",
+								"ResponseObject",
+							],
+							properties: {
+								Success: {
+									type: "boolean",
+								},
+								Message: {
+									type: "string",
+								},
+								ResponseObject: {
+									type: [
+										"object",
+										"null",
+									],
+									description: "Null when the save was refused",
+									required: [
+										"PendingEmail",
+									],
+									properties: {
+										PendingEmail: {
+											type: [
+												"string",
+												"null",
+											],
+											description: "The new address a confirmation link was just sent to, if the save asked for one",
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	},
+});
+
 export default defineEventHandler(async (event) => {
 	const { user, via, signedInAt, sessionMaxAge } = await authorizeRequestDetailed(event);
 
@@ -13,7 +142,7 @@ export default defineEventHandler(async (event) => {
 		return new ActionResult<null>(false, "Request body must be a JSON object", null);
 	}
 
-	const { partial, username, email, currentPassword, timeZoneId, entryFillType, percentage_calculation_type, dayCompletionStyle, forgottenTimerHours } =
+	const { partial, username, email, currentPassword, timeZoneId, entryFillType, percentage_calculation_type, dayCompletionStyle, forgottenTimerHours, clockFormat } =
 		body;
 
 	// Checking a password is crypto, which stays in the endpoint; whether this
@@ -50,6 +179,7 @@ export default defineEventHandler(async (event) => {
 			percentageCalculationType: percentage_calculation_type,
 			dayCompletionStyle,
 			forgottenTimerHours,
+			clockFormat,
 		} as UpdateSettingsInput,
 		{
 			VerifiedPasswordHash: verifiedPasswordHash,
