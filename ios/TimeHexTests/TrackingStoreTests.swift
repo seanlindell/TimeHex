@@ -121,7 +121,36 @@ struct TrackingStoreTests {
         // The fixture's flow starts at 1770010000.
         let now = Date(timeIntervalSince1970: 1_770_010_600)
         let entriesTotal = harness.store.entries.reduce(0) { $0 + $1.duration }
-        #expect(harness.store.trackedToday(asOf: now) == entriesTotal + 600)
+        for fillType in UserSettings.EntryFillType.allCases {
+            #expect(harness.store.trackedToday(asOf: now, boundary: Self.utc, fillType: fillType) == entriesTotal + 600)
+        }
+    }
+
+    private static let utc = DayBoundary(timeZone: .gmt)
+
+    @Test("#369: a flow that crossed midnight counts what today owns of it", arguments: [
+        (UserSettings.EntryFillType.endTime, 7200.0),
+        (.splitTime, 5400.0),
+        (.startTime, 0.0),
+    ])
+    func trackedTodayFollowsDayOwnership(fillType: UserSettings.EntryFillType, owned: Double) async throws {
+        // The fixture's flow starts at 1770010000, 05:26:40 UTC. In this zone
+        // midnight falls half an hour later.
+        let harness = TrackingHarness(flowJSON: Fixtures.currentFlowRunning)
+        defer { harness.finish() }
+        let midnight = Date(timeIntervalSince1970: 1_770_011_800)
+        let boundary = try DayBoundary(timeZone: #require(TimeZone(secondsFromGMT: -21400)))
+        #expect(boundary.startOfDay(for: midnight) == midnight)
+
+        await harness.store.loadDay(startingAt: midnight)
+
+        let entries = harness.store.entries.reduce(0) { $0 + $1.ownedDuration }
+        func flowPart(at now: Date) -> TimeInterval {
+            harness.store.trackedToday(asOf: now, boundary: boundary, fillType: fillType) - entries
+        }
+        #expect(flowPart(at: midnight.addingTimeInterval(5400)) == owned)
+        // The view's minute tick can still be before midnight when today's entries land.
+        #expect(flowPart(at: midnight.addingTimeInterval(-20)) == (fillType == .endTime ? 1800 : 0))
     }
 
     @Test("a tag id with no matching tag is dropped rather than rendered blank")

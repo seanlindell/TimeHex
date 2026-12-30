@@ -106,6 +106,8 @@ struct ClockFormatTests {
         #expect(settings?.email == "sean@example.com")
         #expect(store.format == .twentyFourHour)
         #expect(AccountClockStore(defaults: defaults).format == .twentyFourHour)
+        #expect(store.entryFillType == .splitTime)
+        #expect(AccountClockStore(defaults: defaults).entryFillType == .splitTime)
         #expect(ClockFormat.cached(in: defaults) == .twentyFourHour)
     }
 
@@ -152,6 +154,8 @@ struct ClockFormatTests {
         _ = await read.value
 
         #expect(store.format == .automatic)
+        #expect(store.entryFillType == .endTime)
+        #expect(AccountClockStore(defaults: defaults).entryFillType == .endTime)
         #expect(AccountClockStore(defaults: defaults).format == .automatic)
     }
 
