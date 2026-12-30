@@ -101,15 +101,19 @@ final class WatchSession {
     private func askPhone() async {
         guard !isAsking, let phone else { return }
         isAsking = true
-        state = .connecting
         defer { isAsking = false }
 
         do {
-            var reply = try await phone.requestCredentials()
-            if reply.sentAt < lastChange {
-                // Overtaken by a change the iPhone announced since.
+            var reply: WatchLink.Reply
+            var knownChange: Date
+            repeat {
+                state = .connecting
+                knownChange = lastChange
                 reply = try await phone.requestCredentials()
-            }
+                // Overtaken by a change the iPhone announced meanwhile. Only
+                // then: an iPhone whose clock was set back answers with an
+                // older date every time.
+            } while lastChange != knownChange && reply.sentAt < lastChange
             lastChange = max(lastChange, reply.sentAt)
             accept(reply.credentials)
         } catch {

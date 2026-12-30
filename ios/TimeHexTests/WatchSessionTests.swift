@@ -14,6 +14,8 @@ private final class StubPhone: WatchPhone {
 
     var replies: [WatchLink.Reply]
     private(set) var questions = 0
+    /// Runs while the watch waits, with the number of the question.
+    var whileAsked: (Int) async -> Void = { _ in }
 
     init(_ replies: [WatchLink.Reply] = []) {
         self.replies = replies
@@ -21,6 +23,7 @@ private final class StubPhone: WatchPhone {
 
     func requestCredentials() async throws -> WatchLink.Reply {
         questions += 1
+        await whileAsked(questions)
         guard !replies.isEmpty else { throw Unreachable() }
         return replies.removeFirst()
     }
@@ -163,6 +166,37 @@ struct WatchSessionTests {
         await session.phoneSignInChanged(signIn(nil, at: 150))
 
         #expect(session.state == .signedIn(owner: credentials(2).token.owner))
+    }
+
+    @Test("answers overtaken by newer sign-ins are asked for again, however many there are")
+    func overtakenAnswers() async {
+        let phone = StubPhone([reply(1, at: 100), reply(2, at: 200), reply(3, at: 300)])
+        let session = makeSession(phone)
+        phone.whileAsked = { [weak session] question in
+            switch question {
+            case 1: await session?.phoneSignInChanged(signIn(2, at: 150))
+            case 2: await session?.phoneSignInChanged(signIn(3, at: 250))
+            default: break
+            }
+        }
+
+        await session.askPhoneIfNeeded()
+
+        #expect(phone.questions == 3)
+        #expect(session.state == .signedIn(owner: credentials(3).token.owner))
+        #expect(tokenStore.load()?.key == "key-3")
+    }
+
+    @Test("an iPhone whose clock was set back can still sign the watch in")
+    func clockSetBack() async {
+        let phone = StubPhone([reply(1, at: 50)])
+        let session = makeSession(phone)
+        await session.phoneSignInChanged(signIn(nil, at: 100))
+
+        await session.askPhoneIfNeeded()
+
+        #expect(phone.questions == 1)
+        #expect(session.state == .signedIn(owner: credentials(1).token.owner))
     }
 
     @Test("a refused token is dropped, and not taken again from the iPhone without being asked")
