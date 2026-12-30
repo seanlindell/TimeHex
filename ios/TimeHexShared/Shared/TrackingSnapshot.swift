@@ -56,13 +56,39 @@ nonisolated struct TrackingSnapshot: Codable, Hashable, Sendable {
         var code: String
         var colorHex: String
         var status: GoalStatusValue
-        /// A met maximum-only goal has no minimum fraction but still fills the bar.
-        var barFraction: Double {
-            status.isMet || status == .over ? 1 : fractionOfMinimum ?? 0
-        }
-
         var fractionOfMinimum: Double?
         var formattedDuration: String
+        /// Seconds tracked toward this goal today, and its active daily bounds.
+        /// Optional so a snapshot cached by a previous build still decodes.
+        var duration: Double?
+        var minimum: Double?
+        var maximum: Double?
+
+        /// Fill fraction (0...1) for a progress bar.
+        ///
+        /// Goals with a maximum fill against that maximum (so a max-only or
+        /// bounded goal shows how much of the allowance is used, and fills to 1
+        /// when over). Goals with only a minimum fill toward that minimum.
+        /// Legacy caches without `duration`/`maximum` and unbounded goals fill
+        /// when met or over, otherwise `fractionOfMinimum ?? 0`.
+        var barFraction: Double {
+            if status == .over {
+                return 1
+            }
+            if let maximum, maximum > 0, let duration {
+                return min(max(duration / maximum, 0), 1)
+            }
+            return status.isMet ? 1 : fractionOfMinimum ?? 0
+        }
+
+        /// Where the minimum sits on a bar scaled to `maximum`, when the goal
+        /// has both bounds and `0 < minimum < maximum`. Nil otherwise.
+        var minimumMarkFraction: Double? {
+            guard let minimum, let maximum, minimum > 0, maximum > 0, minimum < maximum else {
+                return nil
+            }
+            return minimum / maximum
+        }
     }
 
     nonisolated struct QuickStartBucket: Codable, Hashable, Sendable, Identifiable {
@@ -157,7 +183,10 @@ extension TrackingSnapshot.Goal {
             colorHex: progress.color,
             status: progress.status,
             fractionOfMinimum: progress.fractionOfMinimum,
-            formattedDuration: progress.formattedDuration
+            formattedDuration: progress.formattedDuration,
+            duration: progress.duration,
+            minimum: progress.min,
+            maximum: progress.max
         )
     }
 }
@@ -293,57 +322,4 @@ nonisolated struct TrackingSnapshotStore: @unchecked Sendable {
         defaults.removeObject(forKey: Self.key)
         defaults.removeObject(forKey: Self.ownerKey)
     }
-}
-
-// MARK: - Preview data
-
-extension TrackingSnapshot {
-    /// Plausible data for the widget gallery and Xcode previews. Never shown to
-    /// a signed-in user: `getSnapshot` only uses it for `context.isPreview`.
-    nonisolated static let preview = TrackingSnapshot(
-        flow: Flow(
-            bucketId: 1,
-            bucketName: "Deep Work",
-            colorHex: "#22c55e",
-            description: nil,
-            startedAt: Date().addingTimeInterval(-3725)
-        ),
-        goals: [
-            Goal(
-                id: 1,
-                name: "Deep Work",
-                code: "DW",
-                colorHex: "#22c55e",
-                status: .incomplete,
-                fractionOfMinimum: 0.62,
-                formattedDuration: "2h 29m"
-            ),
-            Goal(
-                id: 2,
-                name: "Reading",
-                code: "RD",
-                colorHex: "#3b82f6",
-                status: .complete,
-                fractionOfMinimum: 1,
-                formattedDuration: "45m"
-            ),
-            Goal(
-                id: 3,
-                name: "Email",
-                code: "EM",
-                colorHex: "#f59e0b",
-                status: .over,
-                fractionOfMinimum: 1,
-                formattedDuration: "1h 10m"
-            ),
-        ],
-        overallPercentage: 68,
-        quickStartBuckets: [
-            QuickStartBucket(id: 1, name: "Deep Work", code: "DW", colorHex: "#22c55e"),
-            QuickStartBucket(id: 2, name: "Reading", code: "RD", colorHex: "#3b82f6"),
-            QuickStartBucket(id: 3, name: "Email", code: "EM", colorHex: "#f59e0b"),
-            QuickStartBucket(id: 4, name: "Admin", code: "AD", colorHex: "#a855f7"),
-        ],
-        capturedAt: Date()
-    )
 }

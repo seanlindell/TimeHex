@@ -16,32 +16,41 @@ struct GoalCompletionWidget: Widget {
         }
         .configurationDisplayName("Goal Completion")
         .description("Today's overall goal completion, and where each goal stands.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
 struct GoalCompletionWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let entry: TrackingEntry
 
     var body: some View {
         if entry.isSignedOut {
             WidgetSignedOutView()
-        } else if family == .systemSmall {
-            small
         } else {
-            medium
+            switch family {
+            case .systemSmall:
+                small
+            case .systemLarge:
+                large
+                    .dynamicTypeSize(...GoalCompletionWidgetLayout.maxLargeDynamicTypeSize)
+            default:
+                medium
+                    .dynamicTypeSize(...GoalCompletionWidgetLayout.maxMediumDynamicTypeSize)
+            }
         }
     }
 
-    // MARK: - Layouts
+    // MARK: - Small
 
     private var small: some View {
         VStack(spacing: 8) {
-            completionRing
+            smallCompletionRing
             if entry.isFromCache {
-                StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals))
+                StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .center)
             } else {
                 Text(entry.snapshot.goals.isEmpty ? "No goals today" : "\(metGoals) of \(entry.snapshot.goals.count) goals met")
                     .font(.caption2)
@@ -53,60 +62,206 @@ struct GoalCompletionWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var medium: some View {
-        HStack(spacing: 14) {
-            completionRing
-                .frame(width: 74)
+    // MARK: - Medium
 
-            if entry.snapshot.goals.isEmpty {
-                Text("No goals are active today.")
-                    .font(.caption)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                VStack(alignment: .leading, spacing: 5) {
-                    // Three rows is what fits at medium without the text
-                    // shrinking; the count below owns the rest.
-                    ForEach(entry.snapshot.goals.prefix(3)) { goal in
-                        GoalRow(goal: goal)
+    private var medium: some View {
+        GeometryReader { proxy in
+            let goals = entry.snapshot.goals
+            let plan = GoalCompletionWidgetLayout.mediumPlan(
+                goalCount: goals.count,
+                availableSize: proxy.size,
+                dynamicTypeSize: dynamicTypeSize,
+                isStale: entry.isFromCache
+            )
+
+            VStack(alignment: .leading, spacing: 0) {
+                mediumHeader(overflowCount: plan.usesBottomOverflowFooter ? 0 : plan.overflowCount)
+                    .padding(.bottom, 6)
+
+                if goals.isEmpty {
+                    emptyState(showIcon: false)
+                } else {
+                    LazyVGrid(
+                        columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: plan.columns),
+                        spacing: 5
+                    ) {
+                        ForEach(goals.prefix(plan.visibleCount)) { goal in
+                            MediumGoalCell(goal: goal, isAccented: isAccented)
+                        }
                     }
-                    if entry.snapshot.goals.count > 3 {
-                        Text("+\(entry.snapshot.goals.count - 3) more")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.Colors.tertiaryLabel)
+
+                    Spacer(minLength: 0)
+
+                    if plan.usesBottomOverflowFooter, plan.overflowCount > 0 {
+                        overflowText(plan.overflowCount, font: .caption2.weight(.medium))
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.top, 4)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .bottomTrailing) {
-            if entry.isFromCache {
-                StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals))
+    }
+
+    private func mediumHeader(overflowCount: Int) -> some View {
+        let goals = entry.snapshot.goals
+        return HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                CompletionProgressRing(
+                    percentage: entry.snapshot.displayPercentage,
+                    lineWidth: 3.5,
+                    isAccented: isAccented
+                )
+                .frame(width: 24, height: 24)
+
+                Text(percentageText)
+                    .font(.system(.headline, design: .rounded).weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.Colors.label)
+                    .lineLimit(1)
+                    .layoutPriority(2)
+
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) met")
+                        .font(.caption)
+                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .layoutPriority(1)
+                }
+            }
+            .layoutPriority(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(headerAccessibilityLabel))
+
+            Spacer(minLength: 4)
+
+            if entry.isFromCache, overflowCount > 0 {
+                // Extreme accessibility size where bottom footer could not fit
+                // alongside a row: keep both indicators compact in the header.
+                VStack(alignment: .trailing, spacing: 1) {
+                    StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .trailing)
+                    overflowText(overflowCount, font: .caption2.weight(.medium))
+                }
+            } else if entry.isFromCache {
+                StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .trailing)
+            } else if overflowCount > 0 {
+                overflowText(overflowCount, font: .caption2.weight(.medium))
+                    .layoutPriority(1)
             }
         }
     }
 
-    // MARK: - Pieces
+    // MARK: - Large
 
-    /// The headline percentage, colored with the same gradient the web
-    /// calendar uses so a day reads the same in both places.
-    private var completionRing: some View {
+    private var large: some View {
+        GeometryReader { proxy in
+            let goals = entry.snapshot.goals
+            let plan = GoalCompletionWidgetLayout.largePlan(
+                goalCount: goals.count,
+                availableSize: proxy.size,
+                dynamicTypeSize: dynamicTypeSize
+            )
+            let rowSpacing: CGFloat = dynamicTypeSize.isAccessibilitySize ? 10 : 8
+
+            VStack(alignment: .leading, spacing: 0) {
+                largeHeader
+                    .padding(.bottom, 5)
+
+                Divider()
+                    .opacity(isAccented ? 0.35 : 1)
+                    .padding(.bottom, 5)
+
+                if goals.isEmpty {
+                    emptyState(showIcon: true)
+                } else {
+                    VStack(alignment: .leading, spacing: rowSpacing) {
+                        ForEach(goals.prefix(plan.visibleCount)) { goal in
+                            LargeGoalRow(goal: goal, isAccented: isAccented)
+                        }
+                    }
+
+                    Spacer(minLength: 0)
+
+                    if plan.overflowCount > 0 {
+                        overflowText(plan.overflowCount, font: .caption.weight(.medium))
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.top, 4)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private var largeHeader: some View {
+        let goals = entry.snapshot.goals
+        return HStack(spacing: 10) {
+            HStack(spacing: 10) {
+                CompletionProgressRing(
+                    percentage: entry.snapshot.displayPercentage,
+                    lineWidth: 4.5,
+                    isAccented: isAccented
+                )
+                .frame(width: 34, height: 34)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(percentageText)
+                        .font(.system(.title3, design: .rounded).weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.Colors.label)
+                        .lineLimit(1)
+
+                    Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) goals met")
+                        .font(.caption)
+                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            .layoutPriority(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(headerAccessibilityLabel))
+
+            Spacer(minLength: 4)
+
+            if entry.isFromCache {
+                StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .trailing)
+            }
+        }
+    }
+
+    // MARK: - Shared pieces
+
+    private var isAccented: Bool {
+        renderingMode == .accented
+    }
+
+    private var percentageText: String {
+        entry.snapshot.displayPercentage.map { "\(Int($0.rounded()))%" } ?? "—"
+    }
+
+    private var headerAccessibilityLabel: String {
+        let goals = entry.snapshot.goals
+        let pct = entry.snapshot.displayPercentage.map { "\(Int($0.rounded())) percent" } ?? "unavailable"
+        let count = goals.isEmpty ? "no goals today" : "\(metGoals) of \(goals.count) goals met"
+        return "Goal completion, \(pct), \(count)"
+    }
+
+    /// Large headline ring for the small widget.
+    private var smallCompletionRing: some View {
         let percentage = entry.snapshot.displayPercentage
 
         return ZStack {
-            Circle()
-                .stroke(Theme.Colors.separator, lineWidth: 9)
-            Circle()
-                .trim(from: 0, to: min(max((percentage ?? 0) / 100, 0), 1))
-                .stroke(
-                    CompletionGradient.color(for: percentage ?? 0),
-                    style: StrokeStyle(lineWidth: 9, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
+            CompletionProgressRing(
+                percentage: percentage,
+                lineWidth: 9,
+                isAccented: isAccented
+            )
 
-            Text(percentage.map { "\(Int($0.rounded()))%" } ?? "—")
+            Text(percentageText)
                 .font(.system(.title3, design: .rounded).weight(.bold))
+                .monospacedDigit()
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .padding(12)
@@ -116,51 +271,32 @@ struct GoalCompletionWidgetView: View {
         .accessibilityValue(Text(percentage.map { "\(Int($0.rounded())) percent" } ?? "Unavailable"))
     }
 
+    private func emptyState(showIcon: Bool) -> some View {
+        VStack(spacing: 6) {
+            if showIcon {
+                Image(systemName: "target")
+                    .font(.title2)
+                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+            }
+            Text("No goals are active today.")
+                .font(.caption)
+                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func overflowText(_ count: Int, font: Font) -> some View {
+        Text("+\(count) more")
+            .font(font)
+            .foregroundStyle(Theme.Colors.tertiaryLabel)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .accessibilityLabel(Text("\(count) more \(count == 1 ? "goal" : "goals")"))
+    }
+
     private var metGoals: Int {
         entry.snapshot.goals.filter(\.status.isMet).count
-    }
-}
-
-/// One goal: its code, a thin progress bar, and the time on it.
-private struct GoalRow: View {
-    let goal: TrackingSnapshot.Goal
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(goal.code)
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(Color.bucket(goal.colorHex))
-                .frame(width: 36, alignment: .leading)
-                .lineLimit(1)
-
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.Colors.separator)
-                    Capsule()
-                        .fill(tint)
-                        // `.over` fills the bar: the goal is past its maximum,
-                        // not partway to its minimum.
-                        .frame(width: proxy.size.width * goal.barFraction)
-                }
-            }
-            .frame(height: 5)
-
-            Text(goal.formattedDuration)
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(Theme.Colors.secondaryLabel)
-                .lineLimit(1)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text("\(goal.name), \(goal.formattedDuration)"))
-    }
-
-    private var tint: Color {
-        switch goal.status {
-        case .over: Theme.Colors.over
-        case .fail: Theme.Colors.danger
-        case .complete: Color(hex: goal.colorHex) ?? Theme.Colors.success
-        case .incomplete: Color(hex: goal.colorHex) ?? Theme.Colors.primary
-        }
     }
 }
 
@@ -174,4 +310,43 @@ private struct GoalRow: View {
     GoalCompletionWidget()
 } timeline: {
     TrackingEntry.placeholder()
+}
+
+#Preview("Large", as: .systemLarge) {
+    GoalCompletionWidget()
+} timeline: {
+    TrackingEntry.placeholder()
+}
+
+#Preview("Large — Stale", as: .systemLarge) {
+    GoalCompletionWidget()
+} timeline: {
+    TrackingEntry(
+        date: Date(),
+        snapshot: .preview,
+        isSignedOut: false,
+        isFromCache: true
+    )
+}
+
+#Preview("Medium — Empty", as: .systemMedium) {
+    GoalCompletionWidget()
+} timeline: {
+    TrackingEntry(
+        date: Date(),
+        snapshot: .empty,
+        isSignedOut: false,
+        isFromCache: false
+    )
+}
+
+#Preview("Large — Signed Out", as: .systemLarge) {
+    GoalCompletionWidget()
+} timeline: {
+    TrackingEntry(
+        date: Date(),
+        snapshot: .empty,
+        isSignedOut: true,
+        isFromCache: false
+    )
 }
