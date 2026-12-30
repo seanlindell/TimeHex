@@ -84,6 +84,7 @@ struct AppShell: View {
             TrackView(
                 store: trackingStore,
                 timeZoneStore: timeZoneStore,
+                clockStore: clockStore,
                 monitor: monitor,
                 bucketStore: bucketStore,
                 tagStore: tagStore,
@@ -150,6 +151,10 @@ struct AppShell: View {
         }
         .onChange(of: monitor.reconnectCount) { _, _ in
             Task { await historyStore.refreshIfVisible(trackingRevision: visibleHistoryRevision) }
+        }
+        // The server cuts today's entries to what the setting says today owns.
+        .onChange(of: clockStore.entryFillType) { _, _ in
+            Task { await trackingStore.refresh() }
         }
         // Catalog changes in Settings also affect the cached tabs.
         //

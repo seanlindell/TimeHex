@@ -62,6 +62,19 @@ nonisolated struct CurrentFlow: Decodable, Hashable, Sendable {
         startDate.map { now.timeIntervalSince($0) }
     }
 
+    /// The part of the elapsed time that belongs to the day `now` is in, which
+    /// began at `dayStart`: what that day would own if the timer stopped now.
+    /// Mirrors `ownedRunningFlow` in `entryOwnership.ts`. Zero when idle.
+    func ownedElapsed(asOf now: Date, dayStart: Date, fillType: UserSettings.EntryFillType) -> TimeInterval {
+        guard let startDate else { return 0 }
+        let ownedStart: Date = switch fillType {
+        case .endTime: startDate
+        case .startTime: startDate >= dayStart ? startDate : now
+        case .splitTime: max(startDate, dayStart)
+        }
+        return max(0, now.timeIntervalSince(ownedStart))
+    }
+
     /// Drops tag ids removed from the account's catalog once a fresh catalog
     /// has loaded (`catalogVersion > 0`).
     func pruningTags(available tags: [Tag], catalogVersion: Int) -> CurrentFlow {

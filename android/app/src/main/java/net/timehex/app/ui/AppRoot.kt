@@ -119,6 +119,15 @@ private fun SignedInShell(model: SignedInModel, viewModel: MainViewModel) {
         model.history.refreshIfVisible(visibleHistoryRevision)
     }
 
+    // The server cuts today's entries to what the setting says today owns.
+    val fillType = model.clock.entryFillType
+    var seenFillType by remember { mutableStateOf(fillType) }
+    LaunchedEffect(fillType) {
+        if (fillType == seenFillType) return@LaunchedEffect
+        seenFillType = fillType
+        model.launch { model.tracking.refresh() }
+    }
+
     // A bucket, tag or goal change elsewhere invalidates what the cached tabs show.
     val catalog = graph.catalogRevision.value
     var seenCatalog by remember { mutableIntStateOf(catalog) }
