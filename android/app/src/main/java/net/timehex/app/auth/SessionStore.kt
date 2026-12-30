@@ -7,15 +7,20 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import net.timehex.app.api.AccountDeletionProof
 import net.timehex.app.api.ApiClient
 import net.timehex.app.api.ApiEnvironment
 import net.timehex.app.api.ApiError
 import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.ServerSelection
+import net.timehex.app.api.ServerVersion
+import net.timehex.app.api.VersionMismatch
 import net.timehex.app.api.authProviders
 import net.timehex.app.api.completeEmailVerification
 import net.timehex.app.api.createDeviceToken
+import net.timehex.app.api.deleteAccount
 import net.timehex.app.api.deleteApiKey
+import net.timehex.app.api.serverVersion
 import net.timehex.app.api.signUp
 import net.timehex.app.api.signupAvailability
 import net.timehex.app.api.startEmailVerification
@@ -117,6 +122,16 @@ class SessionStore(
     var client: ApiClient by mutableStateOf(makeClient(environment))
         private set
 
+    /** What the current server last said its version is; null until it has. */
+    private var serverVersion: ServerVersion? by mutableStateOf(null)
+
+    // Checks can overlap: an answer asked for earlier never replaces one asked for later.
+    private var versionReadsStarted = 0
+    private var versionReadAnswered = 0
+
+    /** Why nothing but the update screen may show; null while app and server fit, or while nobody could say. */
+    val versionMismatch: VersionMismatch? get() = serverVersion?.mismatch
+
     private var lastCompletedVerificationToken: String? = null
 
     /**
@@ -156,10 +171,38 @@ class SessionStore(
         if (target is ApiEnvironment.Custom) serverSelection.select(target.baseUrl) else serverSelection.clear()
         environment = target
         client = makeClient(target)
+        serverVersion = null // `AppRoot` asks the new server
         state = State.SignedOut
 
         clearSurfaces()
         loadSignupAvailability()
+    }
+
+    /**
+     * Asks the server for its version: when the app comes forward, when a
+     * connection returns, and when the server changes.
+     *
+     * A read that fails changes nothing. It doesn't keep anyone out, since
+     * being offline says nothing about the server's version, and it doesn't
+     * lift a mismatch the last answer established.
+     */
+    suspend fun checkServerVersion() {
+        val client = client
+        val read = ++versionReadsStarted
+        val version = try {
+            client.serverVersion()
+        } catch (_: ApiError) {
+            return
+        }
+        if (client !== this.client || read < versionReadAnswered) return
+        versionReadAnswered = read
+        serverVersion = version
+    }
+
+    /** Asked before credentials are sent, in case the check at launch hasn't answered yet. */
+    private suspend fun fitsServer(): Boolean {
+        if (serverVersion == null) checkServerVersion()
+        return versionMismatch == null
     }
 
     // Sign in
@@ -191,6 +234,7 @@ class SessionStore(
         signInError = null
         val client = client
         try {
+            if (!fitsServer() || client !== this.client) return
             val result = client.signUp(name, address, password, TimeZone.getDefault().id, deviceName())
             // As in performSignIn: an account on a server just left isn't this session's.
             if (client !== this.client) return
@@ -326,6 +370,7 @@ class SessionStore(
         verificationError = null
         val client = client
         try {
+            if (!fitsServer() || client !== this.client) return
             val result = request(client)
             // Servers changed in flight: the key stays on the old account, as if the app died.
             if (client !== this.client) return
@@ -408,8 +453,46 @@ class SessionStore(
         discardCredentials()
     }
 
-    private suspend fun discardCredentials() {
+    /**
+     * Deletes the account on the server, then drops this device's token, which
+     * died with it.
+     *
+     * Returns why the account was not deleted, in words for the user, or null
+     * when there is nothing to say: it is gone, or the session has ended. What
+     * a finished deletion leaves for the user to do in their Apple Account goes
+     * to the sign-in screen, which is where they end up.
+     */
+    suspend fun deleteAccount(proof: AccountDeletionProof): String? {
+        val client = client
+        val token = tokenStore.token(environment.credentialScope)
+        val notice = try {
+            val result = client.deleteAccount(proof)
+            if (client !== this.client) return null
+            if (!result.success) {
+                return result.responseObject?.takeIf { it.isNotBlank() }
+                    ?: "Couldn't delete your account. Please try again."
+            }
+            result.responseObject?.takeIf { it.isNotBlank() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: ApiError.Unauthorized) {
+            // The client has already ended the session. A second try after a
+            // lost response lands here: the first one did delete the account.
+            return null
+        } catch (error: Exception) {
+            if (client !== this.client) return null
+            return (error as? ApiError)?.userMessage ?: "Couldn't delete your account. Please try again."
+        }
+
+        // As in `signOut`: a sign-in that took over meanwhile is not this account's.
+        if (client !== this.client || tokenStore.load()?.key != token?.key) return null
+        discardCredentials(notice = notice)
+        return null
+    }
+
+    private suspend fun discardCredentials(notice: String? = null) {
         discardCredentialsLocally()
+        verificationNotice = notice
         state = State.SignedOut
         clearSurfaces()
     }

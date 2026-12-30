@@ -165,17 +165,30 @@ private fun BucketTile(bucket: Bucket, isSelected: Boolean, onClick: () -> Unit)
 }
 
 /**
+ * Drops ids that no longer exist in [available] once a fresh catalog has loaded
+ * ([catalogVersion] > 0). Never prunes while the catalog is still loading
+ * (version 0), so an empty list can't wipe a draft's existing selection.
+ */
+internal fun pruneDeletedTags(selection: Collection<Int>, available: List<Tag>, catalogVersion: Int): List<Int> {
+    if (catalogVersion <= 0) return selection.toList()
+    val valid = available.mapTo(HashSet()) { it.id }
+    return selection.filter { it in valid }
+}
+
+/**
  * Multi-select tags. As a form of its own (the running flow's tags) it saves
  * with a button; inside another form it edits that form's selection directly.
  */
 class TagPickerScreen(
     private val model: SignedInModel,
     initialSelection: Collection<Int>,
-    private val onSave: ((List<Int>) -> Unit)? = null,
+    /** Receives both the desired tag ids and the pruned baseline. */
+    private val onSave: ((List<Int>, List<Int>) -> Unit)? = null,
     private val onChange: ((List<Int>) -> Unit)? = null,
 ) : Screen() {
-    private val initial = initialSelection.toSet()
+    private var baseline by mutableStateOf(initialSelection.toSet())
     private var selection by mutableStateOf(initialSelection.toSet())
+    private var seenCatalogVersion = model.tracking.catalogVersion
     override val isForm: Boolean get() = onSave != null
 
     @Composable
@@ -184,14 +197,29 @@ class TagPickerScreen(
         // load ends with Track's composition; this one runs in the model's scope.
         LaunchedEffect(Unit) { if (model.tracking.catalogStale) model.launch { model.tracking.load() } }
         val tags = model.tracking.tags
+        val catalogVersion = model.tracking.catalogVersion
+        LaunchedEffect(catalogVersion) {
+            if (catalogVersion > 0 && catalogVersion != seenCatalogVersion) {
+                seenCatalogVersion = catalogVersion
+                val pruned = pruneDeletedTags(selection, tags, catalogVersion).toSet()
+                if (pruned != selection) {
+                    selection = pruned
+                    onChange?.invoke(pruned.sorted())
+                }
+                val prunedBaseline = pruneDeletedTags(baseline, tags, catalogVersion).toSet()
+                if (prunedBaseline != baseline) {
+                    baseline = prunedBaseline
+                }
+            }
+        }
         Scaffold(
             topBar = {
                 ScreenTopBar("Tags", nav, this, actions = {
                     if (onSave != null) {
                         TextButton(onClick = {
                             nav.dismiss(this@TagPickerScreen)
-                            onSave.invoke(selection.sorted())
-                        }, enabled = selection != initial) { Text("Save") }
+                            onSave.invoke(selection.sorted(), baseline.sorted())
+                        }, enabled = selection != baseline) { Text("Save") }
                     }
                 })
             },

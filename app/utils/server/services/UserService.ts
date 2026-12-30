@@ -46,6 +46,7 @@ import { DEFAULT_TIMEZONE_NAME } from "./TimezoneService";
 import type { IAppleTokenService } from "./interfaces/IAppleTokenService";
 import type { IBrowserTriggerRepository } from "../repositories/interfaces/IBrowserTriggerRepository";
 import type { IClientAuthorizationCodeRepository } from "../repositories/interfaces/IClientAuthorizationCodeRepository";
+import type { IOAuthRepository } from "../repositories/interfaces/IOAuthRepository";
 
 interface UserServiceDependencies {
   userRepository: IUserRepository;
@@ -66,6 +67,7 @@ interface UserServiceDependencies {
   emailChangeRequestRepository: IEmailChangeRequestRepository;
   browserTriggerRepository: IBrowserTriggerRepository;
   clientAuthorizationCodeRepository: IClientAuthorizationCodeRepository;
+  oauthRepository: IOAuthRepository;
   appleTokenService: IAppleTokenService;
   billingService: IBillingService;
   rateLimitService: IRateLimitService;
@@ -92,6 +94,7 @@ export class UserService implements IUserService {
     private emailChangeRequestRepository: IEmailChangeRequestRepository;
     private browserTriggerRepository: IBrowserTriggerRepository;
     private clientAuthorizationCodeRepository: IClientAuthorizationCodeRepository;
+    private oauthRepository: IOAuthRepository;
     private appleTokenService: IAppleTokenService;
     private billingService: IBillingService;
     private rateLimitService: IRateLimitService;
@@ -116,6 +119,7 @@ export class UserService implements IUserService {
         emailChangeRequestRepository,
         browserTriggerRepository,
         clientAuthorizationCodeRepository,
+        oauthRepository,
         appleTokenService,
         billingService,
         rateLimitService,
@@ -139,6 +143,7 @@ export class UserService implements IUserService {
         this.emailChangeRequestRepository = emailChangeRequestRepository;
         this.browserTriggerRepository = browserTriggerRepository;
         this.clientAuthorizationCodeRepository = clientAuthorizationCodeRepository;
+        this.oauthRepository = oauthRepository;
         this.appleTokenService = appleTokenService;
         this.billingService = billingService;
         this.rateLimitService = rateLimitService;
@@ -708,6 +713,7 @@ export class UserService implements IUserService {
             await this.dashboardWidgetRepository.deleteWidgetsByUserId(userId);
             await this.browserTriggerRepository.deleteTriggersByUserId(userId);
             await this.clientAuthorizationCodeRepository.deleteCodesByUserId(userId);
+            await this.oauthRepository.deleteAllByUserId(userId);
             const appleTokens = await this.appleTokenService.takeTokens(userId);
             // The violation log is not linked to `users`, so nothing cascades
             // to it: its rows that name this account (by id or by email) go

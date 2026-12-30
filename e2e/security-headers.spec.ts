@@ -138,7 +138,7 @@ test.describe("query error mapping and verifyemail encoding (SEC2-11)", () => {
 			});
 
 			await page.goto("/verifyemail?token=abc%26injected%3D1");
-			await expect(page.getByText("There was an error verifying your email: Invalid token")).toBeVisible();
+			await expect(page.getByText("Invalid token", { exact: true })).toBeVisible();
 			const parsed = new URL(capturedUrl);
 			expect(parsed.searchParams.get("token")).toBe("abc&injected=1");
 			expect(parsed.searchParams.has("injected")).toBe(false);

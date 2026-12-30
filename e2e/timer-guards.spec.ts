@@ -190,7 +190,7 @@ test.describe("timer controls on a timer changed elsewhere", () => {
 			await page.locator("main").getByRole("button", { name: "Start", exact: true }).click();
 			const dialog = page.getByRole("dialog", { name: "Start tracking" });
 			await expect(dialog).toBeVisible();
-			await dialog.getByPlaceholder("Description").fill("Kept through the retry");
+			await dialog.getByLabel("Description").fill("Kept through the retry");
 			await dialog.getByRole("combobox").click();
 			await page.getByRole("option", { name: tag.Name }).click();
 			// A multiple select stays open after a pick; Escape closes the list,

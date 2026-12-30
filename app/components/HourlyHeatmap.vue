@@ -1,13 +1,9 @@
 <template>
-  <div class="p-4 sm:p-6">
+  <div>
     <!-- View toggle -->
-    <div class="pb-4">
-      <p class="text-center text-sm text-muted">
-        Most Frequently Tracked Bucket Per Hour
-      </p>
-      <div class="flex justify-center pt-3">
-        <USwitch v-model="splitByDay" label="Split by day" />
-      </div>
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-4">
+      <p class="text-sm text-muted">Most Frequently Tracked Bucket Per Hour</p>
+      <USwitch v-model="splitByDay" label="Split by day" />
     </div>
 
     <!-- Loading -->
@@ -64,17 +60,17 @@
       </div>
 
       <!-- Legend -->
-      <div class="flex flex-wrap justify-center gap-x-4 gap-y-1.5 pt-5 text-xs sm:text-sm">
+      <div class="flex flex-wrap gap-x-4 gap-y-1.5 pt-5 text-xs sm:text-sm">
         <div
           v-for="bucket in data!.Buckets"
           :key="`legend-${bucket.Id}`"
-          class="flex items-center gap-1.5"
+          class="flex min-w-0 items-center gap-1.5"
         >
           <span
             class="h-2.5 w-2.5 shrink-0 rounded-full"
             :style="{ backgroundColor: bucket.Color }"
           />
-          <span class="whitespace-nowrap text-muted">{{ bucket.Name }}</span>
+          <span class="min-w-0 wrap-anywhere text-muted">{{ bucket.Name }}</span>
         </div>
       </div>
     </template>
@@ -84,7 +80,7 @@
       v-if="tooltip"
       ref="tooltipEl"
       :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }"
-      class="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-md border border-default bg-default px-3 py-2 shadow-lg"
+      class="pointer-events-none fixed z-50 max-w-[min(20rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-full rounded-md border border-default bg-default px-3 py-2 shadow-lg"
       :class="tooltipReady ? 'visible' : 'invisible'"
     >
       <div class="flex items-center gap-2">
@@ -92,7 +88,7 @@
           class="h-3 w-3 shrink-0 rounded-full"
           :style="{ backgroundColor: tooltip.color }"
         />
-        <span class="whitespace-nowrap font-medium text-default">{{ tooltip.name }}</span>
+        <span class="min-w-0 truncate font-medium text-default">{{ tooltip.name }}</span>
       </div>
       <div class="whitespace-nowrap pt-0.5 text-sm text-muted">
         {{ tooltip.time }}
@@ -102,6 +98,7 @@
 </template>
 
 <script lang="ts" setup>
+import { formatHour } from '~~/shared/utils/clockFormat';
 import type { HourlyHeatmapView } from '~~/shared/types/view/HourlyHeatmapView';
 
 const props = defineProps<{
@@ -217,19 +214,18 @@ function cellStyle(bucketId: number | null) {
   return { backgroundColor: colorById.value.get(bucketId) ?? '#888888' };
 }
 
+// The grid is drawn only once the browser has loaded its hours, so its clock
+// can follow the reader's locale.
+const { localClock } = useClockFormat();
+const clock = computed(() => localClock());
+
 function hourLabel(hour: number): string {
   if (hour % 3 !== 0) return '';
-  return formatHour(hour);
-}
-
-function formatHour(hour: number): string {
-  const period = hour < 12 ? 'am' : 'pm';
-  const display = hour % 12 === 0 ? 12 : hour % 12;
-  return `${display}${period}`;
+  return formatHour(hour, clock.value);
 }
 
 function cellTimeLabel(hour: number, colIndex: number): string {
-  const range = `${formatHour(hour)} – ${formatHour((hour + 1) % 24)}`;
+  const range = `${formatHour(hour, clock.value)} – ${formatHour((hour + 1) % 24, clock.value)}`;
   return splitByDay.value ? `${dayFullLabels[colIndex]} · ${range}` : range;
 }
 

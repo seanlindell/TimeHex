@@ -268,7 +268,7 @@ struct ServerProbeTests {
         #expect(outcome == .reachable(signupEnabled: true))
     }
 
-    @Test("the probe asks the public capability endpoint and nothing else")
+    @Test("the probe asks two public endpoints and nothing else")
     func probesSignupEndpoint() async {
         let stub = StubbedSession { _ in
             (.stub(status: 200), Fixtures.data(Fixtures.signupAvailabilityDisabled))
@@ -277,11 +277,9 @@ struct ServerProbeTests {
 
         _ = await ServerProbe(session: stub.session).check(Self.address)
 
-        // It has to work signed out and leave nothing behind — this is the one
-        // endpoint that qualifies.
-        #expect(stub.requests.count == 1)
-        #expect(stub.requests.first?.stubPath == "/api/auth/signup")
-        #expect(stub.requests.first?.httpMethod == "GET")
+        // It has to work signed out and leave nothing behind.
+        #expect(stub.requests.map(\.stubPath) == ["/api/auth/signup", "/api/version"])
+        #expect(stub.requests.allSatisfy { $0.httpMethod == "GET" })
     }
 
     @Test("something that answers but isn't TimeHex is named as such")

@@ -28,6 +28,7 @@ import net.timehex.app.model.GoalOverride
 import net.timehex.app.model.GoalProgress
 import net.timehex.app.model.GoalRange
 import net.timehex.app.model.HourlyHeatmap
+import net.timehex.app.model.LoginMethods
 import net.timehex.app.model.NewApiKey
 import net.timehex.app.model.SignupAvailability
 import net.timehex.app.model.Tag
@@ -94,6 +95,33 @@ suspend fun ApiClient.completeEmailVerification(token: String): ActionResult<Any
     query = listOf("token" to token),
     retryPolicy = RetryPolicy.None,
     authenticated = false,
+)
+
+/** How the signed-in account can sign in, which decides what proof `deleteAccount` wants. */
+suspend fun ApiClient.loginMethods(): LoginMethods = get("auth/methods")
+
+/** Emails the code that confirms deleting an account with no password. `ResponseObject` says why nothing was sent. */
+suspend fun ApiClient.startAccountDeletion(): ActionResult<String> = post("email/startAccountDeletion")
+
+/** What confirms an account deletion: the password, or for an account without one a code sent to its email address. */
+sealed interface AccountDeletionProof {
+    data class Password(val value: String) : AccountDeletionProof
+    data class EmailedCode(val value: String) : AccountDeletionProof
+}
+
+/**
+ * Permanently deletes the account, everything in it and all of its device
+ * tokens. `ResponseObject` is in words for the user: why it was refused, or
+ * what a finished deletion leaves for them to do in their Apple Account.
+ */
+suspend fun ApiClient.deleteAccount(proof: AccountDeletionProof): ActionResult<String> = post(
+    "user/deleteAccount",
+    buildJsonObject {
+        when (proof) {
+            is AccountDeletionProof.Password -> put("password", proof.value)
+            is AccountDeletionProof.EmailedCode -> put("token", proof.value)
+        }
+    },
 )
 
 // MARK: Buckets and tags

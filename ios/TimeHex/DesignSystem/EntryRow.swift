@@ -39,15 +39,31 @@ nonisolated enum DayOffsetMarker {
     }
 }
 
+/// Each end uses the account zone at that instant. Older servers omit the zones.
+nonisolated struct EntryTimeRange {
+    let clockRange: String
+    let dayOffset: Int
+
+    init(entry: Entry, accountZone: TimeZone, locale: Locale) {
+        let startZone = entry.ownedStartZone.flatMap(TimeZone.init(identifier:)) ?? accountZone
+        let endZone = entry.ownedEndZone.flatMap(TimeZone.init(identifier:)) ?? accountZone
+        let start = ClockText.time(entry.ownedStartDate, timeZone: startZone, locale: locale)
+        let end = ClockText.time(entry.ownedEndDate, timeZone: endZone, locale: locale)
+        clockRange = "\(start) – \(end)"
+        dayOffset = DayBoundary(timeZone: startZone).dayOffset(
+            from: entry.ownedStartDate, to: entry.ownedEndDate, endZone: endZone
+        )
+    }
+}
+
 /// One logged entry: bucket, description, clock range, duration, tags.
-///
-/// Times are rendered in the **account** timezone passed in, not the device's,
-/// so a trip abroad doesn't appear to shift when the work happened.
 struct EntryRow: View {
     let entry: Entry
     let timeZone: TimeZone
+    @Environment(\.locale) private var locale
 
     var body: some View {
+        let range = EntryTimeRange(entry: entry, accountZone: timeZone, locale: locale)
         HStack(alignment: .top, spacing: Theme.Metrics.rowSpacing) {
             BucketChip(
                 code: entry.timeBucketCode ?? "—",
@@ -67,11 +83,11 @@ struct EntryRow: View {
                         .lineLimit(2)
                 }
 
-                Text(timeRange)
+                Text(DayOffsetMarker.appended(to: range.clockRange, offset: range.dayOffset))
                     .font(.caption)
                     .foregroundStyle(Theme.Colors.tertiaryLabel)
                     // "+1" is compact but opaque read aloud.
-                    .accessibilityLabel(Text(spokenTimeRange))
+                    .accessibilityLabel(Text(DayOffsetMarker.spoken(range.clockRange, offset: range.dayOffset)))
 
                 if !entry.tags.isEmpty {
                     // Wraps rather than clipping when an entry carries several tags.
@@ -96,30 +112,6 @@ struct EntryRow: View {
         ForEach(entry.tags) { tag in
             TagChip(code: tag.code, colorHex: tag.color)
         }
-    }
-
-    private var timeRange: String {
-        DayOffsetMarker.appended(to: clockRange, offset: dayOffset)
-    }
-
-    private var spokenTimeRange: String {
-        DayOffsetMarker.spoken(clockRange, offset: dayOffset)
-    }
-
-    private var clockRange: String {
-        // `.timeZone` must be set on the style; the `.timeZone()` *builder*
-        // method appends a zone abbreviation instead of changing the zone.
-        // `.shortened` keeps the user's 12h/24h locale preference.
-        var style = Date.FormatStyle(date: .omitted, time: .shortened)
-        style.timeZone = timeZone
-        return "\(entry.ownedStartDate.formatted(style)) – \(entry.ownedEndDate.formatted(style))"
-    }
-
-    /// Calendar days between the two ends, in the **account** timezone — an
-    /// entry crosses midnight where the *user's* day boundary is, not where the
-    /// device's is.
-    private var dayOffset: Int {
-        DayBoundary(timeZone: timeZone).dayOffset(from: entry.ownedStartDate, to: entry.ownedEndDate)
     }
 }
 

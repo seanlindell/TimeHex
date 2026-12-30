@@ -56,6 +56,10 @@ describe("TimezoneService", () => {
                 DayStart: seconds("2026-03-09T15:00:00Z"),
                 NextDayStart: seconds("2026-03-10T15:00:00Z"),
                 Morning: seconds("2026-03-10T00:00:00Z"),
+                Zones: [
+                    { Since: 0, Name: "Asia/Tokyo" },
+                    { Since: seconds("2026-06-01T00:00:00Z"), Name: "America/New_York" },
+                ],
             });
         });
 
@@ -68,6 +72,7 @@ describe("TimezoneService", () => {
                 DayStart: seconds("2026-09-06T04:00:00Z"),
                 NextDayStart: seconds("2026-09-07T03:00:00Z"),
                 Morning: seconds("2026-09-06T12:00:00Z"),
+                Zones: [{ Since: 0, Name: "America/Santiago" }],
             });
         });
 
@@ -82,6 +87,10 @@ describe("TimezoneService", () => {
                 DayStart: seconds("2026-11-10T07:00:00Z"),
                 NextDayStart: seconds("2026-11-10T15:00:00Z"),
                 Morning: seconds("2026-11-10T07:00:00Z"),
+                Zones: [
+                    { Since: 0, Name: "America/Los_Angeles" },
+                    { Since: seconds("2026-11-10T07:00:00Z"), Name: "Asia/Tokyo" },
+                ],
             });
         });
 
@@ -96,7 +105,17 @@ describe("TimezoneService", () => {
                 DayStart: jump,
                 NextDayStart: jump,
                 Morning: jump,
+                Zones: [
+                    { Since: 0, Name: "Pacific/Pago_Pago" },
+                    { Since: jump, Name: "Pacific/Kiritimati" },
+                ],
             });
+        });
+
+        it("names the settings zone for an account with no history", async () => {
+            vi.mocked(settingsRepository.getUserTimezone).mockResolvedValue({ timezoneId: 1, timezoneName: "America/Chicago" });
+
+            expect((await service.getDayBounds(7, "2026-06-13"))?.Zones).toEqual([{ Since: 0, Name: "America/Chicago" }]);
         });
     });
 });

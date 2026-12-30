@@ -1,7 +1,9 @@
 package net.timehex.app
 
 import android.content.Context
+import android.text.format.DateFormat
 import net.timehex.app.api.ApiClient
+import net.timehex.app.api.ApiError
 import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.ServerSelection
 import net.timehex.app.api.SharedPrefs
@@ -15,6 +17,7 @@ import net.timehex.app.sync.BucketRecents
 import net.timehex.app.sync.FlowActions
 import net.timehex.app.sync.TrackingSnapshotStore
 import net.timehex.app.sync.TrackingSync
+import net.timehex.app.time.AccountClockStore
 import net.timehex.app.time.AccountTimeZoneStore
 import net.timehex.app.time.TimezoneAliases
 import net.timehex.app.ui.CatalogRevision
@@ -38,6 +41,11 @@ class AppGraph(val context: Context) {
     val actions = FlowActions(sync, recents, ::backgroundClient)
     val refreshScheduler = FlowRefreshScheduler(context)
     val catalogRevision = CatalogRevision()
+    val clock = AccountClockStore(prefs)
+
+    init {
+        ApiError.is24HourClock = { clock.format.is24Hour(DateFormat.is24HourFormat(context)) }
+    }
 
     val timeZones by lazy {
         val json = context.assets.open("timezone_aliases.json").bufferedReader().use { it.readText() }
@@ -76,6 +84,7 @@ class AppGraph(val context: Context) {
 
     private suspend fun signedOut() {
         timeZones.clear()
+        clock.clear()
         refreshScheduler.cancel()
         sync.signOut()
     }

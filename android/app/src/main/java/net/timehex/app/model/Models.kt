@@ -10,6 +10,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import java.time.Instant
 
@@ -125,6 +126,21 @@ data class CurrentFlow(
     fun elapsed(now: Instant = Instant.now()): Double? =
         startInstant?.let { (now.toEpochMilli() - it.toEpochMilli()) / 1000.0 }
 
+    /**
+     * The part of the elapsed seconds that belongs to the day `now` is in, which
+     * began at `dayStart`: what that day would own if the timer stopped now.
+     * Mirrors `ownedRunningFlow` in `entryOwnership.ts`. Zero when idle.
+     */
+    fun ownedElapsed(now: Instant, dayStart: Instant, fillType: EntryFillType): Double {
+        val start = startInstant ?: return 0.0
+        val ownedStart = when (fillType) {
+            EntryFillType.EndTime -> start
+            EntryFillType.StartTime -> if (start >= dayStart) start else now
+            EntryFillType.SplitTime -> maxOf(start, dayStart)
+        }
+        return ((now.toEpochMilli() - ownedStart.toEpochMilli()) / 1000.0).coerceAtLeast(0.0)
+    }
+
     companion object {
         val Idle = CurrentFlow()
     }
@@ -142,6 +158,8 @@ data class Entry(
     @SerialName("EndTime") val endTime: Double,
     @SerialName("OwnedStartTime") private val ownedStartRaw: Double? = null,
     @SerialName("OwnedEndTime") private val ownedEndRaw: Double? = null,
+    @SerialName("OwnedStartZone") val ownedStartZone: String? = null,
+    @SerialName("OwnedEndZone") val ownedEndZone: String? = null,
     @SerialName("Description") val description: String? = null,
     @SerialName("TimeBucketId") val timeBucketId: Int? = null,
     @SerialName("TimeBucketName") val timeBucketName: String? = null,
@@ -474,6 +492,10 @@ data class SignupAvailability(
 @Serializable
 data class AuthProviders(@SerialName("Email") val email: Boolean = false)
 
+/** `GET /api/auth/methods`, as far as the app cares. */
+@Serializable
+data class LoginMethods(@SerialName("Password") val password: Boolean)
+
 @Serializable
 data class UserSettings(
     @SerialName("Username") val username: String = "",
@@ -482,7 +504,62 @@ data class UserSettings(
     @SerialName("TimezoneId") val timezoneId: Int? = null,
     @SerialName("EntryFillType") val entryFillType: String? = null,
     @SerialName("GoalPercentageCalculationType") val goalPercentageCalculationType: String? = null,
+    /** Automatic on a server from before the setting existed. */
+    @SerialName("ClockFormat") val clockFormat: ClockFormat = ClockFormat.Automatic,
 )
+
+/** Which day an entry that crosses midnight counts towards: the account's "Entry Day Ownership". */
+enum class EntryFillType(val value: String) {
+    /** The day it ended in. */
+    EndTime("end_time"),
+
+    /** The day it started in. */
+    StartTime("start_time"),
+
+    /** Each day gets its own part. */
+    SplitTime("split_time"),
+    ;
+
+    companion object {
+        /** The server's default for a missing value, or one newer than this version of the app. */
+        fun of(value: String?): EntryFillType = entries.firstOrNull { it.value == value } ?: EndTime
+    }
+}
+
+/**
+ * The clock an account writes times of day with, as `shared/utils/clockFormat.ts`:
+ * its own choice, or the device's.
+ */
+@Serializable(with = ClockFormatSerializer::class)
+enum class ClockFormat(val value: String) {
+    Automatic("automatic"),
+    TwelveHour("12_hour"),
+    TwentyFourHour("24_hour"),
+    ;
+
+    fun is24Hour(deviceIs24Hour: Boolean): Boolean = when (this) {
+        Automatic -> deviceIs24Hour
+        TwelveHour -> false
+        TwentyFourHour -> true
+    }
+
+    companion object {
+        /** Automatic for a missing value, or one newer than this version of the app. */
+        fun of(value: String?): ClockFormat = entries.firstOrNull { it.value == value } ?: Automatic
+    }
+}
+
+/** Never throws, so a clock this version doesn't know can't take the other settings down with it. */
+object ClockFormatSerializer : KSerializer<ClockFormat> {
+    override val descriptor = PrimitiveSerialDescriptor("ClockFormat", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): ClockFormat {
+        val element = (decoder as JsonDecoder).decodeJsonElement()
+        return ClockFormat.of((element as? JsonPrimitive)?.contentOrNull)
+    }
+
+    override fun serialize(encoder: Encoder, value: ClockFormat) = encoder.encodeString(value.value)
+}
 
 @Serializable
 data class UserTimezone(

@@ -86,8 +86,9 @@ test.describe("the timer", () => {
 		await permDeleteButton.click();
 
 		const confirm = page.getByRole("dialog", { name: "Permanently Delete Bucket" });
+		await expect(confirm).toContainText(`Permanently delete ${bucket.Name} (${bucket.Code})?`);
 		await expect(confirm).toContainText("A timer is currently running on this bucket and will be permanently deleted without saving an entry.");
-		await confirm.getByRole("button", { name: "Yes" }).click();
+		await confirm.getByRole("button", { name: "Permanently Delete" }).click();
 		await expect(confirm).toBeHidden();
 		await expect(page.getByText("Nothing running")).toBeVisible();
 	});

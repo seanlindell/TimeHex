@@ -84,9 +84,40 @@ struct BucketManagementStoreTests {
         #expect(harness.store.deleted.map(\.id) == [9])
         #expect(harness.store.deleteImpacts.isEmpty)
         #expect(await harness.store.prepareErase(id: 9))
-        #expect(harness.store.deleteImpacts[9] == 12)
+        #expect(harness.store.deleteImpacts[9] == BucketDeleteImpact(entryCount: 12, hasRunningTimer: false))
         #expect(harness.store.hasLoaded)
         #expect(harness.store.loadError == nil)
+    }
+
+    @Test("erasing a bucket knows about its running timer and warns about it")
+    func eraseRunningTimerImpact() async {
+        let harness = harness { request, _ in
+            if request.stubPath == "/api/bucket/deleteimpact/9" {
+                return (.stub(status: 200), Data(#"{"EntryCount":0,"HasRunningTimer":true}"#.utf8))
+            }
+            return ManagementStub.read(request)
+        }
+        defer { harness.finish() }
+
+        await harness.store.load()
+
+        #expect(await harness.store.prepareErase(id: 9))
+        #expect(harness.store.deleteImpacts[9] == BucketDeleteImpact(entryCount: 0, hasRunningTimer: true))
+
+        let bucket = Bucket(id: 9, name: "Old Project", code: "OLD", color: "#f97316", userId: 7, deleted: true)
+        let runningWarning = BucketManagementView.eraseWarning(
+            for: bucket,
+            impact: BucketDeleteImpact(entryCount: 0, hasRunningTimer: true)
+        )
+        #expect(runningWarning.contains("A timer is running on Old Project. It will be deleted without saving an entry."))
+        #expect(runningWarning.contains("0 entries"))
+
+        let idleWarning = BucketManagementView.eraseWarning(
+            for: bucket,
+            impact: BucketDeleteImpact(entryCount: 1, hasRunningTimer: false)
+        )
+        #expect(!idleWarning.contains("timer is running"))
+        #expect(idleWarning.contains("1 entry"))
     }
 
     @Test("a successful write re-reads and bumps the catalog")

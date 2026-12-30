@@ -14,6 +14,9 @@ import net.timehex.app.api.HttpTransport
 import net.timehex.app.api.RetryPolicy
 import net.timehex.app.api.TimeHexJson
 import net.timehex.app.model.CurrentFlow
+import net.timehex.app.model.Entry
+import net.timehex.app.model.EntryTag
+import net.timehex.app.model.Tag
 import net.timehex.app.net.ConnectivityReporting
 import net.timehex.app.sync.BucketRecents
 import net.timehex.app.sync.FlowActions
@@ -22,7 +25,9 @@ import net.timehex.app.sync.TrackingSnapshotLoader
 import net.timehex.app.sync.TrackingSnapshotStore
 import net.timehex.app.sync.TrackingSurfaces
 import net.timehex.app.sync.TrackingSync
+import net.timehex.app.tracking.EntryDraft
 import net.timehex.app.tracking.TrackingStore
+import net.timehex.app.ui.track.pruneDeletedTags
 import net.timehex.app.work.RequestedRefreshPacing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -425,6 +430,70 @@ class TrackingStoreAdjustTest {
 
         val body = routes.requests("flow/replace").single().bodyText.orEmpty()
         assertTrue(body, body.contains("\"newTags\":[]"))
+    }
+
+    @Test
+    fun pruningKeepsSelectionWhileCatalogIsLoadingAndDropsDeletedTagsAfterLoad() = runTest {
+        val focus = Tag(id = 1, name = "Focus", code = "FOCU")
+        val urgent = Tag(id = 2, name = "Urgent", code = "URGT")
+
+        // Catalog still loading (version 0, empty list) must not wipe the selection.
+        assertEquals(listOf(1, 2), pruneDeletedTags(listOf(1, 2), emptyList(), catalogVersion = 0))
+        // Catalog loaded without tag 2 drops only the deleted tag.
+        assertEquals(listOf(1), pruneDeletedTags(listOf(1, 2), listOf(focus), catalogVersion = 1))
+        // Catalog loaded with both keeps both.
+        assertEquals(listOf(1, 2), pruneDeletedTags(listOf(1, 2), listOf(focus, urgent), catalogVersion = 1))
+        // Deleting the last tag leaves an empty loaded catalog and clears the selection.
+        assertEquals(emptyList<Int>(), pruneDeletedTags(listOf(1), emptyList(), catalogVersion = 2))
+
+        // TrackingStore only advances catalogVersion when the catalog actually loads.
+        val routes = FakeTransport().apply {
+            respond("flow/current", """{"IsRunning":false,"Tags":[]}""")
+            respond("entry/today", "[]")
+            respond("bucket/all", "[]")
+            respond("tag/all", "{}", status = 503)
+            respond("tag/all", """[{"Id":1,"Name":"Focus","Code":"FOCU"}]""")
+            respond("tag/all", "[]")
+        }
+        val tracking = store(routes)
+        assertEquals(0, tracking.catalogVersion)
+
+        tracking.load()
+        assertEquals(0, tracking.catalogVersion)
+
+        tracking.load()
+        assertEquals(1, tracking.catalogVersion)
+
+        tracking.load()
+        assertEquals(2, tracking.catalogVersion)
+        assertTrue(tracking.tags.isEmpty())
+    }
+
+    @Test
+    fun pruningEntryDraftUpdatesBaselineSoSavingAfterTagDeletionDoesNotConflict() {
+        val focus = Tag(id = 1, name = "Focus", code = "FOCU")
+        val entry = Entry(
+            id = 41,
+            startTime = 1_780_000_000.0,
+            endTime = 1_780_003_600.0,
+            description = "Before",
+            timeBucketId = 3,
+            tags = listOf(EntryTag(id = 1, name = "Focus", code = "FOCU"), EntryTag(id = 2, name = "Urgent", code = "URGT")),
+        )
+
+        val pruned = EntryDraft.of(entry)
+            .copy(description = "After")
+            .pruneDeletedTags(listOf(focus), catalogVersion = 1)
+
+        // Description-only save omits tagIds rather than sending a stale expectedTags.
+        val descEdit = pruned.edit(entry)
+        assertEquals("After", descEdit.description?.value)
+        assertNull(descEdit.tagIds)
+
+        // Adding another tag sends the pruned baseline [1] as expectedTags.
+        val tagEdit = pruned.copy(tagIds = listOf(1, 3)).edit(entry)
+        assertEquals(listOf(1, 3), tagEdit.tagIds?.value)
+        assertEquals(listOf(1), tagEdit.tagIds?.expected)
     }
 }
 

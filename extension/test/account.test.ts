@@ -60,7 +60,7 @@ describe("refreshCache", () => {
 
 		const cache = await refreshCache({ today: true });
 		expect(cache?.today).toEqual({ Goals: [], Percentage: 100 });
-		expect(server.calls.map((call) => call.path).sort()).toEqual(["/api/composite/percentage", "/api/goal/progress"]);
+		expect(server.calls.map((call) => call.path).sort()).toEqual(["/api/composite/percentage", "/api/goal/progress", "/api/version"]);
 	});
 
 	it("fetches what a cache stored by an earlier version lacks", async () => {
@@ -70,6 +70,18 @@ describe("refreshCache", () => {
 		await cacheItem.setValue(older as AccountCache);
 
 		expect((await refreshCache({ today: true }))?.today).toEqual({ Goals: [], Percentage: 10 });
+	});
+
+	it("reads the account's clock setting, and takes a server without one, or with one it doesn't know, as automatic", async () => {
+		const server = fakeServer();
+		await signIn("key-1");
+		expect((await refreshCache({ catalog: true, force: true }))?.clockFormat).toBe("automatic");
+
+		server.state.settings = { ClockFormat: "24_hour" };
+		expect((await refreshCache({ catalog: true, force: true }))?.clockFormat).toBe("24_hour");
+
+		server.state.settings = { ClockFormat: "sundial" };
+		expect((await refreshCache({ catalog: true, force: true }))?.clockFormat).toBe("automatic");
 	});
 
 	it("signs out when the server refuses the key in use", async () => {

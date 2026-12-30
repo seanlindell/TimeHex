@@ -7,9 +7,9 @@ export type NavTarget = "Dashboard" | "Buckets" | "Goals" | "Tags" | "Entry Quer
  * Navigation the way a user does it, at either width.
  *
  * Above Tailwind's `md` (768px) the links live in the sidebar. Below it the
- * sidebar is `hidden` and the same links sit inside the account-menu popover
- * in the header, so the helper opens that first when the sidebar link is not
- * visible. Tests call `nav.to("Buckets")` and never care which it was.
+ * sidebar is `hidden`: three of the links sit in the tab bar at the bottom and
+ * the rest behind its Menu button, so the helper opens that when the link is
+ * not visible. Tests call `nav.to("Buckets")` and never care which it was.
  */
 /**
  * `page.goto` that returns once Nuxt has hydrated.
@@ -45,7 +45,7 @@ export class Nav {
 	 * the browser, on a page that does not depend on them, and navigates there.
 	 */
 	async openWithoutMarketingPages(path: string): Promise<void> {
-		await this.open("/apidocumentation");
+		await this.open("/confirmemailchange");
 		await this.page.evaluate(async (to) => {
 			type Nuxt = { $config: { public: { marketingPages: boolean } }; $router: { push: (path: string) => Promise<unknown> } };
 			const nuxt = (window as unknown as { useNuxtApp: () => Nuxt }).useNuxtApp();
@@ -60,13 +60,13 @@ export class Nav {
 		const visibleLink = () => this.page.getByRole("link", { name: target, exact: true }).filter({ visible: true }).first();
 
 		if (!(await visibleLink().isVisible())) {
-			await this.openAccountMenu();
+			await this.page.getByRole("button", { name: "Menu", exact: true }).click();
 		}
 
 		await visibleLink().click();
 	}
 
-	/** The header popover holding the username, the mobile links, Settings and Logout. */
+	/** The header popover holding the username, Settings and Logout. */
 	async openAccountMenu(): Promise<void> {
 		await this.page.getByRole("button", { name: "Account menu" }).click();
 		await expect(this.page.getByRole("button", { name: "Logout" })).toBeVisible();

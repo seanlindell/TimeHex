@@ -15,6 +15,8 @@ nonisolated struct UserSettings: Decodable, Hashable, Sendable {
     let timezoneId: Int
     let entryFillType: EntryFillType
     let goalPercentageCalculationType: PercentageCalculationType
+    /// Automatic on a server from before the setting existed.
+    let clockFormat: ClockFormat
 
     enum CodingKeys: String, CodingKey {
         case username = "Username"
@@ -23,6 +25,21 @@ nonisolated struct UserSettings: Decodable, Hashable, Sendable {
         case timezoneId = "TimezoneId"
         case entryFillType = "EntryFillType"
         case goalPercentageCalculationType = "GoalPercentageCalculationType"
+        case clockFormat = "ClockFormat"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        username = try container.decode(String.self, forKey: .username)
+        email = try container.decode(String.self, forKey: .email)
+        emailVerified = try container.decode(Bool.self, forKey: .emailVerified)
+        timezoneId = try container.decode(Int.self, forKey: .timezoneId)
+        entryFillType = try container.decode(EntryFillType.self, forKey: .entryFillType)
+        goalPercentageCalculationType = try container.decode(
+            PercentageCalculationType.self,
+            forKey: .goalPercentageCalculationType
+        )
+        clockFormat = try container.decodeIfPresent(ClockFormat.self, forKey: .clockFormat) ?? .automatic
     }
 
     /// How an entry that crosses midnight is attributed to a day.

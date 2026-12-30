@@ -39,6 +39,9 @@ final class HistoryStore {
     private var heatmapGeneration = 0
     private var requestedTrackingRevision: Int?
     private var loadedTrackingRevision: Int?
+    /// The month `records` were loaded for; a month change the tab left before
+    /// it loaded (or that failed offline) doesn't match.
+    private var loadedMonth: Date?
 
     init(
         client: APIClient,
@@ -71,8 +74,11 @@ final class HistoryStore {
     }
 
     /// Mean completion across the days *of this month* that have a percentage,
-    /// matching the average the web calendar prints above the grid.
+    /// matching the average the web calendar prints above the grid. Nil until
+    /// the month itself has loaded: the last month's grid holds a few of its
+    /// days, which alone would make a misleading average.
     var averagePercentage: Double? {
+        guard loadedMonth == month else { return nil }
         let values = gridDays
             .filter { dayBoundary.isSameMonth($0, month) }
             .compactMap { record(for: $0)?.totalPercentage }
@@ -99,6 +105,8 @@ final class HistoryStore {
         self.timeZone = timeZone
         month = dayBoundary.date(fromKey: selected) ?? dayBoundary.startOfMonth(for: month)
         records = [:]
+        // The grid is empty now: if this load is cancelled, the next visit must load it.
+        loadedMonth = nil
         invalidateHeatmap()
         await load()
     }
@@ -122,12 +130,13 @@ final class HistoryStore {
             await updateTimeZone(timeZone)
         } else if !hasLoaded {
             await load()
-        } else if trackingRevision != loadedTrackingRevision {
+        } else if loadedMonth != month || trackingRevision != loadedTrackingRevision {
             await reload()
         }
     }
 
     func load() async {
+        let loadingMonth = month
         let days = gridDays
         guard let first = days.first, let last = days.last else { return }
 
@@ -158,6 +167,7 @@ final class HistoryStore {
 
             loadError = nil
             hasLoaded = true
+            loadedMonth = loadingMonth
             loadedTrackingRevision = requestedTrackingRevision
         } catch is CancellationError {
             // Cancelled by the view (navigation, a released pull-to-refresh),

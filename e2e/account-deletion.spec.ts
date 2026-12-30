@@ -86,7 +86,7 @@ test("a deletion that leaves something to do in the Apple Account says so", asyn
 	await nav.open("/settings");
 	await page.getByLabel("Confirm your password").fill(password);
 	await page.getByRole("button", { name: "Delete Account" }).click();
-	await page.getByRole("dialog").getByRole("button", { name: "Yes" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Delete Account" }).click();
 
 	await page.waitForURL("**/login?notice=apple_access_remains");
 	await expect(page.getByRole("status").filter({ hasText: "account.apple.com" })).toBeVisible();

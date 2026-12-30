@@ -51,12 +51,16 @@ nonisolated struct TrackingSnapshotLoader: @unchecked Sendable {
         self.recents = recents
     }
 
-    /// - Throws: `APIError` if the flow or goals request fails. The overall
-    ///   percentage is best-effort: it is one number on one widget, and losing
-    ///   it shouldn't cost the timeline the flow it also carries.
+    /// - Throws: `APIError` if the flow, goals, or buckets request fails. The
+    ///   overall percentage is best-effort: it is one number on one widget, and
+    ///   losing it shouldn't cost the timeline the flow it also carries.
+    ///
+    /// The flow goes to `onFlow` as soon as it arrives. Held until the slowest
+    /// report answered, it could be written over a stop made meanwhile, and a
+    /// stopped timer is authoritative even if a separate report then fails.
     func fetch(
         capturedAt: Date = Date(),
-        onPartialFlow: (@Sendable (CurrentFlow) async -> Void)? = nil
+        onFlow: (@Sendable (CurrentFlow) async -> Void)? = nil
     ) async throws -> TrackingSnapshot {
         async let flowRequest = client.currentFlow()
         async let goalsRequest = client.goalProgress()
@@ -64,19 +68,10 @@ nonisolated struct TrackingSnapshotLoader: @unchecked Sendable {
         async let percentageRequest: Double? = try? await client.todayPercentage()
 
         let flow = try await flowRequest
-        let goals: [GoalProgress]
-        let buckets: [Bucket]
-        do {
-            (goals, buckets) = try await (goalsRequest, bucketsRequest)
-        } catch APIError.unauthorized {
-            throw APIError.unauthorized
-        } catch {
-            // A stopped timer is still authoritative if a separate report failed.
-            if !Task.isCancelled {
-                await onPartialFlow?(flow)
-            }
-            throw error
+        if !Task.isCancelled {
+            await onFlow?(flow)
         }
+        let (goals, buckets) = try await (goalsRequest, bucketsRequest)
         let percentage = await percentageRequest
 
         return TrackingSnapshot(

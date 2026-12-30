@@ -13,6 +13,7 @@ import SwiftUI
 struct TrackView: View {
     let store: TrackingStore
     let timeZoneStore: AccountTimeZoneStore
+    let clockStore: AccountClockStore
     let monitor: NetworkMonitor
     /// Passed to the bucket and tag pickers so their footers can push
     /// management instead of linking out to the web.
@@ -45,16 +46,22 @@ struct TrackView: View {
                 Section {
                     statusBanner
                     flowCard
+                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                 }
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
 
                 todaySection
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Track")
             .toolbar { toolbarContent }
-            .refreshable { await store.load() }
+            .refreshable {
+                // Today's entries follow the account's day ownership, so the
+                // running timer has to be counted under the same, current one.
+                async let settings = clockStore.refresh(using: session.client)
+                await store.load()
+                _ = await settings
+            }
             .task(id: timeZone) {
                 let boundary = DayBoundary(timeZone: timeZone)
                 var day = boundary.startOfDay(for: Date())
@@ -126,8 +133,10 @@ struct TrackView: View {
     private var statusBanner: some View {
         if store.isOffline {
             OfflineBanner(hasCachedData: store.hasLoaded)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         } else if let error = store.loadError {
             LoadErrorBanner(error: error) { await store.refresh() }
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         }
     }
 
@@ -170,8 +179,12 @@ struct TrackView: View {
                 // rendered to the minute, so a faster cadence would redraw the
                 // header sixty times for every change it can show.
                 TimelineView(.periodic(from: .now, by: 60)) { context in
-                    Text(DurationFormatter.compact(seconds: store.trackedToday(asOf: context.date)))
-                        .font(Theme.Typography.duration)
+                    Text(DurationFormatter.compact(seconds: store.trackedToday(
+                        asOf: context.date,
+                        boundary: timeZoneStore.dayBoundary,
+                        fillType: clockStore.entryFillType
+                    )))
+                    .font(Theme.Typography.duration)
                 }
             }
         }

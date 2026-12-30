@@ -478,14 +478,6 @@ The flow is **endpoint → service → repository → db**:
   entry-query and settings screens, and drives the collapsibles, cards and calendar from
   the keyboard. Accepted exceptions live at the top of that spec with a
   reason, and are mirrored here:
-  - Text painted in a user-chosen bucket, tag or goal colour is excluded from
-    the contrast check (`EXCLUDED`): the colour is the user's own data, and
-    the same code or name is always repeated in default-coloured text or in
-    the control's accessible name. Paint such text with an inline `color:`
-    style, which is what the exclusion matches. The one app colour painted
-    that way is the "Coloured percentage" day-completion style, an opt-in
-    the account picks on the settings page; the default and every other
-    style keep the completion gradient out of text (`DayCompletion.vue`).
   - Reka UI's hidden native form inputs (`input[data-hidden]`) are not
     scanned: every named Nuxt UI control inside a form renders one for a
     native submit, clipped and `tabindex="-1"` but not `aria-hidden`, so axe
@@ -493,8 +485,8 @@ The flow is **endpoint → service → repository → db**:
   - The widget drag handle is mouse-only: reordering has no keyboard path
     yet, and the handle is labelled so a screen reader can say what it is.
   - `primary` is the brand emerald (`app/app.config.ts`). In light mode
-    `app/assets/css/main.css` uses the 700/800 shades of `primary`, `error`
-    and `warning`, so white-on-colour buttons, tinted alerts and hovered
+    `app/assets/css/main.css` uses the 700/800 shades of `primary`, `error`,
+    `warning` and `success`, so white-on-colour buttons, tinted alerts and hovered
     outline buttons clear 4.5:1, and `app.config.ts` steps a hovered or
     pressed solid button to a fixed darker shade instead of Nuxt UI's 75%
     tint. Keep any new semantic colour to that standard, and paint brand and
@@ -507,7 +499,19 @@ The flow is **endpoint → service → repository → db**:
 
 **Frontend conventions** (`app/`): the frontend uses `$fetch()`/`useFetch()` to call `/api/*`. Give every call an explicit return type (`useFetch<Tag[]>(...)`, `$fetch<IActionResult<null>>(...)`) and consume the PascalCase service/view-model fields.
 
-**Sizing by screen width** (#246): the server cannot know the window width, so never compute a size from it in script (`window.innerWidth`, `useWindowSize()`) for markup the server renders — the server and the browser disagree, and a production build keeps the server's value. Size with Tailwind breakpoint classes instead (`class="text-[25px] md:text-[50px]"` on an icon, `h-[220px] md:h-[260px]` on a chart's box; `BaseChart` fills its parent when given no `height`). Where a number is unavoidable (the donut's size, `useDonutSize`, which also caps it at its box's width, down to its small size), read `useMediaQuery("(min-width: 48rem)")` (Tailwind's `md` is 48rem, and a media query's rem follows the browser's default font size, so `768px` would part from the CSS). It is false on the server but already true while a desktop browser hydrates (VueUse asks `matchMedia` during setup), so read it only inside `<ClientOnly>` or in markup the server never renders, and size the placeholder with the same breakpoint in CSS.
+**Look and layout** — the shared pieces live in `app/assets/css/main.css`; use them instead of restating them:
+- **Type** is Manrope, bundled from `@fontsource-variable/manrope`. `display` is for page titles, scores and totals, `code` for a bucket, tag or goal code. Labels are in sentence case, never all capitals. Charts read the same family through `useChartTheme()`, since a canvas inherits no font.
+- **Colour**: the neutrals are `pine` (green-tinted greys), `panel` is the one card style, and the page behind panels is `--th-shell`. A colour the user picked is painted in four ways: as it is on bars and dots (`swatch` gives a filled bar an edge, so white shows on a light track), at `--th-tint` behind a code, through `ink` for text (`class="ink" :style="{ '--ink': color }"`), which keeps the hue and holds the lightness where it reads at 4.5:1, and through `edge` for a border (the same `--ink`), which moves only a near-white or near-black one. Text on a solid user colour takes `inkOn(color)`. `BucketCode`, `TagChip`, `GoalDot` and `CatalogCard` already do this.
+- **A score's colour** (red to cyan) is `scoreColor(percentage)`: deep in light mode, bright in dark. The server cannot know the mode, so the string holds both and `--th-score-light` picks one. Only a canvas chart, which cannot read CSS, calls `getGradientColor(percentage, background)` itself. The number is always beside it as text.
+- **Asking before deleting** is `ConfirmationPopup`: its `body` names the thing (`Delete Work (WORK)?`), and `confirm-label` repeats the button that opened it.
+- **Navigation** has one list, `mainNavigation()` (`app/utils/navigation.ts`), which `MainSidebar` (from `md` up) and `MobileTabBar` (below it: three tabs, the rest behind *Menu*) both read. The sidebar folds to icons: by itself below `lg`, or with its button, which is not remembered across visits. Style by its state with the `nav-wide:` variant.
+- **Layout follows the room, not the window.** The open sidebar takes 232px, so a page with columns uses container queries (`@container`, `@min-[56rem]:`), and the month calendar measures itself. Use window breakpoints for what the window decides: the header, the sidebar, the tab bar, dialogs. `short:` matches a screen under 25rem high (a phone on its side, 400% zoom), where nothing may stay pinned over the content.
+- **Lengths of time** to read are `formatHoursMinutes()` (`6h 45m`); the running timer and Entry Query's totals, which people copy or watch tick, keep `6:45:00`.
+- **The hexagon** (`HexScore`) is the day's score wherever it appears large; `DayBand` is a day's 24 hours in its entries' colours. Both are pictures: the numbers are always beside them as text.
+
+**Sizing by screen width** (#246): the server cannot know the window width, so never compute a size from it in script (`window.innerWidth`, `useWindowSize()`) for markup the server renders — the server and the browser disagree, and a production build keeps the server's value. Size with Tailwind breakpoint classes instead (`class="text-[25px] md:text-[50px]"` on an icon, `h-[220px] md:h-[260px]` on a chart's box; `BaseChart` fills its parent when given no `height`). Where a number is unavoidable (Entry Query's donut, `useDonutSize`, which also caps it at its box's width, down to its small size), read `useMediaQuery("(min-width: 48rem)")` (Tailwind's `md` is 48rem, and a media query's rem follows the browser's default font size, so `768px` would part from the CSS). It is false on the server but already true while a desktop browser hydrates (VueUse asks `matchMedia` during setup), so read it only inside `<ClientOnly>` or in markup the server never renders, and size the placeholder with the same breakpoint in CSS.
+
+**Times of day** (#356): an account chooses Automatic, 12-hour or 24-hour (`settings.clock_format`), and everything that shows a time of day follows it. Format one with `formatClock` (or `formatWallClock`, `formatHour`, `clockPattern`) from `shared/utils/clockFormat.ts`, never with a Luxon time preset or a pattern of its own, and take the clock from `useClockFormat()`: `hourCycle("h12")` names the clock that place uses under Automatic, and `localClock()` follows the reader's locale there, so it is only for what the server never renders. A time input gets its clock through `InputTimestamp`. The settings come from `useAccountSettings()`, one shared read that is in the server's payload. Durations and data-export timestamps don't follow the setting. The browser extension bundles the same file, so keep it free of imports. The phone apps follow the setting too, each through an `AccountClockStore`; under Automatic, and for a value they don't know, they use the device's 12/24-hour preference. On iOS the clock travels in the environment's locale: format with `ClockText`, and a `DatePicker` needs nothing. On Android, format with `clockFormatter` or `ClockText` and take the clock from `LocalIs24HourClock`, never from `FormatStyle.SHORT` or `is24HourFormat` directly.
 
 **Icons** — one set, [Lucide](https://lucide.dev), which is also what Nuxt UI's own controls default to. Name an icon `i-lucide-<name>` as a literal string (`<Icon name="i-lucide-tag" />`, `icon="i-lucide-plus"`): `nuxt.config.ts` scans the source for those literals and compiles them into the client bundle, serves the rest from the locally installed `@iconify-json/lucide`, and turns off the fallback to `api.iconify.design`, so an icon from any other collection — or a name assembled at runtime — renders as nothing rather than reaching the network. `e2e/icons.spec.ts` checks that the icons on a few screens are drawn and that the browser requests nothing from another origin. Every icon is 1em, the size of the text around it: `icon.cssLayer` in `nuxt.config.ts` keeps the icon CSS outside Tailwind's cascade layers, so it beats the `size-*` utilities Nuxt UI and the app put on icons. Size an icon with its `size` prop or a `text-*` class, never `size-*`; `e2e/icons.spec.ts` fails when an icon is not 1em. Lucide is outline-only; where a filled state matters (the favourite star in `GoalsList.vue`) render the icon with `mode="svg"` and fill its paths. The Google and Apple sign-in marks are brand artwork and stay inline SVG. Lucide's license notices are in `THIRD_PARTY_NOTICES.md`; add to that file when another asset set is bundled.
 
@@ -520,6 +524,7 @@ When adding a feature, work bottom-up: add the repository method(s) → the serv
 **Keep the public API docs in sync.** The public API is documented by the routes themselves: each public route file opens with `defineRouteMeta({ openAPI: { tags, summary, description, parameters, requestBody, responses } })`, `server/utils/publicApiSpec.ts` assembles those into the OpenAPI 3.1 document served at `GET /openapi.json`, and `app/pages/apidocumentation.vue` renders that document (only its Authentication, Validation and Versioning sections are hand-written). Whenever a change alters the shape of the API — adding/removing an endpoint, or changing a request or response shape — update the route's metadata in the same change; the page follows with no edit. Nitro reads the metadata at build time and keeps plain literals only (no imports, constants, spreads, template strings or negative numbers, and it drops `null`/`false`/`0` from arrays), so write it out in full; a schema several routes share goes under `$global.components.schemas` in one of them and is referenced with `$ref`. `test/openapi/routeMeta.test.ts` reads the route files the same way and fails when a public route has no metadata, when an internal one no client calls has some, when a value would not survive extraction, or when a `$ref` points nowhere. The `auth`, `email`, `test`, `utilities` and `user` domains and the billing webhook are internal (`INTERNAL_ROUTE_PREFIXES` in `publicApiSpec.ts`) and stay undocumented; a new internal route outside those prefixes goes on that list. Nitro's own `/_openapi.json` (which lists every route) is dev-only: leave `nitro.openAPI.production` unset.
 
 **API versioning.** The apps and the extension talk to servers of any age, so the API has a version: `GET /api/version` (public) answers `ApiVersion` and `MinimumClientApiVersion`, both derived from `API_CHANGELOG` in `shared/api/changelog.ts`, which the documentation page also lists. The rules are at the top of that file. **Any change to the API's shape adds an entry there and then runs `pnpm api:contract`**, which records the shape in `test/openapi/apiContract.json` (never edit it by hand) and refuses a changed shape under a version that is already on `main`; `test/openapi/apiContract.test.ts` fails until both are done.
+- **Each client holds its own two numbers**, the version it was built for and the oldest server it works with, in `ios/TimeHexShared/Networking/ServerCompatibility.swift`, `android/…/api/ServerCompatibility.kt` and `extension/lib/version.ts`. When a client starts to need something a later version added, raise its oldest server. When it has stopped using everything deprecated so far, raise its built-for version. `test/openapi/clientVersions.test.ts` fails when a client is too old for the server in the same commit. A version read that fails never blocks a client.
 - **Don't break clients in place.** Add the new form next to the old one, mark the old one `deprecated`, and remove it no sooner than six months later with a `removed` change, which is what raises the minimum. Only a security fix may skip the wait. A new value in a response's enum, a value that becomes nullable and a new required request field all break clients.
 - **A changed meaning needs an entry too**, when the same field comes to carry something different. No test can see that one.
 - **Internal routes the clients call** (sign-in, settings, timezones, …) are part of the contract although they stay out of the public documentation: they are listed in `CLIENT_ROUTES` (`publicApiSpec.ts`) and declare `defineRouteMeta` without `tags`. A test reads the clients' sources and fails when one calls an internal route that is not listed.
@@ -590,6 +595,32 @@ with it:
   address is typed into it; the tracker (`extension/lib/engine/tracker.ts`)
   reads that as one tab moving, and its tests cover it.
 
+### MCP server (AI assistants)
+
+`/mcp` lets an AI assistant use an account; `docs/mcp.md` has the user guide and
+how it is built. When changing it:
+
+- **Tools** are declared in `server/utils/mcpTools.ts` and implemented in
+  `McpService`, over the other services. Add one per thing a person would ask
+  for, not one per endpoint. Take and return codes, local times and readable
+  durations, never epoch seconds. Throw `McpToolError` for what the assistant
+  can put right; any other error is logged and answered generically. A tool that
+  writes goes below the `permission !== "edit"` line. None deletes.
+- **It has to work with every vendor's client.** ChatGPT cannot send an API
+  key, so OAuth is not optional; Gemini CLI speaks a 2025 protocol, so keep the
+  SDK's `legacy` serving on.
+- **OAuth tokens open `/mcp` only.** `authorizeRequest` must not accept them,
+  and `/mcp` must not accept a session cookie (`server/utils/mcpAuth.ts`).
+  That is what lets any origin call it: the routes in `MCP_CLIENT_PATHS`
+  (`requestSecurity.ts`) answer CORS and skip the CSRF check, so none of them
+  may ever read the session.
+- A connected app counts as an API key does: a password reset and an account
+  deletion remove it (`oauthRepository.deleteAllByUserId`), a password change
+  does not.
+- `/mcp` and `/oauth/*` are outside `/api`, so outside `API_CHANGELOG` and the
+  API contract. Renaming a tool or an input is still a break for whoever has
+  one in a saved prompt.
+
 ### Database
 
 PostgreSQL + Drizzle ORM. Connection via `DATABASE_URL` env var. Schema defined in `shared/db/schema.ts` is the source of truth.
@@ -626,7 +657,7 @@ Dual auth: session-based (nuxt-auth-utils) for the browser app, API-key-based fo
 
 The account security policy (#287):
 - **Ending sessions.** A session cookie is sealed, not stored, so it can't be deleted from the server. Instead, `users.session_version` is stamped into the cookie (`sessionVersion`) by every sign-in handler. `assertAccountActive` and the `fetch` session hook (`server/plugins/03.sessionStanding.ts`) refuse a cookie carrying any other version, with a 401 and `data.code: "session_revoked"`.
-- **A completed password reset** raises the version, deletes every API key and marks the address verified (the link proved the mailbox).
+- **A completed password reset** raises the version, deletes every API key and connected app and marks the address verified (the link proved the mailbox).
 - **An in-app password change** (`POST /api/user/changePassword`) is session-only and takes the current password. It raises the version, stamps the new version into its own cookie, cancels outstanding reset links and keeps API keys.
 - **Who can reset.** Unverified accounts may reset, so an address squatted at signup can be taken back.
 - **The password rule.** `shared/utils/password.ts` (8–1,024 characters) applies to signup, reset and change, never to sign-in.

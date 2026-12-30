@@ -1,5 +1,5 @@
 {
-	"version": 3,
+	"version": 5,
 	"contract": {
 		"components": {
 			"parameters": {
@@ -394,6 +394,9 @@
 				},
 				"DataExportSettings": {
 					"properties": {
+						"ClockFormat": {
+							"type": "string"
+						},
 						"DayCompletionStyle": {
 							"type": "string"
 						},
@@ -5007,12 +5010,31 @@
 											},
 											"NextDayStart": {
 												"type": "integer"
+											},
+											"Zones": {
+												"items": {
+													"properties": {
+														"Name": {
+															"type": "string"
+														},
+														"Since": {
+															"type": "integer"
+														}
+													},
+													"required": [
+														"Name",
+														"Since"
+													],
+													"type": "object"
+												},
+												"type": "array"
 											}
 										},
 										"required": [
 											"DayStart",
 											"Morning",
-											"NextDayStart"
+											"NextDayStart",
+											"Zones"
 										],
 										"type": "object"
 									}
@@ -5132,6 +5154,14 @@
 								"application/json": {
 									"schema": {
 										"properties": {
+											"ClockFormat": {
+												"enum": [
+													"12_hour",
+													"24_hour",
+													"automatic"
+												],
+												"type": "string"
+											},
 											"DayCompletionStyle": {
 												"enum": [
 													"bar",
@@ -5192,6 +5222,7 @@
 											}
 										},
 										"required": [
+											"ClockFormat",
 											"DayCompletionStyle",
 											"Email",
 											"EmailVerified",

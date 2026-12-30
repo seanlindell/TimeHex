@@ -185,6 +185,12 @@ describe("quick entry grammar", () => {
 			runningFlow: { StartTime: seconds("2026-11-16T09:05:00") },
 		});
 		expect(describeIntent(stop, zone, context.now)).toMatch(/^Stop the timer started 09:05 /);
+		expect(describeIntent(stop, zone, context.now, "h12")).toMatch(/^Stop the timer started 9:05 AM /);
+	});
+	it("previews a logged entry on the account's clock (#356)", () => {
+		const log = intent("WRK 1h yesterday 3pm");
+		expect(describeIntent(log, zone, context.now)).toMatch(/ 15:00 \S+–16:00 /);
+		expect(describeIntent(log, zone, context.now, "h12")).toMatch(/ 3:00 PM \S+–4:00 PM /);
 	});
 	it.each([
 		["go month", "/monthreport"],

@@ -7,6 +7,7 @@ import {
 	forgetAccount,
 	readCache,
 	refreshCache,
+	requireFittingServer,
 	serverNowSeconds,
 	storeFlow,
 	todayIn,
@@ -200,6 +201,7 @@ async function perform({ trigger, action, tabId, url, from }: PlannedAction, acc
 	}
 
 	if (account == null) return false;
+	await requireFittingServer(account);
 	const api = apiFor(account);
 
 	switch (action.type) {

@@ -86,6 +86,7 @@ extension TrackView {
                 Task { await store.startFlow(bucketId: bucketId) }
             }
         )
+        .task { await store.ensureCatalogLoaded() }
     }
 
     private func adjustFlowSheet(_ shown: CurrentFlow) -> some View {
@@ -93,6 +94,7 @@ extension TrackView {
             flow: shown,
             buckets: store.orderedBuckets,
             tags: store.tags,
+            catalogVersion: store.catalogVersion,
             bucketStore: bucketStore,
             tagStore: tagStore,
             onSave: { bucketId, description, tagIds, observed in
@@ -101,6 +103,7 @@ extension TrackView {
                 }
             }
         )
+        .task { await store.ensureCatalogLoaded() }
     }
 
     private func splitFlowSheet(_ shown: CurrentFlow) -> some View {
@@ -115,17 +118,22 @@ extension TrackView {
                 }
             }
         )
+        .task { await store.ensureCatalogLoaded() }
     }
 
     private func flowTagsSheet(_ shown: CurrentFlow) -> some View {
         TagPickerSheet(
             tags: store.tags,
             initialSelection: shown.tags,
+            catalogVersion: store.catalogVersion,
             manageStore: tagStore,
-            onSave: { tagIds in
-                Task { await store.setFlowTags(tagIds, observed: shown) }
+            onSave: { tagIds, baselineTagIds in
+                var observed = shown
+                observed.tags = baselineTagIds
+                Task { await store.setFlowTags(tagIds, observed: observed) }
             }
         )
+        .task { await store.ensureCatalogLoaded() }
     }
 
     /// `entry` is nil when adding, which is also what decides whether the form
@@ -137,6 +145,7 @@ extension TrackView {
             buckets: store.orderedBuckets,
             tags: store.tags,
             timeZone: timeZoneStore.timeZone,
+            catalogVersion: store.catalogVersion,
             bucketStore: bucketStore,
             tagStore: tagStore,
             onSave: { draft in
@@ -150,5 +159,6 @@ extension TrackView {
                 { await store.deleteEntry(id: entry.id) }
             }
         )
+        .task { await store.ensureCatalogLoaded() }
     }
 }

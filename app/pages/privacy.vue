@@ -44,6 +44,12 @@
 					the browser it is for.
 				</li>
 				<li>
+					<strong>Connected apps:</strong> when you connect an AI assistant or another app to your account, the name it
+					gives itself, the addresses it may send you back to, whether it may change your data, and when you connected
+					it and it last renewed its access. The codes and tokens that give it access are stored only as hashes.
+					Disconnecting it in the settings deletes its tokens.
+				</li>
+				<li>
 					<strong>Subscription details:</strong> if you buy a paid plan, the status of your subscription, the date
 					it is paid through, and the customer and subscription identifiers Paddle assigns. Your card or other
 					payment details go to Paddle and never reach us.
@@ -120,8 +126,8 @@
 					your sign-in details, such as your name and email address.
 				</li>
 				<li>
-					<strong>Where to return after signing in:</strong> when the browser extension sends you to sign in, the
-					address of the page that connects it, for up to 15 minutes.
+					<strong>Where to return after signing in:</strong> when the browser extension or an app you are connecting
+					sends you to sign in, the address of the page that connects it, for up to 15 minutes.
 				</li>
 			</ul>
 			<p>
@@ -140,8 +146,8 @@
 			<p>
 				The browser extension keeps, in your browser's extension storage, the address of your TimeHex server, its
 				sign-in key, its settings, the triggers you keep in that browser only, a copy of your synced triggers, and a
-				short-lived copy of your running timer, buckets, tags and today's goals so triggers can decide quickly. It
-				also keeps when each trigger last ran, the sites you chose to continue to from its pause page (for the minutes
+				short-lived copy of your running timer, buckets, tags, clock setting and today's goals so triggers can decide
+				quickly. It also keeps when each trigger last ran, the sites you chose to continue to from its pause page (for the minutes
 				you chose), a list of the last 30 things your triggers did with the site each happened on, and, while you
 				sign in, the one-time values that tie the sign-in to it. Until you close the browser, it keeps the address
 				of each open tab, so it can tell when you open, leave or close a page a trigger watches. None of this is sent
@@ -176,6 +182,12 @@
 				If you choose to sign in with <strong>Google</strong> or <strong>Apple</strong>, that provider confirms who
 				you are to us under its own privacy policy. Some of these companies process data outside your country; where
 				that happens, they do so under the safeguards the law requires, such as standard contractual clauses.
+			</p>
+			<p>
+				If you connect an <strong>AI assistant or another app</strong> to your account, we give it the data it asks
+				for within what you allowed: your timer, entries, buckets, tags and goals, never your account settings. The
+				company that runs the app handles that data under its own privacy policy. We send nothing to any assistant
+				you have not connected.
 			</p>
 			<p>
 				We do not sell your data or share it with anyone else, unless the law requires us to.

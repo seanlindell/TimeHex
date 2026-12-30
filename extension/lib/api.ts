@@ -1,8 +1,10 @@
+import type { ApiVersionView } from "../../shared/types/view/ApiVersionView";
 import type { BrowserTriggerView } from "../../shared/types/view/BrowserTriggerView";
 import type { CurrentFlowView } from "../../shared/types/view/CurrentFlowView";
 import type { GoalProgressView } from "../../shared/types/view/GoalProgressView";
 import type { BucketTotalView } from "../../shared/types/view/BucketTotalView";
 import type { DayBoundsView } from "../../shared/types/view/DayBoundsView";
+import type { SettingsView } from "../../shared/types/view/SettingsView";
 import type { UserTimezoneView } from "../../shared/types/view/UserTimezoneView";
 import type { NewApiKeyView } from "../../shared/types/view/NewApiKeyView";
 import type { TriggerDefinition } from "../../shared/triggers/definition";
@@ -45,6 +47,14 @@ export class RequestFailedError extends Error {
 		super(message);
 		this.name = "RequestFailedError";
 		this.status = status;
+	}
+}
+
+/** The server and the extension don't fit (`version.ts`), so nothing is asked of it. */
+export class VersionMismatchError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "VersionMismatchError";
 	}
 }
 
@@ -114,6 +124,11 @@ export class TimeHexApi {
 		return result.Status === "ok";
 	}
 
+	/** Needs no key. A server from before versioning answers 404; `version.ts` reads that. */
+	getVersion(): Promise<ApiVersionView> {
+		return this.request("GET", "/api/version");
+	}
+
 	exchangeCode(code: string, codeVerifier: string): Promise<ActionResult<NewApiKeyView | null>> {
 		return this.request("POST", "/api/auth/clienttoken", { code, codeVerifier });
 	}
@@ -124,6 +139,11 @@ export class TimeHexApi {
 
 	getTimezone(): Promise<UserTimezoneView | null> {
 		return this.request("GET", "/api/user/timezone");
+	}
+
+	/** The settings the extension reads. A server older than the clock setting sends no `ClockFormat`. */
+	getAccountSettings(): Promise<Partial<Pick<SettingsView, "ClockFormat">> | null> {
+		return this.request("GET", "/api/user/settings");
 	}
 
 	getDayBounds(date: string): Promise<DayBoundsView> {
@@ -205,7 +225,12 @@ export class TimeHexApi {
 
 /** A message fit to show for any failure of a call above. */
 export function describeError(error: unknown): string {
-	if (error instanceof SignedOutError || error instanceof ServerUnavailableError || error instanceof RequestFailedError) {
+	if (
+		error instanceof SignedOutError
+		|| error instanceof ServerUnavailableError
+		|| error instanceof RequestFailedError
+		|| error instanceof VersionMismatchError
+	) {
 		return error.message;
 	}
 	return "Something went wrong talking to TimeHex.";

@@ -129,7 +129,7 @@ test.describe("signed out", () => {
 			requests++;
 			return route.fulfill({ json: { Enabled: false } });
 		});
-		await nav.open("/apidocumentation");
+		await nav.open("/confirmemailchange");
 		await page.evaluate(() => (window as unknown as { useNuxtApp: () => { $router: { push: (path: string) => Promise<void> } } }).useNuxtApp().$router.push("/pricing"));
 		await expect(page.getByText("New sign-ups are closed right now.")).toBeVisible();
 		await expect(page.getByRole("link", { name: /sign up|create an account/i })).toHaveCount(0);

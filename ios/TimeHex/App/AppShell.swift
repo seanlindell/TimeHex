@@ -24,6 +24,7 @@ struct AppShell: View {
 
     let session: SessionStore
     @Bindable var timeZoneStore: AccountTimeZoneStore
+    let clockStore: AccountClockStore
     let monitor: NetworkMonitor
 
     /// Stores are owned here rather than inside their screens so switching tabs
@@ -43,9 +44,10 @@ struct AppShell: View {
     @State private var goalManagementStore: GoalManagementStore
     @State private var isVerificationScreenVisible = false
 
-    init(session: SessionStore, timeZoneStore: AccountTimeZoneStore, monitor: NetworkMonitor) {
+    init(session: SessionStore, timeZoneStore: AccountTimeZoneStore, clockStore: AccountClockStore, monitor: NetworkMonitor) {
         self.session = session
         self.timeZoneStore = timeZoneStore
+        self.clockStore = clockStore
         self.monitor = monitor
         _trackingStore = State(
             initialValue: TrackingStore(client: session.client, connectivity: monitor)
@@ -82,6 +84,7 @@ struct AppShell: View {
             TrackView(
                 store: trackingStore,
                 timeZoneStore: timeZoneStore,
+                clockStore: clockStore,
                 monitor: monitor,
                 bucketStore: bucketStore,
                 tagStore: tagStore,
@@ -114,6 +117,7 @@ struct AppShell: View {
             SettingsTab(
                 session: session,
                 timeZoneStore: timeZoneStore,
+                clockStore: clockStore,
                 bucketStore: bucketStore,
                 tagStore: tagStore,
                 goalStore: goalManagementStore,
@@ -147,6 +151,10 @@ struct AppShell: View {
         }
         .onChange(of: monitor.reconnectCount) { _, _ in
             Task { await historyStore.refreshIfVisible(trackingRevision: visibleHistoryRevision) }
+        }
+        // The server cuts today's entries to what the setting says today owns.
+        .onChange(of: clockStore.entryFillType) { _, _ in
+            Task { await trackingStore.refresh() }
         }
         // Catalog changes in Settings also affect the cached tabs.
         //
@@ -187,6 +195,7 @@ struct AppShell: View {
 private struct SettingsTab: View {
     let session: SessionStore
     @Bindable var timeZoneStore: AccountTimeZoneStore
+    let clockStore: AccountClockStore
     let bucketStore: BucketManagementStore
     let tagStore: TagManagementStore
     let goalStore: GoalManagementStore
@@ -337,7 +346,7 @@ private struct SettingsTab: View {
         if showLoading {
             accountStatus = .loading
         }
-        guard let settings = try? await session.client.settings() else {
+        guard let settings = await clockStore.refresh(using: session.client) else {
             accountStatus = .failed
             return
         }

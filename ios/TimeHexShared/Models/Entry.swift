@@ -30,6 +30,8 @@ nonisolated struct Entry: Decodable, Identifiable, Hashable, Sendable {
     let ownedStartTime: Double
     /// Epoch seconds. See `ownedStartTime`.
     let ownedEndTime: Double
+    let ownedStartZone: String?
+    let ownedEndZone: String?
     let description: String?
     let timeBucketId: Int?
     let timeBucketName: String?
@@ -43,6 +45,8 @@ nonisolated struct Entry: Decodable, Identifiable, Hashable, Sendable {
         case endTime = "EndTime"
         case ownedStartTime = "OwnedStartTime"
         case ownedEndTime = "OwnedEndTime"
+        case ownedStartZone = "OwnedStartZone"
+        case ownedEndZone = "OwnedEndZone"
         case description = "Description"
         case timeBucketId = "TimeBucketId"
         case timeBucketName = "TimeBucketName"
@@ -87,6 +91,8 @@ extension Entry {
         endTime: Double,
         ownedStartTime: Double? = nil,
         ownedEndTime: Double? = nil,
+        ownedStartZone: String? = nil,
+        ownedEndZone: String? = nil,
         description: String?,
         timeBucketId: Int?,
         timeBucketName: String?,
@@ -99,6 +105,8 @@ extension Entry {
         self.endTime = endTime
         self.ownedStartTime = ownedStartTime ?? startTime
         self.ownedEndTime = ownedEndTime ?? endTime
+        self.ownedStartZone = ownedStartZone
+        self.ownedEndZone = ownedEndZone
         self.description = description
         self.timeBucketId = timeBucketId
         self.timeBucketName = timeBucketName
@@ -114,6 +122,8 @@ extension Entry {
         endTime = try container.decode(Double.self, forKey: .endTime)
         ownedStartTime = try container.decodeIfPresent(Double.self, forKey: .ownedStartTime) ?? startTime
         ownedEndTime = try container.decodeIfPresent(Double.self, forKey: .ownedEndTime) ?? endTime
+        ownedStartZone = try container.decodeIfPresent(String.self, forKey: .ownedStartZone)
+        ownedEndZone = try container.decodeIfPresent(String.self, forKey: .ownedEndZone)
         description = try container.decodeIfPresent(String.self, forKey: .description)
         timeBucketId = try container.decodeIfPresent(Int.self, forKey: .timeBucketId)
         timeBucketName = try container.decodeIfPresent(String.self, forKey: .timeBucketName)

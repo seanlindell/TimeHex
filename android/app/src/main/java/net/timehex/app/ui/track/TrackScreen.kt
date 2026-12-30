@@ -140,7 +140,11 @@ class TrackScreen(private val model: SignedInModel) : Screen() {
                 onRefresh = {
                     scope.launch {
                         refreshing = true
+                        // Today's entries follow the account's day ownership, so the running
+                        // timer has to be counted under the same, current one.
+                        val settings = launch { model.clock.refresh(model.client) }
                         store.load()
+                        settings.join()
                         refreshing = false
                     }
                 },
@@ -168,11 +172,17 @@ class TrackScreen(private val model: SignedInModel) : Screen() {
                             onSplit = { nav.push(SplitFlowScreen(model, shown)) },
                             onStop = { model.launch { store.stopFlow() } },
                             onEditTags = {
-                                nav.push(TagPickerScreen(model, shown.tags, onSave = { ids -> model.launch { store.setFlowTags(ids, shown) } }))
+                                nav.push(
+                                    TagPickerScreen(
+                                        model,
+                                        shown.tags,
+                                        onSave = { ids, baseline -> model.launch { store.setFlowTags(ids, shown.copy(tags = baseline)) } },
+                                    ),
+                                )
                             },
                         )
                     }
-                    item { TodayHeader(store.trackedToday(rememberNow(60_000))) }
+                    item { TodayHeader(store.trackedToday(rememberNow(60_000), boundary, model.clock.entryFillType)) }
                     if (store.entries.isEmpty() && (store.hasLoaded || store.loadError == null)) {
                         item {
                             Text(

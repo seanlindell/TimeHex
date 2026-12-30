@@ -41,6 +41,7 @@ describe("DataExportService", () => {
 			goal_percentage_calculation_type: "weight_per_goal",
 			day_completion_style: "dot",
 			forgotten_timer_hours: 4,
+			clock_format: "automatic",
 		});
 		vi.mocked(exportRepository.getTimezoneHistory).mockResolvedValue([
 			{ timezone_name: "Europe/London", changed_at: 1_700_000_000, changed_by: "sam" },
@@ -129,6 +130,7 @@ describe("DataExportService", () => {
 					GoalPercentageCalculationType: "weight_per_goal",
 					DayCompletionStyle: "dot",
 					ForgottenTimerHours: 4,
+					ClockFormat: "automatic",
 					TimezoneHistory: [
 						{ Timezone: "Europe/London", ChangedAt: 1_700_000_000, ChangedBy: "sam" },
 						{ Timezone: "America/New_York", ChangedAt: 1_710_000_000, ChangedBy: "sam" },
@@ -260,6 +262,7 @@ describe("DataExportService", () => {
 				goal_percentage_calculation_type: "weight_per_goal",
 				day_completion_style: "dot",
 				forgotten_timer_hours: 4,
+				clock_format: "automatic",
 			});
 
 			expect((await service.getJsonFile(7)).FileName).toBe("timehex-export-2026-11-15.json");
@@ -272,6 +275,7 @@ describe("DataExportService", () => {
 				goal_percentage_calculation_type: "weight_per_goal",
 				day_completion_style: "dot",
 				forgotten_timer_hours: 4,
+				clock_format: "automatic",
 			});
 
 			expect((await service.getJsonFile(7)).FileName).toBe("timehex-export-2026-11-14.json");
@@ -324,6 +328,7 @@ describe("buildCsvFiles", () => {
 			GoalPercentageCalculationType: "weight_per_minute",
 			DayCompletionStyle: "bar",
 			ForgottenTimerHours: 4,
+			ClockFormat: "automatic",
 			TimezoneHistory: [{ Timezone: "America/New_York", ChangedAt: 1_700_000_000, ChangedBy: "sam" }],
 		},
 		TimezoneHistory: [{ Timezone: "America/New_York", ChangedAt: 1_700_000_000, ChangedBy: "sam" }],
@@ -390,8 +395,8 @@ describe("buildCsvFiles", () => {
 		const files = buildCsvFiles(view);
 
 		expect(rows(files["settings.csv"]!)).toEqual([
-			"timezone,entry_fill_type,goal_percentage_calculation_type,day_completion_style,forgotten_timer_hours",
-			"America/New_York,split_time,weight_per_minute,bar,4",
+			"timezone,entry_fill_type,goal_percentage_calculation_type,day_completion_style,forgotten_timer_hours,clock_format",
+			"America/New_York,split_time,weight_per_minute,bar,4,automatic",
 		]);
 		expect(rows(files["timezone_history.csv"]!)).toEqual([
 			"changed_at_unix,changed_at_utc,timezone,changed_by",

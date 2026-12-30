@@ -33,14 +33,15 @@ export class TimezoneService implements ITimezoneService {
         if (!isIsoDate(date)) return null;
         const timeline = await this.getTimeline(userId);
         const { dayStart, nextDayStart } = timeline.bounds(date);
+        const zones = timeline.zones().map((change) => ({ Since: change.ChangedAt, Name: change.Zone }));
         if (!(dayStart < nextDayStart)) {
-            return { DayStart: dayStart, NextDayStart: nextDayStart, Morning: dayStart };
+            return { DayStart: dayStart, NextDayStart: nextDayStart, Morning: dayStart, Zones: zones };
         }
         const zone = timeline.zoneAt(dayStart);
         const nine = Math.floor(DateTime.fromISO(`${date}T09:00:00`, { zone }).toSeconds());
         // Clamp into the day so an eastward jump starting after 09:00 or a
         // shortened day ending before it still yields a bound inside the day.
         const morning = Math.min(Math.max(nine, dayStart), nextDayStart);
-        return { DayStart: dayStart, NextDayStart: nextDayStart, Morning: morning };
+        return { DayStart: dayStart, NextDayStart: nextDayStart, Morning: morning, Zones: zones };
     }
 }

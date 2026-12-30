@@ -121,6 +121,14 @@ The same rules as the iOS app, because TimeHex is self-hostable:
 - An address is normalized, then probed (`GET /api/auth/signup` has to answer as
   TimeHex) before it is saved. A host that can't be reached and a host that
   answers as something else get different messages.
+- **The API version has to fit** (`GET /api/version`; the rules are in
+  `shared/api/changelog.ts`, the app's two numbers in `ServerCompatibility.kt`).
+  The picker refuses a server that doesn't fit, naming what it needs, and the
+  app asks again before it sends credentials, whenever it comes to the front
+  and when a connection returns. While the two don't fit, an update screen
+  replaces the app, signed in or not; nobody is signed out. A read that fails
+  neither blocks the app nor lifts a mismatch already found. Widgets, the
+  notification's actions and the background refresh don't check.
 - Plain `http://` is only accepted for loopback, `.local`, unqualified names and
   the private address ranges (`ServerAddress.isLocalNetworkHost`). The platform
   allows cleartext (`res/xml/network_security_config.xml`) because its config
@@ -174,7 +182,7 @@ api/         ApiClient, the HTTP transport, typed errors, the endpoints, and
 auth/        SessionStore (sign-in, signup, verification, sign-out) and the
              Keystore-encrypted device token
 model/       kotlinx.serialization mirrors of the API's view and service models
-time/        DayBoundary and the account timezone store
+time/        DayBoundary, the account timezone store and the account clock store
 tracking/    TrackingStore (the Track tab's state) and entry drafts
 manage/      Bucket, tag and goal stores, and GoalDraft
 reporting/   The Goals, History and day-detail stores
