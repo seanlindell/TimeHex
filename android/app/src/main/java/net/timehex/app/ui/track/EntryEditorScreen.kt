@@ -11,6 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -53,6 +54,7 @@ class EntryEditorScreen(
     private var hasUnconfirmedCreate by mutableStateOf(false)
     private var confirmingRetry by mutableStateOf(false)
     private var confirmingDelete by mutableStateOf(false)
+    private var seenCatalogVersion = model.tracking.catalogVersion
     private val isCreating get() = entry == null
 
     private fun update(transform: (EntryDraft) -> EntryDraft) {
@@ -65,6 +67,14 @@ class EntryEditorScreen(
         val store = model.tracking
         val boundary = model.boundary
         val problem = draft.intervalProblem()
+        val catalogVersion = store.catalogVersion
+        LaunchedEffect(catalogVersion) {
+            if (catalogVersion > 0 && catalogVersion != seenCatalogVersion) {
+                seenCatalogVersion = catalogVersion
+                val pruned = draft.pruneDeletedTags(store.tags, catalogVersion)
+                if (pruned != draft) update { pruned }
+            }
+        }
 
         fun submit(action: suspend () -> ActionOutcome) {
             if (isSubmitting) return

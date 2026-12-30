@@ -58,10 +58,9 @@ extension APIClient {
     /// nothing is saved as an entry. Use it to fix a flow started in the wrong
     /// bucket, or to change its description or tags.
     ///
-    /// Two server-side quirks the caller has to respect: `description` is
-    /// written as-is, so passing nil **clears** the flow's description; and an
-    /// empty `tagIds` leaves the existing tags alone rather than removing them
-    /// (`clearFlowTags` is the only way to remove them all).
+    /// `description` is written as-is, so passing nil **clears** the flow's
+    /// description. Passing `tagIds: nil` omits `newTags` and leaves the flow's
+    /// tags unchanged; a non-nil list replaces them (an empty list clears them).
     ///
     /// `expectedFlowId` is the `CurrentFlow.id` the user was looking at. With
     /// it the server refuses (`Success == false`) once that timer has stopped,
@@ -70,7 +69,7 @@ extension APIClient {
     func replaceFlow(
         bucketId: Int,
         description: String?,
-        tagIds: [Int],
+        tagIds: [Int]?,
         startTime: Date? = nil,
         expectedFlowId: Int? = nil
     ) async throws -> ActionResult<NoResponseObject> {
@@ -289,7 +288,7 @@ private struct FlowRequest: Encodable {
     let timeBucketId: Int
     let description: String?
     let startTime: Int?
-    let newTags: [Int]
+    let newTags: [Int]?
     /// `flow/replace` only; nil (omitted) for `flow/new`.
     var expectedFlowId: Int?
 }

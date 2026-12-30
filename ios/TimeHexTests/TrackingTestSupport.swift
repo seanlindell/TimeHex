@@ -84,6 +84,7 @@ struct TrackingHarness {
 
     init(
         online: Bool = true,
+        concurrent: Bool = false,
         respond: @escaping @Sendable (URLRequest, Int) throws -> (HTTPURLResponse, Data)
     ) {
         let name = "timehex.tests.\(UUID().uuidString)"
@@ -91,7 +92,7 @@ struct TrackingHarness {
         defaults = UserDefaults(suiteName: name)!
         snapshots = TrackingSnapshotStore(defaults: defaults)
 
-        api = StubbedAPI(respond: respond)
+        api = StubbedAPI(concurrent: concurrent, respond: respond)
         connectivity = StubConnectivity(isOnline: online)
         store = TrackingStore(
             client: api.client,

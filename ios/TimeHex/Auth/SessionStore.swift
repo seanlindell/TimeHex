@@ -136,9 +136,9 @@ final class SessionStore {
 
     func signUp(username: String, email: String, password: String, passwordConfirmation: String) async {
         guard !isSigningUp else { return }
-
         let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        let email = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // Server folds A–Z only; lowercasing here would break non-ASCII emails.
+        let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let validationError = SignupValidation.error(
             username: username, email: email, password: password, passwordConfirmation: passwordConfirmation

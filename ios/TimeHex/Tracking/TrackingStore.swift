@@ -41,9 +41,9 @@ final class TrackingStore {
     /// alert's dismissal can clear it.
     var actionError: String?
 
-    private let client: APIClient
+    let client: APIClient
     private let connectivity: any ConnectivityReporting
-    private let recents: BucketRecents
+    let recents: BucketRecents
     private let snapshotStore: TrackingSnapshotStore
 
     init(
@@ -112,11 +112,36 @@ final class TrackingStore {
     }
 
     private var catalogPending = true
+    private var activeCatalogLoads = 0
+    /// Bumped each time a fresh catalog (`buckets` and `tags`) commits from the
+    /// server, so open drafts can prune deleted tags without wiping selections
+    /// while the catalog is still loading or stale.
+    private(set) var catalogVersion = 0
     private(set) var changeCount = 0
     private var generation = 0
 
+    /// True until a load has read the buckets and tags since one last asked for
+    /// them: a load that failed or was cancelled leaves it true.
+    var catalogStale: Bool {
+        !hasLoaded || catalogPending
+    }
+
     func refresh() async {
-        await load(includingCatalog: !hasLoaded || catalogPending)
+        await load(includingCatalog: catalogStale)
+    }
+
+    /// Loads the catalog when a picker opens after an earlier load failed or
+    /// was cancelled before buckets and tags arrived. Does nothing while a
+    /// catalog load is already in flight (a sheet doesn't cancel Track's load).
+    func ensureCatalogLoaded() async {
+        guard catalogStale, activeCatalogLoads == 0, connectivity.isOnline else { return }
+        await load()
+    }
+
+    private func fetchCatalog() async throws -> ([Bucket], [Tag]) {
+        async let bucketsRequest = client.buckets()
+        async let tagsRequest = client.tags()
+        return try await (bucketsRequest, tagsRequest)
     }
 
     private func load(includingCatalog: Bool) async {
@@ -124,44 +149,16 @@ final class TrackingStore {
         let read = generation
         if includingCatalog {
             catalogPending = true
+            activeCatalogLoads += 1
+        }
+        defer {
+            if includingCatalog {
+                activeCatalogLoads -= 1
+            }
         }
         let claim = snapshotStore.claim() // before the reads; see `TrackingSnapshotStore`
         do {
-            async let flowRequest = client.currentFlow()
-            async let entriesRequest = client.todayEntries()
-
-            if includingCatalog {
-                async let bucketsRequest = client.buckets()
-                async let tagsRequest = client.tags()
-                let catalog = try await (bucketsRequest, tagsRequest)
-                guard read == generation else { return }
-                (buckets, tags) = catalog
-                catalogPending = false
-
-                // Buckets are a spoken parameter ("start a *reading* flow"), and
-                // Siri only offers the phrase once it has been handed the list.
-                TimeHexShortcuts.refreshParameters()
-            }
-
-            let result = try await (flowRequest, entriesRequest)
-            guard read == generation else { return }
-            (flow, entries) = result
-
-            // Seeded from today rather than left empty so a user who tracks on
-            // the web still gets a sensibly ordered picker on first launch.
-            recents.seedIfEmpty(with: entries.reversed().compactMap(\.timeBucketId))
-
-            loadError = nil
-            hasLoaded = true
-
-            // Every read of the flow is also the moment to reconcile the
-            // surfaces that can't read it for themselves: the Live Activity
-            // ends here when the flow was stopped on the web, and the widgets
-            // get a fresh cache to fall back on.
-            await TrackingSync.publish(
-                flow: TrackingSnapshot.Flow(flow),
-                orderedBuckets: orderedBuckets, store: snapshotStore, claim: claim
-            )
+            try await runLoad(includingCatalog: includingCatalog, read: read, claim: claim)
         } catch is CancellationError {
             // The view went away (a tab switch, a released pull-to-refresh).
         } catch let error as APIError {
@@ -174,75 +171,85 @@ final class TrackingStore {
         }
     }
 
-    // MARK: - Flow actions
+    private func runLoad(
+        includingCatalog: Bool,
+        read: Int,
+        claim: TrackingSnapshotStore.Claim
+    ) async throws {
+        async let flowRequest = fetchFlowResult()
+        async let entriesRequest = client.todayEntries()
+        async let catalogRequest: ([Bucket], [Tag])? = includingCatalog ? try await fetchCatalog() : nil
 
-    /// Starts tracking in `bucketId`. A running flow is closed into an entry
-    /// first, so this doubles as "switch". No guard: whatever is running when
-    /// the request lands is banked, even a timer switched on another device.
-    func startFlow(bucketId: Int, description: String = "", tagIds: [Int] = []) async {
-        let started = await run(fallback: "Couldn't start the timer.") {
-            try await self.client.startFlow(
-                bucketId: bucketId,
-                description: description,
-                tagIds: tagIds
-            ).outcome
+        // The flow is shown, and handed to the Live Activity and widgets, as soon
+        // as it answers: a slow or failed catalog or entries read mustn't hold up
+        // a stopped or switched timer.
+        let flowResult = try await flowRequest
+        guard read == generation else { return }
+        if case let .success(loadedFlow) = flowResult {
+            flow = loadedFlow
+            await TrackingSync.publish(flow: TrackingSnapshot.Flow(loadedFlow), store: snapshotStore, claim: claim)
         }
 
-        if started {
-            recents.record(bucketId)
+        if let catalog = try await catalogRequest {
+            guard read == generation else { return }
+            applyCatalog(catalog)
+        }
+
+        // A failed flow read still lets the catalog land, so pickers have it; then fail.
+        _ = try flowResult.get()
+
+        let loadedEntries = try await entriesRequest
+        guard read == generation else { return }
+        applyEntries(loadedEntries, claim: claim)
+    }
+
+    private func fetchFlowResult() async throws -> Result<CurrentFlow, any Error> {
+        do {
+            return try await .success(client.currentFlow())
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return .failure(error)
         }
     }
+
+    private func applyCatalog(_ catalog: ([Bucket], [Tag])) {
+        (buckets, tags) = catalog
+        catalogPending = false
+        catalogVersion += 1
+        // Buckets are a spoken parameter ("start a *reading* flow"), and
+        // Siri only offers the phrase once it has been handed the list.
+        TimeHexShortcuts.refreshParameters()
+    }
+
+    private func applyEntries(_ loadedEntries: [Entry], claim: TrackingSnapshotStore.Claim) {
+        entries = loadedEntries
+        // Seeded from today rather than left empty so a user who tracks on
+        // the web still gets a sensibly ordered picker on first launch.
+        recents.seedIfEmpty(with: entries.reversed().compactMap(\.timeBucketId))
+        loadError = nil
+        hasLoaded = true
+        // The flow went out as soon as it arrived; publish only quick-start
+        // buckets here so a Stop made during the load isn't overwritten.
+        TrackingSync.publish(quickStartBuckets: orderedBuckets, store: snapshotStore, claim: claim)
+    }
+
+    // MARK: - Flow actions
 
     /// Closes whatever flow is running into an entry, even one started on
     /// another device since the screen last refreshed.
     func stopFlow() async {
+        let claim = snapshotStore.claim()
         await run(fallback: "Couldn't stop the timer.") {
-            try await self.client.stopFlow().outcome
-        }
-    }
-
-    /// Rewrites the running flow in place (wrong bucket, description or tags);
-    /// nothing is banked. `observed` (the sheet's flow; the one on screen when
-    /// nil) guards it: refused once that timer has stopped, switched or split.
-    func adjustFlow(bucketId: Int, description: String, tagIds: [Int], observed: CurrentFlow? = nil) async {
-        let expectedFlowId = (observed ?? flow).id
-        let updated = await run(fallback: "Couldn't update the timer.") {
-            // `flow/replace` replaces the whole tag set with `newTags`: an empty
-            // list clears the tags, so a single call handles every selection.
-            try await self.client.replaceFlow(
-                bucketId: bucketId,
-                description: description,
-                tagIds: tagIds,
-                expectedFlowId: expectedFlowId
-            ).outcome
-        }
-
-        if updated {
-            recents.record(bucketId)
-        }
-    }
-
-    /// Banks everything up to `splitPoint` as an entry and keeps tracking from
-    /// there, optionally in a different bucket.
-    /// `observed` guards it as in `adjustFlow`.
-    func splitFlow(
-        at splitPoint: Date,
-        bucketId: Int? = nil,
-        description: String? = nil,
-        observed: CurrentFlow? = nil
-    ) async {
-        let expectedStartTime = (observed ?? flow).startSeconds
-        let split = await run(fallback: "Couldn't split the timer.") {
-            try await self.client.splitFlow(
-                at: splitPoint,
-                bucketId: bucketId,
-                description: description,
-                expectedStartTime: expectedStartTime
-            ).outcome
-        }
-
-        if split, let bucketId {
-            recents.record(bucketId)
+            let outcome = try await self.client.stopFlow().outcome
+            if outcome.success {
+                // A confirmed stop takes the timer down now, so a refresh that
+                // fails can't leave it counting.
+                self.generation += 1
+                self.flow = .idle
+                await TrackingSync.publish(flow: nil, store: self.snapshotStore, claim: claim)
+            }
+            return outcome
         }
     }
 
@@ -288,71 +295,9 @@ final class TrackingStore {
             ).outcome
         }
     }
-
-    // MARK: - Entry actions
-
-    /// Adds a completed entry by hand.
-    func createEntry(_ draft: EntryDraft) async -> ActionOutcome {
-        guard let bucketId = draft.bucketId, draft.isValid else {
-            return ActionOutcome(success: false, message: draft.intervalProblem() ?? "Choose a bucket.")
-        }
-
-        let created = await perform(fallback: "Couldn't create the entry.") {
-            try await self.client.createEntry(
-                bucketId: bucketId,
-                start: draft.start,
-                end: draft.end,
-                description: draft.description,
-                tagIds: draft.tagIds
-            ).outcome
-        }
-
-        if created.isUnconfirmed {
-            // Refresh for users who close the editor to check before retrying.
-            await refresh()
-            return .unconfirmedCreate
-        }
-        if created.success {
-            recents.record(bucketId)
-        }
-        return created
-    }
-
-    /// Saves `draft` over `entry`, the entry as it was when the editor opened.
-    ///
-    /// Only the fields the user changed are sent, each with the value `entry`
-    /// held, so the server keeps every other field as stored and refuses the
-    /// edit if one of these was changed on another device meanwhile (#316).
-    /// That refusal comes back like any other: the editor shows its message
-    /// and the entries are re-read, so the list shows the entry as it is now.
-    func updateEntry(_ entry: Entry, to draft: EntryDraft) async -> ActionOutcome {
-        guard draft.bucketId != nil, draft.isValid else {
-            return ActionOutcome(success: false, message: draft.intervalProblem() ?? "Choose a bucket.")
-        }
-
-        let edit = draft.edit(from: entry)
-        guard !edit.isEmpty else { return ActionOutcome(success: true, message: "") }
-
-        return await perform(fallback: "Couldn't save the entry.") {
-            try await self.client.editEntry(id: entry.id, edit).outcome
-        }
-    }
-
-    func deleteEntry(id: Int) async -> ActionOutcome {
-        await perform(fallback: "Couldn't delete the entry.") {
-            try await self.client.deleteEntry(id: id).outcome
-        }
-    }
-
-    /// Replaces an entry with two entries meeting at `splitPoint`.
-    func splitEntry(id: Int, at splitPoint: Date) async {
-        await run(fallback: "Couldn't split the entry.") {
-            try await self.client.splitEntry(id: id, at: splitPoint).outcome
-        }
-    }
 }
 
-private extension TrackingStore {
+extension TrackingStore {
     /// Runs a mutation and normalizes every way it can go wrong.
     ///
     /// `ActionResult.Message` is developer-facing on most endpoints, but it is

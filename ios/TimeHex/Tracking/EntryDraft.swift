@@ -17,6 +17,9 @@ nonisolated struct EntryDraft: Equatable {
     var description: String
     var tagIds: [Int]
     private var original: Entry?
+    /// Baseline tags for optimistic conflict checks; pruned alongside `tagIds`
+    /// when a tag is deleted from the catalog while the editor is open.
+    private var expectedTagIds: [Int]?
 
     init(bucketId: Int? = nil, start: Date, end: Date, description: String = "", tagIds: [Int] = []) {
         self.bucketId = bucketId
@@ -72,14 +75,32 @@ nonisolated struct EntryDraft: Equatable {
 
     /// Loads an existing entry into the form.
     init(entry: Entry) {
+        let initialTagIds = entry.tags.map(\.id)
         self.init(
             bucketId: entry.timeBucketId,
             start: entry.startDate,
             end: entry.endDate,
             description: entry.description ?? "",
-            tagIds: entry.tags.map(\.id)
+            tagIds: initialTagIds
         )
         original = entry
+        expectedTagIds = initialTagIds
+    }
+
+    /// Drops tag ids removed from the account's catalog from both the draft and
+    /// its conflict baseline once a fresh catalog has loaded (`catalogVersion > 0`).
+    /// Never prunes while `catalogVersion == 0` (catalog still loading).
+    mutating func pruneDeletedTags(available tags: [Tag], catalogVersion: Int) {
+        guard catalogVersion > 0 else { return }
+        let validIds = Set(tags.map(\.id))
+        let prunedDraft = tagIds.filter { validIds.contains($0) }
+        let prunedExpected = expectedTagIds?.filter { validIds.contains($0) }
+        if prunedDraft != tagIds {
+            tagIds = prunedDraft
+        }
+        if prunedExpected != expectedTagIds {
+            expectedTagIds = prunedExpected
+        }
     }
 
     /// What saving this draft over `entry` changes, with what `entry` held for
@@ -114,8 +135,9 @@ nonisolated struct EntryDraft: Equatable {
             edit.description = .init(value: description, expected: opened.description)
         }
 
-        if Set(tagIds) != Set(opened.tagIds) {
-            edit.tagIds = .init(value: tagIds, expected: opened.tagIds)
+        let expectedTags = expectedTagIds ?? opened.tagIds
+        if Set(tagIds) != Set(expectedTags) {
+            edit.tagIds = .init(value: tagIds, expected: expectedTags)
         }
 
         return edit

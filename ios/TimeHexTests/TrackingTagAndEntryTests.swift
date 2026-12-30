@@ -109,6 +109,37 @@ struct FlowTagTests {
         #expect(harness.requestPaths.contains("/api/flow/replace"))
         #expect(!harness.requestPaths.contains("/api/flow/clear-tags"))
     }
+
+    @Test("an adjust that leaves tags unchanged omits newTags")
+    func adjustUnchangedTagsOmitsNewTags() async throws {
+        let harness = TrackingHarness(flowJSON: TrackingStub.runningFlow(bucketId: 1, tagIds: [3, 4]))
+        defer { harness.finish() }
+
+        await harness.store.load()
+        let opened = harness.store.flow
+        // Same tag set in a different order; only the description changed.
+        await harness.store.adjustFlow(bucketId: 1, description: "Updated", tagIds: [4, 3], observed: opened)
+
+        let replace = try #require(harness.requests(to: "/api/flow/replace").first)
+        let body = try #require(replace.jsonBody)
+        #expect(!body.keys.contains("newTags"))
+        #expect(body["expectedFlowId"] as? Int == 12)
+        #expect(body["description"] as? String == "Updated")
+    }
+
+    @Test("an adjust that changes tags sends the full newTags list")
+    func adjustChangedTagsSendsNewTags() async throws {
+        let harness = TrackingHarness(flowJSON: TrackingStub.runningFlow(bucketId: 1, tagIds: [3]))
+        defer { harness.finish() }
+
+        await harness.store.load()
+        let opened = harness.store.flow
+        await harness.store.adjustFlow(bucketId: 1, description: "Updated", tagIds: [], observed: opened)
+
+        let replace = try #require(harness.requests(to: "/api/flow/replace").first)
+        let body = try #require(replace.jsonBody)
+        #expect(body["newTags"] as? [Int] == [])
+    }
 }
 
 /// Today's entries — #77 and #78.
