@@ -69,6 +69,7 @@ import net.timehex.app.ui.theme.TimeHexType
 import net.timehex.app.ui.theme.bucketColor
 import net.timehex.app.ui.theme.parsedColor
 import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -208,11 +209,19 @@ fun clockFormatter(boundary: DayBoundary): DateTimeFormatter = ClockText.formatt
 fun dateFormatter(boundary: DayBoundary, style: FormatStyle = FormatStyle.MEDIUM): DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDate(style).withZone(boundary.zone)
 
+/** Each end uses the account zone at that instant. Older servers omit the zones. */
+internal class EntryTimeRange(entry: Entry, clock: DateTimeFormatter) {
+    private fun zone(name: String?, fallback: ZoneId): ZoneId = name?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: fallback
+
+    private val startZone = zone(entry.ownedStartZone, clock.zone)
+    private val endZone = zone(entry.ownedEndZone, clock.zone)
+    val range = "${clock.withZone(startZone).format(entry.ownedStart)} – ${clock.withZone(endZone).format(entry.ownedEnd)}"
+    val offset = DayBoundary(startZone).dayOffset(entry.ownedStart, entry.ownedEnd, endZone)
+}
+
 @Composable
 fun EntryRow(entry: Entry, boundary: DayBoundary, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
-    val clock = clockFormatter(boundary)
-    val range = "${clock.format(entry.ownedStart)} – ${clock.format(entry.ownedEnd)}"
-    val offset = boundary.dayOffset(entry.ownedStart, entry.ownedEnd)
+    val times = EntryTimeRange(entry, clockFormatter(boundary))
     Row(modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BucketChip(entry.timeBucketCode ?: "—", entry.timeBucketColor, size = ChipSize.Compact)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -227,10 +236,10 @@ fun EntryRow(entry: Entry, boundary: DayBoundary, modifier: Modifier = Modifier,
                 )
             }
             Text(
-                DayOffsetMarker.appended(range, offset),
+                DayOffsetMarker.appended(times.range, times.offset),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.semantics { contentDescription = DayOffsetMarker.spoken(range, offset) },
+                modifier = Modifier.semantics { contentDescription = DayOffsetMarker.spoken(times.range, times.offset) },
             )
             if (entry.tags.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
