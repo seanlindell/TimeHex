@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Refresh
@@ -34,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -172,6 +174,11 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
                             model.launch { loadAccountStatus() }
                         }
                     }
+                    RowDivider()
+                    // Outside the when: deleting must stay reachable whatever the status request did.
+                    IconRow(Icons.Default.Delete, "Delete account", tint = TimeHexTheme.colors.danger, labelColor = TimeHexTheme.colors.danger) {
+                        nav.push(AccountDeletionScreen(model))
+                    }
                 }
                 FormSection(footer = { FooterText("Signing out revokes this device's token on the server.") }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -200,14 +207,21 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
     }
 
     @Composable
-    private fun IconRow(icon: ImageVector, label: String, chevron: Boolean = true, onClick: () -> Unit) {
+    private fun IconRow(
+        icon: ImageVector,
+        label: String,
+        chevron: Boolean = true,
+        tint: Color = MaterialTheme.colorScheme.primary,
+        labelColor: Color = Color.Unspecified,
+        onClick: () -> Unit,
+    ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onClick),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Icon(icon, contentDescription = null, tint = tint)
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = labelColor, modifier = Modifier.weight(1f))
             if (chevron) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
         }
     }

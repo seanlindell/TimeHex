@@ -475,6 +475,10 @@ data class SignupAvailability(
 @Serializable
 data class AuthProviders(@SerialName("Email") val email: Boolean = false)
 
+/** `GET /api/auth/methods`, as far as the app cares. */
+@Serializable
+data class LoginMethods(@SerialName("Password") val password: Boolean)
+
 @Serializable
 data class UserSettings(
     @SerialName("Username") val username: String = "",

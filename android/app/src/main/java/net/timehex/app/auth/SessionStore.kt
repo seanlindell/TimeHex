@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import net.timehex.app.api.AccountDeletionProof
 import net.timehex.app.api.ApiClient
 import net.timehex.app.api.ApiEnvironment
 import net.timehex.app.api.ApiError
@@ -15,6 +16,7 @@ import net.timehex.app.api.ServerSelection
 import net.timehex.app.api.authProviders
 import net.timehex.app.api.completeEmailVerification
 import net.timehex.app.api.createDeviceToken
+import net.timehex.app.api.deleteAccount
 import net.timehex.app.api.deleteApiKey
 import net.timehex.app.api.signUp
 import net.timehex.app.api.signupAvailability
@@ -408,8 +410,46 @@ class SessionStore(
         discardCredentials()
     }
 
-    private suspend fun discardCredentials() {
+    /**
+     * Deletes the account on the server, then drops this device's token, which
+     * died with it.
+     *
+     * Returns why the account was not deleted, in words for the user, or null
+     * when there is nothing to say: it is gone, or the session has ended. What
+     * a finished deletion leaves for the user to do in their Apple Account goes
+     * to the sign-in screen, which is where they end up.
+     */
+    suspend fun deleteAccount(proof: AccountDeletionProof): String? {
+        val client = client
+        val token = tokenStore.token(environment.credentialScope)
+        val notice = try {
+            val result = client.deleteAccount(proof)
+            if (client !== this.client) return null
+            if (!result.success) {
+                return result.responseObject?.takeIf { it.isNotBlank() }
+                    ?: "Couldn't delete your account. Please try again."
+            }
+            result.responseObject?.takeIf { it.isNotBlank() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: ApiError.Unauthorized) {
+            // The client has already ended the session. A second try after a
+            // lost response lands here: the first one did delete the account.
+            return null
+        } catch (error: Exception) {
+            if (client !== this.client) return null
+            return (error as? ApiError)?.userMessage ?: "Couldn't delete your account. Please try again."
+        }
+
+        // As in `signOut`: a sign-in that took over meanwhile is not this account's.
+        if (client !== this.client || tokenStore.load()?.key != token?.key) return null
+        discardCredentials(notice = notice)
+        return null
+    }
+
+    private suspend fun discardCredentials(notice: String? = null) {
         discardCredentialsLocally()
+        verificationNotice = notice
         state = State.SignedOut
         clearSurfaces()
     }
