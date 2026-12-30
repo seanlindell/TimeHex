@@ -12,7 +12,7 @@ nonisolated enum AppAPIVersion {
     /// The newest API version this app was written against. Raise it once the
     /// app has stopped using everything deprecated up to that version: a
     /// server that has removed those things goes by this number.
-    static let builtFor = 5
+    static let builtFor = 6
 
     /// The oldest server this app still works with. Raise it only when the app
     /// can't do without something a later version added.
@@ -20,7 +20,7 @@ nonisolated enum AppAPIVersion {
     /// 1, because the app counts on the server to check what it sends with an
     /// edit (`expectedTags`, `expectedFlowId`, …). A server from before
     /// versioning may ignore those and overwrite another device's change.
-    /// Everything later versions added (`authorizationCode`, `ClockFormat`)
+    /// Everything later versions added (`authorizationCode`, `ClockFormat`, `NativeConnect`)
     /// the app does without.
     static let oldestServer = 1
 }

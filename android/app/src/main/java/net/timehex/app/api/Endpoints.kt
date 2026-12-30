@@ -80,6 +80,16 @@ suspend fun ApiClient.createDeviceToken(email: String, password: String, deviceN
         authenticated = false,
     )
 
+suspend fun ApiClient.exchangeCode(code: String, verifier: String): ActionResult<NewApiKey> =
+    post(
+        "auth/clienttoken",
+        buildJsonObject {
+            put("code", code)
+            put("codeVerifier", verifier)
+        },
+        authenticated = false,
+    )
+
 /** Revokes a device token by id. Used at sign-out. */
 suspend fun ApiClient.deleteApiKey(id: Int) = postAction("user/deleteApiKey", buildJsonObject { put("id", id) })
 

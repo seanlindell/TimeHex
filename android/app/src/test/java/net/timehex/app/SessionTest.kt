@@ -44,6 +44,47 @@ class SessionStoreTest {
     }
 
     @Test
+    fun browserSignInRequiresCurrentStateAndExchangesOnce() = runTest {
+        transport.respond("auth/providers", """{"Google":true}""")
+        transport.respond("auth/providers", """{"Google":false,"NativeConnect":true}""")
+        transport.respond("auth/providers", """{"Google":true,"NativeConnect":true}""")
+        transport.respond("auth/clienttoken", """{"Success":true,"Message":"","ResponseObject":{"Id":12,"Key":"minted"}}""")
+        val session = session()
+        session.restore()
+        assertFalse(session.googleAvailable())
+        assertFalse(session.googleAvailable())
+        assertTrue(session.googleAvailable())
+        var url = ""
+        session.startBrowserSignIn { url = it }
+        assertTrue(url.startsWith("$home/connect?native=android&challenge="))
+        val link = "net.timehex.app://connect?code=${"a".repeat(43)}&state=${url.substringAfter("&state=")}"
+        session.finishBrowserSignIn(link + "&state=bad")
+        session.finishBrowserSignIn(link.replace("://connect", "://example.com"))
+        session.finishBrowserSignIn(link.dropLast(1))
+        assertNull(tokens.load())
+        session.finishBrowserSignIn(link)
+        session.finishBrowserSignIn(link)
+        assertEquals(DeviceToken("minted", 12, home), tokens.load())
+        val request = transport.requests("auth/clienttoken").single()
+        assertNull(request.headers["Authorization"])
+        val verifier = request.bodyText!!.substringAfter("\"codeVerifier\":\"").substringBefore('"')
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray())
+        assertEquals(url.substringAfter("challenge=").substringBefore("&"), java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest))
+    }
+
+    @Test
+    fun switchingServersForgetsAPendingBrowserSignIn() = runTest {
+        val session = session()
+        session.restore()
+        var url = ""
+        session.startBrowserSignIn { url = it }
+        transport.respond("auth/signup", """{"Enabled":true}""")
+        session.changeServer(ApiEnvironment.Custom("https://other.example"))
+        session.finishBrowserSignIn("net.timehex.app://connect?code=${"a".repeat(43)}&state=${url.substringAfter("&state=")}")
+        assertTrue(transport.requests("auth/clienttoken").isEmpty())
+    }
+
+    @Test
     fun signingInStoresATokenScopedToTheServer() = runTest {
         transport.respond("auth/token", """{"Success":true,"Message":"","ResponseObject":{"Id":12,"Key":"minted"}}""")
         val session = session()

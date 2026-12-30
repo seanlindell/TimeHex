@@ -41,6 +41,15 @@ extension APIClient {
         )
     }
 
+    func exchangeCode(_ code: String, verifier: String) async throws -> ActionResult<NewApiKey> {
+        try await post(
+            "auth/clienttoken",
+            body: ["code": code, "codeVerifier": verifier],
+            authenticated: false,
+            expecting: NewApiKey.self
+        )
+    }
+
     /// Exchanges credentials for a long-lived device token.
     func createDeviceToken(email: String, password: String, deviceName: String) async throws -> ActionResult<NewApiKey> {
         try await post(
@@ -163,9 +172,17 @@ nonisolated enum AccountDeletionProof: Encodable, Equatable, Sendable {
 nonisolated struct AuthProviders: Decodable, Equatable, Sendable {
     /// Whether the server can send email: verification, password reset.
     let email: Bool
+    let google: Bool?
+    let nativeConnect: Bool?
+
+    var canSignInWithGoogle: Bool {
+        google == true && nativeConnect == true
+    }
 
     enum CodingKeys: String, CodingKey {
         case email = "Email"
+        case google = "Google"
+        case nativeConnect = "NativeConnect"
     }
 }
 

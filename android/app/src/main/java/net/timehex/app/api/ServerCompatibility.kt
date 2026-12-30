@@ -14,7 +14,7 @@ object AppApiVersion {
      * app has stopped using everything deprecated up to that version: a server
      * that has removed those things goes by this number.
      */
-    const val BUILT_FOR = 5
+    const val BUILT_FOR = 6
 
     /**
      * The oldest server this app still works with. Raise it only when the app
@@ -23,7 +23,8 @@ object AppApiVersion {
      * 1, because the app counts on the server to check what it sends with an
      * edit (`expectedTags`, `expectedFlowId`, …). A server from before
      * versioning may ignore those and overwrite another device's change.
-     * What later versions added and the app reads (`ClockFormat`) it does without.
+     * What later versions added and the app reads (`ClockFormat`, `NativeConnect`)
+     * it does without.
      */
     const val OLDEST_SERVER = 1
 }

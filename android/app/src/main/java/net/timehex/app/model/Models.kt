@@ -490,7 +490,11 @@ data class SignupAvailability(
 
 /** `auth/providers`, as far as the app cares: whether the server can send email. */
 @Serializable
-data class AuthProviders(@SerialName("Email") val email: Boolean = false)
+data class AuthProviders(
+    @SerialName("Email") val email: Boolean = false,
+    @SerialName("Google") val google: Boolean = false,
+    @SerialName("NativeConnect") val nativeConnect: Boolean = false,
+)
 
 /** `GET /api/auth/methods`, as far as the app cares. */
 @Serializable
