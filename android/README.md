@@ -225,8 +225,8 @@ differ, so edit the shared file and copy it over.
   listing the certificate Play signs with (Play Console's app signing page shows
   it), not the upload key's. Until it exists, a verification link opens in the
   browser, and pasting it into the verification screen works as on iOS.
-- **Account deletion** in the app (#365), which Play requires of an app that
-  creates accounts, along with a web address for deletion requests.
+- **A web address for account deletion requests**, which Play requires of an app
+  that creates accounts, besides the deletion the app's Settings already offers.
 - **Live updates are polled, not pushed**, as on iOS: there is no push service
   on the server.
 - `targetSdk` stays at 36 until the app has been checked against 37's behaviour
