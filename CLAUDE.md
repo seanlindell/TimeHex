@@ -18,7 +18,7 @@ pnpm test:integration:watch # The same suite in watch mode
 pnpm test:e2e         # Build, then run the Playwright browser suite (see Testing and local environments)
 pnpm test:e2e:only    # The browser suite against the last build, without rebuilding
 pnpm test:dev         # Boot `nuxt dev` and check its pages hydrate (see The dev-server check)
-pnpm ci:local         # Run every CI job the commit needs here, and post the results on GitHub (see Running CI)
+pnpm ci:local         # Run the commit's CI jobs on this machine, for when GitHub can't (see Running CI)
 pnpm prettier . --write  # Format all files
 
 pnpm api:contract         # Record the API's shape after changing it (see Architecture → API versioning)
@@ -290,15 +290,26 @@ node scripts/heavy-lock.mjs xcodebuild ...
 
 ### Running CI
 
+CI runs on GitHub, on every pull request and every push to `main`:
+`.github/workflows/ci.yml`, plus `ios-ci.yml` and `android-ci.yml` when the
+files they cover change. **Every job that runs has to pass on a pull request's
+final commit before you hand it to the user or merge it, and again after any
+later push.** `gh pr checks <number>` lists them. A skipped job has tested
+nothing.
+
+A workflow on a pull request from a fork waits until the user approves the run.
+Never approve one yourself: it runs somebody else's code.
+
+#### When GitHub can't run it
+
 ```bash
 git push && pnpm ci:local
 ```
 
-CI runs on our own machine for now; the GitHub jobs are switched off. **Run
-this on the final commit of every pull request before handing it to the user or
-merging it, and again after any later push.** It takes about five minutes, or
-longer with the iOS job, so run it in the background. While it is in use,
-"CI runs …" anywhere in this file means this command.
+This runs the same jobs on our own machine. Use it when GitHub's runners are
+down or badly delayed, when the account can't start jobs, or to find a failure
+before you push. It takes about five minutes, or longer with the iOS job, so run
+it in the background.
 
 - It tests the **commit**, not your working tree: a clean checkout of `HEAD` (or
   of the commit you name), merged with `origin/main` as GitHub does it, without
@@ -306,8 +317,8 @@ longer with the iOS job, so run it in the background. While it is in use,
 - It runs the jobs the changed files call for, or all of them with `--all`.
 - It posts each job on the commit as a GitHub status named `Local CI / …`,
   which the pull request lists with its checks. The commit must be pushed
-  first. A pull request without those statuses on its latest commit, or with
-  one still pending or in error, has not been tested.
+  first. When you hand over a pull request on these instead of GitHub's jobs,
+  say so.
 - The Android job needs JDK 17 in `JAVA_HOME` and the Android SDK in
   `ANDROID_HOME`, with the platform and build tools `android-ci.yml` installs
   (`android/README.md`). Both pass through from the shell that starts the run.
@@ -316,16 +327,17 @@ longer with the iOS job, so run it in the background. While it is in use,
 - Logs, and Playwright's traces when a test fails or is flaky, are under
   `~/.timehex-ci/results/`. A status that says `flaky` passed only on a retry:
   find out why instead of ignoring it.
+- It can't show a problem that only appears on Linux or on the Node version in
+  `.node-version`.
 
 The jobs are listed in `scripts/ci-jobs.mjs`, and
 `test/scripts/ciJobs.test.ts` fails when `.github/workflows/` has a job that is
-missing there, or one that runs on GitHub regardless of the switch. It does not
-compare the steps, so change those in both places. What a local run cannot show
-is a problem that only appears on Linux or on the Node version in
-`.node-version`; for that, start the workflow by hand
-(`gh workflow run ci.yml --ref <branch>`), which works whenever the account has
-Actions minutes left. To move CI back to GitHub, set the repository variable:
-`gh variable set RUN_GITHUB_CI --body true`.
+missing there. It does not compare the steps, so change those in both places.
+
+To switch the GitHub jobs off for a while, set the repository variable:
+`gh variable set RUN_GITHUB_CI --body false`. Any other value, or none, leaves
+them on. It has to work that way round because GitHub passes no repository
+variables to pull requests from forks; the same test checks it.
 
 ### Ports
 
@@ -693,7 +705,7 @@ The procedure is the **`review-loop` skill** (`/review-loop` in Claude Code, `$r
 - **OpenAI models** (Codex, GPT) request the review from **Claude Opus 5** — `claude -p --model claude-opus-5 --permission-mode plan`, or the newest available Opus model if that exact version is unavailable.
 - `<sha>` is `git merge-base HEAD origin/main` after `git fetch origin main`, **never** `main`: local `main` has been behind the branch's real base before, and a review against it reports other people's work as yours.
 
-Whoever reviews, verify every finding against the code before acting on it — a review comment is a hypothesis about the code, not a fact about it. Address every well-supported finding, rerun `pnpm lint`, `pnpm typecheck`, and `pnpm test`, commit, and run the next pass with the same reviewer; stop only when a pass has no findings or only findings you have already disagreed with and recorded. If a finding should not be implemented because it misreads the code, conflicts with project requirements, or introduces a worse tradeoff, record the reason and surface the disagreement to the user for a decision rather than dropping it silently. Then run `pnpm ci:local` on the reviewed commit (see *Running CI*). Record the review outcome — which model reviewed, how many passes, and the disposition of every finding — in the PR description or a PR comment so the gate is auditable.
+Whoever reviews, verify every finding against the code before acting on it — a review comment is a hypothesis about the code, not a fact about it. Address every well-supported finding, rerun `pnpm lint`, `pnpm typecheck`, and `pnpm test`, commit, and run the next pass with the same reviewer; stop only when a pass has no findings or only findings you have already disagreed with and recorded. If a finding should not be implemented because it misreads the code, conflicts with project requirements, or introduces a worse tradeoff, record the reason and surface the disagreement to the user for a decision rather than dropping it silently. Then make sure CI passes on the reviewed commit (see *Running CI*). Record the review outcome — which model reviewed, how many passes, and the disposition of every finding — in the PR description or a PR comment so the gate is auditable.
 
 ### Skills
 
