@@ -166,7 +166,7 @@ struct TrackView: View {
     private var todaySection: some View {
         Section {
             // An empty band looks like a recorded day with a cursor in it.
-            if store.hasLoaded, !store.entries.isEmpty || store.flow.isRunning {
+            if store.hasLoaded, !store.entries.isEmpty || isTimerOnToday {
                 dayBand
                     .padding(.vertical, 6)
             }
@@ -209,6 +209,13 @@ struct TrackView: View {
                 now: now
             )
         }
+    }
+
+    /// False for a timer from before midnight that belongs to the day it started.
+    private var isTimerOnToday: Bool {
+        guard let start = store.flow.startDate, store.flow.isRunning else { return false }
+        let today = timeZoneStore.dayBoundary.startOfDay(for: store.clamped(Date()))
+        return settingsStore.entryFillType != .startTime || start >= today
     }
 
     /// The part of the running timer that is today's, by the account's rule for

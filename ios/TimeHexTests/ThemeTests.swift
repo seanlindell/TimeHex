@@ -226,6 +226,12 @@ struct GoalAndDayLayoutTests {
         #expect(DayBandLayout.zone(of: [overnight], on: "2026-06-10") == losAngeles)
         #expect(DayBandLayout.zone(of: [overnight], on: "2026-06-09") == newYork)
         #expect(DayBandLayout.zone(of: [block(2, 0, 100)], on: "1970-01-01") == nil)
+
+        // 23:00 on June 9 to midnight at the end of June 10, all in New York.
+        var untilMidnight = block(3, 1_781_060_400, 1_781_150_400)
+        untilMidnight.startZone = newYork
+        untilMidnight.endZone = newYork
+        #expect(DayBandLayout.zone(of: [untilMidnight], on: "2026-06-10") == newYork)
     }
 
     @Test("the hour lines stay on the clock through a clock change")

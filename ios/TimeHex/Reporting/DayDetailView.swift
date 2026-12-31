@@ -134,7 +134,7 @@ struct DayDetailView: View {
         let blocks = store.entries.map(DayBandBlock.init(entry:))
         let zone = DayBandLayout.zone(of: blocks, on: store.dayKey) ?? timeZone
         let boundary = DayBoundary(timeZone: zone)
-        if let start = boundary.date(fromKey: store.dayKey).map(boundary.startOfDay(for:)), store.hasLoaded {
+        if let start = boundary.date(fromKey: store.dayKey).map(boundary.startOfDay(for:)), !blocks.isEmpty {
             Section {
                 DayBand(
                     blocks: blocks,

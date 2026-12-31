@@ -36,11 +36,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -202,6 +205,12 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
     val locale = LocalConfiguration.current.locales[0]
     // Grows with the text in it, and is never under WCAG's 24.
     val rowHeight = 24.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    // As wide as the widest hour at the reader's text size, so no label loses its AM or PM.
+    val measurer = rememberTextMeasurer()
+    val hourStyle = MaterialTheme.typography.labelSmall
+    val gutter = with(LocalDensity.current) {
+        (0..23).maxOf { measurer.measure(ClockText.hour(it, is24Hour), hourStyle).size.width }.toDp()
+    } + 8.dp
     fun whenText(slot: HourSlot) = listOfNotNull(slot.day?.let { weekdayName(it, locale) }, ClockText.hour(slot.hour, is24Hour)).joinToString(" ")
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SwitchRow("Split by day", splitByDay, {
@@ -221,7 +230,7 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
         Column(Modifier.fillMaxWidth()) {
             if (splitByDay) {
                 Row(Modifier.clearAndSetSemantics { }) {
-                    Box(Modifier.width(HOUR_GUTTER))
+                    Box(Modifier.width(gutter))
                     repeat(7) { day ->
                         Text(
                             weekdayName(day, locale, TextStyle.NARROW_STANDALONE),
@@ -241,7 +250,7 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
                         color = TimeHexTheme.colors.muted,
                         textAlign = TextAlign.End,
                         maxLines = 1,
-                        modifier = Modifier.width(HOUR_GUTTER).padding(end = 6.dp).clearAndSetSemantics { },
+                        modifier = Modifier.width(gutter).padding(end = 6.dp).clearAndSetSemantics { },
                     )
                     (if (splitByDay) (0..6).map { HourSlot(hour, it) } else listOf(HourSlot(hour))).forEach { slot ->
                         val bucket = heatmap.bucket(hour, slot.day)
@@ -277,8 +286,6 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
         }
     }
 }
-
-private val HOUR_GUTTER = 52.dp
 
 @Composable
 private fun HourCell(bucket: HeatmapBucket?, named: Boolean, selected: Boolean, modifier: Modifier) {
@@ -323,6 +330,8 @@ private fun HourDetail(
         Row(
             Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp).clearAndSetSemantics {
                 contentDescription = "${whenText(slot)}: ${bucket?.name ?: "nothing tracked"}"
+                // TalkBack stays on the button that was pressed, which only says where it goes next.
+                liveRegion = LiveRegionMode.Polite
             },
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,

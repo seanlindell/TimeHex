@@ -32,6 +32,8 @@ struct CalendarMonthGrid: View {
                         .frame(maxWidth: .infinity)
                 }
             }
+            // Each day says its own.
+            .accessibilityHidden(true)
 
             // No gaps: what separates two days is inside their cells, so a tap
             // always lands on the nearest one.

@@ -30,7 +30,9 @@ nonisolated enum DayBandLayout {
     /// entry can begin the day before, in a zone the day never had.
     static func zone(of blocks: [DayBandBlock], on dayKey: String) -> TimeZone? {
         for block in blocks.sorted(by: { $0.start < $1.start }) {
-            for (date, zone) in [(block.start, block.startZone), (block.end, block.endZone)] {
+            // An end at midnight closes the day before it.
+            let last = max(block.start, block.end.addingTimeInterval(-1))
+            for (date, zone) in [(block.start, block.startZone), (last, block.endZone)] {
                 if let zone, DayBoundary(timeZone: zone).dayKey(for: date) == dayKey {
                     return zone
                 }

@@ -90,13 +90,10 @@ struct HourlyHeatmapGrid: View {
     }
 
     private func hourGutter(_ label: Text) -> some View {
-        label
-            .font(Theme.Typography.caption)
-            .foregroundStyle(Theme.Colors.muted)
-            .lineLimit(1)
-            .minimumScaleFactor(0.65)
-            .frame(width: 46, alignment: .trailing)
-            .padding(.trailing, 6)
+        HourGutter(label: label)
+            // Past this size the hours would leave the cells no width. The line
+            // under a tapped row has the hour in full size.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private func cell(_ slot: Slot) -> some View {
@@ -116,7 +113,7 @@ struct HourlyHeatmapGrid: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("\(when(slot)): \(bucket(slot)?.name ?? "nothing tracked")"))
+        .accessibilityLabel(Text(spoken(slot)))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -156,7 +153,7 @@ struct HourlyHeatmapGrid: View {
             .padding(.top, 10)
             .padding(.horizontal, 12)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(Text("\(when(slot)): \(bucket(slot)?.name ?? "nothing tracked")"))
+            .accessibilityLabel(Text(spoken(slot)))
 
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 0) { steppers(slot) }
@@ -186,19 +183,23 @@ struct HourlyHeatmapGrid: View {
 
     private func stepper(_ title: String, previous: Slot?, next: Slot?) -> some View {
         HStack(spacing: 0) {
-            step("chevron.left", to: previous)
+            step("chevron.backward", to: previous)
             Text(title)
                 .font(Theme.Typography.caption)
                 .foregroundStyle(Theme.Colors.muted)
                 .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .accessibilityHidden(true)
-            step("chevron.right", to: next)
+            step("chevron.forward", to: next)
         }
     }
 
     private func step(_ symbol: String, to slot: Slot?) -> some View {
         Button {
             selection = slot
+            guard let slot else { return }
+            // VoiceOver stays on the button, which only says where it goes next.
+            AccessibilityNotification.Announcement(spoken(slot)).post()
         } label: {
             Image(systemName: symbol)
                 .font(Theme.Typography.footnoteStrong)
@@ -234,9 +235,29 @@ struct HourlyHeatmapGrid: View {
         }
     }
 
+    private func spoken(_ slot: Slot) -> String {
+        "\(when(slot)): \(bucket(slot)?.name ?? "nothing tracked")"
+    }
+
     private func when(_ slot: Slot) -> String {
         let hour = ClockText.hour(slot.hour, locale: locale)
         return slot.day.map { "\(HeatmapWeekday.name($0, locale: locale)) \(hour)" } ?? hour
+    }
+}
+
+/// The hours beside the chart, in a column as wide as their text size needs.
+private struct HourGutter: View {
+    let label: Text
+    @ScaledMetric(relativeTo: .caption) private var width: CGFloat = 42
+
+    var body: some View {
+        label
+            .font(Theme.Typography.caption)
+            .foregroundStyle(Theme.Colors.muted)
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .frame(width: width, alignment: .trailing)
+            .padding(.trailing, 6)
     }
 }
 

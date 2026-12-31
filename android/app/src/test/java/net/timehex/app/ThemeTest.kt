@@ -157,6 +157,9 @@ class ThemeTest {
         assertEquals(losAngeles, DayBandLayout.zone(listOf(overnight), "2026-06-10"))
         assertEquals(newYork, DayBandLayout.zone(listOf(overnight), "2026-06-09"))
         assertEquals(null, DayBandLayout.zone(listOf(block(2, 0, 100)), "1970-01-01"))
+
+        val untilMidnight = overnight.copy(start = Instant.parse("2026-06-10T03:00:00Z"), end = Instant.parse("2026-06-11T04:00:00Z"), endZone = newYork)
+        assertEquals(newYork, DayBandLayout.zone(listOf(untilMidnight), "2026-06-10"))
     }
 
     @Test

@@ -112,7 +112,8 @@ object DayBandLayout {
      * that falls on the day in its own zone. An entry can begin the day before, in a zone the day never had.
      */
     fun zone(blocks: List<DayBandBlock>, dayKey: String): ZoneId? = blocks.sortedBy { it.start }
-        .flatMap { listOf(it.start to it.startZone, it.end to it.endZone) }
+        // An end at midnight closes the day before it.
+        .flatMap { listOf(it.start to it.startZone, maxOf(it.start, it.end.minusSeconds(1)) to it.endZone) }
         .firstOrNull { (instant, zone) -> zone != null && DayBoundary(zone).dayKey(instant) == dayKey }?.second
 
     data class Lane(val index: Int, val count: Int)
