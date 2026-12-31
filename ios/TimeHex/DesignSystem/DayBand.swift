@@ -25,6 +25,20 @@ nonisolated struct DayBandBlock: Identifiable, Hashable {
 
 /// Where the band puts things.
 nonisolated enum DayBandLayout {
+    /// The clock a past day was tracked by, also after the account moved: the
+    /// zone of the first start or end that falls on the day in its own zone. An
+    /// entry can begin the day before, in a zone the day never had.
+    static func zone(of blocks: [DayBandBlock], on dayKey: String) -> TimeZone? {
+        for block in blocks.sorted(by: { $0.start < $1.start }) {
+            for (date, zone) in [(block.start, block.startZone), (block.end, block.endZone)] {
+                if let zone, DayBoundary(timeZone: zone).dayKey(for: date) == dayKey {
+                    return zone
+                }
+            }
+        }
+        return nil
+    }
+
     struct Lane: Equatable {
         let index: Int
         let count: Int

@@ -67,8 +67,8 @@ import net.timehex.app.ui.theme.bucketColor
 import net.timehex.app.ui.theme.edgeColor
 
 /** A column's day by name, 0 being Sunday as the server counts. "T" is two days to a screen reader. */
-internal fun weekdayName(index: Int, locale: Locale): String =
-    DayOfWeek.SUNDAY.plus(index.toLong()).getDisplayName(TextStyle.FULL_STANDALONE, locale)
+internal fun weekdayName(index: Int, locale: Locale, style: TextStyle = TextStyle.FULL_STANDALONE): String =
+    DayOfWeek.SUNDAY.plus(index.toLong()).getDisplayName(style, locale)
 
 /** The month as a Sunday-first grid of hexagons, each filled as far as its day got. */
 @Composable
@@ -86,7 +86,7 @@ fun CalendarMonthGrid(
         Row(Modifier.padding(bottom = 4.dp)) {
             repeat(7) {
                 Text(
-                    weekdayName(it, locale).take(1),
+                    weekdayName(it, locale, TextStyle.NARROW_STANDALONE),
                     style = MaterialTheme.typography.labelSmall,
                     color = TimeHexTheme.colors.muted,
                     textAlign = TextAlign.Center,
@@ -213,7 +213,7 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
                     Box(Modifier.width(HOUR_GUTTER))
                     repeat(7) { day ->
                         Text(
-                            weekdayName(day, locale).take(1),
+                            weekdayName(day, locale, TextStyle.NARROW_STANDALONE),
                             style = MaterialTheme.typography.labelSmall,
                             color = TimeHexTheme.colors.muted,
                             textAlign = TextAlign.Center,

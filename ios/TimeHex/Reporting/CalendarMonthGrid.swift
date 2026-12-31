@@ -19,14 +19,14 @@ struct CalendarMonthGrid: View {
     let onSelect: (Date) -> Void
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
-    private static let weekdayInitials = ["S", "M", "T", "W", "T", "F", "S"]
+    @Environment(\.locale) private var locale
     @State private var width: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 6) {
             HStack(spacing: 0) {
-                ForEach(Array(Self.weekdayInitials.enumerated()), id: \.offset) { _, initial in
-                    Text(initial)
+                ForEach(0 ..< 7, id: \.self) { column in
+                    Text(HeatmapWeekday.initial(column, locale: locale))
                         .font(Theme.Typography.captionStrong)
                         .foregroundStyle(Theme.Colors.muted)
                         .frame(maxWidth: .infinity)

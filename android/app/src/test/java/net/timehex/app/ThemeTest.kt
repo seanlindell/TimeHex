@@ -21,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.TextStyle
 import java.util.Locale
 
 /** The colours text is read in, and the arithmetic behind the goal rows and the day band. */
@@ -66,6 +67,8 @@ class ThemeTest {
         assertEquals("Sunday", weekdayName(0, Locale.UK))
         assertEquals("Saturday", weekdayName(6, Locale.US))
         assertEquals("Dienstag", weekdayName(2, Locale.GERMANY))
+        // In Chinese every full name starts with the same character.
+        assertEquals(7, (0..6).map { weekdayName(it, Locale.CHINA, TextStyle.NARROW_STANDALONE) }.toSet().size)
     }
 
     @Test
@@ -142,6 +145,18 @@ class ThemeTest {
         assertEquals(start, DayBandBlock.of(flow, midnight, now, EntryFillType.EndTime)?.start)
         assertEquals(midnight, DayBandBlock.of(flow, midnight, now, EntryFillType.SplitTime)?.start)
         assertEquals(null, DayBandBlock.of(flow, midnight, now, EntryFillType.StartTime))
+    }
+
+    @Test
+    fun aPastDayTakesItsClockFromATimeThatIsOnIt() {
+        val newYork = ZoneId.of("America/New_York")
+        val losAngeles = ZoneId.of("America/Los_Angeles")
+        val overnight = DayBandBlock(
+            1, Instant.parse("2026-06-09T13:00:00Z"), Instant.parse("2026-06-10T16:00:00Z"), "WRK", "Work", null, null, newYork, losAngeles,
+        )
+        assertEquals(losAngeles, DayBandLayout.zone(listOf(overnight), "2026-06-10"))
+        assertEquals(newYork, DayBandLayout.zone(listOf(overnight), "2026-06-09"))
+        assertEquals(null, DayBandLayout.zone(listOf(block(2, 0, 100)), "1970-01-01"))
     }
 
     @Test

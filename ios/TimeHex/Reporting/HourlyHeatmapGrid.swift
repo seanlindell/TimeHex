@@ -52,7 +52,7 @@ struct HourlyHeatmapGrid: View {
                 HStack(spacing: 0) {
                     hourGutter(Text(""))
                     ForEach(0 ..< columnCount, id: \.self) { column in
-                        Text(HeatmapWeekday.name(column, locale: locale).prefix(1))
+                        Text(HeatmapWeekday.initial(column, locale: locale))
                             .font(Theme.Typography.captionStrong)
                             .foregroundStyle(Theme.Colors.muted)
                             .frame(maxWidth: .infinity)
@@ -217,9 +217,18 @@ struct HourlyHeatmapGrid: View {
 nonisolated enum HeatmapWeekday {
     /// `index` 0 is Sunday, as the server counts.
     static func name(_ index: Int, locale: Locale) -> String {
+        calendar(locale).standaloneWeekdaySymbols[index]
+    }
+
+    /// The locale's own short form: in Chinese every name starts with the same character.
+    static func initial(_ index: Int, locale: Locale) -> String {
+        calendar(locale).veryShortStandaloneWeekdaySymbols[index]
+    }
+
+    private static func calendar(_ locale: Locale) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = locale
-        return calendar.standaloneWeekdaySymbols[index]
+        return calendar
     }
 }
 

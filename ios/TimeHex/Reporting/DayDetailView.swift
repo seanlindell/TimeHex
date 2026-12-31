@@ -132,8 +132,7 @@ struct DayDetailView: View {
     @ViewBuilder
     private var bandSection: some View {
         let blocks = store.entries.map(DayBandBlock.init(entry:))
-        // An old day keeps the clock it was tracked by, also after the account moved.
-        let zone = blocks.min { $0.start < $1.start }?.startZone ?? timeZone
+        let zone = DayBandLayout.zone(of: blocks, on: store.dayKey) ?? timeZone
         let boundary = DayBoundary(timeZone: zone)
         if let start = boundary.date(fromKey: store.dayKey).map(boundary.startOfDay(for:)), store.hasLoaded {
             Section {

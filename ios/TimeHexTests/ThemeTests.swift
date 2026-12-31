@@ -119,6 +119,8 @@ struct HeatmapWeekdayTests {
         #expect(HeatmapWeekday.name(0, locale: Locale(identifier: "en_GB")) == "Sunday")
         #expect(HeatmapWeekday.name(6, locale: Locale(identifier: "en_US")) == "Saturday")
         #expect(HeatmapWeekday.name(2, locale: Locale(identifier: "de_DE")) == "Dienstag")
+        let chinese = Locale(identifier: "zh_CN")
+        #expect(Set((0 ..< 7).map { HeatmapWeekday.initial($0, locale: chinese) }).count == 7)
     }
 }
 
@@ -211,6 +213,19 @@ struct GoalAndDayLayoutTests {
         #expect(touch(150, 0.5) == nil)
         // Just past the short one, still in its lane.
         #expect(touch(385, 0.8) == 3)
+    }
+
+    @Test("a past day takes its clock from a time that is on it")
+    func zoneOfAPastDay() throws {
+        let newYork = try #require(TimeZone(identifier: "America/New_York"))
+        let losAngeles = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        // 9:00 in New York on June 9 to 9:00 in Los Angeles on June 10.
+        var overnight = block(1, 1_781_010_000, 1_781_107_200)
+        overnight.startZone = newYork
+        overnight.endZone = losAngeles
+        #expect(DayBandLayout.zone(of: [overnight], on: "2026-06-10") == losAngeles)
+        #expect(DayBandLayout.zone(of: [overnight], on: "2026-06-09") == newYork)
+        #expect(DayBandLayout.zone(of: [block(2, 0, 100)], on: "1970-01-01") == nil)
     }
 
     @Test("the hour lines stay on the clock through a clock change")

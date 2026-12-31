@@ -107,6 +107,14 @@ data class DayBandBlock(
 
 /** Where the band puts things. */
 object DayBandLayout {
+    /**
+     * The clock a past day was tracked by, also after the account moved: the zone of the first start or end
+     * that falls on the day in its own zone. An entry can begin the day before, in a zone the day never had.
+     */
+    fun zone(blocks: List<DayBandBlock>, dayKey: String): ZoneId? = blocks.sortedBy { it.start }
+        .flatMap { listOf(it.start to it.startZone, it.end to it.endZone) }
+        .firstOrNull { (instant, zone) -> zone != null && DayBoundary(zone).dayKey(instant) == dayKey }?.second
+
     data class Lane(val index: Int, val count: Int)
 
     /** Less than this is two clock times touching, not two things at once. */

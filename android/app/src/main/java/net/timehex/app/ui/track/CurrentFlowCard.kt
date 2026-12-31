@@ -142,7 +142,7 @@ private fun Elapsed(start: Instant, boundary: DayBoundary, alignment: Alignment.
     )
 }
 
-/** The buckets used last, one tap from starting; the chips share the card's width, in two columns where four would cut a code off. */
+/** The buckets used last, one tap from starting; the chips share the card's width, in fewer columns where four would cut a code off. */
 @Composable
 private fun QuickStart(buckets: List<Bucket>, canEdit: Boolean, onStart: (Int) -> Unit) {
     val measurer = rememberTextMeasurer()
@@ -154,7 +154,7 @@ private fun QuickStart(buckets: List<Bucket>, canEdit: Boolean, onStart: (Int) -
         modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
     )
     BoxWithConstraints {
-        val columns = if (widest * 4 + 24.dp <= maxWidth) 4 else 2
+        val columns = listOf(4, 2).firstOrNull { widest * it + 8.dp * (it - 1) <= maxWidth } ?: 1
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             buckets.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
