@@ -1,6 +1,9 @@
 package net.timehex.app.ui.auth
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -17,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -27,6 +31,7 @@ import kotlinx.coroutines.launch
 import net.timehex.app.api.VersionMismatch
 import net.timehex.app.auth.SessionStore
 import net.timehex.app.ui.LocalAppScope
+import net.timehex.app.ui.components.BrandLockup
 import net.timehex.app.ui.theme.TimeHexTheme
 
 /**
@@ -49,30 +54,39 @@ fun VersionMismatchRoot(session: SessionStore, mismatch: VersionMismatch, isOnli
 
     Scaffold { padding ->
         AuthColumn(Modifier.padding(padding)) {
-            Icon(
-                Icons.Default.SystemUpdate,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 48.dp).size(48.dp),
-            )
-            Text(
-                mismatch.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                mismatch.message(session.environment.displayName),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            PrimaryButton("Check again", busy = isChecking, enabled = true) {
-                scope.launch {
-                    isChecking = true
-                    session.checkServerVersion()
-                    isChecking = false
+            BrandLockup(Modifier.padding(top = 36.dp))
+            AuthPanel {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Icon(
+                        Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(36.dp),
+                    )
+                    Text(
+                        mismatch.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TimeHexTheme.colors.highlighted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        mismatch.message(session.environment.displayName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    PrimaryButton("Check again", busy = isChecking, enabled = true) {
+                        scope.launch {
+                            isChecking = true
+                            session.checkServerVersion()
+                            isChecking = false
+                        }
+                    }
                 }
             }
             TextButton(onClick = { isPickingServer = true }) { Text("Change server", fontWeight = FontWeight.SemiBold) }

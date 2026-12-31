@@ -18,9 +18,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -140,8 +140,10 @@ fun ServerPickerContent(session: SessionStore, isOnline: () -> Boolean, onDone: 
                 OutlinedTextField(
                     address,
                     { address = it },
+                    label = { Text("Server address") },
                     placeholder = { Text("timehex.example.com") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.small,
                     enabled = !isBusy,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { attemptSwitch() }),

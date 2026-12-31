@@ -2,10 +2,12 @@ package net.timehex.app.ui.auth
 
 import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -70,8 +73,9 @@ import net.timehex.app.api.completeEmailVerification
 import net.timehex.app.api.signUp
 import net.timehex.app.auth.SessionStore
 import net.timehex.app.ui.LocalAppScope
-import net.timehex.app.ui.components.BrandHeader
+import net.timehex.app.ui.components.BrandLockup
 import net.timehex.app.ui.components.LegalLinksFooter
+import net.timehex.app.ui.components.Panel
 import net.timehex.app.ui.theme.TimeHexTheme
 
 /** The signed-out flow: sign in, with sign-up and the server picker over it. */
@@ -103,6 +107,20 @@ internal fun AuthColumn(modifier: Modifier = Modifier, content: @Composable Colu
         Column(
             Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+internal fun AuthPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Panel(
+        modifier = modifier.border(1.dp, TimeHexTheme.colors.border, MaterialTheme.shapes.medium),
+        contentPadding = PaddingValues(20.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             content = content,
         )
@@ -165,43 +183,53 @@ private fun SignInContent(session: SessionStore, onSignup: () -> Unit, onServer:
     }
     Scaffold { padding ->
         AuthColumn(Modifier.padding(padding)) {
-            BrandHeader("TimeHex", "Sign in to track your time.", Modifier.padding(top = 40.dp, bottom = 8.dp))
-            OutlinedTextField(
-                email,
-                { email = it },
-                label = { Text("Email") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email,
-                    capitalization = KeyboardCapitalization.None,
-                    autoCorrectEnabled = false,
-                    imeAction = ImeAction.Next,
-                ),
-                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
-            )
-            OutlinedSecureTextField(
-                password,
-                label = { Text("Password") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                onKeyboardAction = { submit() },
-                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
-            )
-            session.verificationNotice?.let { Notice(it) }
-            session.verificationError?.let { ErrorLine(it) }
-            session.signInError?.let { ErrorLine(it) }
-            PrimaryButton("Sign in", session.isSigningIn, enabled = true, onClick = submit)
-            if (google) {
-                OutlinedButton(
-                    onClick = {
-                        focus.clearFocus()
-                        session.startBrowserSignIn { CustomTabsIntent.Builder().build().launchUrl(context, it.toUri()) }
-                    },
-                    enabled = !session.isSigningIn,
+            BrandLockup(Modifier.padding(top = 36.dp, bottom = 4.dp))
+            AuthPanel {
+                Text(
+                    "Sign in",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TimeHexTheme.colors.highlighted,
+                    modifier = Modifier.semantics { heading() },
+                )
+                OutlinedTextField(
+                    email,
+                    { email = it },
+                    label = { Text("Email") },
+                    singleLine = true,
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                ) { Text("Continue with Google") }
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Next,
+                    ),
+                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
+                )
+                OutlinedSecureTextField(
+                    password,
+                    label = { Text("Password") },
+                    shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                    onKeyboardAction = { submit() },
+                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
+                )
+                session.verificationNotice?.let { Notice(it) }
+                session.verificationError?.let { ErrorLine(it) }
+                session.signInError?.let { ErrorLine(it) }
+                PrimaryButton("Sign in", session.isSigningIn, enabled = true, onClick = submit)
+                if (google) {
+                    OutlinedButton(
+                        onClick = {
+                            focus.clearFocus()
+                            session.startBrowserSignIn { CustomTabsIntent.Builder().build().launchUrl(context, it.toUri()) }
+                        },
+                        enabled = !session.isSigningIn,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    ) { Text("Continue with Google") }
+                }
             }
-            Column(Modifier.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Don't have an account?", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when (session.signupAvailability) {
                     SessionStore.SignupAvailability.Checking -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -252,37 +280,55 @@ private fun SignupContent(session: SessionStore, onCancel: () -> Unit) {
         },
     ) { padding ->
         AuthColumn(Modifier.padding(padding)) {
-            BrandHeader("Create your account", "Start tracking without leaving the app.", Modifier.padding(bottom = 8.dp))
-            OutlinedTextField(
-                username, { username = it }, label = { Text("Name") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PersonFullName },
-            )
-            OutlinedTextField(
-                email, { email = it }, label = { Text("Email") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
-            )
-            OutlinedSecureTextField(
-                password,
-                label = { Text("Password") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.NewPassword },
-            )
-            OutlinedSecureTextField(
-                confirmation,
-                label = { Text("Confirm password") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                onKeyboardAction = { submit() },
-                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.NewPassword },
-            )
-            (session.signupError ?: session.signInError)?.let { ErrorLine(it) }
-            PrimaryButton(
-                "Create account",
-                session.isSigningUp,
-                enabled = !isBusy && session.signupAvailability != SessionStore.SignupAvailability.Disabled,
-                onClick = submit,
-            )
+            BrandLockup(Modifier.padding(top = 8.dp))
+            AuthPanel {
+                Text(
+                    "Create your account",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TimeHexTheme.colors.highlighted,
+                    modifier = Modifier.semantics { heading() },
+                )
+                OutlinedTextField(
+                    username,
+                    { username = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PersonFullName },
+                )
+                OutlinedTextField(
+                    email,
+                    { email = it },
+                    label = { Text("Email") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
+                )
+                OutlinedSecureTextField(
+                    password,
+                    label = { Text("Password") },
+                    shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.NewPassword },
+                )
+                OutlinedSecureTextField(
+                    confirmation,
+                    label = { Text("Confirm password") },
+                    shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                    onKeyboardAction = { submit() },
+                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.NewPassword },
+                )
+                (session.signupError ?: session.signInError)?.let { ErrorLine(it) }
+                PrimaryButton(
+                    "Create account",
+                    session.isSigningUp,
+                    enabled = !isBusy && session.signupAvailability != SessionStore.SignupAvailability.Disabled,
+                    onClick = submit,
+                )
+            }
             Text(
                 "If this server sends email, you'll receive a link that returns here to verify your address.",
                 style = MaterialTheme.typography.labelSmall,
@@ -309,33 +355,46 @@ fun EmailVerificationContent(session: SessionStore, email: String, context: Veri
         Unit
     }
     AuthColumn(modifier) {
-        Icon(
-            Icons.Default.MarkEmailUnread,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = if (context == VerificationContext.Signup) 48.dp else 8.dp).size(48.dp),
-        )
-        Text("Verify your email", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(
-            verificationMessage(session, email, context),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        session.verificationNotice?.let { Notice(it) }
-        session.verificationError?.let { ErrorLine(it) }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Or paste the link from your email", style = MaterialTheme.typography.labelLarge)
-            OutlinedTextField(
-                input, { input = it },
-                label = { Text("Verification link or token") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { verify() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
+        if (context == VerificationContext.Signup) {
+            BrandLockup(Modifier.padding(top = 24.dp))
         }
-        PrimaryButton("Verify email", session.isVerifyingEmail, enabled = !busy, onClick = verify)
+        AuthPanel(Modifier.padding(top = if (context == VerificationContext.Signup) 0.dp else 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(
+                    Icons.Default.MarkEmailUnread,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp),
+                )
+                Text(
+                    "Verify your email",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TimeHexTheme.colors.highlighted,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            Text(
+                verificationMessage(session, email, context),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            session.verificationNotice?.let { Notice(it) }
+            session.verificationError?.let { ErrorLine(it) }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Or paste the link from your email", style = MaterialTheme.typography.labelLarge)
+                OutlinedTextField(
+                    input,
+                    { input = it },
+                    label = { Text("Verification link or token") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { verify() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            PrimaryButton("Verify email", session.isVerifyingEmail, enabled = !busy, onClick = verify)
+        }
         TextButton(onClick = { scope.launch { session.resendVerificationEmail() } }, enabled = !busy) {
             if (session.isResendingVerification) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Send another email")
         }
