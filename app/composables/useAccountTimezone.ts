@@ -1,9 +1,13 @@
 import { DateTime, type DateObjectUnits } from "luxon";
 import fromObjectInZone from "~/utils/fromObjectInZone";
+import { getInitialSsrCachedData } from "~/utils/ssrCachedData";
 import type { UserTimezoneView } from "~~/shared/types/view/UserTimezoneView";
 
 /** Shared `useFetch` key, so every caller reuses one request per app load. */
 const ACCOUNT_TIMEZONE_KEY = "account-timezone";
+
+const inFlightApps = new WeakSet<object>();
+const logoutWatchedApps = new WeakSet<object>();
 
 /**
  * The account's saved IANA timezone, and helpers for resolving dates in it.
@@ -22,7 +26,15 @@ const ACCOUNT_TIMEZONE_KEY = "account-timezone";
  * cannot interpret that zone, both paths use the device clock (#266).
  */
 export function useAccountTimezone() {
+	const nuxtApp = useNuxtApp();
 	const { loggedIn } = useUserSession();
+
+	if (!import.meta.server && !logoutWatchedApps.has(nuxtApp)) {
+		logoutWatchedApps.add(nuxtApp);
+		watch(loggedIn, (isLoggedIn) => {
+			if (!isLoggedIn) clearNuxtData(ACCOUNT_TIMEZONE_KEY);
+		});
+	}
 
 	const { data, status, refresh } = useFetch<UserTimezoneView | null>("/api/user/timezone", {
 		key: ACCOUNT_TIMEZONE_KEY,
@@ -35,10 +47,20 @@ export function useAccountTimezone() {
 		// default and then never asked the server at all — every caller silently
 		// fell back to the browser's zone. `undefined` and `null` both mean
 		// "unknown" to the readers below, so nothing else needs the distinction.
-		// Several components in the default layout call this during one SSR pass.
-		// Nuxt's default `cancel` would have each one abort the in-flight request
-		// and start its own; `defer` makes them await the first instead.
-		dedupe: "defer",
+		dedupe: inFlightApps.has(nuxtApp) ? "defer" : "cancel",
+		getCachedData: getInitialSsrCachedData,
+		onRequest() {
+			inFlightApps.add(nuxtApp);
+		},
+		onResponse() {
+			inFlightApps.delete(nuxtApp);
+		},
+		onRequestError() {
+			inFlightApps.delete(nuxtApp);
+		},
+		onResponseError() {
+			inFlightApps.delete(nuxtApp);
+		},
 	});
 
 	// A session can begin after the first render (logging in without a full page

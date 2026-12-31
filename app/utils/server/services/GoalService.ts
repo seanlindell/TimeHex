@@ -168,6 +168,12 @@ export class GoalService implements IGoalService {
         return await this.goalRepository.getGoalsWithRelationsByIds(goalIds);
     }
 
+    async getGoalsWithRelationsActiveBetween(userId: number, startTime: number, endTime: number): Promise<fullTimeGoalType[]> {
+        const goalIds = await this.goalRepository.getGoalIdsActiveBetween(userId, startTime, endTime);
+        if (goalIds.length === 0) return [];
+        return await this.goalRepository.getGoalsWithRelationsByIds(goalIds);
+    }
+
     async getProgress(userId: number): Promise<GoalProgressView[]> {
         // Resolve the reporting day, duration sources and goal definitions in one snapshot.
         const { dt, dayStart, nextDayStart, userTimeEntries, timeGoalData, overridesByGoalId } =

@@ -56,11 +56,10 @@
 </template>
 
 <script setup lang="ts">
-import type { Bucket } from "~~/shared/types/service/Bucket";
 import { formatClock } from "~~/shared/utils/clockFormat";
 import type { EntryView } from "~~/shared/types/view/EntryView";
 
-const { date = undefined } = defineProps<{ date?: string }>();
+const props = defineProps<{ date?: string; entries?: EntryView[] }>();
 
 // Entry times are rendered in the account's timezone, matching the day the
 // server grouped them into — see useAccountTimezone. They are the Owned*
@@ -75,12 +74,19 @@ function displayTime(seconds: number, zone?: string) {
 	return historical.isValid ? historical : current;
 }
 
-const apiUrl = date !== undefined ? `/api/entry/summary?date=${date}` : "/api/entry/today";
+const hasProvidedEntries = props.entries !== undefined;
+const apiUrl = props.date !== undefined ? `/api/entry/summary?date=${props.date}` : "/api/entry/today";
 const { watchFetchError } = useApi();
-const { data: entries, error: entriesError } = useFetch<EntryView[]>(apiUrl, { watch: [timezone] });
-watchFetchError(entriesError, "Couldn't load entries");
-// The header's own request, shared by its URL.
-const { data: buckets } = useFetch<Bucket[]>("/api/bucket/all");
+const { data: fetchedEntries, error: entriesError } = useFetch<EntryView[]>(apiUrl, {
+	immediate: !hasProvidedEntries,
+	watch: hasProvidedEntries ? false : [timezone],
+});
+if (!hasProvidedEntries) {
+	watchFetchError(entriesError, "Couldn't load entries");
+}
+const entries = computed(() => (props.entries !== undefined ? props.entries : fetchedEntries.value));
+// Shared with the header's bucket list.
+const { data: buckets } = useActiveBuckets();
 
 // The entry as it was listed when Split was pressed. A refresh of the list
 // under the open dialog leaves it alone.

@@ -9,6 +9,9 @@ export interface IGoalOverrideRepository {
     /** Overrides that apply to any of the given goals on the given ISO date. */
     getOverridesByGoalIdsAndDate(goalIds: number[], date: string): Promise<GoalOverride[]>;
 
+    /** Overrides that apply to any of the given goals on any of the given ISO dates. */
+    getOverridesByGoalIdsAndDates(goalIds: number[], dates: string[]): Promise<GoalOverride[]>;
+
     updateOverride(overrideId: number, override: Omit<GoalOverride, "id">): Promise<boolean>;
 
     /**

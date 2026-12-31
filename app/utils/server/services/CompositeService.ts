@@ -4,6 +4,7 @@ import type { IPercentageService } from "./interfaces/IPercentageService";
 import type { ITimezoneService } from "./interfaces/ITimezoneService";
 import type { ISettingsRepository } from "../repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "../repositories/interfaces/IEntryRepository";
+import type { ITagRepository } from "../repositories/interfaces/ITagRepository";
 import type { ITransactionManager } from "../interfaces/ITransactionManager";
 import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
@@ -13,6 +14,7 @@ interface CompositeServiceDependencies {
   percentageService: IPercentageService;
   settingsRepository: ISettingsRepository;
   entryRepository: IEntryRepository;
+  tagRepository: ITagRepository;
   timezoneService: ITimezoneService;
   transactionManager: ITransactionManager;
 }
@@ -22,13 +24,15 @@ export class CompositeService implements ICompositeService {
     private percentageService: IPercentageService;
     private settingsRepository: ISettingsRepository;
     private entryRepository: IEntryRepository;
+    private tagRepository: ITagRepository;
     private timezoneService: ITimezoneService;
     private transactionManager: ITransactionManager;
 
-    constructor({ percentageService, settingsRepository, entryRepository, timezoneService, transactionManager }: CompositeServiceDependencies) {
+    constructor({ percentageService, settingsRepository, entryRepository, tagRepository, timezoneService, transactionManager }: CompositeServiceDependencies) {
         this.percentageService = percentageService;
         this.settingsRepository = settingsRepository;
         this.entryRepository = entryRepository;
+        this.tagRepository = tagRepository;
         this.timezoneService = timezoneService;
         this.transactionManager = transactionManager;
     }
@@ -58,12 +62,21 @@ export class CompositeService implements ICompositeService {
         // The day's entries under the account's "Entry Day Ownership"
         // setting, with the stored times and the part the day counts (the
         // part inside the day under split_time).
-        const fillType = entryFillTypeOf(await this.settingsRepository.getSettingsByUserId(userId));
+        const settings = await this.settingsRepository.getSettingsByUserId(userId);
+        const fillType = entryFillTypeOf(settings);
         const owned = ownedParts(
             await this.entryRepository.getEntriesWithBucketOverlappingRange(userId, dayStart, nextDayStart),
             { start: dayStart, end: nextDayStart },
             fillType,
         );
+
+        const tagDetails = await this.tagRepository.getTagDetailsForEntryIds(owned.map(({ entry }) => entry.id));
+        const tagIdsByEntryId = new Map<number, number[]>();
+        for (const detail of tagDetails) {
+            const ids = tagIdsByEntryId.get(detail.entry_id);
+            if (ids) ids.push(detail.tag_id);
+            else tagIdsByEntryId.set(detail.entry_id, [detail.tag_id]);
+        }
 
         const entries: dataTimeEntryType[] = owned.map(({ entry, part }) => ({
             id: entry.id,
@@ -77,10 +90,12 @@ export class CompositeService implements ICompositeService {
             time_bucket_code: entry.time_bucket_code,
             time_bucket_color: entry.time_bucket_color,
             formatted_duration: null,
+            tag_ids: tagIdsByEntryId.get(entry.id) ?? [],
         }));
 
         // Only a day that has closed should mark an unmet goal as failed.
-        const markIncompleteAsFail = Math.floor(DateTime.now().toSeconds()) >= nextDayStart;
+        const now = Math.floor(DateTime.now().toSeconds());
+        const markIncompleteAsFail = now >= nextDayStart;
 
         const dayPercentage = await this.percentageService.calculateDayPercentageFromRange(
             userId,
@@ -88,6 +103,7 @@ export class CompositeService implements ICompositeService {
             dayStart,
             nextDayStart,
             markIncompleteAsFail,
+            { settings, countedEntries: owned.map(({ part }) => part), now },
         );
 
         const goalStatuses: dataGoalStatusType[] = dayPercentage.goalStatuses.map((goal) => ({

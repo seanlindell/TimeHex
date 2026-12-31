@@ -37,6 +37,37 @@ type SessionStanding =
 	| { Current: true; SuspendedUntil: number | null }
 	| { Current: false; Code: "account_deleted" | "session_revoked" };
 
+const PAGE_SESSION_STANDING_KEY = "__timehexPageSessionStanding";
+type SessionStandingCache = Map<string, Promise<SessionStanding>>;
+
+function isReadOnlyMethod(event: H3Event): boolean {
+	const method = event.method?.toUpperCase();
+	return method === "GET" || method === "HEAD";
+}
+
+/**
+ * Per-page-load memo of `getSessionStanding`, attached to the outer SSR page
+ * request's `event.context` by `server/middleware/02.pageSessionStanding.ts`.
+ * Nitro exposes that object to internal SSR sub-requests on
+ * `event.node.req.__unenv__`; if that internal ever changes, this returns null
+ * and every sub-request simply reads PostgreSQL as before.
+ */
+function getPageSessionStandingCache(event: H3Event): SessionStandingCache | null {
+	if (!isReadOnlyMethod(event)) return null;
+	const own = (event.context as Record<string, unknown> | undefined)?.[PAGE_SESSION_STANDING_KEY];
+	if (own instanceof Map) return own as SessionStandingCache;
+	const inherited = (event.node?.req as { __unenv__?: Record<string, unknown> } | undefined)
+		?.__unenv__?.[PAGE_SESSION_STANDING_KEY];
+	return inherited instanceof Map ? inherited as SessionStandingCache : null;
+}
+
+/** Starts a request-scoped standing memo on an outer read-only SSR page request. */
+export function initPageSessionStandingCache(event: H3Event): void {
+	if (!isReadOnlyMethod(event)) return;
+	if (getPageSessionStandingCache(event) != null) return;
+	(event.context as Record<string, unknown>)[PAGE_SESSION_STANDING_KEY] = new Map<string, Promise<SessionStanding>>();
+}
+
 /**
  * Whether the account a session cookie names still exists, and whether the
  * cookie was issued under the account's current session version.
@@ -45,10 +76,26 @@ export async function getSessionStanding(event: H3Event, session: UserSession): 
 	const userId = session.user?.id;
 	if (typeof userId !== "number") return { Current: false, Code: "account_deleted" };
 
-	const access = await resolve(event, "userService").getAccountAccess(userId);
-	if (!access.Exists) return { Current: false, Code: "account_deleted" };
-	if (sessionVersionOf(session) !== access.SessionVersion) return { Current: false, Code: "session_revoked" };
-	return { Current: true, SuspendedUntil: access.SuspendedUntil };
+	const version = sessionVersionOf(session);
+	const cache = getPageSessionStandingCache(event);
+	const cacheKey = `${userId}:${version}`;
+	const cached = cache?.get(cacheKey);
+	if (cached != null) return await cached;
+
+	const lookup = resolve(event, "userService").getAccountAccess(userId).then((access): SessionStanding => {
+		if (!access.Exists) return { Current: false, Code: "account_deleted" };
+		if (version !== access.SessionVersion) return { Current: false, Code: "session_revoked" };
+		return { Current: true, SuspendedUntil: access.SuspendedUntil };
+	});
+
+	if (cache != null) {
+		cache.set(cacheKey, lookup);
+		lookup.catch(() => {
+			if (cache.get(cacheKey) === lookup) cache.delete(cacheKey);
+		});
+	}
+
+	return await lookup;
 }
 
 /**

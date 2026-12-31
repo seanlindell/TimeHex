@@ -1,7 +1,11 @@
+import { getInitialSsrCachedData } from "~/utils/ssrCachedData";
 import type { SettingsView } from "~~/shared/types/view/SettingsView";
 
 /** Shared `useFetch` key, so every caller reuses one request. */
 const ACCOUNT_SETTINGS_KEY = "account-settings";
+
+const inFlightApps = new WeakSet<object>();
+const logoutWatchedApps = new WeakSet<object>();
 
 /**
  * The signed-in account's settings, read once for the whole page.
@@ -12,11 +16,32 @@ const ACCOUNT_SETTINGS_KEY = "account-settings";
  * on a phone.
  */
 export function useAccountSettings() {
-	const { user } = useUserSession();
-	// `defer`, as in useAccountTimezone: several components ask at once.
+	const nuxtApp = useNuxtApp();
+	const { loggedIn, user } = useUserSession();
+
+	if (!import.meta.server && !logoutWatchedApps.has(nuxtApp)) {
+		logoutWatchedApps.add(nuxtApp);
+		watch(loggedIn, (isLoggedIn) => {
+			if (!isLoggedIn) clearNuxtData(ACCOUNT_SETTINGS_KEY);
+		});
+	}
+
 	const { data, refresh } = useFetch<SettingsView | null>("/api/user/settings", {
 		key: ACCOUNT_SETTINGS_KEY,
-		dedupe: "defer",
+		dedupe: inFlightApps.has(nuxtApp) ? "defer" : "cancel",
+		getCachedData: getInitialSsrCachedData,
+		onRequest() {
+			inFlightApps.add(nuxtApp);
+		},
+		onResponse() {
+			inFlightApps.delete(nuxtApp);
+		},
+		onRequestError() {
+			inFlightApps.delete(nuxtApp);
+		},
+		onResponseError() {
+			inFlightApps.delete(nuxtApp);
+		},
 	});
 
 	// Nuxt clears a fetch's data when a later read of it fails. How the page is

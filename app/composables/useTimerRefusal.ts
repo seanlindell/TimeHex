@@ -75,6 +75,12 @@ export interface TimerReads {
 	begin(): number;
 	/** Shows `view`, unless a read started later has already been shown. */
 	adopt(view: CurrentFlowView, read: number): void;
+	/**
+	 * Clears `shown` and invalidates every read started so far without resetting
+	 * the counter to zero, so a slow response from a signed-out account can
+	 * never be adopted after another account signs in.
+	 */
+	reset(): void;
 }
 
 /**
@@ -97,6 +103,10 @@ export function useTimerReads(): TimerReads {
 			if (read < adopted) return;
 			adopted = read;
 			shown.value = view;
+		},
+		reset() {
+			adopted = ++started;
+			shown.value = null;
 		},
 	};
 }

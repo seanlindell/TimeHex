@@ -69,10 +69,8 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { useTimestamp, useIntervalFn } from "@vueuse/core";
 import type { Tag } from "~~/shared/types/service/Tag";
-import type { Bucket } from "~~/shared/types/service/Bucket";
-import type { CurrentFlowView } from "~~/shared/types/view/CurrentFlowView";
 import type { IActionResult } from "~~/shared/types/view/interfaces/IActionResult";
-import type { ShownTimer, TagCatalogRead } from "~/composables/useTimerRefusal";
+import type { ShownTimer } from "~/composables/useTimerRefusal";
 
 const props = defineProps<{
 	/** Show at most this many tag chips and count the rest; every tag when unset. */
@@ -88,43 +86,16 @@ const props = defineProps<{
 
 const { run, watchFetchError } = useApi();
 
-const { data: buckets, error: bucketsError, refresh: refreshBuckets } = useFetch<Bucket[]>("/api/bucket/all");
+const { data: buckets, error: bucketsError, refresh: refreshBuckets } = useActiveBuckets();
 watchFetchError(bucketsError, "Couldn't load buckets");
-// Names this instance (the header, or the dashboard's timer widget) in the
-// keys of the fetches whose `onRequest` it relies on.
-const instanceId = useId();
-let tagsRequestedAt = 0;
-const { data: availableTags, error: tagsError, refresh: refreshTags } = useFetch<Tag[]>("/api/tag/all", {
-	// Its own key per instance, like the timer's below: with a shared key only
-	// the first instance's `onRequest` runs, and the other's lists would never
-	// be stamped as fresh enough to prune with.
-	key: `current-flow-tags-${instanceId}`,
-	onRequest: () => { tagsRequestedAt = performance.now(); },
-});
-watchFetchError(tagsError, "Couldn't load tags");
-// Each successful tag list with when it was asked for, so a dialog only
-// prunes its selection against a list requested after it opened
-// (`useDroppedTags`): an older one can predate a tag added elsewhere.
-const tagRead = shallowRef<TagCatalogRead | null>(null);
-watch(availableTags, (tags) => {
-	if (tags != null) tagRead.value = { tags, requestedAt: tagsRequestedAt };
-});
 
-// Every read of the timer goes through `timer`, which shows only successful
-// answers and never one older than what is on screen (`useTimerReads`).
-const timer = useTimerReads();
-let fetchRead = 0;
-const { data: fetched, refresh, error: flowError } = await useFetch<CurrentFlowView>("/api/flow/current", {
-	// A key per instance (the header, and the dashboard's timer widget): with
-	// the shared default key, only the first instance's `onRequest` would run,
-	// and the other's reads could never be ordered against its own.
-	key: `current-flow-${instanceId}`,
-	// Nuxt cancels a superseded refresh, so an answer is for the latest request.
-	onRequest: () => { fetchRead = timer.begin(); },
-});
+const { data: availableTags, error: tagsError, refresh: refreshTags, tagRead } = useTagCatalog();
+watchFetchError(tagsError, "Couldn't load tags");
+
+// Every read of the timer goes through the shared per-app `timer`, which shows
+// only successful answers and never one older than what is on screen.
+const { data: fetched, shown: data, error: flowError, poll: pollFlow, timer } = await useCurrentFlow();
 watchFetchError(flowError, "Couldn't load current timer");
-watch(fetched, (view) => { if (view != null) timer.adopt(view, fetchRead); }, { immediate: true });
-const data = timer.shown;
 const reportRefusal = useTimerRefusal(timer);
 
 // A timer started, stopped or switched elsewhere has banked time the rest of
@@ -179,7 +150,7 @@ defineShortcuts({
 });
 
 useIntervalFn(() => {
-	if (!anyModalOpen.value) refresh();
+	if (!anyModalOpen.value) void pollFlow();
 }, 30000);
 
 const moreItems: DropdownMenuItem[] = [

@@ -143,6 +143,10 @@ export class GoalRepository implements IGoalRepository {
     }
 
     async getActiveGoalIdsAt(userId: number, timestamp: number): Promise<number[]> {
+        return await this.getGoalIdsActiveBetween(userId, timestamp, timestamp);
+    }
+
+    async getGoalIdsActiveBetween(userId: number, startTime: number, endTime: number): Promise<number[]> {
         const rows = await getDb()
             .selectDistinct({ id: timeGoals.id })
             .from(timeGoals)
@@ -150,10 +154,10 @@ export class GoalRepository implements IGoalRepository {
             .where(
                 and(
                     eq(timeGoals.user_id, userId),
-                    lte(timeGoalPeriods.start_time, timestamp),
+                    lte(timeGoalPeriods.start_time, endTime),
                     or(
                         isNull(timeGoalPeriods.end_time),
-                        gt(timeGoalPeriods.end_time, timestamp),
+                        gt(timeGoalPeriods.end_time, startTime),
                     ),
                 ),
             );
@@ -218,8 +222,10 @@ export class GoalRepository implements IGoalRepository {
     }
 
     async getGoalsWithRelationsByIds(goalIds: number[]): Promise<fullTimeGoalType[]> {
+        if (goalIds.length === 0) return [];
         return await getDb().query.timeGoals.findMany({
             where: inArray(timeGoals.id, goalIds),
+            orderBy: (goals, { asc }) => [asc(goals.id)],
             with: {
                 timeGoalRanges: true,
                 timeGoalBuckets: {

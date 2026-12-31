@@ -38,6 +38,20 @@ export class GoalOverrideRepository implements IGoalOverrideRepository {
             );
     }
 
+    async getOverridesByGoalIdsAndDates(goalIds: number[], dates: string[]): Promise<GoalOverride[]> {
+        if (goalIds.length === 0 || dates.length === 0) return [];
+
+        return await getDb()
+            .select()
+            .from(timeGoalOverrides)
+            .where(
+                and(
+                    inArray(timeGoalOverrides.time_goal_id, goalIds),
+                    inArray(timeGoalOverrides.date, dates),
+                ),
+            );
+    }
+
     async updateOverride(overrideId: number, override: Omit<GoalOverride, "id">): Promise<boolean> {
         await getDb()
             .update(timeGoalOverrides)

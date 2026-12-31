@@ -66,7 +66,7 @@
 				</aside>
 				<section id="entries" aria-label="Entries" class="panel p-4 sm:p-5 @min-[45rem]:col-start-1 @min-[45rem]:row-start-1 min-w-0">
 					<ClientOnly>
-						<EntryList :date="isoDate">
+						<EntryList :date="isoDate" :entries="dayEntries">
 							<template #title><h2 class="display text-xl text-highlighted">Entries</h2></template>
 						</EntryList>
 						<template #fallback><div class="h-96" /></template>
@@ -88,6 +88,7 @@ import { DateTime } from "luxon";
 import type { dataGoalStatusType } from "~~/shared/types/dataGoalStatus.interface";
 import type { dataTimeEntryType } from "~~/shared/types/dataTimeEntry.interface";
 import type { DayBoundsView } from "~~/shared/types/view/DayBoundsView";
+import type { EntryView } from "~~/shared/types/view/EntryView";
 import { formatClock } from "~~/shared/utils/clockFormat";
 
 const route = useRoute();
@@ -150,6 +151,7 @@ const previousDay = () => goToDay(currentDay.minus({ days: 1 }));
 const nextDay = () => goToDay(currentDay.plus({ days: 1 }));
 
 const { timezone, todayDateString, fromSeconds } = useAccountTimezone();
+const { data: availableTags, refresh: refreshTags } = useTagCatalog();
 const { hourCycle } = useClockFormat();
 const { watchFetchError } = useApi();
 const dayRequest = { params: { date: isoDate }, immediate: parsedDay != null, watch: [timezone] };
@@ -206,15 +208,61 @@ const clockRuns = computed(() => mounted.value && isoDate === todayDateString.va
 const nowSeconds = useNowSeconds(clockRuns);
 
 /**
+ * Historical IANA zone name on the clock the account kept at `seconds`.
+ */
+function historicalZoneAt(seconds: number, end = false): string | undefined {
+	const at = end ? seconds - 1 : seconds;
+	const zones = bounds.value?.Zones ?? [];
+	return (zones.filter((candidate) => candidate.Since <= at).at(-1) ?? zones[0])?.Name;
+}
+
+// Refresh the shared tag list once if a day entry carries a tag created on
+// another device after the header loaded the catalog.
+const tagsAskedFor = new Set<number>();
+watch([data, availableTags], ([day, tagList]) => {
+	if (import.meta.server || day == null || tagList == null) return;
+	const known = new Set(tagList.map((tag) => tag.Id));
+	const unknown = day.entries
+		.flatMap((entry) => entry.tag_ids ?? [])
+		.filter((tagId) => !known.has(tagId) && !tagsAskedFor.has(tagId));
+	if (unknown.length > 0) {
+		for (const tagId of unknown) tagsAskedFor.add(tagId);
+		void refreshTags();
+	}
+}, { immediate: true });
+
+const dayEntries = computed<EntryView[]>(() => {
+	const tagsById = new Map((availableTags.value ?? []).map((tag) => [
+		tag.Id,
+		{ Id: tag.Id, Name: tag.Name, Code: tag.Code, Color: tag.Color },
+	]));
+	return (data.value?.entries ?? []).map((entry) => ({
+		Id: entry.id,
+		StartTime: entry.start_time,
+		EndTime: entry.end_time,
+		OwnedStartTime: entry.owned_start_time,
+		OwnedEndTime: entry.owned_end_time,
+		OwnedStartZone: historicalZoneAt(entry.owned_start_time),
+		OwnedEndZone: historicalZoneAt(entry.owned_end_time, true),
+		Description: entry.description,
+		TimeBucketId: entry.time_bucket_id,
+		TimeBucketName: entry.time_bucket_name,
+		TimeBucketCode: entry.time_bucket_code,
+		TimeBucketColor: entry.time_bucket_color,
+		Tags: (entry.tag_ids ?? [])
+			.map((tagId) => tagsById.get(tagId))
+			.filter((tag): tag is NonNullable<typeof tag> => tag != null),
+	}));
+});
+
+/**
  * An instant on the clock the account kept at the time, like the entry list
  * (`OwnedStartZone`): changing the zone in settings leaves older days as they were.
  */
 function onDayClock(seconds: number, end = false) {
-	const at = end ? seconds - 1 : seconds;
-	const zones = bounds.value?.Zones ?? [];
-	const zone = zones.filter((candidate) => candidate.Since <= at).at(-1) ?? zones[0];
+	const zoneName = historicalZoneAt(seconds, end);
 	const current = fromSeconds(seconds);
-	const historical = zone ? current.setZone(zone.Name) : current;
+	const historical = zoneName ? current.setZone(zoneName) : current;
 	return historical.isValid ? historical : current;
 }
 const clock = (seconds: number, end?: boolean) => formatClock(onDayClock(seconds, end), hourCycle("h12"));
