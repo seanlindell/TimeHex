@@ -88,6 +88,9 @@ struct TrackView: View {
             .onChange(of: monitor.reconnectCount) { _, _ in
                 Task { await store.load() }
             }
+            .onReceive(NotificationCenter.default.publisher(for: PhoneWatchLink.flowChanged)) { _ in
+                Task { await store.refresh() }
+            }
             .sheet(item: $sheet) { sheet in
                 sheetContent(for: sheet)
             }
