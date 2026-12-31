@@ -65,7 +65,7 @@ import net.timehex.app.ui.theme.bucketColor
 
 /** The name/code/colour rules buckets, tags and goals share (`shared/utils/catalogValidation.ts`). */
 object CodeRules {
-    const val REQUIREMENT = "A code is 3 or 4 capital letters or digits — it's what appears on chips and rings."
+    const val REQUIREMENT = "A code is 3 or 4 capital letters or digits. It stands for the name in lists and charts."
 
     /** A code saved before the rules existed stays editable as long as it isn't changed. */
     fun isValid(code: String, original: String? = null): Boolean {

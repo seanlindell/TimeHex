@@ -23,7 +23,7 @@ struct BucketPickerView: View {
 
     @State private var query = ""
 
-    private let columns = [GridItem(.adaptive(minimum: 104), spacing: Theme.Metrics.rowSpacing)]
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: Theme.Metrics.rowSpacing)]
 
     private var matches: [Bucket] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)

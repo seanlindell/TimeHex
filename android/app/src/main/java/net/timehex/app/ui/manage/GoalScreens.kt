@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +70,7 @@ import net.timehex.app.ui.components.LoadErrorBanner
 import net.timehex.app.ui.components.NavigationRow
 import net.timehex.app.ui.components.RowDivider
 import net.timehex.app.ui.components.SwitchRow
+import net.timehex.app.ui.components.TileGrid
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
 import net.timehex.app.ui.nav.ScreenTopBar
@@ -86,6 +86,7 @@ class GoalManagementScreen(private val model: SignedInModel) : Screen() {
         LaunchedEffect(Unit) { store.load() }
         ManagementScaffold("Goals", nav, this, store, "New goal", { nav.push(GoalEditorScreen(model, null)) }) {
             FormSection(
+                contained = false,
                 footer = { FooterText("A goal is a group of buckets with a daily minimum, maximum, or both. Its weight sets how much it counts.") },
             ) {
                 if (store.goals.isEmpty() && (store.hasLoaded || store.loadError == null)) {
@@ -95,33 +96,19 @@ class GoalManagementScreen(private val model: SignedInModel) : Screen() {
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 } else {
-                    store.goals.forEachIndexed { index, goal ->
-                        if (index > 0) RowDivider()
+                    TileGrid(store.goals) { goal, fill ->
                         // Keyed by id, so an open menu stays with its goal when a reload reorders the list.
                         key(goal.id) {
-                            GoalRow(goal, store.canEdit, onClick = { nav.push(GoalEditorScreen(model, goal.id)) }) {
-                                model.launch { store.delete(goal.id) }
-                            }
+                            CatalogTile(
+                                goal.code, goal.name, goal.color, store.canEdit, fill,
+                                detail = "${weightText(goal.weight)} weight",
+                                isFavorite = goal.favorite,
+                                onClick = { nav.push(GoalEditorScreen(model, goal.id)) },
+                            ) { RowMenu(goal.name, store.canEdit) { model.launch { store.delete(goal.id) } } }
                         }
                     }
                 }
             }
-        }
-    }
-
-    @Composable
-    private fun GoalRow(goal: Goal, enabled: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
-        CatalogRow(
-            chip = { ChipColumn(goal.code, goal.color) },
-            name = goal.name,
-            detail = "${weightText(goal.weight)} weight",
-            onClick = onClick,
-            enabled = enabled,
-        ) {
-            if (goal.favorite) {
-                Icon(Icons.Default.Star, contentDescription = "Favorite", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-            }
-            RowMenu(goal.name, enabled, onDelete)
         }
     }
 }

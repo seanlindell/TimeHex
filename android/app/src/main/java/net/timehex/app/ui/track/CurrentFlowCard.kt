@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material3.Button
@@ -116,7 +118,10 @@ fun CurrentFlowCard(
                 enabled = canEdit,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp),
-            ) { Text("Start Tracking") }
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(20.dp))
+                Text("Start Tracking")
+            }
             if (quickStartBuckets.isNotEmpty()) QuickStart(quickStartBuckets, canEdit, onQuickStart)
         }
     }
@@ -212,6 +217,33 @@ private fun IconLabel(icon: ImageVector, text: String) {
 }
 
 @Composable
+private fun StopButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        // Without its own content colour the button takes the theme's onPrimary: green on red in dark mode.
+        colors = ButtonDefaults.buttonColors(containerColor = TimeHexTheme.colors.error, contentColor = TimeHexTheme.colors.onError),
+        contentPadding = CompactButtonPadding,
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier.heightIn(min = 48.dp),
+    ) { IconLabel(Icons.Default.Stop, "Stop") }
+}
+
+@Composable
+private fun SwitchButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(containerColor = TimeHexTheme.colors.panel, contentColor = TimeHexTheme.colors.highlighted),
+        border = BorderStroke(1.dp, TimeHexTheme.colors.border),
+        contentPadding = CompactButtonPadding,
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier.heightIn(min = 48.dp),
+    ) { IconLabel(Icons.AutoMirrored.Filled.CompareArrows, "Switch") }
+}
+
+/** Side by side, or under each other where the text is too large for that. */
+@Composable
 private fun RunningControls(
     canEdit: Boolean,
     onStop: () -> Unit,
@@ -219,61 +251,50 @@ private fun RunningControls(
     onAdjust: () -> Unit,
     onSplit: () -> Unit,
     onEditTags: () -> Unit,
-) {
+) = BoxWithConstraints {
+    val stacked = maxWidth / LocalDensity.current.fontScale < 190.dp
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (stacked) StopButton(canEdit, onStop, Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!stacked) StopButton(canEdit, onStop, Modifier.weight(1f))
+            SwitchButton(canEdit, onSwitch, Modifier.weight(1f))
+            MoreMenu(canEdit, onAdjust, onSplit, onEditTags)
+        }
+    }
+}
+
+@Composable
+private fun MoreMenu(canEdit: Boolean, onAdjust: () -> Unit, onSplit: () -> Unit, onEditTags: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Button(
-            onClick = onStop,
-            enabled = canEdit,
-            // Without its own content colour the button takes the theme's onPrimary: green on red in dark mode.
-            colors = ButtonDefaults.buttonColors(containerColor = TimeHexTheme.colors.error, contentColor = TimeHexTheme.colors.onError),
-            contentPadding = CompactButtonPadding,
-            shape = MaterialTheme.shapes.small,
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-        ) {
-            IconLabel(Icons.Default.Stop, "Stop")
+    Box {
+        IconButton(onClick = { menu = true }, enabled = canEdit) {
+            Icon(Icons.Default.MoreVert, contentDescription = "More timer actions")
         }
-        Button(
-            onClick = onSwitch,
-            enabled = canEdit,
-            colors = ButtonDefaults.buttonColors(containerColor = TimeHexTheme.colors.panel, contentColor = TimeHexTheme.colors.highlighted),
-            border = BorderStroke(1.dp, TimeHexTheme.colors.border),
-            contentPadding = CompactButtonPadding,
-            shape = MaterialTheme.shapes.small,
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-        ) {
-            IconLabel(Icons.AutoMirrored.Filled.CompareArrows, "Switch")
-        }
-        Box {
-            IconButton(onClick = { menu = true }, enabled = canEdit) {
-                Icon(Icons.Default.MoreVert, contentDescription = "More timer actions")
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Adjust Timer…") },
-                    leadingIcon = { Icon(Icons.Default.Edit, null) },
-                    onClick = {
-                        menu = false
-                        onAdjust()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Split Timer…") },
-                    leadingIcon = { Icon(Icons.Default.ContentCut, null) },
-                    onClick = {
-                        menu = false
-                        onSplit()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Edit Tags…") },
-                    leadingIcon = { Icon(Icons.Outlined.Sell, null) },
-                    onClick = {
-                        menu = false
-                        onEditTags()
-                    },
-                )
-            }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("Adjust Timer…") },
+                leadingIcon = { Icon(Icons.Default.Edit, null) },
+                onClick = {
+                    menu = false
+                    onAdjust()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Split Timer…") },
+                leadingIcon = { Icon(Icons.Default.ContentCut, null) },
+                onClick = {
+                    menu = false
+                    onSplit()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Edit Tags…") },
+                leadingIcon = { Icon(Icons.Outlined.Sell, null) },
+                onClick = {
+                    menu = false
+                    onEditTags()
+                },
+            )
         }
     }
 }

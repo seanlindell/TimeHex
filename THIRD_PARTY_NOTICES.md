@@ -58,7 +58,10 @@ SOFTWARE.
 
 ## Manrope
 
-The web app serves Manrope Variable from `@fontsource-variable/manrope`.
+The web app serves Manrope Variable from `@fontsource-variable/manrope`. The iOS
+app (`ios/TimeHexShared/Fonts/`) and the Android app
+(`android/app/src/main/res/font/`) bundle the same variable font, with a copy of
+this license.
 
 ```text
 Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)

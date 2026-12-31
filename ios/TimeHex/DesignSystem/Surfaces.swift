@@ -112,8 +112,8 @@ struct ThemedButtonStyle: ButtonStyle {
             .padding(.horizontal, 14)
             .padding(.vertical, isLarge ? 14 : 11)
             .frame(minHeight: isLarge ? 50 : 44)
-            .background(background, in: .capsule)
-            .contentShape(.capsule)
+            .background(background, in: .rect(cornerRadius: Theme.Metrics.controlRadius))
+            .contentShape(.rect(cornerRadius: Theme.Metrics.controlRadius))
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
     }
 

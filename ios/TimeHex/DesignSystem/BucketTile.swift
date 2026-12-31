@@ -36,11 +36,11 @@ struct BucketTile: View {
             Text(name)
                 .font(Theme.Typography.footnoteStrong)
                 .foregroundStyle(Theme.Colors.highlighted)
-                .lineLimit(2)
+                .lineLimit(3)
                 .multilineTextAlignment(.leading)
         }
         .padding(13)
-        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: .infinity, alignment: .topLeading)
         .bucketBlock(colorHex, radius: radius, outline: 3.5)
         .contentShape(.rect)
     }

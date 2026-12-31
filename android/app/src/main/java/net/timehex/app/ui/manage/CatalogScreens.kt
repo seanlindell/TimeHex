@@ -1,10 +1,13 @@
 package net.timehex.app.ui.manage
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.DeleteForever
@@ -25,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.timehex.app.format.HexColor
@@ -46,6 +51,7 @@ import net.timehex.app.ui.components.FormSection
 import net.timehex.app.ui.components.IdentityFields
 import net.timehex.app.ui.components.RowDivider
 import net.timehex.app.ui.components.TagChip
+import net.timehex.app.ui.components.TileGrid
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
 import net.timehex.app.ui.theme.TimeHexTheme
@@ -60,7 +66,7 @@ class BucketManagementScreen(private val model: SignedInModel) : Screen() {
         LaunchedEffect(Unit) { store.load() }
         ManagementScaffold("Buckets", nav, this, store, "New bucket", { nav.push(BucketEditorScreen(model, null)) }) {
             FormSection(
-                title = "Buckets",
+                contained = false,
                 footer = { FooterText("A bucket is a category you track time against. Deleting one keeps its entries.") },
             ) {
                 if (store.active.isEmpty() && (store.hasLoaded || store.loadError == null)) {
@@ -70,18 +76,13 @@ class BucketManagementScreen(private val model: SignedInModel) : Screen() {
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 } else {
-                    store.active.forEachIndexed { index, bucket ->
-                        if (index > 0) RowDivider()
+                    TileGrid(store.active) { bucket, fill ->
                         // Keyed by id, so an open menu stays with its bucket when a reload reorders the list.
                         key(bucket.id) {
-                            CatalogRow(
-                                chip = { ChipColumn(bucket.code, bucket.color) },
-                                name = bucket.name,
+                            CatalogTile(
+                                bucket.code, bucket.name, bucket.color, store.canEdit, fill,
                                 onClick = { nav.push(BucketEditorScreen(model, bucket)) },
-                                enabled = store.canEdit,
-                            ) {
-                                RowMenu(bucket.name, store.canEdit) { model.launch { store.delete(bucket.id) } }
-                            }
+                            ) { RowMenu(bucket.name, store.canEdit) { model.launch { store.delete(bucket.id) } } }
                         }
                     }
                 }
@@ -139,6 +140,30 @@ class BucketManagementScreen(private val model: SignedInModel) : Screen() {
         }
         return "This cannot be undone. $timer$entries logged against ${bucket.name} will be deleted too, " +
             "along with the goals' links to it, and your day totals will be recalculated."
+    }
+}
+
+/** A tile that opens its editor, with the row's menu in its corner. */
+@Composable
+internal fun CatalogTile(
+    code: String,
+    name: String,
+    colorHex: String?,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    isFavorite: Boolean = false,
+    onClick: () -> Unit,
+    menu: @Composable () -> Unit = {},
+) {
+    Box(modifier) {
+        BucketTile(
+            code, name, colorHex,
+            Modifier.fillMaxHeight().clip(RoundedCornerShape(18.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            detail,
+            isFavorite = isFavorite,
+        )
+        Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) { menu() }
     }
 }
 
@@ -223,7 +248,7 @@ class BucketEditorScreen(model: SignedInModel, private val bucket: Bucket?) : Id
                 if (bucket == null) store.create(trimmedName, trimmedCode, savedColorHex) else store.update(bucket, trimmedName, trimmedCode, savedColorHex)
             },
             preview = {
-                BucketTile(trimmedCode.ifEmpty { "CODE" }, trimmedName.ifEmpty { "Bucket name" }, colorHex, Modifier.width(168.dp))
+                BucketTile(trimmedCode.ifEmpty { "CODE" }, trimmedName.ifEmpty { "Bucket name" }, colorHex, Modifier.heightIn(min = 104.dp))
             },
             delete = bucket?.let {
                 {
@@ -250,6 +275,7 @@ class TagManagementScreen(private val model: SignedInModel) : Screen() {
         LaunchedEffect(Unit) { store.load() }
         ManagementScaffold("Tags", nav, this, store, "New tag", { nav.push(TagEditorScreen(model, null)) }) {
             FormSection(
+                contained = false,
                 footer = {
                     FooterText(
                         "Tags add a second dimension to an entry — what you were doing, on top of which bucket it counts toward. " +
@@ -264,14 +290,8 @@ class TagManagementScreen(private val model: SignedInModel) : Screen() {
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 } else {
-                    store.tags.forEachIndexed { index, tag ->
-                        if (index > 0) RowDivider()
-                        CatalogRow(
-                            chip = { TagChip(tag.code, tag.color) },
-                            name = tag.name,
-                            onClick = { nav.push(TagEditorScreen(model, tag)) },
-                            enabled = store.canEdit,
-                        )
+                    TileGrid(store.tags) { tag, fill ->
+                        CatalogTile(tag.code, tag.name, tag.color, store.canEdit, fill, onClick = { nav.push(TagEditorScreen(model, tag)) })
                     }
                 }
             }

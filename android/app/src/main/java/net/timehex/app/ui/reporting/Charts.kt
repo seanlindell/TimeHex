@@ -38,7 +38,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
-import kotlin.math.floor
 import net.timehex.app.format.ClockText
 import net.timehex.app.format.CompletionGradient
 import net.timehex.app.model.DayRecord
@@ -50,6 +49,7 @@ import net.timehex.app.ui.components.ColorDot
 import net.timehex.app.ui.components.HexScore
 import net.timehex.app.ui.components.SwitchRow
 import net.timehex.app.ui.components.dateFormatter
+import net.timehex.app.ui.components.scoreText
 import net.timehex.app.ui.theme.TimeHexTheme
 import net.timehex.app.ui.theme.bucketColor
 
@@ -141,7 +141,7 @@ private fun CalendarDayCell(
         }
         Text(
             when {
-                percentage != null -> floor(percentage).toInt().toString()
+                percentage != null -> scoreText(percentage)
                 isLoading -> "·"
                 else -> " "
             },

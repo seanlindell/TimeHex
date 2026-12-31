@@ -117,17 +117,17 @@ class DayDetailScreen(
                         Panel { DayBand(store.entries.map(DayBandBlock::of), day, boundary, rememberNow(60_000)) }
                     }
                     if (store.hasLoaded && composite.goalStatuses.isNotEmpty()) {
-                        ScoreSummary(
-                            composite.dayPercentage,
-                            composite.goalStatuses.count { it.status == GoalStatusValue.Complete },
-                            composite.goalStatuses.size,
-                            tracked = composite.trackedTotal,
-                        )
                         Column {
-                            SectionHeading("Goals")
                             Panel(contentPadding = PaddingValues(vertical = 4.dp)) {
-                                composite.goalStatuses.forEachIndexed { index, goal ->
-                                    if (index > 0) RowDivider(Modifier.padding(horizontal = 16.dp))
+                                ScoreSummary(
+                                    composite.dayPercentage,
+                                    composite.goalStatuses.count { it.status == GoalStatusValue.Complete },
+                                    composite.goalStatuses.size,
+                                    Modifier.padding(16.dp),
+                                    tracked = composite.trackedTotal,
+                                )
+                                composite.goalStatuses.forEach { goal ->
+                                    RowDivider(Modifier.padding(horizontal = 16.dp))
                                     GoalRow(
                                         goal,
                                         Modifier

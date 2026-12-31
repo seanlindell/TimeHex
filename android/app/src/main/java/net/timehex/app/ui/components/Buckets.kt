@@ -5,10 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -113,29 +117,64 @@ fun ColorDot(colorHex: String?, modifier: Modifier = Modifier, size: Dp = 10.dp)
     )
 }
 
-/** A bucket as the web's bucket page draws it: a block in its own colour, code first, name under it. */
+/**
+ * A bucket, tag or goal as the web's lists draw it: a block in its own colour,
+ * code first, name under it.
+ */
 @Composable
-fun BucketTile(code: String, name: String, colorHex: String?, modifier: Modifier = Modifier, isSelected: Boolean = false) {
+fun BucketTile(
+    code: String,
+    name: String,
+    colorHex: String?,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    isSelected: Boolean = false,
+    isFavorite: Boolean = false,
+) {
     Column(
         modifier
             .fillMaxWidth()
             .heightIn(min = 92.dp)
             .bucketBlock(colorHex, 18.dp, 3.5.dp)
-            .padding(13.dp),
+            .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(code, style = TimeHexType.tile, color = inkColor(colorHex), maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
-            if (isSelected) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = inkColor(colorHex), modifier = Modifier.size(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(code, style = TimeHexType.tile, color = inkColor(colorHex), maxLines = 1, softWrap = false)
+            if (isFavorite) Icon(Icons.Default.Star, contentDescription = "Favorite", tint = inkColor(colorHex), modifier = Modifier.size(18.dp))
+            if (isSelected) {
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = inkColor(colorHex), modifier = Modifier.size(20.dp))
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            name,
-            style = MaterialTheme.typography.labelMedium,
-            color = TimeHexTheme.colors.highlighted,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(Modifier.padding(top = 10.dp)) {
+            Text(
+                name,
+                style = MaterialTheme.typography.labelMedium,
+                color = TimeHexTheme.colors.highlighted,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            detail?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = TimeHexTheme.colors.text) }
+        }
+    }
+}
+
+/** Tiles side by side, as many as fit, each row as tall as its longest name needs. */
+@Composable
+fun <T> TileGrid(items: List<T>, modifier: Modifier = Modifier, tile: @Composable (T, Modifier) -> Unit) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val gap = 12.dp
+        val narrowest = 140.dp * LocalDensity.current.fontScale.coerceIn(1f, STACKING_FONT_SCALE)
+        val columns = ((maxWidth + gap) / (narrowest + gap)).toInt().coerceAtLeast(1)
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            items.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEach { item -> Box(Modifier.weight(1f)) { tile(item, Modifier.fillMaxHeight()) } }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
     }
 }
 

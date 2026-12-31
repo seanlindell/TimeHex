@@ -8,7 +8,7 @@ import SwiftUI
 /// The name/code/color trio every bucket, tag, and goal form starts with.
 ///
 /// Codes are 3–4 characters and upper-cased as you type, matching the web's
-/// validation — they are what the pickers, chips, and rings render, so a
+/// validation — they are what the pickers, chips, and charts render, so a
 /// lower-case or ten-letter one would break the layout everywhere it appears.
 struct IdentityFields: View {
     let namePrompt: String
@@ -55,7 +55,7 @@ struct IdentityFields: View {
 /// characters have to be ASCII: `isLetter` alone accepts `ÅBC`, which would
 /// enable Save here and come back `Success: false` from every write endpoint.
 nonisolated enum CodeRules {
-    static let requirement = "A code is 3 or 4 capital letters or digits — it's what appears on chips and rings."
+    static let requirement = "A code is 3 or 4 capital letters or digits. It stands for the name in lists and charts."
 
     static func isValid(_ code: String, original: String? = nil) -> Bool {
         if code == original {
